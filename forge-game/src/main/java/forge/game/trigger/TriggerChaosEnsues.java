@@ -30,8 +30,10 @@ public class TriggerChaosEnsues extends Trigger {
      */
     @Override
     public boolean performTest(Map<AbilityKey, Object> runParams) {
-        if (!matchesValidParam("ValidPlayer", runParams.get(AbilityKey.Player))
-                || !matchesValidParam("ValidCause", runParams.get(AbilityKey.Cause))) {
+        if (!matchesValidParam("ValidPlayer", runParams.get(AbilityKey.Player))) {
+            return false;
+        }
+        if (!matchesValidParam("ValidCause", runParams.get(AbilityKey.Cause))) {
             return false;
         }
         if (runParams.containsKey(AbilityKey.Affected)) {

@@ -127,7 +127,7 @@ public class InputPassPriority extends InputSyncronizedBase {
         showNormalPrompt();
     }
 
-    /** Ends this prompt without an action; the game thread then performs a pending undo. */
+    /** Returns control to the game loop without passing priority. */
     public void restartPrompt() {
         if (isFinished()) return;
         chosenSa = new ArrayList<>();   // non-null: no end-turn auto-pass, no awaitNextInput

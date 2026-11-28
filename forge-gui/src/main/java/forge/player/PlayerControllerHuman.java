@@ -3743,7 +3743,17 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
 
             System.out.println("Rigging planar dice roll: " + res.toString());
 
-            invokeThenSend(() -> PlanarDice.roll(player, res));
+            invokeThenSend(() -> rollPlanarDieAndRefreshPriority(player, res));
+        }
+
+        private void rollPlanarDieAndRefreshPriority(final Player roller, final PlanarDice result) {
+            final Input input = inputQueue.getInput();
+            PlanarDice.roll(roller, result);
+            if (input instanceof InputPassPriority priorityInput
+                    && input == inputQueue.getInput()
+                    && getGame().getStack().hasSimultaneousStackEntries()) {
+                priorityInput.restartPrompt();
+            }
         }
 
         /*
@@ -3775,7 +3785,7 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
 
             invokeThenSend(() -> {
                 getGame().getAction().changeZone(null, p.getZone(ZoneType.PlanarDeck), forgeCard, 0, null);
-                PlanarDice.roll(p, PlanarDice.Planeswalk);
+                rollPlanarDieAndRefreshPriority(p, PlanarDice.Planeswalk);
             });
         }
 
