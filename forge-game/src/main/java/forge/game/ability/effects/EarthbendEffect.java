@@ -1,11 +1,8 @@
 package forge.game.ability.effects;
 
-import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 
-import forge.card.CardType;
-import forge.card.RemoveType;
 import forge.game.Game;
 import forge.game.GameEntityCounterTable;
 import forge.game.ability.AbilityFactory;
@@ -56,10 +53,11 @@ public class EarthbendEffect extends SpellAbilityEffect {
         String sbTrigA = "Mode$ ChangesZone | ValidCard$ Card.IsTriggerRemembered | Origin$ Battlefield | Destination$ Graveyard | TriggerDescription$ " + desc;
         String sbTrigB = "Mode$ Exiled | Origin$ Battlefield | ValidCard$ Card.IsTriggerRemembered | TriggerZones$ Battlefield | TriggerDescription$ " + desc;
 
+        final Card typeEffect = AnimateEffectBase.createTypeEffect(sa, ts, " | AddType$ Creature");
         // Earthbend should only target one land
         for (Card c : getTargetCards(sa)) {
             c.addNewPT(0, 0, ts, 0);
-            c.addChangedCardTypesEffect(new CardType(List.of("Creature"), true), null, false, EnumSet.noneOf(RemoveType.class), ts);
+            AnimateEffectBase.addTypeEffect(typeEffect, c);
             c.addChangedCardKeywords(List.of("Haste"), null, false, ts, null);
 
             GameEntityCounterTable table = new GameEntityCounterTable();

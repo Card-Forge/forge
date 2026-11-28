@@ -246,14 +246,9 @@ public class StaticEffect {
                 }
             }
 
-            if (layers.contains(StaticAbilityLayer.TYPE)) {
-                // remove Types
-                if (hasParam("AddType") || hasParam("AddAllCreatureTypes") || hasParam("RemoveType") || hasParam("RemoveLandTypes")) {
-                    // the view is updated in GameAction#checkStaticAbilities to avoid flickering
-                    if (affectedCard.removeChangedCardTypes(getTimestamp(), ability.getId(), false)) {
-                        addCard(affectedPerLayer, StaticAbilityLayer.TYPE, affectedCard);
-                    }
-                }
+            // the view is updated in GameAction#checkStaticAbilities to avoid flickering
+            if (layers.contains(StaticAbilityLayer.TYPE) && affectedCard.removeChangedCardTypes(getTimestamp(), ability.getId(), false)) {
+                addCard(affectedPerLayer, StaticAbilityLayer.TYPE, affectedCard);
             }
 
             if (layers.contains(StaticAbilityLayer.COLOR)) {

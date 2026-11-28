@@ -1,11 +1,9 @@
 package forge.game.ability.effects;
 
-import java.util.Arrays;
 import java.util.Map;
 
 import com.google.common.collect.Lists;
 
-import forge.card.CardType;
 import forge.game.Game;
 import forge.game.GameEntityCounterTable;
 import forge.game.ability.AbilityKey;
@@ -45,6 +43,9 @@ public class AssimilateEffect extends SpellAbilityEffect {
 
         final CardZoneTable triggerList = new CardZoneTable(game.getLastStateBattlefield(), game.getLastStateGraveyard());
         final GameEntityCounterTable alreadyInPlay = new GameEntityCounterTable();
+        // one timestamp and one type effect for every card animated in place
+        final long timestamp = game.getNextTimestamp();
+        final Card typeEffect = AnimateEffectBase.createTypeEffect(sa, timestamp, " | AddType$ Artifact & Creature & Borg | RemoveCreatureTypes$ True");
 
         for (final Card tgt : getCardsfromTargets(sa)) {
             final Card gameCard = game.getCardState(tgt, null);
@@ -60,7 +61,7 @@ public class AssimilateEffect extends SpellAbilityEffect {
 
             if (gameCard.isInPlay()) {
                 gameCard.addCounter(p1p1, 1, controller, alreadyInPlay);
-                animateInPlace(gameCard, sa, game);
+                animateInPlace(gameCard, sa, timestamp, typeEffect);
             } else {
                 // riding the zone change is what makes the types apply as the card enters, so a
                 // "whenever an artifact enters" trigger sees it as one
@@ -93,13 +94,10 @@ public class AssimilateEffect extends SpellAbilityEffect {
     }
 
     /** Nothing is entering, so there is no zone change for the static effect to ride on. */
-    private void animateInPlace(final Card c, final SpellAbility sa, final Game game) {
-        final CardType add = new CardType(true);
-        add.addAll(Arrays.asList("Artifact", "Creature", "Borg"));
-        sa.putParam("RemoveCreatureTypes", "True");
-        AnimateEffectBase.doAnimate(c, sa, null, null, add, new CardType(true), null,
+    private void animateInPlace(final Card c, final SpellAbility sa, final long timestamp, final Card typeEffect) {
+        AnimateEffectBase.doAnimate(c, sa, null, null, typeEffect, null,
                 Lists.newArrayList(), Lists.newArrayList(), Lists.newArrayList(),
                 Lists.newArrayList(), Lists.newArrayList(), Lists.newArrayList(), Lists.newArrayList(),
-                game.getNextTimestamp(), "Permanent");
+                timestamp, "Permanent");
     }
 }

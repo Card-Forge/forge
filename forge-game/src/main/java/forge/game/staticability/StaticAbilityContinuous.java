@@ -905,7 +905,7 @@ public final class StaticAbilityContinuous {
             // add Types
             if ((addTypes != null && !addTypes.isEmpty()) || (removeTypes != null && !removeTypes.isEmpty()) || addAllCreatureTypes || !remove.isEmpty()) {
                 affectedCard.addChangedCardTypes(addTypes != null ? new CardType(addTypes, true) : null, removeTypes != null ? new CardType(removeTypes, true) : null, addAllCreatureTypes, remove,
-                        se.getTimestamp(), stAb.getId(), false, stAb.isCharacteristicDefining());
+                        se.getTimestamp(), stAb.getId(), stAb.isCharacteristicDefining());
             }
 
             // add colors
@@ -1087,10 +1087,6 @@ public final class StaticAbilityContinuous {
                 }
             }
             return new CardCollection(hostCard); // will always be the card itself
-        }
-        // CR 611.2c the effect of a resolved ability stays on its card, phased out included
-        if (hostCard.isResolvedEffectStatic(stAb)) {
-            return new CardCollection(hostCard);
         }
 
         // non - CharacteristicDefining

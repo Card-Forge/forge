@@ -1108,6 +1108,13 @@ public class GameAction {
 
         final Map<StaticAbilityLayer, Set<Card>> affectedPerLayer = Maps.newHashMap();
 
+        // every pass removes and reapplies all effects, so only cards whose type text changes need their views redone
+        final Map<Card, String> typesBefore = new IdentityHashMap<>();
+        for (StaticEffect se : game.getStaticEffects().getEffects()) {
+            for (Card c : se.getAffectedCards()) {
+                typesBefore.computeIfAbsent(c, k -> k.getType().toString());
+            }
+        }
         // remove old effects
         game.getStaticEffects().clearStaticEffects(affectedCards, affectedPerLayer);
 
@@ -1261,10 +1268,21 @@ public class GameAction {
             affectedPT.addAll(affectedPerLayer.get(StaticAbilityLayer.TEXT));
         }
         if (affectedPerLayer.containsKey(StaticAbilityLayer.TYPE)) {
-            affectedPerLayer.get(StaticAbilityLayer.TYPE).forEach(Card::updateTypesForView);
-            // setting Basic Land Type case
-            affectedKeywords.addAll(affectedPerLayer.get(StaticAbilityLayer.TYPE));
-            affectedPT.addAll(affectedPerLayer.get(StaticAbilityLayer.TYPE));
+            final Set<Card> typeChecked = Collections.newSetFromMap(new IdentityHashMap<>());
+            typeChecked.addAll(affectedPerLayer.get(StaticAbilityLayer.TYPE));
+            // the layer set keeps one object per id, which can be an LKI copy or the object from before a zone change
+            for (StaticEffect se : game.getStaticEffects().getEffects()) {
+                typeChecked.addAll(se.getAffectedCards());
+            }
+            for (Card c : typeChecked) {
+                if (c.getType().toString().equals(typesBefore.get(c))) {
+                    continue;
+                }
+                c.updateTypesForView();
+                // setting Basic Land Type case
+                affectedKeywords.add(c);
+                affectedPT.add(c);
+            }
         }
         if (affectedPerLayer.containsKey(StaticAbilityLayer.ABILITIES)) {
             affectedKeywords.addAll(affectedPerLayer.get(StaticAbilityLayer.ABILITIES));
@@ -1307,9 +1325,9 @@ public class GameAction {
         if (!StaticAbilityLayer.CONTINUOUS_LAYERS_WITH_DEPENDENCY.contains(layer)) {
             return first;
         }
-        // CR 611.2c continuous effects from resolved abilities always affect the same objects the same way
+        // these always affect the same objects the same way: CR 611.2c for resolved abilities, CR 702.103b for bestow
         Predicate<StaticAbility> isResolved = stAb -> (stAb.getHostCard().isImmutable() && !stAb.getHostCard().isEmblem())
-                || stAb.getHostCard().isResolvedEffectStatic(stAb);
+                || stAb.getHostCard().isBestowStatic(stAb);
         if (isResolved.test(first)) {
             return first;
         }

@@ -2632,6 +2632,26 @@ public class GameSimulationTest extends SimulationTest {
         AssertJUnit.assertTrue(forest.isCreature());
         AssertJUnit.assertTrue(forest.getType().hasCreatureType("Elf"));
         AssertJUnit.assertFalse(forest.getType().hasCreatureType("Saproling"));
+
+        // a type that changes between passes still reaches the view
+        game.getAction().moveToGraveyard(conspiracy, null);
+        game.getAction().checkStaticAbilities();
+        AssertJUnit.assertTrue(forest.getView().getCurrentState().getType().hasCreatureType("Saproling"));
+    }
+
+    @Test
+    public void testTypeViewAfterZoneChange() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(0);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN2, p);
+
+        Card changeling = addCardToZone("Woodland Changeling", p, ZoneType.Hand);
+        game.getAction().checkStaticAbilities();
+
+        // the lookahead LKI copy made as it enters has the same id
+        Card moved = game.getAction().moveToPlay(changeling, null, null);
+        game.getAction().checkStaticAbilities();
+        AssertJUnit.assertTrue(moved.getView().getCurrentState().getType().hasCreatureType("Elf"));
     }
 
     @Test
@@ -2642,18 +2662,67 @@ public class GameSimulationTest extends SimulationTest {
 
         Card conspiracy = addCard("Conspiracy", p);
         conspiracy.setChosenType("Elf");
-        Card village = addCard("Treetop Village", p);
+        Card forest = addCard("Forest", p);
+        Card arbor = addCard("Dryad Arbor", p);
+        Card awakening = addCardToZone("Sylvan Awakening", p, ZoneType.Hand);
         game.getAction().checkStaticAbilities();
 
-        SpellAbility animate = StreamUtil.stream(village.getSpellAbilities()).filter(sa -> sa.getApi() == ApiType.Animate).findFirst().orElseThrow();
-        animate.setActivatingPlayer(p);
-        animate.resolve();
+        SpellAbility animateAll = awakening.getSpellAbilities().get(0);
+        animateAll.setActivatingPlayer(p);
+        animateAll.resolve();
         game.getAction().checkStaticAbilities();
 
-        // Conspiracy depends on the animation, so the creature types it sets replace Ape
-        AssertJUnit.assertTrue(village.isCreature());
-        AssertJUnit.assertTrue(village.getType().hasCreatureType("Elf"));
-        AssertJUnit.assertFalse(village.getType().hasCreatureType("Ape"));
+        // Conspiracy depends on the animation, so the creature types it sets replace Elemental
+        AssertJUnit.assertTrue(forest.isCreature());
+        AssertJUnit.assertTrue(forest.getType().hasCreatureType("Elf"));
+        AssertJUnit.assertFalse(forest.getType().hasCreatureType("Elemental"));
+        // the dependency is on the whole effect, so it also holds for a land that was already a creature
+        AssertJUnit.assertFalse(arbor.getType().hasCreatureType("Elemental"));
+
+        // a card that changes zones is a new object, so the effect lets go of it
+        Card effect = p.getCardsIn(ZoneType.Command).get(0);
+        game.getAction().moveToHand(forest, null);
+        AssertJUnit.assertFalse(effect.isRemembered(forest));
+        AssertJUnit.assertTrue(effect.isRemembered(arbor));
+
+        // the effect ends on the controller's next turn
+        game.getCleanup().executeUntil(p);
+        game.getAction().checkStaticAbilities();
+        AssertJUnit.assertTrue(p.getCardsIn(ZoneType.Command).isEmpty());
+    }
+
+    @Test
+    public void testTypeLayerDependencyOnPerpetualEffect() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(0);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN2, p);
+
+        Card conspiracy = addCard("Conspiracy", p);
+        conspiracy.setChosenType("Elf");
+        Card summoner = addCard("Wildgrove Summoner", p);
+        Card forest = addCardToZone("Forest", p, ZoneType.Hand);
+        Card arbor = addCardToZone("Dryad Arbor", p, ZoneType.Hand);
+        game.getAction().checkStaticAbilities();
+
+        SpellAbility animateAll = summoner.getTriggers().get(0).ensureAbility();
+        animateAll.setActivatingPlayer(p);
+        animateAll.resolve();
+        game.getAction().checkStaticAbilities();
+
+        // Conspiracy depends on the whole effect, so it also applies last for a card that was already a creature
+        AssertJUnit.assertTrue(forest.getType().hasCreatureType("Elf"));
+        AssertJUnit.assertFalse(forest.getType().hasCreatureType("Treefolk"));
+        AssertJUnit.assertFalse(arbor.getType().hasCreatureType("Treefolk"));
+
+        // the change follows the card to a new zone, and into a copy of the game
+        Card inYard = game.getAction().moveToGraveyard(forest, null);
+        AssertJUnit.assertTrue(inYard.isCreature());
+        game.getAction().checkStaticAbilities();
+        AssertJUnit.assertTrue(inYard.getType().hasCreatureType("Elf"));
+        AssertJUnit.assertTrue(inYard.getView().getCurrentState().getType().isCreature());
+        Game copy = new GameCopier(game).makeCopy();
+        AssertJUnit.assertTrue(copy.getCardState(arbor, null).getType().hasCreatureType("Elf"));
+        AssertJUnit.assertTrue(copy.getCardState(inYard, null).isCreature());
     }
 
     @Test
@@ -2680,7 +2749,7 @@ public class GameSimulationTest extends SimulationTest {
     }
 
     @Test
-    public void testResolvedTypeChangeKeptWhilePhasedOut() {
+    public void testResolvedTypeChangeKeptAfterPhasingIn() {
         Game game = initAndCreateGame();
         Player p = game.getPlayers().get(0);
         game.getPhaseHandler().devModeSet(PhaseType.MAIN2, p);
@@ -2693,8 +2762,11 @@ public class GameSimulationTest extends SimulationTest {
 
         village.phase(false);
         game.getAction().checkStaticAbilities();
+        village.phase(false);
+        game.getAction().checkStaticAbilities();
 
-        AssertJUnit.assertTrue(village.isPhasedOut());
+        // CR 611.2c the affected set is locked, so the effect still applies once the permanent is back
+        AssertJUnit.assertFalse(village.isPhasedOut());
         AssertJUnit.assertTrue(village.getType().hasCreatureType("Ape"));
     }
 

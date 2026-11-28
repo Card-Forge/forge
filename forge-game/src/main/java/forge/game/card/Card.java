@@ -184,8 +184,8 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     private final Multimap<Long, Keyword> cantHaveKeywords = MultimapBuilder.hashKeys().hashSetValues().build();
 
     private final Map<CounterType, StaticAbility> counterTypeKeywordStatic = Maps.newHashMap();
-    // CR 611.2c effects of resolved abilities, kept as statics so the layer system orders them with the others
-    private final Map<Long, StaticAbility> resolvedEffectStatics = Maps.newHashMap();
+    // bestow's type change stays on the card so it also applies to the LKI copies made while casting
+    private StaticAbility bestowStatic;
 
     private final Map<Long, Integer> canBlockAdditional = Maps.newTreeMap();
     private final Set<Long> canBlockAny = Sets.newHashSet();
@@ -4125,13 +4125,10 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
 
     public final void addChangedCardTypes(final CardType addType, final CardType removeType, final boolean addAllCreatureTypes,
             final Set<RemoveType> remove,
-            final long timestamp, final long staticId, final boolean updateView, final boolean cda) {
+            final long timestamp, final long staticId, final boolean cda) {
         (cda ? changedCardTypesCharacterDefining : changedCardTypes).put(timestamp, staticId, new CardChangedType(
                 addType, removeType, addAllCreatureTypes, remove));
         updateTypeCache();
-        if (updateView) {
-            updateTypesForView();
-        }
     }
 
     public final boolean removeChangedCardTypes(final long timestamp, final long staticId, final boolean updateView) {
@@ -4146,51 +4143,8 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         return removed;
     }
 
-    public final void addChangedCardTypesEffect(final CardTypeView addType, final CardTypeView removeType, final boolean addAllCreatureTypes,
-            final Set<RemoveType> remove, final long timestamp) {
-        StringBuilder sb = new StringBuilder("Mode$ Continuous | AffectedDefined$ Self | Timestamp$ ").append(timestamp);
-        if (addType != null && !addType.isEmpty()) {
-            sb.append(" | AddType$ ").append(typeParam(addType));
-        }
-        if (removeType != null && !removeType.isEmpty()) {
-            sb.append(" | RemoveType$ ").append(typeParam(removeType));
-        }
-        if (addAllCreatureTypes) {
-            sb.append(" | AddAllCreatureTypes$ True");
-        }
-        for (RemoveType r : remove) {
-            sb.append(" | Remove").append(r.name()).append("$ True");
-        }
-        StaticAbility stAb = StaticAbility.create(sb.toString(), this, currentState, false);
-        resolvedEffectStatics.put(timestamp, stAb);
-        // apply now so the change shows before the next static check puts it in layer order
-        stAb.applyContinuousAbility(StaticAbilityLayer.TYPE, new CardCollection(this));
-        updateTypesForView();
-    }
-
-    private static String typeParam(final CardTypeView type) {
-        List<String> types = Lists.newArrayList();
-        type.getSupertypes().forEach(t -> types.add(t.name()));
-        type.getCoreTypes().forEach(t -> types.add(t.name()));
-        types.addAll(type.getSubtypes());
-        return String.join(" & ", types);
-    }
-
-    public final void removeChangedCardTypesEffect(final long timestamp, final boolean updateView) {
-        StaticAbility stAb = resolvedEffectStatics.remove(timestamp);
-        if (stAb == null) {
-            return;
-        }
-        // remove the entry here rather than through the StaticEffect, which skips the view update
-        removeChangedCardTypes(timestamp, stAb.getId(), updateView);
-        // an LKI copy's static keeps the original's id, so its StaticEffect is the original card's
-        if (!isLKI()) {
-            getGame().getStaticEffects().removeStaticEffect(stAb, StaticAbilityLayer.TYPE, true);
-        }
-    }
-
-    public final boolean isResolvedEffectStatic(final StaticAbility stAb) {
-        return resolvedEffectStatics.containsValue(stAb);
+    public final boolean isBestowStatic(final StaticAbility stAb) {
+        return stAb.equals(bestowStatic);
     }
 
     public final void updateTypeCache() {
@@ -6923,9 +6877,13 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         }
 
         bestowTimestamp = getGame().getNextTimestamp();
-        addChangedCardTypesEffect(new CardType(Collections.singletonList("Aura"), true),
-                new CardType(Collections.singletonList("Creature"), true),
-                false, EnumSet.of(RemoveType.EnchantmentTypes), bestowTimestamp);
+        bestowStatic = StaticAbility.create("Mode$ Continuous | AffectedDefined$ Self | EffectZone$ All | Timestamp$ " + bestowTimestamp
+                + " | AddType$ Aura | RemoveType$ Creature | RemoveEnchantmentTypes$ True", this, currentState, false);
+        // apply now so the change shows before the next static check puts it in layer order
+        StaticAbilityContinuous.applyContinuousAbility(bestowStatic, new CardCollection(this), StaticAbilityLayer.TYPE);
+        if (updateView) {
+            updateTypesForView();
+        }
         addChangedCardKeywords(Collections.singletonList("Enchant:Creature"), Lists.newArrayList(),
                 false, bestowTimestamp, null, updateView);
     }
@@ -6939,7 +6897,10 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         }
 
         removeChangedCardKeywords(bestowTimestamp, 0, updateView);
-        removeChangedCardTypesEffect(bestowTimestamp, updateView);
+        if (bestowStatic != null) {
+            removeChangedCardTypes(bestowTimestamp, bestowStatic.getId(), updateView);
+            bestowStatic = null;
+        }
         bestowTimestamp = -1;
     }
 
@@ -7165,7 +7126,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
                 result.add(e.getValue());
             }
         }
-        result.addAll(resolvedEffectStatics.values());
+        if (bestowStatic != null) {
+            result.add(bestowStatic);
+        }
         return result;
     }
 
@@ -8298,8 +8261,8 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         for (Map.Entry<CounterType, StaticAbility> e : in.counterTypeKeywordStatic.entrySet()) {
             this.counterTypeKeywordStatic.put(e.getKey(), e.getValue().copy(this, true));
         }
-        for (Map.Entry<Long, StaticAbility> e : in.resolvedEffectStatics.entrySet()) {
-            this.resolvedEffectStatics.put(e.getKey(), e.getValue().copy(this, true));
+        if (in.bestowStatic != null) {
+            this.bestowStatic = in.bestowStatic.copy(this, true);
         }
     }
 }
