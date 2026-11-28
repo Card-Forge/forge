@@ -1,5 +1,6 @@
 package forge.gamemodes.net;
 
+import forge.gamemodes.net.ForgeLobbyClient.Announcement;
 import forge.gamemodes.net.ForgeLobbyClient.Room;
 import forge.util.Localizer;
 
@@ -46,6 +47,11 @@ public final class ForgeLobbyLabels {
     }
 
     private ForgeLobbyLabels() {}
+
+    public static String publication(final Announcement room) {
+        return label("lblForgeLobbyPublicationSummary", room.name(), room.format(),
+                room.players(), room.capacity(), room.port()) + "\n\n" + label("lblForgeLobbyConsent");
+    }
 
     public static String room(final Room room) {
         final String name = room.name() == null || room.name().trim().isEmpty() ? room.connectionAddress() : room.name();

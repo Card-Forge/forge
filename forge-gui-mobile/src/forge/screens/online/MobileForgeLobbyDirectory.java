@@ -11,7 +11,12 @@ import forge.gamemodes.net.server.FServerManager;
 import forge.gui.FThreads;
 import forge.gui.GuiBase;
 import forge.gui.util.SGuiChoose;
+import forge.toolbox.FComboBox;
+import forge.toolbox.FContainer;
+import forge.toolbox.FLabel;
 import forge.toolbox.FOptionPane;
+import forge.toolbox.FTextField;
+import forge.util.Utils;
 import forge.model.FModel;
 import forge.localinstance.properties.ForgePreferences.FPref;
 import io.netty.channel.ChannelFuture;
@@ -147,47 +152,77 @@ final class MobileForgeLobbyDirectory {
             FOptionPane.showMessageDialog(label("lblForgeLobbyAlreadyPublishing"), label("lblForgeLobbyTitle"));
             return;
         }
-        chooseDirectory(api -> showPublicationForm(api, closed, suggestedAddress));
-    }
-
-    private static void showPublicationForm(final ForgeLobbyClient api, final ChannelFuture closed, final String suggestedAddress) {
-        if (closed.isDone()) {
+        final var lobby = server.getHostedLobby();
+        if (lobby == null || !(closed.channel().localAddress() instanceof InetSocketAddress listeningAddress)) {
             return;
         }
-        FOptionPane.showInputDialog(label("lblForgeLobbyPublicHost"), label("lblForgeLobbyTitle"), suggestedAddress, null, address -> {
-            if (address != null) {
-                FOptionPane.showInputDialog(label("lblForgeLobbyLanguage"), label("lblForgeLobbyTitle"),
-                        Language.forLocale(FModel.getPreferences().getPref(FPref.UI_LANGUAGE)),
-                        List.of(Language.values()), language -> {
-                            if (language != null) {
-                                FOptionPane.showConfirmDialog(label("lblForgeLobbyConsent"), label("lblForgeLobbyTitle"), false,
-                                        accepted -> {
-                                            if (accepted) {
-                                                publish(api, closed, address, language.apiValue());
-                                            }
-                                        });
-                            }
-                        }, false);
+        final var preview = new Announcement("", "", "", 2, 1, "", listeningAddress.getPort(), "", "", true);
+        final String summary = ForgeLobbyLabels.publication(ForgeLobbyRoomSync.snapshot(preview, lobby).announcement());
+        final FTextField directory = new FTextField(ForgeLobbyClient.directoryUrl());
+        final FTextField address = new FTextField(suggestedAddress);
+        final FComboBox<Language> language = new FComboBox<>(Language.values());
+        language.setSelectedItem(Language.forLocale(FModel.getPreferences().getPref(FPref.UI_LANGUAGE)));
+
+        final FContainer fields = new FContainer() {
+            private final FLabel[] labels = {
+                add(new FLabel.Builder().text(label("lblForgeLobbyDirectoryField")).build()),
+                add(new FLabel.Builder().text(label("lblForgeLobbyPublicHost")).build()),
+                add(new FLabel.Builder().text(label("lblForgeLobbyLanguage")).build())
+            };
+            private final FTextField[] inputs = {add(directory), add(address), add(language)};
+
+            @Override
+            protected void doLayout(final float width, final float height) {
+                final float padding = Utils.scale(8);
+                final float labelWidth = width * 0.42f;
+                final float rowHeight = height / inputs.length;
+                for (int i = 0; i < inputs.length; i++) {
+                    final float y = rowHeight * i;
+                    labels[i].setBounds(padding, y, labelWidth - 2 * padding, rowHeight);
+                    inputs[i].setBounds(labelWidth, y + (rowHeight - inputs[i].getHeight()) / 2,
+                            width - labelWidth - padding, inputs[i].getHeight());
+                }
             }
-        }, false);
+        };
+        fields.setHeight(3 * (directory.getHeight() + Utils.scale(6)));
+        new FOptionPane(summary, null, label("lblForgeLobbyPublish"), null, fields,
+                List.of(label("lblOK"), label("lblCancel")), 1, null) {
+            @Override
+            public void setResult(final int result) {
+                if (result != 0 || closed != server.getServerCloseFuture() || closed.isDone() || publishing == closed) {
+                    super.setResult(result);
+                    return;
+                }
+                final String input = address.getText().trim();
+                final String host = input.startsWith("[") && input.endsWith("]") ? input.substring(1, input.length() - 1) : input;
+                if (host.trim().isEmpty()) {
+                    setMessage(summary + "\n" + label("lblForgeLobbyInvalidFields"));
+                    return;
+                }
+                if (directory.getText().trim().isEmpty()) {
+                    setMessage(summary + "\n" + label("lblForgeLobbyInvalidDirectoryUrl"));
+                    return;
+                }
+                final ForgeLobbyClient api;
+                try {
+                    api = ForgeLobbyClient.selectDirectory(directory.getText(), MobileForgeLobbyDirectory::request);
+                } catch (final IllegalArgumentException e) {
+                    setMessage(summary + "\n" + label("lblForgeLobbyInvalidDirectoryUrl"));
+                    return;
+                }
+                super.setResult(result);
+                publish(api, closed, host, language.getSelectedItem().apiValue());
+            }
+        }.show();
     }
 
-    private static void publish(final ForgeLobbyClient api, final ChannelFuture closed, final String address, final String language) {
+    private static void publish(final ForgeLobbyClient api, final ChannelFuture closed, final String host, final String language) {
         final FServerManager server = FServerManager.getInstance();
         final var lobby = server.getHostedLobby();
         if (closed != server.getServerCloseFuture() || closed.isDone() || publishing == closed || lobby == null
                 || !(closed.channel().localAddress() instanceof InetSocketAddress listeningAddress)) {
             return;
         }
-        String host = address.trim();
-        if (host.startsWith("[") && host.endsWith("]")) {
-            host = host.substring(1, host.length() - 1);
-        }
-        if (host.isEmpty()) {
-            FOptionPane.showErrorDialog(label("lblForgeLobbyInvalidFields"), label("lblForgeLobbyTitle"));
-            return;
-        }
-
         final var details = new Announcement("", "", language, 2, 1, host, listeningAddress.getPort(),
                 GuiBase.getInterface().getCurrentVersion(), "", true);
         final var initial = ForgeLobbyRoomSync.snapshot(details, lobby);

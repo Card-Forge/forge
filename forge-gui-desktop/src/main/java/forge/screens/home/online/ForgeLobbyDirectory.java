@@ -130,16 +130,18 @@ final class ForgeLobbyDirectory {
             return;
         }
 
-        final ForgeLobbyClient api = chooseDirectory();
-        if (api == null || closed.isDone()) {
-            return;
-        }
+        final FTextField directory = new FTextField.Builder().text(ForgeLobbyClient.directoryUrl()).build();
+        directory.setColumns(25);
         final FTextField address = new FTextField.Builder().text(suggestedAddress).build();
         address.setColumns(25);
         final FComboBox<Language> language = new FComboBox<>(Language.values());
         language.setSelectedItem(Language.forLocale(FModel.getPreferences().getPref(FPref.UI_LANGUAGE)));
         final JPanel fields = new JPanel(new GridLayout(0, 2, 8, 4));
         fields.setOpaque(false);
+        final FLabel directoryLabel = new FLabel.Builder().text(label("lblForgeLobbyDirectoryField")).build();
+        directoryLabel.setLabelFor(directory);
+        fields.add(directoryLabel);
+        fields.add(directory);
         final FLabel addressLabel = new FLabel.Builder().text(label("lblForgeLobbyPublicHost")).build();
         addressLabel.setLabelFor(address);
         fields.add(addressLabel);
@@ -149,26 +151,37 @@ final class ForgeLobbyDirectory {
         fields.add(languageLabel);
         fields.add(language);
 
-        final FOptionPane dialog = new FOptionPane(label("lblForgeLobbyConsent"), label("lblForgeLobbyTitle"),
-                FOptionPane.INFORMATION_ICON, fields,
-                List.of(label("lblForgeLobbyPublish"), label("lblCancel")), 1);
-        dialog.setVisible(true);
-        final int result = dialog.getResult();
-        dialog.dispose();
-        if (result != 0 || closed.isDone()) {
+        final Announcement preview = new Announcement("", "", "", 2, 1, "", listeningAddress.getPort(), "", "", true);
+        final String summary = ForgeLobbyLabels.publication(ForgeLobbyRoomSync.snapshot(preview, lobby).announcement())
+                .replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+        final FOptionPane dialog = new FOptionPane(summary, label("lblForgeLobbyPublish"),
+                FOptionPane.INFORMATION_ICON, fields, List.of(label("lblOK"), label("lblCancel")), 1);
+        final ForgeLobbyClient api;
+        final String host;
+        try {
+            dialog.setVisible(true);
+            if (dialog.getResult() != 0 || closed != server.getServerCloseFuture() || closed.isDone()) {
+                return;
+            }
+            final String input = address.getText().trim();
+            host = input.startsWith("[") && input.endsWith("]") ? input.substring(1, input.length() - 1) : input;
+            if (host.isBlank()) {
+                FOptionPane.showErrorDialog(label("lblForgeLobbyInvalidFields"), label("lblForgeLobbyTitle"));
+                return;
+            }
+            if (directory.getText().isBlank()) {
+                FOptionPane.showErrorDialog(label("lblForgeLobbyInvalidDirectoryUrl"), label("lblForgeLobbyTitle"));
+                return;
+            }
+            api = ForgeLobbyClient.selectDirectory(directory.getText(), ForgeLobbyDirectory::request);
+        } catch (final IllegalArgumentException e) {
+            FOptionPane.showErrorDialog(label("lblForgeLobbyInvalidDirectoryUrl"), label("lblForgeLobbyTitle"));
             return;
+        } finally {
+            dialog.dispose();
         }
-
-        String host = address.getText().trim();
-        if (host.startsWith("[") && host.endsWith("]")) {
-            host = host.substring(1, host.length() - 1);
-        }
-        if (host.isEmpty()) {
-            FOptionPane.showErrorDialog(label("lblForgeLobbyInvalidFields"), label("lblForgeLobbyTitle"));
-            return;
-        }
-        final Announcement details = new Announcement("", "",
-                ((Language) language.getSelectedItem()).apiValue(), 2, 1, host, listeningAddress.getPort(), BuildInfo.getVersionString(), "", true);
+        final Announcement details = new Announcement("", "", ((Language) language.getSelectedItem()).apiValue(),
+                2, 1, host, listeningAddress.getPort(), BuildInfo.getVersionString(), "", true);
         final RoomState initial = ForgeLobbyRoomSync.snapshot(details, lobby);
         publishing = closed;
         REQUESTS.execute(() -> {
