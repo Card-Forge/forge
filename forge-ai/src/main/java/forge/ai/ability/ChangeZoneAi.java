@@ -10,6 +10,7 @@ import forge.card.CardType;
 import forge.card.MagicColor;
 import forge.card.mana.ManaCostShard;
 import forge.game.Game;
+import forge.game.GameActionUtil;
 import forge.game.GameEntity;
 import forge.game.GameObject;
 import forge.game.ability.AbilityKey;
@@ -20,6 +21,7 @@ import forge.game.combat.Combat;
 import forge.game.combat.CombatUtil;
 import forge.game.cost.*;
 import forge.game.keyword.Keyword;
+import forge.game.keyword.KeywordInterface;
 import forge.game.mana.ManaCostBeingPaid;
 import forge.game.phase.PhaseHandler;
 import forge.game.phase.PhaseType;
@@ -738,7 +740,10 @@ public class ChangeZoneAi extends SpellAbilityAi {
     }
 
     /** A creature that could block one of the attackers being declared at its defender, exiled until the end step. */
-    private static boolean takesABlockerOutOfTheWay(final Player ai, final Card c) {
+    private static boolean takesABlockerOutOfTheWay(final Player ai, final Card c, final CardCollectionView predictedAttackers) {
+        if (predictedAttackers != null) {
+            return c.isCreature() && predictedAttackers.stream().anyMatch(attacker -> CombatUtil.canBlock(attacker, c));
+        }
         final PhaseHandler ph = ai.getGame().getPhaseHandler();
         final Combat combat = ph.getCombat();
         if (!c.isCreature() || combat == null || !ph.is(PhaseType.COMBAT_DECLARE_ATTACKERS, ai)) {
@@ -782,12 +787,7 @@ public class ChangeZoneAi extends SpellAbilityAi {
             if (caster == null || card == null || !caster.isOpponentOf(ai) || spell.isCopied()) {
                 return false; // a copy is gone for good when it is returned
             }
-            final SpellAbility recast = card.getFirstSpellAbility();
-            if (recast == null) {
-                return false;
-            }
-            recast.setActivatingPlayer(caster);
-            if (!recast.isSpell() || !canCastAgain(recast, card, caster)) {
+            if (!canCastAgain(card, caster)) {
                 return false;
             }
         }
@@ -795,10 +795,56 @@ public class ChangeZoneAi extends SpellAbilityAi {
     }
 
     /**
-     * The whole of casting the returned card again: its restrictions, its timing (once the stack is empty again, which is when it
-     * comes back), and the full cost (the sacrifice of Culling the Weak, not just its mana).
+     * Whether any way of casting the returned card is available: its spells from the hand and their alternative costs (Force of
+     * Will by exiling a blue card). Card#getAllPossibleAbilities does not fit here, as the card is still on the stack and the
+     * timing to check is the one after it has come back.
      */
-    private static boolean canCastAgain(final SpellAbility recast, final Card card, final Player caster) {
+    private static boolean canCastAgain(final Card card, final Player caster) {
+        for (final SpellAbility spell : card.getSpellAbilities()) {
+            final ZoneType zone = spell.getRestrictions().getZone();
+            if (!spell.isSpell() || (zone != null && zone != ZoneType.Hand)) {
+                continue;
+            }
+            spell.setActivatingPlayer(caster);
+            final List<SpellAbility> options = Lists.newArrayList(spell);
+            // this also checks the conditions of the alternative cost (the Swamp of Snuff Out)
+            options.addAll(GameActionUtil.getAlternativeCosts(spell, caster, false));
+            for (final SpellAbility option : options) {
+                for (final SpellAbility recast : withAdditionalCostChoices(option)) {
+                    recast.setActivatingPlayer(caster);
+                    if (recast.isSpell() && canCastWith(recast, card, caster)) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * One ability per choice of an "as an additional cost, X or Y" spell, otherwise the ability itself.
+     * GameActionUtil#getAdditionalCostSpell drops every choice here, because the card is not in a zone it can be cast from.
+     */
+    private static List<SpellAbility> withAdditionalCostChoices(final SpellAbility sa) {
+        final List<SpellAbility> choices = new ArrayList<>();
+        for (final KeywordInterface inst : sa.getHostCard().getKeywords()) {
+            final String keyword = inst.getOriginal();
+            if (keyword.startsWith("AlternateAdditionalCost")) {
+                for (final String cost : keyword.split(":", 2)[1].split(":")) {
+                    final SpellAbility copy = sa.copy();
+                    copy.getPayCosts().add(new Cost(cost, false));
+                    choices.add(copy);
+                }
+            }
+        }
+        return choices.isEmpty() ? List.of(sa) : choices;
+    }
+
+    /**
+     * The whole of casting the returned card with this ability: its restrictions, its timing (once the stack is empty again,
+     * which is when it comes back), and the full cost (the sacrifice of Culling the Weak, not just its mana).
+     */
+    private static boolean canCastWith(final SpellAbility recast, final Card card, final Player caster) {
         final PhaseHandler ph = caster.getGame().getPhaseHandler();
         final boolean timing = recast.withFlash(card, caster) || (ph.isPlayerTurn(caster) && ph.getPhase().isMain());
         return timing && recast.getRestrictions().checkTimingRestrictions(card, recast)
@@ -1035,6 +1081,32 @@ public class ChangeZoneAi extends SpellAbilityAi {
      * @return a boolean.
      */
     private static boolean isPreferredTarget(final Player ai, final SpellAbility sa, final boolean mandatory, boolean immediately) {
+        return isPreferredTarget(ai, sa, mandatory, immediately, null);
+    }
+
+    /**
+     * What the AI would target with an attack trigger if these creatures attacked, chosen by the same code that chooses when the
+     * trigger is put on the stack, including its preference for its own permanents or a non-creature. Works on a copy of the
+     * ability. Empty when the choice cannot be known beforehand.
+     */
+    public static CardCollection predictAttackTriggerTargets(final Player ai, final SpellAbility sa,
+            final CardCollectionView attackers) {
+        // these are targeted by other code, or by someone else
+        if (sa.isHidden() || sa.hasParam("AILogic") || sa.hasParam("TargetingPlayer") || sa.hasParam("TargetsAtRandom")
+                || "X".equals(sa.getTargetRestrictions().getMinTargets())) {
+            return new CardCollection();
+        }
+        final SpellAbility copy = sa.copy(ai);
+        copy.setTrigger(sa.getRootAbility().getTrigger());
+        if (!isPreferredTarget(ai, copy, false, true, attackers)) {
+            return new CardCollection();
+        }
+        return new CardCollection(copy.getTargets().getTargetCards());
+    }
+
+    /** @param predictedAttackers null for a real choice; otherwise only a prediction, which must leave no trace in the AI's memory */
+    private static boolean isPreferredTarget(final Player ai, final SpellAbility sa, final boolean mandatory, boolean immediately,
+            final CardCollectionView predictedAttackers) {
         final Card source = sa.getHostCard();
         final List<ZoneType> origin = Lists.newArrayList();
         if (sa.hasParam("Origin")) {
@@ -1185,7 +1257,7 @@ public class ChangeZoneAi extends SpellAbilityAi {
                             CardLists.filter(ai.getOpponents().getCardsIn(ZoneType.Battlefield), CardPredicates.CREATURES).size() + ai.getOpponentsGreatestLifeTotal() + 10;
 
                     // remember that the card was bounced already unless it's a special combo case
-                    if (!saheeliFelidarCombo) {
+                    if (!saheeliFelidarCombo && predictedAttackers == null) {
                         rememberBouncedThisTurn(ai, tobounce);
                     }
 
@@ -1225,7 +1297,7 @@ public class ChangeZoneAi extends SpellAbilityAi {
                         if (blink) {
                             // a token never comes back; any other creature that could block comes back at the end step, which is
                             // all of the attack it has to be out of the way for (Phelia, #13090)
-                            return c.isToken() || takesABlockerOutOfTheWay(ai, c);
+                            return c.isToken() || takesABlockerOutOfTheWay(ai, c, predictedAttackers);
                         }
                         return c.isToken() || c.getCMC() > 0;
                     });

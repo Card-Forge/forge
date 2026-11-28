@@ -3166,6 +3166,19 @@ public class AiReportScenarioTest extends AITest {
         l.add(new Scenario("13111-phelia-protection-blocker", "Phelia does not attack into a creature with protection from monocolored: her trigger cannot target it", Fid.APPROX, "COMBAT_DECLARE_ATTACKERS", true,
                 c -> { c.bf("Phelia, Exuberant Shepherd", c.ai); c.bf("Guardian of the Guildpact", c.opp); },
                 c -> c.attackers().stream().anyMatch(a -> a.getName().startsWith("Phelia")) ? "AI attacked with Phelia into a blocker her trigger cannot exile" : null));
+        // alternative costs count as a way to cast: both for the card that would be exiled and for the card that is bounced
+        l.add(noPlay("13111-soul-spike-snuff-out-life", "Soul Spike does not exile Snuff Out, castable for 4 life with a Swamp although the Swamp is tapped", Fid.APPROX, M1, false, "Soul Spike",
+                c -> { c.bf("Swamp", c.ai).tap(true, null, null); c.hand("Soul Spike", c.ai); c.hand("Snuff Out", c.ai); c.hand("Sovereign's Bite", c.ai); c.bf("Noble Hierarch", c.opp); }));
+        l.add(play("13111-soul-spike-snuff-out-no-swamp", "control: without a Swamp Snuff Out cannot be cast for life, so it may be exiled", Fid.APPROX, M1, false, "Soul Spike",
+                c -> { c.bf("Plains", c.ai).tap(true, null, null); c.hand("Soul Spike", c.ai); c.hand("Snuff Out", c.ai); c.hand("Sovereign's Bite", c.ai); c.bf("Noble Hierarch", c.opp); }));
+        l.add(noPlay("13111-reprieve-force-of-will-pitch", "Reprieve is not cast on Force of Will: with another blue card and the life it can be cast again without mana", Fid.APPROX, M1, false, "Reprieve",
+                c -> { c.hand("Counterspell", c.opp); c.bf("Plains", 2, c.ai); c.hand("Reprieve", c.ai); forceOfWillOnStack(c); }));
+        l.add(play("13111-reprieve-force-of-will-no-blue", "control: without another blue card or mana Force of Will cannot be cast again", Fid.APPROX, M1, false, "Reprieve",
+                c -> { c.bf("Plains", 2, c.ai); c.hand("Reprieve", c.ai); forceOfWillOnStack(c); }));
+        // the combat estimate follows the real targeting: Phelia would rather blink her own Elvish Visionary than the blocker
+        l.add(new Scenario("13111-phelia-own-etb-first", "Phelia does not attack into a Hill Giant when her trigger would blink her own Elvish Visionary instead", Fid.APPROX, "COMBAT_DECLARE_ATTACKERS", true,
+                c -> { c.bf("Phelia, Exuberant Shepherd", c.ai); c.bf("Elvish Visionary", c.ai); c.bf("Hill Giant", c.opp); },
+                c -> c.attackers().stream().anyMatch(a -> a.getName().startsWith("Phelia")) ? "AI attacked with Phelia, counting on an exile that goes to Elvish Visionary" : null));
         return l;
     }
 
@@ -3333,6 +3346,19 @@ public class AiReportScenarioTest extends AITest {
         }
         if (card != null && !card.isTapped()) { return host + " was activated " + activations + " time(s) and is still untapped" + c.trace; }
         return activations > 1 ? host + " was activated " + activations + " times in a row" + c.trace : null;
+    }
+
+    /**
+     * The opponent's Force of Will countering the AI's Divination. It needs that target: a spell without one never gets on the
+     * stack, and "should NOT play Reprieve" would then pass with nothing to return. Divination is no creature and cheaper than
+     * Force of Will, so Reprieve's AI picks Force of Will.
+     */
+    private static void forceOfWillOnStack(final Ctx c) {
+        c.castOnStack(c.ai, "Divination");
+        c.castOnStack(c.opp, "Force of Will", c.game.getStack().peekAbility());
+        if (c.game.getStack().size() != 2 || !"Force of Will".equals(c.game.getStack().peekAbility().getHostCard().getName())) {
+            throw new AssertionError("setup: Force of Will is not on the stack above Divination");
+        }
     }
 
     /** Phelia is attacking: what does the AI aim her attack trigger at? */

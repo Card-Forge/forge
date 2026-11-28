@@ -20,6 +20,7 @@ package forge.ai;
 import com.google.common.collect.Iterables;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
+import forge.ai.ability.ChangeZoneAi;
 import org.apache.commons.lang3.StringUtils;
 import forge.ai.ability.AnimateAi;
 import forge.game.GameEntity;
@@ -401,18 +402,28 @@ public class AiAttackController {
         return false;
     }
 
-    private static final java.util.Set<String> CONDITION_KEYS = java.util.Set.of("IsPresent", "IsPresent2", "CheckSVar", "CheckSVar2",
-            "Metalcraft", "Threshold", "Hellbent", "Delirium", "Revolt", "Morbid", "Ascend", "Adamant", "Raid", "Fateful");
+    /** Trigger params that decide whether it fires: those of CardTraitBase, Trigger and TriggerAttacks. */
+    private static final java.util.Set<String> CONDITION_KEYS = java.util.Set.of(
+            "Condition", "CheckDefinedPlayer", "CheckSVar", "IsPresent", "IsPresent2",
+            "Metalcraft", "Delirium", "Threshold", "Hellbent", "Bloodthirst", "FatefulHour", "Monarch", "Revolt", "Blessing",
+            "EnduringStory", "DayTime", "Adamant", "LifeTotal", "ManaSpent", "ManaNotSpent", "ClassLevel",
+            "WerewolfTransformCondition", "WerewolfUntransformCondition",
+            "APlayerHasMoreLifeThanEachOther", "APlayerHasMostCardsInHand",
+            "ResolvedLimit", "ActivationLimit", "GameActivationLimit",
+            "Phase", "PhaseCount", "PlayerTurn", "NotPlayerTurn", "OpponentTurn", "FirstCombat", "TurnCount",
+            "Attacked", "Alone", "FirstAttack", "DefendingPlayerPoisoned", "AttackDifferentPlayers");
 
-    /** An intervening-if on the trigger or a condition on the effect: whether it removes anything is not known beforehand. */
+    /**
+     * An intervening-if on the trigger, or a condition or "unless" cost on the effect or any ability above it in the chain:
+     * whether it removes anything is not known beforehand.
+     */
     private static boolean isConditional(final Trigger trigger, final SpellAbility sa) {
-        for (final String key : trigger.getMapParams().keySet()) {
-            if (CONDITION_KEYS.contains(key)) {
-                return true;
-            }
+        if (trigger.getMapParams().keySet().stream().anyMatch(CONDITION_KEYS::contains)) {
+            return true;
         }
-        for (final String key : sa.getMapParams().keySet()) {
-            if (key.startsWith("Condition")) {
+        for (SpellAbility link = sa; link != null; link = link.getParent()) {
+            if (link.getMapParams().keySet().stream()
+                    .anyMatch(key -> key.startsWith("Condition") || "UnlessCost".equals(key))) {
                 return true;
             }
         }
@@ -420,12 +431,13 @@ public class AiAttackController {
     }
 
     /**
-     * "Whenever ~ attacks, exile (or return to hand) up to N target creatures/permanents": the blockers that trigger can take
-     * out of the way. Only those the ability can legally target (a land that is a creature is not a "nonland permanent", shroud,
-     * hexproof and protection stop it), at most as many as it has targets, and nothing from a trigger with a condition.
+     * "Whenever ~ attacks, exile (or return to hand) up to N target creatures/permanents": the blockers that trigger takes out
+     * of the way. Only those the AI's targeting really picks, since it may prefer another permanent (its own to blink, a
+     * planeswalker or other non-creature), and nothing from a trigger with a condition.
      */
     static CardCollection blockersRemovedByAttackTrigger(final Card attacker, final CardCollectionView blockers) {
         final CardCollection removed = new CardCollection();
+        final Player ai = attacker.getController();
         for (final Trigger trigger : attacker.getTriggers()) {
             if (!TriggerType.Attacks.equals(trigger.getMode()) || !trigger.hasParam("ValidCard")
                     || !trigger.matchesValidParam("ValidCard", attacker)) {
@@ -438,17 +450,19 @@ public class AiAttackController {
                         || isConditional(trigger, sa)) {
                     continue;
                 }
-                sa.setActivatingPlayer(attacker.getController());
-                final CardCollection legal = new CardCollection();
-                for (final Card blocker : blockers) {
-                    if (!removed.contains(blocker) && sa.canTarget(blocker)) {
-                        legal.add(blocker);
-                    }
+                sa.setActivatingPlayer(ai);
+                // Which creatures will attack is still open, and that changes what the targeting sees as a blocker. Count only
+                // what it picks both when this creature attacks alone and when everything that can attacks with it.
+                final CardCollection everyAttacker = CardLists.filter(ai.getCreaturesInPlay(), c -> CombatUtil.canAttack(c));
+                if (!everyAttacker.contains(attacker)) {
+                    everyAttacker.add(attacker);
                 }
-                for (int i = 0; i < sa.getMaxTargets() && !legal.isEmpty(); i++) {
-                    final Card best = ComputerUtilCard.getBestCreatureAI(legal);
-                    removed.add(best);
-                    legal.remove(best);
+                final CardCollection alone = ChangeZoneAi.predictAttackTriggerTargets(ai, sa, new CardCollection(attacker));
+                final CardCollection together = ChangeZoneAi.predictAttackTriggerTargets(ai, sa, everyAttacker);
+                for (final Card target : alone) {
+                    if (together.contains(target) && blockers.contains(target) && !removed.contains(target)) {
+                        removed.add(target);
+                    }
                 }
             }
         }
