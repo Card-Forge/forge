@@ -134,18 +134,12 @@ final class ForgeLobbyDirectory {
         if (api == null || closed.isDone()) {
             return;
         }
-        final FTextField name = new FTextField.Builder().maxLength(120).build();
-        name.setColumns(25);
         final FTextField address = new FTextField.Builder().text(suggestedAddress).build();
         address.setColumns(25);
         final FComboBox<Language> language = new FComboBox<>(Language.values());
         language.setSelectedItem(Language.forLocale(FModel.getPreferences().getPref(FPref.UI_LANGUAGE)));
         final JPanel fields = new JPanel(new GridLayout(0, 2, 8, 4));
         fields.setOpaque(false);
-        final FLabel nameLabel = new FLabel.Builder().text(label("lblForgeLobbyRoomName")).build();
-        nameLabel.setLabelFor(name);
-        fields.add(nameLabel);
-        fields.add(name);
         final FLabel addressLabel = new FLabel.Builder().text(label("lblForgeLobbyPublicHost")).build();
         addressLabel.setLabelFor(address);
         fields.add(addressLabel);
@@ -169,11 +163,11 @@ final class ForgeLobbyDirectory {
         if (host.startsWith("[") && host.endsWith("]")) {
             host = host.substring(1, host.length() - 1);
         }
-        if (host.isEmpty() || name.getText().trim().length() > 120) {
+        if (host.isEmpty()) {
             FOptionPane.showErrorDialog(label("lblForgeLobbyInvalidFields"), label("lblForgeLobbyTitle"));
             return;
         }
-        final Announcement details = new Announcement(name.getText().trim(), "Otro",
+        final Announcement details = new Announcement("", "",
                 ((Language) language.getSelectedItem()).apiValue(), 2, 1, host, listeningAddress.getPort(), BuildInfo.getVersionString(), "", true);
         final RoomState initial = ForgeLobbyRoomSync.snapshot(details, lobby);
         publishing = closed;

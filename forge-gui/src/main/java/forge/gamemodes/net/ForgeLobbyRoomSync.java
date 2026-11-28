@@ -2,6 +2,7 @@ package forge.gamemodes.net;
 
 import forge.game.GameFormat;
 import forge.game.GameType;
+import forge.deck.FormatChoices;
 import forge.gamemodes.match.LobbySlotType;
 import forge.gamemodes.net.ForgeLobbyClient.Announcement;
 import forge.gamemodes.net.ForgeLobbyClient.Publication;
@@ -10,6 +11,7 @@ import forge.gui.FThreads;
 import io.netty.channel.ChannelFuture;
 
 import java.io.IOException;
+import java.util.StringJoiner;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
@@ -141,7 +143,10 @@ public final class ForgeLobbyRoomSync {
         final var event = lobby.getCurrentEvent();
         final String formatName;
         if (!lobby.getData().isLimitedMode()) {
-            formatName = formatName(lobby.getFormatChoice());
+            final StringJoiner formats = new StringJoiner(" + ").add(formatName(lobby.getFormatChoice()));
+            FormatChoices.VARIANTS.stream().filter(lobby::hasVariant)
+                    .map(GameType::getEnglishName).forEach(formats::add);
+            formatName = formats.toString();
         } else if (event == null) {
             formatName = "Limited";
         } else {
@@ -150,9 +155,12 @@ public final class ForgeLobbyRoomSync {
                 case SEALED -> "Sealed";
             };
         }
-        final String category = formatCategory(formatName);
-        return new RoomState(new Announcement(details.name(), category, details.language(), capacity, players,
-                details.address(), details.port(), details.version(), "Otro".equals(category) ? formatName : "", true), status);
+        final String hostName = lobby.getSlot(0).getName();
+        final int nameLength = Math.min(120, hostName.length());
+        final int nameEnd = nameLength < hostName.length() && Character.isHighSurrogate(hostName.charAt(nameLength - 1))
+                ? nameLength - 1 : nameLength;
+        return new RoomState(new Announcement(hostName.substring(0, nameEnd), formatName, details.language(), capacity,
+                players, details.address(), details.port(), details.version(), details.description(), true), status);
     }
 
     private static String formatName(final Object choice) {
@@ -162,13 +170,6 @@ public final class ForgeLobbyRoomSync {
         if (choice instanceof GameType type) {
             return type.getEnglishName();
         }
-        return "";
-    }
-
-    private static String formatCategory(final String name) {
-        return switch (name) {
-            case "Commander", "Modern", "Standard", "Pauper", "Legacy", "Vintage" -> name;
-            default -> "Otro";
-        };
+        return GameType.Constructed.getEnglishName();
     }
 }

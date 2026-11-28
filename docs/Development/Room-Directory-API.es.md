@@ -9,7 +9,7 @@ El directorio guarda anuncios de partidas. El anfitrión abre el servidor multij
 1. En PC o Android, elige **Buscar partidas en un directorio** en el menú de juego en línea. Para anunciar una partida que alojas, elige **Publicar en un directorio** en el diálogo de direcciones del servidor.
 2. Introduce una URL HTTPS. Sirve la URL base, como `https://forge-lobby.pages.dev`, o el endpoint completo, como `https://forge-lobby.pages.dev/api/v1/rooms`. Usa una URL sin credenciales, parámetros, fragmentos ni signos de igual literales.
 3. Confirma la URL. Forge guarda la última que confirmes en ese dispositivo. Si confirmas el campo vacío, borras la URL guardada. Si cancelas, se conserva la anterior.
-4. Para publicar, revisa la dirección y el puerto que compartirás. Al confirmar, pasan a ser visibles para quienes tengan acceso al directorio.
+4. Para publicar, revisa la dirección y el puerto que compartirás. Al confirmar, tu nombre de jugador, la dirección y el puerto pasan a ser visibles para quienes tengan acceso al directorio.
 
 La configuración general empieza vacía. Las builds de prueba del fork muestran `https://forge-lobby.pages.dev` por defecto en una instalación nueva. Puedes confirmarla, cambiarla o borrarla. Si cambias la URL, las búsquedas y publicaciones nuevas usan la nueva dirección. Una sala ya publicada sigue actualizándose en el directorio que emitió su token.
 
@@ -30,7 +30,7 @@ Ejemplo de anuncio:
 
 ```json
 {
-  "name": "Commander del viernes",
+  "name": "Viti",
   "format": "Commander",
   "language": "Español",
   "capacity": 4,
@@ -44,7 +44,7 @@ Ejemplo de anuncio:
 ```
 
 - `capacity` es el total de plazas. `players` cuenta las ocupadas, incluido el anfitrión. Valida `1 <= players <= capacity` y que el puerto TCP esté entre 1 y 65535. La dirección es un dominio o una IP sin corchetes ni puerto. El servidor del directorio trata esa dirección como un dato del anuncio.
-- Los formatos de la API v1 son `Commander`, `Modern`, `Standard`, `Pauper`, `Legacy`, `Vintage` y `Otro`. Al usar `Otro`, Forge envía el nombre del formato concreto en `description`. Los idiomas admitidos son `Español`, `Inglés`, `Portugués`, `Francés`, `Alemán` y `Otro`.
+- `format` es el nombre del formato en Forge, como `Pioneer`. Puede incluir variantes activas, como `Commander + Planechase`. Acepta nombres de hasta 240 caracteres para admitir formatos personalizados y futuros. Los idiomas admitidos son `Español`, `Inglés`, `Portugués`, `Francés`, `Alemán` y `Otro`.
 - POST crea una sala en estado `open`. PATCH envía `open`, `full` o `started`. Forge actualiza el anuncio cuando cambia la sala y lo refresca aproximadamente cada 60 segundos. Oculta los anuncios tras varios refrescos perdidos. Al dejar de alojar, Forge envía DELETE.
 - Cada entrada de GET incluye `name`, `format`, `language`, `address`, `port`, `version`, `status` y `availableSlots` (`capacity - players`). Puede incluir también `id`, `capacity`, `players`, `description` y `updatedAt`. Forge ofrece las salas abiertas con plazas libres. Excluye tanto el token como su hash de la respuesta pública.
 

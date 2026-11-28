@@ -15,7 +15,6 @@ app.config["MAX_CONTENT_LENGTH"] = 8192
 PATH = "/api/v1/rooms"
 TTL = 300
 MAX_ROOMS = 100
-FORMATS = {"Commander", "Modern", "Standard", "Pauper", "Legacy", "Vintage", "Otro"}
 LANGUAGES = {"Español", "Inglés", "Portugués", "Francés", "Alemán", "Otro"}
 STATUSES = {"open", "full", "started"}
 lock = threading.Lock()
@@ -38,14 +37,15 @@ def announcement():
     if not isinstance(body, dict) or body.get("publicAddressAccepted") is not True:
         abort(400)
     fields = {}
-    for key, limit in {"name": 120, "format": 32, "language": 32, "version": 80,
+    for key, limit in {"name": 120, "format": 240, "language": 32, "version": 80,
                        "description": 500, "address": 253}.items():
         value = body.get(key)
         if not isinstance(value, str) or len(value) > limit:
             abort(400)
         fields[key] = value
     if (not fields["address"] or any(c.isspace() or c in "[]/?#@\\" for c in fields["address"])
-            or fields["format"] not in FORMATS or fields["language"] not in LANGUAGES):
+            or not fields["format"].strip() or any(c in "\r\n\t" for c in fields["format"])
+            or fields["language"] not in LANGUAGES):
         abort(400)
     for key in ("capacity", "players", "port"):
         fields[key] = body.get(key)

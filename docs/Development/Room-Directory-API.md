@@ -8,7 +8,7 @@ A room directory stores listings. The Forge host opens its normal multiplayer li
 
 On desktop or mobile, choose **Find games in a room directory** from the online lobby or **Publish to a room directory** from the host addresses dialog. Enter the HTTPS base URL (for example, `https://directory.example.org`) or the complete `https://directory.example.org/api/v1/rooms` endpoint. The URL must omit embedded credentials, query parameters, fragments and literal equals signs. An installation starts with an empty setting. Forge remembers each confirmed URL on that device. Confirming an empty field clears it. Cancel leaves the previous URL in place.
 
-A host confirms that its game address and port will be shared before Forge publishes. Selecting another directory affects subsequent browse and publish operations. An existing listing keeps using the directory that issued its token until hosting ends or the listing expires.
+A host confirms that its player name, game address and port will be shared before Forge publishes. Selecting another directory affects subsequent browse and publish operations. An existing listing keeps using the directory that issued its token until hosting ends or the listing expires.
 
 ## HTTP contract
 
@@ -27,7 +27,7 @@ Example announcement:
 
 ```json
 {
-  "name": "Friday Commander",
+  "name": "Viti",
   "format": "Commander",
   "language": "Inglés",
   "capacity": 4,
@@ -41,7 +41,7 @@ Example announcement:
 ```
 
 - `capacity` is total configured seats and `players` is occupied seats, including the host. Enforce `1 <= players <= capacity` and a valid TCP port. Forge sends the address as a hostname or an IP literal without brackets or a port. Keep the address as listing data and never connect to it from the directory server.
-- For compatibility with the existing v1 API, formats are `Commander`, `Modern`, `Standard`, `Pauper`, `Legacy`, `Vintage` and `Otro`. Forge sends the specific format in `description` when using `Otro`. Language values are `Español`, `Inglés`, `Portugués`, `Francés`, `Alemán` and `Otro`.
+- `format` is the Forge format name, such as `Pioneer`, optionally followed by lobby variants, such as `Commander + Planechase`. Accept non-empty names up to 240 characters so that custom formats and new formats can be listed. Language values are `Español`, `Inglés`, `Portugués`, `Francés`, `Alemán` and `Otro`.
 - POST creates an `open` listing. PATCH sends `open`, `full` or `started`. Forge sends a PATCH when room state changes and refreshes it about every 60 seconds while hosting. Expire stale listings after several missed refreshes and remove them from GET. DELETE removes the listing when Forge stops hosting.
 - A public list entry includes `name`, `format`, `language`, `address`, `port`, `version`, `status` and integer `availableSlots` (`capacity - players`). A directory can additionally return `id`, `capacity`, `players`, `description` and `updatedAt`. Forge only offers open listings with available seats. Never include the ownership token or the stored token hash in a list entry.
 

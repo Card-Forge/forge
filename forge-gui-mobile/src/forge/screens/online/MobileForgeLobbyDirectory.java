@@ -156,27 +156,23 @@ final class MobileForgeLobbyDirectory {
         }
         FOptionPane.showInputDialog(label("lblForgeLobbyPublicHost"), label("lblForgeLobbyTitle"), suggestedAddress, null, address -> {
             if (address != null) {
-                FOptionPane.showInputDialog(label("lblForgeLobbyRoomName"), label("lblForgeLobbyTitle"), "", null, name -> {
-                    if (name != null) {
-                        FOptionPane.showInputDialog(label("lblForgeLobbyLanguage"), label("lblForgeLobbyTitle"),
-                                Language.forLocale(FModel.getPreferences().getPref(FPref.UI_LANGUAGE)),
-                                List.of(Language.values()), language -> {
-                                    if (language != null) {
-                                        FOptionPane.showConfirmDialog(label("lblForgeLobbyConsent"), label("lblForgeLobbyTitle"), false,
-                                                accepted -> {
-                                                    if (accepted) {
-                                                        publish(api, closed, address, name, language.apiValue());
-                                                    }
-                                                });
-                                    }
-                                }, false);
-                    }
-                }, false);
+                FOptionPane.showInputDialog(label("lblForgeLobbyLanguage"), label("lblForgeLobbyTitle"),
+                        Language.forLocale(FModel.getPreferences().getPref(FPref.UI_LANGUAGE)),
+                        List.of(Language.values()), language -> {
+                            if (language != null) {
+                                FOptionPane.showConfirmDialog(label("lblForgeLobbyConsent"), label("lblForgeLobbyTitle"), false,
+                                        accepted -> {
+                                            if (accepted) {
+                                                publish(api, closed, address, language.apiValue());
+                                            }
+                                        });
+                            }
+                        }, false);
             }
         }, false);
     }
 
-    private static void publish(final ForgeLobbyClient api, final ChannelFuture closed, final String address, final String name, final String language) {
+    private static void publish(final ForgeLobbyClient api, final ChannelFuture closed, final String address, final String language) {
         final FServerManager server = FServerManager.getInstance();
         final var lobby = server.getHostedLobby();
         if (closed != server.getServerCloseFuture() || closed.isDone() || publishing == closed || lobby == null
@@ -187,12 +183,12 @@ final class MobileForgeLobbyDirectory {
         if (host.startsWith("[") && host.endsWith("]")) {
             host = host.substring(1, host.length() - 1);
         }
-        if (host.isEmpty() || name.trim().length() > 120) {
+        if (host.isEmpty()) {
             FOptionPane.showErrorDialog(label("lblForgeLobbyInvalidFields"), label("lblForgeLobbyTitle"));
             return;
         }
 
-        final var details = new Announcement(name.trim(), "Otro", language, 2, 1, host, listeningAddress.getPort(),
+        final var details = new Announcement("", "", language, 2, 1, host, listeningAddress.getPort(),
                 GuiBase.getInterface().getCurrentVersion(), "", true);
         final var initial = ForgeLobbyRoomSync.snapshot(details, lobby);
         publishing = closed;
