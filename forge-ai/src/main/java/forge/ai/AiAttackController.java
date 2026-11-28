@@ -435,7 +435,8 @@ public class AiAttackController {
      * of the way. Only those the AI's targeting really picks, since it may prefer another permanent (its own to blink, a
      * planeswalker or other non-creature), and nothing from a trigger with a condition.
      */
-    static CardCollection blockersRemovedByAttackTrigger(final Card attacker, final CardCollectionView blockers) {
+    static CardCollection blockersRemovedByAttackTrigger(final Card attacker, final CardCollectionView blockers,
+            final Player defendingPlayer) {
         final CardCollection removed = new CardCollection();
         final Player ai = attacker.getController();
         for (final Trigger trigger : attacker.getTriggers()) {
@@ -453,12 +454,15 @@ public class AiAttackController {
                 sa.setActivatingPlayer(ai);
                 // Which creatures will attack is still open, and that changes what the targeting sees as a blocker. Count only
                 // what it picks both when this creature attacks alone and when everything that can attacks with it.
-                final CardCollection everyAttacker = CardLists.filter(ai.getCreaturesInPlay(), c -> CombatUtil.canAttack(c));
+                final CardCollection everyAttacker = CardLists.filter(ai.getCreaturesInPlay(),
+                        c -> CombatUtil.canAttack(c, defendingPlayer));
                 if (!everyAttacker.contains(attacker)) {
                     everyAttacker.add(attacker);
                 }
-                final CardCollection alone = ChangeZoneAi.predictAttackTriggerTargets(ai, sa, new CardCollection(attacker));
-                final CardCollection together = ChangeZoneAi.predictAttackTriggerTargets(ai, sa, everyAttacker);
+                final CardCollection alone = ChangeZoneAi.predictAttackTriggerTargets(ai, sa, new CardCollection(attacker),
+                        defendingPlayer);
+                final CardCollection together = ChangeZoneAi.predictAttackTriggerTargets(ai, sa, everyAttacker,
+                        defendingPlayer);
                 for (final Card target : alone) {
                     if (together.contains(target) && blockers.contains(target) && !removed.contains(target)) {
                         removed.add(target);
@@ -1657,7 +1661,7 @@ public class AiAttackController {
             CardCollection validBlockers = CardLists.filter(defenders, defender1 -> CombatUtil.canBlock(attacker, defender1));
             // an attack trigger that exiles/bounces a creature (Phelia, #13090) takes the best blocker out of the way
             if (!validBlockers.isEmpty()) {
-                validBlockers.removeAll(blockersRemovedByAttackTrigger(attacker, validBlockers));
+                validBlockers.removeAll(blockersRemovedByAttackTrigger(attacker, validBlockers, defendingOpponent));
             }
 
             canTrampleOverDefenders = attacker.hasKeyword(Keyword.TRAMPLE) && attacker.getNetCombatDamage() > Aggregates.sum(validBlockers, Card::getNetToughness);

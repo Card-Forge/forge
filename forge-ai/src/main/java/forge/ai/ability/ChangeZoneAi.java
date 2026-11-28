@@ -4,6 +4,7 @@ import com.google.common.collect.Iterables;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.google.common.collect.Multiset;
+import com.google.common.collect.Sets;
 
 import forge.ai.*;
 import forge.card.CardType;
@@ -38,7 +39,6 @@ import forge.game.staticability.StaticAbilityMode;
 import forge.game.staticability.StaticAbilityMustTarget;
 import forge.game.trigger.Trigger;
 import forge.game.trigger.TriggerType;
-import forge.game.zone.Zone;
 import forge.game.zone.ZoneType;
 import forge.util.Aggregates;
 import forge.util.MyRandom;
@@ -744,9 +744,11 @@ public class ChangeZoneAi extends SpellAbilityAi {
     }
 
     /** A creature that could block one of the attackers being declared at its defender, exiled until the end step. */
-    private static boolean takesABlockerOutOfTheWay(final Player ai, final Card c, final CardCollectionView predictedAttackers) {
-        if (predictedAttackers != null) {
-            return c.isCreature() && predictedAttackers.stream().anyMatch(attacker -> CombatUtil.canBlock(attacker, c));
+    private static boolean takesABlockerOutOfTheWay(final Player ai, final Card c, final PredictedAttack prediction) {
+        if (prediction != null) {
+            // as below, only the creatures of the player that is attacked block
+            return c.isCreature() && c.getController().equals(prediction.defendingPlayer())
+                    && prediction.attackers().stream().anyMatch(attacker -> CombatUtil.canBlock(attacker, c));
         }
         final PhaseHandler ph = ai.getGame().getPhaseHandler();
         final Combat combat = ph.getCombat();
@@ -766,9 +768,10 @@ public class ChangeZoneAi extends SpellAbilityAi {
     }
 
     /**
-     * Whether every spell this returns to hand belongs to an opponent who can cast it again right away: the card back from
-     * the hand, paid with the mana (colors and cost changes included) that is still untapped now. Reprieve on a Noble
-     * Hierarch with plenty of Forests open only costs the player a little mana; against Counterspell with two Forests it counters.
+     * Whether every spell this returns to hand is the card of an opponent who can cast it again right away: the card goes back
+     * to its owner's hand, whoever cast it, and from there is paid with the mana (colors and cost changes included) that is
+     * still untapped now. Reprieve on a Noble Hierarch with plenty of Forests open only costs the player a little mana; against
+     * Counterspell with two Forests it counters.
      */
     private static boolean targetsSpellItsOwnerCanRecast(final SpellAbility sa) {
         final Player ai = sa.getActivatingPlayer();
@@ -786,12 +789,12 @@ public class ChangeZoneAi extends SpellAbilityAi {
             return false;
         }
         for (final SpellAbility spell : spells) {
-            final Player caster = spell.getActivatingPlayer(); // the one who cast it, not necessarily the owner
             final Card card = spell.getHostCard();
-            if (caster == null || card == null || !caster.isOpponentOf(ai) || spell.isCopied()) {
+            if (card == null || spell.isCopied()) {
                 return false; // a copy is gone for good when it is returned
             }
-            if (!canCastAgain(card, caster)) {
+            final Player owner = card.getOwner(); // not necessarily the one who cast it (cast from exile with Gonti)
+            if (!owner.isOpponentOf(ai) || !canCastAgain(card, owner)) {
                 return false;
             }
         }
@@ -799,17 +802,43 @@ public class ChangeZoneAi extends SpellAbilityAi {
     }
 
     /**
-     * Whether any way of casting the returned card is available: its spells from the hand and their alternative costs (Force of
-     * Will by exiling a blue card). Card#getAllPossibleAbilities does not fit here, as the card is still on the stack and the
-     * timing to check is the one after it has come back.
+     * Whether the owner could cast the card once it is back in hand. Judged on a copy placed there, as GameActionUtil does for
+     * an alternate host: the owner controls it, and what applies to cards in that hand applies to it (Omniscience). The spell on
+     * the stack is left as it is.
      */
-    private static boolean canCastAgain(final Card card, final Player caster) {
+    private static boolean canCastAgain(final Card card, final Player owner) {
+        final Game game = owner.getGame();
+        game.getTracker().freeze(); // this check should not update the view
+        try {
+            final Card returned = CardCopyService.getLKICopy(card);
+            returned.setController(owner, 0);
+            returned.setLastKnownZone(owner.getZone(ZoneType.Hand));
+            // "can't cast spells from anywhere other than their hands" must not see where it was cast from this time
+            returned.setCastFrom(owner.getZone(ZoneType.Hand));
+            returned.setCastSA(null);
+            returned.clearStaticChangedCardKeywords(false);
+            game.getAction().checkStaticAbilities(false, Sets.newHashSet(returned), new CardCollection(returned));
+            return hasCastableSpell(returned, owner);
+        } finally {
+            game.getAction().checkStaticAbilities(false);
+            game.getTracker().clearDelayed();
+            game.getTracker().unfreeze();
+        }
+    }
+
+    /**
+     * Whether any way of casting the card in hand is available: its spells, their alternative costs (Force of Will by exiling a
+     * blue card) and permissions to cast them. Card#getAllPossibleAbilities does not fit here, as the timing to check is the one
+     * after the card has come back.
+     */
+    private static boolean hasCastableSpell(final Card card, final Player caster) {
         for (final SpellAbility spell : card.getSpellAbilities()) {
             final ZoneType zone = spell.getRestrictions().getZone();
             if (!spell.isSpell() || (zone != null && zone != ZoneType.Hand)) {
                 continue;
             }
             spell.setActivatingPlayer(caster);
+            spell.resetTargets(); // those of the spell on the stack say nothing about what casting it again costs
             final List<SpellAbility> options = Lists.newArrayList(spell);
             // this also checks the conditions of the alternative cost (the Swamp of Snuff Out)
             options.addAll(GameActionUtil.getAlternativeCosts(spell, caster, false));
@@ -846,9 +875,8 @@ public class ChangeZoneAi extends SpellAbilityAi {
 
     /**
      * The whole of casting the returned card with this ability: its timing (once the stack is empty again, which is when it
-     * comes back), its own restrictions, effects that prohibit casting it (Abeyance, Rule of Law), and the full cost (the
-     * sacrifice of Culling the Weak, not just its mana). The card is judged as one cast from the hand, and is left as it was:
-     * it is still the spell on the stack.
+     * comes back), who may activate it, its own restrictions, effects that prohibit casting it (Abeyance, Rule of Law), and the
+     * full cost (the sacrifice of Culling the Weak, not just its mana).
      */
     private static boolean canCastWith(final SpellAbility recast, final Card card, final Player caster) {
         final PhaseHandler ph = caster.getGame().getPhaseHandler();
@@ -861,19 +889,11 @@ public class ChangeZoneAi extends SpellAbilityAi {
         if (cost.hasManaCost() && cost.getCostMana().getMana().isNoCost()) {
             return false;
         }
-        final Zone castFrom = card.getCastFrom();
-        final SpellAbility castSA = card.getCastSA();
-        // "can't cast spells from anywhere other than their hands" must not see where it was cast from this time
-        card.setCastFrom(caster.getZone(ZoneType.Hand));
-        try {
-            return recast.getRestrictions().checkTimingRestrictions(card, recast)
-                    && recast.getRestrictions().checkOtherRestrictions(card, recast, caster)
-                    && isAllowedOnceReturned(recast, card, caster, sorceryTiming)
-                    && ComputerUtilCost.canPayCost(recast, caster, false);
-        } finally {
-            card.setCastFrom(castFrom);
-            card.setCastSA(castSA); // the check of the restrictions sets it to the ability it is asked about
-        }
+        return recast.getRestrictions().checkActivatorRestrictions(card, recast)
+                && recast.getRestrictions().checkTimingRestrictions(card, recast)
+                && recast.getRestrictions().checkOtherRestrictions(card, recast, caster)
+                && isAllowedOnceReturned(recast, card, caster, sorceryTiming)
+                && ComputerUtilCost.canPayCost(recast, caster, false);
     }
 
     /**
@@ -1133,13 +1153,17 @@ public class ChangeZoneAi extends SpellAbilityAi {
         return isPreferredTarget(ai, sa, mandatory, immediately, null);
     }
 
+    /** An attack that is only being considered: these creatures attacking this player, or its planeswalkers and battles. */
+    private record PredictedAttack(CardCollectionView attackers, Player defendingPlayer) {
+    }
+
     /**
      * What the AI would target with an attack trigger if these creatures attacked, chosen by the same code that chooses when the
      * trigger is put on the stack, including its preference for its own permanents or a non-creature. Works on a copy of the
      * ability. Empty when the choice cannot be known beforehand.
      */
     public static CardCollection predictAttackTriggerTargets(final Player ai, final SpellAbility sa,
-            final CardCollectionView attackers) {
+            final CardCollectionView attackers, final Player defendingPlayer) {
         // these are targeted by other code, or by someone else
         if (sa.isHidden() || sa.hasParam("AILogic") || sa.hasParam("TargetingPlayer") || sa.hasParam("TargetsAtRandom")
                 || "X".equals(sa.getTargetRestrictions().getMinTargets())) {
@@ -1147,15 +1171,15 @@ public class ChangeZoneAi extends SpellAbilityAi {
         }
         final SpellAbility copy = sa.copy(ai);
         copy.setTrigger(sa.getRootAbility().getTrigger());
-        if (!isPreferredTarget(ai, copy, false, true, attackers)) {
+        if (!isPreferredTarget(ai, copy, false, true, new PredictedAttack(attackers, defendingPlayer))) {
             return new CardCollection();
         }
         return new CardCollection(copy.getTargets().getTargetCards());
     }
 
-    /** @param predictedAttackers null for a real choice; otherwise only a prediction, which must leave no trace in the AI's memory */
+    /** @param prediction null for a real choice; otherwise only a prediction, which must leave no trace in the AI's memory */
     private static boolean isPreferredTarget(final Player ai, final SpellAbility sa, final boolean mandatory, boolean immediately,
-            final CardCollectionView predictedAttackers) {
+            final PredictedAttack prediction) {
         final Card source = sa.getHostCard();
         final List<ZoneType> origin = Lists.newArrayList();
         if (sa.hasParam("Origin")) {
@@ -1306,7 +1330,7 @@ public class ChangeZoneAi extends SpellAbilityAi {
                             CardLists.filter(ai.getOpponents().getCardsIn(ZoneType.Battlefield), CardPredicates.CREATURES).size() + ai.getOpponentsGreatestLifeTotal() + 10;
 
                     // remember that the card was bounced already unless it's a special combo case
-                    if (!saheeliFelidarCombo && predictedAttackers == null) {
+                    if (!saheeliFelidarCombo && prediction == null) {
                         rememberBouncedThisTurn(ai, tobounce);
                     }
 
@@ -1346,7 +1370,7 @@ public class ChangeZoneAi extends SpellAbilityAi {
                         if (blink) {
                             // a token never comes back; any other creature that could block comes back at the end step, which is
                             // all of the attack it has to be out of the way for (Phelia, #13090)
-                            return c.isToken() || takesABlockerOutOfTheWay(ai, c, predictedAttackers);
+                            return c.isToken() || takesABlockerOutOfTheWay(ai, c, prediction);
                         }
                         return c.isToken() || c.getCMC() > 0;
                     });
