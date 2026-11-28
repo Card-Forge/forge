@@ -1,12 +1,21 @@
 # Guía funcional de la API del directorio de salas de Forge
 
-[Read in English](Room-Directory-Workflow.md) · [Contrato e instalación de la API v1](Room-Directory-API.es.md)
+[Read in English](Room-Directory-Workflow.md)
 
 ## Qué hace el directorio
 
 Forge aloja la partida en el dispositivo del anfitrión. Si el anfitrión elige publicarla, Forge envía un anuncio al directorio configurado. Forge Lobby procesa ese anuncio en Cloudflare Pages y guarda sus datos y su caducidad en D1. La web y la aplicación consultan el listado. Al unirse, Forge se conecta directamente a la dirección y al puerto del anfitrión. La publicación y la conexión a la partida son operaciones independientes.
 
 El anfitrión confirma que comparte su nombre de jugador, la dirección y el puerto. Si el directorio falla, puede seguir alojando y compartir la dirección por otro medio. El listado tampoco confirma que la dirección sea accesible desde otro dispositivo.
+
+## Usar un directorio en Forge
+
+1. En PC o Android, elige **Buscar partidas en un directorio** en el menú de juego en línea. Para anunciar una partida que alojas, elige **Publicar en un directorio** en el diálogo de direcciones del servidor.
+2. Introduce una URL HTTPS. Sirve la URL base, como `https://forge-lobby.pages.dev`, o el endpoint completo, como `https://forge-lobby.pages.dev/api/v1/rooms`. Usa una URL sin credenciales, parámetros, fragmentos ni signos de igual literales.
+3. Confirma la URL. Forge guarda la última que confirmes en ese dispositivo. Si confirmas el campo vacío, borras la URL guardada. Si cancelas, se conserva la anterior.
+4. Para publicar, revisa la dirección y el puerto que compartirás. Al confirmar, tu nombre de jugador, la dirección y el puerto pasan a ser visibles para quienes tengan acceso al directorio.
+
+La configuración general empieza vacía. Las builds de prueba del fork muestran `https://forge-lobby.pages.dev` por defecto en una instalación nueva. Puedes confirmarla, cambiarla o borrarla. Si cambias la URL, las búsquedas y publicaciones nuevas usan la nueva dirección. Una sala ya publicada sigue actualizándose en el directorio que emitió su token.
 
 ## Índice de métodos
 
@@ -249,4 +258,30 @@ Los errores de Forge Lobby tienen el formato `{"error":"mensaje"}`. Usa el códi
 
 ## Rutas web y servidores compatibles
 
-La web de Forge Lobby usa `/api/rooms` en su mismo origen. Las escrituras desde el navegador envían la cabecera `Origin` correspondiente. POST devuelve `{"id":"…"}` y una cookie segura de gestión, que el navegador envía en operaciones posteriores. El listado web activo devuelve `{"enabled":true,"rooms":[...],"ownedIds":[...]}`. Si falta configurar la base, devuelve `{"enabled":false}`. En el POST web indica expresamente `name`, `version`, `description` y `port`. Las respuestas correctas de GET individual, PATCH y DELETE son iguales a las de la ruta nativa. Las integraciones externas a la web usan la ruta nativa versionada. El panel protegido por contraseña es de uso interno. Para implementar otro directorio, consulta el contrato v1 y el servidor de referencia enlazados arriba. El ejemplo implementa las operaciones que usa Forge (listar, publicar, actualizar el anuncio completo y cerrar). La consulta individual, la renovación ligera y la sugerencia de IP son extensiones de Forge Lobby.
+La web de Forge Lobby usa `/api/rooms` en su mismo origen. Las escrituras desde el navegador envían la cabecera `Origin` correspondiente. POST devuelve `{"id":"…"}` y una cookie segura de gestión, que el navegador envía en operaciones posteriores. El listado web activo devuelve `{"enabled":true,"rooms":[...],"ownedIds":[...]}`. Si falta configurar la base, devuelve `{"enabled":false}`. En el POST web indica expresamente `name`, `version`, `description` y `port`. Las respuestas correctas de GET individual, PATCH y DELETE son iguales a las de la ruta nativa. Las integraciones externas a la web usan la ruta nativa versionada. El panel protegido por contraseña es de uso interno. Para implementar otro directorio, consulta las instrucciones de instalación de abajo y usa el índice para identificar las peticiones compatibles. El ejemplo implementa las operaciones que usa Forge (listar, publicar, actualizar el anuncio completo y cerrar). La consulta individual, la renovación ligera y la sugerencia de IP son extensiones de Forge Lobby.
+
+## Montar un directorio para tu grupo
+
+El repositorio incluye un [servidor de ejemplo en Python](examples/room_directory.py). Guarda las salas en memoria, limita cuántas pueden estar activas y las caduca a los cinco minutos. Ejecútalo en un solo proceso. Si lo reinicias, se perderán los anuncios activos. Cualquier persona con acceso puede consultar y publicar. Para un grupo privado, úsalo en una red de confianza o a través de una VPN.
+
+Desde la raíz del repositorio, en una máquina con Python 3:
+
+```sh
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install 'Flask>=3.1,<4' 'waitress>=3,<4'
+cd docs/Development/examples
+waitress-serve --listen=127.0.0.1:8080 room_directory:app
+```
+
+Publícalo mediante un proxy inverso con HTTPS y un certificado en el que confíen los dispositivos. Por ejemplo, apunta tu dominio al servidor y configura Caddy así:
+
+```caddyfile
+directorio.example.org {
+    reverse_proxy 127.0.0.1:8080
+}
+```
+
+Comprueba que `curl -f https://directorio.example.org/api/v1/rooms` devuelve `{"rooms":[]}` en una instancia nueva. Configura la misma URL en dos dispositivos, publica desde uno y busca la sala desde el otro. Cambia el número de plazas y comprueba que se actualiza. Al dejar de alojar, el anuncio debería desaparecer. Para unirse, el segundo dispositivo necesita poder llegar al puerto del anfitrión de Forge.
+
+Para un directorio público, aplica límites de peticiones y controles contra abusos. Si ejecutas más de un proceso o instancia, usa almacenamiento compartido y comprobaciones atómicas de que el token pertenece a la sala.

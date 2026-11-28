@@ -1,12 +1,18 @@
 # Forge Room Directory API workflow
 
-[Versión en español](Room-Directory-Workflow.es.md) · [API v1 contract and setup](Room-Directory-API.md)
+[Versión en español](Room-Directory-Workflow.es.md)
 
 ## What the directory does
 
 Forge hosts the game on the host's device. If the host chooses to publish, Forge sends a listing to the configured directory. Forge Lobby handles the request in Cloudflare Pages and stores the listing and its expiry in D1. The website and the Forge client read the listings. When a player joins, Forge connects directly to the host's advertised address and port. Publishing and connecting to the game are independent operations.
 
 The host confirms that their player name, address and port will be shared. If the directory is unavailable, they can continue hosting and share the address another way. A listing also gives no guarantee that the advertised address is reachable from another device.
+
+## Using a directory in Forge
+
+On desktop or mobile, choose **Find games in a room directory** from the online lobby or **Publish to a room directory** from the host addresses dialog. Enter the HTTPS base URL (for example, `https://directory.example.org`) or the complete `https://directory.example.org/api/v1/rooms` endpoint. The URL must omit embedded credentials, query parameters, fragments and literal equals signs. An installation starts with an empty setting. Forge remembers each confirmed URL on that device. Confirming an empty field clears it. Cancel leaves the previous URL in place.
+
+A host confirms that its player name, game address and port will be shared before Forge publishes. Selecting another directory affects subsequent browse and publish operations. An existing listing keeps using the directory that issued its token until hosting ends or the listing expires.
 
 ## Method index
 
@@ -249,4 +255,30 @@ Forge Lobby errors use `{"error":"message"}`. Branch on the HTTP status, since t
 
 ## Browser routes and compatible servers
 
-The Forge Lobby website uses same-origin `/api/rooms`. Browser writes send the matching `Origin` header. POST returns `{"id":"…"}` and a secure ownership cookie, which the browser sends for later management calls. An active browser list returns `{"enabled":true,"rooms":[...],"ownedIds":[...]}`. With no directory database configured it returns `{"enabled":false}`. On browser POST, include `name`, `version`, `description` and `port` explicitly. Owned GET, PATCH and DELETE have the same success bodies as the native route. Integrations outside the website use the versioned native route. The password-protected administration panel is internal. To implement an alternative directory, see the linked v1 contract and reference server. The reference server implements the core Forge calls (list, publish, full update and close). Owned GET, heartbeat PATCH and the connection helper are Forge Lobby extensions.
+The Forge Lobby website uses same-origin `/api/rooms`. Browser writes send the matching `Origin` header. POST returns `{"id":"…"}` and a secure ownership cookie, which the browser sends for later management calls. An active browser list returns `{"enabled":true,"rooms":[...],"ownedIds":[...]}`. With no directory database configured it returns `{"enabled":false}`. On browser POST, include `name`, `version`, `description` and `port` explicitly. Owned GET, PATCH and DELETE have the same success bodies as the native route. Integrations outside the website use the versioned native route. The password-protected administration panel is internal. To implement an alternative directory, see the setup instructions below and use the method index to identify the supported requests. The reference server implements the core Forge calls (list, publish, full update and close). Owned GET, heartbeat PATCH and the connection helper are Forge Lobby extensions.
+
+## Run a directory for your group
+
+This repository includes a [small Python example](examples/room_directory.py). It stores listings in memory, expires them after five minutes, and limits the number of active rooms. Run one process and expect listings to disappear on restart. The example permits browsing and publishing by anyone who can reach it, so place it on a trusted network or behind a VPN for a private group.
+
+From the repository root, on a machine with Python 3:
+
+```sh
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install 'Flask>=3.1,<4' 'waitress>=3,<4'
+cd docs/Development/examples
+waitress-serve --listen=127.0.0.1:8080 room_directory:app
+```
+
+Expose it through an HTTPS reverse proxy with a certificate trusted by the Forge devices. For example, point your DNS at the proxy and use this Caddy configuration with your hostname:
+
+```caddyfile
+directory.example.org {
+    reverse_proxy 127.0.0.1:8080
+}
+```
+
+Check that `curl -f https://directory.example.org/api/v1/rooms` returns `{"rooms":[]}` on a fresh instance. Configure both Forge devices with that URL's base, publish a room on one, and find it on the other. Change the slot count and check that the listing updates. Stop hosting and check that it disappears. The joining player still needs network access to the Forge host's game port.
+
+For a public installation, add rate limits and abuse controls appropriate to your audience. Use shared storage and atomic ownership checks if running more than one process or instance.

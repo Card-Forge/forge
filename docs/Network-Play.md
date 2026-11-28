@@ -69,7 +69,7 @@
 
 To find a listed game, choose **Find games in a room directory** in the online lobby and enter your group's directory URL. The host can list a game with **Publish to a room directory** in the server addresses dialog. Forge remembers the last URL on the device. Joining a listing uses the same direct connection as entering the host's address manually.
 
-For setup instructions and the HTTP contract, see the [Room Directory API guide](Development/Room-Directory-API.md).
+For setup instructions and the HTTP contract, see the [Room Directory API guide](Development/Room-Directory-Workflow.md).
 
 # Disconnect/Reconnect Support
 
