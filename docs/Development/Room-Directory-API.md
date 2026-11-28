@@ -1,6 +1,6 @@
 # Forge Room Directory API v1
 
-[Versión en español](Room-Directory-API.es.md)
+[Versión en español](Room-Directory-API.es.md) · [Functional workflow and examples](Room-Directory-Workflow.md)
 
 A room directory stores listings. The Forge host opens its normal multiplayer listener, and a joining client connects directly to the advertised address and port. The directory has no role in game traffic, NAT traversal or port forwarding.
 

@@ -1,6 +1,6 @@
 # API v1 del directorio de salas de Forge
 
-[English version](Room-Directory-API.md)
+[English version](Room-Directory-API.md) · [Flujo funcional y ejemplos](Room-Directory-Workflow.es.md)
 
 El directorio guarda anuncios de partidas. El anfitrión abre el servidor multijugador de Forge y los jugadores se conectan directamente a la dirección y el puerto del anuncio. El directorio únicamente interviene en la publicación y búsqueda de salas.
 
