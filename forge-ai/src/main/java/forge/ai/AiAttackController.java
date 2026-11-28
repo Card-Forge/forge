@@ -404,7 +404,7 @@ public class AiAttackController {
 
     /** Trigger params that decide whether it fires: those of CardTraitBase, Trigger and TriggerAttacks. */
     private static final java.util.Set<String> CONDITION_KEYS = java.util.Set.of(
-            "Condition", "CheckDefinedPlayer", "CheckSVar", "IsPresent", "IsPresent2",
+            "Condition", "CheckDefinedPlayer", "CheckSVar", "CheckSecondSVar", "IsPresent", "IsPresent2",
             "Metalcraft", "Delirium", "Threshold", "Hellbent", "Bloodthirst", "FatefulHour", "Monarch", "Revolt", "Blessing",
             "EnduringStory", "DayTime", "Adamant", "LifeTotal", "ManaSpent", "ManaNotSpent", "ClassLevel",
             "WerewolfTransformCondition", "WerewolfUntransformCondition",
@@ -412,6 +412,11 @@ public class AiAttackController {
             "ResolvedLimit", "ActivationLimit", "GameActivationLimit",
             "Phase", "PhaseCount", "PlayerTurn", "NotPlayerTurn", "OpponentTurn", "FirstCombat", "TurnCount",
             "Attacked", "Alone", "FirstAttack", "DefendingPlayerPoisoned", "AttackDifferentPlayers");
+
+    /** Whether a trigger param decides if it fires (see CONDITION_KEYS). */
+    static boolean isConditionKey(final String key) {
+        return CONDITION_KEYS.contains(key);
+    }
 
     /**
      * An intervening-if on the trigger, or a condition or "unless" cost on the effect or any ability above it in the chain:

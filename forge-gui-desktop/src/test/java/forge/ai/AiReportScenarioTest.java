@@ -3446,6 +3446,25 @@ public class AiReportScenarioTest extends AITest {
         AssertJUnit.assertNull("the real trigger must agree with the estimate", pheliaAimsAt(c, "Hill Giant"));
     }
 
+    /**
+     * Phelia only counts on her trigger removing a blocker when the trigger has no condition (#13090): a condition param
+     * that is missing from CONDITION_KEYS makes a conditional trigger look unconditional, e.g. one whose second SVar check fails.
+     */
+    @Test
+    public void pheliaConditionKeysCoverEveryConditionParamOfTheEngine() {
+        // params that only refine another one (IsPresent's zone, SVarCompare's comparator): the param they belong to is the condition
+        final java.util.Set<String> modifiers = java.util.Set.of("DefinedPlayerCompare", "LifeAmount", "PresentCompare", "PresentCompare2",
+                "PresentDefined", "PresentPlayer", "PresentPlayer2", "PresentZone", "PresentZone2", "SVarCompare",
+                "SecondSVarCompare", "Secondary");
+        AssertJUnit.assertTrue(AiAttackController.isConditionKey("CheckSVar"));
+        AssertJUnit.assertTrue("a trigger whose second SVar check fails looks unconditional", AiAttackController.isConditionKey("CheckSecondSVar"));
+        for (final String key : forge.game.CardTraitBase.OPTIONAL_PARAMS) {
+            if (!modifiers.contains(key)) {
+                AssertJUnit.assertTrue("condition param " + key + " is not in AiAttackController.CONDITION_KEYS", AiAttackController.isConditionKey(key));
+            }
+        }
+    }
+
     @Test
     public void neganTargetsTheOpponentWhoHasCreaturesToSacrifice() {
         final Game game = initAndCreateThreePlayerGame();

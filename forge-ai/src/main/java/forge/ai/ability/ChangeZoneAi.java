@@ -746,8 +746,8 @@ public class ChangeZoneAi extends SpellAbilityAi {
     /** A creature that could block one of the attackers being declared at its defender, exiled until the end step. */
     private static boolean takesABlockerOutOfTheWay(final Player ai, final Card c, final PredictedAttack prediction) {
         if (prediction != null) {
-            // as below, only the creatures of the player that is attacked block
-            return c.isCreature() && c.getController().equals(prediction.defendingPlayer())
+            // as below, only the creatures of the player that is attacked block (and a teammate under shared team turns)
+            return c.isCreature() && c.getController().sharesTeamWith(prediction.defendingPlayer())
                     && prediction.attackers().stream().anyMatch(attacker -> CombatUtil.canBlock(attacker, c));
         }
         final PhaseHandler ph = ai.getGame().getPhaseHandler();
@@ -757,10 +757,10 @@ public class ChangeZoneAi extends SpellAbilityAi {
         }
         for (final Card attacker : combat.getAttackers()) {
             // in multiplayer only the creatures of the player that is attacked block (planeswalker and battle defenders
-            // are found through their controller)
+            // are found through their controller), and under shared team turns (Two-Headed Giant, CR 805.10d) the teammates
             final GameEntity defender = combat.getDefenderByAttacker(attacker);
             final Player defendingPlayer = combat.getDefenderPlayerByAttacker(attacker);
-            if (defender != null && c.getController().equals(defendingPlayer) && CombatUtil.canBlock(attacker, c)) {
+            if (defender != null && c.getController().sharesTeamWith(defendingPlayer) && CombatUtil.canBlock(attacker, c)) {
                 return true;
             }
         }
