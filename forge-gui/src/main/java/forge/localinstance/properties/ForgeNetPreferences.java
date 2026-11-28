@@ -30,7 +30,8 @@ public class ForgeNetPreferences extends AbstractPreferences<ForgeNetPreferences
         NET_BANDWIDTH_LOGGING("false"),
         NET_LOG_CLEANUP_ENABLED("true"),
         NET_AFK_TIMEOUT("5"),
-        NET_LAST_COPIED_URL("");
+        NET_LAST_COPIED_URL(""),
+        NET_ROOM_DIRECTORY_URL("");
 
         private final String strDefaultVal;
 

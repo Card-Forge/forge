@@ -38,8 +38,6 @@ import java.util.function.Consumer;
 final class ForgeLobbyDirectory {
     private static final Duration TIMEOUT = Duration.ofSeconds(8);
     private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(TIMEOUT).build();
-    private static final ForgeLobbyClient API = new ForgeLobbyClient(ForgeLobbyClient.PUBLIC_ENDPOINT,
-            ForgeLobbyDirectory::request);
     private static final ScheduledExecutorService REQUESTS = Executors.newSingleThreadScheduledExecutor(task -> {
         final Thread thread = new Thread(task, "Forge Lobby directory");
         thread.setDaemon(true);
@@ -67,14 +65,32 @@ final class ForgeLobbyDirectory {
         return new ForgeLobbyClient.Response(response.statusCode(), response.body());
     }
 
+    private static ForgeLobbyClient chooseDirectory() {
+        final String url = FOptionPane.showInputDialog(label("lblForgeLobbyDirectoryUrl"),
+                label("lblForgeLobbyTitle"), FOptionPane.INFORMATION_ICON, ForgeLobbyClient.directoryUrl());
+        if (url == null) {
+            return null;
+        }
+        try {
+            return ForgeLobbyClient.selectDirectory(url, ForgeLobbyDirectory::request);
+        } catch (final IllegalArgumentException e) {
+            FOptionPane.showErrorDialog(label("lblForgeLobbyInvalidDirectoryUrl"), label("lblForgeLobbyTitle"));
+            return null;
+        }
+    }
+
     static void browse(final Consumer<String> join) {
         if (loading) {
+            return;
+        }
+        final ForgeLobbyClient api = chooseDirectory();
+        if (api == null) {
             return;
         }
         loading = true;
         REQUESTS.execute(() -> {
             try {
-                final List<RoomChoice> rooms = API.listJoinable().stream()
+                final List<RoomChoice> rooms = api.listJoinable().stream()
                         .map(RoomChoice::new)
                         .toList();
                 SwingUtilities.invokeLater(() -> {
@@ -114,6 +130,10 @@ final class ForgeLobbyDirectory {
             return;
         }
 
+        final ForgeLobbyClient api = chooseDirectory();
+        if (api == null || closed.isDone()) {
+            return;
+        }
         final FTextField name = new FTextField.Builder().maxLength(120).build();
         name.setColumns(25);
         final FTextField address = new FTextField.Builder().text(suggestedAddress).build();
@@ -162,8 +182,8 @@ final class ForgeLobbyDirectory {
                 if (closed.isDone()) {
                     return;
                 }
-                final Publication publication = API.publish(initial.announcement());
-                SwingUtilities.invokeLater(() -> track(closed, lobby, publication, initial));
+                final Publication publication = api.publish(initial.announcement());
+                SwingUtilities.invokeLater(() -> track(api, closed, lobby, publication, initial));
             } catch (final IOException | InterruptedException e) {
                 SwingUtilities.invokeLater(() -> {
                     if (publishing == closed) {
@@ -175,9 +195,9 @@ final class ForgeLobbyDirectory {
         });
     }
 
-    private static void track(final ChannelFuture closed, final ServerGameLobby lobby,
+    private static void track(final ForgeLobbyClient api, final ChannelFuture closed, final ServerGameLobby lobby,
                               final Publication publication, final RoomState initial) {
-        new ForgeLobbyRoomSync(API, REQUESTS, closed, lobby, publication, initial).start(() -> {
+        new ForgeLobbyRoomSync(api, REQUESTS, closed, lobby, publication, initial).start(() -> {
             if (publishing == closed) {
                 publishing = null;
             }

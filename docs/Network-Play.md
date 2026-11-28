@@ -2,6 +2,7 @@
 - [Status & Support](#status--support)
 - [Requirements](#requirements)
 - [Quick Start](#quick-start)
+- [Room Directories](#room-directories)
 - [Disconnect/Reconnect Support](#disconnectreconnect-support)
 - [AFK Timer](#afk-timer)
 - [Network Configuration](#network-configuration)
@@ -63,6 +64,12 @@
 8. **Host starts the match** once all players are ready.
 
 ---
+
+# Room Directories
+
+To find a listed game, choose **Find games in a room directory** in the online lobby and enter your group's directory URL. The host can list a game with **Publish to a room directory** in the server addresses dialog. Forge remembers the last URL on the device. Joining a listing uses the same direct connection as entering the host's address manually.
+
+For setup instructions and the HTTP contract, see the [Room Directory API guide](Development/Room-Directory-API.md).
 
 # Disconnect/Reconnect Support
 

@@ -5,6 +5,9 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonParseException;
 
+import forge.localinstance.properties.ForgeNetPreferences.FNetPref;
+import forge.model.FModel;
+
 import java.io.IOException;
 import java.net.URI;
 import java.net.URLEncoder;
@@ -15,7 +18,6 @@ import java.util.stream.Collectors;
 
 /** HTTP client for the Forge Lobby room directory. */
 public final class ForgeLobbyClient {
-    public static final URI PUBLIC_ENDPOINT = URI.create("https://forge-lobby.pages.dev/api/v1/rooms");
 
     @FunctionalInterface
     public interface Transport {
@@ -31,6 +33,32 @@ public final class ForgeLobbyClient {
     public ForgeLobbyClient(final URI endpoint, final Transport transport) {
         this.endpoint = endpoint;
         this.transport = transport;
+    }
+
+    public static String directoryUrl() {
+        return FModel.getNetPreferences().getPref(FNetPref.NET_ROOM_DIRECTORY_URL);
+    }
+
+    public static ForgeLobbyClient selectDirectory(final String input, final Transport transport) {
+        final String url = input.trim();
+        final URI endpoint = url.isEmpty() ? null : roomsEndpoint(url);
+        final var preferences = FModel.getNetPreferences();
+        if (!url.equals(directoryUrl())) {
+            preferences.setPref(FNetPref.NET_ROOM_DIRECTORY_URL, url);
+            preferences.save();
+        }
+        return endpoint == null ? null : new ForgeLobbyClient(endpoint, transport);
+    }
+
+    static URI roomsEndpoint(final String url) {
+        final URI uri = URI.create(url);
+        if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null || uri.getRawUserInfo() != null
+                || uri.getRawQuery() != null || uri.getRawFragment() != null || url.indexOf('=') >= 0
+                || uri.getPort() == 0 || uri.getPort() > 65535) {
+            throw new IllegalArgumentException("Expected a directory HTTPS URL");
+        }
+        final String base = uri.toASCIIString().replaceFirst("/+$", "");
+        return URI.create(base.endsWith("/api/v1/rooms") ? base : base + "/api/v1/rooms");
     }
 
     public record Announcement(String name, String format, String language, int capacity,

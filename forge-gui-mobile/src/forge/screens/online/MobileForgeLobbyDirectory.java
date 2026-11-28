@@ -28,8 +28,6 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.function.Consumer;
 
 final class MobileForgeLobbyDirectory {
-    private static final ForgeLobbyClient API = new ForgeLobbyClient(ForgeLobbyClient.PUBLIC_ENDPOINT,
-            MobileForgeLobbyDirectory::request);
     private static final ScheduledExecutorService REQUESTS = Executors.newSingleThreadScheduledExecutor(task -> {
         final Thread thread = new Thread(task, "Game Forge Lobby directory");
         thread.setDaemon(true);
@@ -78,14 +76,40 @@ final class MobileForgeLobbyDirectory {
         }
     }
 
+    private static void chooseDirectory(final Consumer<ForgeLobbyClient> action) {
+        FOptionPane.showInputDialog(label("lblForgeLobbyDirectoryUrl"), label("lblForgeLobbyTitle"),
+                ForgeLobbyClient.directoryUrl(), null, url -> {
+                    if (url == null) {
+                        return;
+                    }
+                    final ForgeLobbyClient api;
+                    try {
+                        api = ForgeLobbyClient.selectDirectory(url, MobileForgeLobbyDirectory::request);
+                    } catch (final IllegalArgumentException e) {
+                        FOptionPane.showErrorDialog(label("lblForgeLobbyInvalidDirectoryUrl"), label("lblForgeLobbyTitle"));
+                        return;
+                    }
+                    if (api != null) {
+                        action.accept(api);
+                    }
+                }, false);
+    }
+
     static void browse(final Consumer<String> join) {
+        if (loading) {
+            return;
+        }
+        chooseDirectory(api -> browse(api, join));
+    }
+
+    private static void browse(final ForgeLobbyClient api, final Consumer<String> join) {
         if (loading) {
             return;
         }
         loading = true;
         REQUESTS.execute(() -> {
             try {
-                final List<Room> rooms = API.listJoinable();
+                final List<Room> rooms = api.listJoinable();
                 if (rooms.isEmpty()) {
                     FThreads.invokeInEdtLater(() -> {
                         loading = false;
@@ -123,6 +147,13 @@ final class MobileForgeLobbyDirectory {
             FOptionPane.showMessageDialog(label("lblForgeLobbyAlreadyPublishing"), label("lblForgeLobbyTitle"));
             return;
         }
+        chooseDirectory(api -> showPublicationForm(api, closed, suggestedAddress));
+    }
+
+    private static void showPublicationForm(final ForgeLobbyClient api, final ChannelFuture closed, final String suggestedAddress) {
+        if (closed.isDone()) {
+            return;
+        }
         FOptionPane.showInputDialog(label("lblForgeLobbyPublicHost"), label("lblForgeLobbyTitle"), suggestedAddress, null, address -> {
             if (address != null) {
                 FOptionPane.showInputDialog(label("lblForgeLobbyRoomName"), label("lblForgeLobbyTitle"), "", null, name -> {
@@ -134,7 +165,7 @@ final class MobileForgeLobbyDirectory {
                                         FOptionPane.showConfirmDialog(label("lblForgeLobbyConsent"), label("lblForgeLobbyTitle"), false,
                                                 accepted -> {
                                                     if (accepted) {
-                                                        publish(closed, address, name, language.apiValue());
+                                                        publish(api, closed, address, name, language.apiValue());
                                                     }
                                                 });
                                     }
@@ -145,7 +176,7 @@ final class MobileForgeLobbyDirectory {
         }, false);
     }
 
-    private static void publish(final ChannelFuture closed, final String address, final String name, final String language) {
+    private static void publish(final ForgeLobbyClient api, final ChannelFuture closed, final String address, final String name, final String language) {
         final FServerManager server = FServerManager.getInstance();
         final var lobby = server.getHostedLobby();
         if (closed != server.getServerCloseFuture() || closed.isDone() || publishing == closed || lobby == null
@@ -170,9 +201,9 @@ final class MobileForgeLobbyDirectory {
                 if (closed.isDone()) {
                     return;
                 }
-                final var publication = API.publish(initial.announcement());
+                final var publication = api.publish(initial.announcement());
                 FThreads.invokeInEdtLater(() -> {
-                    new ForgeLobbyRoomSync(API, REQUESTS, closed, lobby, publication, initial).start(() -> {
+                    new ForgeLobbyRoomSync(api, REQUESTS, closed, lobby, publication, initial).start(() -> {
                         if (publishing == closed) {
                             publishing = null;
                         }
