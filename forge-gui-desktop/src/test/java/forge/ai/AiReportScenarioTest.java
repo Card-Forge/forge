@@ -3175,6 +3175,23 @@ public class AiReportScenarioTest extends AITest {
                 c -> { c.hand("Counterspell", c.opp); c.bf("Plains", 2, c.ai); c.hand("Reprieve", c.ai); forceOfWillOnStack(c); }));
         l.add(play("13111-reprieve-force-of-will-no-blue", "control: without another blue card or mana Force of Will cannot be cast again", Fid.APPROX, M1, false, "Reprieve",
                 c -> { c.bf("Plains", 2, c.ai); c.hand("Reprieve", c.ai); forceOfWillOnStack(c); }));
+        // effects that prohibit casting the returned card count too, whatever mana is open
+        l.add(play("13111-reprieve-abeyance", "Reprieve is cast on Culling the Weak after Abeyance: its caster cannot cast instants again this turn", Fid.APPROX, M1, false, "Reprieve",
+                c -> {
+                    c.bf("Swamp", c.opp); c.bf("Swamp", c.opp); c.bf("Grizzly Bears", c.opp);
+                    c.lib("Plains", 3, c.ai); // for the card Abeyance draws
+                    c.bf("Plains", 2, c.ai); c.hand("Reprieve", c.ai);
+                    c.castOnStack(c.opp, "Culling the Weak");
+                    c.castOnStack(c.ai, "Abeyance", c.opp);
+                    c.game.getStack().resolveStack();
+                    if (c.game.getStack().size() != 1 || c.ai.getCardsIn(ZoneType.Command).stream().noneMatch(k -> k.getName().startsWith("Abeyance"))) {
+                        throw new AssertionError("setup: Abeyance did not resolve above Culling the Weak");
+                    }
+                }));
+        l.add(play("13111-reprieve-rule-of-law", "Reprieve is cast under Rule of Law: the Noble Hierarch was the one spell of the turn", Fid.APPROX, M1, false, "Reprieve",
+                c -> { c.bf("Rule of Law", c.ai); c.bf("Forest", 5, c.opp); c.bf("Plains", 2, c.ai); c.hand("Reprieve", c.ai); c.castOnStack(c.opp, "Noble Hierarch"); }));
+        l.add(noPlay("13111-reprieve-sorcery-speed-only", "control: Teferi's sorcery speed limit does not stop a creature from being cast again in its caster's main phase", Fid.APPROX, M1, false, "Reprieve",
+                c -> { c.bf("Teferi, Mage of Zhalfir", c.ai); c.bf("Forest", 5, c.opp); c.bf("Plains", 2, c.ai); c.hand("Reprieve", c.ai); c.castOnStack(c.opp, "Noble Hierarch"); }));
         // the combat estimate follows the real targeting: Phelia would rather blink her own Elvish Visionary than the blocker
         l.add(new Scenario("13111-phelia-own-etb-first", "Phelia does not attack into a Hill Giant when her trigger would blink her own Elvish Visionary instead", Fid.APPROX, "COMBAT_DECLARE_ATTACKERS", true,
                 c -> { c.bf("Phelia, Exuberant Shepherd", c.ai); c.bf("Elvish Visionary", c.ai); c.bf("Hill Giant", c.opp); },

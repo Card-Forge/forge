@@ -31,10 +31,14 @@ import forge.game.player.PlayerPredicates;
 import forge.game.spellability.AbilitySub;
 import forge.game.spellability.SpellAbility;
 import forge.game.spellability.TargetRestrictions;
+import forge.game.staticability.StaticAbility;
+import forge.game.staticability.StaticAbilityCantBeCast;
 import forge.game.staticability.StaticAbilityDisableTriggers;
+import forge.game.staticability.StaticAbilityMode;
 import forge.game.staticability.StaticAbilityMustTarget;
 import forge.game.trigger.Trigger;
 import forge.game.trigger.TriggerType;
+import forge.game.zone.Zone;
 import forge.game.zone.ZoneType;
 import forge.util.Aggregates;
 import forge.util.MyRandom;
@@ -841,15 +845,60 @@ public class ChangeZoneAi extends SpellAbilityAi {
     }
 
     /**
-     * The whole of casting the returned card with this ability: its restrictions, its timing (once the stack is empty again,
-     * which is when it comes back), and the full cost (the sacrifice of Culling the Weak, not just its mana).
+     * The whole of casting the returned card with this ability: its timing (once the stack is empty again, which is when it
+     * comes back), its own restrictions, effects that prohibit casting it (Abeyance, Rule of Law), and the full cost (the
+     * sacrifice of Culling the Weak, not just its mana). The card is judged as one cast from the hand, and is left as it was:
+     * it is still the spell on the stack.
      */
     private static boolean canCastWith(final SpellAbility recast, final Card card, final Player caster) {
         final PhaseHandler ph = caster.getGame().getPhaseHandler();
-        final boolean timing = recast.withFlash(card, caster) || (ph.isPlayerTurn(caster) && ph.getPhase().isMain());
-        return timing && recast.getRestrictions().checkTimingRestrictions(card, recast)
-                && recast.getRestrictions().checkOtherRestrictions(card, recast, caster)
-                && ComputerUtilCost.canPayCost(recast, caster, false);
+        final boolean sorceryTiming = ph.isPlayerTurn(caster) && ph.getPhase().isMain();
+        if (!sorceryTiming && !recast.withFlash(card, caster)) {
+            return false;
+        }
+        // a spell without a mana cost cannot be cast for it (Ancestral Vision)
+        final Cost cost = recast.getPayCosts();
+        if (cost.hasManaCost() && cost.getCostMana().getMana().isNoCost()) {
+            return false;
+        }
+        final Zone castFrom = card.getCastFrom();
+        final SpellAbility castSA = card.getCastSA();
+        // "can't cast spells from anywhere other than their hands" must not see where it was cast from this time
+        card.setCastFrom(caster.getZone(ZoneType.Hand));
+        try {
+            return recast.getRestrictions().checkTimingRestrictions(card, recast)
+                    && recast.getRestrictions().checkOtherRestrictions(card, recast, caster)
+                    && isAllowedOnceReturned(recast, card, caster, sorceryTiming)
+                    && ComputerUtilCost.canPayCost(recast, caster, false);
+        } finally {
+            card.setCastFrom(castFrom);
+            card.setCastSA(castSA); // the check of the restrictions sets it to the ability it is asked about
+        }
+    }
+
+    /**
+     * SpellAbility#checkRestrictions, except for "only any time they could cast a sorcery" (Teferi): that is judged with the
+     * stack as it is now, never empty here, so at sorcery timing it does not stand in the way of casting the card again.
+     */
+    private static boolean isAllowedOnceReturned(final SpellAbility recast, final Card card, final Player caster,
+            final boolean sorceryTiming) {
+        if (recast.checkRestrictions(card, caster)) {
+            return true;
+        }
+        if (!sorceryTiming) {
+            return false;
+        }
+        final CardCollection sources = new CardCollection(caster.getGame().getCardsIn(ZoneType.STATIC_ABILITIES_SOURCE_ZONES));
+        sources.add(card);
+        for (final Card source : sources) {
+            for (final StaticAbility st : source.getStaticAbilities()) {
+                if (!st.hasParam("OnlySorcerySpeed") && st.checkConditions(StaticAbilityMode.CantBeCast)
+                        && StaticAbilityCantBeCast.applyCantBeCastAbility(st, recast, card, caster)) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     private static AiAbilityDecision knownOriginCanPlayAI(final Player ai, final SpellAbility sa) {
