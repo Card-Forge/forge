@@ -8,78 +8,245 @@ Forge hosts the game on the host's device. If the host chooses to publish, Forge
 
 The host confirms that their player name, address and port will be shared. If the directory is unavailable, they can continue hosting and share the address another way. A listing also gives no guarantee that the advertised address is reachable from another device.
 
-## Room lifecycle
+## Method index
 
-| Step | Request | What happens |
+For native clients use `https://forge-lobby.pages.dev/api/v1/rooms` or the corresponding endpoint on a compatible directory. Use HTTPS and JSON encoded in UTF-8. Send `Accept: application/json` and include `Content-Type: application/json` for POST and both PATCH operations. Forge Lobby’s native mutations expect no `Origin` header.
+
+| Operation | Request | Input | Auth | Success |
+| --- | --- | --- | --- | --- |
+| [List rooms](#operation-1) | `GET /api/v1/rooms` | None | — | `200` `{"rooms":[Room,...]}` |
+| [Publish a room](#operation-2) | `POST /api/v1/rooms` | Announcement | — | `201` `{"id":"…","token":"…"}` |
+| [Read an owned room](#operation-3) | `GET /api/v1/rooms?id=<id>` | Query `id` | Bearer | `200` `{"room":Room}` |
+| [Update a room](#operation-4) | `PATCH /api/v1/rooms?id=<id>` | Query `id` and full announcement with `status` | Bearer | `200` `{"saved":true}` |
+| [Refresh an owned room](#operation-5) | `PATCH /api/v1/rooms?id=<id>` | Query `id` and `{"keepAlive":true}` | Bearer | `200` `{"active":true}` |
+| [Close a room](#operation-6) | `DELETE /api/v1/rooms?id=<id>` | Query `id` | Bearer | `200` `{"closed":true}` |
+| [Suggest a connection address](#operation-7) | `GET /api/connection` | None | — | `200` `{"address":"192.0.2.10"}` |
+
+## Room ID and management token
+
+The ID is public. After POST, put it in the query parameter `id` on owned-room requests. URL-encode it when composing the query. The token is secret and belongs in the `Authorization: Bearer <token>` header. Save both values with the directory URL, especially if your client can switch directories. Never store the token in a public listing or include it in a URL, screenshot or log. Forge Lobby produces lowercase UUIDs and 64-character lowercase hexadecimal tokens. Treat both values as opaque when writing a client for other directories.
+
+## Announcement input
+
+This table applies to POST and the full PATCH. For heartbeat PATCH, the JSON is just `{"keepAlive":true}`.
+
+| Field | JSON type | POST / PATCH | Meaning and constraints |
+| --- | --- | --- | --- |
+| `name` | `string` | optional / required | Host player name, up to 120 characters. Create default: `Sala sin nombre`. |
+| `format` | `string` | required / required | Exact Forge format, up to 240 characters, non-blank and without tabs or line breaks. Example: `Pioneer` or `Commander + Planechase`. |
+| `language` | `string` | required / required | One of `Español`, `Inglés`, `Portugués`, `Francés`, `Alemán`, `Otro`. |
+| `capacity` | `integer` | required / required | Total seats, 2–16 in Forge Lobby. |
+| `players` | `integer` | optional / optional | Occupied seats including the host, 1–`capacity`. Defaults to 1 on POST. Omission on PATCH keeps the previous value. |
+| `address` | `string` | required / required | Hostname, IPv4 or IPv6 literal, up to 253 characters. Provide the address alone, without brackets, scheme, port or path. |
+| `port` | `integer` | optional / required | Forge TCP port, 1–65535. Create default: 36743. |
+| `version` | `string` | optional / required | Forge version, up to 80 characters. Create default: `Sin indicar`. |
+| `description` | `string` | optional / required | Additional information, up to 240 characters. Create default: empty string. |
+| `publicAddressAccepted` | `boolean` | required / — | Must be `true` on POST, after the host confirms publication. |
+| `status` | `string` | — / required | POST assigns `open`. Full PATCH accepts `open`, `full` or `started`. |
+
+## Room output
+
+GET returns these fields in each Room object. The token is returned only by native POST.
+
+| Field | JSON type | Meaning |
 | --- | --- | --- |
-| Publish | `POST /api/v1/rooms` | The directory creates an open listing and returns a room ID and management token with HTTP 201. |
-| Browse | `GET /api/v1/rooms` | Returns `{"rooms":[...]}` with HTTP 200. Forge offers open rooms with free seats in its room picker. |
-| Synchronize | `PATCH /api/v1/rooms?id=...` | Forge sends the complete announcement and its status, using the token. The directory returns HTTP 200 and renews the listing. |
-| Close | `DELETE /api/v1/rooms?id=...` | When hosting stops, Forge removes the listing using the same token. The directory returns HTTP 200. |
-| Expire | No client request | If Forge exits unexpectedly or loses connectivity, the directory stops showing the listing after its expiry period. |
+| `id` | `string` | Public listing identifier. |
+| `name` | `string` | Host player name, up to 120 characters. |
+| `format` | `string` | Exact Forge format, up to 240 characters, non-blank and without tabs or line breaks. Example: `Pioneer` or `Commander + Planechase`. |
+| `language` | `string` | One of `Español`, `Inglés`, `Portugués`, `Francés`, `Alemán`, `Otro`. |
+| `capacity` | `integer` | Total seats, 2–16 in Forge Lobby. |
+| `players` | `integer` | Occupied seats including the host, 1–`capacity`. |
+| `address` | `string` | Hostname, IPv4 or IPv6 literal, up to 253 characters. Provide the address alone, without brackets, scheme, port or path. |
+| `port` | `integer` | Forge TCP port, 1–65535. |
+| `version` | `string` | Forge version, up to 80 characters. |
+| `description` | `string` | Additional information, up to 240 characters. |
+| `status` | `string` | `open`, `full` or `started`. |
+| `availableSlots` | `integer` | Free seats, calculated as `capacity - players`. |
+| `updatedAt` | `string` | Server timestamp in ISO 8601 UTC. |
 
-`open` means the host is looking for players. `full` means all seats are occupied. `started` means a game is in progress. Forge sends a PATCH when the format, seat count, player count or status changes. It also refreshes the listing about every 60 seconds even when nothing changes. In Forge Lobby, `open` and `full` listings expire after 30 minutes of inactivity and `started` listings after 10 minutes. Other directory instances can set their own expiry periods.
+## Requests and responses
 
-The ID identifies the listing. The token authorizes changes to that listing and is sent in `Authorization: Bearer <token>` when updating or closing it. Keep the token out of URLs, screenshots and logs. If you change directories in Forge, an existing listing continues to use the directory that issued its token.
+Run write examples against your own test instance. Set `TEST_BASE` to its base URL, `ROOMS_URL="$TEST_BASE/api/v1/rooms"` and create the JSON files shown below. The example addresses are reserved for documentation.
 
-## Worked example
+<a name="operation-1"></a>
 
-Set `ROOMS_URL` to the complete endpoint of **your test instance**, including `/api/v1/rooms`. For read-only queries, the Forge Lobby endpoint is `https://forge-lobby.pages.dev/api/v1/rooms`.
+### 1. List rooms
 
-### 1. Publish a four-seat Pioneer room
-
-Save this JSON as `room.json` and send it with `POST` and `Content-Type: application/json`. The value of `name` is the host's player name in Forge.
-
-```json
-{
-  "name": "Viti",
-  "format": "Pioneer",
-  "language": "Español",
-  "capacity": 4,
-  "players": 1,
-  "address": "192.0.2.10",
-  "port": 36743,
-  "version": "2.0.17-SNAPSHOT",
-  "description": "",
-  "publicAddressAccepted": true
-}
-```
-
-```sh
-curl -fsS -X POST "$ROOMS_URL" -H 'Content-Type: application/json' --data-binary @room.json
-```
-
-The directory responds with `201 Created` and `{"id":"…","token":"…"}`. Use the actual values in `ROOM_ID` and `ROOM_TOKEN` for the remaining steps. The example IP is reserved for documentation. To play, use an address the other players can reach.
-
-### 2. Browse and join
+`GET /api/v1/rooms`. No token. Returns up to 100 active rooms ordered by most recent update. An empty result is `{"rooms":[]}`. There is no pagination or server-side format filter. To match the Forge room picker, filter locally for `status == "open"` and `availableSlots > 0`. The Room output table describes each field.
 
 ```sh
 curl -fsS "$ROOMS_URL"
 ```
 
-The `rooms` array includes **Viti**'s listing with `format: "Pioneer"`, `status: "open"` and `availableSlots: 3`. The token is returned when publishing. The public listing contains the connection details. Forge uses `address` and `port` to open its usual multiplayer connection.
+**HTTP 200**
 
-### 3. Update and remove
-
-When another player joins, keep the other fields from `room.json`, set `players` to `2` and add `"status": "open"`. Save the complete JSON as `room-update.json`. The next listing will show two free seats.
-
-```sh
-curl -fsS -X PATCH "$ROOMS_URL?id=$ROOM_ID" \
-  -H "Authorization: Bearer $ROOM_TOKEN" -H 'Content-Type: application/json' \
-  --data-binary @room-update.json
-curl -fsS -X DELETE "$ROOMS_URL?id=$ROOM_ID" -H "Authorization: Bearer $ROOM_TOKEN"
+```json
+{"rooms":[
+    {
+      "id":"c872faf4-1ce0-4e91-9d3d-ff9de0934262",
+      "name":"Viti", "format":"Pioneer", "language":"Español",
+      "capacity":4, "players":1, "availableSlots":3,
+      "address":"192.0.2.10", "port":36743, "version":"2.0.17-SNAPSHOT",
+      "description":"", "status":"open", "updatedAt":"2026-11-29T12:00:00.000Z"
+    }
+]}
 ```
 
-Forge Lobby returns `{"saved":true}` and `{"closed":true}`, respectively. After DELETE, the room disappears from the listing. A late PATCH cannot restore an expired listing. The host can publish it again.
+<a name="operation-2"></a>
+
+### 2. Publish a room
+
+`POST /api/v1/rooms`. No token. Creates a new listing with status `open`. Send the announcement fields from the input table. Keep the returned ID and token together with the directory URL. A second POST creates a second listing.
+
+Save as `room.json`.
+
+```json
+{
+  "name":"Viti", "format":"Pioneer", "language":"Español",
+  "capacity":4, "players":1, "address":"192.0.2.10", "port":36743,
+  "version":"2.0.17-SNAPSHOT", "description":"", "publicAddressAccepted":true
+}
+```
+
+```sh
+curl -fsS "$ROOMS_URL" -H 'Content-Type: application/json' --data-binary @room.json -o response.json
+```
+
+**HTTP 201**
+
+```json
+{"id":"c872faf4-1ce0-4e91-9d3d-ff9de0934262","token":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}
+```
+
+Use the values from your actual response. This token is an example. Set `ROOM_URL` once and reuse it for operations 3–6.
+
+```sh
+ROOM_ID=$(jq -er '.id' response.json)
+ROOM_TOKEN=$(jq -er '.token' response.json)
+ROOM_URL="$ROOMS_URL?id=$ROOM_ID"
+```
+
+The commands extract the ID and token using `jq`. For a client implementation, parse the POST response as JSON and store both strings. Forge Lobby UUIDs are already URL-safe. For a generic directory, URL-encode the ID using your HTTP library.
+
+<a name="operation-3"></a>
+
+### 3. Read an owned room
+
+`GET /api/v1/rooms?id=<id>`. Bearer token required. Returns the current Room object, including the server timestamp and free seats. A valid token for a different room receives `404`.
+
+```sh
+curl -fsS "$ROOM_URL" -H "Authorization: Bearer $ROOM_TOKEN"
+```
+
+**HTTP 200**
+
+```json
+{"room":
+    {
+      "id":"c872faf4-1ce0-4e91-9d3d-ff9de0934262",
+      "name":"Viti", "format":"Pioneer", "language":"Español",
+      "capacity":4, "players":1, "availableSlots":3,
+      "address":"192.0.2.10", "port":36743, "version":"2.0.17-SNAPSHOT",
+      "description":"", "status":"open", "updatedAt":"2026-11-29T12:00:00.000Z"
+    }
+}
+```
+
+<a name="operation-4"></a>
+
+### 4. Update a room
+
+`PATCH /api/v1/rooms?id=<id>`. Bearer token required. Send the full announcement, with `status` set to `open`, `full` or `started`. Only `players` can be omitted. Omission preserves its current value, which must fit within the new capacity. A successful update refreshes expiry.
+
+Save as `room-update.json`. The second player reduces `availableSlots` from 3 to 2.
+
+```json
+{
+  "name":"Viti", "format":"Pioneer", "language":"Español",
+  "capacity":4, "players":2, "address":"192.0.2.10", "port":36743,
+  "version":"2.0.17-SNAPSHOT", "description":"", "status":"open"
+}
+```
+
+```sh
+curl -fsS -X PATCH "$ROOM_URL" -H "Authorization: Bearer $ROOM_TOKEN" -H 'Content-Type: application/json' --data-binary @room-update.json
+```
+
+**HTTP 200**
+
+```json
+{"saved":true}
+```
+
+<a name="operation-5"></a>
+
+### 5. Refresh an owned room
+
+`PATCH /api/v1/rooms?id=<id>`. Bearer token required. Refreshes expiry without changing the announcement fields. If the room was refreshed less than 60 seconds ago, Forge Lobby can return `active: true` without writing a new timestamp. The Forge client normally uses the full update.
+
+```sh
+curl -fsS -X PATCH "$ROOM_URL" -H "Authorization: Bearer $ROOM_TOKEN" -H 'Content-Type: application/json' -d '{"keepAlive":true}'
+```
+
+**HTTP 200**
+
+```json
+{"active":true}
+```
+
+<a name="operation-6"></a>
+
+### 6. Close a room
+
+`DELETE /api/v1/rooms?id=<id>`. Bearer token required. Removes the listing immediately from the active set. A later DELETE or PATCH for that ID can return `404`. Publish again to obtain a new ID and token.
+
+```sh
+curl -fsS -X DELETE "$ROOM_URL" -H "Authorization: Bearer $ROOM_TOKEN"
+```
+
+**HTTP 200**
+
+```json
+{"closed":true}
+```
+
+<a name="operation-7"></a>
+
+### 7. Suggest a connection address
+
+`GET /api/connection`. No token. The Forge Lobby website uses this optional helper to suggest the caller’s observed IP. The value is a string or `null`. It conveys no information about whether the game port is reachable.
+
+```sh
+curl -fsS "$TEST_BASE/api/connection"
+```
+
+**HTTP 200**
+
+```json
+{"address":"192.0.2.10"}
+```
+
+## Timing and room lifecycle
+
+Forge sends a full PATCH when format, capacity, player count or status changes, and about every 60 seconds while hosting. Forge Lobby expires waiting or full rooms after 30 minutes without activity and started rooms after 10 minutes. Closing the host triggers DELETE. A restarted client that has lost its token must publish again or let the old listing expire. The management token stays with the directory that issued it, even if the user changes the configured URL.
 
 ## Troubleshooting
 
 | Response or symptom | What to check |
 | --- | --- |
-| `400`, `413` or `415` | Check the JSON, consent, required fields and `Content-Type: application/json`. Forge Lobby limits request bodies to 4 KiB. |
-| `401`, `403` or `404` | Check the directory URL, room ID and token. Forge Lobby's native write requests omit the `Origin` header. An expired or closed listing can also return `404`. |
+| `400` | Check the UUID query parameter, JSON fields, seat counts and publication consent. The query must contain exactly one `id` for room operations. |
+| `401` | The native ownership header is missing or malformed. Send `Authorization: Bearer <token>` from that room’s creation response. |
+| `403` | A native write included `Origin`, a web write used another origin, or Forge Lobby could not identify the publisher’s connection. |
+| `404` | The room was closed, expired, does not exist, or the token belongs to another room. |
+| `405` | Use a method in the response’s `Allow` header. |
+| `413` | The JSON body exceeds the Forge Lobby limit of 4 KiB. |
+| `415` | Send `Content-Type: application/json` for POST and PATCH. |
 | `429` | Wait for the `Retry-After` interval if provided. Avoid retrying a POST blindly if the response was lost, since it can create a duplicate listing. |
 | `503` or timeout | The directory may be temporarily unavailable. A game that is already hosted continues to use Forge's direct connection. |
 | A room is visible but joining fails | Check the advertised address and port, whether the client can reach them, and the Forge versions on both devices. |
 
-Forge Lobby also provides `GET /api/v1/rooms?id=...` to read an owned listing and a PATCH with `{"keepAlive":true}` to refresh it. Both require the token. The Forge client uses public listing and full PATCH requests, so compatible directories can implement the workflow shown here.
+Forge Lobby errors use `{"error":"message"}`. Branch on the HTTP status, since the message is display text. The service limits requests per IP and allows up to ten new listings per IP per hour. The public listing can be cached briefly.
+
+## Browser routes and compatible servers
+
+The Forge Lobby website uses same-origin `/api/rooms`. Browser writes send the matching `Origin` header. POST returns `{"id":"…"}` and a secure ownership cookie, which the browser sends for later management calls. An active browser list returns `{"enabled":true,"rooms":[...],"ownedIds":[...]}`. With no directory database configured it returns `{"enabled":false}`. On browser POST, include `name`, `version`, `description` and `port` explicitly. Owned GET, PATCH and DELETE have the same success bodies as the native route. Integrations outside the website use the versioned native route. The password-protected administration panel is internal. To implement an alternative directory, see the linked v1 contract and reference server. The reference server implements the core Forge calls (list, publish, full update and close). Owned GET, heartbeat PATCH and the connection helper are Forge Lobby extensions.
