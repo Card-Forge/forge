@@ -88,6 +88,14 @@ public class PeekAndRevealEffect extends SpellAbilityEffect {
                     params.put(PlayerController.AFFECTED_CARDS_SEEN, true);
                 }
                 final Card cardToShow = revealableCards.size() == 1 ? revealableCards.get(0) : null;
+                // NoPeek + RevealOptional must not leak the face before the reveal choice (e.g. Powerbalance),
+                // neither as the preview card nor among the affected cards.
+                if (!noPeek) {
+                    params.putAll(PlayerController.affectedCardsParams(revealableCards));
+                    params.put(PlayerController.AFFECTED_CARDS_SEEN, true);
+                }
+                final Card cardToShow = (!noPeek && revealableCards.size() == 1)
+                        ? revealableCards.get(0) : null;
                 doReveal = peekingPlayer.getController().confirmAction(sa, null,
                         Localizer.getInstance().getMessage("lblRevealCardToOtherPlayers"), cardToShow, params);
             }
