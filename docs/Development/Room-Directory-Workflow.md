@@ -78,7 +78,7 @@ Run write examples against your own test instance. Set `TEST_BASE` to its base U
 
 ### 1. List rooms
 
-`GET /api/v1/rooms`. No token. Returns up to 100 active rooms ordered by most recent update. An empty result is `{"rooms":[]}`. There is no pagination or server-side format filter. The Forge room picker shows active listings and enables joining only when `status == "open"` and `availableSlots > 0`. The Room output table describes each field.
+`GET /api/v1/rooms`. No token. Returns up to 100 active rooms ordered by most recent update. An empty result is `{"rooms":[]}`. There is no pagination or server-side format filter. The Forge room picker shows listings with `status == "open"` and `availableSlots > 0`, ordered by game format. The Room output table describes each field.
 
 ```sh
 curl -fsS "$ROOMS_URL"

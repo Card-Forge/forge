@@ -81,7 +81,7 @@ Ejecuta los ejemplos de escritura contra tu instancia de pruebas. Asigna a `TEST
 
 ### 1. Listar salas
 
-`GET /api/v1/rooms`. Sin token. Devuelve hasta 100 salas vigentes, ordenadas por actividad más reciente. Si no hay salas, devuelve `{"rooms":[]}`. La API carece de paginación y filtros por formato. El selector de Forge muestra los anuncios activos y permite unirse solo si `status == "open"` y `availableSlots > 0`. La tabla de salida de Room describe cada campo.
+`GET /api/v1/rooms`. Sin token. Devuelve hasta 100 salas vigentes, ordenadas por actividad más reciente. Si no hay salas, devuelve `{"rooms":[]}`. La API carece de paginación y filtros por formato. El selector de Forge muestra los anuncios con `status == "open"` y `availableSlots > 0`, ordenados por formato. La tabla de salida de Room describe cada campo.
 
 ```sh
 curl -fsS "$ROOMS_URL"
