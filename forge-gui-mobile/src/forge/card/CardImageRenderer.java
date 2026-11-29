@@ -3,6 +3,7 @@ package forge.card;
 import static forge.assets.FSkin.getDefaultSkinFile;
 
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -353,60 +354,94 @@ public class CardImageRenderer {
         return image;
     }
 
+    /** Where the halves of a split card are and how big their pictures are, for a card of the size it was made for. */
+    private static final class SplitLayout {
+        float lx, ly, lw, lh, rx, ry, rw, rh; //where the halves are, turned
+        float leftTurn, rightTurn;
+        float below; //the black space under the halves
+        float leftW, leftH, rightW, rightH; //the upright pictures of the halves
+        float leftArtRatio, rightArtRatio;
+    }
+
+    private static SplitLayout splitLayout(boolean aftermath, float w, float h, float border) {
+        final SplitLayout d = new SplitLayout();
+        final float ix = border, iy = border, iw = w - 2 * border, ih = h - 2 * border;
+        final float outer = 0.6f * border;
+        if (aftermath) {
+            final float r = Math.min(w / 488f, h / 680f); //the sizes of the desktop frame
+            final float halfHeight = Math.round(370 * r);
+            final float widthAdjust = outer, heightAdjust = outer + MANA_SYMBOL_SIZE / 2;
+            //the first half upright on top, the second one turned to the right below it. The desktop lets them overlap by a
+            //few pixels, here the second one starts where the first one ends so nothing is covered.
+            d.lw = iw;
+            d.lh = halfHeight;
+            d.lx = ix;
+            d.ly = iy;
+            d.leftTurn = 0;
+            d.leftW = d.lw;
+            d.leftH = d.lh;
+            d.leftArtRatio = 2.719f;
+            final float localW = ih - halfHeight - heightAdjust, localH = iw;
+            d.rw = localH;
+            d.rh = localW;
+            d.rx = ix - widthAdjust;
+            d.ry = iy + halfHeight;
+            d.rightTurn = -90;
+            d.rightW = localW;
+            d.rightH = localH;
+            d.rightArtRatio = 1.714f;
+            d.below = heightAdjust;
+        } else {
+            final float widthAdjust = outer + MANA_SYMBOL_SIZE / 2;
+            final float heightAdjust = ih - widthAdjust - border;
+            final float localW = heightAdjust / 2, localH = iw + widthAdjust;
+            //the first half below, the second one above it, both turned to the left
+            d.lw = d.rw = localH;
+            d.lh = d.rh = localW;
+            d.lx = d.rx = ix;
+            d.ly = iy + ih - widthAdjust - localW;
+            d.ry = iy;
+            d.leftTurn = d.rightTurn = 90;
+            d.leftW = d.rightW = localW;
+            d.leftH = d.rightH = localH;
+            d.leftArtRatio = d.rightArtRatio = 1.443f;
+            d.below = widthAdjust;
+        }
+        return d;
+    }
+
     /**
      * Draws a split card like the desktop: the black border of the card, and two frames of their own. Both halves are
      * turned a quarter to the left (an Aftermath card has its first half upright and the second one turned to the right).
      * A half is drawn once, upright, into a texture, then that texture is drawn turned on every frame.
      */
     private static void drawSplitFrames(Graphics g, CardView card, float x, float y, float w, float h, boolean useCardBGTexture, boolean noText, boolean showArtist, boolean useEditionLabel) {
-        updateStaticFields(w, h);
-        final float ratio = Math.min(w / BASE_IMAGE_WIDTH, h / BASE_IMAGE_HEIGHT);
-        final float border = w * BLACK_BORDER_THICKNESS_RATIO;
+        // The halves are laid out at the reference size and the pictures are scaled, so the text does not wrap and jump to
+        // another font size while the card is resized, like in a scrolling carousel.
+        final float baseAspect = BASE_IMAGE_WIDTH / BASE_IMAGE_HEIGHT;
+        final boolean cardShaped = Math.abs(w / h - baseAspect) < 0.02f * baseAspect;
+        final float refW = cardShaped ? BASE_IMAGE_WIDTH * (Math.min(w / BASE_IMAGE_WIDTH, h / BASE_IMAGE_HEIGHT) <= 1.5f ? 1f : 2f) : w;
+        final float refH = cardShaped ? refW / baseAspect : h;
+        updateStaticFields(refW, refH);
+        final float refBorder = refW * BLACK_BORDER_THICKNESS_RATIO;
+        final CardStateView left = card.getLeftSplitState(), right = card.getRightSplitState();
+        final boolean aftermath = right.hasAftermath() || (right.getOracleText() != null && right.getOracleText().startsWith("Aftermath"));
+        final SplitLayout ref = splitLayout(aftermath, refW, refH, refBorder);
+        final float refRatio = Math.min(refW / BASE_IMAGE_WIDTH, refH / BASE_IMAGE_HEIGHT);
+        final FBufferedImage leftImage = splitHalfImage(card, left, 0, ref.leftW, ref.leftH, refRatio, refBorder, ref.leftArtRatio, aftermath, useCardBGTexture, noText, useEditionLabel);
+        final FBufferedImage rightImage = splitHalfImage(card, right, 1, ref.rightW, ref.rightH, refRatio, refBorder, ref.rightArtRatio, aftermath, useCardBGTexture, noText, useEditionLabel);
+
+        //where everything goes on the screen: the reference layout, scaled
+        final float sx = w / refW, sy = h / refH;
+        final float border = refBorder * sx;
         final float cardCorner = w * CARD_CORNER_RATIO;
         g.fillMaskedRoundRect(Color.BLACK, Color.BLACK, x, y, w, h, cardCorner, cardCorner, true, true);
         final float ix = x + border, iy = y + border, iw = w - 2 * border, ih = h - 2 * border;
-        final float outer = 0.6f * border;
-        final CardStateView left = card.getLeftSplitState(), right = card.getRightSplitState();
         final float alpha = g.getfloatAlphaComposite();
-        final FBufferedImage leftImage, rightImage;
-        final float lx, ly, lw, lh, rx, ry, rw, rh; //where the halves are, turned
-        final float leftTurn, rightTurn;
-        final float below; //the black space under the halves, for the name of the artist
-        if (right.hasAftermath() || (right.getOracleText() != null && right.getOracleText().startsWith("Aftermath"))) {
-            final float r = Math.min(w / 488f, h / 680f); //the sizes of the desktop frame
-            final float halfHeight = Math.round(370 * r);
-            final float widthAdjust = outer, heightAdjust = outer + MANA_SYMBOL_SIZE / 2;
-            //the first half upright on top, the second one turned to the right below it. The desktop lets them overlap by a
-            //few pixels, here the second one starts where the first one ends so nothing is covered.
-            lw = iw;
-            lh = halfHeight;
-            lx = ix;
-            ly = iy;
-            leftTurn = 0;
-            leftImage = splitHalfImage(card, left, 0, lw, lh, ratio, border, 2.719f, true, useCardBGTexture, noText, useEditionLabel);
-            final float localW = ih - halfHeight - heightAdjust, localH = iw;
-            rw = localH;
-            rh = localW;
-            rx = ix - widthAdjust;
-            ry = iy + halfHeight;
-            rightTurn = -90;
-            rightImage = splitHalfImage(card, right, 1, localW, localH, ratio, border, 1.714f, true, useCardBGTexture, noText, useEditionLabel);
-            below = heightAdjust;
-        } else {
-            final float widthAdjust = outer + MANA_SYMBOL_SIZE / 2;
-            final float heightAdjust = ih - widthAdjust - border;
-            final float localW = heightAdjust / 2, localH = iw + widthAdjust;
-            //the first half below, the second one above it, both turned to the left
-            lw = rw = localH;
-            lh = rh = localW;
-            lx = rx = ix;
-            ly = iy + ih - widthAdjust - localW;
-            ry = iy;
-            leftTurn = rightTurn = 90;
-            leftImage = splitHalfImage(card, left, 0, localW, localH, ratio, border, 1.443f, false, useCardBGTexture, noText, useEditionLabel);
-            rightImage = splitHalfImage(card, right, 1, localW, localH, ratio, border, 1.443f, false, useCardBGTexture, noText, useEditionLabel);
-            below = widthAdjust;
-        }
+        final float lx = x + ref.lx * sx, ly = y + ref.ly * sy, lw = ref.lw * sx, lh = ref.lh * sy;
+        final float rx = x + ref.rx * sx, ry = y + ref.ry * sy, rw = ref.rw * sx, rh = ref.rh * sy;
+        final float leftTurn = ref.leftTurn, rightTurn = ref.rightTurn;
+        final float below = ref.below * sy; //the black space under the halves, for the name of the artist
         g.resetAlphaComposite(); //the alpha is applied once, when the halves are drawn
         final Texture leftTexture = textureOf(g, leftImage), rightTexture = textureOf(g, rightImage);
         if (alpha < 1) {
@@ -442,6 +477,10 @@ public class CardImageRenderer {
     // initializer of CardImageRenderer needs the skin and the assets (textures), so it must not run before GL is ready.
     public static final class FrameCache {
         private static final int SIZE = 48;
+        // The frames are GL textures (4 bytes a pixel), outside the Java heap but still memory of the device. A frame at
+        // the reference size is about 0.18M pixels, one at twice that 0.73M, so this is room for about 16 of those
+        // (~48 MB) or all 48 of the others. The frames of a card-shaped display are the first kind, see refScale.
+        private static final long MAX_PIXELS = 12_000_000L;
         static final Map<String, FBufferedImage> MAP = new LinkedHashMap<>(64, 0.75f, true) {
             @Override
             protected boolean removeEldestEntry(Map.Entry<String, FBufferedImage> eldest) {
@@ -452,6 +491,25 @@ public class CardImageRenderer {
                 return false;
             }
         };
+
+        private static long pixels(final FBufferedImage image) {
+            return (long) image.getWidth() * (long) image.getHeight();
+        }
+
+        /** Drops the least recently used frames until the rest fit the budget; the newest frame always stays. */
+        static void trim() {
+            long total = 0;
+            for (final FBufferedImage image : MAP.values()) {
+                total += pixels(image);
+            }
+            final Iterator<FBufferedImage> it = MAP.values().iterator();
+            while (total > MAX_PIXELS && MAP.size() > 1 && it.hasNext()) {
+                final FBufferedImage eldest = it.next();
+                total -= pixels(eldest);
+                eldest.clear();
+                it.remove();
+            }
+        }
 
         public static void clear() {
             for (FBufferedImage image : MAP.values()) {
@@ -465,6 +523,18 @@ public class CardImageRenderer {
     /** Drops all cached frames, for example after the GL context was lost. */
     public static void clearFrameCache() {
         FrameCache.clear();
+    }
+
+    private static boolean fixedLayout;
+
+    /**
+     * While set, a generated frame is always laid out at the reference size (360x504), whatever its shape, and that
+     * picture is scaled to the size asked for. Without it only frames of the card shape are. The fonts come in whole sizes, so laying the frame out at every size separately makes the
+     * rules text wrap and scale differently from one size to the next; a scaled picture keeps it identical.
+     * Needs the frame cache, without it the frame is laid out at the size asked for. Call from the render thread.
+     */
+    public static void setFixedLayout(final boolean fixed) {
+        fixedLayout = fixed;
     }
 
     public static void drawCardImage(Graphics g, CardView card, boolean altState, float x, float y, float w, float h, CardStackPosition pos, boolean useCardBGTexture, boolean noText, boolean isChoiceList, boolean showArtist, boolean showArtBox, boolean useEditionLabel) {
@@ -484,7 +554,14 @@ public class CardImageRenderer {
             drawCardImageLive(g, card, altState, x, y, w, h, pos, useCardBGTexture, noText, isChoiceList, showArtist, showArtBox, useEditionLabel);
             return;
         }
-        final int cw = (int) Math.ceil(w / 8f) * 8, ch = (int) Math.ceil(h / 8f) * 8;
+        // A frame of the card shape is laid out at the reference size (twice that for a really big display) and the picture
+        // is scaled, so the text does not wrap and jump to another font size while the card is resized, like in a
+        // scrolling carousel. Other shapes are laid out at the size asked for.
+        final float baseAspect = BASE_IMAGE_WIDTH / BASE_IMAGE_HEIGHT;
+        final boolean cardShaped = Math.abs(w / h - baseAspect) < 0.02f * baseAspect;
+        final float refScale = fixedLayout || Math.min(w / BASE_IMAGE_WIDTH, h / BASE_IMAGE_HEIGHT) <= 1.5f ? 1f : 2f;
+        final int cw = fixedLayout || cardShaped ? (int) (BASE_IMAGE_WIDTH * refScale) : (int) Math.ceil(w / 8f) * 8;
+        final int ch = fixedLayout || cardShaped ? (int) (BASE_IMAGE_HEIGHT * refScale) : (int) Math.ceil(h / 8f) * 8;
         final Object art = CardRenderer.getCardArt(card); //the art can arrive later, then the picture changes
         final String key = card.getId() + "|" + altState + "|" + isChoiceList + "|" + card.isFaceDown() + "|" + MatchController.instance.mayView(card)
                 + "|" + useCardBGTexture + Forge.allowCardBG + noText + showArtist + showArtBox + useEditionLabel + "|" + cw + "x" + ch
@@ -505,6 +582,7 @@ public class CardImageRenderer {
                 }
             };
             frameCache.put(key, image);
+            FrameCache.trim();
         }
         final float alpha = g.getfloatAlphaComposite();
         g.resetAlphaComposite(); //the alpha is applied once, when the texture is drawn
