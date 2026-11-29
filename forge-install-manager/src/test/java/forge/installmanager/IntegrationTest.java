@@ -24,18 +24,18 @@ public class IntegrationTest {
 
         assertTrue(Files.readString(menu.resolve("forge.desktop")).contains("Exec=sh \"" + install.resolve("forge.sh") + "\""));
         assertTrue(Files.exists(menu.resolve("forge-adventure.desktop")));
-        assertTrue(Files.exists(menu.resolve("forge-install-manager.desktop")));
+        assertFalse(Files.exists(menu.resolve("forge-install-manager.desktop")));
         assertTrue(Files.exists(desktop.resolve("forge.desktop")));
         assertTrue(Files.exists(desktop.resolve("forge-adventure.desktop")));
         assertFalse(Files.exists(desktop.resolve("forge-install-manager.desktop")));
-        assertEquals(created.size(), 5);
+        assertEquals(created.size(), 4);
 
         List<String> after = Integration.syncShortcuts(install, Set.of("res", "forge-gui-desktop"), true, false, created, false, menu, desktop);
 
         assertFalse(Files.exists(menu.resolve("forge-adventure.desktop")));
         assertFalse(Files.exists(desktop.resolve("forge.desktop")));
         assertTrue(Files.exists(menu.resolve("forge.desktop")));
-        assertEquals(after.size(), 2);
+        assertEquals(after.size(), 1);
     }
 
     @Test

@@ -16,7 +16,7 @@ public final class Integration {
     static final boolean WINDOWS = System.getProperty("os.name").startsWith("Windows");
     private static final String MANAGER_JAR = "forge-install-manager.jar";
 
-    /** @param launcher the launcher's base name, or null for the install manager */
+    /** @param launcher the launcher's base name, without extension */
     private record Shortcut(String launcher, String name, String icon) { }
 
     private Integration() {
@@ -62,12 +62,9 @@ public final class Integration {
         if (modules.contains(ModuleLayout.MOBILE)) {
             guis.add(new Shortcut("forge-adventure", "Forge Adventure", "res/skins/default/adv_logo.png"));
         }
-        Shortcut manager = new Shortcut(null, "Forge Install Manager", "res/skins/default/hd_logo.png");
-
         Map<Path, Shortcut> wanted = new LinkedHashMap<>();
         if (startMenu) {
             guis.forEach(s -> wanted.put(menuDir.resolve(fileName(s, windows)), s));
-            wanted.put(menuDir.resolve(fileName(manager, windows)), manager);
         }
         if (desktop) {
             guis.forEach(s -> wanted.put(desktopDir.resolve(fileName(s, windows)), s));
@@ -86,16 +83,11 @@ public final class Integration {
 
     /** Windows shows a shortcut's file name, Linux the Name inside the .desktop file. */
     private static String fileName(Shortcut s, boolean windows) {
-        if (windows) {
-            return s.name() + ".lnk";
-        }
-        return (s.launcher() == null ? "forge-install-manager" : s.launcher()) + ".desktop";
+        return windows ? s.name() + ".lnk" : s.launcher() + ".desktop";
     }
 
     private static void writeDesktopEntry(Path installDir, Shortcut s, Path path) throws IOException {
-        String exec = s.launcher() == null
-                ? "java -jar \"" + installDir.resolve(MANAGER_JAR) + "\""
-                : "sh \"" + installDir.resolve(s.launcher() + ".sh") + "\"";
+        String exec = "sh \"" + installDir.resolve(s.launcher() + ".sh") + "\"";
         Files.createDirectories(path.getParent());
         Files.writeString(path, "[Desktop Entry]\nType=Application\nName=" + s.name() + "\nExec=" + exec
                 + "\nPath=" + installDir + "\nIcon=" + installDir.resolve(s.icon()) + "\nTerminal=false\nCategories=Game;\n");
@@ -110,14 +102,11 @@ public final class Integration {
         for (Map.Entry<Path, Shortcut> e : shortcuts.entrySet()) {
             Shortcut s = e.getValue();
             Files.createDirectories(e.getKey().getParent());
-            String target = s.launcher() == null ? javaw() : installDir.resolve(s.launcher() + ".exe").toString();
-            String args = s.launcher() == null ? "-jar \"" + installDir.resolve(MANAGER_JAR) + "\"" : "";
-            String icon = s.launcher() == null ? launcherIcon(installDir) : target;
+            String target = installDir.resolve(s.launcher() + ".exe").toString();
             script.append("$s = $w.CreateShortcut(").append(quote(e.getKey().toString())).append(")\n")
                     .append("$s.TargetPath = ").append(quote(target)).append('\n')
-                    .append("$s.Arguments = ").append(quote(args)).append('\n')
                     .append("$s.WorkingDirectory = ").append(quote(installDir.toString())).append('\n')
-                    .append("$s.IconLocation = ").append(quote(icon)).append('\n')
+                    .append("$s.IconLocation = ").append(quote(target)).append('\n')
                     .append("$s.Save()\n");
         }
         powerShell(script.toString());
