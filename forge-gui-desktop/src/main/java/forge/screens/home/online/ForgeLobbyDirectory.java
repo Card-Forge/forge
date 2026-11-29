@@ -2,6 +2,7 @@ package forge.screens.home.online;
 
 import forge.gamemodes.net.ForgeLobbyClient;
 import forge.gamemodes.net.ForgeLobbyDirectoryService;
+import forge.gamemodes.net.ForgeLobbyDirectoryService.RegisteredLobby;
 import forge.gamemodes.net.ForgeLobbyLabels;
 import forge.gamemodes.net.ForgeLobbyLabels.Language;
 import forge.gamemodes.net.ForgeLobbyClient.Announcement;
@@ -31,17 +32,45 @@ import java.util.function.Consumer;
 final class ForgeLobbyDirectory {
     private ForgeLobbyDirectory() {}
 
-    private static ForgeLobbyClient chooseDirectory() {
-        final String url = FOptionPane.showInputDialog(label("lblForgeLobbyDirectoryUrl"),
-                label("lblForgeLobbyTitle"), FOptionPane.INFORMATION_ICON, ForgeLobbyClient.directoryUrl());
-        if (url == null) {
-            return null;
+    private static ForgeLobbyClient chooseDirectory(final List<RegisteredLobby> lobbies) {
+        final FTextField url = new FTextField.Builder().text(ForgeLobbyClient.directoryUrl()).build();
+        url.setColumns(30);
+        final JPanel fields = new JPanel(new GridLayout(0, 1, 0, 5));
+        fields.setOpaque(false);
+        if (!lobbies.isEmpty()) {
+            final FComboBox<RegisteredLobby> choices = new FComboBox<>(lobbies);
+            if (url.getText().isEmpty()) {
+                url.setText(lobbies.get(0).url());
+            }
+            choices.setSelectedItem(lobbies.stream().filter(lobby -> lobby.url().equals(url.getText()))
+                    .findFirst().orElse(null));
+            choices.addActionListener(event -> {
+                final RegisteredLobby lobby = choices.getSelectedItem();
+                if (lobby != null) {
+                    url.setText(lobby.url());
+                }
+            });
+            fields.add(choices);
         }
-        try {
-            return ForgeLobbyDirectoryService.selectDirectory(url);
-        } catch (final IllegalArgumentException e) {
+        fields.add(url);
+        while (true) {
+            final FOptionPane dialog = new FOptionPane(label("lblForgeLobbyChooseRegistered"), label("lblForgeLobbyTitle"),
+                    null, fields, List.of(label("lblForgeLobbyFind"), label("lblCancel")), 0);
+            dialog.setVisible(true);
+            final int result = dialog.getResult();
+            dialog.dispose();
+            if (result != 0) {
+                return null;
+            }
+            try {
+                final ForgeLobbyClient api = ForgeLobbyDirectoryService.selectDirectory(url.getText());
+                if (api != null) {
+                    return api;
+                }
+            } catch (final IllegalArgumentException e) {
+                // Keep the form open with the entered address.
+            }
             FOptionPane.showErrorDialog(label("lblForgeLobbyInvalidDirectoryUrl"), label("lblForgeLobbyTitle"));
-            return null;
         }
     }
 
@@ -54,7 +83,7 @@ final class ForgeLobbyDirectory {
                 showRooms(rooms, join);
             }
         }, () -> FOptionPane.showErrorDialog(label("lblForgeLobbyListError"), label("lblForgeLobbyTitle")));
-        load.accept(chooseDirectory());
+        directory.loadRegisteredLobbies(lobbies -> load.accept(chooseDirectory(lobbies)));
     }
 
     private static void showRooms(final List<Room> rooms, final Consumer<String> join) {

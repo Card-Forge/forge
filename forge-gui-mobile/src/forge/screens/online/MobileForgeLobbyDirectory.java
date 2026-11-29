@@ -8,6 +8,7 @@ import forge.assets.FSkinColor;
 import forge.assets.FSkinFont;
 import forge.gamemodes.net.ForgeLobbyClient;
 import forge.gamemodes.net.ForgeLobbyDirectoryService;
+import forge.gamemodes.net.ForgeLobbyDirectoryService.RegisteredLobby;
 import forge.gamemodes.net.ForgeLobbyClient.Announcement;
 import forge.gamemodes.net.ForgeLobbyClient.Room;
 import forge.gamemodes.net.ForgeLobbyLabels;
@@ -34,26 +35,51 @@ final class MobileForgeLobbyDirectory {
 
     private MobileForgeLobbyDirectory() {}
 
-    private static void chooseDirectory(final Consumer<ForgeLobbyClient> action) {
+    private static void chooseDirectory(final List<RegisteredLobby> lobbies, final Consumer<ForgeLobbyClient> action) {
         final FTextField directory = new FTextField(ForgeLobbyClient.directoryUrl());
-        final String prompt = label("lblForgeLobbyDirectoryField") + "\n" + FORGE_LOBBY_URL;
-        new FOptionPane(prompt, null, label("lblForgeLobbyTitle"), null, directory,
-                List.of(label("lblForgeLobbyFind"), label("lblForgeLobbyUseSuggested"), label("lblCancel")), 0, null) {
+        final FComboBox<RegisteredLobby> choices = new FComboBox<>(lobbies);
+        if (!lobbies.isEmpty() && directory.getText().isEmpty()) {
+            directory.setText(lobbies.get(0).url());
+        }
+        choices.setSelectedItem(lobbies.stream().filter(lobby -> lobby.url().equals(directory.getText()))
+                .findFirst().orElse(null));
+        choices.setChangedHandler(e -> {
+            final RegisteredLobby lobby = choices.getSelectedItem();
+            if (lobby != null) {
+                directory.setText(lobby.url());
+            }
+        });
+        final float rowHeight = directory.getHeight() + Utils.scale(6);
+        final FContainer fields = new FContainer() {
+            @Override
+            protected void doLayout(final float width, final float height) {
+                final float margin = Utils.scale(8);
+                if (!lobbies.isEmpty()) {
+                    choices.setBounds(margin, 0, width - 2 * margin, choices.getHeight());
+                }
+                directory.setBounds(margin, lobbies.isEmpty() ? 0 : rowHeight, width - 2 * margin, directory.getHeight());
+            }
+        };
+        choices.setVisible(!lobbies.isEmpty());
+        fields.add(choices);
+        fields.add(directory);
+        fields.setHeight(lobbies.isEmpty() ? rowHeight : 2 * rowHeight);
+
+        final String prompt = label("lblForgeLobbyChooseRegistered");
+        new FOptionPane(prompt, null, label("lblForgeLobbyTitle"), null, fields,
+                List.of(label("lblForgeLobbyFind"), label("lblCancel")), 0, null) {
             @Override
             public void setResult(final int result) {
-                if (result == 2) {
+                if (result != 0) {
                     super.setResult(result);
-                    return;
-                }
-                final String url = result == 1 ? FORGE_LOBBY_URL : directory.getText().trim();
-                if (url.isEmpty()) {
-                    setMessage(label("lblForgeLobbyChooseUrl") + "\n" + prompt);
-                    revalidate(true);
                     return;
                 }
                 final ForgeLobbyClient api;
                 try {
-                    api = ForgeLobbyDirectoryService.selectDirectory(url);
+                    api = ForgeLobbyDirectoryService.selectDirectory(directory.getText());
+                    if (api == null) {
+                        throw new IllegalArgumentException();
+                    }
                 } catch (final IllegalArgumentException e) {
                     setMessage(label("lblForgeLobbyInvalidDirectoryUrl") + "\n" + prompt);
                     revalidate(true);
@@ -97,7 +123,7 @@ final class MobileForgeLobbyDirectory {
                 showRooms(rooms, join);
             }
         }, () -> FOptionPane.showErrorDialog(label("lblForgeLobbyListError"), label("lblForgeLobbyTitle")));
-        chooseDirectory(load);
+        directory.loadRegisteredLobbies(lobbies -> chooseDirectory(lobbies, load));
     }
 
     private static void showRooms(final List<Room> rooms, final Consumer<String> join) {

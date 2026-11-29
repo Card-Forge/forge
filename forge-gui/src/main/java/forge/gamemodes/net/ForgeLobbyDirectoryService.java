@@ -1,5 +1,7 @@
 package forge.gamemodes.net;
 
+import com.google.gson.JsonParser;
+
 import forge.gamemodes.net.ForgeLobbyClient.Announcement;
 import forge.gamemodes.net.ForgeLobbyClient.Room;
 import forge.gamemodes.net.server.ServerGameLobby;
@@ -13,6 +15,7 @@ import okhttp3.RequestBody;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -21,6 +24,7 @@ import java.util.function.Consumer;
 
 /** Shared request queue and publication lifecycle for the online lobby. */
 public final class ForgeLobbyDirectoryService {
+    private static final URI REGISTRY = URI.create("https://forge-lobby.pages.dev/api/v1/lobbies");
     private static final int MAX_RESPONSE_BYTES = 512 * 1024;
     private static final OkHttpClient HTTP = new OkHttpClient.Builder()
             .callTimeout(8, TimeUnit.SECONDS)
@@ -36,6 +40,7 @@ public final class ForgeLobbyDirectoryService {
     });
 
     private boolean loading;
+    private boolean loadingRegistry;
     private Hosting hosting;
     private boolean publishing;
     private ForgeLobbyRoomSync listing;
@@ -75,6 +80,59 @@ public final class ForgeLobbyDirectoryService {
                 return new ForgeLobbyClient.Response(response.code(), new String(result.toByteArray(), StandardCharsets.UTF_8));
             }
         }
+    }
+
+    public record RegisteredLobby(String name, String url) {
+        @Override
+        public String toString() {
+            return name;
+        }
+    }
+
+    public void loadRegisteredLobbies(final Consumer<List<RegisteredLobby>> callback) {
+        if (loadingRegistry || loading) {
+            return;
+        }
+        loadingRegistry = true;
+        requests.execute(() -> {
+            List<RegisteredLobby> result;
+            try {
+                result = readRegistry();
+            } catch (final IOException | RuntimeException e) {
+                result = List.of();
+            }
+            final List<RegisteredLobby> lobbies = result;
+            FThreads.invokeInEdtLater(() -> {
+                try {
+                    callback.accept(lobbies);
+                } finally {
+                    loadingRegistry = false;
+                }
+            });
+        });
+    }
+
+    private static List<RegisteredLobby> readRegistry() throws IOException {
+        final var response = request(REGISTRY, "GET", null, null, true);
+        if (response.status() != 200) {
+            return List.of();
+        }
+        final var entries = JsonParser.parseString(response.body()).getAsJsonObject().getAsJsonArray("lobbies");
+        final List<RegisteredLobby> lobbies = new ArrayList<>();
+        for (final var entry : entries) {
+            try {
+                final var lobby = entry.getAsJsonObject();
+                final String name = lobby.get("name").getAsString().trim();
+                final String url = lobby.get("url").getAsString().trim();
+                if (!name.isEmpty()) {
+                    ForgeLobbyClient.roomsEndpoint(url);
+                    lobbies.add(new RegisteredLobby(name, url));
+                }
+            } catch (final RuntimeException e) {
+                // A bad registry row should not hide the remaining lobbies or manual entry.
+            }
+        }
+        return lobbies;
     }
 
     public void browse(final ForgeLobbyClient api, final Consumer<List<Room>> callback, final Runnable failed) {
