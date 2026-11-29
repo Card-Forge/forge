@@ -127,6 +127,10 @@ public final class LoopRunner {
         if (goblins != null) {
             return goblins;
         }
+        final SpellAbility engines = EngineLoopPlan.next(ai, candidates, approve);
+        if (engines != null) {
+            return engines;
+        }
         final SpellAbility artifacts = ArtifactLoopPlan.next(ai, candidates, approve);
         if (artifacts != null) {
             return artifacts;

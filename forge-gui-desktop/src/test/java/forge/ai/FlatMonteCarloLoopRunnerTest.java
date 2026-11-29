@@ -85,7 +85,12 @@ public class FlatMonteCarloLoopRunnerTest extends AITest {
                             .append(c.hasKeyword("Lifelink") ? " lifelink" : "").append("; ");
                 }
             }
-            now.append(']');
+            now.append("] pool ").append(ai.getManaPool().totalMana()).append(" tapped");
+            for (final Card c : ai.getCardsIn(ZoneType.Battlefield)) {
+                if (c.isTapped()) {
+                    now.append(' ').append(c.getName());
+                }
+            }
             if (!now.toString().equals(last)) {
                 last = now.toString();
                 trace.append(steps).append(": ").append(last).append('\n');
@@ -2088,6 +2093,105 @@ public class FlatMonteCarloLoopRunnerTest extends AITest {
         addCardToZone("Sanguine Bond", ai, ZoneType.Battlefield); // the piece that completes it
         runTurn();
         AssertJUnit.assertTrue("the earlier life loss is not the loop: the Soul Feast starts it\n" + trace + gameStateToString(game),
+                game.isGameOver() || opp.getLife() <= 0);
+    }
+
+    @Test(timeOut = 120000)
+    public void aWholeTurnWithLeylineOfTheVoidAndHelmOfObedienceEmptiesTheLibrary() {
+        elfDeckWith(0);
+        addCards("Swamp", 2, ai);
+        addCardToZone("Leyline of the Void", ai, ZoneType.Battlefield);
+        addCardToZone("Helm of Obedience", ai, ZoneType.Battlefield);
+        runTurn();
+        AssertJUnit.assertTrue("the Leyline exiles what the Helm mills, so no creature stops it\n" + trace + gameStateToString(game),
+                game.isGameOver() || opp.getCardsIn(ZoneType.Library).isEmpty());
+    }
+
+    @Test(timeOut = 120000)
+    public void aWholeTurnWithSpikeFeederAndArchangelOfThuneKillsTheOpponent() {
+        elfDeckWith(0);
+        addCards("Plains", 5, ai);
+        final Card angel = addCardToZone("Archangel of Thune", ai, ZoneType.Battlefield);
+        angel.setSickness(false);
+        final Card feeder = addCardToZone("Spike Feeder", ai, ZoneType.Battlefield);
+        feeder.addCounterInternal(forge.game.card.CounterEnumType.P1P1, 2, ai, false, null, null);
+        opp.setLife(30, null);
+        runTurn();
+        AssertJUnit.assertTrue("two life for a counter, a counter back from the Archangel, until it is big enough\n" + trace
+                + gameStateToString(game), game.isGameOver() || opp.getLife() <= 0);
+    }
+
+    @Test(timeOut = 120000)
+    public void aWholeTurnWithAetherworksMarvelAndThePuzzleknotActivatesTheMarvel() {
+        elfDeckWith(0, "Woodweaver's Puzzleknot");
+        addCards("Forest", 5, ai);
+        addCardToZone("Aetherworks Marvel", ai, ZoneType.Battlefield);
+        runTurn();
+        AssertJUnit.assertTrue("three energy in, three out and one from the Marvel make seven\n" + trace + gameStateToString(game),
+                ai.getCounters(forge.game.card.CounterEnumType.ENERGY) < 6 && ai.getCardsIn(ZoneType.Battlefield).stream().anyMatch(c -> "Aetherworks Marvel".equals(c.getName()) && c.isTapped()));
+    }
+
+    @Test(timeOut = 120000)
+    public void aWholeTurnWithSplinterTwinOnAPestermiteKillsTheOpponent() {
+        elfDeckWith(0);
+        addCards("Island", 2, ai);
+        final Card pest = addCardToZone("Pestermite", ai, ZoneType.Battlefield);
+        pest.setSickness(false);
+        addCardToZone("Splinter Twin", ai, ZoneType.Battlefield).attachToEntity(pest, null);
+        game.getAction().checkStateEffects(true);
+        opp.setLife(8, null);
+        runTurn();
+        AssertJUnit.assertTrue("the copy untaps the Pestermite, which copies itself again\n" + trace + gameStateToString(game),
+                game.isGameOver() || opp.getLife() <= 0);
+    }
+
+    @Test(timeOut = 120000)
+    public void aWholeTurnWithDeadeyeNavigatorGildedLotusAndAnExarchPaysForAFireball() {
+        elfDeckWith(0, "Fireball");
+        addCards("Island", 2, ai);
+        addCards("Mountain", 1, ai);
+        final Card nav = addCardToZone("Deadeye Navigator", ai, ZoneType.Battlefield);
+        final Card exarch = addCardToZone("Deceiver Exarch", ai, ZoneType.Battlefield);
+        addCardToZone("Gilded Lotus", ai, ZoneType.Battlefield);
+        nav.setPairedWith(exarch);
+        exarch.setPairedWith(nav);
+        game.getAction().checkStateEffects(true);
+        opp.setLife(6, null);
+        runTurn();
+        AssertJUnit.assertTrue("{1}{U} to flicker the Exarch, which untaps the Lotus for three\n" + trace + gameStateToString(game),
+                game.isGameOver() || opp.getLife() <= 0);
+    }
+
+    @Test(timeOut = 120000)
+    public void aWholeTurnWithGrimMonolithAndPowerArtifactPaysForAFireball() {
+        elfDeckWith(0, "Fireball");
+        addCards("Mountain", 1, ai);
+        final Card monolith = addCardToZone("Grim Monolith", ai, ZoneType.Battlefield);
+        addCardToZone("Power Artifact", ai, ZoneType.Battlefield).attachToEntity(monolith, null);
+        game.getAction().checkStateEffects(true);
+        opp.setLife(6, null);
+        runTurn();
+        AssertJUnit.assertTrue("three for the tap, two for the untap\n" + trace + gameStateToString(game),
+                game.isGameOver() || opp.getLife() <= 0);
+    }
+
+    @Test(timeOut = 120000)
+    public void aWholeTurnWithGalvanicAlchemistAndAxebaneGuardianPaysForAFireball() {
+        elfDeckWith(0, "Fireball");
+        addCards("Island", 1, ai);
+        addCards("Mountain", 1, ai);
+        final Card axebane = addCardToZone("Axebane Guardian", ai, ZoneType.Battlefield);
+        axebane.setSickness(false);
+        final Card alchemist = addCardToZone("Galvanic Alchemist", ai, ZoneType.Battlefield);
+        addCardToZone("Wall of Omens", ai, ZoneType.Battlefield);
+        addCardToZone("Wall of Omens", ai, ZoneType.Battlefield);
+        addCardToZone("Wall of Omens", ai, ZoneType.Battlefield);
+        alchemist.setPairedWith(axebane);
+        axebane.setPairedWith(alchemist);
+        game.getAction().checkStateEffects(true);
+        opp.setLife(6, null);
+        runTurn();
+        AssertJUnit.assertTrue("four defenders: four mana for the tap, three for the untap\n" + trace + gameStateToString(game),
                 game.isGameOver() || opp.getLife() <= 0);
     }
 

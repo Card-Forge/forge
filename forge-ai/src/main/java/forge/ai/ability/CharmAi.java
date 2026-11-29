@@ -50,6 +50,10 @@ public class CharmAi extends SpellAbilityAi {
             chosenList = choices.subList(1, choices.size());
         } else if ("Triskaidekaphobia".equals(ComputerUtilAbility.getAbilitySourceName(sa))) {
             chosenList = chooseTriskaidekaphobia(choices, ai);
+        } else if (forge.ai.simulation.FlickerLoopPlan.untapsMana(sa.getHostCard()) > 0
+                && forge.ai.simulation.FlickerLoopPlan.lotusLoop(ai) && untapMode(choices) != null) {
+            // the flicker loop: the creature that came back untaps the big mana source
+            chosenList = Lists.newArrayList(untapMode(choices));
         } else {
             // only randomize if not all possible together
             if (num < choices.size()) {
@@ -102,6 +106,15 @@ public class CharmAi extends SpellAbilityAi {
         }
 
         return super.checkApiLogic(ai, sa);
+    }
+
+    private static AbilitySub untapMode(final List<AbilitySub> choices) {
+        for (final AbilitySub sub : choices) {
+            if (sub.getApi() == forge.game.ability.ApiType.Untap) {
+                return sub;
+            }
+        }
+        return null;
     }
 
     private List<AbilitySub> chooseOptionsAi(SpellAbility sa, List<AbilitySub> choices, final Player ai, boolean isTrigger, int num, int min) {
