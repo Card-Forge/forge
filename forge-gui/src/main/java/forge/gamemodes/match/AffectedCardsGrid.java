@@ -5,6 +5,9 @@ package forge.gamemodes.match;
  * The column count follows the available width, so narrow (portrait) views get fewer columns.
  */
 public final class AffectedCardsGrid {
+    /** Few cards grow to at most this many times the minimum card width. */
+    private static final float MAX_GROWTH = 2f;
+
     public final int columns;
     public final float cardWidth;
     public final float cardHeight;
@@ -38,7 +41,20 @@ public final class AffectedCardsGrid {
         if (maxCardWidth > 0) {
             columns = Math.max(columns, (int) Math.ceil((width - gap) / (maxCardWidth + gap)));
         }
-        final float cardWidth = Math.max(1, (float) Math.floor((width - gap * (columns + 1)) / columns));
+        float cardWidth = Math.max(1, (float) Math.floor((width - gap * (columns + 1)) / columns));
+        // Few cards: use the room instead of leaving small cards, by picking the column count that gives the
+        // biggest cards while still showing every row without scrolling
+        for (int c = 1; c <= count; c++) {
+            final int r = (count + c - 1) / c;
+            final float byWidth = (width - gap * (c + 1)) / c;
+            final float byHeight = ((viewportHeight - gap * (r + 1)) / r) / aspect;
+            // but not so big that the affected cards dwarf the host
+            final float fit = (float) Math.floor(Math.min(Math.min(byWidth, byHeight), minCardWidth * MAX_GROWTH));
+            if (fit > cardWidth) {
+                cardWidth = fit;
+                columns = c;
+            }
+        }
         final float cardHeight = (float) Math.floor(cardWidth * aspect);
         final int rows = (count + columns - 1) / columns;
         final int used = Math.max(1, Math.min(columns, count));

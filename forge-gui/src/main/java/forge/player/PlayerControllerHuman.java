@@ -2237,8 +2237,22 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
         // Strip Mine and the like: show the host (the sacrificed or paid card) together with every targeted card
         final List<Card> targeted = getPaymentAffectedCards(sa);
         if (!targeted.isEmpty()) {
-            final boolean result = confirmWithAffectedCards(sa, question.replaceAll("\n", " "),
-                    Collections.emptyList(), targeted, false);
+            // the cost question alone ("Sacrifice X?") does not say what happens to the targets, so add the effect
+            String message = question.replaceAll("\\n", " ");
+            String effect = sa.getStackDescription();
+            if (effect != null) {
+                // the host is already named by the question: drop the "Host (id) - " lead-in and the card ids
+                final String hostName = sa.getHostCard().getDisplayName();
+                final int dash = effect.indexOf(" - ");
+                if (effect.startsWith(hostName) && dash >= 0) {
+                    effect = effect.substring(dash + 3);
+                }
+                effect = effect.replaceAll("\\s*\\(\\d+\\)", "").replaceAll("\\s+", " ").trim();
+                if (!effect.isEmpty() && !message.contains(effect)) {
+                    message += " - " + effect;
+                }
+            }
+            final boolean result = confirmWithAffectedCards(sa, message, Collections.emptyList(), targeted, false);
             if (result) {
                 macros().addRememberedAction(new PayCostAction(sa.getCardView()));
             }
