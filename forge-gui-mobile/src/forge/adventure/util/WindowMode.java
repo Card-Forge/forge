@@ -2,6 +2,7 @@ package forge.adventure.util;
 
 import forge.Forge;
 import forge.adventure.data.SettingData;
+import forge.gui.GuiBase;
 import forge.localinstance.properties.ForgePreferences.FPref;
 import forge.model.FModel;
 import forge.util.OperatingSystem;
@@ -30,10 +31,17 @@ public enum WindowMode {
         return Forge.getLocalizer().getMessage(labelKey);
     }
 
-    /** Borderless isn't offered on macOS, where the menu bar and Dock would still cover the window. */
+    /**
+     * Borderless is only offered on desktop: its window is set up by the desktop launcher, which mobile doesn't use,
+     * and on macOS the menu bar and Dock would still cover the window.
+     */
+    private static boolean isBorderlessAvailable() {
+        return !GuiBase.isMobile() && !OperatingSystem.isMac();
+    }
+
     public static List<WindowMode> getAvailable() {
         List<WindowMode> modes = new ArrayList<>(List.of(values()));
-        if (OperatingSystem.isMac()) {
+        if (!isBorderlessAvailable()) {
             modes.remove(BORDERLESS);
         }
         return modes;
@@ -48,7 +56,7 @@ public enum WindowMode {
         if (!settings.fullScreen) {
             return WINDOWED;
         }
-        return settings.borderlessFullScreen && !OperatingSystem.isMac() ? BORDERLESS : FULLSCREEN;
+        return settings.borderlessFullScreen && isBorderlessAvailable() ? BORDERLESS : FULLSCREEN;
     }
 
     public static WindowMode fromLabel(String label) {
