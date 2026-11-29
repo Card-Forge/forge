@@ -34,8 +34,6 @@ Send JSON as UTF-8, with `Content-Type: application/json` on writes. The ID iden
 
 Forge sends a full update after a relevant lobby change and about once per minute while hosting. An update should extend the listing's lifetime. The directory decides the expiry interval. Forge attempts to remove the listing when the server stops. Directory expiry also cleans up listings when a host loses connectivity.
 
-A legacy directory may return `405 Method Not Allowed` for PUT. Forge then sends a full PATCH using display format names such as `Commander` and legacy language values such as `Inglés`. Forge also retries a rejected publication with the legacy values when the initial POST returns `400`. A new directory can implement the PUT path and accept the format and language identifiers above.
-
 ## Examples
 
 Save this announcement as `room.json`. The address is reserved for documentation.
@@ -106,7 +104,7 @@ Users can also select a directory from the [public lobby catalog](Public-Lobby-C
 
 ## Run a directory for your group
 
-The [Python example](examples/room_directory.py) implements the legacy PATCH path and stores listings in memory. It runs in one process and expires listings after five minutes. Use it with a trusted group. To test it, run:
+The [Python example](examples/room_directory.py) implements these operations and stores listings in memory. It runs in one process and expires listings after five minutes. Use it with a trusted group. To test it, run:
 
 ```sh
 python3 -m venv .venv

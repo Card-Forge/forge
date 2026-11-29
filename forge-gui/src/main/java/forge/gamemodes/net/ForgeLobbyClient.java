@@ -127,16 +127,7 @@ public final class ForgeLobbyClient {
     }
 
     public Publication publish(final Announcement announcement) throws IOException, InterruptedException {
-        final JsonObject body = toJson(announcement);
-        JsonObject room;
-        try {
-            room = request("POST", null, body, 201, true);
-        } catch (final DirectoryStatusException e) {
-            if (e.status != 400 || !useLegacyValues(body, announcement)) {
-                throw e;
-            }
-            room = request("POST", null, body, 201, true);
-        }
+        final JsonObject room = request("POST", null, toJson(announcement), 201, true);
         final String id = string(room, "id");
         final String token = string(room, "token");
         if (id == null || token == null) {
@@ -149,15 +140,7 @@ public final class ForgeLobbyClient {
             throws IOException, InterruptedException {
         final JsonObject body = toJson(announcement);
         body.addProperty("status", status);
-        try {
-            request("PUT", publication, body, 200, false);
-        } catch (final DirectoryStatusException e) {
-            if (e.status != 405) {
-                throw e;
-            }
-            useLegacyValues(body, announcement);
-            request("PATCH", publication, body, 200, false);
-        }
+        request("PUT", publication, body, 200, false);
     }
 
     public void close(final Publication publication) throws IOException, InterruptedException {
@@ -180,24 +163,6 @@ public final class ForgeLobbyClient {
         return body;
     }
 
-    private static boolean useLegacyValues(final JsonObject body, final Announcement announcement) {
-        final String language = ForgeLobbyLabels.legacyLanguage(announcement.language());
-        final boolean changed = !language.equals(announcement.language())
-                || !body.get("format").getAsString().equals(announcement.format());
-        body.addProperty("language", language);
-        body.addProperty("format", announcement.format());
-        return changed;
-    }
-
-    private static final class DirectoryStatusException extends IOException {
-        private final int status;
-
-        private DirectoryStatusException(final int status) {
-            super("Public lobby HTTP " + status);
-            this.status = status;
-        }
-    }
-
     private static String string(final JsonObject object, final String key) {
         final JsonElement value = object.get(key);
         return value != null && value.isJsonPrimitive() ? value.getAsString() : null;
@@ -216,7 +181,7 @@ public final class ForgeLobbyClient {
         final Response response = transport.request(uri, method, publication == null ? null : publication.token(),
                 body == null ? null : body.toString(), readBody);
         if (response.status() != expected) {
-            throw new DirectoryStatusException(response.status());
+            throw new IOException("Public lobby HTTP " + response.status());
         }
         if (!readBody) {
             return null;

@@ -21,25 +21,23 @@ import forge.model.FModel;
 public final class ForgeLobbyLabels {
     public static final int MAX_DESCRIPTION_LENGTH = 240;
     public enum Language {
-        SPANISH("Español", "Es", "es"),
-        ENGLISH("Inglés", "En", "en"),
-        PORTUGUESE("Portugués", "Pt", "pt"),
-        FRENCH("Francés", "Fr", "fr"),
-        GERMAN("Alemán", "De", "de"),
-        OTHER("Otro", "Other", "");
+        SPANISH("Es", "es"),
+        ENGLISH("En", "en"),
+        PORTUGUESE("Pt", "pt"),
+        FRENCH("Fr", "fr"),
+        GERMAN("De", "de"),
+        OTHER("Other", "und");
 
-        private final String apiValue;
         private final String labelSuffix;
         private final String locale;
 
-        Language(final String apiValue, final String labelSuffix, final String locale) {
-            this.apiValue = apiValue;
+        Language(final String labelSuffix, final String locale) {
             this.labelSuffix = labelSuffix;
             this.locale = locale;
         }
 
         public String apiValue() {
-            return this == OTHER ? "und" : locale;
+            return locale;
         }
 
         @Override
@@ -111,15 +109,6 @@ public final class ForgeLobbyLabels {
                 ? facts : facts + "\n\n" + label("lblForgeLobbyDescription") + "\n" + room.description();
     }
 
-    public static String legacyLanguage(final String code) {
-        for (final Language value : Language.values()) {
-            if (value.apiValue().equals(code)) {
-                return value.apiValue;
-            }
-        }
-        return code;
-    }
-
     static String formatId(final String name) {
         return Arrays.stream(name.split(" \\+ "))
                 .map(part -> part.toLowerCase(Locale.ROOT).replace(' ', '-'))
@@ -161,7 +150,7 @@ public final class ForgeLobbyLabels {
             case "Standard" -> label("lblStandard");
             case "Constructed" -> label("lblConstructed");
             case "Modern", "Pauper", "Legacy", "Vintage" -> label("lblForgeLobbyFormat" + name);
-            case "Otro", "" -> label("lblOther");
+            case "" -> label("lblOther");
             default -> name;
         };
     }
@@ -177,7 +166,7 @@ public final class ForgeLobbyLabels {
 
     private static String language(final String language) {
         for (final Language option : Language.values()) {
-            if ((option.apiValue().equals(language) || option.apiValue.equals(language))) {
+            if (option.apiValue().equals(language)) {
                 return option.toString();
             }
         }

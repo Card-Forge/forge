@@ -15,7 +15,7 @@ app.config["MAX_CONTENT_LENGTH"] = 8192
 PATH = "/api/v1/rooms"
 TTL = 300
 MAX_ROOMS = 100
-LANGUAGES = {"Español", "Inglés", "Portugués", "Francés", "Alemán", "Otro"}
+LANGUAGES = {"en", "es", "pt", "fr", "de", "und"}
 STATUSES = {"open", "full", "started"}
 lock = threading.Lock()
 rooms = {}
@@ -54,7 +54,7 @@ def announcement():
     if not (2 <= fields["capacity"] <= 8 and 1 <= fields["players"] <= fields["capacity"]
             and 1 <= fields["port"] <= 65535):
         abort(400)
-    status = body.get("status") if request.method == "PATCH" else "open"
+    status = body.get("status") if request.method == "PUT" else "open"
     if not isinstance(status, str) or status not in STATUSES:
         abort(400)
     fields["status"] = status
@@ -67,13 +67,13 @@ def digest(token):
     return hashlib.sha256(token.encode("utf-8")).digest()
 
 
-@app.route(PATH, methods=["GET", "POST", "PATCH", "DELETE"])
+@app.route(PATH, methods=["GET", "POST", "PUT", "DELETE"])
 def directory():
     room_id = request.args.get("id")
     method = request.method
     if (room_id is None) != (method in ("GET", "POST")):
         abort(400)
-    fields = announcement() if method in ("POST", "PATCH") else None
+    fields = announcement() if method in ("POST", "PUT") else None
     with lock:
         now = time.monotonic()
         for expired in [key for key, entry in rooms.items() if entry[2] <= now]:
