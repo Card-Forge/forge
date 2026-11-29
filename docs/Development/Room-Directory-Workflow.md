@@ -8,7 +8,7 @@ The URL may be the directory base (such as `https://directory.example.org`) or i
 
 | Purpose | Method and path | Request | Success |
 | --- | --- | --- | --- |
-| Browse | `GET /api/v1/rooms` | No body or token | `200` with `{"rooms":[...]}` |
+| Browse | `GET /api/v1/rooms?client=forge` | No body or token | `200` with `{"rooms":[...]}` |
 | Publish | `POST /api/v1/rooms` | Announcement JSON | `201` with `{"id":"…","token":"…"}` |
 | Update or refresh | `PUT /api/v1/rooms?id=<id>` | Bearer token and full announcement with `status` | `200` with `{"saved":true}` |
 | Close | `DELETE /api/v1/rooms?id=<id>` | Bearer token | `200` with `{"closed":true}` |
@@ -19,6 +19,7 @@ Send JSON as UTF-8, with `Content-Type: application/json` on writes. The ID iden
 
 | Field | Type | Meaning |
 | --- | --- | --- |
+| `client` | string | Forge sends `forge` on publish and update. The value identifies the game client. |
 | `name` | string | Host's Forge player name. |
 | `format` | string | Forge format identifier, such as `commander` or `commander+planechase`. |
 | `language` | string | Language code, such as `en`, `es`, `pt`, `fr`, `de` or `und` for unspecified. |
@@ -41,6 +42,7 @@ Save this announcement as `room.json`. The address is reserved for documentation
 
 ```json
 {
+  "client": "forge",
   "name": "Player One",
   "format": "commander",
   "language": "en",
@@ -62,7 +64,7 @@ curl -fsS "$ROOMS_URL" -H 'Content-Type: application/json' --data-binary @room.j
 A successful POST returns an ID and token, for example `{"id":"example-id","token":"example-token"}`. For an update, use the original announcement with the current `players`, `capacity`, `format` and a `status` field, and save it as `room-update.json`. Obtain `ROOM_ID` and `ROOM_TOKEN` from the creation response. The examples assume a URL-safe ID. Clients should URL-encode an opaque ID when building the query.
 
 ```sh
-curl -fsS "$ROOMS_URL"
+curl -fsS "$ROOMS_URL?client=forge"
 curl -fsS -X PUT "$ROOMS_URL?id=$ROOM_ID" \
   -H "Authorization: Bearer $ROOM_TOKEN" -H 'Content-Type: application/json' \
   --data-binary @room-update.json
@@ -76,6 +78,7 @@ A list response contains a `rooms` array. Each entry uses the public announcemen
   "rooms": [
     {
       "id": "example-id",
+      "client": "forge",
       "name": "Player One",
       "format": "commander",
       "language": "en",
@@ -94,6 +97,12 @@ A list response contains a `rooms` array. Each entry uses the public announcemen
 ```
 
 Return a suitable HTTP status for invalid input, an invalid token, an expired listing or a temporary failure. Keep error bodies small. Forge limits the size of responses.
+
+## Client compatibility and lobby selection
+
+Use the same client identifier in POST, updates, and list entries for a room. The service can filter results by the `client` query parameter. Forge ignores entries explicitly tagged for a different client and accepts untagged entries from older Forge-only directories. The identifier is discovery metadata. Direct game connections still use the host's multiplayer protocol.
+
+Users can also select a directory from the [public lobby catalog](Public-Lobby-Catalog-API.md) when browsing or publishing. They may enter any compatible HTTPS directory URL manually.
 
 ## Run a directory for your group
 
