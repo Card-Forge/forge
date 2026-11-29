@@ -6,6 +6,7 @@ import java.util.Map;
 
 import com.google.common.collect.Maps;
 
+import forge.game.player.PlayerController;
 import forge.game.ability.AbilityUtils;
 import forge.game.ability.SpellAbilityEffect;
 import forge.game.card.*;
@@ -82,6 +83,10 @@ public class PeekAndRevealEffect extends SpellAbilityEffect {
             }
 
             if (doReveal && sa.hasParam("RevealOptional")) {
+                params.putAll(PlayerController.affectedCardsParams(revealableCards));
+                if (!noPeek) {
+                    params.put(PlayerController.AFFECTED_CARDS_SEEN, true);
+                }
                 final Card cardToShow = revealableCards.size() == 1 ? revealableCards.get(0) : null;
                 doReveal = peekingPlayer.getController().confirmAction(sa, null,
                         Localizer.getInstance().getMessage("lblRevealCardToOtherPlayers"), cardToShow, params);

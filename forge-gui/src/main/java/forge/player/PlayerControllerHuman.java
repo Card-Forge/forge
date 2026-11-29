@@ -765,10 +765,52 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
             return result;
         }
 
+        // Several affected cards: show all of them next to the host
+        final List<Card> affected = getAffectedCards(params);
+        if (affected.size() > 1 && sa != null && sa.getHostCard() != null) {
+            final boolean result = confirmWithAffectedCards(sa, message, options, affected,
+                    params.containsKey(AFFECTED_CARDS_SEEN));
+            recordConfirm(sa, result);
+            return result;
+        }
+
         // The general case: display the source of the SA in the prompt on mouse over
         final boolean result = options.isEmpty() ? InputConfirm.confirm(this, sa, message) :
                 InputConfirm.confirm(this, sa.getHostCard().getView(), sa, message, true, options);
         recordConfirm(sa, result);
+        return result;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Card> getAffectedCards(final Map<String, Object> params) {
+        if (params == null || !params.containsKey(AFFECTED_CARDS)) {
+            return Collections.emptyList();
+        }
+        return (List<Card>) params.get(AFFECTED_CARDS);
+    }
+
+    boolean confirmWithAffectedCards(final SpellAbility sa, final String message, final List<String> options,
+                                             final List<Card> affected, final boolean alreadySeen) {
+        if (alreadySeen) {
+            tempShowCards(affected);
+        }
+        // All or nothing: a partial grid would misstate what is affected, and hidden cards must stay hidden
+        final boolean allVisible = affected.stream().allMatch(c -> c.getView().canBeShownTo(player.getView()));
+        // a TrackableCollection, so a network client attaches its tracker to the entries
+        final List<CardView> views = allVisible ? CardView.getCollection(affected) : Collections.emptyList();
+
+        String question = message;
+        if (views.size() > MAX_NAMED_AFFECTED_CARDS) {
+            // the grid shows the cards, so a long list of names would only push the question off the prompt
+            question = question.replace(Lang.joinHomogenous(affected),
+                    localizer.getMessage("lblNAffectedCards", String.valueOf(views.size())));
+        }
+
+        final boolean result = InputConfirm.confirm(this, sa, question, true,
+                options.isEmpty() ? InputConfirm.defaultOptions : options, views);
+        if (alreadySeen) {
+            endTempShowCards();
+        }
         return result;
     }
 
@@ -786,6 +828,8 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
         recordConfirm(CardView.get(hostCard), result);
         return result;
     }
+
+    private static final int MAX_NAMED_AFFECTED_CARDS = 3;
 
     private void recordConfirm(final SpellAbility sa, final boolean result) {
         recordConfirm(sa == null ? null : sa.getCardView(), result);

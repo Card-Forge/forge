@@ -1012,6 +1012,7 @@ public final class CMatchUI
 
     @Override
     public void finishGame() {
+        hideAffectedCards();
         FloatingZone.closeAll(); //ensure floating card areas cleared and closed after the game
         selectionZonesShown.clear();
         revealZonesShown.clear();
@@ -1333,6 +1334,7 @@ public final class CMatchUI
     @Override
     public void afterGameEnd() {
         super.afterGameEnd();
+        hideAffectedCards();
         Singletons.getView().getLpnDocument().remove(targetingOverlay.getPanel());
         if (tutorialOverlay != null) {
             tutorialOverlay.detach();
@@ -1494,6 +1496,42 @@ public final class CMatchUI
     @Override
     public boolean confirm(final CardView c, final String question, final boolean defaultIsYes, final List<String> options) {
         return GuiDialog.confirm(c, question, defaultIsYes, options, this);
+    }
+
+    private AffectedCardsDialog affectedCardsDialog;
+
+    @Override
+    public void showAffectedCards(final PlayerView owner, final CardView host, final List<CardView> affected, final String question) {
+        FThreads.invokeInEdtNowOrLater(() -> {
+            // the input re-shows its message at times; leave an open or hidden view as the player left it
+            if (affectedCardsDialog != null) {
+                return;
+            }
+            affectedCardsDialog = new AffectedCardsDialog(this, host, affected, question,
+                    cPrompt.getView().getBtnOK().getText(), cPrompt.getView().getBtnCancel().getText(),
+                    () -> getGameController(owner).selectButtonOk(),
+                    () -> getGameController(owner).selectButtonCancel());
+            cPrompt.getView().setAffectedCardsAction(this::reopenAffectedCards);
+            affectedCardsDialog.setVisible(true);
+        });
+    }
+
+    private void reopenAffectedCards() {
+        if (affectedCardsDialog != null) {
+            affectedCardsDialog.setVisible(true);
+            affectedCardsDialog.toFront();
+        }
+    }
+
+    @Override
+    public void hideAffectedCards() {
+        FThreads.invokeInEdtNowOrLater(() -> {
+            if (affectedCardsDialog != null) {
+                affectedCardsDialog.dispose();
+                affectedCardsDialog = null;
+                cPrompt.getView().setAffectedCardsAction(null);
+            }
+        });
     }
 
     @Override

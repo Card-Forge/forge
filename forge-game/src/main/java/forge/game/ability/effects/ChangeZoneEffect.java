@@ -1738,7 +1738,8 @@ public class ChangeZoneEffect extends SpellAbilityEffect {
             // Prefer showing the card being moved (e.g. Illuna's revealed permanent) over the SA host
             final Card cardToShow = cardsToMove != null && cardsToMove.size() == 1 ? cardsToMove.get(0) : null;
             if (decider != null && !decider.getController().confirmAction(sa,
-                    PlayerActionConfirmMode.ChangeZoneToAltDestination, prompt, options, cardToShow, null))
+                    PlayerActionConfirmMode.ChangeZoneToAltDestination, prompt, options, cardToShow,
+                    cardsToMove == null ? null : PlayerController.affectedCardsParams(cardsToMove)))
                 return alt;
         }
         return Pair.of(dest1, libPos1);

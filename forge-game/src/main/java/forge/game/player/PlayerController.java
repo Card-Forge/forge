@@ -2,6 +2,7 @@ package forge.game.player;
 
 import com.google.common.collect.ListMultimap;
 import com.google.common.collect.Lists;
+import com.google.common.collect.Maps;
 import com.google.common.collect.Multimap;
 import forge.LobbyPlayer;
 import forge.card.ColorSet;
@@ -164,6 +165,25 @@ public abstract class PlayerController {
     public abstract List<SpellAbility> chooseSpellAbilitiesForEffect(List<SpellAbility> spells, SpellAbility sa, String title, int num, Map<String, Object> params);
 
     public abstract SpellAbility chooseSingleSpellForEffect(List<SpellAbility> spells, SpellAbility sa, String title, Map<String, Object> params);
+
+    /** confirmAction param: every card the question is about, so a UI can show them next to the host. */
+    public static final String AFFECTED_CARDS = "AffectedCards";
+    /** confirmAction param: set when the deciding player has just been shown {@link #AFFECTED_CARDS}. */
+    public static final String AFFECTED_CARDS_SEEN = "AffectedCardsSeen";
+
+    /** Params naming the affected cards. Empty if any of the affected objects is not a card. */
+    public static Map<String, Object> affectedCardsParams(final Iterable<?> affected) {
+        final Map<String, Object> params = Maps.newHashMap();
+        final List<Card> cards = Lists.newArrayList();
+        for (final Object o : affected) {
+            if (!(o instanceof Card c)) {
+                return params;
+            }
+            cards.add(c);
+        }
+        params.put(AFFECTED_CARDS, cards);
+        return params;
+    }
 
     public final boolean confirmAction(SpellAbility sa, PlayerActionConfirmMode mode, String message, Map<String, Object> params) {
         return confirmAction(sa, mode, message, Lists.newArrayList(), null, params);
