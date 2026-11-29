@@ -1,5 +1,6 @@
 package forge.game.ability.effects;
 
+import forge.game.player.PlayerController;
 import java.util.*;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
@@ -256,7 +257,8 @@ public class PlayEffect extends SpellAbilityEffect {
                 game.getAction().revealTo(tgtCard, controller);
             }
             String prompt = sa.hasParam("CastTransformed") ? "lblDoYouWantPlayCardTransformed" : "lblDoYouWantPlayCard";
-            if (singleOption && !controller.getController().confirmAction(sa, null, Localizer.getInstance().getMessage(prompt, tgtCard.getTranslatedName()), tgtCard, null)) {
+            if (singleOption && !controller.getController().confirmAction(sa, null, Localizer.getInstance().getMessage(prompt, tgtCard.getTranslatedName()), tgtCard,
+                    PlayerController.affectedCardsParams(Collections.singletonList(tgtCard)))) {
                 if (wasFaceDown) {
                     tgtCard.turnFaceDownNoUpdate();
                     tgtCard.updateStateForView();
