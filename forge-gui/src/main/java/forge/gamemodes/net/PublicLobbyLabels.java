@@ -21,6 +21,11 @@ public final class PublicLobbyLabels {
         ENGLISH("En", "en"),
         PORTUGUESE("Pt", "pt"),
         FRENCH("Fr", "fr"),
+        ITALIAN("It", "it"),
+        JAPANESE("Ja", "ja"),
+        KOREAN("Ko", "ko"),
+        RUSSIAN("Ru", "ru"),
+        CHINESE("Zh", "zh"),
         GERMAN("De", "de"),
         OTHER("", "und");
 

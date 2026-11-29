@@ -126,7 +126,7 @@ Forge offers **Join** for a room whose `status` is `open` and whose `availableSl
 ### Field values
 
 - `format` is a lowercase identifier, with variants joined by `+`, such as `commander+planechase`.
-- `language` is `en`, `es`, `pt`, `fr`, `de`, or `und` for unspecified.
+- `language` is `en`, `es`, `pt`, `fr`, `de`, `it`, `ja`, `ko`, `ru`, `zh`, or `und` for unspecified.
 - `address` is a hostname or IP address, with no brackets, scheme, path or port.
 - `status` is `open`, `full` or `started`. A new room is `open`.
 - `publicAddressAccepted` is `true` once the host confirms sharing their name, address and port.
