@@ -66,7 +66,7 @@ public enum CSubmenuOnlineLobby implements ICDoc, IMenuProvider {
     }
 
     void joinGame() {
-        ForgeLobbyDirectory.showJoinDialog(url -> {
+        PublicLobbyDialogs.showJoinDialog(url -> {
             NetConnectUtil.ensurePlayerName();
             FThreads.invokeInBackgroundThread(() -> join(url));
         });

@@ -1,19 +1,20 @@
 package forge.gamemodes.net;
 
-import forge.gamemodes.net.ForgeLobbyClient.Announcement;
-import forge.gamemodes.net.ForgeLobbyClient.Room;
+import forge.game.GameFormat;
+import forge.game.GameType;
+import forge.gamemodes.net.PublicLobbyClient.Announcement;
+import forge.gamemodes.net.PublicLobbyClient.Room;
+import forge.model.FModel;
 import forge.util.Localizer;
 
-import java.util.Locale;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
 import java.util.stream.Collectors;
 
-import forge.game.GameType;
-import forge.game.GameFormat;
-import forge.model.FModel;
-
-/** Localizes directory labels while preserving the API's wire values. */
-public final class ForgeLobbyLabels {
+/** Localized text for public lobby rooms, keeping the API's own values on the wire. */
+public final class PublicLobbyLabels {
     public static final int MAX_DESCRIPTION_LENGTH = 240;
     public enum Language {
         SPANISH("Es", "es"),
@@ -21,7 +22,7 @@ public final class ForgeLobbyLabels {
         PORTUGUESE("Pt", "pt"),
         FRENCH("Fr", "fr"),
         GERMAN("De", "de"),
-        OTHER("Other", "und");
+        OTHER("", "und");
 
         private final String labelSuffix;
         private final String locale;
@@ -37,7 +38,7 @@ public final class ForgeLobbyLabels {
 
         @Override
         public String toString() {
-            return label("lblForgeLobbyLanguage" + labelSuffix);
+            return this == OTHER ? label("lblOther") : label("lblForgeLobbyLanguage" + labelSuffix);
         }
 
         public static Language forCode(final String code) {
@@ -60,7 +61,7 @@ public final class ForgeLobbyLabels {
         }
     }
 
-    private ForgeLobbyLabels() {}
+    private PublicLobbyLabels() {}
 
     public static String defaultDescription(final Announcement room) {
         final String text = label("lblForgeLobbyDefaultDescription", format(room.format()), room.capacity());
@@ -123,8 +124,8 @@ public final class ForgeLobbyLabels {
     private static String format(final String name) {
         if (name != null && name.equals(name.toLowerCase(Locale.ROOT))) {
             return Arrays.stream(name.split("\\+", -1))
-                    .map(ForgeLobbyLabels::formatPart)
-                    .map(ForgeLobbyLabels::displayFormat)
+                    .map(PublicLobbyLabels::formatPart)
+                    .map(PublicLobbyLabels::displayFormat)
                     .collect(Collectors.joining(" + "));
         }
         return displayFormat(name);
@@ -150,17 +151,35 @@ public final class ForgeLobbyLabels {
         };
     }
 
-    public static String language(final String language) {
+    public static String language(final String code) {
         for (final Language option : Language.values()) {
-            if (option.apiValue().equals(language)) {
+            if (option.apiValue().equals(code)) {
                 return option.toString();
             }
         }
-        return value(language);
+        return code == null || code.isBlank() ? label("lblForgeLobbyUnspecified") : code;
     }
 
-    private static String value(final Object value) {
-        return value == null || value.toString().trim().isEmpty() ? label("lblForgeLobbyUnspecified") : value.toString();
+    /** "2 / 4" for an open room, otherwise its status, such as Full or In progress. */
+    public static String seats(final Room room) {
+        if (!"open".equals(room.status())) {
+            return status(room);
+        }
+        if (room.players() != null && room.capacity() != null) {
+            return room.players() + " / " + room.capacity();
+        }
+        return label("lblForgeLobbyAvailable", room.availableSlots());
+    }
+
+    /** Format, seats taken and language, joined for one line of room details. */
+    public static String facts(final Room room) {
+        final List<String> parts = new ArrayList<>();
+        parts.add(roomFormat(room));
+        if (room.players() != null && room.capacity() != null) {
+            parts.add(label("lblForgeLobbySeatsTaken", room.players(), room.capacity()));
+        }
+        parts.add(language(room.language()));
+        return String.join(" · ", parts);
     }
 
     private static String label(final String key, final Object... arguments) {

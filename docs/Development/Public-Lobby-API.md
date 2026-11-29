@@ -1,6 +1,6 @@
 # Public lobby API
 
-A public lobby is an HTTPS service that lists games hosted in Forge. Forge publishes the host's game, updates it while hosting and closes it when hosting stops. Players who browse see the open games, and joining one connects directly to the host. The player-facing steps are in [Network Play](../Network-Play.md#public-lobbies).
+A public lobby is an HTTPS service that lists games hosted in Forge. Forge publishes the host's game, updates it while hosting and closes it when hosting stops. Players who browse see the open games, and joining one connects directly to the host. The API calls each listed game a room. The player-facing steps are in [Network Play](../Network-Play.md#public-lobbies).
 
 ## Set up a lobby
 

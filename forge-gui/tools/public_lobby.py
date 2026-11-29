@@ -68,7 +68,7 @@ def digest(token):
 
 
 @app.route(PATH, methods=["GET", "POST", "PUT", "DELETE"])
-def directory():
+def rooms_api():
     room_id = request.args.get("id")
     method = request.method
     if (room_id is None) != (method in ("GET", "POST")):

@@ -119,10 +119,10 @@ public class OnlineLobbyScreen extends LobbyScreen implements IOnlineLobby, IDra
         btnJoin.setCommand(e -> activateJoin());
         add(btnJoin);
 
-        btnPublicLobby = add(new FButton(Forge.getLocalizer().getMessage("lblForgeLobbyPublishShort")));
+        btnPublicLobby = add(new FButton(Forge.getLocalizer().getMessage("lblForgeLobbyPublish")));
         btnPublicLobby.setCommand(e -> FThreads.invokeInBackgroundThread(() -> {
             final String host = NetConnectUtil.suggestedPublicHost();
-            FThreads.invokeInEdtLater(() -> MobileForgeLobbyDirectory.publish(host, this::revalidate));
+            FThreads.invokeInEdtLater(() -> MobilePublicLobbyDialogs.publish(host, this::revalidate));
         }));
 
         cmbMode.addItem(Forge.getLocalizer().getMessage("lblConstructed"));
@@ -692,14 +692,10 @@ public class OnlineLobbyScreen extends LobbyScreen implements IOnlineLobby, IDra
             cmbMode.setEnabled(isHost);
             cmbMode.setBounds(padding, startY + padding, comboW, fieldH);
             if (isHost) {
-                final boolean listed = FServerManager.getInstance().getRoomDirectory().isListed();
+                final boolean listed = FServerManager.getInstance().getPublicLobby().isListed();
                 btnPublicLobby.setText(Forge.getLocalizer().getMessage(listed
-                        ? "lblForgeLobbyPublicIndicator" : "lblForgeLobbyPublishShort"));
-                if (listed) {
-                    btnPublicLobby.setTextColor(255, 255, 0);
-                } else {
-                    btnPublicLobby.setImage(FSkinProp.CLR_TEXT);
-                }
+                        ? "lblForgeLobbyPublicIndicator" : "lblForgeLobbyPublish"));
+                MobilePublicLobbyDialogs.markPublic(btnPublicLobby, listed);
                 final float buttonWidth = (width - comboW - 4 * padding) / 2;
                 btnPublicLobby.setBounds(width - padding - buttonWidth, startY + padding, buttonWidth, fieldH);
             }
@@ -847,7 +843,7 @@ public class OnlineLobbyScreen extends LobbyScreen implements IOnlineLobby, IDra
     }
 
     private void activateJoin() {
-        MobileForgeLobbyDirectory.showJoin(this::joinFromAddress);
+        MobilePublicLobbyDialogs.showJoin(this::joinFromAddress);
     }
 
     private void joinFromAddress(final String url) {

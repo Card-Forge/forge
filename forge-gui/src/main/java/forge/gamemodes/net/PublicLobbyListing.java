@@ -4,10 +4,11 @@ import forge.game.GameFormat;
 import forge.game.GameType;
 import forge.deck.FormatChoices;
 import forge.gamemodes.match.LobbySlotType;
-import forge.gamemodes.net.ForgeLobbyClient.Announcement;
-import forge.gamemodes.net.ForgeLobbyClient.Publication;
+import forge.gamemodes.net.PublicLobbyClient.Announcement;
+import forge.gamemodes.net.PublicLobbyClient.Publication;
 import forge.gamemodes.net.server.ServerGameLobby;
 import forge.gui.FThreads;
+import forge.util.IHasForgeLog;
 
 import java.io.IOException;
 import java.util.StringJoiner;
@@ -15,14 +16,14 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 
-/** Keeps the directory announcement in sync with the current hosted room. */
-public final class ForgeLobbyRoomSync {
-    private final ForgeLobbyClient api;
+/** Keeps a host's public lobby listing in sync with the hosted game. */
+public final class PublicLobbyListing implements IHasForgeLog {
+    private final PublicLobbyClient api;
     private final ScheduledExecutorService requests;
     private volatile boolean stopped;
     private final ServerGameLobby lobby;
     private final Publication publication;
-    private final Announcement details;
+    private Announcement details;
     private ScheduledFuture<?> changes;
     private ScheduledFuture<?> refresh;
     private RoomState saved;
@@ -32,7 +33,7 @@ public final class ForgeLobbyRoomSync {
 
     public record RoomState(Announcement announcement, String status) {}
 
-    public ForgeLobbyRoomSync(final ForgeLobbyClient api, final ScheduledExecutorService requests,
+    public PublicLobbyListing(final PublicLobbyClient api, final ScheduledExecutorService requests,
                              final ServerGameLobby lobby,
                              final Publication publication, final RoomState initial) {
         this.api = api;
@@ -40,7 +41,7 @@ public final class ForgeLobbyRoomSync {
         this.lobby = lobby;
         this.publication = publication;
         details = initial.announcement();
-        // POST always creates an open announcement.
+        // POST always creates an open announcement
         saved = new RoomState(details, "open");
     }
 
@@ -48,11 +49,21 @@ public final class ForgeLobbyRoomSync {
         return details;
     }
 
-    // Called from the UI thread. Network callbacks post changes to that same thread.
+    public PublicLobbyClient lobby() {
+        return api;
+    }
+
+    // Called from the UI thread, like sync
+    public void updateDetails(final Announcement edited) {
+        details = edited;
+        sync(false);
+    }
+
+    // Called from the UI thread; network callbacks post changes to that same thread
     public void start() {
         started = true;
         lobby.setRoomStateListener(() -> FThreads.invokeInEdtLater(this::scheduleChange));
-        // Include changes made while the original POST was in flight.
+        // Include changes made while the original POST was in flight
         sync(false);
         refresh = requests.scheduleWithFixedDelay(() -> FThreads.invokeInEdtLater(() -> sync(true)),
                 60, 60, TimeUnit.SECONDS);
@@ -74,8 +85,9 @@ public final class ForgeLobbyRoomSync {
         requests.execute(() -> {
             try {
                 api.close(publication);
-            } catch (final IOException | InterruptedException e) {
-                // The directory expires the listing if removal fails.
+            } catch (final IOException e) {
+                // The lobby expires the listing if removal fails
+                netLog.warn(e, "Could not remove listing from public lobby {}", api.url());
             }
         });
     }
@@ -110,8 +122,9 @@ public final class ForgeLobbyRoomSync {
                     api.update(publication, state.announcement(), state.status());
                     success = true;
                 }
-            } catch (final IOException | InterruptedException e) {
-                // The next refresh retries with the current state.
+            } catch (final IOException e) {
+                // The next refresh retries with the current state
+                netLog.warn(e, "Could not update listing on public lobby {}", api.url());
             }
             final boolean updated = success;
             FThreads.invokeInEdtLater(() -> {

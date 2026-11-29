@@ -263,7 +263,7 @@ public abstract class LobbyScreen extends LaunchScreen implements ILobbyView {
         cbGamesInMatch.setEnabled(hasControl);
         lblPlayers.setEnabled(hasControl);
         cbPlayerCount.setEnabled(hasControl);
-        // This screen can be reused with a different lobby after hosting or joining.
+        // This screen can be reused with a different lobby after hosting or joining
         final int playerCount = lobby.getNumberOfSlots();
         if (playerCount >= 2) {
             cbPlayerCount.setSelectedItem(playerCount);
