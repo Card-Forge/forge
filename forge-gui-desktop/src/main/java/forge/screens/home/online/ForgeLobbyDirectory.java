@@ -674,7 +674,7 @@ final class ForgeLobbyDirectory {
     }
 
     private static JPanel summary(final Announcement room) {
-        final JPanel strip = new JPanel(new MigLayout("insets 8 12 8 12, gap 24", "[grow][grow][grow][grow]"));
+        final JPanel strip = new JPanel(new MigLayout("insets 8 12 8 12, gap 24, fillx", "[grow,fill,sg][grow,fill,sg][grow,fill,sg][grow,fill,sg]"));
         strip.setOpaque(false);
         strip.setBorder(BorderFactory.createLineBorder(GRID.getColor()));
         final String[][] cells = {
@@ -683,7 +683,7 @@ final class ForgeLobbyDirectory {
                 {label("lblPlayers"), label("lblForgeLobbySeatsValue", room.players(), room.capacity())},
                 {label("lblForgeLobbyPort"), String.valueOf(room.port())}};
         for (final String[] cell : cells) {
-            final JPanel item = new JPanel(new MigLayout("insets 0, gap 0, wrap 1"));
+            final JPanel item = new JPanel(new MigLayout("insets 0, gap 0, wrap 1, fillx", "[grow,fill]"));
             item.setOpaque(false);
             item.add(small(cell[0]));
             item.add(strong(cell[1]));

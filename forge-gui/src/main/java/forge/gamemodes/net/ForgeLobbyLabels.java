@@ -4,11 +4,6 @@ import forge.gamemodes.net.ForgeLobbyClient.Announcement;
 import forge.gamemodes.net.ForgeLobbyClient.Room;
 import forge.util.Localizer;
 
-import java.time.Instant;
-import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeParseException;
-import java.time.format.FormatStyle;
 import java.util.Locale;
 import java.util.Arrays;
 import java.util.stream.Collectors;
@@ -67,11 +62,6 @@ public final class ForgeLobbyLabels {
 
     private ForgeLobbyLabels() {}
 
-    public static String publication(final Announcement room) {
-        return label("lblForgeLobbyPublicationSummary", room.name(), room.format(),
-                room.players(), room.capacity(), room.port()) + "\n\n" + label("lblForgeLobbyConsent");
-    }
-
     public static String defaultDescription(final Announcement room) {
         final String text = label("lblForgeLobbyDefaultDescription", format(room.format()), room.capacity());
         if (text.length() <= MAX_DESCRIPTION_LENGTH) {
@@ -90,11 +80,6 @@ public final class ForgeLobbyLabels {
         return format(room.format());
     }
 
-    public static String room(final Room room) {
-        return label("lblForgeLobbyRoomEntry", roomFormat(room), listedHost(room),
-                label("lblForgeLobbyAvailable", room.availableSlots()));
-    }
-
     public static String listedHost(final Room room) {
         final String format = roomFormat(room);
         final String name = roomName(room);
@@ -108,14 +93,6 @@ public final class ForgeLobbyLabels {
             }
         }
         return listName;
-    }
-
-    public static String roomDetails(final Room room, final Locale locale) {
-        final String facts = label("lblForgeLobbyRoomDetails", roomName(room), format(room.format()), status(room),
-                value(room.capacity()), value(room.players()), room.availableSlots(), language(room.language()),
-                value(room.version()), lastActivity(room.updatedAt(), locale), room.connectionAddress());
-        return room.description() == null || room.description().trim().isEmpty()
-                ? facts : facts + "\n\n" + label("lblForgeLobbyDescription") + "\n" + room.description();
     }
 
     static String formatId(final String name) {
@@ -184,18 +161,6 @@ public final class ForgeLobbyLabels {
 
     private static String value(final Object value) {
         return value == null || value.toString().trim().isEmpty() ? label("lblForgeLobbyUnspecified") : value.toString();
-    }
-
-    private static String lastActivity(final String updatedAt, final Locale locale) {
-        if (updatedAt != null) {
-            try {
-                return DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
-                        .withLocale(locale).withZone(ZoneId.systemDefault()).format(Instant.parse(updatedAt));
-            } catch (final DateTimeParseException e) {
-                return label("lblForgeLobbyUnspecified");
-            }
-        }
-        return label("lblForgeLobbyUnspecified");
     }
 
     private static String label(final String key, final Object... arguments) {

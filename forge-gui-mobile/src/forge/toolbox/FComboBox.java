@@ -58,6 +58,10 @@ public class FComboBox<T> extends FTextField implements IComboBox<T> {
         return item.toString();
     }
 
+    protected FMenuItem createMenuItem(final T item, final FEventHandler onTap) {
+        return new FMenuItem(getDisplayText(item), onTap);
+    }
+
     public String getLabel() {
         return label;
     }
@@ -377,7 +381,7 @@ public class FComboBox<T> extends FTextField implements IComboBox<T> {
                     addItem(new GroupedMenuItem(getDisplayText(item), onTap, selectedItem == item));
                     continue;
                 }
-                FMenuItem menuItem = new FMenuItem(getDisplayText(item), onTap);
+                FMenuItem menuItem = createMenuItem(item, onTap);
                 if (selectedItem == item) {
                     menuItem.setSelected(true);
                 }
