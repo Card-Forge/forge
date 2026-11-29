@@ -65,7 +65,7 @@ public class VPrompt implements IVDoc<CPrompt> {
     private final FScrollPane messageScroller = new FScrollPane(tarMessage, false,
     		ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED, ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
     private final JLabel lblGames;
-    // Only visible while a confirmation has an affected-cards view to reopen
+    // Only visible while a confirmation has affected cards to look at
     private final FButton btnAffectedCards = new FButton(localizer.getMessage("lblShowAffectedCards"));
     private Runnable affectedCardsAction;
     private CardView card = null;
@@ -106,6 +106,7 @@ public class VPrompt implements IVDoc<CPrompt> {
             }
         });
 
+        btnAffectedCards.addKeyListener(buttonKeyAdapter);
         btnOK.addKeyListener(buttonKeyAdapter);
         btnCancel.addKeyListener(buttonKeyAdapter);
 
@@ -194,12 +195,13 @@ public class VPrompt implements IVDoc<CPrompt> {
         return tab;
     }
 
-    /** @param action reopens the affected-cards view, or null to remove the button */
+    /** @param action opens the affected-cards view, or null to remove the button */
     public void setAffectedCardsAction(final Runnable action) {
         affectedCardsAction = action;
         btnAffectedCards.setVisible(action != null);
         if (parentCell != null) {
             parentCell.getBody().revalidate();
+            parentCell.getBody().repaint();
         }
     }
 

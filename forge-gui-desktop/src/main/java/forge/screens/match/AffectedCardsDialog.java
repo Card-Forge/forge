@@ -1,6 +1,9 @@
 package forge.screens.match;
 
+import java.awt.Color;
 import java.awt.Dimension;
+import java.awt.Font;
+import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
@@ -32,8 +35,8 @@ import forge.view.FDialog;
 
 /**
  * Shows the host card and, in a grid, every card affected by a pending confirmation. Only the grid scrolls.
- * It is not modal: hiding it (View Field, Escape or the close button) leaves the match usable for inspection,
- * and the prompt panel can reopen it. Its buttons answer the same input as the prompt panel buttons.
+ * The player opens it from the prompt panel. It is not modal: hiding it (View Field, Escape or the close button)
+ * leaves the match usable for inspection, and the prompt panel can open it again. Its buttons answer the same input as the prompt panel buttons.
  */
 @SuppressWarnings("serial")
 class AffectedCardsDialog extends FDialog {
@@ -157,6 +160,28 @@ class AffectedCardsDialog extends FDialog {
                 g2.drawImage(image, 0, 0, w, h, null);
                 g2.dispose();
             }
+            paintId(g, w, h);
+        }
+
+        /** Copies of a token look identical, so every card carries its ID, in the lower left corner. */
+        private void paintId(final Graphics g, final int w, final int h) {
+            final String label = AffectedCardsGrid.idLabel(card);
+            if (label.isEmpty()) {
+                return;
+            }
+            final Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g2.setFont(g2.getFont().deriveFont(Font.BOLD, Math.max(11f, w / 10f)));
+            final FontMetrics metrics = g2.getFontMetrics();
+            final int boxWidth = metrics.stringWidth(label) + 8;
+            final int boxHeight = metrics.getHeight() + 2;
+            final int x = Math.max(2, w / 20);
+            final int y = h - boxHeight - Math.max(2, h / 40);
+            g2.setColor(new Color(0, 0, 0, 210));
+            g2.fillRoundRect(x, y, boxWidth, boxHeight, 6, 6);
+            g2.setColor(Color.WHITE);
+            g2.drawString(label, x + 4, y + 1 + metrics.getAscent());
+            g2.dispose();
         }
     }
 

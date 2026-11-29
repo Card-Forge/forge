@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.function.Consumer;
 
 import com.badlogic.gdx.Input.Keys;
+import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.utils.Align;
 
 import forge.Forge;
@@ -35,6 +36,7 @@ public class VAffectedCardsDialog extends FDialog {
     private static final float PADDING = Utils.scale(6);
     private static final float TOGGLE_HEIGHT = Utils.AVG_FINGER_HEIGHT * 0.6f;
     private static final FSkinFont FONT = FSkinFont.get(12);
+    private static final Color ID_BACK_COLOR = new Color(0, 0, 0, 0.8f);
 
     private final CardDisplay host;
     private final Question question;
@@ -208,6 +210,23 @@ public class VAffectedCardsDialog extends FDialog {
             } finally {
                 CardImageRenderer.setFixedLayout(false);
             }
+            drawId(g);
+        }
+
+        /** Copies of a token look identical, so every card carries its ID, in the lower left corner. */
+        private void drawId(final Graphics g) {
+            final String label = AffectedCardsGrid.idLabel(card);
+            if (label.isEmpty()) {
+                return;
+            }
+            final FSkinFont font = FSkinFont.forHeight(getHeight() * 0.09f);
+            final float padding = Utils.scale(2);
+            final float boxWidth = Math.min(getWidth(), font.getBounds(label).width + 2 * padding);
+            final float boxHeight = font.getLineHeight() + padding;
+            final float x = getWidth() * 0.05f;
+            final float y = getHeight() * 0.975f - boxHeight;
+            g.fillRect(ID_BACK_COLOR, x, y, boxWidth, boxHeight);
+            g.drawText(label, font, Color.WHITE, x, y, boxWidth, boxHeight, false, Align.center, true);
         }
     }
 

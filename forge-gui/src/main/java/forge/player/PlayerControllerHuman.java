@@ -755,38 +755,40 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
     @Override
     public boolean confirmAction(final SpellAbility sa, final PlayerActionConfirmMode mode, final String message,
                                  List<String> options, Card cardToShow, Map<String, Object> params) {
-        // Affected cards come first: they are shown next to the host, even if there is just one and even if the
-        // effect also supplies cardToShow (the legacy one-card prompt cannot show the host as well)
-        final Card host = sa == null ? null : sa.getHostCard();
-        final List<Card> affected = host == null ? Collections.emptyList()
-                : PlayerController.distinctAffectedCards(host, getAffectedCards(params));
-        if (!affected.isEmpty()) {
-            // the card of the legacy prompt was always shown to the player, keep doing that for it
-            final boolean seen = params.containsKey(AFFECTED_CARDS_SEEN)
-                    || (cardToShow != null && affected.size() == 1 && affected.get(0).equals(cardToShow));
-            final boolean result = confirmWithAffectedCards(sa, message, options, affected, seen);
-            recordConfirm(sa, result);
-            return result;
-        }
-
-        // Another card should be displayed in the prompt on mouse over rather than the SA source
+        // The card of the one-card prompt has always been shown to the player, so it stays visible while asking
         if (cardToShow != null) {
             tempShowCard(cardToShow);
-            try {
-                final boolean result = options.isEmpty() ? InputConfirm.confirm(this, cardToShow.getView(), sa, message)
+        }
+        try {
+            // Affected cards come first: they are shown next to the host, even if there is just one and even if the
+            // effect also supplies cardToShow (the one-card prompt cannot show the host as well)
+            final Card host = sa == null ? null : sa.getHostCard();
+            final List<Card> affected = host == null ? Collections.emptyList()
+                    : PlayerController.distinctAffectedCards(host, getAffectedCards(params));
+            final boolean result;
+            if (!affected.isEmpty()) {
+                result = confirmWithAffectedCards(sa, message, options, affected, params.containsKey(AFFECTED_CARDS_SEEN));
+            } else if (cardToShow != null) {
+                // Another card should be displayed in the prompt on mouse over rather than the SA source
+                result = options.isEmpty() ? InputConfirm.confirm(this, cardToShow.getView(), sa, message)
                         : InputConfirm.confirm(this, cardToShow.getView(), message, true, options);
+            } else {
+                // The general case: only the source of the SA is known
+                result = options.isEmpty() ? InputConfirm.confirm(this, sa, message) :
+                        InputConfirm.confirm(this, sa.getHostCard().getView(), sa, message, true, options);
+            }
+            // macros remember the card of the one-card prompt, or else the source
+            if (cardToShow != null) {
                 recordConfirm(cardToShow.getView(), result);
-                return result;
-            } finally {
+            } else {
+                recordConfirm(sa, result);
+            }
+            return result;
+        } finally {
+            if (cardToShow != null) {
                 endTempShowCards();
             }
         }
-
-        // The general case: display the source of the SA in the prompt on mouse over
-        final boolean result = options.isEmpty() ? InputConfirm.confirm(this, sa, message) :
-                InputConfirm.confirm(this, sa.getHostCard().getView(), sa, message, true, options);
-        recordConfirm(sa, result);
-        return result;
     }
 
     private static List<?> getAffectedCards(final Map<String, Object> params) {
@@ -799,8 +801,8 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
     /**
      * @param affected distinct cards other than the host, see {@link PlayerController#distinctAffectedCards}
      */
-    boolean confirmWithAffectedCards(final SpellAbility sa, final String message, final List<String> options,
-                                     final List<Card> affected, final boolean alreadySeen) {
+    private boolean confirmWithAffectedCards(final SpellAbility sa, final String message, final List<String> options,
+                                             final List<Card> affected, final boolean alreadySeen) {
         if (alreadySeen) {
             tempShowCards(affected);
         }
@@ -2232,6 +2234,25 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
         return PlayerController.distinctAffectedCards(sa.getHostCard(), sa.getTargets().getTargetCards());
     }
 
+    /**
+     * Payment confirmation about cards which are already known, such as exiling a whole zone. They are shown next to
+     * the host. Without a card other than the host this is the ordinary payment confirmation.
+     */
+    boolean confirmPaymentWithCards(final CostPart costPart, final String question, final SpellAbility sa, final Iterable<Card> paid) {
+        final List<Card> shown = sa == null || sa.getHostCard() == null ? Collections.emptyList()
+                : PlayerController.distinctAffectedCards(sa.getHostCard(), paid);
+        return shown.isEmpty() ? confirmPayment(costPart, question, sa) : confirmPaymentShowing(sa, question, shown);
+    }
+
+    private boolean confirmPaymentShowing(final SpellAbility sa, final String message, final List<Card> shown) {
+        final boolean result = confirmWithAffectedCards(sa, message, Collections.emptyList(), shown, false);
+        // same macro bookkeeping as confirmPayment, which only records on the desktop
+        if (result && !getGui().isLibgdxPort()) {
+            macros().addRememberedAction(new PayCostAction(sa.getCardView()));
+        }
+        return result;
+    }
+
     @Override
     public boolean confirmPayment(final CostPart costPart, final String question, SpellAbility sa) {
         // Strip Mine and the like: show the host (the sacrificed or paid card) together with every targeted card
@@ -2252,11 +2273,7 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
                     message += " - " + effect;
                 }
             }
-            final boolean result = confirmWithAffectedCards(sa, message, Collections.emptyList(), targeted, false);
-            if (result) {
-                macros().addRememberedAction(new PayCostAction(sa.getCardView()));
-            }
-            return result;
+            return confirmPaymentShowing(sa, message, targeted);
         }
         if (getGui().isLibgdxPort()) {
             CardView cardView = sa.getCardView();

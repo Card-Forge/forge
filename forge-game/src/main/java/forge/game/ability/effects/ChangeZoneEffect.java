@@ -1,5 +1,6 @@
 package forge.game.ability.effects;
 
+import java.util.Collections;
 import com.google.common.collect.Iterables;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
@@ -590,7 +591,8 @@ public class ChangeZoneEffect extends SpellAbilityEffect {
             final Card lkiCopy = sa.hasParam("RememberLKI") ? CardCopyService.getLKICopy(gameCard) : null;
 
             final String prompt = TextUtil.concatWithSpace(Localizer.getInstance().getMessage("lblDoYouWantMoveTargetFromOriToDest", gameCard.getTranslatedName(), Lang.joinHomogenous(origin, ZoneType::getTranslatedName), destination.getTranslatedName()));
-            if (optional && !chooser.getController().confirmAction(sa, null, prompt, gameCard, null)) {
+            if (optional && !chooser.getController().confirmAction(sa, null, prompt, gameCard,
+                    PlayerController.affectedCardsParams(Collections.singletonList(gameCard)))) {
                 continue;
             }
 

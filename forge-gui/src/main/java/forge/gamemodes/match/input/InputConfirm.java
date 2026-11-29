@@ -119,21 +119,25 @@ public class InputConfirm extends InputSyncronizedBase {
     @Override
     protected final void showMessage() {
         getController().getGui().updateButtons(getOwner(), yesButtonText, noButtonText, true, true, defaultYes);
-        if (FModel.getPreferences().getPrefBoolean(ForgePreferences.FPref.UI_DETAILED_SPELLDESC_IN_PROMPT) && card != null) {
+        // every confirmation about an ability keeps its host at hand, also when it names no other card
+        final CardView host = sa == null ? null : CardView.get(sa.getHostCard());
+        final CardView promptCard = card != null ? card : host;
+        if (card != null && FModel.getPreferences().getPrefBoolean(ForgePreferences.FPref.UI_DETAILED_SPELLDESC_IN_PROMPT)) {
             final StringBuilder sb = new StringBuilder();
             sb.append(sa != null ? sa.getHostCard().toString() : card.toString());
             if (sa != null && sa.toString().length() > 1) { // some spell abilities have no useful string value
                 sb.append(" - ").append(sa.toString());
             }
             sb.append("\n\n").append(message);
-            showMessage(sb.toString(), card);
-        } else if (card != null) {
-            showMessage(message, card);
+            showMessage(sb.toString(), promptCard);
         } else {
-            showMessage(message);
+            showMessage(message, promptCard);
+        }
+        if (host != null && host.equals(promptCard)) {
+            getController().getGui().setCard(host); //show the host right away, not only on mouse over
         }
         if (!affectedCards.isEmpty()) {
-            getController().getGui().showAffectedCards(getOwner(), CardView.get(sa.getHostCard()), affectedCards, message);
+            getController().getGui().showAffectedCards(getOwner(), host, affectedCards, message);
         }
     }
 

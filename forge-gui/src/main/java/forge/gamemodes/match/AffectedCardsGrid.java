@@ -1,5 +1,7 @@
 package forge.gamemodes.match;
 
+import forge.game.card.CardView;
+
 /**
  * Cell geometry for the grid of cards affected by a confirmation, shared by the desktop and mobile prompts.
  * The column count follows the available width, so narrow (portrait) views get fewer columns.
@@ -60,6 +62,15 @@ public final class AffectedCardsGrid {
         final int used = Math.max(1, Math.min(columns, count));
         final float left = Math.max(0, (width - used * cardWidth - (used - 1) * gap) / 2);
         return new AffectedCardsGrid(columns, cardWidth, cardHeight, rows * (cardHeight + gap) + gap, left, gap);
+    }
+
+    /**
+     * Label which tells apart cards that look the same, such as tokens. It uses the ID that prompts and the game log
+     * print, so a face-down card shows its hidden ID and not the real one. Empty for a card without an ID.
+     */
+    public static String idLabel(final CardView card) {
+        final String id = card.getCurrentState().getDisplayId();
+        return id.isEmpty() ? "" : "ID " + id;
     }
 
     public float x(final int index) {
