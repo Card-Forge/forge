@@ -18,6 +18,7 @@ import java.util.stream.Collectors;
 
 /** HTTP client for the Forge Lobby room directory. */
 public final class ForgeLobbyClient {
+    private static final String CLIENT = "forge";
 
     @FunctionalInterface
     public interface Transport {
@@ -89,6 +90,9 @@ public final class ForgeLobbyClient {
         try {
             for (final JsonElement item : request("GET", null, null, 200, true).getAsJsonArray("rooms")) {
                 final JsonObject room = item.getAsJsonObject();
+                if (room.has("client") && !CLIENT.equals(string(room, "client"))) {
+                    continue;
+                }
                 result.add(new Room(string(room, "name"), string(room, "format"), string(room, "language"),
                         string(room, "address"), requiredInt(room, "port"), string(room, "version"),
                         string(room, "status"), requiredInt(room, "availableSlots"),
@@ -162,6 +166,7 @@ public final class ForgeLobbyClient {
 
     private static JsonObject toJson(final Announcement announcement) {
         final JsonObject body = new JsonObject();
+        body.addProperty("client", CLIENT);
         body.addProperty("name", announcement.name());
         body.addProperty("format", ForgeLobbyLabels.formatId(announcement.format()));
         body.addProperty("language", announcement.language());
@@ -200,8 +205,14 @@ public final class ForgeLobbyClient {
 
     private JsonObject request(final String method, final Publication publication, final JsonObject body,
                                final int expected, final boolean readBody) throws IOException, InterruptedException {
-        final URI uri = publication == null ? endpoint : URI.create(
-                endpoint + "?id=" + URLEncoder.encode(publication.id(), StandardCharsets.UTF_8.name()));
+        final URI uri;
+        if (publication != null) {
+            uri = URI.create(endpoint + "?id=" + URLEncoder.encode(publication.id(), StandardCharsets.UTF_8.name()));
+        } else if ("GET".equals(method)) {
+            uri = URI.create(endpoint + "?client=" + CLIENT);
+        } else {
+            uri = endpoint;
+        }
         final Response response = transport.request(uri, method, publication == null ? null : publication.token(),
                 body == null ? null : body.toString(), readBody);
         if (response.status() != expected) {
