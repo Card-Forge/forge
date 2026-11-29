@@ -3423,17 +3423,29 @@ public class ComputerUtil {
         return c.getGame().getReplacementHandler().cantHappenCheck(ReplacementType.Moved, repParams);
     }
 
+    // The prediction below can check whether a cost is payable (a regeneration or transform ability, a pump), and
+    // paying it can pick a permanent to sacrifice for mana, which asks this question again (#13121). The outermost
+    // question gets its full answer; a question asked from inside it assumes the card is not threatened.
+    private static final ThreadLocal<Boolean> CHECKING_THREATENED_SACRIFICE = new ThreadLocal<>();
+
     public static boolean shouldSacrificeThreatenedCard(Player ai, Card c, SpellAbility sa) {
         if (!ai.getController().isAI()) {
             return false; // only makes sense for actual AI decisions
         } else if (sa != null && sa.getApi() == ApiType.Regenerate && sa.getHostCard().equals(c)) {
             return false; // no use in sacrificing a card in an attempt to regenerate it
+        } else if (Boolean.TRUE.equals(CHECKING_THREATENED_SACRIFICE.get())) {
+            return false; // already inside this check: stop the loop
         }
-        Combat combat = ai.getGame().getCombat();
-        boolean isThreatened = (c.isCreature() && ComputerUtil.predictCreatureWillDieThisTurn(ai, c, sa, false)
-                && !ComputerUtilCombat.willOpposingCreatureDieInCombat(ai, c, combat) && !ComputerUtilCombat.isDangerousToSacInCombat(ai, c, combat))
-                || (!c.isCreature() && ComputerUtil.predictThreatenedObjects(ai, sa).contains(c));
-        return isThreatened;
+        CHECKING_THREATENED_SACRIFICE.set(Boolean.TRUE);
+        try {
+            Combat combat = ai.getGame().getCombat();
+            boolean isThreatened = (c.isCreature() && ComputerUtil.predictCreatureWillDieThisTurn(ai, c, sa, false)
+                    && !ComputerUtilCombat.willOpposingCreatureDieInCombat(ai, c, combat) && !ComputerUtilCombat.isDangerousToSacInCombat(ai, c, combat))
+                    || (!c.isCreature() && ComputerUtil.predictThreatenedObjects(ai, sa).contains(c));
+            return isThreatened;
+        } finally {
+            CHECKING_THREATENED_SACRIFICE.remove();
+        }
     }
 
     // some AI checks can lead to loops depending on the boardstate
@@ -3447,11 +3459,14 @@ public class ComputerUtil {
                 unskip = true;
             }
         }
-        T result = loopableMethod.get();
-        if (unskip) {
-            sa.setSkip(false);
+        try {
+            return loopableMethod.get();
+        } finally {
+            // also on an exception, or the ability would stay skipped for the rest of the game
+            if (unskip) {
+                sa.setSkip(false);
+            }
         }
-        return result;
     }
 
     /**
