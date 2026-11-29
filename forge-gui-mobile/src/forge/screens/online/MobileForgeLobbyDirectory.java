@@ -14,6 +14,7 @@ import forge.gamemodes.net.ForgeLobbyLabels;
 import forge.gamemodes.net.ForgeLobbyLabels.Language;
 import forge.gamemodes.net.server.FServerManager;
 import forge.gui.GuiBase;
+import forge.toolbox.FButton;
 import forge.toolbox.FComboBox;
 import forge.toolbox.FContainer;
 import forge.toolbox.FLabel;
@@ -29,25 +30,62 @@ import java.util.Locale;
 import java.util.function.Consumer;
 
 final class MobileForgeLobbyDirectory {
+    private static final String FORGE_LOBBY_URL = "https://forge-lobby.pages.dev";
+
     private MobileForgeLobbyDirectory() {}
 
     private static void chooseDirectory(final Consumer<ForgeLobbyClient> action) {
-        FOptionPane.showInputDialog(label("lblForgeLobbyDirectoryUrl"), label("lblForgeLobbyTitle"),
-                ForgeLobbyClient.directoryUrl(), null, url -> {
-                    if (url == null) {
-                        return;
-                    }
-                    final ForgeLobbyClient api;
-                    try {
-                        api = ForgeLobbyDirectoryService.selectDirectory(url);
-                    } catch (final IllegalArgumentException e) {
-                        FOptionPane.showErrorDialog(label("lblForgeLobbyInvalidDirectoryUrl"), label("lblForgeLobbyTitle"));
-                        return;
-                    }
-                    if (api != null) {
-                        action.accept(api);
-                    }
-                }, false);
+        final FTextField directory = new FTextField(ForgeLobbyClient.directoryUrl());
+        final String prompt = label("lblForgeLobbyDirectoryField") + "\n" + FORGE_LOBBY_URL;
+        new FOptionPane(prompt, null, label("lblForgeLobbyTitle"), null, directory,
+                List.of(label("lblForgeLobbyFind"), label("lblForgeLobbyUseSuggested"), label("lblCancel")), 0, null) {
+            @Override
+            public void setResult(final int result) {
+                if (result == 2) {
+                    super.setResult(result);
+                    return;
+                }
+                final String url = result == 1 ? FORGE_LOBBY_URL : directory.getText().trim();
+                if (url.isEmpty()) {
+                    setMessage(label("lblForgeLobbyChooseUrl") + "\n" + prompt);
+                    revalidate(true);
+                    return;
+                }
+                final ForgeLobbyClient api;
+                try {
+                    api = ForgeLobbyDirectoryService.selectDirectory(url);
+                } catch (final IllegalArgumentException e) {
+                    setMessage(label("lblForgeLobbyInvalidDirectoryUrl") + "\n" + prompt);
+                    revalidate(true);
+                    return;
+                }
+                super.setResult(result);
+                action.accept(api);
+            }
+        }.show();
+    }
+
+    static void showJoin(final Consumer<String> join) {
+        final FTextField address = new FTextField();
+        final String prompt = label("lblEnterServerAddress");
+        new FOptionPane(prompt, null, label("lblJoinGame"), null, address,
+                List.of(label("lblForgeLobbyDirectJoin"), label("lblForgeLobbyTitle"), label("lblCancel")), 0, null) {
+            @Override
+            public void setResult(final int result) {
+                final String url = address.getText().trim();
+                if (result == 0 && url.isEmpty()) {
+                    setMessage(label("lblEnterServerAddress"));
+                    address.startEdit();
+                    return;
+                }
+                super.setResult(result);
+                if (result == 0) {
+                    join.accept(url);
+                } else if (result == 1) {
+                    browse(join);
+                }
+            }
+        }.show();
     }
 
     static void browse(final Consumer<String> join) {
@@ -122,6 +160,7 @@ final class MobileForgeLobbyDirectory {
         final var service = FServerManager.getInstance().getRoomDirectory();
         final var hosting = service.hosting();
         if (hosting == null) {
+            FOptionPane.showErrorDialog(label("lblForgeLobbyHostRequired"), label("lblForgeLobbyTitle"));
             return;
         }
         if (service.isPublishing() || service.isListed()) {
@@ -144,49 +183,63 @@ final class MobileForgeLobbyDirectory {
                 add(new FLabel.Builder().text(label("lblForgeLobbyDescription")).build())
             };
             private final FTextField[] inputs = {add(directory), add(address), add(language), add(description)};
+            private final FButton suggested = add(new FButton(label("lblForgeLobbyUseSuggested")));
+
+            {
+                suggested.setCommand(e -> directory.setText(FORGE_LOBBY_URL));
+            }
 
             @Override
             protected void doLayout(final float width, final float height) {
                 final float padding = Utils.scale(8);
                 final float labelWidth = width * 0.42f;
-                final float rowHeight = height / inputs.length;
+                final float rowHeight = height / (inputs.length + 1);
                 for (int i = 0; i < inputs.length; i++) {
-                    final float y = rowHeight * i;
+                    final float y = rowHeight * (i == 0 ? 0 : i + 1);
                     labels[i].setBounds(padding, y, labelWidth - 2 * padding, rowHeight);
                     inputs[i].setBounds(labelWidth, y + (rowHeight - inputs[i].getHeight()) / 2,
                             width - labelWidth - padding, inputs[i].getHeight());
                 }
+                suggested.setBounds(labelWidth, rowHeight, width - labelWidth - padding, rowHeight - padding / 2);
             }
         };
-        fields.setHeight(4 * (directory.getHeight() + Utils.scale(6)));
+        fields.setHeight(5 * (directory.getHeight() + Utils.scale(6)));
         new FOptionPane(summary, null, label("lblForgeLobbyPublish"), null, fields,
-                List.of(label("lblOK"), label("lblCancel")), 1, null) {
+                List.of(label("lblForgeLobbyPublish"), label("lblCancel")), 0, null) {
             @Override
             public void setResult(final int result) {
-                if (result != 0 || hosting != service.hosting() || service.isPublishing() || service.isListed()) {
+                if (result != 0) {
                     super.setResult(result);
+                    return;
+                }
+                if (hosting != service.hosting()) {
+                    showError("lblForgeLobbyHostRequired");
+                    return;
+                }
+                if (service.isPublishing() || service.isListed()) {
+                    showError("lblForgeLobbyAlreadyPublishing");
                     return;
                 }
                 final String input = address.getText().trim();
                 final String host = input.startsWith("[") && input.endsWith("]") ? input.substring(1, input.length() - 1) : input;
                 if (host.trim().isEmpty()) {
-                    setMessage(summary + "\n" + label("lblForgeLobbyInvalidFields"));
+                    showError("lblForgeLobbyInvalidFields");
                     return;
                 }
                 if (directory.getText().trim().isEmpty()) {
-                    setMessage(summary + "\n" + label("lblForgeLobbyInvalidDirectoryUrl"));
+                    showError("lblForgeLobbyChooseUrl");
                     return;
                 }
                 final String note = description.getText().trim();
                 if (note.length() > ForgeLobbyLabels.MAX_DESCRIPTION_LENGTH) {
-                    setMessage(summary + "\n" + label("lblForgeLobbyDescriptionTooLong"));
+                    showError("lblForgeLobbyDescriptionTooLong");
                     return;
                 }
                 final ForgeLobbyClient api;
                 try {
                     api = ForgeLobbyDirectoryService.selectDirectory(directory.getText());
                 } catch (final IllegalArgumentException e) {
-                    setMessage(summary + "\n" + label("lblForgeLobbyInvalidDirectoryUrl"));
+                    showError("lblForgeLobbyInvalidDirectoryUrl");
                     return;
                 }
                 super.setResult(result);
@@ -194,6 +247,11 @@ final class MobileForgeLobbyDirectory {
                     onPublished.run();
                     FOptionPane.showMessageDialog(label("lblForgeLobbyPublished"), label("lblForgeLobbyTitle"));
                 }, () -> FOptionPane.showErrorDialog(label("lblForgeLobbyPublishError"), label("lblForgeLobbyTitle")));
+            }
+
+            private void showError(final String key) {
+                setMessage(label(key) + "\n\n" + summary);
+                revalidate(true);
             }
         }.show();
     }
