@@ -20,6 +20,7 @@ package forge.ai;
 import com.google.common.collect.Iterables;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
+import forge.ai.ability.ChangeZoneAi;
 import org.apache.commons.lang3.StringUtils;
 import forge.ai.ability.AnimateAi;
 import forge.game.GameEntity;
@@ -100,6 +101,13 @@ public class AiAttackController {
         this.nextTurn = nextTurn;
         refreshCombatants(defendingOpponent);
     } // overloaded constructor to evaluate attackers that should attack next turn
+
+    /** Evaluates attack triggers against the exact set of attackers chosen by a simulation. */
+    private AiAttackController(final Player ai, final Collection<Card> plannedAttackers) {
+        this.ai = ai;
+        this.nextTurn = false;
+        this.attackers = new ArrayList<>(plannedAttackers);
+    }
 
     public AiAttackController(final Player ai, Card attacker) {
         this.ai = ai;
@@ -360,12 +368,172 @@ public class AiAttackController {
         final CardCollectionView controlledByCompy = ai.getCardsIn(ZoneType.STATIC_ABILITIES_SOURCE_ZONES);
         for (final Card c : controlledByCompy) {
             for (final Trigger trigger : c.getTriggers()) {
-                if (ComputerUtilCombat.combatTriggerWillTrigger(attacker, null, trigger, combat, this.attackers)) {
+                if (ComputerUtilCombat.combatTriggerWillTrigger(attacker, null, trigger, combat, this.attackers)
+                        && attackTriggerReaches(attacker, trigger)) {
                     return true;
                 }
             }
         }
         return false;
+    }
+
+    /**
+     * Whether an attack trigger that {@link ComputerUtilCombat#combatTriggerWillTrigger} reports does something for this
+     * attacker. That method also reports "Whenever ~ attacks" of a creature that is already attacking for every other
+     * candidate (battle cry pumps the others), so a Goblin Guide in the attack would make a 0/4 Spellskite look like
+     * worth attacking with. Only an effect that reaches the other attackers may do that.
+     */
+    static boolean attackTriggerReaches(final Card attacker, final Trigger trigger) {
+        if (!TriggerType.Attacks.equals(trigger.getMode()) || !trigger.hasParam("ValidCard")
+                || trigger.matchesValidParam("ValidCard", attacker)) {
+            return true; // the trigger is about this attacker (or about any attacker): nothing to filter
+        }
+        for (SpellAbility sa = trigger.ensureAbility(); sa != null; sa = sa.getSubAbility()) {
+            if (ApiType.PumpAll.equals(sa.getApi()) || ApiType.PutCounterAll.equals(sa.getApi())) {
+                return true;
+            }
+            // "another target attacking creature gets +X/+X" (Wildwood Mentor), "put two +1/+1 counters on another target
+            // attacking creature" (Goliath Truck): a targeted effect reaches this candidate when it is a legal target for it
+            if ((ApiType.Pump.equals(sa.getApi()) || ApiType.PutCounter.equals(sa.getApi())) && addsPower(trigger, sa)
+                    && canBeTargetedOnceAttacking(attacker, trigger, sa)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Trigger params that decide whether it fires: those of CardTraitBase, Trigger and TriggerAttacks. */
+    private static final java.util.Set<String> CONDITION_KEYS = java.util.Set.of(
+            "Condition", "CheckDefinedPlayer", "CheckSVar", "CheckSecondSVar", "IsPresent", "IsPresent2",
+            "Metalcraft", "Delirium", "Threshold", "Hellbent", "Bloodthirst", "FatefulHour", "Monarch", "Revolt", "Blessing",
+            "EnduringStory", "DayTime", "Adamant", "LifeTotal", "ManaSpent", "ManaNotSpent", "ClassLevel",
+            "WerewolfTransformCondition", "WerewolfUntransformCondition",
+            "APlayerHasMoreLifeThanEachOther", "APlayerHasMostCardsInHand",
+            "ResolvedLimit", "ActivationLimit", "GameActivationLimit",
+            "Phase", "PhaseCount", "PlayerTurn", "NotPlayerTurn", "OpponentTurn", "FirstCombat", "TurnCount",
+            "Attacked", "Alone", "FirstAttack", "DefendingPlayerPoisoned", "AttackDifferentPlayers");
+
+    /** Whether a trigger param decides if it fires (see CONDITION_KEYS). */
+    static boolean isConditionKey(final String key) {
+        return CONDITION_KEYS.contains(key);
+    }
+
+    /**
+     * An intervening-if on the trigger, or a condition or "unless" cost on the effect or any ability above it in the chain:
+     * whether it removes anything is not known beforehand.
+     */
+    private static boolean isConditional(final Trigger trigger, final SpellAbility sa) {
+        if (trigger.getMapParams().keySet().stream().anyMatch(CONDITION_KEYS::contains)) {
+            return true;
+        }
+        for (SpellAbility link = sa; link != null; link = link.getParent()) {
+            if (link.getMapParams().keySet().stream()
+                    .anyMatch(key -> key.startsWith("Condition") || "UnlessCost".equals(key))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * "Whenever ~ attacks, exile (or return to hand) up to N target creatures/permanents": the blockers that trigger takes out
+     * of the way. Only those the AI's targeting really picks, since it may prefer another permanent (its own to blink, a
+     * planeswalker or other non-creature), and nothing from a trigger with a condition.
+     */
+    static CardCollection blockersRemovedByAttackTrigger(final Card attacker, final CardCollectionView blockers,
+            final Player defendingPlayer) {
+        final CardCollection removed = new CardCollection();
+        final Player ai = attacker.getController();
+        for (final Trigger trigger : attacker.getTriggers()) {
+            if (!TriggerType.Attacks.equals(trigger.getMode()) || !trigger.hasParam("ValidCard")
+                    || !trigger.matchesValidParam("ValidCard", attacker)) {
+                continue;
+            }
+            for (SpellAbility sa = trigger.ensureAbility(); sa != null; sa = sa.getSubAbility()) {
+                final String dest = sa.getParam("Destination");
+                if (!ApiType.ChangeZone.equals(sa.getApi()) || !"Battlefield".equals(sa.getParam("Origin"))
+                        || !("Exile".equals(dest) || "Hand".equals(dest)) || !sa.usesTargeting()
+                        || isConditional(trigger, sa)) {
+                    continue;
+                }
+                sa.setActivatingPlayer(ai);
+                // Which creatures will attack is still open, and that changes what the targeting sees as a blocker. Count only
+                // what it picks both when this creature attacks alone and when everything that can attacks with it.
+                final CardCollection everyAttacker = CardLists.filter(ai.getCreaturesInPlay(),
+                        c -> CombatUtil.canAttack(c, defendingPlayer));
+                if (!everyAttacker.contains(attacker)) {
+                    everyAttacker.add(attacker);
+                }
+                final CardCollection alone = ChangeZoneAi.predictAttackTriggerTargets(ai, sa, new CardCollection(attacker),
+                        defendingPlayer);
+                final CardCollection together = ChangeZoneAi.predictAttackTriggerTargets(ai, sa, everyAttacker,
+                        defendingPlayer);
+                for (final Card target : alone) {
+                    if (together.contains(target) && blockers.contains(target) && !removed.contains(target)) {
+                        removed.add(target);
+                    }
+                }
+            }
+        }
+        return removed;
+    }
+
+    /**
+     * Whether the effect adds power: only that makes a creature without any worth attacking for (a 0/4 that gets flying from
+     * Aerial Guide, a -1/-1, a loyalty or charge counter deal no damage). Power from "+X" is judged by the trigger's source.
+     */
+    private static boolean addsPower(final Trigger trigger, final SpellAbility sa) {
+        final Card host = trigger.getHostCard();
+        if (host == null) {
+            return false;
+        }
+        if (ApiType.Pump.equals(sa.getApi())) {
+            return amount(host, sa, "NumAtt") > 0;
+        }
+        final String counterType = sa.getParamOrDefault("CounterType", "");
+        return ("P1P1".equals(counterType) || "P2P2".equals(counterType)) && amount(host, sa, "CounterNum") > 0;
+    }
+
+    private static int amount(final Card host, final SpellAbility sa, final String param) {
+        String value = sa.getParamOrDefault(param, "0").trim();
+        if (value.startsWith("+")) {
+            value = value.substring(1);
+        }
+        return AbilityUtils.calculateAmount(host, value, sa);
+    }
+
+    /**
+     * Whether the candidate would be a legal target of a targeted ability of an attack trigger once it is attacking: the
+     * trigger is evaluated while the candidate is still at home, so the "attacking" part of the restriction is left out.
+     */
+    private static boolean canBeTargetedOnceAttacking(final Card attacker, final Trigger trigger, final SpellAbility sa) {
+        if (!sa.usesTargeting() || sa.getTargetRestrictions() == null || trigger.getHostCard() == null) {
+            return false;
+        }
+        final Card host = trigger.getHostCard();
+        for (final String valid : sa.getTargetRestrictions().getValidTgts()) {
+            if (attacker.isValid(valid.replace(".attacking+", ".").replace("+attacking", "").replace(".attacking", ""), host.getController(), host, sa)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * An attacker with no damage to deal and no effect when it attacks (a 0/4 Spellskite) only gets tapped and exposed
+     * by attacking. The rollouts of the Monte Carlo attack search must not add it either.
+     */
+    static boolean isPointlessAttacker(final Player ai, final Card attacker, final GameEntity defender,
+                                       final Map<Card, GameEntity> plannedAttackers) {
+        // The candidate is not yet attacking, but its teammates' attack triggers can still affect it.
+        final Combat otherAttackers = new Combat(ai);
+        for (final Map.Entry<Card, GameEntity> entry : plannedAttackers.entrySet()) {
+            if (entry.getKey() != attacker) {
+                otherAttackers.addAttacker(entry.getKey(), entry.getValue());
+            }
+        }
+        return !new AiAttackController(ai, plannedAttackers.keySet())
+                .isEffectiveAttacker(ai, attacker, otherAttackers, defender);
     }
 
     public final static List<Card> getPossibleBlockers(final List<Card> blockers, final List<Card> attackers, final boolean nextTurn) {
@@ -1434,6 +1602,14 @@ public class AiAttackController {
                 }
             }
 
+            // a creature whose first attack adds a combat phase (Aurelia, Godo) goes when nothing kills it
+            for (final Card engine : forge.ai.simulation.ExtraCombatPlan.engines(ai, this.attackers)) {
+                if (!combat.isAttacking(engine) && defendingOpponent != null && canAttackWrapper(engine, defendingOpponent)
+                        && forge.ai.simulation.ExtraCombatPlan.safeToAttack(engine, this.blockers)) {
+                    combat.addAttacker(engine, defendingOpponent);
+                }
+            }
+
             return aiAggression;
         } finally {
             if (trackTimer) {
@@ -1488,6 +1664,10 @@ public class AiAttackController {
 
             // contains only the defender's blockers that can actually block the attacker
             CardCollection validBlockers = CardLists.filter(defenders, defender1 -> CombatUtil.canBlock(attacker, defender1));
+            // an attack trigger that exiles/bounces a creature (Phelia, #13090) takes the best blocker out of the way
+            if (!validBlockers.isEmpty()) {
+                validBlockers.removeAll(blockersRemovedByAttackTrigger(attacker, validBlockers, defendingOpponent));
+            }
 
             canTrampleOverDefenders = attacker.hasKeyword(Keyword.TRAMPLE) && attacker.getNetCombatDamage() > Aggregates.sum(validBlockers, Card::getNetToughness);
 
@@ -1617,7 +1797,7 @@ public class AiAttackController {
         }
 
         // Aggression 6 is also used by attack-limit and Reconnaissance paths; only the explicit Exalted path may bypass this.
-        if (shouldDeclineLandGift(ai, attacker, combat, exaltedStrategy)) {
+        if (shouldDeclineLandGift(ai, attacker, combat, defender, exaltedStrategy)) {
             return false;
         }
 
@@ -1894,16 +2074,34 @@ public class AiAttackController {
      * Some creature of theirs can block the attacker and kill it without dying, and the attacker has no effect that would
      * make that worth it: attacking just hands the blocker a free kill.
      */
-    static boolean shouldDeclineLandGift(final Player ai, final Card attacker, final Combat combat, final boolean exaltedStrategy) {
-        return attacker.isLand() && !exaltedStrategy && isGiftToABlocker(ai, attacker, combat);
+    static boolean shouldDeclineLandGift(final Player ai, final Card attacker, final Combat combat,
+                                         final GameEntity defender, final boolean exaltedStrategy) {
+        return attacker.isLand() && !exaltedStrategy && isGiftToABlocker(ai, attacker, combat, defender);
     }
 
     /** Shared blocker check used by the attack decision and report scenarios. */
-    static boolean isGiftToABlocker(final Player ai, final Card attacker, final Combat combat) {
+    static boolean isGiftToABlocker(final Player ai, final Card attacker, final Combat combat, final GameEntity defender) {
         if (attacker.hasSVar("SacMe") || attacker.hasSVar("HasAttackEffect") || attacker.hasSVar("HasCombatEffect")) {
             return false;
         }
+        final Player defendingPlayer;
+        if (defender instanceof Player) {
+            defendingPlayer = (Player) defender;
+        } else if (defender instanceof Card) {
+            final Card defendingCard = (Card) defender;
+            defendingPlayer = defendingCard.isBattle() ? defendingCard.getProtectingPlayer() : defendingCard.getController();
+        } else {
+            return false;
+        }
+        if (defendingPlayer == null) {
+            return false;
+        }
         for (final Player opp : ai.getOpponents()) {
+            // In free-for-all only the chosen defender can block. Under shared team turns, any member of
+            // the defending team can block an attack directed at one of its players or permanents.
+            if (!defendingPlayer.sharesTeamWith(opp)) {
+                continue;
+            }
             for (final Card blocker : opp.getCreaturesInPlay()) {
                 if (CombatUtil.canBlock(attacker, blocker) && ComputerUtilCombat.canDestroyAttacker(ai, attacker, blocker, combat, false)
                         && !ComputerUtilCombat.canDestroyBlocker(ai, blocker, attacker, combat, false)) {

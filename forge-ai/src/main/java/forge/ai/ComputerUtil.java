@@ -22,6 +22,7 @@ import com.google.common.collect.*;
 import forge.ai.AiCardMemory.MemorySet;
 import forge.ai.ability.ProtectAi;
 import forge.ai.ability.TokenAi;
+import forge.ai.simulation.OpeningHand;
 import forge.ai.simulation.RampPlan;
 import forge.card.CardStateName;
 import forge.card.CardType;
@@ -1101,7 +1102,9 @@ public class ComputerUtil {
                 }
 
                 sa.setActivatingPlayer(controller);
-                if (!(sa.canPlay() && ComputerUtilCost.canPayCost(sa, controller, false))) {
+                // Paying the cost can sacrifice a permanent for mana, which asks whether that permanent is
+                // threatened, which predicts combat, which asks canRegenerate again: guard against that loop (#13121)
+                if (!ComputerUtil.protectRecursion(sa, () -> sa.canPlay() && ComputerUtilCost.canPayCost(sa, controller, false), false)) {
                     continue;
                 }
 
@@ -2202,8 +2205,14 @@ public class ComputerUtil {
             return finalHandSize;
         }
 
+        // When cards will be bottomed, PlayerControllerAi checks the actual retained hand after choosing them.
+        if (cardsToReturn == 0 && OpeningHand.hasOnlyLandsAndCreatureAuras(handList)) {
+            return 0; // the classic mulligan path must not count creature Auras as playable without a creature (#12929)
+        }
+
+        // a free artifact stands in for a land only if it makes mana with nothing else: not a Memnite or a Mox Diamond
         final CardCollectionView lands = CardLists.filter(handList, c -> c.getManaCost().getCMC() <= 0 && !c.hasSVar("NeedsToPlay")
-                && (c.isLand() || c.isArtifact()));
+                && (c.isLand() || c.isArtifact() && OpeningHand.isFreeManaSource(c)));
 
         final int handSize = handList.size();
         final int landSize = lands.size();
