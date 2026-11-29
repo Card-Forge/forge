@@ -1039,8 +1039,7 @@ public class ComputerUtil {
         final CardCollection rankedCandidates = new CardCollection(candidates);
         final Map<Card, Integer> sacrificeValues = new HashMap<>();
         for (final Card card : candidates) {
-            sacrificeValues.put(card, card.isCreature() ? ComputerUtilCard.evaluateCreature(card, true, false)
-                    : ManaSacrifice.sacrificeValue(ai, card));
+            sacrificeValues.put(card, ManaSacrifice.sacrificeValue(ai, card));
         }
 
         final int initialScore = evaluateDevourCreature(source, sacrificed);

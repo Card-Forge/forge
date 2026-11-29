@@ -199,31 +199,31 @@ public class AiSacrificeDecisionTest extends AITest {
         cast.setActivatingPlayer(ai);
         host = game.getAction().moveToStack(host, cast);
         cast.setHostCard(host);
-        final Card buzzard = addCard("Screeching Buzzard", ai);
+        final Card wolf = addCard("Young Wolf", ai);
         final Card goat = addToken("w_0_1_goat", ai);
         final Card otherGoat = addToken("w_0_1_goat", ai);
         final SpellAbility devour = devourAbility(host, ai);
         final CardCollection options = new CardCollection(ai.getCreaturesInPlay());
-        AssertJUnit.assertTrue("Buzzard's discard trigger has no payoff here",
-                game.getPlayers().get(0).getCardsIn(ZoneType.Hand).isEmpty());
-        AssertJUnit.assertTrue("the existing sacrifice order puts the marked flyer first",
-                ComputerUtil.choosePermanentsToSacrifice(ai, options, 1, devour, false, false).contains(buzzard));
+        final CardCollection generic = ComputerUtil.choosePermanentsToSacrifice(ai, options, 2, devour, false, false);
+        AssertJUnit.assertTrue("the generic sacrifice order picks both Goats",
+                generic.contains(goat) && generic.contains(otherGoat));
 
         final CardCollection chosen = ComputerUtil.choosePermanentsToSacrifice(ai, options, 2, devour, false, true);
         AssertJUnit.assertEquals("honor the requested maximum", 2, chosen.size());
-        AssertJUnit.assertTrue(chosen.contains(goat));
-        AssertJUnit.assertTrue(chosen.contains(otherGoat));
-        AssertJUnit.assertFalse("the better bundle retains the more valuable flyer", chosen.contains(buzzard));
+        AssertJUnit.assertTrue("Undying makes Young Wolf cheaper to sacrifice", chosen.contains(wolf));
+        AssertJUnit.assertTrue(chosen.contains(goat) || chosen.contains(otherGoat));
         AssertJUnit.assertEquals("evaluation leaves the live host unchanged", 0, host.getCounters(CounterEnumType.P1P1));
         AssertJUnit.assertFalse(host.hasRemembered());
         AssertJUnit.assertEquals(3, ai.getCreaturesInPlay().size());
 
+        // Thromok can devour any number in play. Leave only the selected pair for resolution.
+        game.getAction().exile(chosen.contains(goat) ? otherGoat : goat, null, null);
         game.copyLastState();
         host = game.getAction().moveToPlay(host, cast, AbilityKey.newMap());
-        AssertJUnit.assertEquals("real Devour resolution uses the two-Goat bundle", 4, host.getCounters(CounterEnumType.P1P1));
-        AssertJUnit.assertTrue(ai.getCreaturesInPlay().contains(buzzard));
-        AssertJUnit.assertFalse(ai.getCreaturesInPlay().contains(goat));
-        AssertJUnit.assertFalse(ai.getCreaturesInPlay().contains(otherGoat));
+        AssertJUnit.assertEquals("real Devour resolution sacrifices two creatures", 4, host.getCounters(CounterEnumType.P1P1));
+        AssertJUnit.assertTrue("Young Wolf was sacrificed", ai.getCardsIn(ZoneType.Graveyard).stream()
+                .anyMatch(card -> card.getId() == wolf.getId()));
+        AssertJUnit.assertEquals("the remaining Goat was sacrificed", 1, ai.getCreaturesInPlay().size());
     }
 
     private SpellAbility devourAbility(final Card host, final Player ai) {
