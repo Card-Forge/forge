@@ -2163,6 +2163,21 @@ public class FlatMonteCarloLoopRunnerTest extends AITest {
     }
 
     @Test(timeOut = 120000)
+    public void aWholeTurnWithJeskaiAscendancyRetractionHelixAndAFreeArtifactGrowsTheHawkForTheKill() {
+        elfDeckWith(0, "Retraction Helix");
+        addCards("Island", 2, ai);
+        addCardToZone("Jeskai Ascendancy", ai, ZoneType.Battlefield);
+        addCardToZone("Tormod's Crypt", ai, ZoneType.Battlefield);
+        final Card hawk = addCardToZone("Suntail Hawk", ai, ZoneType.Battlefield);
+        hawk.setSickness(false);
+        game.getAction().checkStateEffects(true);
+        opp.setLife(6, null);
+        runTurn();
+        AssertJUnit.assertTrue("{U} for the Helix, then the Hawk bounces the Crypt and the Crypt is cast for nothing, again and again\n"
+                + trace + gameStateToString(game), game.isGameOver() || opp.getLife() <= 0);
+    }
+
+    @Test(timeOut = 120000)
     public void aWholeTurnWithDeadeyeNavigatorGildedLotusAndZealousConscriptsPaysForAFireball() {
         elfDeckWith(0, "Fireball");
         addCards("Island", 2, ai);
