@@ -354,60 +354,94 @@ public class CardImageRenderer {
         return image;
     }
 
+    /** Where the halves of a split card are and how big their pictures are, for a card of the size it was made for. */
+    private static final class SplitLayout {
+        float lx, ly, lw, lh, rx, ry, rw, rh; //where the halves are, turned
+        float leftTurn, rightTurn;
+        float below; //the black space under the halves
+        float leftW, leftH, rightW, rightH; //the upright pictures of the halves
+        float leftArtRatio, rightArtRatio;
+    }
+
+    private static SplitLayout splitLayout(boolean aftermath, float w, float h, float border) {
+        final SplitLayout d = new SplitLayout();
+        final float ix = border, iy = border, iw = w - 2 * border, ih = h - 2 * border;
+        final float outer = 0.6f * border;
+        if (aftermath) {
+            final float r = Math.min(w / 488f, h / 680f); //the sizes of the desktop frame
+            final float halfHeight = Math.round(370 * r);
+            final float widthAdjust = outer, heightAdjust = outer + MANA_SYMBOL_SIZE / 2;
+            //the first half upright on top, the second one turned to the right below it. The desktop lets them overlap by a
+            //few pixels, here the second one starts where the first one ends so nothing is covered.
+            d.lw = iw;
+            d.lh = halfHeight;
+            d.lx = ix;
+            d.ly = iy;
+            d.leftTurn = 0;
+            d.leftW = d.lw;
+            d.leftH = d.lh;
+            d.leftArtRatio = 2.719f;
+            final float localW = ih - halfHeight - heightAdjust, localH = iw;
+            d.rw = localH;
+            d.rh = localW;
+            d.rx = ix - widthAdjust;
+            d.ry = iy + halfHeight;
+            d.rightTurn = -90;
+            d.rightW = localW;
+            d.rightH = localH;
+            d.rightArtRatio = 1.714f;
+            d.below = heightAdjust;
+        } else {
+            final float widthAdjust = outer + MANA_SYMBOL_SIZE / 2;
+            final float heightAdjust = ih - widthAdjust - border;
+            final float localW = heightAdjust / 2, localH = iw + widthAdjust;
+            //the first half below, the second one above it, both turned to the left
+            d.lw = d.rw = localH;
+            d.lh = d.rh = localW;
+            d.lx = d.rx = ix;
+            d.ly = iy + ih - widthAdjust - localW;
+            d.ry = iy;
+            d.leftTurn = d.rightTurn = 90;
+            d.leftW = d.rightW = localW;
+            d.leftH = d.rightH = localH;
+            d.leftArtRatio = d.rightArtRatio = 1.443f;
+            d.below = widthAdjust;
+        }
+        return d;
+    }
+
     /**
      * Draws a split card like the desktop: the black border of the card, and two frames of their own. Both halves are
      * turned a quarter to the left (an Aftermath card has its first half upright and the second one turned to the right).
      * A half is drawn once, upright, into a texture, then that texture is drawn turned on every frame.
      */
     private static void drawSplitFrames(Graphics g, CardView card, float x, float y, float w, float h, boolean useCardBGTexture, boolean noText, boolean showArtist, boolean useEditionLabel) {
-        updateStaticFields(w, h);
-        final float ratio = Math.min(w / BASE_IMAGE_WIDTH, h / BASE_IMAGE_HEIGHT);
-        final float border = w * BLACK_BORDER_THICKNESS_RATIO;
+        // The halves are laid out at the reference size and the pictures are scaled, so the text does not wrap and jump to
+        // another font size while the card is resized, like in a scrolling carousel.
+        final float baseAspect = BASE_IMAGE_WIDTH / BASE_IMAGE_HEIGHT;
+        final boolean cardShaped = Math.abs(w / h - baseAspect) < 0.02f * baseAspect;
+        final float refW = cardShaped ? BASE_IMAGE_WIDTH * (Math.min(w / BASE_IMAGE_WIDTH, h / BASE_IMAGE_HEIGHT) <= 1.5f ? 1f : 2f) : w;
+        final float refH = cardShaped ? refW / baseAspect : h;
+        updateStaticFields(refW, refH);
+        final float refBorder = refW * BLACK_BORDER_THICKNESS_RATIO;
+        final CardStateView left = card.getLeftSplitState(), right = card.getRightSplitState();
+        final boolean aftermath = right.hasAftermath() || (right.getOracleText() != null && right.getOracleText().startsWith("Aftermath"));
+        final SplitLayout ref = splitLayout(aftermath, refW, refH, refBorder);
+        final float refRatio = Math.min(refW / BASE_IMAGE_WIDTH, refH / BASE_IMAGE_HEIGHT);
+        final FBufferedImage leftImage = splitHalfImage(card, left, 0, ref.leftW, ref.leftH, refRatio, refBorder, ref.leftArtRatio, aftermath, useCardBGTexture, noText, useEditionLabel);
+        final FBufferedImage rightImage = splitHalfImage(card, right, 1, ref.rightW, ref.rightH, refRatio, refBorder, ref.rightArtRatio, aftermath, useCardBGTexture, noText, useEditionLabel);
+
+        //where everything goes on the screen: the reference layout, scaled
+        final float sx = w / refW, sy = h / refH;
+        final float border = refBorder * sx;
         final float cardCorner = w * CARD_CORNER_RATIO;
         g.fillMaskedRoundRect(Color.BLACK, Color.BLACK, x, y, w, h, cardCorner, cardCorner, true, true);
         final float ix = x + border, iy = y + border, iw = w - 2 * border, ih = h - 2 * border;
-        final float outer = 0.6f * border;
-        final CardStateView left = card.getLeftSplitState(), right = card.getRightSplitState();
         final float alpha = g.getfloatAlphaComposite();
-        final FBufferedImage leftImage, rightImage;
-        final float lx, ly, lw, lh, rx, ry, rw, rh; //where the halves are, turned
-        final float leftTurn, rightTurn;
-        final float below; //the black space under the halves, for the name of the artist
-        if (right.hasAftermath() || (right.getOracleText() != null && right.getOracleText().startsWith("Aftermath"))) {
-            final float r = Math.min(w / 488f, h / 680f); //the sizes of the desktop frame
-            final float halfHeight = Math.round(370 * r);
-            final float widthAdjust = outer, heightAdjust = outer + MANA_SYMBOL_SIZE / 2;
-            //the first half upright on top, the second one turned to the right below it. The desktop lets them overlap by a
-            //few pixels, here the second one starts where the first one ends so nothing is covered.
-            lw = iw;
-            lh = halfHeight;
-            lx = ix;
-            ly = iy;
-            leftTurn = 0;
-            leftImage = splitHalfImage(card, left, 0, lw, lh, ratio, border, 2.719f, true, useCardBGTexture, noText, useEditionLabel);
-            final float localW = ih - halfHeight - heightAdjust, localH = iw;
-            rw = localH;
-            rh = localW;
-            rx = ix - widthAdjust;
-            ry = iy + halfHeight;
-            rightTurn = -90;
-            rightImage = splitHalfImage(card, right, 1, localW, localH, ratio, border, 1.714f, true, useCardBGTexture, noText, useEditionLabel);
-            below = heightAdjust;
-        } else {
-            final float widthAdjust = outer + MANA_SYMBOL_SIZE / 2;
-            final float heightAdjust = ih - widthAdjust - border;
-            final float localW = heightAdjust / 2, localH = iw + widthAdjust;
-            //the first half below, the second one above it, both turned to the left
-            lw = rw = localH;
-            lh = rh = localW;
-            lx = rx = ix;
-            ly = iy + ih - widthAdjust - localW;
-            ry = iy;
-            leftTurn = rightTurn = 90;
-            leftImage = splitHalfImage(card, left, 0, localW, localH, ratio, border, 1.443f, false, useCardBGTexture, noText, useEditionLabel);
-            rightImage = splitHalfImage(card, right, 1, localW, localH, ratio, border, 1.443f, false, useCardBGTexture, noText, useEditionLabel);
-            below = widthAdjust;
-        }
+        final float lx = x + ref.lx * sx, ly = y + ref.ly * sy, lw = ref.lw * sx, lh = ref.lh * sy;
+        final float rx = x + ref.rx * sx, ry = y + ref.ry * sy, rw = ref.rw * sx, rh = ref.rh * sy;
+        final float leftTurn = ref.leftTurn, rightTurn = ref.rightTurn;
+        final float below = ref.below * sy; //the black space under the halves, for the name of the artist
         g.resetAlphaComposite(); //the alpha is applied once, when the halves are drawn
         final Texture leftTexture = textureOf(g, leftImage), rightTexture = textureOf(g, rightImage);
         if (alpha < 1) {
