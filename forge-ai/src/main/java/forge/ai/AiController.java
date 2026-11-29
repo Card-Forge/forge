@@ -2716,6 +2716,9 @@ public class AiController {
                     continue;
                 }
                 counter.setActivatingPlayer(player);
+                if (wastedCounter(counter, top)) {
+                    continue; // the spell can't be countered (#13124)
+                }
                 // AILogic$ Never: out, unless it is one of the kinds that can be judged and discovery or a ramp deck's
                 // key card asks for it (Kozilek, the Great Distortion's counter)
                 final boolean guarded = GuardedAbilities.isNeverLogic(counter);
@@ -2738,6 +2741,12 @@ public class AiController {
                     counter.resetTargets(); // not castable after all
                 }
             }
+        }
+        // CounterAi refuses a spell that can't be countered, but a play it refuses can still come back as a discovery
+        // (isLegalDiscovery lets CantPlayAi through): no rollout may spend a counterspell on it (#13124)
+        if (top != null) {
+            extras.removeIf(sa -> wastedCounter(sa, top));
+            approved.removeIf(sa -> wastedCounter(sa, top));
         }
         // Card draw and selection only make sense in response to a spell or at the end step; during combat only
         // interaction is worth an instant.
@@ -2790,6 +2799,15 @@ public class AiController {
             FlatMonteCarloStats.noteFailure("reactive: " + e);
             return shown.isEmpty() ? null : shown.get(0);
         }
+    }
+
+    /**
+     * A counterspell aimed at a spell that can't be countered: Sigarda cast with the mana of Delighted Halfling, a spell
+     * cast with Cavern of Souls, a Carnage Tyrant. The counterspell does nothing to it, so it only gives away the card
+     * (and, for Strix Serenade, a Bird to the opponent). The same test as {@link forge.ai.ability.CounterAi}.
+     */
+    private static boolean wastedCounter(final SpellAbility sa, final SpellAbility top) {
+        return sa != null && top != null && sa.getApi() == ApiType.Counter && top.isSpell() && !top.isCounterableBy(sa);
     }
 
     private boolean usesFlatMonteCarlo(final boolean mustRespond) {
