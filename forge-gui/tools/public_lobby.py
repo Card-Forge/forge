@@ -37,13 +37,14 @@ def announcement():
     if not isinstance(body, dict) or body.get("publicAddressAccepted") is not True:
         abort(400)
     fields = {}
-    for key, limit in {"name": 120, "format": 240, "language": 32, "version": 80,
+    for key, limit in {"client": 40, "name": 120, "format": 240, "language": 32, "version": 80,
                        "description": 500, "address": 253}.items():
         value = body.get(key)
         if not isinstance(value, str) or len(value) > limit:
             abort(400)
         fields[key] = value
-    if (not fields["address"] or any(c.isspace() or c in "[]/?#@\\" for c in fields["address"])
+    if (not fields["client"].strip() or not fields["address"]
+            or any(c.isspace() or c in "[]/?#@\\" for c in fields["address"])
             or not fields["format"].strip() or any(c in "\r\n\t" for c in fields["format"])
             or fields["language"] not in LANGUAGES):
         abort(400)
@@ -79,7 +80,9 @@ def rooms_api():
         for expired in [key for key, entry in rooms.items() if entry[2] <= now]:
             del rooms[expired]
         if method == "GET":
-            return jsonify(rooms=[entry[0] for entry in rooms.values()])
+            client = request.args.get("client")
+            return jsonify(rooms=[entry[0] for entry in rooms.values()
+                                  if client is None or entry[0]["client"] == client])
         if method == "POST":
             if len(rooms) >= MAX_ROOMS:
                 abort(429)
