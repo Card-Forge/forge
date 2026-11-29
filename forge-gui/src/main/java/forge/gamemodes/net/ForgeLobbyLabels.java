@@ -78,7 +78,18 @@ public final class ForgeLobbyLabels {
     }
 
     public static String room(final Room room) {
-        return label("lblForgeLobbyRoomEntry", roomFormat(room), roomName(room),
+        final String format = roomFormat(room);
+        final String name = roomName(room);
+        final int separator = name.lastIndexOf('·');
+        String listName = name;
+        if (separator > 0) {
+            final String suffix = name.substring(separator + 1).strip();
+            final String prefix = name.substring(0, separator).strip();
+            if (!prefix.isEmpty() && (suffix.equalsIgnoreCase(format) || suffix.equalsIgnoreCase(room.format()))) {
+                listName = prefix;
+            }
+        }
+        return label("lblForgeLobbyRoomEntry", format, listName,
                 label("lblForgeLobbyAvailable", room.availableSlots()));
     }
 
