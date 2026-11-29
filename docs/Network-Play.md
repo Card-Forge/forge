@@ -67,7 +67,7 @@
 
 # Public Lobbies
 
-A public lobby lists hosted games so that other players can find them. Forge does not run one itself. Pick a lobby from the list Forge offers, or enter the HTTPS URL of one your group runs.
+A public lobby lists hosted games so that other players can find them. Forge does not run one itself. Add the lobby your group runs from the lobby drop-down with **Add new...**, giving it a name and its HTTPS URL. The drop-down also edits and removes saved lobbies.
 
 - **To join**, click **"Join a Game"**, choose **"Public lobby"**, then pick a lobby. Select a game to see its details. **Join** appears when the game has an open seat, and it connects directly to the host.
 - **To list a game**, host it and click **"Publish game"** in the lobby. Forge shows the name, address and port it will share and asks for confirmation. The listing updates while you host and disappears when you stop. Players still need to reach your address and port, so the host's [network configuration](#network-configuration) applies as usual.

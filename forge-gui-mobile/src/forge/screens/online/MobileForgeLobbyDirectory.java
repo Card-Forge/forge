@@ -8,7 +8,7 @@ import forge.assets.FSkinColor;
 import forge.assets.FSkinFont;
 import forge.gamemodes.net.ForgeLobbyClient;
 import forge.gamemodes.net.ForgeLobbyDirectoryService;
-import forge.gamemodes.net.ForgeLobbyDirectoryService.RegisteredLobby;
+import forge.gamemodes.net.ForgeLobbyDirectoryService.SavedLobby;
 import forge.gamemodes.net.ForgeLobbyClient.Announcement;
 import forge.gamemodes.net.ForgeLobbyClient.Room;
 import forge.gamemodes.net.ForgeLobbyLabels;
@@ -32,15 +32,15 @@ import java.util.function.Consumer;
 final class MobileForgeLobbyDirectory {
     private MobileForgeLobbyDirectory() {}
 
-    private static FComboBox<RegisteredLobby> lobbyChoices(final List<RegisteredLobby> lobbies, final FTextField directory) {
-        final FComboBox<RegisteredLobby> choices = new FComboBox<>(lobbies);
+    private static FComboBox<SavedLobby> lobbyChoices(final List<SavedLobby> lobbies, final FTextField directory) {
+        final FComboBox<SavedLobby> choices = new FComboBox<>(lobbies);
         if (!lobbies.isEmpty() && directory.getText().isEmpty()) {
             directory.setText(lobbies.get(0).url());
         }
         choices.setSelectedItem(lobbies.stream().filter(lobby -> lobby.url().equals(directory.getText()))
                 .findFirst().orElse(null));
         choices.setChangedHandler(e -> {
-            final RegisteredLobby lobby = choices.getSelectedItem();
+            final SavedLobby lobby = choices.getSelectedItem();
             if (lobby != null) {
                 directory.setText(lobby.url());
             }
@@ -48,9 +48,9 @@ final class MobileForgeLobbyDirectory {
         return choices;
     }
 
-    private static void chooseDirectory(final List<RegisteredLobby> lobbies, final Consumer<ForgeLobbyClient> action) {
+    private static void chooseDirectory(final List<SavedLobby> lobbies, final Consumer<ForgeLobbyClient> action) {
         final FTextField directory = new FTextField(ForgeLobbyClient.directoryUrl());
-        final FComboBox<RegisteredLobby> choices = lobbyChoices(lobbies, directory);
+        final FComboBox<SavedLobby> choices = lobbyChoices(lobbies, directory);
         final float rowHeight = directory.getHeight() + Utils.scale(6);
         final FContainer fields = new FContainer() {
             @Override
@@ -125,7 +125,7 @@ final class MobileForgeLobbyDirectory {
                 showRooms(rooms, join);
             }
         }, () -> FOptionPane.showErrorDialog(label("lblForgeLobbyListError"), label("lblForgeLobbyTitle")));
-        directory.loadRegisteredLobbies(lobbies -> chooseDirectory(lobbies, load));
+        chooseDirectory(ForgeLobbyDirectoryService.savedLobbies(), load);
     }
 
     private static void showRooms(final List<Room> rooms, final Consumer<String> join) {
@@ -195,17 +195,13 @@ final class MobileForgeLobbyDirectory {
             FOptionPane.showMessageDialog(label("lblForgeLobbyAlreadyPublishing"), label("lblForgeLobbyTitle"));
             return;
         }
-        service.loadRegisteredLobbies(lobbies -> {
-            if (service.hosting() == hosting) {
-                showPublicationForm(suggestedAddress, onChanged, service, hosting, lobbies);
-            }
-        });
+        showPublicationForm(suggestedAddress, onChanged, service, hosting, ForgeLobbyDirectoryService.savedLobbies());
     }
 
     private static void showPublicationForm(final String suggestedAddress, final Runnable onChanged,
                                             final ForgeLobbyDirectoryService service,
                                             final ForgeLobbyDirectoryService.Hosting hosting,
-                                            final List<RegisteredLobby> lobbies) {
+                                            final List<SavedLobby> lobbies) {
         final Announcement room = hosting.preview();
         final String summary = ForgeLobbyLabels.publication(room);
         final FTextField directory = new FTextField(ForgeLobbyClient.directoryUrl());
@@ -225,7 +221,7 @@ final class MobileForgeLobbyDirectory {
                 add(new FLabel.Builder().text(label("lblForgeLobbyDescription")).build())
             };
             private final FTextField[] inputs = {add(directory), add(address), add(language), add(description)};
-            private final FComboBox<RegisteredLobby> choices = add(lobbyChoices(lobbies, directory));
+            private final FComboBox<SavedLobby> choices = add(lobbyChoices(lobbies, directory));
 
             {
                 choices.setVisible(!lobbies.isEmpty());

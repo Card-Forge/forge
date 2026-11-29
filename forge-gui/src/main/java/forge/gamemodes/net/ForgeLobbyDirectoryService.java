@@ -1,5 +1,9 @@
 package forge.gamemodes.net;
 
+import com.google.gson.Gson;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 import forge.gamemodes.net.ForgeLobbyClient.Announcement;
@@ -7,6 +11,8 @@ import forge.gamemodes.net.ForgeLobbyClient.Room;
 import forge.gamemodes.net.server.ServerGameLobby;
 import forge.gui.FThreads;
 import forge.gui.GuiBase;
+import forge.localinstance.properties.ForgeNetPreferences.FNetPref;
+import forge.model.FModel;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -23,7 +29,6 @@ import java.util.function.Consumer;
 
 /** Shared request queue and publication lifecycle for the online lobby. */
 public final class ForgeLobbyDirectoryService {
-    private static final URI REGISTRY = URI.create("https://forge-lobby.pages.dev/api/v1/lobbies");
     private static final int MAX_RESPONSE_BYTES = 512 * 1024;
     private static final int TIMEOUT_MILLIS = 8000;
 
@@ -34,7 +39,6 @@ public final class ForgeLobbyDirectoryService {
     });
 
     private boolean loading;
-    private boolean loadingRegistry;
     private Hosting hosting;
     private boolean publishing;
     private ForgeLobbyRoomSync listing;
@@ -92,57 +96,48 @@ public final class ForgeLobbyDirectoryService {
         }
     }
 
-    public record RegisteredLobby(String name, String url) {
+    public record SavedLobby(String name, String url) {
         @Override
         public String toString() {
             return name;
         }
     }
 
-    public void loadRegisteredLobbies(final Consumer<List<RegisteredLobby>> callback) {
-        if (loadingRegistry || loading) {
-            return;
-        }
-        loadingRegistry = true;
-        requests.execute(() -> {
-            List<RegisteredLobby> result;
-            try {
-                result = readRegistry();
-            } catch (final IOException | RuntimeException e) {
-                result = List.of();
+    public static List<SavedLobby> savedLobbies() {
+        final List<SavedLobby> lobbies = new ArrayList<>();
+        try {
+            final String saved = FModel.getNetPreferences().getPref(FNetPref.NET_SAVED_LOBBIES);
+            for (final JsonElement entry : JsonParser.parseString(saved).getAsJsonArray()) {
+                final JsonObject lobby = entry.getAsJsonObject();
+                lobbies.add(new SavedLobby(lobby.get("name").getAsString(), lobby.get("url").getAsString()));
             }
-            final List<RegisteredLobby> lobbies = result;
-            FThreads.invokeInEdtLater(() -> {
-                try {
-                    callback.accept(lobbies);
-                } finally {
-                    loadingRegistry = false;
-                }
-            });
-        });
-    }
-
-    private static List<RegisteredLobby> readRegistry() throws IOException {
-        final var response = request(REGISTRY, "GET", null, null, true);
-        if (response.status() != 200) {
-            return List.of();
-        }
-        final var entries = JsonParser.parseString(response.body()).getAsJsonObject().getAsJsonArray("lobbies");
-        final List<RegisteredLobby> lobbies = new ArrayList<>();
-        for (final var entry : entries) {
-            try {
-                final var lobby = entry.getAsJsonObject();
-                final String name = lobby.get("name").getAsString().trim();
-                final String url = lobby.get("url").getAsString().trim();
-                if (!name.isEmpty()) {
-                    ForgeLobbyClient.roomsEndpoint(url);
-                    lobbies.add(new RegisteredLobby(name, url));
-                }
-            } catch (final RuntimeException e) {
-                // A bad registry row should not hide the remaining lobbies or manual entry.
-            }
+        } catch (final RuntimeException e) {
+            // An unreadable list starts empty instead of blocking the lobby screens.
         }
         return lobbies;
+    }
+
+    public static void saveLobbies(final List<SavedLobby> lobbies) {
+        final JsonArray entries = new JsonArray();
+        for (final SavedLobby lobby : lobbies) {
+            final JsonObject entry = new JsonObject();
+            entry.addProperty("name", lobby.name());
+            entry.addProperty("url", lobby.url());
+            entries.add(entry);
+        }
+        final var preferences = FModel.getNetPreferences();
+        // HTML-safe output escapes '=', which would otherwise split the preference line
+        preferences.setPref(FNetPref.NET_SAVED_LOBBIES, new Gson().toJson(entries));
+        preferences.save();
+    }
+
+    public static boolean isLobbyUrl(final String url) {
+        try {
+            ForgeLobbyClient.roomsEndpoint(url.trim());
+            return true;
+        } catch (final IllegalArgumentException e) {
+            return false;
+        }
     }
 
     public void browse(final ForgeLobbyClient api, final Consumer<List<Room>> callback, final Runnable failed) {

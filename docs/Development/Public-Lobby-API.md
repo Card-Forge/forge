@@ -132,11 +132,3 @@ Forge offers **Join** for a room whose `status` is `open` and whose `availableSl
 - `publicAddressAccepted` is `true` once the host confirms sharing their name, address and port.
 
 Use any suitable HTTP status for errors. Forge rejects responses over 512 KB and does not follow redirects.
-
-## Lobby catalog
-
-When a player browses or publishes, Forge reads a list of known lobbies from `https://forge-lobby.pages.dev/api/v1/lobbies` and offers them in a drop-down. Choosing one fills in the URL field, which the player can still edit. If the field is empty, Forge fills in the first lobby. Forge sends no room data to the catalog, and the player can enter a URL by hand if the catalog cannot be read.
-
-```json
-{ "lobbies": [ { "id": "ced4…", "name": "Forge Lobby", "url": "https://forge-lobby.pages.dev" } ] }
-```
