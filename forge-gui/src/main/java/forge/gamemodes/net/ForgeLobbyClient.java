@@ -13,6 +13,7 @@ import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -101,9 +102,10 @@ public final class ForgeLobbyClient {
         return result;
     }
 
-    public List<Room> listDiscoverable() throws IOException, InterruptedException {
-        return list().stream().filter(room -> room.address() != null
+    public List<Room> listJoinable() throws IOException, InterruptedException {
+        return list().stream().filter(room -> room.canJoin() && room.address() != null
                 && !room.address().trim().isEmpty() && room.port() > 0 && room.port() <= 65535)
+                .sorted(Comparator.comparing(ForgeLobbyLabels::roomFormat, String.CASE_INSENSITIVE_ORDER))
                 .collect(Collectors.toList());
     }
 

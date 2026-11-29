@@ -1,6 +1,11 @@
 package forge.screens.online;
 
+import com.badlogic.gdx.utils.Align;
+
 import forge.Forge;
+import forge.Graphics;
+import forge.assets.FSkinColor;
+import forge.assets.FSkinFont;
 import forge.gamemodes.net.ForgeLobbyClient;
 import forge.gamemodes.net.ForgeLobbyClient.Announcement;
 import forge.gamemodes.net.ForgeLobbyClient.Room;
@@ -10,10 +15,10 @@ import forge.gamemodes.net.ForgeLobbyLabels.Language;
 import forge.gamemodes.net.server.FServerManager;
 import forge.gui.FThreads;
 import forge.gui.GuiBase;
-import forge.gui.util.SGuiChoose;
 import forge.toolbox.FComboBox;
 import forge.toolbox.FContainer;
 import forge.toolbox.FLabel;
+import forge.toolbox.FList;
 import forge.toolbox.FOptionPane;
 import forge.toolbox.FTextField;
 import forge.util.Utils;
@@ -115,7 +120,7 @@ final class MobileForgeLobbyDirectory {
         loading = true;
         REQUESTS.execute(() -> {
             try {
-                final List<Room> rooms = api.listDiscoverable();
+                final List<Room> rooms = api.listJoinable();
                 if (rooms.isEmpty()) {
                     FThreads.invokeInEdtLater(() -> {
                         loading = false;
@@ -137,13 +142,39 @@ final class MobileForgeLobbyDirectory {
     }
 
     private static void showRooms(final List<Room> rooms, final Consumer<String> join) {
-        // The synchronous chooser uses the render thread for its dialog.
-        FThreads.invokeInBackgroundThread(() -> {
-            final Room room = SGuiChoose.oneOrNone(label("lblForgeLobbyPickRoom"), rooms, null, ForgeLobbyLabels::room);
-            if (room != null) {
-                FThreads.invokeInEdtLater(() -> showRoomDetails(room, rooms, join));
+        final FList<Room> list = new FList<>(rooms);
+        final FOptionPane dialog = new FOptionPane(null, null, label("lblForgeLobbyPickRoom"), null, list,
+                List.of(label("lblCancel")), 0, null);
+        final FSkinFont descriptionFont = FSkinFont.get(12);
+        final float rowHeight = Utils.AVG_FINGER_HEIGHT * 1.6f;
+        list.setListItemRenderer(new FList.DefaultListItemRenderer<>() {
+            @Override
+            public float getItemHeight() {
+                return rowHeight;
+            }
+
+            @Override
+            public boolean tap(final Integer index, final Room room, final float x, final float y, final int count) {
+                dialog.hide();
+                showRoomDetails(room, rooms, join);
+                return true;
+            }
+
+            @Override
+            public void drawValue(final Graphics graphics, final Integer index, final Room room, final FSkinFont font,
+                                  final FSkinColor foreground, final FSkinColor background, final boolean pressed,
+                                  final float x, final float y, final float width, final float height) {
+                final float headingHeight = height * 0.35f;
+                graphics.drawText(ForgeLobbyLabels.room(room), font, foreground, x, y, width, headingHeight,
+                        false, Align.left, true);
+                if (room.description() != null && !room.description().trim().isEmpty()) {
+                    graphics.drawText(room.description(), descriptionFont, foreground.alphaColor(0.85f),
+                            x, y + headingHeight, width, height - headingHeight, true, Align.left, false);
+                }
             }
         });
+        list.setHeight(Math.min(rowHeight * rooms.size(), FOptionPane.getMaxDisplayObjHeight()));
+        dialog.show();
     }
 
     private static void showRoomDetails(final Room room, final List<Room> rooms, final Consumer<String> join) {

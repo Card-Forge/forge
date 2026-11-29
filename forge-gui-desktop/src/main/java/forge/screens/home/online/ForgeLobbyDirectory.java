@@ -92,7 +92,7 @@ final class ForgeLobbyDirectory {
         loading = true;
         REQUESTS.execute(() -> {
             try {
-                final List<RoomChoice> rooms = api.listDiscoverable().stream()
+                final List<RoomChoice> rooms = api.listJoinable().stream()
                         .map(RoomChoice::new)
                         .toList();
                 SwingUtilities.invokeLater(() -> {
@@ -261,7 +261,9 @@ final class ForgeLobbyDirectory {
     private record RoomChoice(Room room) {
         @Override
         public String toString() {
-            return ForgeLobbyLabels.room(room);
+            final String summary = ForgeLobbyLabels.room(room);
+            return room.description() == null || room.description().isBlank()
+                    ? summary : summary + " — " + room.description().replaceAll("\\s+", " ");
         }
     }
 }

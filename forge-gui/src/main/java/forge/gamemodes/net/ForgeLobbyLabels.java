@@ -73,8 +73,12 @@ public final class ForgeLobbyLabels {
         return room.name() == null || room.name().trim().isEmpty() ? room.connectionAddress() : room.name();
     }
 
+    public static String roomFormat(final Room room) {
+        return format(room.format());
+    }
+
     public static String room(final Room room) {
-        return label("lblForgeLobbyRoomEntry", format(room.format()), roomName(room), status(room),
+        return label("lblForgeLobbyRoomEntry", roomFormat(room), roomName(room),
                 label("lblForgeLobbyAvailable", room.availableSlots()));
     }
 
