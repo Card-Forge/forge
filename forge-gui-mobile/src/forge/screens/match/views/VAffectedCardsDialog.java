@@ -11,6 +11,7 @@ import forge.Forge;
 import forge.Graphics;
 import forge.assets.FSkinFont;
 import forge.assets.TextRenderer;
+import forge.card.CardImageRenderer;
 import forge.card.CardRenderer;
 import forge.card.CardRenderer.CardStackPosition;
 import forge.card.CardZoom;
@@ -200,7 +201,13 @@ public class VAffectedCardsDialog extends FDialog {
 
         @Override
         public void draw(final Graphics g) {
-            CardRenderer.drawCard(g, card, 0, 0, getWidth(), getHeight(), CardStackPosition.Top);
+            // host and grid cards have different sizes: lay the text out once so it looks the same on all of them
+            CardImageRenderer.setFixedLayout(true);
+            try {
+                CardRenderer.drawCard(g, card, 0, 0, getWidth(), getHeight(), CardStackPosition.Top);
+            } finally {
+                CardImageRenderer.setFixedLayout(false);
+            }
         }
     }
 

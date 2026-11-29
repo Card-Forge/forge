@@ -3,6 +3,7 @@ package forge.card;
 import static forge.assets.FSkin.getDefaultSkinFile;
 
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -442,6 +443,10 @@ public class CardImageRenderer {
     // initializer of CardImageRenderer needs the skin and the assets (textures), so it must not run before GL is ready.
     public static final class FrameCache {
         private static final int SIZE = 48;
+        // The frames are GL textures (4 bytes a pixel), outside the Java heap but still memory of the device. A frame at
+        // the reference size is about 0.18M pixels, one at twice that 0.73M, so this is room for about 16 of those
+        // (~48 MB) or all 48 of the others. The frames of a card-shaped display are the first kind, see refScale.
+        private static final long MAX_PIXELS = 12_000_000L;
         static final Map<String, FBufferedImage> MAP = new LinkedHashMap<>(64, 0.75f, true) {
             @Override
             protected boolean removeEldestEntry(Map.Entry<String, FBufferedImage> eldest) {
@@ -452,6 +457,25 @@ public class CardImageRenderer {
                 return false;
             }
         };
+
+        private static long pixels(final FBufferedImage image) {
+            return (long) image.getWidth() * (long) image.getHeight();
+        }
+
+        /** Drops the least recently used frames until the rest fit the budget; the newest frame always stays. */
+        static void trim() {
+            long total = 0;
+            for (final FBufferedImage image : MAP.values()) {
+                total += pixels(image);
+            }
+            final Iterator<FBufferedImage> it = MAP.values().iterator();
+            while (total > MAX_PIXELS && MAP.size() > 1 && it.hasNext()) {
+                final FBufferedImage eldest = it.next();
+                total -= pixels(eldest);
+                eldest.clear();
+                it.remove();
+            }
+        }
 
         public static void clear() {
             for (FBufferedImage image : MAP.values()) {
@@ -465,6 +489,18 @@ public class CardImageRenderer {
     /** Drops all cached frames, for example after the GL context was lost. */
     public static void clearFrameCache() {
         FrameCache.clear();
+    }
+
+    private static boolean fixedLayout;
+
+    /**
+     * While set, a generated frame is always laid out at the reference size (360x504), whatever its shape, and that
+     * picture is scaled to the size asked for. Without it only frames of the card shape are. The fonts come in whole sizes, so laying the frame out at every size separately makes the
+     * rules text wrap and scale differently from one size to the next; a scaled picture keeps it identical.
+     * Needs the frame cache, without it the frame is laid out at the size asked for. Call from the render thread.
+     */
+    public static void setFixedLayout(final boolean fixed) {
+        fixedLayout = fixed;
     }
 
     public static void drawCardImage(Graphics g, CardView card, boolean altState, float x, float y, float w, float h, CardStackPosition pos, boolean useCardBGTexture, boolean noText, boolean isChoiceList, boolean showArtist, boolean showArtBox, boolean useEditionLabel) {
@@ -484,7 +520,14 @@ public class CardImageRenderer {
             drawCardImageLive(g, card, altState, x, y, w, h, pos, useCardBGTexture, noText, isChoiceList, showArtist, showArtBox, useEditionLabel);
             return;
         }
-        final int cw = (int) Math.ceil(w / 8f) * 8, ch = (int) Math.ceil(h / 8f) * 8;
+        // A frame of the card shape is laid out at the reference size (twice that for a really big display) and the picture
+        // is scaled, so the text does not wrap and jump to another font size while the card is resized, like in a
+        // scrolling carousel. Other shapes are laid out at the size asked for.
+        final float baseAspect = BASE_IMAGE_WIDTH / BASE_IMAGE_HEIGHT;
+        final boolean cardShaped = Math.abs(w / h - baseAspect) < 0.02f * baseAspect;
+        final float refScale = fixedLayout || Math.min(w / BASE_IMAGE_WIDTH, h / BASE_IMAGE_HEIGHT) <= 1.5f ? 1f : 2f;
+        final int cw = fixedLayout || cardShaped ? (int) (BASE_IMAGE_WIDTH * refScale) : (int) Math.ceil(w / 8f) * 8;
+        final int ch = fixedLayout || cardShaped ? (int) (BASE_IMAGE_HEIGHT * refScale) : (int) Math.ceil(h / 8f) * 8;
         final Object art = CardRenderer.getCardArt(card); //the art can arrive later, then the picture changes
         final String key = card.getId() + "|" + altState + "|" + isChoiceList + "|" + card.isFaceDown() + "|" + MatchController.instance.mayView(card)
                 + "|" + useCardBGTexture + Forge.allowCardBG + noText + showArtist + showArtBox + useEditionLabel + "|" + cw + "x" + ch
@@ -505,6 +548,7 @@ public class CardImageRenderer {
                 }
             };
             frameCache.put(key, image);
+            FrameCache.trim();
         }
         final float alpha = g.getfloatAlphaComposite();
         g.resetAlphaComposite(); //the alpha is applied once, when the texture is drawn
