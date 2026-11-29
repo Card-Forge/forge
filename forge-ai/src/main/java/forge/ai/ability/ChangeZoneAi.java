@@ -570,6 +570,8 @@ public class ChangeZoneAi extends SpellAbilityAi {
      * @return a {@link forge.game.card.Card} object.
      */
     private static Card basicManaFixing(final Player ai, List<Card> list) { // Search for a Basic Land
+        // with a Domain card around, the lands that add basic land types and make the colours the hand needs come first (#13125)
+        list = DomainLands.bestFetch(ai, list);
         final CardCollectionView combined = CardCollection.combine(ai.getCardsIn(ZoneType.Battlefield), ai.getCardsIn(ZoneType.Hand));
         final List<String> basics = new ArrayList<>();
 
@@ -2046,8 +2048,8 @@ public class ChangeZoneAi extends SpellAbilityAi {
             }
             if (c == null) {
                 if (fetchList.allMatch(CardPredicates.LANDS)) {
-                    // we're only choosing from lands, so get the best land
-                    c = ComputerUtilCard.getBestLandAI(fetchList);
+                    // we're only choosing from lands, so get the best land (of those that add basic land types, for Domain)
+                    c = ComputerUtilCard.getBestLandAI(DomainLands.bestFetch(decider, fetchList));
                 } else {
                     fetchList = CardLists.getNotType(fetchList, "Land");
                     // Prefer to pull a creature, generally more useful for AI.

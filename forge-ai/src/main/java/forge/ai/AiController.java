@@ -623,6 +623,9 @@ public class AiController {
         return duplicate ? missing : null;
     }
 
+    /** What a basic land type is worth that a Domain card can count and no land in play has, on top of the usual bonus. */
+    private static final int DOMAIN_TYPE_BONUS = 60;
+
     private Card chooseBestLandToPlay(CardCollection landList) {
         if (landList.isEmpty()) {
             return null;
@@ -795,6 +798,11 @@ public class AiController {
             }
         }
 
+        // with a Domain card in hand or in play every new basic type is worth more, the colours of the spells in hand are
+        // looked after by the LandPlanner above (#13125)
+        final boolean domain = DomainLands.wantsNewBasicLandTypes(player);
+        final Set<String> haveTypes = domain ? DomainLands.basicLandTypes(player, false) : null;
+
         // pick the land with the best score.
         // use the evaluation plus a modifier for each new color pip and basic type
         Card toReturn = Aggregates.itemWithMax(IterableUtil.filter(landList, Card::hasPlayableLandFace),
@@ -806,6 +814,9 @@ public class AiController {
                         if (CardType.isABasicLandType(cardType) && !basics.contains(cardType)) {
                             score += 25;
                         }
+                    }
+                    if (domain) {
+                        score += DOMAIN_TYPE_BONUS * DomainLands.newBasicLandTypes(card, haveTypes);
                     }
 
                     // TODO handle fetchlands and what they can fetch for
