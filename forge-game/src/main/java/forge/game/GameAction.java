@@ -1108,13 +1108,6 @@ public class GameAction {
 
         final Map<StaticAbilityLayer, Set<Card>> affectedPerLayer = Maps.newHashMap();
 
-        // every pass removes and reapplies all effects, so only cards whose type text changes need their views redone
-        final Map<Card, String> typesBefore = new IdentityHashMap<>();
-        for (StaticEffect se : game.getStaticEffects().getEffects()) {
-            for (Card c : se.getAffectedCards()) {
-                typesBefore.computeIfAbsent(c, k -> k.getType().toString());
-            }
-        }
         // remove old effects
         game.getStaticEffects().clearStaticEffects(affectedCards, affectedPerLayer);
 
@@ -1274,8 +1267,9 @@ public class GameAction {
             for (StaticEffect se : game.getStaticEffects().getEffects()) {
                 typeChecked.addAll(se.getAffectedCards());
             }
+            // every pass removes and reapplies all effects, so only cards whose type differs from their view need it redone
             for (Card c : typeChecked) {
-                if (c.getType().toString().equals(typesBefore.get(c))) {
+                if (c.getType().toString().equals(String.valueOf(c.getCurrentState().getView().getType()))) {
                     continue;
                 }
                 c.updateTypesForView();
