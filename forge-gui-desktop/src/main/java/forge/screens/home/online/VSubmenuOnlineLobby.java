@@ -165,18 +165,23 @@ public enum VSubmenuOnlineLobby implements IVSubmenu<CSubmenuOnlineLobby>, IOnli
             btnServerUrl.addActionListener(e -> CSubmenuOnlineLobby.showServerAddressesDialog());
             final Localizer localizer = Localizer.getInstance();
             final var directory = FServerManager.getInstance().getRoomDirectory();
-            final FButton publish = new FButton(localizer.getMessage(directory.isListed()
-                    ? "lblForgeLobbyPublicIndicator" : "lblForgeLobbyPublishShort"));
+            final FButton publish = new FButton();
             publish.setFont(FSkin.getRelativeFont(14));
-            publish.setEnabled(!directory.isListed());
+            final Runnable showListing = () -> {
+                if (directory.isListed()) {
+                    publish.setText(localizer.getMessage("lblForgeLobbyPublicIndicator"));
+                    publish.setTextColor(255, 255, 0);
+                } else {
+                    publish.setText(localizer.getMessage("lblForgeLobbyPublishShort"));
+                    publish.setForeground(FSkin.getColor(FSkin.Colors.CLR_TEXT));
+                }
+            };
+            showListing.run();
             publish.addActionListener(e -> FThreads.invokeInBackgroundThread(() -> {
                 final String host = NetConnectUtil.suggestedPublicHost();
-                FThreads.invokeInEdtLater(() -> ForgeLobbyDirectory.publish(host, () -> {
-                    publish.setText(localizer.getMessage("lblForgeLobbyPublicIndicator"));
-                    publish.setEnabled(false);
-                }));
+                FThreads.invokeInEdtLater(() -> ForgeLobbyDirectory.publish(host, showListing));
             }));
-            pnlTitle.add(publish, "h 35!, gap 10 10 0 0, align right");
+            pnlTitle.add(publish, "w 150!, h 35!, gap 10 10 0 0, align right");
         }
         pnlTitle.add(btnStop, "gap 10 10 0 0, align right");
         container.add(pnlTitle,"w 80%, gap 0 0 0 0, al right, pushx");

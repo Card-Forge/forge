@@ -695,7 +695,11 @@ public class OnlineLobbyScreen extends LobbyScreen implements IOnlineLobby, IDra
                 final boolean listed = FServerManager.getInstance().getRoomDirectory().isListed();
                 btnPublicLobby.setText(Forge.getLocalizer().getMessage(listed
                         ? "lblForgeLobbyPublicIndicator" : "lblForgeLobbyPublishShort"));
-                btnPublicLobby.setEnabled(!listed);
+                if (listed) {
+                    btnPublicLobby.setTextColor(255, 255, 0);
+                } else {
+                    btnPublicLobby.setImage(FSkinProp.CLR_TEXT);
+                }
                 final float buttonWidth = (width - comboW - 4 * padding) / 2;
                 btnPublicLobby.setBounds(width - padding - buttonWidth, startY + padding, buttonWidth, fieldH);
             }

@@ -187,11 +187,19 @@ public final class ForgeLobbyDirectoryService {
         return listing != null;
     }
 
-    public synchronized void stopHosting() {
+    public synchronized Announcement listedDetails() {
+        return listing == null ? null : listing.details();
+    }
+
+    public synchronized void unpublish() {
         if (listing != null) {
             listing.stop();
         }
         listing = null;
+    }
+
+    public synchronized void stopHosting() {
+        unpublish();
         hosting = null;
         publishing = false;
     }

@@ -44,6 +44,10 @@ public final class ForgeLobbyRoomSync {
         saved = new RoomState(details, "open");
     }
 
+    public Announcement details() {
+        return details;
+    }
+
     // Called from the UI thread. Network callbacks post changes to that same thread.
     public void start() {
         started = true;

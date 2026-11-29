@@ -45,6 +45,15 @@ public final class ForgeLobbyLabels {
             return label("lblForgeLobbyLanguage" + labelSuffix);
         }
 
+        public static Language forCode(final String code) {
+            for (final Language value : values()) {
+                if (value.locale.equals(code)) {
+                    return value;
+                }
+            }
+            return OTHER;
+        }
+
         public static Language forLocale(final String locale) {
             final String language = Locale.forLanguageTag(locale.replace('_', '-')).getLanguage();
             for (final Language value : values()) {
@@ -164,7 +173,7 @@ public final class ForgeLobbyLabels {
         };
     }
 
-    private static String language(final String language) {
+    public static String language(final String language) {
         for (final Language option : Language.values()) {
             if (option.apiValue().equals(language)) {
                 return option.toString();

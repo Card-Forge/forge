@@ -3,6 +3,7 @@ package forge.toolbox;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Component;
+import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics;
@@ -13,6 +14,7 @@ import java.awt.RenderingHints;
 import java.util.List;
 import java.util.Vector;
 
+import javax.swing.ComboBoxEditor;
 import javax.swing.ComboBoxModel;
 import javax.swing.DefaultListCellRenderer;
 import javax.swing.Icon;
@@ -20,6 +22,7 @@ import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JList;
+import javax.swing.JTextField;
 import javax.swing.ListCellRenderer;
 import javax.swing.SwingConstants;
 import javax.swing.UIManager;
@@ -27,6 +30,7 @@ import javax.swing.border.Border;
 import javax.swing.border.CompoundBorder;
 import javax.swing.border.EmptyBorder;
 import javax.swing.border.MatteBorder;
+import javax.swing.plaf.basic.BasicComboBoxEditor;
 import javax.swing.plaf.basic.BasicComboBoxUI;
 import javax.swing.plaf.basic.ComboPopup;
 
@@ -93,6 +97,9 @@ public class FComboBox<E> extends SkinnedComboBox<E> implements IComboBox<E> {
     }
 
     public String getText() {
+        if (isEditable()) {
+            return ((JTextField) getEditor().getEditorComponent()).getText();
+        }
         final Object selectedItem = getSelectedItem();
         if (selectedItem == null) {
             return "";
@@ -102,6 +109,9 @@ public class FComboBox<E> extends SkinnedComboBox<E> implements IComboBox<E> {
     public void setText(final String text0) {
         setSelectedItem(null);
         dataModel.setSelectedItem(text0); //use this to get around inability to set selected item that's not in items
+        if (isEditable()) {
+            getEditor().setItem(text0);
+        }
     }
 
     public TextAlignment getTextAlignment() {
@@ -199,12 +209,34 @@ public class FComboBox<E> extends SkinnedComboBox<E> implements IComboBox<E> {
 
         @Override
         protected JButton createArrowButton() {
-            return new JButton() { //return button that takes up no space
+            // Takes up no space unless the combo box is editable; FComboBox paints the arrow itself either way
+            final JButton button = new JButton() {
                 @Override
                 public int getWidth() {
-                    return 0;
+                    return comboBox.isEditable() ? super.getWidth() : 0;
+                }
+
+                @Override
+                public Dimension getPreferredSize() {
+                    return comboBox.isEditable() ? new Dimension(26, 0) : super.getPreferredSize();
                 }
             };
+            button.setOpaque(false);
+            button.setContentAreaFilled(false);
+            button.setBorderPainted(false);
+            button.setFocusable(false);
+            return button;
+        }
+
+        @Override
+        protected ComboBoxEditor createEditor() {
+            final BasicComboBoxEditor editor = new BasicComboBoxEditor.UIResource();
+            final JTextField field = (JTextField) editor.getEditorComponent();
+            field.setOpaque(false);
+            field.setBorder(new EmptyBorder(0, 4, 0, 0));
+            field.setForeground(comboBox.getForeground());
+            field.setCaretColor(comboBox.getForeground());
+            return editor;
         }
 
         @SuppressWarnings("rawtypes")

@@ -184,35 +184,38 @@ final class MobileForgeLobbyDirectory {
                 });
     }
 
-    static void publish(final String suggestedAddress, final Runnable onPublished) {
+    static void publish(final String suggestedAddress, final Runnable onChanged) {
         final var service = FServerManager.getInstance().getRoomDirectory();
         final var hosting = service.hosting();
         if (hosting == null) {
             FOptionPane.showErrorDialog(label("lblForgeLobbyHostRequired"), label("lblForgeLobbyTitle"));
             return;
         }
-        if (service.isPublishing() || service.isListed()) {
+        if (service.isPublishing()) {
             FOptionPane.showMessageDialog(label("lblForgeLobbyAlreadyPublishing"), label("lblForgeLobbyTitle"));
             return;
         }
         service.loadRegisteredLobbies(lobbies -> {
             if (service.hosting() == hosting) {
-                showPublicationForm(suggestedAddress, onPublished, service, hosting, lobbies);
+                showPublicationForm(suggestedAddress, onChanged, service, hosting, lobbies);
             }
         });
     }
 
-    private static void showPublicationForm(final String suggestedAddress, final Runnable onPublished,
+    private static void showPublicationForm(final String suggestedAddress, final Runnable onChanged,
                                             final ForgeLobbyDirectoryService service,
                                             final ForgeLobbyDirectoryService.Hosting hosting,
                                             final List<RegisteredLobby> lobbies) {
         final Announcement room = hosting.preview();
         final String summary = ForgeLobbyLabels.publication(room);
         final FTextField directory = new FTextField(ForgeLobbyClient.directoryUrl());
-        final FTextField address = new FTextField(suggestedAddress);
-        final FTextField description = new FTextField(ForgeLobbyLabels.defaultDescription(room));
+        final Announcement listed = service.listedDetails();
+        final FTextField address = new FTextField(listed == null ? suggestedAddress : listed.address());
+        final FTextField description = new FTextField(listed == null ? ForgeLobbyLabels.defaultDescription(room)
+                : listed.description());
         final FComboBox<Language> language = new FComboBox<>(Language.values());
-        language.setSelectedItem(Language.forLocale(FModel.getPreferences().getPref(FPref.UI_LANGUAGE)));
+        language.setSelectedItem(listed == null ? Language.forLocale(FModel.getPreferences().getPref(FPref.UI_LANGUAGE))
+                : Language.forCode(listed.language()));
 
         final FContainer fields = new FContainer() {
             private final FLabel[] labels = {
@@ -245,10 +248,19 @@ final class MobileForgeLobbyDirectory {
             }
         };
         fields.setHeight((lobbies.isEmpty() ? 4 : 5) * (directory.getHeight() + Utils.scale(6)));
-        new FOptionPane(summary, null, label("lblForgeLobbyPublish"), null, fields,
-                List.of(label("lblForgeLobbyPublish"), label("lblCancel")), 0, null) {
+        final List<String> options = listed == null ? List.of(label("lblForgeLobbyPublish"), label("lblCancel"))
+                : List.of(label("lblForgeLobbyUpdate"), label("lblRemove"), label("lblCancel"));
+        new FOptionPane(summary, null, label("lblForgeLobbyPublish"), null, fields, options, 0, null) {
             @Override
             public void setResult(final int result) {
+                if (listed != null && result == 1) {
+                    super.setResult(result);
+                    if (hosting == service.hosting()) {
+                        service.unpublish();
+                        onChanged.run();
+                    }
+                    return;
+                }
                 if (result != 0) {
                     super.setResult(result);
                     return;
@@ -257,7 +269,7 @@ final class MobileForgeLobbyDirectory {
                     showError("lblForgeLobbyHostRequired");
                     return;
                 }
-                if (service.isPublishing() || service.isListed()) {
+                if (service.isPublishing() || service.listedDetails() != listed) {
                     showError("lblForgeLobbyAlreadyPublishing");
                     return;
                 }
@@ -284,10 +296,16 @@ final class MobileForgeLobbyDirectory {
                     return;
                 }
                 super.setResult(result);
+                if (listed != null) {
+                    service.unpublish();
+                }
                 service.publish(hosting, api, host, language.getSelectedItem(), note, () -> {
-                    onPublished.run();
+                    onChanged.run();
                     FOptionPane.showMessageDialog(label("lblForgeLobbyPublished"), label("lblForgeLobbyTitle"));
-                }, () -> FOptionPane.showErrorDialog(label("lblForgeLobbyPublishError"), label("lblForgeLobbyTitle")));
+                }, () -> {
+                    onChanged.run();
+                    FOptionPane.showErrorDialog(label("lblForgeLobbyPublishError"), label("lblForgeLobbyTitle"));
+                });
             }
 
             private void showError(final String key) {
