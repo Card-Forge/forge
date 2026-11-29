@@ -25,6 +25,7 @@ import org.apache.commons.lang3.StringUtils;
 import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
+import com.badlogic.gdx.graphics.g2d.TextureRegion;
 import com.badlogic.gdx.math.Matrix4;
 import com.badlogic.gdx.math.Rectangle;
 import com.badlogic.gdx.utils.Align;
@@ -36,6 +37,7 @@ import forge.Forge;
 import forge.Graphics;
 import forge.card.CardRenderer.CardStackPosition;
 import forge.card.mana.ManaCost;
+import forge.card.mana.ManaCostShard;
 import forge.game.GameView;
 import forge.game.card.CardView;
 import forge.game.card.CardView.CardStateView;
@@ -80,6 +82,67 @@ public class CardImageRenderer {
     private static final float TYPE_BOX_RATIO = 0.85f; //height of the type line relative to the title bar, measured on the desktop render
     private static final Color[] FRAME_SPACECRAFT_COLOR = MODERN_FRAME ? new Color[] { Color.BLACK } : SPACECRAFT_PTBOX_COLOR;
     private static final Color[] FRAME_VEHICLE_COLOR = MODERN_FRAME ? new Color[] { new Color(128 / 255f, 96 / 255f, 64 / 255f, 1f) } : VEHICLE_PTBOX_COLOR;
+
+    // The title bar, type line and P/T box of printed cards are not a pale tint of the frame color, every kind of frame
+    // has a bar color of its own. These are meant to be tuned by eye against real cards.
+    private static final Color BAR_WHITE = Color.valueOf("#F5F2E6");
+    private static final Color BAR_BLUE = Color.valueOf("#C2D9EA");
+    private static final Color BAR_BLACK = Color.valueOf("#C5C1BE");
+    private static final Color BAR_RED = Color.valueOf("#F6C5AD");
+    private static final Color BAR_GREEN = Color.valueOf("#CAD9CC");
+    private static final Color BAR_GOLD = Color.valueOf("#E6D193");
+    private static final Color BAR_ARTIFACT = Color.valueOf("#D3DDE3");
+    private static final Color BAR_LAND = Color.valueOf("#DBCFC2");
+    private static final Color BAR_HYBRID = Color.valueOf("#D8D2CC");
+
+    /** @return the one color of the title bar, type line and P/T box, or else the tint of the frame colors */
+    private static Color[] getBarColors(CardStateView state, List<DetailColors> borderColors, Color[] frameColors) {
+        final DetailColors first = borderColors.get(0);
+        final Color bar;
+        if (state.isLand() && first != DetailColors.FACE_DOWN) {
+            bar = borderColors.size() > 1 || first == DetailColors.MULTICOLOR || first == DetailColors.LAND
+                    ? BAR_LAND : getBarColor(first);
+        } else if (borderColors.size() == 2 && isHybridCost(state.getManaCost())) {
+            bar = BAR_HYBRID;
+        } else if (borderColors.size() > 1) {
+            bar = BAR_GOLD;
+        } else {
+            bar = getBarColor(first);
+        }
+        return bar != null ? new Color[] { bar }
+                : FSkinColor.tintColors(Color.WHITE, frameColors, CardRenderer.NAME_BOX_TINT);
+    }
+
+    /** @return null for a frame without a printed counterpart, such as a face down card */
+    private static Color getBarColor(DetailColors color) {
+        return switch (color) {
+            case WHITE -> BAR_WHITE;
+            case BLUE -> BAR_BLUE;
+            case BLACK -> BAR_BLACK;
+            case RED -> BAR_RED;
+            case GREEN -> BAR_GREEN;
+            case MULTICOLOR -> BAR_GOLD;
+            case COLORLESS -> BAR_ARTIFACT;
+            case LAND -> BAR_LAND;
+            default -> null;
+        };
+    }
+
+    /** Whether every colored symbol of the cost is a hybrid one, and there is at least one. */
+    private static boolean isHybridCost(ManaCost cost) {
+        if (cost == null) {
+            return false;
+        }
+        boolean hybrid = false;
+        for (final ManaCostShard shard : cost) {
+            if (shard.isMultiColor()) {
+                hybrid = true;
+            } else if (shard.isMonoColor() && !shard.isHybrid()) {
+                return false;
+            }
+        }
+        return hybrid;
+    }
 
     private static float barRx(float h) {
         return MODERN_FRAME ? h / 6 : 0;
@@ -665,7 +728,7 @@ public class CardImageRenderer {
         float headerHeight = getHeaderHeight();
 
         //draw header containing name and mana cost
-        Color[] headerColors = FSkinColor.tintColors(Color.WHITE, colors, CardRenderer.NAME_BOX_TINT);
+        Color[] headerColors = getBarColors(state, borderColors, colors);
         drawHeader(g, card, state, headerColors, x, y, w, headerHeight, isFaceDown && !altState, false);
 
         if (pos == CardStackPosition.BehindVert) {
@@ -778,7 +841,7 @@ public class CardImageRenderer {
         //draw P/T box
         if (onTop && ptBoxHeight > 0) {
             //only needed if on top since otherwise P/T will be hidden
-            Color[] ptColors = FSkinColor.tintColors(Color.WHITE, colors, CardRenderer.PT_BOX_TINT);
+            Color[] ptColors = headerColors;
             if (MODERN_FRAME) //like the desktop: centered on the bottom edge of the text box, ending where the text box ends
                 drawPtBox(g, state, ptColors, x, y - ptBoxHeight / 2, w - artInset, ptBoxHeight, noText);
             else
@@ -995,7 +1058,8 @@ public class CardImageRenderer {
                             else {
                                 altArt = CardRenderer.getCardArt(cv.getAlternateState().getImageKey(), cv.isSplitCard(), cv.getAlternateState().isPlane() || cv.getAlternateState().isPhenomenon(), cv.getText().contains("Aftermath"),
                                         cv.getAlternateState().getType().hasSubtype("Saga"), cv.getAlternateState().getType().hasSubtype("Class") || cv.getAlternateState().getType().hasSubtype("Case"), cv.getAlternateState().getType().isDungeon(),
-                                        cv.isFlipCard(), cv.getAlternateState().isPlaneswalker(), CardRenderer.isModernFrame(cv), cv.getAlternateState().getType().isBattle());
+                                        cv.isFlipCard(), cv.getAlternateState().isPlaneswalker(), CardRenderer.isModernFrame(cv), cv.getAlternateState().getType().isBattle(),
+                                        cv.getAlternateState().getType().hasSubtype("Saga") && cv.getAlternateState().getType().isCreature());
                             }
                         }
                     }
@@ -1149,6 +1213,18 @@ public class CardImageRenderer {
             g.drawImage(cardArt, x, y, w, h);
     }
 
+    /** The widest a set logo may be drawn, as a multiple of its height. */
+    private static final float MAX_SET_LOGO_ASPECT = 2f;
+
+    /**
+     * A split card has one set symbol, not one for each half: on the first half of an Aftermath card, which is the main
+     * one, and on the second half of the others, like on the real cards.
+     */
+    private static boolean showsSetSymbol() {
+        final SplitHalf half = splitHalf;
+        return half == null || half.aftermath == half.first;
+    }
+
     private static void drawTypeLine(Graphics g, CardStateView state, boolean canShow, Color[] colors, float x, float y, float w, float h, boolean noText, boolean noRarity, boolean isAdventure, boolean useEditionLabel) {
         final boolean band = MODERN_FRAME && isAdventure;
         final FSkinFont typeFont = band ? ADV_TYPE_FONT : TYPE_FONT;
@@ -1170,7 +1246,7 @@ public class CardImageRenderer {
         float padding = MODERN_FRAME ? h / 3 : h / 8;
 
         //draw rarity: edition text box (deck-editor style) or classic anvil set icons
-        if (!noRarity && state != null) {
+        if (!noRarity && state != null && showsSetSymbol()) {
             if (useEditionLabel) {
                 String set = canShow ? state.getSetCode() : CardEdition.UNKNOWN_CODE;
                 CardRarity rarity = canShow ? state.getRarity() : CardRarity.Unknown;
@@ -1187,7 +1263,14 @@ public class CardImageRenderer {
             } else {
                 float iconSize = h * 0.9f;
                 float iconPadding = (h - iconSize) / 2;
-                w -= iconSize + iconPadding * 2;
+                final TextureRegion logo = canShow ? SetLogos.get(state.getSetCode()) : null;
+                // a logo is as high as the icon and as wide as it is, up to a limit: M11 is twice as wide as high
+                float iconWidth = iconSize;
+                if (logo != null) {
+                    final float aspect = (float) logo.getRegionWidth() / logo.getRegionHeight();
+                    iconWidth = Math.min(iconSize * aspect, iconSize * MAX_SET_LOGO_ASPECT);
+                }
+                w -= iconWidth + iconPadding * 2;
                 CardRarity rarity = state.getRarity();
                 FSkinImage image = rarity == null ? FSkinImage.SET_SPECIAL : switch (rarity) {
                     case Special -> FSkinImage.SET_SPECIAL;
@@ -1196,7 +1279,11 @@ public class CardImageRenderer {
                     case Uncommon -> FSkinImage.SET_UNCOMMON;
                     default -> FSkinImage.SET_COMMON;
                 };
-                g.drawImage(image, x + w + iconPadding, y + (h - iconSize) / 2, iconSize, iconSize);
+                if (logo != null) {
+                    CardRenderer.drawSetLogo(g, logo, rarity, x + w + iconPadding, y + (h - iconSize) / 2, iconWidth, iconSize);
+                } else {
+                    g.drawImage(image, x + w + iconPadding, y + (h - iconSize) / 2, iconSize, iconSize);
+                }
             }
         }
 
