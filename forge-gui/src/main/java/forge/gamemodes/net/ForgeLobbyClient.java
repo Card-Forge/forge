@@ -3,7 +3,6 @@ package forge.gamemodes.net;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import com.google.gson.JsonParseException;
 
 import forge.localinstance.properties.ForgeNetPreferences.FNetPref;
 import forge.model.FModel;
@@ -91,22 +90,30 @@ public final class ForgeLobbyClient {
             for (final JsonElement item : request("GET", null, null, 200, true).getAsJsonArray("rooms")) {
                 final JsonObject room = item.getAsJsonObject();
                 result.add(new Room(string(room, "name"), string(room, "format"), string(room, "language"),
-                        string(room, "address"), room.get("port").getAsInt(), string(room, "version"),
-                        string(room, "status"), room.get("availableSlots").getAsInt(),
+                        string(room, "address"), requiredInt(room, "port"), string(room, "version"),
+                        string(room, "status"), requiredInt(room, "availableSlots"),
                         optionalInt(room, "capacity"), optionalInt(room, "players"),
                         string(room, "description"), string(room, "updatedAt")));
             }
-        } catch (final IllegalStateException | IllegalArgumentException | NullPointerException e) {
+        } catch (final RuntimeException e) {
             throw new IOException("Invalid Forge Lobby room list", e);
         }
         return result;
     }
 
-    public List<Room> listJoinable() throws IOException, InterruptedException {
-        return list().stream().filter(room -> room.canJoin() && room.address() != null
+    public List<Room> listAvailable() throws IOException, InterruptedException {
+        return list().stream().filter(room -> room.address() != null
                 && !room.address().trim().isEmpty() && room.port() > 0 && room.port() <= 65535)
                 .sorted(Comparator.comparing(ForgeLobbyLabels::roomFormat, String.CASE_INSENSITIVE_ORDER))
                 .collect(Collectors.toList());
+    }
+
+    private static int requiredInt(final JsonObject room, final String key) {
+        final JsonElement field = room.get(key);
+        if (field == null || !field.isJsonPrimitive() || !field.getAsJsonPrimitive().isNumber()) {
+            throw new IllegalArgumentException("Expected an integer for " + key);
+        }
+        return field.getAsBigDecimal().intValueExact();
     }
 
     private static Integer optionalInt(final JsonObject room, final String key) {
@@ -116,7 +123,16 @@ public final class ForgeLobbyClient {
     }
 
     public Publication publish(final Announcement announcement) throws IOException, InterruptedException {
-        final JsonObject room = request("POST", null, toJson(announcement), 201, true);
+        final JsonObject body = toJson(announcement);
+        JsonObject room;
+        try {
+            room = request("POST", null, body, 201, true);
+        } catch (final DirectoryStatusException e) {
+            if (e.status != 400 || !useLegacyValues(body, announcement)) {
+                throw e;
+            }
+            room = request("POST", null, body, 201, true);
+        }
         final String id = string(room, "id");
         final String token = string(room, "token");
         if (id == null || token == null) {
@@ -129,7 +145,15 @@ public final class ForgeLobbyClient {
             throws IOException, InterruptedException {
         final JsonObject body = toJson(announcement);
         body.addProperty("status", status);
-        request("PATCH", publication, body, 200, false);
+        try {
+            request("PUT", publication, body, 200, false);
+        } catch (final DirectoryStatusException e) {
+            if (e.status != 405) {
+                throw e;
+            }
+            useLegacyValues(body, announcement);
+            request("PATCH", publication, body, 200, false);
+        }
     }
 
     public void close(final Publication publication) throws IOException, InterruptedException {
@@ -139,7 +163,7 @@ public final class ForgeLobbyClient {
     private static JsonObject toJson(final Announcement announcement) {
         final JsonObject body = new JsonObject();
         body.addProperty("name", announcement.name());
-        body.addProperty("format", announcement.format());
+        body.addProperty("format", ForgeLobbyLabels.formatId(announcement.format()));
         body.addProperty("language", announcement.language());
         body.addProperty("capacity", announcement.capacity());
         body.addProperty("players", announcement.players());
@@ -149,6 +173,24 @@ public final class ForgeLobbyClient {
         body.addProperty("description", announcement.description());
         body.addProperty("publicAddressAccepted", announcement.publicAddressAccepted());
         return body;
+    }
+
+    private static boolean useLegacyValues(final JsonObject body, final Announcement announcement) {
+        final String language = ForgeLobbyLabels.legacyLanguage(announcement.language());
+        final boolean changed = !language.equals(announcement.language())
+                || !body.get("format").getAsString().equals(announcement.format());
+        body.addProperty("language", language);
+        body.addProperty("format", announcement.format());
+        return changed;
+    }
+
+    private static final class DirectoryStatusException extends IOException {
+        private final int status;
+
+        private DirectoryStatusException(final int status) {
+            super("Public lobby HTTP " + status);
+            this.status = status;
+        }
     }
 
     private static String string(final JsonObject object, final String key) {
@@ -163,14 +205,14 @@ public final class ForgeLobbyClient {
         final Response response = transport.request(uri, method, publication == null ? null : publication.token(),
                 body == null ? null : body.toString(), readBody);
         if (response.status() != expected) {
-            throw new IOException("Forge Lobby HTTP " + response.status());
+            throw new DirectoryStatusException(response.status());
         }
         if (!readBody) {
             return null;
         }
         try {
             return JsonParser.parseString(response.body()).getAsJsonObject();
-        } catch (final JsonParseException | IllegalStateException e) {
+        } catch (final RuntimeException e) {
             throw new IOException("Invalid Forge Lobby response", e);
         }
     }

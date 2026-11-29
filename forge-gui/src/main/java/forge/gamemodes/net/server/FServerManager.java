@@ -15,6 +15,7 @@ import forge.gamemodes.net.ChatMessage;
 import forge.gamemodes.net.CompatibleObjectDecoder;
 import forge.gamemodes.net.CompatibleObjectEncoder;
 import forge.gamemodes.net.EventPhase;
+import forge.gamemodes.net.ForgeLobbyDirectoryService;
 import forge.gamemodes.net.NetworkLogConfig;
 import forge.gamemodes.net.draft.BoosterDraftHost;
 import forge.util.IHasForgeLog;
@@ -155,7 +156,8 @@ public final class FServerManager implements IHasForgeLog, HostingServer.Server 
     private ILobbyListener lobbyListener;
     private IDraftEventHandler draftHandler;
     private int port;
-    private volatile ChannelFuture serverCloseFuture;
+    private int boundPort;
+    private final ForgeLobbyDirectoryService roomDirectory = new ForgeLobbyDirectoryService();
     private static final Localizer localizer = Localizer.getInstance();
     private final Thread shutdownHook = new Thread(() -> {
         if (HostingServer.isHosting()) {
@@ -262,7 +264,7 @@ public final class FServerManager implements IHasForgeLog, HostingServer.Server 
 
             // Bind and start to accept incoming connections.
             final ChannelFuture ch = b.bind(port).sync().channel().closeFuture();
-            serverCloseFuture = ch;
+            boundPort = ((InetSocketAddress) ch.channel().localAddress()).getPort();
             final EventLoopGroup boss = bossGroup;
             new Thread(() -> {
                 try {
@@ -309,13 +311,8 @@ public final class FServerManager implements IHasForgeLog, HostingServer.Server 
         }
     }
 
-    /** The lifetime of the current listening socket, or null when it is not hosting. */
-    public ChannelFuture getServerCloseFuture() {
-        return HostingServer.isHosting() ? serverCloseFuture : null;
-    }
-
-    public ServerGameLobby getHostedLobby() {
-        return localLobby;
+    public ForgeLobbyDirectoryService getRoomDirectory() {
+        return roomDirectory;
     }
 
     public void stopServer() {
@@ -326,6 +323,7 @@ public final class FServerManager implements IHasForgeLog, HostingServer.Server 
         if (!HostingServer.isHosting()) {
             return;
         }
+        roomDirectory.stopHosting();
         // Cancel all reconnect timers
         for (final Timer timer : reconnectTimers.values()) {
             timer.cancel();
@@ -357,7 +355,6 @@ public final class FServerManager implements IHasForgeLog, HostingServer.Server 
             Runtime.getRuntime().removeShutdownHook(shutdownHook);
         }
         HostingServer.set(null);
-        serverCloseFuture = null;
         NetworkLogConfig.deactivateNetworkLogging();
     }
 
@@ -496,6 +493,9 @@ public final class FServerManager implements IHasForgeLog, HostingServer.Server 
 
     public void setLobby(final ServerGameLobby lobby) {
         this.localLobby = lobby;
+        if (HostingServer.isHosting() && lobby != null) {
+            roomDirectory.startHosting(lobby, boundPort);
+        }
     }
 
     public void unsetReady() {

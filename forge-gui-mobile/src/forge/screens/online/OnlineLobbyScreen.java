@@ -67,7 +67,8 @@ public class OnlineLobbyScreen extends LobbyScreen implements IOnlineLobby, IDra
     private final FLabel lblGuideLink;
     private final FButton btnHost;
     private final FButton btnJoin;
-    private final FButton btnBrowse;
+    private final FButton btnPublicLobby;
+    private final FButton btnServerAddress;
     private final FComboBox<String> cmbMode = new FComboBox<>();
     private final FButton btnSetUpEvent;
     private final FButton btnStartEvent;
@@ -119,9 +120,13 @@ public class OnlineLobbyScreen extends LobbyScreen implements IOnlineLobby, IDra
         btnJoin.setCommand(e -> activateJoin());
         add(btnJoin);
 
-        btnBrowse = new FButton(Forge.getLocalizer().getMessage("lblForgeLobbyBrowse"));
-        btnBrowse.setCommand(e -> MobileForgeLobbyDirectory.browse(this::joinDirectoryRoom));
-        add(btnBrowse);
+        btnServerAddress = add(new FButton(Forge.getLocalizer().getMessage("lblServerURL")));
+        btnServerAddress.setCommand(e -> ServerAddressesDialog.show());
+        btnPublicLobby = add(new FButton(Forge.getLocalizer().getMessage("lblForgeLobbyPublishShort")));
+        btnPublicLobby.setCommand(e -> FThreads.invokeInBackgroundThread(() -> {
+            final String host = NetConnectUtil.suggestedPublicHost();
+            FThreads.invokeInEdtLater(() -> MobileForgeLobbyDirectory.publish(host, this::revalidate));
+        }));
 
         cmbMode.addItem(Forge.getLocalizer().getMessage("lblConstructed"));
         cmbMode.addItem(Forge.getLocalizer().getMessage("lblLimited"));
@@ -664,8 +669,8 @@ public class OnlineLobbyScreen extends LobbyScreen implements IOnlineLobby, IDra
             btnHost.setVisible(true);
             btnJoin.setBounds(buttonX + buttonWidth + buttonGap, y, buttonWidth, buttonHeight);
             btnJoin.setVisible(true);
-            btnBrowse.setBounds(buttonX, y + buttonHeight + padding, totalButtonWidth, buttonHeight);
-            btnBrowse.setVisible(true);
+            btnPublicLobby.setVisible(false);
+            btnServerAddress.setVisible(false);
         } else {
             lblTitle.setVisible(false);
             lblWarning.setVisible(false);
@@ -673,7 +678,8 @@ public class OnlineLobbyScreen extends LobbyScreen implements IOnlineLobby, IDra
             lblGuideLink.setVisible(false);
             btnHost.setVisible(false);
             btnJoin.setVisible(false);
-            btnBrowse.setVisible(false);
+            btnPublicLobby.setVisible(isHost);
+            btnServerAddress.setVisible(isHost);
             setLobbyControlsVisible(true);
             // Variants are hidden in Limited mode (host and client alike)
             if (isLimitedMode()) {
@@ -690,6 +696,15 @@ public class OnlineLobbyScreen extends LobbyScreen implements IOnlineLobby, IDra
             cmbMode.setVisible(true);
             cmbMode.setEnabled(isHost);
             cmbMode.setBounds(padding, startY + padding, comboW, fieldH);
+            if (isHost) {
+                final boolean listed = FServerManager.getInstance().getRoomDirectory().isListed();
+                btnPublicLobby.setText(Forge.getLocalizer().getMessage(listed
+                        ? "lblForgeLobbyPublicIndicator" : "lblForgeLobbyPublishShort"));
+                btnPublicLobby.setEnabled(!listed);
+                final float buttonWidth = (width - comboW - 4 * padding) / 2;
+                btnServerAddress.setBounds(comboW + 2 * padding, startY + padding, buttonWidth, fieldH);
+                btnPublicLobby.setBounds(comboW + 3 * padding + buttonWidth, startY + padding, buttonWidth, fieldH);
+            }
             // Give the combo its own row in both modes so the player list starts at the
             // same height; in Limited the hidden variants row leaves that slot blank
             float superStartY = startY + padding + fieldH;
@@ -834,12 +849,22 @@ public class OnlineLobbyScreen extends LobbyScreen implements IOnlineLobby, IDra
     }
 
     private void activateJoin() {
-        FThreads.invokeInBackgroundThread(() -> {
-            final String url = NetConnectUtil.getJoinServerUrl();
-            if (url != null) {
-                FThreads.invokeInEdtLater(() -> join(url));
-            }
-        });
+        final var localizer = Forge.getLocalizer();
+        FOptionPane.showOptionDialog(localizer.getMessage("lblForgeLobbyJoinMethod"),
+                localizer.getMessage("lblJoinGame"), null,
+                List.of(localizer.getMessage("lblServerURL"), localizer.getMessage("lblForgeLobbyTitle"),
+                        localizer.getMessage("lblCancel")), 0, choice -> {
+                    if (choice == 1) {
+                        MobileForgeLobbyDirectory.browse(this::joinDirectoryRoom);
+                    } else if (choice == 0) {
+                        FThreads.invokeInBackgroundThread(() -> {
+                            final String url = NetConnectUtil.getJoinServerUrl();
+                            if (url != null) {
+                                FThreads.invokeInEdtLater(() -> join(url));
+                            }
+                        });
+                    }
+                });
     }
 
     private void joinDirectoryRoom(final String url) {

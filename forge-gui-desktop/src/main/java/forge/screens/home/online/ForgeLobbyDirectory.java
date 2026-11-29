@@ -1,15 +1,12 @@
 package forge.screens.home.online;
 
 import forge.gamemodes.net.ForgeLobbyClient;
+import forge.gamemodes.net.ForgeLobbyDirectoryService;
 import forge.gamemodes.net.ForgeLobbyLabels;
 import forge.gamemodes.net.ForgeLobbyLabels.Language;
-import forge.gamemodes.net.ForgeLobbyRoomSync;
-import forge.gamemodes.net.ForgeLobbyRoomSync.RoomState;
 import forge.gamemodes.net.ForgeLobbyClient.Announcement;
-import forge.gamemodes.net.ForgeLobbyClient.Publication;
 import forge.gamemodes.net.ForgeLobbyClient.Room;
 import forge.gamemodes.net.server.FServerManager;
-import forge.gamemodes.net.server.ServerGameLobby;
 import forge.gui.GuiBase;
 import forge.toolbox.FComboBox;
 import forge.toolbox.FLabel;
@@ -17,55 +14,22 @@ import forge.toolbox.FOptionPane;
 import forge.toolbox.FTextField;
 import forge.model.FModel;
 import forge.localinstance.properties.ForgePreferences.FPref;
-import forge.util.BuildInfo;
 import forge.util.Localizer;
-import io.netty.channel.ChannelFuture;
 
 import javax.swing.JPanel;
-import javax.swing.SwingUtilities;
+import javax.swing.JScrollPane;
+import javax.swing.JTable;
+import javax.swing.ListSelectionModel;
+import javax.swing.table.DefaultTableModel;
+import javax.swing.table.DefaultTableCellRenderer;
+import java.awt.Dimension;
 import java.awt.GridLayout;
-import java.io.IOException;
-import java.net.InetSocketAddress;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 
 final class ForgeLobbyDirectory {
-    private static final Duration TIMEOUT = Duration.ofSeconds(8);
-    private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(TIMEOUT).build();
-    private static final ScheduledExecutorService REQUESTS = Executors.newSingleThreadScheduledExecutor(task -> {
-        final Thread thread = new Thread(task, "Forge Lobby directory");
-        thread.setDaemon(true);
-        return thread;
-    });
-
-    private static ChannelFuture publishing;
-    private static boolean loading;
-
     private ForgeLobbyDirectory() {}
-
-    private static ForgeLobbyClient.Response request(final URI uri, final String method, final String token,
-                                                    final String body, final boolean readBody)
-            throws IOException, InterruptedException {
-        final var request = HttpRequest.newBuilder(uri).timeout(TIMEOUT).header("Accept", "application/json");
-        if (token != null) {
-            request.header("Authorization", "Bearer " + token);
-        }
-        if (body != null) {
-            request.header("Content-Type", "application/json");
-        }
-        request.method(method, body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body));
-        final var response = HTTP.send(request.build(), readBody
-                ? HttpResponse.BodyHandlers.ofString() : HttpResponse.BodyHandlers.replacing(""));
-        return new ForgeLobbyClient.Response(response.statusCode(), response.body());
-    }
 
     private static ForgeLobbyClient chooseDirectory() {
         final String url = FOptionPane.showInputDialog(label("lblForgeLobbyDirectoryUrl"),
@@ -74,7 +38,7 @@ final class ForgeLobbyDirectory {
             return null;
         }
         try {
-            return ForgeLobbyClient.selectDirectory(url, ForgeLobbyDirectory::request);
+            return ForgeLobbyDirectoryService.selectDirectory(url);
         } catch (final IllegalArgumentException e) {
             FOptionPane.showErrorDialog(label("lblForgeLobbyInvalidDirectoryUrl"), label("lblForgeLobbyTitle"));
             return null;
@@ -82,44 +46,48 @@ final class ForgeLobbyDirectory {
     }
 
     static void browse(final Consumer<String> join) {
-        if (loading) {
-            return;
-        }
-        final ForgeLobbyClient api = chooseDirectory();
-        if (api == null) {
-            return;
-        }
-        loading = true;
-        REQUESTS.execute(() -> {
-            try {
-                final List<RoomChoice> rooms = api.listJoinable().stream()
-                        .map(RoomChoice::new)
-                        .toList();
-                SwingUtilities.invokeLater(() -> {
-                    loading = false;
-                    if (rooms.isEmpty()) {
-                        FOptionPane.showMessageDialog(label("lblForgeLobbyEmpty"), label("lblForgeLobbyTitle"));
-                        return;
-                    }
-                    showRooms(rooms, join);
-                });
-            } catch (final IOException | InterruptedException e) {
-                SwingUtilities.invokeLater(() -> {
-                    loading = false;
-                    FOptionPane.showErrorDialog(label("lblForgeLobbyListError"), label("lblForgeLobbyTitle"));
-                });
+        final var directory = FServerManager.getInstance().getRoomDirectory();
+        final Consumer<ForgeLobbyClient> load = api -> directory.browse(api, rooms -> {
+            if (rooms.isEmpty()) {
+                FOptionPane.showMessageDialog(label("lblForgeLobbyEmpty"), label("lblForgeLobbyTitle"));
+            } else {
+                showRooms(rooms, join);
             }
-        });
+        }, () -> FOptionPane.showErrorDialog(label("lblForgeLobbyListError"), label("lblForgeLobbyTitle")));
+        load.accept(chooseDirectory());
     }
 
-    private static void showRooms(final List<RoomChoice> rooms, final Consumer<String> join) {
+    private static void showRooms(final List<Room> rooms, final Consumer<String> join) {
+        final String[] headings = {label("lblHost"), label("lblFormat"), label("lblForgeLobbyOpenSeats"),
+                label("lblStatus"), label("lblForgeLobbyDescription")};
+        final DefaultTableModel model = new DefaultTableModel(headings, 0) {
+            @Override
+            public boolean isCellEditable(final int row, final int column) {
+                return false;
+            }
+        };
+        for (final Room room : rooms) {
+            model.addRow(new Object[]{ForgeLobbyLabels.listedHost(room), ForgeLobbyLabels.roomFormat(room),
+                    room.availableSlots(), ForgeLobbyLabels.status(room), room.description()});
+        }
+        final JTable table = new JTable(model);
+        final DefaultTableCellRenderer renderer = new DefaultTableCellRenderer();
+        renderer.putClientProperty("html.disable", true);
+        table.setDefaultRenderer(Object.class, renderer);
+        table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        table.setRowSelectionInterval(0, 0);
+        final JScrollPane scroll = new JScrollPane(table);
+        scroll.setPreferredSize(new Dimension(640, 230));
         while (true) {
-            final RoomChoice choice = FOptionPane.showInputDialog(label("lblForgeLobbyPickRoom"),
-                    label("lblForgeLobbyTitle"), FOptionPane.INFORMATION_ICON, "", rooms);
-            if (choice == null) {
+            final FOptionPane picker = new FOptionPane(label("lblForgeLobbyPickRoom"), label("lblForgeLobbyTitle"),
+                    null, scroll, List.of(label("lblForgeLobbyDetailsTitle"), label("lblCancel")), 0);
+            picker.setVisible(true);
+            final int resultIndex = picker.getResult();
+            picker.dispose();
+            if (resultIndex != 0 || table.getSelectedRow() < 0) {
                 return;
             }
-            final Room room = choice.room();
+            final Room room = rooms.get(table.getSelectedRow());
             final Locale locale = Locale.forLanguageTag(FModel.getPreferences().getPref(FPref.UI_LANGUAGE).replace('_', '-'));
             final String details = escapeHtml(ForgeLobbyLabels.roomDetails(room, locale));
             final List<String> options = room.canJoin()
@@ -147,22 +115,16 @@ final class ForgeLobbyDirectory {
         return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
     }
 
-    static void publish(final String suggestedAddress) {
-        final FServerManager server = FServerManager.getInstance();
-        final ChannelFuture closed = server.getServerCloseFuture();
-        final ServerGameLobby lobby = server.getHostedLobby();
-        if (closed == null || closed.isDone() || lobby == null) {
+    static void publish(final String suggestedAddress, final Runnable onPublished) {
+        final var service = FServerManager.getInstance().getRoomDirectory();
+        final var hosting = service.hosting();
+        if (hosting == null) {
             return;
         }
-        if (publishing == closed) {
+        if (service.isPublishing() || service.isListed()) {
             FOptionPane.showMessageDialog(label("lblForgeLobbyAlreadyPublishing"), label("lblForgeLobbyTitle"));
             return;
         }
-
-        if (!(closed.channel().localAddress() instanceof InetSocketAddress listeningAddress)) {
-            return;
-        }
-
         final FTextField directory = new FTextField.Builder().text(ForgeLobbyClient.directoryUrl()).build();
         directory.setColumns(25);
         final FTextField address = new FTextField.Builder().text(suggestedAddress).build();
@@ -184,8 +146,7 @@ final class ForgeLobbyDirectory {
         fields.add(languageLabel);
         fields.add(language);
 
-        final Announcement preview = new Announcement("", "", "", 2, 1, "", listeningAddress.getPort(), "", "", true);
-        final Announcement room = ForgeLobbyRoomSync.snapshot(preview, lobby).announcement();
+        final Announcement room = hosting.preview();
         final String summary = escapeHtml(ForgeLobbyLabels.publication(room));
         final FTextField description = new FTextField.Builder().maxLength(ForgeLobbyLabels.MAX_DESCRIPTION_LENGTH)
                 .text(ForgeLobbyLabels.defaultDescription(room)).build();
@@ -200,7 +161,7 @@ final class ForgeLobbyDirectory {
         final String host;
         try {
             dialog.setVisible(true);
-            if (dialog.getResult() != 0 || closed != server.getServerCloseFuture() || closed.isDone()) {
+            if (dialog.getResult() != 0 || hosting != service.hosting()) {
                 return;
             }
             final String input = address.getText().trim();
@@ -213,57 +174,21 @@ final class ForgeLobbyDirectory {
                 FOptionPane.showErrorDialog(label("lblForgeLobbyInvalidDirectoryUrl"), label("lblForgeLobbyTitle"));
                 return;
             }
-            api = ForgeLobbyClient.selectDirectory(directory.getText(), ForgeLobbyDirectory::request);
+            api = ForgeLobbyDirectoryService.selectDirectory(directory.getText());
         } catch (final IllegalArgumentException e) {
             FOptionPane.showErrorDialog(label("lblForgeLobbyInvalidDirectoryUrl"), label("lblForgeLobbyTitle"));
             return;
         } finally {
             dialog.dispose();
         }
-        final Announcement details = new Announcement("", "", ((Language) language.getSelectedItem()).apiValue(),
-                2, 1, host, listeningAddress.getPort(), BuildInfo.getVersionString(), description.getText().trim(), true);
-        final RoomState initial = ForgeLobbyRoomSync.snapshot(details, lobby);
-        publishing = closed;
-        REQUESTS.execute(() -> {
-            try {
-                if (closed.isDone()) {
-                    return;
-                }
-                final Publication publication = api.publish(initial.announcement());
-                SwingUtilities.invokeLater(() -> track(api, closed, lobby, publication, initial));
-            } catch (final IOException | InterruptedException e) {
-                SwingUtilities.invokeLater(() -> {
-                    if (publishing == closed) {
-                        publishing = null;
-                    }
-                    FOptionPane.showErrorDialog(label("lblForgeLobbyPublishError"), label("lblForgeLobbyTitle"));
-                });
-            }
-        });
-    }
-
-    private static void track(final ForgeLobbyClient api, final ChannelFuture closed, final ServerGameLobby lobby,
-                              final Publication publication, final RoomState initial) {
-        new ForgeLobbyRoomSync(api, REQUESTS, closed, lobby, publication, initial).start(() -> {
-            if (publishing == closed) {
-                publishing = null;
-            }
-        });
-        if (!closed.isDone()) {
+        service.publish(hosting, api, host, (Language) language.getSelectedItem(), description.getText().trim(), () -> {
+            onPublished.run();
             FOptionPane.showMessageDialog(label("lblForgeLobbyPublished"), label("lblForgeLobbyTitle"));
-        }
+        }, () -> FOptionPane.showErrorDialog(label("lblForgeLobbyPublishError"), label("lblForgeLobbyTitle")));
     }
 
     private static String label(final String key) {
         return Localizer.getInstance().getMessage(key);
     }
 
-    private record RoomChoice(Room room) {
-        @Override
-        public String toString() {
-            final String summary = ForgeLobbyLabels.room(room);
-            return room.description() == null || room.description().isBlank()
-                    ? summary : summary + " — " + room.description().replaceAll("\\s+", " ");
-        }
-    }
 }

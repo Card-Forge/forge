@@ -7,13 +7,12 @@ import forge.Graphics;
 import forge.assets.FSkinColor;
 import forge.assets.FSkinFont;
 import forge.gamemodes.net.ForgeLobbyClient;
+import forge.gamemodes.net.ForgeLobbyDirectoryService;
 import forge.gamemodes.net.ForgeLobbyClient.Announcement;
 import forge.gamemodes.net.ForgeLobbyClient.Room;
-import forge.gamemodes.net.ForgeLobbyRoomSync;
 import forge.gamemodes.net.ForgeLobbyLabels;
 import forge.gamemodes.net.ForgeLobbyLabels.Language;
 import forge.gamemodes.net.server.FServerManager;
-import forge.gui.FThreads;
 import forge.gui.GuiBase;
 import forge.toolbox.FComboBox;
 import forge.toolbox.FContainer;
@@ -24,68 +23,13 @@ import forge.toolbox.FTextField;
 import forge.util.Utils;
 import forge.model.FModel;
 import forge.localinstance.properties.ForgePreferences.FPref;
-import io.netty.channel.ChannelFuture;
 
-import java.io.IOException;
-import java.io.InputStreamReader;
-import java.net.HttpURLConnection;
-import java.net.InetSocketAddress;
-import java.net.URI;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
 import java.util.function.Consumer;
 
 final class MobileForgeLobbyDirectory {
-    private static final ScheduledExecutorService REQUESTS = Executors.newSingleThreadScheduledExecutor(task -> {
-        final Thread thread = new Thread(task, "Game Forge Lobby directory");
-        thread.setDaemon(true);
-        return thread;
-    });
-    private static ChannelFuture publishing;
-    private static boolean loading;
-
     private MobileForgeLobbyDirectory() {}
-
-    private static ForgeLobbyClient.Response request(final URI uri, final String method, final String token,
-                                                    final String body, final boolean readBody) throws IOException {
-        final HttpURLConnection connection = (HttpURLConnection) uri.toURL().openConnection();
-        try {
-            connection.setInstanceFollowRedirects(false);
-            connection.setConnectTimeout(8_000);
-            connection.setReadTimeout(8_000);
-            connection.setRequestMethod(method);
-            connection.setRequestProperty("Accept", "application/json");
-            if (token != null) {
-                connection.setRequestProperty("Authorization", "Bearer " + token);
-            }
-            if (body != null) {
-                final byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
-                connection.setDoOutput(true);
-                connection.setFixedLengthStreamingMode(bytes.length);
-                connection.setRequestProperty("Content-Type", "application/json");
-                try (var output = connection.getOutputStream()) {
-                    output.write(bytes);
-                }
-            }
-            final int status = connection.getResponseCode();
-            final StringBuilder responseBody = new StringBuilder();
-            if (readBody && status >= 200 && status < 300) {
-                try (var reader = new InputStreamReader(connection.getInputStream(), StandardCharsets.UTF_8)) {
-                    final char[] buffer = new char[4096];
-                    int length;
-                    while ((length = reader.read(buffer)) != -1) {
-                        responseBody.append(buffer, 0, length);
-                    }
-                }
-            }
-            return new ForgeLobbyClient.Response(status, responseBody.toString());
-        } finally {
-            connection.disconnect();
-        }
-    }
 
     private static void chooseDirectory(final Consumer<ForgeLobbyClient> action) {
         FOptionPane.showInputDialog(label("lblForgeLobbyDirectoryUrl"), label("lblForgeLobbyTitle"),
@@ -95,7 +39,7 @@ final class MobileForgeLobbyDirectory {
                     }
                     final ForgeLobbyClient api;
                     try {
-                        api = ForgeLobbyClient.selectDirectory(url, MobileForgeLobbyDirectory::request);
+                        api = ForgeLobbyDirectoryService.selectDirectory(url);
                     } catch (final IllegalArgumentException e) {
                         FOptionPane.showErrorDialog(label("lblForgeLobbyInvalidDirectoryUrl"), label("lblForgeLobbyTitle"));
                         return;
@@ -107,38 +51,15 @@ final class MobileForgeLobbyDirectory {
     }
 
     static void browse(final Consumer<String> join) {
-        if (loading) {
-            return;
-        }
-        chooseDirectory(api -> browse(api, join));
-    }
-
-    private static void browse(final ForgeLobbyClient api, final Consumer<String> join) {
-        if (loading) {
-            return;
-        }
-        loading = true;
-        REQUESTS.execute(() -> {
-            try {
-                final List<Room> rooms = api.listJoinable();
-                if (rooms.isEmpty()) {
-                    FThreads.invokeInEdtLater(() -> {
-                        loading = false;
-                        FOptionPane.showMessageDialog(label("lblForgeLobbyEmpty"), label("lblForgeLobbyTitle"));
-                    });
-                    return;
-                }
-                FThreads.invokeInEdtLater(() -> {
-                    loading = false;
-                    showRooms(rooms, join);
-                });
-            } catch (final IOException | InterruptedException e) {
-                FThreads.invokeInEdtLater(() -> {
-                    loading = false;
-                    FOptionPane.showErrorDialog(label("lblForgeLobbyListError"), label("lblForgeLobbyTitle"));
-                });
+        final var directory = FServerManager.getInstance().getRoomDirectory();
+        final Consumer<ForgeLobbyClient> load = api -> directory.browse(api, rooms -> {
+            if (rooms.isEmpty()) {
+                FOptionPane.showMessageDialog(label("lblForgeLobbyEmpty"), label("lblForgeLobbyTitle"));
+            } else {
+                showRooms(rooms, join);
             }
-        });
+        }, () -> FOptionPane.showErrorDialog(label("lblForgeLobbyListError"), label("lblForgeLobbyTitle")));
+        chooseDirectory(load);
     }
 
     private static void showRooms(final List<Room> rooms, final Consumer<String> join) {
@@ -164,12 +85,14 @@ final class MobileForgeLobbyDirectory {
             public void drawValue(final Graphics graphics, final Integer index, final Room room, final FSkinFont font,
                                   final FSkinColor foreground, final FSkinColor background, final boolean pressed,
                                   final float x, final float y, final float width, final float height) {
-                final float headingHeight = height * 0.35f;
+                final float headingHeight = height * 0.32f;
                 graphics.drawText(ForgeLobbyLabels.room(room), font, foreground, x, y, width, headingHeight,
                         false, Align.left, true);
+                graphics.drawText(ForgeLobbyLabels.status(room), descriptionFont, foreground,
+                        x, y + 2 * headingHeight, width, headingHeight, false, Align.left, false);
                 if (room.description() != null && !room.description().trim().isEmpty()) {
                     graphics.drawText(room.description(), descriptionFont, foreground.alphaColor(0.85f),
-                            x, y + headingHeight, width, height - headingHeight, true, Align.left, false);
+                            x, y + headingHeight, width, headingHeight, true, Align.left, false);
                 }
             }
         });
@@ -195,22 +118,17 @@ final class MobileForgeLobbyDirectory {
                 });
     }
 
-    static void publish(final String suggestedAddress) {
-        final FServerManager server = FServerManager.getInstance();
-        final ChannelFuture closed = server.getServerCloseFuture();
-        if (closed == null || closed.isDone()) {
+    static void publish(final String suggestedAddress, final Runnable onPublished) {
+        final var service = FServerManager.getInstance().getRoomDirectory();
+        final var hosting = service.hosting();
+        if (hosting == null) {
             return;
         }
-        if (publishing == closed) {
+        if (service.isPublishing() || service.isListed()) {
             FOptionPane.showMessageDialog(label("lblForgeLobbyAlreadyPublishing"), label("lblForgeLobbyTitle"));
             return;
         }
-        final var lobby = server.getHostedLobby();
-        if (lobby == null || !(closed.channel().localAddress() instanceof InetSocketAddress listeningAddress)) {
-            return;
-        }
-        final var preview = new Announcement("", "", "", 2, 1, "", listeningAddress.getPort(), "", "", true);
-        final Announcement room = ForgeLobbyRoomSync.snapshot(preview, lobby).announcement();
+        final Announcement room = hosting.preview();
         final String summary = ForgeLobbyLabels.publication(room);
         final FTextField directory = new FTextField(ForgeLobbyClient.directoryUrl());
         final FTextField address = new FTextField(suggestedAddress);
@@ -245,7 +163,7 @@ final class MobileForgeLobbyDirectory {
                 List.of(label("lblOK"), label("lblCancel")), 1, null) {
             @Override
             public void setResult(final int result) {
-                if (result != 0 || closed != server.getServerCloseFuture() || closed.isDone() || publishing == closed) {
+                if (result != 0 || hosting != service.hosting() || service.isPublishing() || service.isListed()) {
                     super.setResult(result);
                     return;
                 }
@@ -266,55 +184,18 @@ final class MobileForgeLobbyDirectory {
                 }
                 final ForgeLobbyClient api;
                 try {
-                    api = ForgeLobbyClient.selectDirectory(directory.getText(), MobileForgeLobbyDirectory::request);
+                    api = ForgeLobbyDirectoryService.selectDirectory(directory.getText());
                 } catch (final IllegalArgumentException e) {
                     setMessage(summary + "\n" + label("lblForgeLobbyInvalidDirectoryUrl"));
                     return;
                 }
                 super.setResult(result);
-                publish(api, closed, host, language.getSelectedItem().apiValue(), note);
+                service.publish(hosting, api, host, language.getSelectedItem(), note, () -> {
+                    onPublished.run();
+                    FOptionPane.showMessageDialog(label("lblForgeLobbyPublished"), label("lblForgeLobbyTitle"));
+                }, () -> FOptionPane.showErrorDialog(label("lblForgeLobbyPublishError"), label("lblForgeLobbyTitle")));
             }
         }.show();
-    }
-
-    private static void publish(final ForgeLobbyClient api, final ChannelFuture closed, final String host, final String language, final String description) {
-        final FServerManager server = FServerManager.getInstance();
-        final var lobby = server.getHostedLobby();
-        if (closed != server.getServerCloseFuture() || closed.isDone() || publishing == closed || lobby == null
-                || !(closed.channel().localAddress() instanceof InetSocketAddress listeningAddress)) {
-            return;
-        }
-        final var details = new Announcement("", "", language, 2, 1, host, listeningAddress.getPort(),
-                GuiBase.getInterface().getCurrentVersion(), description, true);
-        final var initial = ForgeLobbyRoomSync.snapshot(details, lobby);
-        publishing = closed;
-        REQUESTS.execute(() -> {
-            try {
-                if (closed.isDone()) {
-                    return;
-                }
-                final var publication = api.publish(initial.announcement());
-                FThreads.invokeInEdtLater(() -> {
-                    new ForgeLobbyRoomSync(api, REQUESTS, closed, lobby, publication, initial).start(() -> {
-                        if (publishing == closed) {
-                            publishing = null;
-                        }
-                    });
-                    if (!closed.isDone()) {
-                        FOptionPane.showMessageDialog(label("lblForgeLobbyPublished"), label("lblForgeLobbyTitle"));
-                    }
-                });
-            } catch (final IOException | InterruptedException e) {
-                FThreads.invokeInEdtLater(() -> {
-                    if (publishing == closed) {
-                        publishing = null;
-                    }
-                    if (!closed.isDone()) {
-                        FOptionPane.showErrorDialog(label("lblForgeLobbyPublishError"), label("lblForgeLobbyTitle"));
-                    }
-                });
-            }
-        });
     }
 
     private static String label(final String key) {

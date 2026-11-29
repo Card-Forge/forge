@@ -1,5 +1,7 @@
 package forge.screens.home.online;
 
+import forge.gui.FThreads;
+import forge.gamemodes.net.NetConnectUtil;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Font;
@@ -125,15 +127,10 @@ public enum VSubmenuOnlineLobby implements IVSubmenu<CSubmenuOnlineLobby>, IOnli
             btnJoin.setFont(FSkin.getRelativeFont(18));
             btnJoin.addActionListener(e -> getLayoutControl().joinGame());
 
-            final FButton btnBrowse = new FButton(localizer.getMessage("lblForgeLobbyBrowse"));
-            btnBrowse.setFont(FSkin.getRelativeFont(18));
-            btnBrowse.addActionListener(e -> getLayoutControl().browseForgeLobby());
-
             final JPanel buttonPanel = new JPanel(new MigLayout("insets 0, gap 20, ax center, wrap 2"));
             buttonPanel.setOpaque(false);
             buttonPanel.add(btnHost, "w 200!, h 50!");
             buttonPanel.add(btnJoin, "w 200!, h 50!");
-            buttonPanel.add(btnBrowse, "span 2, growx, h 50!");
 
             infoBox.add(lblTitle, "ax center, gap 0 0 0 15");
             infoBox.add(lblWarning, "ax center, gap 0 0 0 15");
@@ -160,12 +157,26 @@ public enum VSubmenuOnlineLobby implements IVSubmenu<CSubmenuOnlineLobby>, IOnli
         pnlTitle.removeAll();
         pnlTitle.setOpaque(false);
         final boolean hosting = HostingServer.isHosting();
-        pnlTitle.add(lobby.getLblTitle(), "w 95%, h 40px!, gap 0 0 15px 15px, span " + (hosting ? "3" : "2"));
+        pnlTitle.add(lobby.getLblTitle(), "w 95%, h 40px!, gap 0 0 15px 15px, span " + (hosting ? "4" : "2"));
         if (hosting) {
             FButton btnServerUrl = new FButton(Localizer.getInstance().getMessage("lblServerURL"));
             btnServerUrl.setFont(FSkin.getRelativeFont(14));
             pnlTitle.add(btnServerUrl, "w 150!, h 35!, gap 10 10 0 0, align right");
             btnServerUrl.addActionListener(e -> CSubmenuOnlineLobby.showServerAddressesDialog());
+            final Localizer localizer = Localizer.getInstance();
+            final var directory = FServerManager.getInstance().getRoomDirectory();
+            final FButton publish = new FButton(localizer.getMessage(directory.isListed()
+                    ? "lblForgeLobbyPublicIndicator" : "lblForgeLobbyPublishShort"));
+            publish.setFont(FSkin.getRelativeFont(14));
+            publish.setEnabled(!directory.isListed());
+            publish.addActionListener(e -> FThreads.invokeInBackgroundThread(() -> {
+                final String host = NetConnectUtil.suggestedPublicHost();
+                FThreads.invokeInEdtLater(() -> ForgeLobbyDirectory.publish(host, () -> {
+                    publish.setText(localizer.getMessage("lblForgeLobbyPublicIndicator"));
+                    publish.setEnabled(false);
+                }));
+            }));
+            pnlTitle.add(publish, "h 35!, gap 10 10 0 0, align right");
         }
         pnlTitle.add(btnStop, "gap 10 10 0 0, align right");
         container.add(pnlTitle,"w 80%, gap 0 0 0 0, al right, pushx");

@@ -8,7 +8,6 @@ import forge.gamemodes.net.ForgeLobbyClient.Announcement;
 import forge.gamemodes.net.ForgeLobbyClient.Publication;
 import forge.gamemodes.net.server.ServerGameLobby;
 import forge.gui.FThreads;
-import io.netty.channel.ChannelFuture;
 
 import java.io.IOException;
 import java.util.StringJoiner;
@@ -20,24 +19,24 @@ import java.util.concurrent.TimeUnit;
 public final class ForgeLobbyRoomSync {
     private final ForgeLobbyClient api;
     private final ScheduledExecutorService requests;
-    private final ChannelFuture closed;
+    private volatile boolean stopped;
     private final ServerGameLobby lobby;
     private final Publication publication;
     private final Announcement details;
     private ScheduledFuture<?> changes;
     private ScheduledFuture<?> refresh;
     private RoomState saved;
+    private boolean started;
     private boolean updating;
     private boolean pending;
 
     public record RoomState(Announcement announcement, String status) {}
 
     public ForgeLobbyRoomSync(final ForgeLobbyClient api, final ScheduledExecutorService requests,
-                             final ChannelFuture closed, final ServerGameLobby lobby,
+                             final ServerGameLobby lobby,
                              final Publication publication, final RoomState initial) {
         this.api = api;
         this.requests = requests;
-        this.closed = closed;
         this.lobby = lobby;
         this.publication = publication;
         details = initial.announcement();
@@ -46,29 +45,8 @@ public final class ForgeLobbyRoomSync {
     }
 
     // Called from the UI thread. Network callbacks post changes to that same thread.
-    public void start(final Runnable onClosed) {
-        closed.addListener(ignored -> {
-            FThreads.invokeInEdtLater(() -> {
-                if (changes != null) {
-                    changes.cancel(false);
-                }
-                if (refresh != null) {
-                    refresh.cancel(false);
-                }
-                lobby.setRoomStateListener(null);
-                onClosed.run();
-            });
-            requests.execute(() -> {
-                try {
-                    api.close(publication);
-                } catch (final IOException | InterruptedException e) {
-                    // The directory expires the listing if removal could not be delivered.
-                }
-            });
-        });
-        if (closed.isDone()) {
-            return;
-        }
+    public void start() {
+        started = true;
         lobby.setRoomStateListener(() -> FThreads.invokeInEdtLater(this::scheduleChange));
         // Include changes made while the original POST was in flight.
         sync(false);
@@ -76,8 +54,30 @@ public final class ForgeLobbyRoomSync {
                 60, 60, TimeUnit.SECONDS);
     }
 
+    public void stop() {
+        stopped = true;
+        FThreads.invokeInEdtLater(() -> {
+            if (changes != null) {
+                changes.cancel(false);
+            }
+            if (refresh != null) {
+                refresh.cancel(false);
+            }
+            if (started) {
+                lobby.setRoomStateListener(null);
+            }
+        });
+        requests.execute(() -> {
+            try {
+                api.close(publication);
+            } catch (final IOException | InterruptedException e) {
+                // The directory expires the listing if removal fails.
+            }
+        });
+    }
+
     private void scheduleChange() {
-        if (!closed.isDone()) {
+        if (!stopped) {
             if (changes != null) {
                 changes.cancel(false);
             }
@@ -87,7 +87,7 @@ public final class ForgeLobbyRoomSync {
     }
 
     private void sync(final boolean force) {
-        if (closed.isDone()) {
+        if (stopped) {
             return;
         }
         if (updating) {
@@ -102,7 +102,7 @@ public final class ForgeLobbyRoomSync {
         requests.execute(() -> {
             boolean success = false;
             try {
-                if (!closed.isDone()) {
+                if (!stopped) {
                     api.update(publication, state.announcement(), state.status());
                     success = true;
                 }

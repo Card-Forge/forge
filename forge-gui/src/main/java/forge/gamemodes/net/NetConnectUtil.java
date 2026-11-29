@@ -137,6 +137,15 @@ public class NetConnectUtil {
         }
     }
 
+    public static String suggestedPublicHost() {
+        final ServerAddressList addresses = collectHostedServerAddresses();
+        if (addresses.labels.isEmpty() || !"External (WAN)".equals(addresses.labels.get(0))) {
+            return "";
+        }
+        final String url = addresses.urls.get(0);
+        return url.substring(0, url.lastIndexOf(':'));
+    }
+
     public static ServerAddressList collectHostedServerAddresses() {
         final ForgeNetPreferences netPrefs = FModel.getNetPreferences();
         final int port = netPrefs.getPrefInt(ForgeNetPreferences.FNetPref.NET_PORT);

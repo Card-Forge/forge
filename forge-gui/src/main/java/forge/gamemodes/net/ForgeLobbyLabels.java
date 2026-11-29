@@ -10,6 +10,12 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.time.format.FormatStyle;
 import java.util.Locale;
+import java.util.Arrays;
+import java.util.stream.Collectors;
+
+import forge.game.GameType;
+import forge.game.GameFormat;
+import forge.model.FModel;
 
 /** Localizes directory labels while preserving the API's wire values. */
 public final class ForgeLobbyLabels {
@@ -33,7 +39,7 @@ public final class ForgeLobbyLabels {
         }
 
         public String apiValue() {
-            return apiValue;
+            return this == OTHER ? "und" : locale;
         }
 
         @Override
@@ -78,6 +84,11 @@ public final class ForgeLobbyLabels {
     }
 
     public static String room(final Room room) {
+        return label("lblForgeLobbyRoomEntry", roomFormat(room), listedHost(room),
+                label("lblForgeLobbyAvailable", room.availableSlots()));
+    }
+
+    public static String listedHost(final Room room) {
         final String format = roomFormat(room);
         final String name = roomName(room);
         final int separator = name.lastIndexOf('·');
@@ -89,8 +100,7 @@ public final class ForgeLobbyLabels {
                 listName = prefix;
             }
         }
-        return label("lblForgeLobbyRoomEntry", format, listName,
-                label("lblForgeLobbyAvailable", room.availableSlots()));
+        return listName;
     }
 
     public static String roomDetails(final Room room, final Locale locale) {
@@ -101,7 +111,51 @@ public final class ForgeLobbyLabels {
                 ? facts : facts + "\n\n" + label("lblForgeLobbyDescription") + "\n" + room.description();
     }
 
+    public static String legacyLanguage(final String code) {
+        for (final Language value : Language.values()) {
+            if (value.apiValue().equals(code)) {
+                return value.apiValue;
+            }
+        }
+        return code;
+    }
+
+    static String formatId(final String name) {
+        return Arrays.stream(name.split(" \\+ "))
+                .map(part -> part.toLowerCase(Locale.ROOT).replace(' ', '-'))
+                .collect(Collectors.joining("+"));
+    }
+
+    private static String formatPart(final String id) {
+        for (final GameType type : GameType.values()) {
+            if (formatId(type.getEnglishName()).equals(id)) {
+                return type.getEnglishName();
+            }
+        }
+        for (final GameFormat format : FModel.getFormats().getOrderedList()) {
+            if (formatId(format.getName()).equals(id)) {
+                return format.getName();
+            }
+        }
+        return switch (id) {
+            case "limited" -> "Limited";
+            case "booster-draft" -> "Booster Draft";
+            case "sealed" -> "Sealed";
+            default -> id;
+        };
+    }
+
     private static String format(final String name) {
+        if (name != null && name.equals(name.toLowerCase(Locale.ROOT))) {
+            return Arrays.stream(name.split("\\+", -1))
+                    .map(ForgeLobbyLabels::formatPart)
+                    .map(ForgeLobbyLabels::displayFormat)
+                    .collect(Collectors.joining(" + "));
+        }
+        return displayFormat(name);
+    }
+
+    private static String displayFormat(final String name) {
         return switch (name == null ? "" : name) {
             case "Commander" -> label("lblCommander");
             case "Standard" -> label("lblStandard");
@@ -112,7 +166,7 @@ public final class ForgeLobbyLabels {
         };
     }
 
-    private static String status(final Room room) {
+    public static String status(final Room room) {
         return switch (room.status() == null ? "" : room.status()) {
             case "open" -> label("lblForgeLobbyStatusOpen");
             case "full" -> label("lblForgeLobbyStatusFull");
@@ -123,7 +177,7 @@ public final class ForgeLobbyLabels {
 
     private static String language(final String language) {
         for (final Language option : Language.values()) {
-            if (option.apiValue().equals(language)) {
+            if ((option.apiValue().equals(language) || option.apiValue.equals(language))) {
                 return option.toString();
             }
         }
