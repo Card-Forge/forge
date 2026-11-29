@@ -4,10 +4,13 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.URL;
+import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
-import java.util.Comparator;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.Enumeration;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
@@ -61,15 +64,20 @@ public final class Applier {
 
         progress.status("Installing");
         for (String file : plan.delete()) {
-            Path path = installDir.resolve(file);
-            Files.deleteIfExists(path);
-            deleteEmptyParents(path.getParent());
+            deleteFile(installDir.resolve(file));
         }
         for (Manifest.Pack m : plan.download()) {
             extract(staging.resolve(m.archive));
         }
 
-        remote.only(plan.wantedPacks()).write(installDir.resolve(Manifest.INSTALLED_FILE_NAME));
+        Manifest record = remote.only(plan.wantedPacks());
+        Manifest previous = Manifest.readInstalled(installDir);
+        if (previous != null) {
+            record.shortcuts = previous.shortcuts;
+            record.startMenuShortcut = previous.startMenuShortcut;
+            record.desktopShortcut = previous.desktopShortcut;
+        }
+        record.write(installDir.resolve(Manifest.INSTALLED_FILE_NAME));
         deleteTree(staging);
         progress.status("Done");
     }
@@ -94,6 +102,21 @@ public final class Applier {
                 resolveInside(entries.nextElement().getName());
             }
         }
+    }
+
+    /** Deletes every file the install record lists, then the record. Files the user added stay. */
+    public static void uninstall(Path installDir) throws IOException {
+        Applier applier = new Applier(installDir, "", null);
+        Manifest installed = Manifest.readInstalled(applier.installDir);
+        if (installed == null) {
+            throw new IOException("Forge was not installed by the install manager in " + applier.installDir);
+        }
+        for (Manifest.Pack pack : installed.packs) {
+            for (String file : pack.files) {
+                applier.deleteFile(applier.resolveInside(file));
+            }
+        }
+        Files.deleteIfExists(applier.installDir.resolve(Manifest.INSTALLED_FILE_NAME));
     }
 
     private Path resolveInside(String entryName) throws IOException {
@@ -125,6 +148,11 @@ public final class Applier {
         }
     }
 
+    private void deleteFile(Path path) throws IOException {
+        Files.deleteIfExists(path);
+        deleteEmptyParents(path.getParent());
+    }
+
     private void deleteEmptyParents(Path dir) throws IOException {
         while (dir != null && !dir.equals(installDir) && dir.startsWith(installDir)) {
             try (Stream<Path> children = Files.list(dir)) {
@@ -137,14 +165,36 @@ public final class Applier {
         }
     }
 
-    private static void deleteTree(Path dir) throws IOException {
-        if (!Files.exists(dir)) {
+    /** Deletes a folder and what is in it. A linked folder inside, such as a Windows junction, loses only the link. */
+    static void deleteTree(Path dir) throws IOException {
+        if (!Files.exists(dir, LinkOption.NOFOLLOW_LINKS)) {
             return;
         }
-        try (Stream<Path> walk = Files.walk(dir)) {
-            for (Path p : walk.sorted(Comparator.reverseOrder()).toList()) {
-                Files.delete(p);
+        Files.walkFileTree(dir, new SimpleFileVisitor<>() {
+            @Override
+            public FileVisitResult preVisitDirectory(Path d, BasicFileAttributes attrs) throws IOException {
+                // Java sees a junction as a directory that is also "other", and would otherwise walk into its target
+                if (attrs.isOther() && !d.equals(dir)) {
+                    Files.delete(d);
+                    return FileVisitResult.SKIP_SUBTREE;
+                }
+                return FileVisitResult.CONTINUE;
             }
-        }
+
+            @Override
+            public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
+                Files.delete(file);
+                return FileVisitResult.CONTINUE;
+            }
+
+            @Override
+            public FileVisitResult postVisitDirectory(Path d, IOException e) throws IOException {
+                if (e != null) {
+                    throw e;
+                }
+                Files.delete(d);
+                return FileVisitResult.CONTINUE;
+            }
+        });
     }
 }

@@ -2,7 +2,9 @@ package forge.installmanager;
 
 import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
+import javax.swing.UIDefaults;
 import javax.swing.UIManager;
+import javax.swing.plaf.FontUIResource;
 import java.awt.GraphicsEnvironment;
 import java.io.File;
 import java.nio.file.Files;
@@ -10,12 +12,14 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 
 /**
  * {@code pack <releaseDir> <outDir> <version>} builds the module archives for a release.
  * {@code run --dir <installDir> --channel snapshot|release [--wait-pid <pid>] [--restart <command...>]} installs,
- * updates or changes the modules of an install folder.
+ * updates or changes the modules of an install folder. {@code --uninstall} opens it on the Settings tab, from where
+ * Forge is uninstalled.
  */
 public final class Main {
     public static final String URL_PROPERTY = "forge.installmanager.url";
@@ -58,7 +62,7 @@ public final class Main {
             return;
         }
         System.err.println("Usage: pack <releaseDir> <outDir> <version> | run (--dir <installDir> | --choose-folder)"
-                + " [--channel snapshot|release] [--wait-pid <pid>] [--restart <command...>]");
+                + " [--channel snapshot|release] [--uninstall] [--wait-pid <pid>] [--restart <command...>]");
         System.exit(2);
     }
 
@@ -69,6 +73,7 @@ public final class Main {
         List<String> restart = List.of();
         boolean relaunched = false;
         boolean chooseFolder = false;
+        boolean uninstall = false;
         for (int i = 0; i < args.size(); i++) {
             switch (args.get(i)) {
                 case "--dir" -> installDir = Path.of(args.get(++i));
@@ -76,6 +81,7 @@ public final class Main {
                 case "--wait-pid" -> waitPid = Long.parseLong(args.get(++i));
                 case RELAUNCHED -> relaunched = true;
                 case "--choose-folder" -> chooseFolder = true;
+                case "--uninstall" -> uninstall = true;
                 case "--restart" -> {
                     restart = args.subList(i + 1, args.size());
                     i = args.size();
@@ -104,7 +110,19 @@ public final class Main {
         boolean editableFolder = chooseFolder;
         long forgePid = waitPid;
         UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName());
-        SwingUtilities.invokeLater(() -> new InstallManagerFrame(dir, editableFolder, initialChannel, forgePid, restartCommand).setVisible(true));
+        enlargeFonts();
+        boolean openSettings = uninstall;
+        SwingUtilities.invokeLater(() -> new InstallManagerFrame(dir, editableFolder, initialChannel, forgePid, restartCommand, openSettings).setVisible(true));
+    }
+
+    /** The system dialog font reads small beside current apps, so every font is one point larger. */
+    private static void enlargeFonts() {
+        UIDefaults defaults = UIManager.getDefaults();
+        for (Object key : Collections.list(defaults.keys())) {
+            if (defaults.get(key) instanceof FontUIResource font) {
+                defaults.put(key, new FontUIResource(font.deriveFont(font.getSize2D() + 1)));
+            }
+        }
     }
 
     static String baseUrl(String channel) {

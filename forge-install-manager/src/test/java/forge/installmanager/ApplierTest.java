@@ -68,6 +68,72 @@ public class ApplierTest {
     }
 
     @Test
+    public void updateKeepsTheRecordedShortcuts() throws IOException {
+        Path server = Files.createTempDirectory("srv");
+        Manifest remote = Packer.pack(PackerTest.createRelease(), server, "v1");
+        Path inst = Files.createTempDirectory("inst");
+        apply(inst, server, remote, Set.of("forge-gui-desktop"));
+        Path recordFile = inst.resolve(Manifest.INSTALLED_FILE_NAME);
+        Manifest record = Manifest.read(recordFile);
+        record.shortcuts = List.of("menu/forge.desktop");
+        record.desktopShortcut = false;
+        record.write(recordFile);
+
+        applier(inst, server).apply(UpdatePlan.create(inst, record, remote, Set.of("forge-gui-desktop", "forge-gui-mobile-dev")), remote);
+
+        Manifest updated = Manifest.read(recordFile);
+        assertEquals(updated.shortcuts, List.of("menu/forge.desktop"));
+        assertEquals(updated.desktopShortcut, Boolean.FALSE);
+    }
+
+    @Test
+    public void deleteTreeLeavesLinkedFoldersAlone() throws IOException, InterruptedException {
+        Path root = Files.createTempDirectory("tree");
+        Path outside = Files.createDirectories(root.resolve("outside"));
+        Files.writeString(outside.resolve("keep.txt"), "keep me");
+        Path dir = Files.createDirectories(root.resolve("dir"));
+        Path link = dir.resolve("link");
+        if (System.getProperty("os.name").startsWith("Windows")) {
+            // a junction needs no admin rights, unlike a symbolic link
+            new ProcessBuilder("cmd", "/c", "mklink", "/J", link.toString(), outside.toString()).start().waitFor();
+        } else {
+            Files.createSymbolicLink(link, outside);
+        }
+        if (!Files.exists(link)) {
+            throw new SkipException("cannot create a link here");
+        }
+
+        Applier.deleteTree(dir);
+
+        assertFalse(Files.exists(dir));
+        assertEquals(Files.readString(outside.resolve("keep.txt")), "keep me");
+    }
+
+    @Test
+    public void uninstallRemovesInstalledFilesAndKeepsUserFiles() throws IOException {
+        Path server = Files.createTempDirectory("srv");
+        Manifest remote = Packer.pack(PackerTest.createRelease(), server, "v1");
+        Path inst = Files.createTempDirectory("inst");
+        apply(inst, server, remote, Set.of("forge-gui-desktop", "forge-gui-mobile-dev"));
+        PackerTest.write(inst, "res/skins/mine/x.png", "mine");
+        PackerTest.write(inst, "forge.profile.properties", "mine");
+
+        Applier.uninstall(inst);
+
+        assertEquals(Packer.listFiles(inst), List.of("forge.profile.properties", "res/skins/mine/x.png"));
+    }
+
+    @Test
+    public void uninstallRefusesAFolderWithoutAnInstallRecord() throws IOException {
+        Path inst = Files.createTempDirectory("inst");
+        PackerTest.write(inst, "forge.sh", "x");
+
+        assertThrows(IOException.class, () -> Applier.uninstall(inst));
+
+        assertTrue(Files.exists(inst.resolve("forge.sh")));
+    }
+
+    @Test
     public void removesFilesLeftByAnInterruptedRun() throws IOException {
         Path server = Files.createTempDirectory("srv");
         Manifest remote = Packer.pack(PackerTest.createRelease(), server, "v1");

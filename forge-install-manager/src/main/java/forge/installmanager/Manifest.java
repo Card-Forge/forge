@@ -25,6 +25,10 @@ public final class Manifest {
     public String version;
     public List<Module> modules = new ArrayList<>();
     public List<Pack> packs = new ArrayList<>();
+    // install record only: the shortcuts the install manager created and the choices behind them
+    public List<String> shortcuts;
+    public Boolean startMenuShortcut;
+    public Boolean desktopShortcut;
 
     /** What the user picks. Carried in the manifest so an older install manager can show modules a newer release adds. */
     public static final class Module {
