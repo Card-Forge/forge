@@ -27,7 +27,6 @@ import forge.game.ability.AbilityFactory;
 import forge.game.ability.AbilityUtils;
 import forge.game.ability.SpellAbilityEffect;
 import forge.game.card.Card;
-import forge.game.card.CardCollection;
 import forge.game.card.CardTraitChanges;
 import forge.game.card.ICardTraitChanges;
 import forge.game.card.perpetual.*;
@@ -38,8 +37,6 @@ import forge.game.replacement.ReplacementHandler;
 import forge.game.spellability.AbilityStatic;
 import forge.game.spellability.SpellAbility;
 import forge.game.staticability.StaticAbility;
-import forge.game.staticability.StaticAbilityContinuous;
-import forge.game.staticability.StaticAbilityLayer;
 import forge.game.trigger.Trigger;
 import forge.game.trigger.TriggerHandler;
 import forge.game.zone.ZoneType;
@@ -296,9 +293,6 @@ public abstract class AnimateEffectBase extends SpellAbilityEffect {
         }
         eff.addRemembered(c);
         c.addLeavesPlayCommand(() -> removeTypeEffect(eff, c));
-        // apply now so the change shows before the next static check puts it in layer order
-        StaticAbilityContinuous.applyContinuousAbility(eff.getStaticAbilities().getFirst(), StaticAbilityLayer.TYPE, CardCollection.EMPTY);
-        c.updateTypesForView();
     }
 
     private static void removeTypeEffect(final Card eff, final Card c) {

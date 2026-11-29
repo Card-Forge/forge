@@ -78,6 +78,8 @@ public class AssimilateEffect extends SpellAbilityEffect {
             }
         }
 
+        // counter replacements must see the new types of the cards animated in place
+        game.getAction().checkStaticAbilities();
         alreadyInPlay.replaceCounterEffect(game, sa);
         triggerList.triggerChangesZoneAll(game, sa);
     }

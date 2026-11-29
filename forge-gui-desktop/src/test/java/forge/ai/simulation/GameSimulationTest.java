@@ -2692,6 +2692,28 @@ public class GameSimulationTest extends SimulationTest {
     }
 
     @Test
+    public void testResolvedTypeChangeFullyAppliedWithinResolution() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(0);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN2, p);
+
+        addCard("Dress Down", p);
+        addCard("Hardened Scales", p);
+        Card forest = addCard("Forest", p);
+        Card lesson = addCardToZone("Earthbending Lesson", p, ZoneType.Hand);
+        game.getAction().checkStaticAbilities();
+
+        SpellAbility sa = lesson.getSpellAbilities().get(0);
+        sa.setActivatingPlayer(p);
+        sa.getTargets().add(forest);
+        sa.resolve();
+
+        // Hardened Scales sees a creature when the counters are put on, and Dress Down already applies
+        AssertJUnit.assertEquals(5, forest.getCounters(CounterEnumType.P1P1));
+        AssertJUnit.assertTrue(forest.getManaAbilities().isEmpty());
+    }
+
+    @Test
     public void testTypeLayerDependencyOnPerpetualEffect() {
         Game game = initAndCreateGame();
         Player p = game.getPlayers().get(0);

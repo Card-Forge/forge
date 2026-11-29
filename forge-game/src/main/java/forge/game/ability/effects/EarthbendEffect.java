@@ -59,6 +59,8 @@ public class EarthbendEffect extends SpellAbilityEffect {
             c.addNewPT(0, 0, ts, 0);
             AnimateEffectBase.addTypeEffect(typeEffect, c);
             c.addChangedCardKeywords(List.of("Haste"), null, false, ts, null);
+            // counter replacements like Hardened Scales must see the land as a creature
+            game.getAction().checkStaticAbilities();
 
             GameEntityCounterTable table = new GameEntityCounterTable();
             c.addCounter(CounterEnumType.P1P1, num, pl, table);
