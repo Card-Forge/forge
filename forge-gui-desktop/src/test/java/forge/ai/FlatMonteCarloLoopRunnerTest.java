@@ -2122,6 +2122,69 @@ public class FlatMonteCarloLoopRunnerTest extends AITest {
     }
 
     @Test(timeOut = 120000)
+    public void theFeederPlanStepsAsideForAFlyingBlockerButNotWithoutOne() {
+        setUp();
+        final Card angel = addCardToZone("Archangel of Thune", ai, ZoneType.Battlefield);
+        angel.setSickness(false);
+        final Card feeder = addCardToZone("Spike Feeder", ai, ZoneType.Battlefield);
+        feeder.addCounterInternal(forge.game.card.CounterEnumType.P1P1, 2, ai, false, null, null);
+        opp.setLife(30, null);
+        AssertJUnit.assertNotNull("no blocker: the plan grows the Archangel", LoopRunner.next(ai, abilitiesOf(feeder, angel), s -> true));
+        addCardToZone("Suntail Hawk", opp, ZoneType.Battlefield);
+        AssertJUnit.assertNull("a flying blocker stops the Archangel whatever its size: the plan has no step",
+                LoopRunner.next(ai, abilitiesOf(feeder, angel), s -> true));
+    }
+
+    @Test(timeOut = 120000)
+    public void theLotusStillPaysTheRedOfAFireballWhileTheLoopRuns() {
+        elfDeckWith(0, "Fireball");
+        addCards("Island", 2, ai); // no Mountain: the red can only come from the Lotus
+        final Card nav = addCardToZone("Deadeye Navigator", ai, ZoneType.Battlefield);
+        final Card exarch = addCardToZone("Deceiver Exarch", ai, ZoneType.Battlefield);
+        addCardToZone("Gilded Lotus", ai, ZoneType.Battlefield);
+        nav.setPairedWith(exarch);
+        exarch.setPairedWith(nav);
+        game.getAction().checkStateEffects(true);
+        opp.setLife(6, null);
+        runTurn();
+        AssertJUnit.assertTrue("the Lotus makes blue for the flicker and red for the Fireball\n" + trace + gameStateToString(game),
+                game.isGameOver() || opp.getLife() <= 0);
+    }
+
+    @Test(timeOut = 120000)
+    public void theHelmIsLeftAloneWhenTheOpponentsLibraryIsAlreadyEmpty() {
+        elfDeckWith(0);
+        addCards("Swamp", 2, ai);
+        addCardToZone("Leyline of the Void", ai, ZoneType.Battlefield);
+        final Card helm = addCardToZone("Helm of Obedience", ai, ZoneType.Battlefield);
+        for (final Card c : new forge.game.card.CardCollection(opp.getCardsIn(ZoneType.Library))) {
+            game.getAction().exile(c, null, null);
+        }
+        runTurn();
+        AssertJUnit.assertTrue("nothing to mill: the Helm stays untapped\n" + trace + gameStateToString(game), helm.isUntapped());
+    }
+
+    @Test(timeOut = 120000)
+    public void theAscendancyLoopStopsWhenTheLibraryIsShort() {
+        elfDeckWith(0, "Retraction Helix");
+        addCards("Island", 2, ai);
+        addCardToZone("Jeskai Ascendancy", ai, ZoneType.Battlefield);
+        addCardToZone("Tormod's Crypt", ai, ZoneType.Battlefield);
+        final Card hawk = addCardToZone("Suntail Hawk", ai, ZoneType.Battlefield);
+        hawk.setSickness(false);
+        final java.util.List<Card> library = new java.util.ArrayList<>(ai.getCardsIn(ZoneType.Library));
+        for (int i = 3; i < library.size(); i++) {
+            game.getAction().exile(library.get(i), null, null);
+        }
+        game.getAction().checkStateEffects(true);
+        opp.setLife(6, null);
+        final int before = ai.getCardsIn(ZoneType.Library).size();
+        runTurn();
+        AssertJUnit.assertTrue("a library of " + before + " is not looted toward nothing\n" + trace + gameStateToString(game),
+                ai.getCardsIn(ZoneType.Library).size() >= before - 1 && !game.isGameOver());
+    }
+
+    @Test(timeOut = 120000)
     public void aWholeTurnWithAetherworksMarvelAndThePuzzleknotActivatesTheMarvel() {
         elfDeckWith(0, "Woodweaver's Puzzleknot");
         addCards("Forest", 5, ai);

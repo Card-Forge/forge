@@ -1301,7 +1301,8 @@ public class PlayerControllerAi extends PlayerController {
         CardCollectionView hand = player.getCardsIn(ZoneType.Hand);
         if (sa.getApi() == ApiType.Mana) {
             final byte flickerColor = forge.ai.simulation.FlickerLoopPlan.flickerColor(player);
-            if (flickerColor != 0 && sa.getHostCard() != null && sa.getHostCard().equals(forge.ai.simulation.FlickerLoopPlan.lotus(player))
+            // a coloured shard (the {R} of a Fireball) is paid with its own colour; only a generic one takes the flicker's colour
+            if (flickerColor != 0 && (shardBeingPaid == null || shardBeingPaid.isGeneric()) && sa.getHostCard() != null && sa.getHostCard().equals(forge.ai.simulation.FlickerLoopPlan.lotus(player))
                     && forge.ai.simulation.FlickerLoopPlan.lotusLoop(player) && (colors.getColor() & flickerColor) != 0) {
                 return flickerColor; // the colour the flicker costs ({1}{U} of Deadeye Navigator)
             }

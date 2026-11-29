@@ -97,11 +97,16 @@ public final class EngineLoopPlan {
         if (feeder == null || angel == null || opp == null || feeder.getCounters(CounterEnumType.P1P1) < 1) {
             return null;
         }
-        int blockers = 0;
+        // a blocker that can legally block the Archangel stops all of its damage, however big it is, unless it tramples
+        int need = opp.getLife();
         for (final Card c : opp.getCreaturesInPlay()) {
-            blockers += c.isUntapped() ? 1 : 0;
+            if (c.isUntapped() && forge.game.combat.CombatUtil.canBlock(angel, c)) {
+                if (!angel.hasKeyword(forge.game.keyword.Keyword.TRAMPLE)) {
+                    return null; // the Archangel can not get through: no use in growing it
+                }
+                need += Math.max(0, c.getNetToughness());
+            }
         }
-        final int need = opp.getLife() + 2 * blockers + 2;
         if (angel.getNetPower() >= need) {
             return null; // big enough: the attack is the AI's own
         }

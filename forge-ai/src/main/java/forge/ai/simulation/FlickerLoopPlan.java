@@ -1,7 +1,6 @@
 package forge.ai.simulation;
 
 import forge.ai.RunawayLoop;
-import forge.card.MagicColor;
 import forge.game.ability.ApiType;
 import forge.game.card.Card;
 import forge.game.phase.PhaseType;
@@ -132,16 +131,25 @@ public final class FlickerLoopPlan {
         return false;
     }
 
+    /** The first colour (a MagicColor mask) that the flicker costs, or 0 when it costs only generic mana. */
+    private static byte colorOf(final SpellAbility flick) {
+        if (flick == null || flick.getPayCosts() == null) {
+            return 0;
+        }
+        for (final forge.card.mana.ManaCostShard shard : flick.getPayCosts().getTotalMana()) {
+            if (shard.getColorMask() != 0) {
+                return (byte) shard.getColorMask();
+            }
+        }
+        return 0;
+    }
+
     /** The colour (a MagicColor mask) of the flicker's cost, which the big mana source should make, or 0. */
     public static byte flickerColor(final Player ai) {
         for (final Card c : ai.getCardsIn(ZoneType.Battlefield)) {
             final SpellAbility flick = untapsMana(c) > 0 ? selfFlicker(c) : null;
             if (flick != null) {
-                for (final forge.card.mana.ManaCostShard shard : flick.getPayCosts().getTotalMana()) {
-                    if (shard.getColorMask() != 0) {
-                        return (byte) shard.getColorMask();
-                    }
-                }
+                return colorOf(flick);
             }
         }
         return 0;
@@ -221,11 +229,12 @@ public final class FlickerLoopPlan {
         if (lands <= cost) {
             return null; // the lands that come back do not pay for the flicker
         }
-        final SpellAbility float1 = float1(ai, candidates, approve);
+        final byte color = colorOf(flick);
+        final SpellAbility float1 = float1(ai, candidates, approve, color);
         if (float1 != null) {
             return float1;
         }
-        if (ai.getManaPool().totalMana() >= cost && ai.getManaPool().getAmountOfColor(MagicColor.BLUE) >= 1
+        if (ai.getManaPool().totalMana() >= cost && (color == 0 || ai.getManaPool().getAmountOfColor(color) >= 1)
                 && !RunawayLoop.exceeded(flick, LIMIT)) {
             flick.setActivatingPlayer(ai);
             if (approve.test(flick)) {
@@ -309,9 +318,10 @@ public final class FlickerLoopPlan {
         return null;
     }
 
-    /** One untapped land into the pool, blue first while the pool has no blue. */
-    private static SpellAbility float1(final Player ai, final List<SpellAbility> candidates, final Predicate<SpellAbility> approve) {
-        final boolean needBlue = ai.getManaPool().getAmountOfColor(MagicColor.BLUE) < 1;
+    /** One untapped land into the pool, the flicker's colour first while the pool has none of it. */
+    private static SpellAbility float1(final Player ai, final List<SpellAbility> candidates, final Predicate<SpellAbility> approve,
+                                       final byte color) {
+        final boolean needBlue = color != 0 && ai.getManaPool().getAmountOfColor(color) < 1;
         if (lotusLoop(ai) && !lotus(ai).isTapped()) {
             for (final SpellAbility sa : candidates) {
                 if (sa != null && sa.getHostCard() == lotus(ai) && sa.isManaAbility()) {
@@ -333,7 +343,7 @@ public final class FlickerLoopPlan {
             if (!approve.test(sa)) {
                 continue;
             }
-            if (needBlue && (ManaConversion.producedColors(sa) & MagicColor.BLUE) != 0) {
+            if (needBlue && (ManaConversion.producedColors(sa) & color) != 0) {
                 return sa;
             }
             if (any == null) {
