@@ -106,6 +106,38 @@ public class AffectedCardsPromptShould {
     }
 
     @Test
+    public void listARepeatedCardOnceInItsFirstPosition() {
+        newGame();
+        final Card host = permanent(g.human, "Host");
+        final Card first = permanent(g.human, "First");
+        final Card second = permanent(g.human, "Second");
+
+        confirm(ability("DB$ Draw", host), null, List.of(second, first, second, first));
+
+        assertThat(prompts).containsExactly(new Prompt(host.getView(), List.of(second.getView(), first.getView())));
+    }
+
+    @Test
+    public void openNoGridWhenTheHostIsTheOnlyAffectedCard() {
+        newGame();
+        final Card host = permanent(g.human, "Host");
+
+        confirm(ability("DB$ Draw", host), null, List.of(host, host));
+
+        assertThat(prompts).containsExactly(new Prompt(host.getView(), null));
+    }
+
+    @Test
+    public void openNoGridWhenOnlyPlayersAreAffected() {
+        newGame();
+        final Card host = permanent(g.human, "Host");
+
+        confirm(ability("DB$ Draw", host), null, List.of(g.human, g.opponent));
+
+        assertThat(prompts).containsExactly(new Prompt(host.getView(), null));
+    }
+
+    @Test
     public void showEveryCardTargetOfOptionalDamageButNoPlayer() {
         newGame();
         final Card host = permanent(g.human, "Host");
@@ -141,6 +173,29 @@ public class AffectedCardsPromptShould {
         permanent(g.human, "First Candidate");
         permanent(g.human, "Second Candidate");
         final SpellAbility sa = ability("DB$ Sacrifice | SacValid$ Creature | Defined$ You | Optional$ True", host);
+
+        sa.getApi().getSpellEffect().resolve(sa);
+
+        assertThat(prompts).containsExactly(new Prompt(host.getView(), null));
+    }
+
+    @Test
+    public void showTheHostWhenAskingToAbandonIt() {
+        newGame();
+        final Card host = permanent(g.human, "Scheme");
+        final SpellAbility sa = ability("DB$ Abandon | Optional$ True", host);
+
+        sa.getApi().getSpellEffect().resolve(sa);
+
+        assertThat(prompts).containsExactly(new Prompt(host.getView(), null));
+    }
+
+    @Test
+    public void showOnlyTheHostBeforeTheCreatureToEncodeOntoIsChosen() {
+        newGame();
+        final Card host = permanent(g.human, "Cipher Card");
+        permanent(g.human, "Candidate");
+        final SpellAbility sa = ability("DB$ Encode", host);
 
         sa.getApi().getSpellEffect().resolve(sa);
 
