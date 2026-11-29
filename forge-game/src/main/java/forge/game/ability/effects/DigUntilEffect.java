@@ -1,5 +1,6 @@
 package forge.game.ability.effects;
 
+import forge.game.player.PlayerController;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.Map;
@@ -216,7 +217,7 @@ public class DigUntilEffect extends SpellAbilityEffect {
                     Card c = itr.next();
 
                     if (optionalFound &&
-                            !p.getController().confirmAction(sa, null, Localizer.getInstance().getMessage("lblDoYouWantPutCardToZone", foundDest.getTranslatedName()), c, null)) {
+                            !p.getController().confirmAction(sa, null, Localizer.getInstance().getMessage("lblDoYouWantPutCardToZone", foundDest.getTranslatedName()), c, PlayerController.affectedCardsParams(Collections.singletonList(c)))) {
                         if (ZoneType.None.equals(optionalNoDestination)) {
                             itr.remove();
                             continue;

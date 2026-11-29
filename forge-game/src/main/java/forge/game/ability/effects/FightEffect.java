@@ -1,5 +1,6 @@
 package forge.game.ability.effects;
 
+import forge.game.player.PlayerController;
 import java.util.List;
 import java.util.Map;
 
@@ -64,10 +65,12 @@ public class FightEffect extends DamageBaseEffect {
         Player controller = host.getController();
         boolean isOptional = sa.hasParam("Optional");
 
-        final Card cardToShow = fighters.get(0);
+        // a creature fighting itself is a single card
+        final Card cardToShow = fighters.get(0).equals(fighters.get(1)) ? fighters.get(0) : null;
         if (isOptional && !controller.getController().confirmAction(sa, null,
-                Localizer.getInstance().getMessage("lblWouldYouLikeFight", cardToShow.getTranslatedName(),
-                        fighters.get(1).getTranslatedName()), cardToShow, null)) {
+                Localizer.getInstance().getMessage("lblWouldYouLikeFight", fighters.get(0).getTranslatedName(),
+                        fighters.get(1).getTranslatedName()), cardToShow,
+                PlayerController.affectedCardsParams(fighters.subList(0, 2)))) {
             return;
         }
 

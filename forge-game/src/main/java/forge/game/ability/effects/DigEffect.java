@@ -2,6 +2,7 @@ package forge.game.ability.effects;
 
 import java.util.*;
 
+import forge.game.player.PlayerController;
 import forge.card.MagicColor;
 import forge.game.Game;
 import forge.game.GameActionUtil;
@@ -209,9 +210,9 @@ public class DigEffect extends SpellAbilityEffect {
                     game.getAction().reveal(top, p, false);
                 }
                 else if (sa.hasParam("RevealOptional")) {
-                    final Card cardToShow = top.size() == 1 ? top.get(0) : null;
+                    // Ask before looking; do not pass the top card or it leaks via tempShowCard.
                     hasRevealed = p.getController().confirmAction(sa, null,
-                            Localizer.getInstance().getMessage("lblRevealCardToOtherPlayers"), cardToShow, null);
+                            Localizer.getInstance().getMessage("lblRevealCardToOtherPlayers"), null, null);
                     if (hasRevealed) {
                         game.getAction().reveal(top, p);
                     }
@@ -266,7 +267,7 @@ public class DigEffect extends SpellAbilityEffect {
                     String prompt = optionalAbilityPrompt != null ? optionalAbilityPrompt : Localizer.getInstance().getMessage("lblWouldYouLikeProceedWithOptionalAbility") + " " + host + "?\n\n(" + sa.getDescription() + ")";
                     final Card cardToShow = valid.size() == 1 ? valid.get(0) : null;
                     if (!p.getController().confirmAction(sa, null,
-                            TextUtil.fastReplace(prompt, "CARDNAME", host.getTranslatedName()), cardToShow, null)) {
+                            TextUtil.fastReplace(prompt, "CARDNAME", host.getTranslatedName()), cardToShow, PlayerController.affectedCardsParams(valid))) {
                         return;
                     }
                 }
@@ -446,7 +447,7 @@ public class DigEffect extends SpellAbilityEffect {
                     final Card cardToShow = rest.size() == 1 ? rest.get(0) : null;
                     moveRest = p.getController().confirmAction(sa, null,
                             Localizer.getInstance().getMessage("lblDoYouWantPutCardToZone",
-                                    destZone2.getTranslatedName()), cardToShow, null);
+                                    destZone2.getTranslatedName()), cardToShow, PlayerController.affectedCardsParams(rest));
                 }
                 if (moveRest) {
                     if (destZone2.isDeck() || destZone2 == ZoneType.Graveyard) {

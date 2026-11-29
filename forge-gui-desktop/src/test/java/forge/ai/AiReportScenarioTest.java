@@ -3214,6 +3214,40 @@ public class AiReportScenarioTest extends AITest {
         l.add(new Scenario("13111-phelia-own-etb-first", "Phelia does not attack into a Hill Giant when her trigger would blink her own Elvish Visionary instead", Fid.APPROX, "COMBAT_DECLARE_ATTACKERS", true,
                 c -> { c.bf("Phelia, Exuberant Shepherd", c.ai); c.bf("Elvish Visionary", c.ai); c.bf("Hill Giant", c.opp); },
                 c -> c.attackers().stream().anyMatch(a -> a.getName().startsWith("Phelia")) ? "AI attacked with Phelia, counting on an exile that goes to Elvish Visionary" : null));
+        // #13125: Domain wants basic land types, a fetch or a land drop that adds none is a wasted one - but not at the cost of the colour a spell in hand is waiting for
+        l.add(new Scenario("13125-domain-fetch", "Arid Mesa fetches Indatha Triome (a new basic type) with Leyline Binding in hand, not Temple Garden (nothing new)", Fid.EXACT, M1, true,
+                c -> { c.bf("Lush Portico", c.ai); c.bf("Arid Mesa", c.ai); c.hand("Leyline Binding", c.ai); c.lib("Temple Garden", c.ai); c.lib("Indatha Triome", c.ai); c.lib("Plains", c.ai); },
+                c -> domainFetchGot(c, "Arid Mesa", "Indatha Triome")));
+        l.add(new Scenario("13125-domain-fetch-most-types", "with only Plains in play and Leyline Binding in hand, Arid Mesa fetches the land with the most new basic types (Indatha Triome over Mountain)", Fid.EXACT, M1, true,
+                c -> { c.bf("Plains", 2, c.ai); c.bf("Arid Mesa", c.ai); c.hand("Leyline Binding", c.ai); c.lib("Mountain", c.ai); c.lib("Indatha Triome", c.ai); },
+                c -> domainFetchGot(c, "Arid Mesa", "Indatha Triome")));
+        // the Triome is the better land by itself (three colours), so only the Domain rule can send the AI to the Mountain: this one fails without the fix
+        l.add(new Scenario("13125-domain-fetch-owned-types", "all of Triome's types are already in play (Plains, Swamp, Forest): Arid Mesa fetches the Mountain, a new type, not the Triome", Fid.EXACT, M1, true,
+                c -> { c.bf("Plains", c.ai); c.bf("Swamp", c.ai); c.bf("Forest", c.ai); c.bf("Arid Mesa", c.ai); c.hand("Leyline Binding", c.ai); c.lib("Indatha Triome", c.ai); c.lib("Mountain", c.ai); },
+                c -> domainFetchGot(c, "Arid Mesa", "Mountain")));
+        l.add(new Scenario("13125-domain-fetch-colour-first", "Arid Mesa fetches the Mountain Ragavan needs, not the Triome that only adds more basic types", Fid.EXACT, M1, true,
+                c -> { c.bf("Plains", 2, c.ai); c.bf("Arid Mesa", c.ai); c.hand("Leyline Binding", c.ai); c.hand("Ragavan, Nimble Pilferer", c.ai); c.lib("Indatha Triome", c.ai); c.lib("Mountain", c.ai); },
+                c -> domainFetchGot(c, "Arid Mesa", "Mountain")));
+        // (the red comes from a land in play: a land in hand would be the land drop, which comes before cracking the fetch land)
+        l.add(new Scenario("13125-domain-fetch-colour-in-play", "control: the red for Ragavan is already in play (Arena of Glory, no basic type), so Arid Mesa goes for the Triome again", Fid.EXACT, M1, true,
+                c -> { c.bf("Plains", 2, c.ai); c.bf("Arena of Glory", c.ai); c.bf("Arid Mesa", c.ai); c.hand("Leyline Binding", c.ai); c.hand("Ragavan, Nimble Pilferer", c.ai); c.lib("Mountain", c.ai); c.lib("Indatha Triome", c.ai); },
+                c -> domainFetchGot(c, "Arid Mesa", "Indatha Triome")));
+        // without Domain nothing here applies: the best land of the list is fetched as before, whatever the hand needs
+        l.add(new Scenario("13125-no-domain-fetch", "control: without a Domain card the usual choice is untouched, Arid Mesa fetches the best land (the Triome) even with Ragavan in hand", Fid.EXACT, M1, true,
+                c -> { c.bf("Plains", 2, c.ai); c.bf("Arid Mesa", c.ai); c.hand("Ragavan, Nimble Pilferer", c.ai); c.lib("Mountain", c.ai); c.lib("Indatha Triome", c.ai); },
+                c -> domainFetchGot(c, "Arid Mesa", "Indatha Triome")));
+        l.add(new Scenario("13125-domain-land-drop", "land drop with Leyline Binding in hand: the Triome (two new basic types) before a Forest (none)", Fid.EXACT, M1, true,
+                c -> { c.bf("Plains", 2, c.ai); c.hand("Leyline Binding", c.ai); c.hand("Forest", c.ai); c.hand("Indatha Triome", c.ai); },
+                c -> {
+                    final List<Card> drops = c.landPlays();
+                    return drops.isEmpty() || drops.get(0).getName().equals("Indatha Triome") ? (drops.isEmpty() ? "no land drop" : null) : "played " + drops.get(0).getName() + " first";
+                }));
+        l.add(new Scenario("13125-domain-land-drop-colour", "land drop: the Mountain Ragavan needs, not the tapped Triome that adds more basic types", Fid.EXACT, M1, true,
+                c -> { c.bf("Plains", 2, c.ai); c.hand("Leyline Binding", c.ai); c.hand("Ragavan, Nimble Pilferer", c.ai); c.hand("Indatha Triome", c.ai); c.hand("Mountain", c.ai); },
+                c -> {
+                    final List<Card> drops = c.landPlays();
+                    return drops.isEmpty() ? "no land drop" : drops.get(0).getName().equals("Mountain") ? null : "played " + drops.get(0).getName() + " first";
+                }));
         return l;
     }
 
@@ -3402,6 +3436,18 @@ public class AiReportScenarioTest extends AITest {
         if (c.game.getStack().size() != 2 || !"Force of Will".equals(c.game.getStack().peekAbility().getHostCard().getName())) {
             throw new AssertionError("setup: Force of Will is not on the stack above Divination");
         }
+    }
+
+    /** Crack the fetch land and see which land it put onto the battlefield. */
+    private static String domainFetchGot(final Ctx c, final String fetchLand, final String wanted) {
+        final SpellAbility fetch = c.playOf(fetchLand);
+        if (fetch == null) { return "AI did not crack " + fetchLand; }
+        c.resolve(fetch);
+        final List<String> lands = new ArrayList<>();
+        for (final Card k : c.ai.getCardsIn(ZoneType.Battlefield)) {
+            if (k.isLand()) { lands.add(k.getName()); }
+        }
+        return lands.contains(wanted) ? null : "fetched something else than " + wanted + ": " + lands;
     }
 
     /** Phelia is attacking: what does the AI aim her attack trigger at? */
