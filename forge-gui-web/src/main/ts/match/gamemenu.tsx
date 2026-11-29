@@ -75,6 +75,13 @@ export function GameMenu({ model, actions, close, open, dev: atDev }: {
           else if (devBeside) hover.later(() => setDevBeside(false));
         }}>
         {dev ? <DevItems model={model} actions={actions} back={() => setDev(false)} close={close} setUp={() => open('devSetup')} /> : <>
+        <button type="button" role="menuitem" class="card-menu-item" onClick={() => { close(); changeUi(u => { u.optionsOpen = true; }); }}>
+          <MenuIcon d={ICONS.cog} />{tSentence('lblOptions')}
+        </button>
+        {/* A desktop has the speaker beside this menu's button. A phone's tools have no room for it */}
+        {phone && <button type="button" role="menuitem" class="card-menu-item" onClick={() => { close(); changeUi(u => { u.volumeOpen = true; }); }}>
+          <MenuIcon d={ICONS.volume} />{t('lblWebHeadVolume')}
+        </button>}
         <button type="button" role="menuitem" class={mats ? 'card-menu-item on' : 'card-menu-item'} aria-expanded={mats}
           onClick={() => { setMats(!mats); setDevBeside(false); }}><MenuIcon d={ICONS.playmat} />{t('lblWebPlaymat')}<MenuIcon d={ICONS.next} end /></button>
         <div class="card-menu-sep" role="separator" />
@@ -86,14 +93,6 @@ export function GameMenu({ model, actions, close, open, dev: atDev }: {
           recordMacro(actions);
           close();
         }}><MenuIcon d={ICONS.macro} />{t(ui.macro === 'recording' ? 'lblWebGameMenuMacroStop' : 'lblWebGameMenuMacroRecord')}</button>
-        <div class="card-menu-sep" role="separator" />
-        {/* A desktop has the speaker beside this menu's button. A phone's tools have no room for it */}
-        {phone && <button type="button" role="menuitem" class="card-menu-item" onClick={() => { close(); changeUi(u => { u.volumeOpen = true; }); }}>
-          <MenuIcon d={ICONS.volume} />{t('lblWebHeadVolume')}
-        </button>}
-        <button type="button" role="menuitem" class="card-menu-item" onClick={() => { close(); changeUi(u => { u.optionsOpen = true; }); }}>
-          <MenuIcon d={ICONS.cog} />{tSentence('lblOptions')}
-        </button>
         <div class="card-menu-sep" role="separator" />
         <button type="button" role="menuitem" class="card-menu-item" disabled={!!offer || model.spectating}
           onClick={() => { actions.drawOffer('OFFER'); close(); }}>

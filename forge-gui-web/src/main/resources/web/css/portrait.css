@@ -6,11 +6,6 @@ html[data-form="portrait"], html[data-form="portrait"] body { overscroll-behavio
   #match :is(.card, .avatar, .zone-tile, .stack-item, #phase-strip, #prompt, img) { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
   /* A long press on a card in a menu opens its preview over the card. Without these rules, the browser's own highlight would show over the preview. */
   :is([data-image], [data-image] img) { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
-  /* On a touch screen, :hover stays on the last thing touched. So the hover rules that move or enlarge a hand card are cancelled. */
-  #hand .card:hover { transform: translateX(var(--shift, 0px)) translateY(var(--drop, 0px)) rotate(var(--tilt, 0deg)); z-index: auto; box-shadow: var(--lift, none); }
-  #hand .card:hover::after { content: none; }
-  #hand .card:is(:has(~ .card:hover), :hover ~ .card, :has(+ .card:hover), :hover + .card) { --shift: 0px; }
-  #hand .card:hover :is(.cost-badge, .seen) { transform: none; }
   :is(#prompt, .first-answers) kbd { display: none; }
 }
 
@@ -93,9 +88,9 @@ html[data-form="portrait"] #match .seat .row > .group.far { margin-left: 0; }
 html[data-form="portrait"] #hand { padding-left: 0; padding-right: 0; }
 /* The hand is shown as a strip of card tops until its drawer is opened */
 html[data-form="portrait"] #match { --hand-w: 50px; --hand-h: 70px; }
-/* The card image shows its own cost, so no cost badge is drawn over it here. The exception is a changed cost in the open drawer. */
+/* The card image shows its own cost, so no cost badge is drawn over it here */
 html[data-form="portrait"] #hand { height: 52px; margin-top: 0; padding-top: 6px; box-sizing: border-box; overflow: hidden; }
-html[data-form="portrait"] #hand .card .cost-badge:not(.changed), html[data-form="portrait"] #hand.strip .card .cost-badge { display: none; }
+html[data-form="portrait"] #hand .card .cost-badge { display: none; }
 html[data-form="portrait"] #hand::before { display: none; }
 html[data-form="portrait"] #hand.strip .card { pointer-events: none; }
 /* A card whose image has not loaded shows its name on one line, because the strip only shows one line */

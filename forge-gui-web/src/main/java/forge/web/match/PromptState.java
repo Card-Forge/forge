@@ -11,6 +11,7 @@ import forge.web.protocol.ToBrowser.ButtonKind;
 import forge.web.protocol.ToBrowser.Prompt;
 import forge.web.protocol.ToBrowser.PromptButton;
 import forge.web.protocol.ToBrowser.Ref;
+import forge.web.protocol.ToBrowser.Opening;
 import forge.web.protocol.ToBrowser.StarterChoice;
 
 import java.util.ArrayList;
@@ -28,6 +29,7 @@ final class PromptState {
     private String message = "";
     /** Set while the player is asked who starts. It says whether the player won the toss or lost the last game. */
     private StarterChoice starterChoice;
+    private Opening opening;
     private boolean priority;
     private Ref card;
     private PromptButton ok = new PromptButton("", false, null);
@@ -56,6 +58,7 @@ final class PromptState {
         priority = !trimmed.equals(text);
         starterChoice = opensWith(trimmed, "lblYouHaveWonTheCoinToss") ? StarterChoice.toss
                 : opensWith(trimmed, "lblYouLostTheLastGame") ? StarterChoice.lastGame : null;
+        opening = asksKeep(trimmed) ? Opening.keep : asksBottom(trimmed) ? Opening.bottom : null;
         card = cardRef(about);
         changed();
     }
@@ -112,12 +115,26 @@ final class PromptState {
 
     private Prompt current() {
         return new Prompt(message, priority, card, ok, cancel, focusOk, paying, endsTurn, selectable, selectableMin,
-                selectablePlayers, selectableStack, highlighted, starterChoice);
+                selectablePlayers, selectableStack, highlighted, starterChoice, opening);
+    }
+
+    /** InputConfirmMulligan ends its message with this question, after the line that says who goes first. */
+    private static boolean asksKeep(final String message) {
+        return message.strip().endsWith(Localizer.getInstance().getMessage("lblDoYouWantToKeepYourHand"));
+    }
+
+    /** InputLondonMulligan's message is this key filled in with String.format, so it is matched around its %d. */
+    private static boolean asksBottom(final String message) {
+        return firstLineFits(message, Localizer.getInstance().getMessage("lblReturnForLondon").split("%d", -1));
     }
 
     /** Whether the message's first line is the text of the key, with any player's name filled in. */
     private static boolean opensWith(final String message, final String key) {
-        final String[] around = Localizer.getInstance().getMessage(key, "\u0000").split("\u0000", -1);
+        return firstLineFits(message, Localizer.getInstance().getMessage(key, "\u0000").split("\u0000", -1));
+    }
+
+    /** Whether the message's first line is around[0], one filled-in value, then around[1]. */
+    private static boolean firstLineFits(final String message, final String[] around) {
         final String first = message.split("\n", 2)[0];
         return around.length == 2 && first.startsWith(around[0]) && first.endsWith(around[1]);
     }

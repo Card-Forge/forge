@@ -12,6 +12,7 @@ import { rememberName, rememberedAvatar, rememberedName, rememberedSleeve } from
 import { renderScreens, pageUnder, screenOf, slideWay } from './screens';
 import { confirmShown } from './match/questionparts';
 import { renderMatch, renderSky, resetTable } from './match/board';
+import { resetZoom } from './match/boardzoom';
 import { arriveAtMatch, dimIntoMatch } from './match/matchentry';
 import { renderPrompt, flash, pressPromptButton } from './match/prompt';
 import { appendLog, initLog, logTints } from './match/log';
@@ -131,6 +132,7 @@ initForm(() => {
   ui.handOpen = false;
   ui.stopsOpen = false;
   ui.zonesFor = null;
+  resetZoom();
   relayout();
   schedule();
 });

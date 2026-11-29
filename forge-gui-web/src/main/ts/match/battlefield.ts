@@ -8,6 +8,7 @@ import { ICONS } from '../icons';
 import { mergeInto, spreadFrom } from './motion';
 import { chargingAtPlayer, stackTargets } from './overlay';
 import { q, make } from '../dom';
+import { isZoomed, updateZoom } from './boardzoom';
 import { changeUi, ui } from '../ui';
 import type { CardView } from '../protocol';
 import { t } from '../text';
@@ -59,6 +60,10 @@ export function renderBattlefield(root: HTMLElement, model: Model, player: numbe
     };
   };
   fitCards(root, [[[stats('lands')], [stats('support')]], [[stats('creatures')], [stats('far')]]]);
+  updateZoom(root);
+  // The cards resize with a transition, so the zoom control measures them again once they settle
+  clearTimeout(rezoom.get(root));
+  rezoom.set(root, setTimeout(() => updateZoom(root), SETTLE_MS));
 }
 
 /** Below this size the art is too small to be useful. A board that needs smaller cards scrolls instead. */
@@ -71,6 +76,8 @@ const TWO_LINE_GAIN = 0.08;
 const TWO_LINE_BELOW = 0.72;
 /** How much smaller the smallest zone may get in a layout that keeps every other zone larger. */
 const SMALLEST_SLACK = 0.06;
+/** An overlapped card shows at least a fifth of its width. */
+const MAX_OVERLAP = 0.8;
 
 interface GroupStats {
   el: HTMLElement;
@@ -219,12 +226,33 @@ function fitCards(root: HTMLElement, rows: RowZones[]): void {
   const chosen = best ?? { cap: minFit, sizes: [layRow(0, minFit, true), layRow(1, minFit, true)] };
   field.classList.toggle('crowded', !best);
   root.style.setProperty('--fit', chosen.cap.toFixed(2));
+  // A zone too wide at the smallest size overlaps its cards, unless zoomed (boardzoom.ts) or on a phone, whose rows scroll
+  const zoomed = isZoomed(root);
+  let squeezed = false;
+  let spilling = false;
+  const overlaps = rows.map((row, r) => row.map((zone, z) => {
+    const s = chosen.sizes[r][z];
+    const slots = live(zone).reduce((n, g) => n + g.slots, 0);
+    const gaps = (s.lines === 2 ? Math.ceil(slots / 2) : slots) - 1;
+    const over = minWidth || gaps < 1 || s.raw >= s.fit - 1e-3 ? 0
+      : zoneWidth(zone, s, rowGap(r)) - zoneWidth(zone, { fit: Math.max(0, s.raw), lines: s.lines }, rowGap(r));
+    if (over > 0) squeezed = true;
+    const each = zoomed || over <= 0 ? 0 : Math.min(w * s.fit * MAX_OVERLAP, over / gaps);
+    if (each && each * gaps < over - 1) spilling = true;
+    return { each, gaps };
+  }));
+  root.classList.toggle('squeezed', squeezed);
+  // A zone still too wide at the most overlap is cut at the board's edge (board.css)
+  field.classList.toggle('spilling', spilling);
   let shrinking = false;
   // A row stays centred on the board if that keeps it clear of the portrait. Otherwise it moves right just enough to clear it
   rows.forEach((row, r) => {
     const zones = row.filter(z => live(z).length);
     const indent = r === 0 && live(row[1]).length ? supportIndent : 0;
-    const across = zones.reduce((n, z) => n + zoneWidth(z, chosen.sizes[r][row.indexOf(z)], rowGap(r)), 0)
+    const across = zones.reduce((n, z) => {
+      const o = overlaps[r][row.indexOf(z)];
+      return n + zoneWidth(z, chosen.sizes[r][row.indexOf(z)], rowGap(r)) - o.each * o.gaps;
+    }, 0)
       + rowGap(r) * Math.max(0, zones.length - 1) + indent;
     // On a phone a row too wide for the board starts at its edge and scrolls
     const shift = minWidth ? 0 : Math.min(block, Math.max(0, 2 * block + across - width));
@@ -239,9 +267,11 @@ function fitCards(root: HTMLElement, rows: RowZones[]): void {
       g.el.dataset.lines = String(s.lines);
       g.el.classList.toggle('two', s.lines === 2);
       // The split width is set at full size and scaled in CSS, so it shrinks at the same rate as the cards
-      g.el.style.setProperty('--split-w', s.lines === 2 ? `${groupUnit(g, 2)}px` : '');
+      const o = overlaps[r][z];
+      g.el.style.setProperty('--split-w', s.lines === 2 ? `${groupUnit(g, 2) - o.each * o.gaps / s.fit}px` : '');
       // Below this size the keyword icons are too small to tell apart, so the group hides them and shows only the art
       g.el.classList.toggle('cramped', s.fit < TWO_LINE_BELOW);
+      g.el.style.setProperty('--overlap', o.each ? `${o.each.toFixed(1)}px` : '');
     }
   }));
   // A card added to a full row overflows it while the size animates down. Overflow is clipped until then so no scrollbar appears
@@ -255,6 +285,7 @@ function fitCards(root: HTMLElement, rows: RowZones[]): void {
 /** A little longer than the --fit transition in board.css. */
 const SETTLE_MS = 700;
 const settling = new WeakMap<HTMLElement, ReturnType<typeof setTimeout>>();
+const rezoom = new WeakMap<HTMLElement, ReturnType<typeof setTimeout>>();
 
 // An attachment is drawn under the card at the end of its attachment chain, on whichever battlefield that card is
 function slotsFor(model: Model, player: number, cards: CardView[], onField: CardView[]): Slot[] {

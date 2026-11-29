@@ -3,6 +3,7 @@ package forge.web;
 import forge.game.Game;
 import forge.game.GameState;
 import forge.game.player.Player;
+import forge.gamemodes.match.HostedMatch;
 import forge.gamemodes.net.server.RemoteClientGuiGame;
 import forge.gui.interfaces.IGuiGame;
 import forge.interfaces.IDevModeCheats;
@@ -14,6 +15,7 @@ import forge.web.match.NetplaySeat;
 import forge.web.match.WebGuiGame;
 import forge.web.protocol.BrowserChannel;
 import forge.web.protocol.FromBrowser.Dev;
+import forge.web.protocol.FromBrowser.DevAction;
 import forge.web.protocol.ToBrowser.DevDump;
 import forge.web.protocol.ToBrowser.DevState;
 import forge.web.protocol.ToBrowser.Notice;
@@ -25,22 +27,24 @@ final class DevMode {
     private DevMode() {
     }
 
-    /** Why the host cannot cheat in the game now, or null when it can. */
-    static String refusal(final NetplaySeat local) {
-        if (!FModel.getPreferences().getPrefBoolean(FPref.DEV_MODE_ENABLED)) {
-            return Localizer.getInstance().getMessage("lblWebDevOff");
-        }
-        return local.ownPlayer() == null ? Localizer.getInstance().getMessage("lblWebDevNeedsOwnGame") : null;
-    }
-
     /** Runs one cheat. Do not call it on a socket thread or the host UI thread, because a cheat waits for the browser's answers. */
     static void run(final NetplaySeat local, final WebGuiGame gui, final Dev dev, final BrowserChannel channel) {
-        final String refused = refusal(local);
-        if (refused != null) {
-            channel.send(new Notice(Localizer.getInstance().getMessage("lblWebDevNoCheating"), refused, false));
+        if (!FModel.getPreferences().getPrefBoolean(FPref.DEV_MODE_ENABLED)) {
+            refuse(channel, "lblWebDevOff");
             return;
         }
         final Player own = local.ownPlayer();
+        if (own == null) {
+            // A host who has lost can still save the game's state, because the dump only reads the game
+            final HostedMatch match = local.hostedMatch();
+            final Game game = match == null ? null : match.getGame();
+            if (dev.action() == DevAction.dumpGameState && game != null) {
+                dump(game, channel);
+            } else if (dev.action() != DevAction.state) {
+                refuse(channel, "lblWebDevNeedsOwnGame");
+            }
+            return;
+        }
         final PlayerControllerHuman controller = (PlayerControllerHuman) own.getController();
         final IDevModeCheats cheat = controller.cheat();
         switch (dev.action()) {
@@ -90,6 +94,11 @@ final class DevMode {
                 remote.updateGameView();
             }
         });
+    }
+
+    private static void refuse(final BrowserChannel channel, final String reasonKey) {
+        final Localizer text = Localizer.getInstance();
+        channel.send(new Notice(text.getMessage("lblWebDevNoCheating"), text.getMessage(reasonKey), false));
     }
 
     private static void dump(final Game game, final BrowserChannel channel) {

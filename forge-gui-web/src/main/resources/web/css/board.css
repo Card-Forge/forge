@@ -23,7 +23,7 @@ html:not([data-playmat=""]) #match::after {
               color-mix(in srgb, var(--table-deep) 68%, transparent) 100%);
 }
 /* Use clip, not hidden. A hidden overflow can still scroll on Space or a focus change. That moves the table up and cuts off the top seat. */
-#match { --side-w: 250px; --prompt-w: var(--side-w); --side-gap: calc(var(--side-w) + 20px); display: grid; position: relative; height: 100vh; overflow: clip; grid-template-columns: 1fr var(--side-w); grid-template-rows: 1fr auto 1fr auto; grid-template-areas: "opp side" "phase side" "me side" "hand side"; gap: 8px; padding: 8px 8px 0; }
+#match { --side-w: 250px; --prompt-w: var(--side-w); --side-gap: calc(var(--side-w) + 20px); display: grid; position: relative; height: 100vh; overflow: clip; grid-template-columns: minmax(0, 1fr) var(--side-w); grid-template-rows: 1fr auto 1fr auto; grid-template-areas: "opp side" "phase side" "me side" "hand side"; gap: 8px; padding: 8px 8px 0; }
 #opponent { grid-area: opp; }
 #me { grid-area: me; }
 #phase-strip { grid-area: phase; }
@@ -185,6 +185,48 @@ html[data-motion="reduced"] .row > .group { transition: none; }
 .battlefield { display: flex; flex-direction: column; gap: 8px; overflow: visible; scrollbar-width: thin; min-height: 0; max-height: 100%; padding: var(--glow); }
 .battlefield.crowded { overflow-y: auto; }
 .battlefield.crowded.settling { overflow: hidden; }
+/* boardzoom.ts measures the cards from the battlefield's corner. Zoomed, the battlefield fills its seat and clips its rows, which it scales and moves together */
+.battlefield { position: relative; }
+#match .seat.zoomed > .battlefield { align-self: stretch; overflow: clip; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
+.seat.zoomed > .battlefield > .row { transition: transform .28s cubic-bezier(.2,.7,.2,1); }
+.seat.panning .battlefield > .row { transition: none; }
+.seat.panning .battlefield { cursor: grabbing; }
+.seat.compact { position: relative; }
+/* The zoom control shows only on a board that overlaps its cards, or one already zoomed */
+.board-zoom { display: none; position: absolute; z-index: 8; top: 8px; right: 10px; align-items: center; gap: 2px; padding: 3px; border-radius: 999px;
+  background: var(--panel); backdrop-filter: blur(8px); border: 1px solid var(--panel-edge); box-shadow: inset 0 1px 0 #ffffff1f, 0 4px 14px #0008; color: var(--text); font-size: 12px; font-weight: 600; }
+.seat:is(.squeezed, .zoomed) > .board-zoom, #match:has(> #me:is(.squeezed, .zoomed)) > .board-zoom.mine { display: flex; }
+.board-zoom.mine { position: relative; top: auto; right: auto; grid-area: me; justify-self: end; align-self: start; margin: 8px 10px 0 0; }
+.board-zoom button { display: grid; place-items: center; box-sizing: border-box; height: 26px; min-width: 26px; padding: 0 8px; border: 0; border-radius: 999px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.board-zoom button:hover:not(:disabled) { background: var(--surface-3); }
+.board-zoom button:focus-visible { outline: 2px solid var(--accent-2); outline-offset: -2px; }
+.board-zoom button:disabled { opacity: .35; cursor: default; }
+.board-zoom .level { min-width: 48px; font-variant-numeric: tabular-nums; }
+/* Another player's seat is narrow, so their control leaves out the overview. It sits at the seat's bottom corner, clear of the player's details and the folded side panel */
+.seat.compact .board-zoom { top: auto; bottom: 6px; right: 6px; }
+.seat.compact .board-zoom .map { display: none; }
+.seat.compact .board-zoom .level { min-width: 40px; padding: 0 4px; }
+.board-zoom button svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.board-zoom .map { display: block; width: 64px; height: 26px; margin: 0 2px 0 4px; border-radius: 6px; background: #00000059; cursor: grab; touch-action: none; }
+.board-zoom .map .card-dot { fill: color-mix(in srgb, var(--text) 50%, transparent); }
+.board-zoom .map .in-view { fill: color-mix(in srgb, var(--accent-2) 14%, transparent); stroke: var(--accent-2); stroke-width: 1; }
+/* A zoomed board shows that more cards lie past an edge with a fade there, and where the view is with thin bars while it moves */
+.board-fade, .board-track { display: none; position: absolute; z-index: 5; pointer-events: none; }
+.seat.zoomed :is(.board-fade, .board-track) { display: block; }
+/* A row still too wide when its cards overlap as far as they may is cut at the board's edge, with the fade showing that it goes on */
+.battlefield.spilling { overflow-x: clip; }
+.battlefield.spilling > .board-fade.r { display: block; opacity: 1; }
+.board-fade { opacity: 0; transition: opacity .25s ease; }
+.board-fade.on { opacity: 1; }
+.board-fade.l { left: 0; top: 0; bottom: 0; width: 36px; background: linear-gradient(90deg, color-mix(in srgb, var(--table-deep) 80%, transparent), transparent); }
+.board-fade.r { right: 0; top: 0; bottom: 0; width: 36px; background: linear-gradient(270deg, color-mix(in srgb, var(--table-deep) 80%, transparent), transparent); }
+.board-fade.t { left: 0; right: 0; top: 0; height: 32px; background: linear-gradient(180deg, color-mix(in srgb, var(--table-deep) 80%, transparent), transparent); }
+.board-fade.b { left: 0; right: 0; bottom: 0; height: 32px; background: linear-gradient(0deg, color-mix(in srgb, var(--table-deep) 80%, transparent), transparent); }
+.board-track { border-radius: 3px; background: color-mix(in srgb, var(--text) 55%, transparent); opacity: 0; transition: opacity .4s ease; }
+.board-track.live { opacity: 1; transition: opacity .1s ease; }
+.board-track.x { bottom: 4px; height: 3px; }
+.board-track.y { right: 4px; width: 3px; }
+.seat.zoomed .board-track[hidden] { display: none; }
 /* Lands are nearest their owner's edge. Your board is placed directly above the hand, so the two read as one side of the table. */
 #me .battlefield { flex-direction: column-reverse; align-self: end; }
 /* Space for an attacker's forward step and its chevron is always reserved, not only in combat. So the cards do not resize when an attack starts or ends. */
@@ -223,7 +265,12 @@ html[data-motion="reduced"] .row > .group { transition: none; }
 .row.together { justify-content: safe center; gap: 52px; }
 .row.together > .group { flex: 0 0 auto; justify-content: center; }
 /* Every slot always reserves the extra width of a tapped card. Adding it on a tap would shift the whole row. */
-.group > .slot { margin-inline: calc(((var(--card-h) * .9 - var(--card-w)) / 2 + var(--slot-gap)) * var(--fit, 1)); }
+.group > .slot { --slot-m: calc(((var(--card-h) * .9 - var(--card-w)) / 2 + var(--slot-gap)) * var(--fit, 1)); margin-inline: var(--slot-m); }
+/* A group too wide at the smallest size overlaps its slots by --overlap (battlefield.ts). The right margin is cut, so a wrapped line still starts at the group's edge. */
+.group > .slot:not(:last-child) { margin-right: calc(var(--slot-m) - var(--overlap, 0px)); }
+/* Each overlapped slot is drawn whole above the one before it, attackers and attachments included. The card under the pointer comes to the front. */
+.seat.squeezed .group > .slot { z-index: 1; }
+.seat.squeezed .group > .slot:hover { z-index: 3; }
 /* Attachments are drawn behind their host. Each one shows a strip to the left of the card in front of it. */
 .slot > .card:last-child { z-index: 1; }
 /* Attached cards and a pile's lower cards fan out to the left only, so a row stays one card high. battlefield.ts counts this space. */
@@ -1238,11 +1285,11 @@ html:has(#match[hidden]) #coin-toss { display: none; }
 #coin-toss :is(.first-answers, .first-seats) { display: flex; opacity: 0; translate: 0 8px; transition: opacity .4s .32s, translate .4s .32s ease-out; }
 #coin-toss.asking :is(h3, .first-answers, .first-seats) { opacity: 1; translate: 0 0; }
 /* Play and Draw look like the prompt's buttons they replace: one bar of two equal halves */
-#coin-toss .first-answers { gap: 2px; }
-#coin-toss .first-answers button { display: flex; align-items: center; justify-content: center; gap: 7px; width: 150px; min-height: 44px; padding: 0 12px; border-radius: 8px 4px 4px 8px;
+#coin-toss .first-answers, #opening .first-answers { gap: 2px; }
+:is(#coin-toss, #opening) .first-answers button { display: flex; align-items: center; justify-content: center; gap: 7px; width: 150px; min-height: 44px; padding: 0 12px; border-radius: 8px 4px 4px 8px;
   font-size: 14px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
-#coin-toss .first-answers button:not(.primary) { background: var(--surface-2); border-color: var(--line); color: var(--muted); border-radius: 4px 8px 8px 4px; }
-#coin-toss .first-answers button:not(.primary):hover { color: var(--text); }
+:is(#coin-toss, #opening) .first-answers button:not(.primary) { background: var(--surface-2); border-color: var(--line); color: var(--muted); border-radius: 4px 8px 8px 4px; }
+:is(#coin-toss, #opening) .first-answers button:not(.primary):hover:not(:disabled) { color: var(--text); }
 /* Each face can be picked, so it has the same ring as a pickable portrait on the table. The face under the pointer gets the pick ring, and every face shows the turn it would then play. */
 #coin-toss .first-seats { gap: 22px; }
 #coin-toss .first-seat { position: relative; display: grid; justify-items: center; gap: 8px; padding: 0; background: none; border: 0; color: var(--text); font: inherit; cursor: pointer; }
@@ -1253,6 +1300,22 @@ html:has(#match[hidden]) #coin-toss { display: none; }
 #coin-toss .first-seat .turn { position: absolute; top: -4px; right: -6px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 800; font-style: normal;
   background: var(--surface-2); color: var(--muted); box-shadow: 0 0 0 1px var(--line-bright); opacity: 0; transition: opacity .15s; }
 #coin-toss .first-seats.pointing .turn { opacity: 1; }
+
+/* The opening hand's panel (opening.ts), drawn as the coin toss's. The hand itself is laid over its middle row (hand.css).
+   The title and the answers rows are the same height, so that row is at the middle of the window, where the hand is */
+#opening { position: fixed; inset: 0 calc(var(--side-w) + 16px) 0 0; z-index: 68; display: grid; place-content: center; justify-items: center;
+  grid-template-rows: 76px calc(var(--open-w) * 88 / 63 + 12px) 76px; gap: 14px; background: radial-gradient(closest-side, #070910d9, #07091000); animation: backdrop-in .25s ease-out; }
+#opening.closing { animation: backdrop-out .25s ease-in forwards; }
+/* Following the coin toss's panel, the backdrop is already dark, so it does not fade in a second time */
+#match:has(#coin-toss) #opening { animation: none; }
+#opening h3 { align-self: end; margin: 0 0 14px; font-size: 26px; font-weight: 700; text-align: center; text-shadow: 0 1px 8px #000; }
+#opening h3 small { display: block; margin-top: 4px; font-size: 14px; font-weight: 600; color: var(--muted); text-shadow: none; }
+#opening :is(.first-answers, .others) { display: flex; align-self: start; }
+#opening button.pressed { animation: pressed .18s ease-out; }
+#opening .others { gap: 12px; }
+#opening .other { display: flex; align-items: baseline; gap: 8px; padding: 7px 14px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line-bright); }
+#opening .other span { color: var(--muted); font-size: 13px; }
+#opening .other span:empty { display: none; }
 #coin-toss .first-seat.lit .turn { background: var(--brass); color: var(--on-brass); box-shadow: none; }
 /* The who-goes-first message needs no click, so the mulligan prompt under it can be answered at once */
 #first-reveal { position: fixed; inset: 0 calc(var(--side-w) + 16px) 0 0; z-index: 70; pointer-events: none; display: grid; place-content: center; justify-items: center; gap: 22px;

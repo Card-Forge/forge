@@ -7,6 +7,7 @@ import { commanderTax, game, me, players, zone, deref, stackPick, stateOf, isLoc
 import { fanOut, renderHand, resetHand } from './hand';
 import { renderZones, togglePile, zoneTitle } from './zones';
 import { renderBattlefield } from './battlefield';
+import { resetZoom } from './boardzoom';
 import { watchBlockTap } from './combatdrag';
 import { followPointer, hoverPlayer, hoverable, inspectCard, inspectPlayer } from '../preview';
 import { foldStack, renderStack, resetStack } from './stack';
@@ -25,6 +26,7 @@ import type { CardView, GameEvent, PlayerView, ZoneType } from '../protocol';
 import { commandKind, renderEmblems } from './command';
 import { notePick, resetOverlay } from './overlay';
 import { resetStarter, showStarter, starterShowing, wentFirst } from './firstplayer';
+import { renderOpening, resetOpening } from './opening';
 import { announceTurn, resetTurnBanner } from './turnbanner';
 import { noticeLosses, renderGameOver, resetGameOver } from './gameover';
 import { hovers, isTouch, longPress } from '../press';
@@ -48,6 +50,7 @@ export function renderMatch(model: Model, actions: Actions, events: readonly Gam
   noteBoard();
   showStarter(model, actions, events);
   // The opening hand, the mulligan prompt and the phase pill wait until who goes first has been shown (board.css, motion.ts)
+  const wasStarting = byId('match').classList.contains('starting');
   byId('match').classList.toggle('starting', !g.Turn && starterShowing());
   noticeLosses(model, actions);
   // A prompt that offers cards or players to pick, or a spell to pick on the stack, dims everything else (board.css). Paying a cost does not count
@@ -91,6 +94,7 @@ export function renderMatch(model: Model, actions: Actions, events: readonly Gam
   renderHand(model, me(model), select);
   renderZones(model, actions, select);
   renderGameOver(model, g, actions);
+  renderOpening(model, actions, events, wasStarting);
   animateCardMoves(model, events);
 }
 
@@ -605,6 +609,7 @@ export function resetTable(): void {
   stopWaiting();
   forgetPictures();
   resetStarter();
+  resetOpening();
   seating = null;
   shownSeat = null;
   outSaid = false;
@@ -614,6 +619,7 @@ export function resetTable(): void {
   resetHand();
   resetOverlay();
   resetGameOver();
+  resetZoom();
   // The seats' markup outlives the game, so the next game's starting life would show as a change
   for (const life of document.querySelectorAll<HTMLElement>('#match .avatar .life')) delete life.dataset.life;
 }

@@ -103,9 +103,9 @@ export function updateCard(el: HTMLElement, model: Model, card: CardView): void 
   }
   el.dataset.detained = detained ? '1' : '';
   el.classList.toggle('detained', detained);
-  // The board shows a small copy of the image. The preview (data-zoom) uses the full image
+  // The board shows a small copy of the image, unless the board is zoomed (boardzoom.ts). The preview (data-zoom) uses the full image
   const src = cardImageSrc(model, card);
-  const small = visible ? smallImage(src) : '';
+  const small = !visible ? '' : el.closest('.seat.zoomed') ? src : smallImage(src);
   if (setImage(q<HTMLImageElement>(el, 'img'), small)) {
     el.classList.remove('noimg');
   }
@@ -123,11 +123,7 @@ export function updateCard(el: HTMLElement, model: Model, card: CardView): void 
   setCost(q(el, '.cost'), visible ? state.ManaCost ?? '' : '');
   // A commander in the command zone costs its tax extra, so the cost badge includes the tax
   const tax = card.Zone === 'Command' ? commanderTax(deref(model, card.Owner) as PlayerView | undefined, card) : 0;
-  const badge = q(el, '.cost-badge');
-  setCost(badge, visible ? withTax(state.ManaCost ?? '', tax) : '', true);
-  // Marks a cost changed from the printed cost by a perpetual effect or a commander's tax
-  const perpetual = state.OriginalManaCost !== undefined && (state.ManaCost ?? '') !== state.OriginalManaCost;
-  badge.classList.toggle('changed', visible && (tax > 0 || perpetual));
+  setCost(q(el, '.cost-badge'), visible ? withTax(state.ManaCost ?? '', tax) : '', true);
   q(el, '.type').textContent = type;
   el.dataset.frame = visible ? frameColour(state.Colors ?? 0, type) : '';
   const pt = q(el, '.pt');

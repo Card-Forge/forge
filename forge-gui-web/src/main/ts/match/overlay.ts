@@ -69,6 +69,13 @@ function repaintSoon(): void {
 
 export function drawOverlay(model: Model): void {
   drawn = model;
+  repaintWhileMoving();
+}
+
+/** Repaints now, and each frame while cards on the board move. A zoomed board's rows move too (boardzoom.ts). */
+export function repaintWhileMoving(): void {
+  const model = drawn;
+  if (!model) return;
   paint(model);
   // A card animation starts a frame after the change that causes it. So the first frames repaint even if nothing is moving yet
   cancelAnimationFrame(settleFrame);
@@ -195,7 +202,7 @@ function drawPair(ctx: CanvasRenderingContext2D, model: Model): void {
   bonded = now;
   if (!now.length) return;
   const [a, b] = now.map(el => {
-    const r = el.getBoundingClientRect();
+    const r = shownRect(el);
     return { x: r.left + r.width / 2, y: r.top - 4 };
   });
   ctx.save();
@@ -369,10 +376,15 @@ function placeCharges(keys: Set<number>, landed = false): void {
       charges.set(key, mark);
     }
     const r = card.getBoundingClientRect();
-    const width = card.offsetWidth * .66;
+    // A zoomed board scales its cards, and a chevron whose attacker is panned out of view is not drawn
+    const slot = card.closest<HTMLElement>('.slot');
+    const scale = slot?.offsetWidth ? slot.getBoundingClientRect().width / slot.offsetWidth : 1;
+    const board = card.closest('.seat.zoomed > .battlefield')?.getBoundingClientRect();
+    mark.hidden = !!board && (r.left + r.width / 2 < board.left || r.left + r.width / 2 > board.right);
+    const width = card.offsetWidth * scale * .66;
     const height = width * MARK_H / MARK_W;
     // The chevrons are placed about an eighth of the card's width clear of it, so the last one is not hidden behind the card
-    const sink = height * MARK_BELOW / MARK_H - card.offsetWidth * .12;
+    const sink = height * MARK_BELOW / MARK_H - card.offsetWidth * scale * .12;
     const down = !!card.closest('#opponent');
     // A crowded battlefield scrolls. So the chevron is kept inside the battlefield's box and off the phase pill outside it
     const field = card.closest('.battlefield')?.getBoundingClientRect();
@@ -449,8 +461,18 @@ function elementFor(key: number | undefined): HTMLElement | null {
     ?? document.querySelector<HTMLElement>(`#stack .stack-item[data-key="${key}"]`);
 }
 
-function center(el: HTMLElement): Point {
+/** An element's box, cut to its board when the board is zoomed. An arrow to a card panned out of view then ends at the board's edge. */
+function shownRect(el: Element): DOMRect {
   const r = el.getBoundingClientRect();
+  const board = el.closest('.seat.zoomed > .battlefield')?.getBoundingClientRect();
+  if (!board) return r;
+  const x0 = Math.min(Math.max(r.left, board.left), board.right), x1 = Math.min(Math.max(r.right, board.left), board.right);
+  const y0 = Math.min(Math.max(r.top, board.top), board.bottom), y1 = Math.min(Math.max(r.bottom, board.top), board.bottom);
+  return new DOMRect(x0, y0, x1 - x0, y1 - y0);
+}
+
+function center(el: HTMLElement): Point {
+  const r = shownRect(el);
   return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
 }
 
@@ -460,7 +482,7 @@ function within(r: DOMRect, at: Point, pad: number): boolean {
 
 // Where the line from the element's middle towards `to` leaves its box
 function edge(el: HTMLElement, to: Point, pad: number): Point {
-  const r = el.getBoundingClientRect();
+  const r = shownRect(el);
   const c = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
   const dx = to.x - c.x;
   const dy = to.y - c.y;
@@ -515,7 +537,7 @@ function drawQueued(ctx: CanvasRenderingContext2D): void {
 
 /** How far along the arrow's curve it first comes within pad of the target. A portrait is tested by its circle, and a card by its box. */
 function reach(a: Point, b: Point, to: HTMLElement, pad: number): number {
-  const r = to.getBoundingClientRect();
+  const r = shownRect(to);
   const c = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
   const round = to.classList.contains('avatar');
   const bend = bendOf(a, b);

@@ -443,16 +443,24 @@ public final class ToBrowser {
     public record CoinTossed(Ref winner) {
     }
 
+    /** A player took a mulligan before the game's first turn. */
+    @Event("mulliganed")
+    public record Mulliganed(Ref player) {
+    }
+
     static final List<Class<? extends Record>> EVENTS = MessageJson.marked(Event.class);
 
     /** Why this player chooses who goes first: the player won the coin toss, or lost the last game. */
     public enum StarterChoice { toss, lastGame }
 
+    /** The opening hand's two questions: keep it or take a mulligan, and which cards a London mulligan puts on the bottom. */
+    public enum Opening { keep, bottom }
+
     /** endsTurn is true when the cancel button ends the turn, as the end turn shortcut does, and not when it undoes or declines. */
     @Message("prompt")
     public record Prompt(String message, boolean priority, @Nullable Ref card, PromptButton ok, PromptButton cancel,
             boolean focusOk, boolean paying, boolean endsTurn, List<Ref> selectable, int selectableMin, List<Ref> selectablePlayers,
-            List<Integer> selectableStack, List<Integer> highlighted, @Nullable StarterChoice starterChoice) {
+            List<Integer> selectableStack, List<Integer> highlighted, @Nullable StarterChoice starterChoice, @Nullable Opening opening) {
     }
 
     /** The engine's buttons the page treats specially. Each is known by its label, which is the only thing the engine sends. */
