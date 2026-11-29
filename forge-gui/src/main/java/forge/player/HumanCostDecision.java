@@ -281,8 +281,10 @@ public class HumanCostDecision extends CostDecisionMakerBase {
 
         if (type.equals("All")) {
             final String question = Localizer.getInstance().getMessage("lblExileNCardsFromYourZone", list.size(), cost.from.get(0).getTranslatedName());
-            final boolean confirmed = list.size() > 1 && ability != null && ability.getHostCard() != null
-                    ? controller.confirmWithAffectedCards(ability, question, Collections.emptyList(), list, false)
+            final List<Card> shown = ability == null ? Collections.emptyList()
+                    : PlayerController.distinctAffectedCards(ability.getHostCard(), list);
+            final boolean confirmed = !shown.isEmpty()
+                    ? controller.confirmWithAffectedCards(ability, question, Collections.emptyList(), shown, false)
                     : controller.confirmPayment(cost, question, ability);
             if (confirmed) {
                 return PaymentDecision.card(list);

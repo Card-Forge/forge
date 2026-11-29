@@ -755,23 +755,31 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
     @Override
     public boolean confirmAction(final SpellAbility sa, final PlayerActionConfirmMode mode, final String message,
                                  List<String> options, Card cardToShow, Map<String, Object> params) {
-        // Another card should be displayed in the prompt on mouse over rather than the SA source
-        if (cardToShow != null) {
-            tempShowCard(cardToShow);
-            boolean result = options.isEmpty() ? InputConfirm.confirm(this, cardToShow.getView(), sa, message)
-                    : InputConfirm.confirm(this, cardToShow.getView(), message, true, options);
-            endTempShowCards();
-            recordConfirm(cardToShow.getView(), result);
+        // Affected cards come first: they are shown next to the host, even if there is just one and even if the
+        // effect also supplies cardToShow (the legacy one-card prompt cannot show the host as well)
+        final Card host = sa == null ? null : sa.getHostCard();
+        final List<Card> affected = host == null ? Collections.emptyList()
+                : PlayerController.distinctAffectedCards(host, getAffectedCards(params));
+        if (!affected.isEmpty()) {
+            // the card of the legacy prompt was always shown to the player, keep doing that for it
+            final boolean seen = params.containsKey(AFFECTED_CARDS_SEEN)
+                    || (cardToShow != null && affected.size() == 1 && affected.get(0).equals(cardToShow));
+            final boolean result = confirmWithAffectedCards(sa, message, options, affected, seen);
+            recordConfirm(sa, result);
             return result;
         }
 
-        // Several affected cards: show all of them next to the host
-        final List<Card> affected = getAffectedCards(params);
-        if (affected.size() > 1 && sa != null && sa.getHostCard() != null) {
-            final boolean result = confirmWithAffectedCards(sa, message, options, affected,
-                    params.containsKey(AFFECTED_CARDS_SEEN));
-            recordConfirm(sa, result);
-            return result;
+        // Another card should be displayed in the prompt on mouse over rather than the SA source
+        if (cardToShow != null) {
+            tempShowCard(cardToShow);
+            try {
+                final boolean result = options.isEmpty() ? InputConfirm.confirm(this, cardToShow.getView(), sa, message)
+                        : InputConfirm.confirm(this, cardToShow.getView(), message, true, options);
+                recordConfirm(cardToShow.getView(), result);
+                return result;
+            } finally {
+                endTempShowCards();
+            }
         }
 
         // The general case: display the source of the SA in the prompt on mouse over
@@ -781,37 +789,41 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
         return result;
     }
 
-    @SuppressWarnings("unchecked")
-    private static List<Card> getAffectedCards(final Map<String, Object> params) {
-        if (params == null || !params.containsKey(AFFECTED_CARDS)) {
+    private static List<?> getAffectedCards(final Map<String, Object> params) {
+        if (params == null || !(params.get(AFFECTED_CARDS) instanceof List<?> list)) {
             return Collections.emptyList();
         }
-        return (List<Card>) params.get(AFFECTED_CARDS);
+        return list;
     }
 
+    /**
+     * @param affected distinct cards other than the host, see {@link PlayerController#distinctAffectedCards}
+     */
     boolean confirmWithAffectedCards(final SpellAbility sa, final String message, final List<String> options,
-                                             final List<Card> affected, final boolean alreadySeen) {
+                                     final List<Card> affected, final boolean alreadySeen) {
         if (alreadySeen) {
             tempShowCards(affected);
         }
-        // All or nothing: a partial grid would misstate what is affected, and hidden cards must stay hidden
-        final boolean allVisible = affected.stream().allMatch(c -> c.getView().canBeShownTo(player.getView()));
-        // a TrackableCollection, so a network client attaches its tracker to the entries
-        final List<CardView> views = allVisible ? CardView.getCollection(affected) : Collections.emptyList();
+        try {
+            // All or nothing: a partial grid would misstate what is affected, and hidden cards must stay hidden
+            final boolean allVisible = affected.stream().allMatch(c -> c.getView().canBeShownTo(player.getView()));
+            // a TrackableCollection, so a network client attaches its tracker to the entries
+            final List<CardView> views = allVisible ? CardView.getCollection(affected) : Collections.emptyList();
 
-        String question = message;
-        if (views.size() > MAX_NAMED_AFFECTED_CARDS) {
-            // the grid shows the cards, so a long list of names would only push the question off the prompt
-            question = question.replace(Lang.joinHomogenous(affected),
-                    localizer.getMessage("lblNAffectedCards", String.valueOf(views.size())));
-        }
+            String question = message;
+            if (views.size() > MAX_NAMED_AFFECTED_CARDS) {
+                // the grid shows the cards, so a long list of names would only push the question off the prompt
+                question = question.replace(Lang.joinHomogenous(affected),
+                        localizer.getMessage("lblNAffectedCards", String.valueOf(views.size())));
+            }
 
-        final boolean result = InputConfirm.confirm(this, sa, question, true,
-                options.isEmpty() ? InputConfirm.defaultOptions : options, views);
-        if (alreadySeen) {
-            endTempShowCards();
+            return InputConfirm.confirm(this, sa, question, true,
+                    options.isEmpty() ? InputConfirm.defaultOptions : options, views);
+        } finally {
+            if (alreadySeen) {
+                endTempShowCards();
+            }
         }
-        return result;
     }
 
     @Override
@@ -2208,16 +2220,36 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
         return getGui().one(prompt, options);
     }
 
+    /** The targeted cards of a cost payment prompt, without duplicates and without the host. Empty if the prompt has no targets. */
+    List<Card> getPaymentAffectedCards(final SpellAbility sa) {
+        if (sa == null || sa.getHostCard() == null || sa.getTargets() == null || !sa.getTargets().isTargetingAnyCard()) {
+            return Collections.emptyList();
+        }
+        final CardView view = sa.getCardView();
+        if (view != null && view.getImprintedCards().size() == 1) {
+            return Collections.emptyList(); // abilities using imprinted as container keep showing that card
+        }
+        return PlayerController.distinctAffectedCards(sa.getHostCard(), sa.getTargets().getTargetCards());
+    }
+
     @Override
     public boolean confirmPayment(final CostPart costPart, final String question, SpellAbility sa) {
+        // Strip Mine and the like: show the host (the sacrificed or paid card) together with every targeted card
+        final List<Card> targeted = getPaymentAffectedCards(sa);
+        if (!targeted.isEmpty()) {
+            final boolean result = confirmWithAffectedCards(sa, question.replaceAll("\n", " "),
+                    Collections.emptyList(), targeted, false);
+            if (result) {
+                macros().addRememberedAction(new PayCostAction(sa.getCardView()));
+            }
+            return result;
+        }
         if (getGui().isLibgdxPort()) {
             CardView cardView = sa.getCardView();
             try {
                 //for cards like Sword-Point Diplomacy and others that uses imprinted as container for their ability
                 if (cardView != null && cardView.getImprintedCards().size() == 1)
                     cardView = CardView.getCardForUi(ImageUtil.getPaperCardFromImageKey(cardView.getImprintedCards().get(0).getCurrentState().getTrackableImageKey()));
-                else if (sa.getTargets() != null && sa.getTargets().isTargetingAnyCard() && sa.getTargets().size() == 1)
-                    cardView = CardView.get(sa.getTargetCard());
                 else if (cardView.getZone() == null || cardView.getZone().isHidden()) {
                     if (!cardView.hasAlternateState()) //don't override if it has alternatestate since it maybe showing alternate view
                         cardView = CardView.getCardForUi(ImageUtil.getPaperCardFromImageKey(cardView.getCurrentState().getTrackableImageKey()));

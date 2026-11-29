@@ -70,13 +70,13 @@ public class InputConfirm extends InputSyncronizedBase {
      public static boolean confirm(final PlayerControllerHuman controller, final CardView card, final SpellAbility sa, final String message, final boolean defaultIsYes, final List<String> options) {
          return confirm(controller, card, sa, message, defaultIsYes, options, Collections.emptyList());
      }
-     /** Confirmation about several cards. They are shown alongside the SA's host card. */
+     /** Confirmation about one or more cards. They are shown alongside the SA's host card. */
      public static boolean confirm(final PlayerControllerHuman controller, final SpellAbility sa, final String message, final boolean defaultIsYes, final List<String> options, final List<CardView> affectedCards) {
          return confirm(controller, null, sa, message, defaultIsYes, options, affectedCards);
      }
      private static boolean confirm(final PlayerControllerHuman controller, final CardView card, final SpellAbility sa, final String message, final boolean defaultIsYes, final List<String> options, final List<CardView> affectedCards) {
          if (controller.getGui().isLibgdxPort()) {
-             if (affectedCards.size() > 1) {
+             if (!affectedCards.isEmpty()) {
                  return controller.getGui().confirmWithCards(CardView.get(sa.getHostCard()), affectedCards, message, defaultIsYes, options);
              }
              CardView dialogCard = card;
@@ -132,14 +132,14 @@ public class InputConfirm extends InputSyncronizedBase {
         } else {
             showMessage(message);
         }
-        if (affectedCards.size() > 1) {
+        if (!affectedCards.isEmpty()) {
             getController().getGui().showAffectedCards(getOwner(), CardView.get(sa.getHostCard()), affectedCards, message);
         }
     }
 
     @Override
     protected void onStop() {
-        if (affectedCards.size() > 1) {
+        if (!affectedCards.isEmpty()) {
             getController().getGui().hideAffectedCards();
         }
     }

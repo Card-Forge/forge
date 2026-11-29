@@ -171,18 +171,35 @@ public abstract class PlayerController {
     /** confirmAction param: set when the deciding player has just been shown {@link #AFFECTED_CARDS}. */
     public static final String AFFECTED_CARDS_SEEN = "AffectedCardsSeen";
 
-    /** Params naming the affected cards. Empty if any of the affected objects is not a card. */
+    /**
+     * Params naming the affected cards. Non-card objects (players) are skipped so that the cards of a mixed list
+     * are still shown, and a card named twice (fighting itself, exchanging with itself) is only listed once.
+     */
     public static Map<String, Object> affectedCardsParams(final Iterable<?> affected) {
         final Map<String, Object> params = Maps.newHashMap();
-        final List<Card> cards = Lists.newArrayList();
-        for (final Object o : affected) {
-            if (!(o instanceof Card c)) {
-                return params;
-            }
-            cards.add(c);
+        final List<Card> cards = distinctAffectedCards(null, affected);
+        if (!cards.isEmpty()) {
+            params.put(AFFECTED_CARDS, cards);
         }
-        params.put(AFFECTED_CARDS, cards);
         return params;
+    }
+
+    /**
+     * The cards a confirmation grid has to show: only cards, without duplicates (first occurrence wins, so the
+     * order is kept) and without the host, which has its own place in the prompt.
+     * @param host the card shown on its own, may be null
+     */
+    public static List<Card> distinctAffectedCards(final Card host, final Iterable<?> affected) {
+        final List<Card> cards = Lists.newArrayList();
+        if (affected == null) {
+            return cards;
+        }
+        for (final Object o : affected) {
+            if (o instanceof Card c && !c.equals(host) && !cards.contains(c)) {
+                cards.add(c);
+            }
+        }
+        return cards;
     }
 
     public final boolean confirmAction(SpellAbility sa, PlayerActionConfirmMode mode, String message, Map<String, Object> params) {
