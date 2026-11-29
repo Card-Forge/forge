@@ -1261,14 +1261,8 @@ public class GameAction {
             affectedPT.addAll(affectedPerLayer.get(StaticAbilityLayer.TEXT));
         }
         if (affectedPerLayer.containsKey(StaticAbilityLayer.TYPE)) {
-            final Set<Card> typeChecked = Collections.newSetFromMap(new IdentityHashMap<>());
-            typeChecked.addAll(affectedPerLayer.get(StaticAbilityLayer.TYPE));
-            // the layer set keeps one object per id, which can be an LKI copy or the object from before a zone change
-            for (StaticEffect se : game.getStaticEffects().getEffects()) {
-                typeChecked.addAll(se.getAffectedCards());
-            }
             // every pass removes and reapplies all effects, so only cards whose type differs from their view need it redone
-            for (Card c : typeChecked) {
+            for (Card c : affectedPerLayer.get(StaticAbilityLayer.TYPE)) {
                 if (c.getType().toString().equals(String.valueOf(c.getCurrentState().getView().getType()))) {
                     continue;
                 }
