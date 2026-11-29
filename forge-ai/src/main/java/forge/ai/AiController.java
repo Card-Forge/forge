@@ -484,6 +484,23 @@ public class AiController {
         return rightapi;
     }
 
+    /** Names of the AI's own evoked creatures that still have a trigger (the sacrifice or the enters effect) on the stack. */
+    private Set<String> evokedCardNamesOnStack() {
+        final Set<String> names = new HashSet<>();
+        for (final SpellAbilityStackInstance si : game.getStack()) {
+            final SpellAbility sa = si.getSpellAbility();
+            final Card host = sa == null ? null : sa.getHostCard();
+            if (host == null || !sa.isTrigger() || !player.equals(sa.getActivatingPlayer())) {
+                continue;
+            }
+            final SpellAbility cast = host.getCastSA();
+            if (sa.getTrigger().isKeyword(Keyword.EVOKE) || (cast != null && cast.isEvoke())) {
+                names.add(host.getName());
+            }
+        }
+        return names;
+    }
+
     private static List<SpellAbility> getPlayableCounters(final CardCollection all) {
         final List<SpellAbility> spellAbility = Lists.newArrayList();
         for (final Card c : all) {
@@ -605,6 +622,9 @@ public class AiController {
         }
         return duplicate ? missing : null;
     }
+
+    /** What a basic land type is worth that a Domain card can count and no land in play has, on top of the usual bonus. */
+    private static final int DOMAIN_TYPE_BONUS = 60;
 
     private Card chooseBestLandToPlay(CardCollection landList) {
         if (landList.isEmpty()) {
@@ -778,6 +798,11 @@ public class AiController {
             }
         }
 
+        // with a Domain card in hand or in play every new basic type is worth more, the colours of the spells in hand are
+        // looked after by the LandPlanner above (#13125)
+        final boolean domain = DomainLands.wantsNewBasicLandTypes(player);
+        final Set<String> haveTypes = domain ? DomainLands.basicLandTypes(player, false) : null;
+
         // pick the land with the best score.
         // use the evaluation plus a modifier for each new color pip and basic type
         Card toReturn = Aggregates.itemWithMax(IterableUtil.filter(landList, Card::hasPlayableLandFace),
@@ -789,6 +814,9 @@ public class AiController {
                         if (CardType.isABasicLandType(cardType) && !basics.contains(cardType)) {
                             score += 25;
                         }
+                    }
+                    if (domain) {
+                        score += DOMAIN_TYPE_BONUS * DomainLands.newBasicLandTypes(card, haveTypes);
                     }
 
                     // TODO handle fetchlands and what they can fetch for
@@ -1173,14 +1201,16 @@ public class AiController {
             Sentry.setExtra("Card", card.getName());
             Sentry.setExtra("SA", sa.toString());
 
-            boolean canPlay = SpellApiToAi.Converter.get(sa).canPlayWithSubs(player, sa).willingToPlay();
+            final AiAbilityDecision apiDecision = SpellApiToAi.Converter.get(sa).canPlayWithSubs(player, sa);
+            boolean canPlay = apiDecision.willingToPlay();
 
             // remove added extra
             Sentry.removeExtra("Card");
             Sentry.removeExtra("SA");
 
             if (!canPlay) {
-                return AiPlayDecision.CantPlayAi;
+                // the one reason the rollouts must not argue with (see isLegalDiscovery): the player casts the spell again
+                return apiDecision.decision() == AiPlayDecision.WouldBeRecast ? AiPlayDecision.WouldBeRecast : AiPlayDecision.CantPlayAi;
             }
             if (sa.isActivatedAbility() && !sa.isSpell() && !sa.isManaAbility() && sa.costHasManaX() && sa.getApi() != ApiType.RollPlanarDice) {
                 // An activated "{X}: ..." ability whose AI did not size X would be paid with X=0: the effect resolves for
@@ -2349,6 +2379,8 @@ public class AiController {
             mustRespond = top.hasParam("AIRespondsToOwnAbility"); // Forced combos (currently defined for Sensei's Divining Top)
             mustRespond |= top.isTrigger() && top.getTrigger().isKeyword(Keyword.EVOKE); // Evoke sacrifice trigger
         }
+        // the response is for the evoked creature, not another one of it (#13091): whichever of its triggers is on top
+        final Set<String> evokedOnStack = evokedCardNamesOnStack();
         if (topOwnedByAI) {
             // AI's own spell: should probably let my stuff resolve first, but may want to copy the SA or respond to it
             // in a scripted timed fashion.
@@ -2378,6 +2410,10 @@ public class AiController {
 
         if (saList.isEmpty()) {
             saList = ComputerUtilAbility.getSpellAbilities(cards, player);
+        }
+        if (!evokedOnStack.isEmpty()) {
+            // a second Solitude cast while the triggers of the first are on the stack: let them resolve and look again
+            saList.removeIf(sa -> sa.isSpell() && sa.getHostCard() != null && evokedOnStack.contains(sa.getHostCard().getName()));
         }
 
         final SpellAbility hexmage = sureHexmageImpending(saList);
@@ -2691,6 +2727,9 @@ public class AiController {
                     continue;
                 }
                 counter.setActivatingPlayer(player);
+                if (wastedCounter(counter, top)) {
+                    continue; // the spell can't be countered (#13124)
+                }
                 // AILogic$ Never: out, unless it is one of the kinds that can be judged and discovery or a ramp deck's
                 // key card asks for it (Kozilek, the Great Distortion's counter)
                 final boolean guarded = GuardedAbilities.isNeverLogic(counter);
@@ -2713,6 +2752,12 @@ public class AiController {
                     counter.resetTargets(); // not castable after all
                 }
             }
+        }
+        // CounterAi refuses a spell that can't be countered, but a play it refuses can still come back as a discovery
+        // (isLegalDiscovery lets CantPlayAi through): no rollout may spend a counterspell on it (#13124)
+        if (top != null) {
+            extras.removeIf(sa -> wastedCounter(sa, top));
+            approved.removeIf(sa -> wastedCounter(sa, top));
         }
         // Card draw and selection only make sense in response to a spell or at the end step; during combat only
         // interaction is worth an instant.
@@ -2765,6 +2810,15 @@ public class AiController {
             FlatMonteCarloStats.noteFailure("reactive: " + e);
             return shown.isEmpty() ? null : shown.get(0);
         }
+    }
+
+    /**
+     * A counterspell aimed at a spell that can't be countered: Sigarda cast with the mana of Delighted Halfling, a spell
+     * cast with Cavern of Souls, a Carnage Tyrant. The counterspell does nothing to it, so it only gives away the card
+     * (and, for Strix Serenade, a Bird to the opponent). The same test as {@link forge.ai.ability.CounterAi}.
+     */
+    private static boolean wastedCounter(final SpellAbility sa, final SpellAbility top) {
+        return sa != null && top != null && sa.getApi() == ApiType.Counter && top.isSpell() && !top.isCounterableBy(sa);
     }
 
     private boolean usesFlatMonteCarlo(final boolean mustRespond) {
@@ -3206,8 +3260,8 @@ public class AiController {
         }
         switch (opinion) {
             case CantPlaySa, CantAfford, CantAffordX, StopRunawayActivations, TimingRestrictions,
-                    WouldDestroyLegend, WouldBecomeZeroToughnessCreature:
-                return false;
+                    WouldDestroyLegend, WouldBecomeZeroToughnessCreature, WouldBeRecast:
+                return false; // WouldBeRecast: the player casts the bounced spell again, the rollouts do not see that
             default:
                 break;
         }

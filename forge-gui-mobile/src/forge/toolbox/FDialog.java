@@ -72,6 +72,17 @@ public abstract class FDialog extends FOverlay {
         title = title0;
     }
 
+    /** Whether the dialog has been slid away to look at the screen behind it. */
+    protected boolean isPromptHidden() {
+        return finishedFirstReveal && revealPercent == 0;
+    }
+
+    /** Slides the dialog away, or back, as a swipe would. */
+    protected void setPromptHidden(boolean hidden) {
+        if (!finishedFirstReveal) { return; }
+        updateRevealAnimation((hidden ? -3 : 3) * Forge.getScreenHeight());
+    }
+
     protected float getBottomMargin() {
         return 0;
     }
