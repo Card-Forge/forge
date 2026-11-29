@@ -7,31 +7,25 @@ import forge.gamemodes.net.ForgeLobbyClient.Room;
 import forge.gamemodes.net.server.ServerGameLobby;
 import forge.gui.FThreads;
 import forge.gui.GuiBase;
-import okhttp3.MediaType;
-import okhttp3.OkHttpClient;
-import okhttp3.Request;
-import okhttp3.RequestBody;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 /** Shared request queue and publication lifecycle for the online lobby. */
 public final class ForgeLobbyDirectoryService {
     private static final URI REGISTRY = URI.create("https://forge-lobby.pages.dev/api/v1/lobbies");
     private static final int MAX_RESPONSE_BYTES = 512 * 1024;
-    private static final OkHttpClient HTTP = new OkHttpClient.Builder()
-            .callTimeout(8, TimeUnit.SECONDS)
-            .followRedirects(false)
-            .followSslRedirects(false)
-            .retryOnConnectionFailure(false)
-            .build();
+    private static final int TIMEOUT_MILLIS = 8000;
 
     private final ScheduledExecutorService requests = Executors.newSingleThreadScheduledExecutor(task -> {
         final Thread thread = new Thread(task, "Forge public lobby");
@@ -58,17 +52,31 @@ public final class ForgeLobbyDirectoryService {
 
     private static ForgeLobbyClient.Response request(final URI uri, final String method, final String token,
                                                     final String body, final boolean readBody) throws IOException {
-        final Request.Builder builder = new Request.Builder().url(uri.toString()).header("Accept", "application/json")
-                .method(method, body == null ? null : RequestBody.create(MediaType.get("application/json"), body));
-        if (token != null) {
-            builder.header("Authorization", "Bearer " + token);
-        }
-        try (var response = HTTP.newCall(builder.build()).execute()) {
-            if (!readBody || !response.isSuccessful() || response.body() == null) {
-                return new ForgeLobbyClient.Response(response.code(), "");
+        final HttpURLConnection connection = (HttpURLConnection) uri.toURL().openConnection();
+        try {
+            connection.setRequestMethod(method);
+            connection.setInstanceFollowRedirects(false);
+            connection.setConnectTimeout(TIMEOUT_MILLIS);
+            connection.setReadTimeout(TIMEOUT_MILLIS);
+            connection.setRequestProperty("Accept", "application/json");
+            if (token != null) {
+                connection.setRequestProperty("Authorization", "Bearer " + token);
             }
-            try (var input = response.body().byteStream()) {
-                final var result = new java.io.ByteArrayOutputStream();
+            if (body != null) {
+                final byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+                connection.setDoOutput(true);
+                connection.setFixedLengthStreamingMode(bytes.length);
+                connection.setRequestProperty("Content-Type", "application/json");
+                try (OutputStream output = connection.getOutputStream()) {
+                    output.write(bytes);
+                }
+            }
+            final int status = connection.getResponseCode();
+            if (!readBody || status < 200 || status >= 300) {
+                return new ForgeLobbyClient.Response(status, "");
+            }
+            try (InputStream input = connection.getInputStream()) {
+                final ByteArrayOutputStream result = new ByteArrayOutputStream();
                 final byte[] buffer = new byte[4096];
                 int count;
                 while ((count = input.read(buffer)) != -1) {
@@ -77,8 +85,10 @@ public final class ForgeLobbyDirectoryService {
                     }
                     result.write(buffer, 0, count);
                 }
-                return new ForgeLobbyClient.Response(response.code(), new String(result.toByteArray(), StandardCharsets.UTF_8));
+                return new ForgeLobbyClient.Response(status, result.toString(StandardCharsets.UTF_8.name()));
             }
+        } finally {
+            connection.disconnect();
         }
     }
 
