@@ -440,7 +440,7 @@ public abstract class FTitleBarBase extends SkinnedMenuBar {
         protected void onClick() {
             if (!displayText.isEmpty()) {
                 try {
-                    new AutoUpdater(false).attemptToUpdate(CompletableFuture.supplyAsync(() -> RSSReader.getCommitLog(GITHUB_COMMITS_ATOM, BuildInfo.getTimestamp(), FControl.instance.getSnapsTimestamp())));
+                    new AutoUpdater(false, () -> FControl.instance.canExitForge(true)).attemptToUpdate(CompletableFuture.supplyAsync(() -> RSSReader.getCommitLog(GITHUB_COMMITS_ATOM, BuildInfo.getTimestamp(), FControl.instance.getSnapsTimestamp())));
                 } catch (Exception e) {
                     e.printStackTrace();
                 }

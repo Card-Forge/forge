@@ -236,7 +236,7 @@ public enum FControl implements KeyEventDispatcher {
 
         try {
             if (BuildInfo.isDevelopmentVersion() && prefs.getPrefBoolean(FPref.CHECK_SNAPSHOT_AT_STARTUP)) {
-                AutoUpdater au = new AutoUpdater(false);
+                AutoUpdater au = new AutoUpdater(false, () -> canExitForge(true));
                 if (au.verifyUpdateable()) {
                     snapsVersion = au.getSnapsBuildDate();
                 }

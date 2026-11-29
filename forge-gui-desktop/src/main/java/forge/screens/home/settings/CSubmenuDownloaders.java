@@ -5,6 +5,7 @@ import javax.swing.SwingUtilities;
 import forge.control.FControl;
 import forge.download.AutoUpdater;
 import forge.download.GuiDownloader;
+import forge.download.InstallManager;
 import forge.gui.ImportDialog;
 import forge.gui.UiCommand;
 import forge.gui.download.GuiDownloadAchievementImages;
@@ -16,7 +17,9 @@ import forge.gui.download.GuiDownloadSetPicturesLQ;
 import forge.gui.download.GuiDownloadSkins;
 import forge.gui.error.BugReporter;
 import forge.gui.framework.ICDoc;
+import forge.gui.util.SOptionPane;
 import forge.util.BuildInfo;
+import forge.util.Localizer;
 import forge.util.RSSReader;
 
 import java.util.concurrent.CompletableFuture;
@@ -34,7 +37,22 @@ public enum CSubmenuDownloaders implements ICDoc {
     SINGLETON_INSTANCE;
 
     private final UiCommand cmdLicensing = VSubmenuDownloaders.SINGLETON_INSTANCE::showLicensing;
-    private final UiCommand cmdCheckForUpdates = () -> new AutoUpdater(false).attemptToUpdate(CompletableFuture.supplyAsync(() -> RSSReader.getCommitLog(GITHUB_COMMITS_ATOM, BuildInfo.getTimestamp(), FControl.instance.getSnapsTimestamp())));
+    private final UiCommand cmdCheckForUpdates = () -> new AutoUpdater(false, () -> FControl.instance.canExitForge(true)).attemptToUpdate(CompletableFuture.supplyAsync(() -> RSSReader.getCommitLog(GITHUB_COMMITS_ATOM, BuildInfo.getTimestamp(), FControl.instance.getSnapsTimestamp())));
+    private final UiCommand cmdManageModules = () -> {
+        String version = BuildInfo.getVersionString();
+        if (!InstallManager.isAvailable(version)) {
+            SOptionPane.showMessageDialog(Localizer.getInstance().getMessage("lblInstallManagerUnavailable"));
+            return;
+        }
+        if (!FControl.instance.canExitForge(true)) {
+            return;
+        }
+        if (!InstallManager.launch(version, "forge")) {
+            SOptionPane.showMessageDialog(Localizer.getInstance().getMessage("lblInstallManagerUnavailable"));
+            return;
+        }
+        System.exit(0);
+    };
     private final UiCommand cmdDownloadCardImages = () -> new DialogDownloadCardImages().show();
 
     private final UiCommand cmdPicDownload = () -> new GuiDownloader(new GuiDownloadPicturesLQ()).show();
@@ -60,6 +78,7 @@ public enum CSubmenuDownloaders implements ICDoc {
     public void initialize() {
         final VSubmenuDownloaders view = VSubmenuDownloaders.SINGLETON_INSTANCE;
         view.setCheckForUpdatesCommand(cmdCheckForUpdates);
+        view.setManageModulesCommand(cmdManageModules);
         view.setDownloadCardImagesCommand(cmdDownloadCardImages);
         view.setDownloadPicsCommand(cmdPicDownload);
         view.setDownloadPicsHQCommand(cmdPicDownloadHQ);

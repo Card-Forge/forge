@@ -18,6 +18,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
+import java.util.function.BooleanSupplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -31,6 +32,7 @@ public class AutoUpdater {
     public static String[] updateChannels = new String[]{ "none", "snapshot", "release"};
 
     private final boolean isLoading;
+    private final BooleanSupplier canExit;
     private String updateChannel;
     private String version;
     private final String buildVersion;
@@ -40,8 +42,10 @@ public class AutoUpdater {
     private String buildDate = "";
     private Date snapsBuildDate;
 
-    public AutoUpdater(boolean loading) {
+    /** @param canExit asks the user whether Forge may close, before an update closes it */
+    public AutoUpdater(boolean loading, BooleanSupplier canExit) {
         isLoading = loading;
+        this.canExit = canExit;
         updateChannel = FModel.getPreferences().getPref(ForgePreferences.FPref.AUTO_UPDATE);
         buildVersion = BuildInfo.getVersionString();
     }
@@ -192,6 +196,14 @@ public class AutoUpdater {
         String message = localizer.getMessage("lblNewVersionForgeAvailableUpdateConfirm", v, b) + logs;
         final List<String> options = List.of(localizer.getMessage("lblUpdateNow"), localizer.getMessage("lblUpdateLater"));
         if (SOptionPane.showOptionDialog(message, localizer.getMessage("lblNewVersionAvailable"), null, options, 0) == 0) {
+            if (InstallManager.isAvailable(buildVersion)) {
+                if (!canExit.getAsBoolean()) {
+                    return false;
+                }
+                if (InstallManager.launch(buildVersion, "forge")) {
+                    System.exit(0);
+                }
+            }
             return downloadFromForge();
         }
 
