@@ -73,7 +73,12 @@ public final class ForgeLobbyClient {
     }
 
     public record Room(String name, String format, String language, String address, int port,
-                       String version, String status, int availableSlots) {
+                       String version, String status, int availableSlots, Integer capacity, Integer players,
+                       String description, String updatedAt) {
+        public boolean canJoin() {
+            return "open".equals(status) && availableSlots > 0;
+        }
+
         public String connectionAddress() {
             return (address.contains(":") ? "[" + address + "]" : address) + ":" + port;
         }
@@ -86,7 +91,9 @@ public final class ForgeLobbyClient {
                 final JsonObject room = item.getAsJsonObject();
                 result.add(new Room(string(room, "name"), string(room, "format"), string(room, "language"),
                         string(room, "address"), room.get("port").getAsInt(), string(room, "version"),
-                        string(room, "status"), room.get("availableSlots").getAsInt()));
+                        string(room, "status"), room.get("availableSlots").getAsInt(),
+                        optionalInt(room, "capacity"), optionalInt(room, "players"),
+                        string(room, "description"), string(room, "updatedAt")));
             }
         } catch (final IllegalStateException | IllegalArgumentException | NullPointerException e) {
             throw new IOException("Invalid Forge Lobby room list", e);
@@ -94,11 +101,16 @@ public final class ForgeLobbyClient {
         return result;
     }
 
-    public List<Room> listJoinable() throws IOException, InterruptedException {
-        return list().stream().filter(room -> room != null && "open".equals(room.status())
-                && room.availableSlots() > 0 && room.address() != null
+    public List<Room> listDiscoverable() throws IOException, InterruptedException {
+        return list().stream().filter(room -> room.address() != null
                 && !room.address().trim().isEmpty() && room.port() > 0 && room.port() <= 65535)
                 .collect(Collectors.toList());
+    }
+
+    private static Integer optionalInt(final JsonObject room, final String key) {
+        final JsonElement field = room.get(key);
+        return field != null && field.isJsonPrimitive() && field.getAsJsonPrimitive().isNumber()
+                ? field.getAsInt() : null;
     }
 
     public Publication publish(final Announcement announcement) throws IOException, InterruptedException {

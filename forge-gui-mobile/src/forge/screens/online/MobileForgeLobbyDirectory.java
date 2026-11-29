@@ -28,6 +28,7 @@ import java.net.InetSocketAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.function.Consumer;
@@ -114,7 +115,7 @@ final class MobileForgeLobbyDirectory {
         loading = true;
         REQUESTS.execute(() -> {
             try {
-                final List<Room> rooms = api.listJoinable();
+                final List<Room> rooms = api.listDiscoverable();
                 if (rooms.isEmpty()) {
                     FThreads.invokeInEdtLater(() -> {
                         loading = false;
@@ -122,16 +123,9 @@ final class MobileForgeLobbyDirectory {
                     });
                     return;
                 }
-                // The synchronous chooser uses the render thread for its dialog.
-                FThreads.invokeInBackgroundThread(() -> {
-                    final Room room = SGuiChoose.oneOrNone(label("lblForgeLobbyPickRoom"), rooms, null,
-                            ForgeLobbyLabels::room);
-                    FThreads.invokeInEdtLater(() -> {
-                        loading = false;
-                        if (room != null) {
-                            join.accept(room.connectionAddress());
-                        }
-                    });
+                FThreads.invokeInEdtLater(() -> {
+                    loading = false;
+                    showRooms(rooms, join);
                 });
             } catch (final IOException | InterruptedException e) {
                 FThreads.invokeInEdtLater(() -> {
@@ -140,6 +134,34 @@ final class MobileForgeLobbyDirectory {
                 });
             }
         });
+    }
+
+    private static void showRooms(final List<Room> rooms, final Consumer<String> join) {
+        // The synchronous chooser uses the render thread for its dialog.
+        FThreads.invokeInBackgroundThread(() -> {
+            final Room room = SGuiChoose.oneOrNone(label("lblForgeLobbyPickRoom"), rooms, null, ForgeLobbyLabels::room);
+            if (room != null) {
+                FThreads.invokeInEdtLater(() -> showRoomDetails(room, rooms, join));
+            }
+        });
+    }
+
+    private static void showRoomDetails(final Room room, final List<Room> rooms, final Consumer<String> join) {
+        final Locale locale = Locale.forLanguageTag(FModel.getPreferences().getPref(FPref.UI_LANGUAGE).replace('_', '-'));
+        final List<String> options = room.canJoin()
+                ? List.of(label("lblForgeLobbyJoin"), label("lblCopy"), label("lblBack"))
+                : List.of(label("lblCopy"), label("lblBack"));
+        FOptionPane.showOptionDialog(ForgeLobbyLabels.roomDetails(room, locale), label("lblForgeLobbyDetailsTitle"),
+                null, options, options.size() - 1, result -> {
+                    if (room.canJoin() && result == 0) {
+                        join.accept(room.connectionAddress());
+                    } else if (result == (room.canJoin() ? 1 : 0)) {
+                        GuiBase.getInterface().copyToClipboard(room.connectionAddress());
+                        showRoomDetails(room, rooms, join);
+                    } else if (result == options.size() - 1) {
+                        showRooms(rooms, join);
+                    }
+                });
     }
 
     static void publish(final String suggestedAddress) {
@@ -157,9 +179,11 @@ final class MobileForgeLobbyDirectory {
             return;
         }
         final var preview = new Announcement("", "", "", 2, 1, "", listeningAddress.getPort(), "", "", true);
-        final String summary = ForgeLobbyLabels.publication(ForgeLobbyRoomSync.snapshot(preview, lobby).announcement());
+        final Announcement room = ForgeLobbyRoomSync.snapshot(preview, lobby).announcement();
+        final String summary = ForgeLobbyLabels.publication(room);
         final FTextField directory = new FTextField(ForgeLobbyClient.directoryUrl());
         final FTextField address = new FTextField(suggestedAddress);
+        final FTextField description = new FTextField(ForgeLobbyLabels.defaultDescription(room));
         final FComboBox<Language> language = new FComboBox<>(Language.values());
         language.setSelectedItem(Language.forLocale(FModel.getPreferences().getPref(FPref.UI_LANGUAGE)));
 
@@ -167,9 +191,10 @@ final class MobileForgeLobbyDirectory {
             private final FLabel[] labels = {
                 add(new FLabel.Builder().text(label("lblForgeLobbyDirectoryField")).build()),
                 add(new FLabel.Builder().text(label("lblForgeLobbyPublicHost")).build()),
-                add(new FLabel.Builder().text(label("lblForgeLobbyLanguage")).build())
+                add(new FLabel.Builder().text(label("lblForgeLobbyLanguage")).build()),
+                add(new FLabel.Builder().text(label("lblForgeLobbyDescription")).build())
             };
-            private final FTextField[] inputs = {add(directory), add(address), add(language)};
+            private final FTextField[] inputs = {add(directory), add(address), add(language), add(description)};
 
             @Override
             protected void doLayout(final float width, final float height) {
@@ -184,7 +209,7 @@ final class MobileForgeLobbyDirectory {
                 }
             }
         };
-        fields.setHeight(3 * (directory.getHeight() + Utils.scale(6)));
+        fields.setHeight(4 * (directory.getHeight() + Utils.scale(6)));
         new FOptionPane(summary, null, label("lblForgeLobbyPublish"), null, fields,
                 List.of(label("lblOK"), label("lblCancel")), 1, null) {
             @Override
@@ -203,6 +228,11 @@ final class MobileForgeLobbyDirectory {
                     setMessage(summary + "\n" + label("lblForgeLobbyInvalidDirectoryUrl"));
                     return;
                 }
+                final String note = description.getText().trim();
+                if (note.length() > ForgeLobbyLabels.MAX_DESCRIPTION_LENGTH) {
+                    setMessage(summary + "\n" + label("lblForgeLobbyDescriptionTooLong"));
+                    return;
+                }
                 final ForgeLobbyClient api;
                 try {
                     api = ForgeLobbyClient.selectDirectory(directory.getText(), MobileForgeLobbyDirectory::request);
@@ -211,12 +241,12 @@ final class MobileForgeLobbyDirectory {
                     return;
                 }
                 super.setResult(result);
-                publish(api, closed, host, language.getSelectedItem().apiValue());
+                publish(api, closed, host, language.getSelectedItem().apiValue(), note);
             }
         }.show();
     }
 
-    private static void publish(final ForgeLobbyClient api, final ChannelFuture closed, final String host, final String language) {
+    private static void publish(final ForgeLobbyClient api, final ChannelFuture closed, final String host, final String language, final String description) {
         final FServerManager server = FServerManager.getInstance();
         final var lobby = server.getHostedLobby();
         if (closed != server.getServerCloseFuture() || closed.isDone() || publishing == closed || lobby == null
@@ -224,7 +254,7 @@ final class MobileForgeLobbyDirectory {
             return;
         }
         final var details = new Announcement("", "", language, 2, 1, host, listeningAddress.getPort(),
-                GuiBase.getInterface().getCurrentVersion(), "", true);
+                GuiBase.getInterface().getCurrentVersion(), description, true);
         final var initial = ForgeLobbyRoomSync.snapshot(details, lobby);
         publishing = closed;
         REQUESTS.execute(() -> {

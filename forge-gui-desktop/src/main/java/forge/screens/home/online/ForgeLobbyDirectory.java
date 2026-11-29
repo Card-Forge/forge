@@ -10,6 +10,7 @@ import forge.gamemodes.net.ForgeLobbyClient.Publication;
 import forge.gamemodes.net.ForgeLobbyClient.Room;
 import forge.gamemodes.net.server.FServerManager;
 import forge.gamemodes.net.server.ServerGameLobby;
+import forge.gui.GuiBase;
 import forge.toolbox.FComboBox;
 import forge.toolbox.FLabel;
 import forge.toolbox.FOptionPane;
@@ -31,6 +32,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
@@ -90,7 +92,7 @@ final class ForgeLobbyDirectory {
         loading = true;
         REQUESTS.execute(() -> {
             try {
-                final List<RoomChoice> rooms = api.listJoinable().stream()
+                final List<RoomChoice> rooms = api.listDiscoverable().stream()
                         .map(RoomChoice::new)
                         .toList();
                 SwingUtilities.invokeLater(() -> {
@@ -99,11 +101,7 @@ final class ForgeLobbyDirectory {
                         FOptionPane.showMessageDialog(label("lblForgeLobbyEmpty"), label("lblForgeLobbyTitle"));
                         return;
                     }
-                    final RoomChoice choice = FOptionPane.showInputDialog(label("lblForgeLobbyPickRoom"),
-                            label("lblForgeLobbyTitle"), FOptionPane.INFORMATION_ICON, "", rooms);
-                    if (choice != null) {
-                        join.accept(choice.room().connectionAddress());
-                    }
+                    showRooms(rooms, join);
                 });
             } catch (final IOException | InterruptedException e) {
                 SwingUtilities.invokeLater(() -> {
@@ -112,6 +110,41 @@ final class ForgeLobbyDirectory {
                 });
             }
         });
+    }
+
+    private static void showRooms(final List<RoomChoice> rooms, final Consumer<String> join) {
+        while (true) {
+            final RoomChoice choice = FOptionPane.showInputDialog(label("lblForgeLobbyPickRoom"),
+                    label("lblForgeLobbyTitle"), FOptionPane.INFORMATION_ICON, "", rooms);
+            if (choice == null) {
+                return;
+            }
+            final Room room = choice.room();
+            final Locale locale = Locale.forLanguageTag(FModel.getPreferences().getPref(FPref.UI_LANGUAGE).replace('_', '-'));
+            final String details = escapeHtml(ForgeLobbyLabels.roomDetails(room, locale));
+            final List<String> options = room.canJoin()
+                    ? List.of(label("lblForgeLobbyJoin"), label("lblCopy"), label("lblBack"))
+                    : List.of(label("lblCopy"), label("lblBack"));
+            final int copyOption = room.canJoin() ? 1 : 0;
+            int result;
+            do {
+                result = FOptionPane.showOptionDialog(details, label("lblForgeLobbyDetailsTitle"), null, options, options.size() - 1);
+                if (result == copyOption) {
+                    GuiBase.getInterface().copyToClipboard(room.connectionAddress());
+                }
+            } while (result == copyOption);
+            if (room.canJoin() && result == 0) {
+                join.accept(room.connectionAddress());
+                return;
+            }
+            if (result < 0) {
+                return;
+            }
+        }
+    }
+
+    private static String escapeHtml(final String text) {
+        return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
     }
 
     static void publish(final String suggestedAddress) {
@@ -152,8 +185,15 @@ final class ForgeLobbyDirectory {
         fields.add(language);
 
         final Announcement preview = new Announcement("", "", "", 2, 1, "", listeningAddress.getPort(), "", "", true);
-        final String summary = ForgeLobbyLabels.publication(ForgeLobbyRoomSync.snapshot(preview, lobby).announcement())
-                .replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+        final Announcement room = ForgeLobbyRoomSync.snapshot(preview, lobby).announcement();
+        final String summary = escapeHtml(ForgeLobbyLabels.publication(room));
+        final FTextField description = new FTextField.Builder().maxLength(ForgeLobbyLabels.MAX_DESCRIPTION_LENGTH)
+                .text(ForgeLobbyLabels.defaultDescription(room)).build();
+        description.setColumns(25);
+        final FLabel descriptionLabel = new FLabel.Builder().text(label("lblForgeLobbyDescription")).build();
+        descriptionLabel.setLabelFor(description);
+        fields.add(descriptionLabel);
+        fields.add(description);
         final FOptionPane dialog = new FOptionPane(summary, label("lblForgeLobbyPublish"),
                 FOptionPane.INFORMATION_ICON, fields, List.of(label("lblOK"), label("lblCancel")), 1);
         final ForgeLobbyClient api;
@@ -181,7 +221,7 @@ final class ForgeLobbyDirectory {
             dialog.dispose();
         }
         final Announcement details = new Announcement("", "", ((Language) language.getSelectedItem()).apiValue(),
-                2, 1, host, listeningAddress.getPort(), BuildInfo.getVersionString(), "", true);
+                2, 1, host, listeningAddress.getPort(), BuildInfo.getVersionString(), description.getText().trim(), true);
         final RoomState initial = ForgeLobbyRoomSync.snapshot(details, lobby);
         publishing = closed;
         REQUESTS.execute(() -> {
