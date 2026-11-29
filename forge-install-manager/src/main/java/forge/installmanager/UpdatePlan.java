@@ -14,13 +14,11 @@ public final class UpdatePlan {
     private final List<Manifest.Pack> download;
     private final List<String> delete;
     private final Set<String> wantedPacks;
-    private final boolean adopting;
 
-    private UpdatePlan(List<Manifest.Pack> download, List<String> delete, Set<String> wantedPacks, boolean adopting) {
+    private UpdatePlan(List<Manifest.Pack> download, List<String> delete, Set<String> wantedPacks) {
         this.download = download;
         this.delete = delete;
         this.wantedPacks = wantedPacks;
-        this.adopting = adopting;
     }
 
     /**
@@ -53,13 +51,13 @@ public final class UpdatePlan {
     public static Set<String> withDependencies(Manifest remote, Set<String> wanted) {
         Set<String> result = new HashSet<>(wanted);
         for (Manifest.Module m : remote.modules) {
-            if (m.required) {
-                result.add(m.id);
+            if (m.required()) {
+                result.add(m.id());
             }
         }
         for (Manifest.Module m : remote.modules) {
-            if (result.contains(m.id) && m.requires != null) {
-                result.add(m.requires);
+            if (result.contains(m.id()) && m.requires() != null) {
+                result.add(m.requires());
             }
         }
         return result;
@@ -67,7 +65,7 @@ public final class UpdatePlan {
 
     public static boolean hasGui(Manifest remote, Set<String> modules) {
         for (Manifest.Module m : remote.modules) {
-            if (m.gui && modules.contains(m.id)) {
+            if (m.gui() && modules.contains(m.id())) {
                 return true;
             }
         }
@@ -78,8 +76,7 @@ public final class UpdatePlan {
         List<Manifest.Pack> download = new ArrayList<>();
         Set<String> delete = new TreeSet<>();
         for (Manifest.Pack p : remote.packs) {
-            Manifest.Pack old = installed.pack(p.id);
-            if (wanted.contains(p.id) && (old == null || !old.sha256.equals(p.sha256))) {
+            if (wanted.contains(p.id) && changed(installed, p)) {
                 download.add(p);
             }
         }
@@ -92,7 +89,13 @@ public final class UpdatePlan {
                 }
             }
         }
-        return new UpdatePlan(download, new ArrayList<>(delete), wanted, false);
+        return new UpdatePlan(download, new ArrayList<>(delete), wanted);
+    }
+
+    /** Whether a release pack differs from the installed one; every pack differs when nothing is recorded. */
+    public static boolean changed(Manifest installed, Manifest.Pack p) {
+        Manifest.Pack old = installed == null ? null : installed.pack(p.id);
+        return old == null || !old.sha256.equals(p.sha256);
     }
 
     private static UpdatePlan adopt(Path installDir, Manifest remote, Set<String> wanted) throws IOException {
@@ -119,7 +122,7 @@ public final class UpdatePlan {
                 delete.add(file);
             }
         }
-        return new UpdatePlan(download, delete, wanted, true);
+        return new UpdatePlan(download, delete, wanted);
     }
 
     /** The channel the installed build came from, so an update stays on it; release when it cannot tell. */
@@ -159,11 +162,24 @@ public final class UpdatePlan {
 
     /** Whether the folder is empty, missing, or holds a Forge install, so it is safe to install into. */
     public static boolean looksLikeForge(Path folder) throws IOException {
-        if (!Files.isDirectory(folder) || isForgeInstall(folder)) {
-            return true;
+        return !hasFiles(folder) || isForgeInstall(folder);
+    }
+
+    public static boolean hasFiles(Path folder) throws IOException {
+        if (!Files.isDirectory(folder)) {
+            return false;
         }
         try (var entries = Files.list(folder)) {
-            return entries.allMatch(p -> p.getFileName().toString().equals(Applier.STAGING_DIR));
+            return entries.findAny().isPresent();
+        }
+    }
+
+    /** The folder itself when it is empty or holds Forge, else a Forge folder inside it, so other files are never touched. */
+    public static Path safeFolder(Path folder) {
+        try {
+            return looksLikeForge(folder) ? folder : folder.resolve("Forge");
+        } catch (IOException e) {
+            return folder.resolve("Forge");
         }
     }
 
@@ -199,10 +215,6 @@ public final class UpdatePlan {
     /** The packs the folder holds once the plan is applied. */
     public Set<String> wantedPacks() {
         return wantedPacks;
-    }
-
-    public boolean adopting() {
-        return adopting;
     }
 
     public boolean isEmpty() {

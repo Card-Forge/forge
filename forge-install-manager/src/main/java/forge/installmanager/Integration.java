@@ -13,7 +13,7 @@ import java.util.Set;
 
 /** Shortcuts and the Windows Settings > Apps entry for an install folder. Windows and Linux only. */
 public final class Integration {
-    private static final boolean WINDOWS = System.getProperty("os.name").startsWith("Windows");
+    static final boolean WINDOWS = System.getProperty("os.name").startsWith("Windows");
     private static final String MANAGER_JAR = "forge-install-manager.jar";
 
     /** @param launcher the launcher's base name, or null for the install manager */
@@ -112,7 +112,7 @@ public final class Integration {
             Files.createDirectories(e.getKey().getParent());
             String target = s.launcher() == null ? javaw() : installDir.resolve(s.launcher() + ".exe").toString();
             String args = s.launcher() == null ? "-jar \"" + installDir.resolve(MANAGER_JAR) + "\"" : "";
-            String icon = s.launcher() == null ? installDir.resolve("forge.exe").toString() : target;
+            String icon = s.launcher() == null ? launcherIcon(installDir) : target;
             script.append("$s = $w.CreateShortcut(").append(quote(e.getKey().toString())).append(")\n")
                     .append("$s.TargetPath = ").append(quote(target)).append('\n')
                     .append("$s.Arguments = ").append(quote(args)).append('\n')
@@ -126,7 +126,6 @@ public final class Integration {
     /** Settings > Apps shows Forge, and its Uninstall and Modify buttons open the install manager. */
     private static void registerApp(Path installDir, String version) throws IOException {
         String manager = "\"" + javaw() + "\" -jar \"" + installDir.resolve(MANAGER_JAR) + "\" run --dir \"" + installDir + "\"";
-        String icon = installDir.resolve(Files.isRegularFile(installDir.resolve("forge.exe")) ? "forge.exe" : "forge-adventure.exe").toString();
         String key = quote(appKey(installDir));
         StringBuilder script = new StringBuilder("New-Item -Path " + key + " -Force | Out-Null\n");
         String[][] values = {
@@ -134,7 +133,7 @@ public final class Integration {
                 {"DisplayVersion", version},
                 {"Publisher", "Forge"},
                 {"InstallLocation", installDir.toString()},
-                {"DisplayIcon", icon},
+                {"DisplayIcon", launcherIcon(installDir)},
                 {"UninstallString", manager + " --uninstall"},
                 {"ModifyPath", manager}};
         for (String[] v : values) {
@@ -143,6 +142,12 @@ public final class Integration {
         }
         script.append("New-ItemProperty -Path ").append(key).append(" -Name 'NoRepair' -Value 1 -PropertyType DWord -Force | Out-Null\n");
         powerShell(script.toString());
+    }
+
+    /** The icon of whichever client is installed, since either may be the only one. */
+    private static String launcherIcon(Path installDir) {
+        Path desktop = installDir.resolve("forge.exe");
+        return (Files.isRegularFile(desktop) ? desktop : installDir.resolve("forge-adventure.exe")).toString();
     }
 
     /** One entry per install folder, so two installs don't overwrite each other's entry. */

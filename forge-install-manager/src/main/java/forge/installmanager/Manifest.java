@@ -31,23 +31,7 @@ public final class Manifest {
     public Boolean desktopShortcut;
 
     /** What the user picks. Carried in the manifest so an older install manager can show modules a newer release adds. */
-    public static final class Module {
-        public String id;
-        public String name;
-        public boolean required;
-        public boolean gui;
-        public String requires;
-
-        public static Module of(ModuleLayout.ModuleInfo info) {
-            Module m = new Module();
-            m.id = info.id();
-            m.name = info.name();
-            m.required = info.required();
-            m.gui = info.gui();
-            m.requires = info.requires();
-            return m;
-        }
-    }
+    public record Module(String id, String name, boolean required, boolean gui, String requires) { }
 
     /** One downloadable archive, part of one module. */
     public static final class Pack {
@@ -72,8 +56,8 @@ public final class Manifest {
                 throw new IOException("Not a module manifest");
             }
             for (Module m : manifest.modules) {
-                if (m.id == null || m.name == null) {
-                    throw new IOException("Invalid module entry " + m.id);
+                if (m.id() == null || m.name() == null) {
+                    throw new IOException("Invalid module entry " + m.id());
                 }
             }
             for (Pack p : manifest.packs) {
@@ -86,27 +70,23 @@ public final class Manifest {
     }
 
     // Paths from a manifest are later deleted or written, so none may point outside the install folder
-    private static void validate(Pack m) throws IOException {
-        if (m.id == null || m.module == null || m.sha256 == null || m.files == null || m.archive == null || !m.archive.matches("[A-Za-z0-9._-]+")) {
-            throw new IOException("Invalid module entry " + m.id);
+    private static void validate(Pack p) throws IOException {
+        if (p.id == null || p.module == null || p.sha256 == null || p.files == null || p.archive == null || !p.archive.matches("[A-Za-z0-9._-]+")) {
+            throw new IOException("Invalid pack entry " + p.id);
         }
-        for (String file : m.files) {
+        for (String file : p.files) {
             if (file == null || file.isEmpty() || file.startsWith("/") || file.contains("\\") || file.contains(":")
                     || ("/" + file + "/").contains("/../")) {
-                throw new IOException("Invalid path in module " + m.id + ": " + file);
+                throw new IOException("Invalid path in pack " + p.id + ": " + file);
             }
         }
     }
 
     /** The install record of a folder, or null when it has none or it cannot be read, which then counts as adoption. */
     public static Manifest readInstalled(Path installDir) {
-        Path record = installDir.resolve(INSTALLED_FILE_NAME);
-        if (!Files.isRegularFile(record)) {
-            return null;
-        }
         try {
-            return read(record);
-        } catch (IOException | RuntimeException e) {
+            return read(installDir.resolve(INSTALLED_FILE_NAME));
+        } catch (IOException e) {
             return null;
         }
     }
@@ -115,15 +95,6 @@ public final class Manifest {
         Path temp = path.resolveSibling(path.getFileName() + ".tmp");
         Files.writeString(temp, GSON.toJson(this), StandardCharsets.UTF_8);
         Files.move(temp, path, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-    }
-
-    public Module module(String id) {
-        for (Module m : modules) {
-            if (m.id.equals(id)) {
-                return m;
-            }
-        }
-        return null;
     }
 
     public Pack pack(String id) {
@@ -135,7 +106,6 @@ public final class Manifest {
         return null;
     }
 
-    /** This manifest with only the given packs. */
     public Manifest only(Set<String> packIds) {
         Manifest result = new Manifest();
         result.version = version;

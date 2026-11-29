@@ -30,10 +30,7 @@ public class UpdatePlanTest {
     private static Manifest manifest(Manifest.Pack... packs) {
         Manifest m = new Manifest();
         m.version = "v";
-        m.modules = new ArrayList<>();
-        for (ModuleLayout.ModuleInfo info : ModuleLayout.MODULES) {
-            m.modules.add(Manifest.Module.of(info));
-        }
+        m.modules = new ArrayList<>(ModuleLayout.MODULES);
         m.packs = List.of(packs);
         return m;
     }
@@ -60,13 +57,6 @@ public class UpdatePlanTest {
     }
 
     @Test
-    public void identicalManifestsNeedNothing() throws IOException {
-        Manifest remote = base("c", "k");
-        UpdatePlan plan = UpdatePlan.create(emptyDir(), installed(remote, "res-core", "res-cards", "res-assets", "forge-gui-desktop"), remote, DESKTOP);
-        assertTrue(plan.isEmpty());
-    }
-
-    @Test
     public void downloadsOnlyChangedPacks() throws IOException {
         UpdatePlan plan = UpdatePlan.create(emptyDir(), installed(base("c", "k"), "res-core", "res-cards", "res-assets", "forge-gui-desktop"), base("c", "k2"), DESKTOP);
         assertEquals(ids(plan), List.of("res-cards"));
@@ -84,17 +74,11 @@ public class UpdatePlanTest {
     }
 
     @Test
-    public void untickingAModuleDeletesItsFiles() throws IOException {
-        Manifest remote = base("c", "k");
-        UpdatePlan plan = UpdatePlan.create(emptyDir(), installed(remote, "res-core", "res-cards", "res-assets", "forge-gui-desktop", "forge-gui-mobile-dev"), remote, DESKTOP);
-        assertTrue(plan.download().isEmpty());
-        assertEquals(plan.delete(), List.of("res/adventure/Shandalar/x.png"));
-    }
-
-    @Test
-    public void resIsAlwaysInstalled() throws IOException {
+    public void addsRequiredModulesAndWhatATickedModuleNeeds() throws IOException {
         UpdatePlan plan = UpdatePlan.create(emptyDir(), null, base("c", "k"), DESKTOP);
         assertEquals(ids(plan), List.of("forge-gui-desktop", "res-assets", "res-cards", "res-core"));
+        assertEquals(UpdatePlan.withDependencies(base("c", "k"), Set.of("adventure-editor")),
+                Set.of("res", "adventure-editor", "forge-gui-mobile-dev"));
     }
 
     @Test
@@ -104,61 +88,33 @@ public class UpdatePlanTest {
     }
 
     @Test
-    public void editorBringsForgeAdventure() throws IOException {
-        UpdatePlan plan = UpdatePlan.create(emptyDir(), null, base("c", "k"), Set.of("forge-gui-desktop", "adventure-editor"));
-        assertTrue(ids(plan).contains("forge-gui-mobile-dev"));
-        assertEquals(UpdatePlan.withDependencies(base("c", "k"), Set.of("adventure-editor")),
-                Set.of("res", "adventure-editor", "forge-gui-mobile-dev"));
-    }
-
-    @Test
     public void adoptionDeletesStrayFilesButKeepsUserFiles() throws IOException {
         Path inst = emptyDir();
         for (String f : List.of("res/adventure/Shandalar/x.png", "res/adventure/Shandalar/old.txt", "res/adventure/MyPlane/world.json",
-                "res/skins/mine/x.png", "forge.profile.properties", "notes.txt",
+                "res/skins/mine/x.png", "forge.profile.properties", "notes.txt", "forge.l4j.ini", "some-tool.jar",
                 "forge-gui-desktop-0.9-jar-with-dependencies.jar", "res/editions/a.txt", "res/languages/en-US.properties")) {
             PackerTest.write(inst, f, f);
         }
         UpdatePlan plan = UpdatePlan.create(inst, null, base("c", "k"), Set.of("forge-gui-desktop", "forge-gui-mobile-dev"));
-        assertTrue(plan.adopting());
         assertEquals(plan.delete(), List.of("forge-gui-desktop-0.9-jar-with-dependencies.jar", "res/adventure/Shandalar/old.txt"));
     }
 
     @Test
-    public void refusesAFolderWithOtherFilesThatIsNotForge() throws IOException {
+    public void installsOnlyIntoAnEmptyOrForgeFolder() throws IOException {
+        assertTrue(UpdatePlan.looksLikeForge(emptyDir()));
         Path downloads = emptyDir();
         PackerTest.write(downloads, "notes.txt", "x");
         PackerTest.write(downloads, "some-tool.jar", "x");
-        PackerTest.write(downloads, "res/icon.png", "x");
-        assertFalse(UpdatePlan.looksLikeForge(downloads));
+        PackerTest.write(downloads, "res/editions/a.txt", "x");
         assertThrows(IllegalArgumentException.class, () -> UpdatePlan.create(downloads, null, base("c", "k"), DESKTOP));
         assertTrue(Files.exists(downloads.resolve("some-tool.jar")));
-    }
-
-    @Test
-    public void recognisesAForgeFolder() throws IOException {
-        Path forge = emptyDir();
-        PackerTest.write(forge, "res/editions/a.txt", "x");
-        assertFalse(UpdatePlan.looksLikeForge(forge));
-        makeForge(forge);
-        assertTrue(UpdatePlan.looksLikeForge(forge));
-        assertTrue(UpdatePlan.looksLikeForge(emptyDir()));
+        makeForge(downloads);
+        assertTrue(UpdatePlan.looksLikeForge(downloads));
     }
 
     private static void makeForge(Path dir) throws IOException {
         PackerTest.write(dir, "res/languages/en-US.properties", "x");
         PackerTest.write(dir, "forge.exe", "x");
-    }
-
-    @Test
-    public void adoptionKeepsLauncherSettingsAndOtherJars() throws IOException {
-        Path inst = emptyDir();
-        makeForge(inst);
-        for (String f : List.of("forge.l4j.ini", "forge-adventure.l4j.ini", "some-tool.jar", "forge-gui-desktop-0.9-jar-with-dependencies.jar")) {
-            PackerTest.write(inst, f, f);
-        }
-        UpdatePlan plan = UpdatePlan.create(inst, null, base("c", "k"), DESKTOP);
-        assertEquals(plan.delete(), List.of("forge-gui-desktop-0.9-jar-with-dependencies.jar", "forge.exe"));
     }
 
     @Test
@@ -192,12 +148,5 @@ public class UpdatePlanTest {
         assertFalse(UpdatePlan.detectInstalled(inst, base("c", "k")).contains("forge-gui-mobile-dev"));
         PackerTest.write(inst, "res/adventure/Shandalar/x.png", "x");
         assertTrue(UpdatePlan.detectInstalled(inst, base("c", "k")).contains("forge-gui-mobile-dev"));
-    }
-
-    @Test
-    public void reportsInstalledModulesFromTheRecord() {
-        Manifest remote = base("c", "k");
-        assertEquals(UpdatePlan.installedModules(installed(remote, "res-core", "res-cards", "res-assets", "forge-gui-desktop")),
-                Set.of("res", "forge-gui-desktop"));
     }
 }

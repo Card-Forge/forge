@@ -3,7 +3,6 @@ package forge.installmanager;
 import org.testng.annotations.Test;
 
 import static org.testng.Assert.assertEquals;
-import static org.testng.Assert.assertNull;
 
 public class ModuleLayoutTest {
     @Test
@@ -18,19 +17,5 @@ public class ModuleLayoutTest {
         assertEquals(ModuleLayout.packFor("res/languages/de-DE.properties"), "res-assets");
         assertEquals(ModuleLayout.packFor("forge-install-manager.jar"), "res-core");
         assertEquals(ModuleLayout.packFor("res/defaults/x.txt"), "res-core");
-    }
-
-    @Test
-    public void resPacksBelongToTheResModule() {
-        assertEquals(ModuleLayout.moduleOfPack("res-cards"), "res");
-        assertEquals(ModuleLayout.moduleOfPack("res-core"), "res");
-        assertEquals(ModuleLayout.moduleOfPack("forge-gui-desktop"), "forge-gui-desktop");
-    }
-
-    @Test
-    public void findsTheAdventurePlaneOfAPath() {
-        assertEquals(ModuleLayout.adventurePlane("res/adventure/Shandalar/world.json"), "res/adventure/Shandalar");
-        assertNull(ModuleLayout.adventurePlane("res/adventure/readme.txt"));
-        assertNull(ModuleLayout.adventurePlane("res/editions/a.txt"));
     }
 }

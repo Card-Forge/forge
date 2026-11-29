@@ -50,7 +50,11 @@ import java.util.Set;
 import java.util.function.Supplier;
 
 final class InstallManagerFrame extends JFrame {
-    private static final Set<String> PENDING = Set.of("Update available", "Will install");
+    private static final String[] CHANNELS = {"release", "snapshot"};
+    private static final String[] CHANNEL_NAMES = {"Release", "Snapshot"};
+    private static final String[] CHANNEL_DESCRIPTIONS = {
+            "The latest release of Forge.",
+            "Automated daily builds with the latest bug fixes, features and cards."};
     private static final Color DANGER = new Color(0xb42318);
     private static final Color ACCENT = new Color(0x0b5cad);
     private static final Color ZEBRA = new Color(0xf5f5f5);
@@ -71,7 +75,7 @@ final class InstallManagerFrame extends JFrame {
     private Manifest remote;
     private Manifest installed;
     private Set<String> installedModules = Set.of();
-    private boolean holdsForge;
+    private boolean folderHasFiles;
     private final Set<String> ticked = new HashSet<>();
     private final Map<String, Long> moduleDone = new HashMap<>();
     private final Map<String, Long> moduleTotal = new HashMap<>();
@@ -83,11 +87,6 @@ final class InstallManagerFrame extends JFrame {
     private final JLabel installedLabel = formLabel("Installed");
     private final JLabel installedValue = new JLabel();
     private final JLabel availableValue = new JLabel("Checking...");
-    private static final String[] CHANNELS = {"release", "snapshot"};
-    private static final String[] CHANNEL_NAMES = {"Release", "Snapshot"};
-    private static final String[] CHANNEL_DESCRIPTIONS = {
-            "The latest release of Forge.",
-            "Automated daily builds with the latest bug fixes, features and cards."};
     private final JComboBox<String> channelBox = new JComboBox<>(CHANNEL_NAMES);
     private final JLabel channelDescription = formLabel(" ");
     private final ModuleTableModel tableModel = new ModuleTableModel();
@@ -162,7 +161,6 @@ final class InstallManagerFrame extends JFrame {
         setSize(680, 620);
         setLocationRelativeTo(null);
         actionButton.setText(editableFolder ? "Install" : "Update");
-        actionButton.setEnabled(false);
         loadRelease();
     }
 
@@ -248,18 +246,12 @@ final class InstallManagerFrame extends JFrame {
     }
 
     private void addFolderRow(JPanel folders, int row, String name, JLabel value, JButton open, JButton remove, Supplier<Path> dir) {
+        addRow(folders, row, formLabel(name), fitPath(value));
         GridBagConstraints c = new GridBagConstraints();
         c.gridy = row;
-        c.anchor = GridBagConstraints.WEST;
-        c.insets = new Insets(3, 0, 3, 12);
-        folders.add(formLabel(name), c);
-        c.gridx = 1;
-        c.weightx = 1;
-        c.fill = GridBagConstraints.HORIZONTAL;
-        folders.add(fitPath(value), c);
         c.gridx = 2;
-        c.weightx = 0;
-        c.insets = new Insets(3, 0, 3, 8);
+        c.fill = GridBagConstraints.HORIZONTAL;
+        c.insets = new Insets(3, 12, 3, 8);
         folders.add(open, c);
         c.gridx = 3;
         c.insets = new Insets(3, 0, 3, 0);
@@ -433,7 +425,7 @@ final class InstallManagerFrame extends JFrame {
         TableCellRenderer checkRenderer = table.getDefaultRenderer(Boolean.class);
         table.setDefaultRenderer(Boolean.class, (t, value, selected, focus, row, col) -> {
             Component c = checkRenderer.getTableCellRendererComponent(t, value, false, false, row, col);
-            c.setEnabled(t.isEnabled() && !tableModel.module(row).required);
+            c.setEnabled(t.isEnabled() && !tableModel.module(row).required());
             ((JComponent) c).setOpaque(true);
             c.setBackground(rowBackground(row));
             return c;
@@ -448,10 +440,10 @@ final class InstallManagerFrame extends JFrame {
                     return cellBar;
                 }
                 super.getTableCellRendererComponent(t, value, false, false, row, col);
-                setEnabled(col == 4 || !tableModel.module(row).required);
-                setFont(col == 4 && PENDING.contains(value) ? t.getFont().deriveFont(Font.BOLD) : t.getFont());
-                setForeground(col == 2 ? UIManager.getColor("Label.disabledForeground")
-                        : col == 4 && PENDING.contains(value) ? ACCENT : t.getForeground());
+                setEnabled(col == 4 || !tableModel.module(row).required());
+                boolean pending = value instanceof Status s && s.pending;
+                setFont(pending ? t.getFont().deriveFont(Font.BOLD) : t.getFont());
+                setForeground(col == 2 ? UIManager.getColor("Label.disabledForeground") : pending ? ACCENT : t.getForeground());
                 setBackground(rowBackground(row));
                 return this;
             }
@@ -459,6 +451,8 @@ final class InstallManagerFrame extends JFrame {
 
         JPanel panel = clear(new JPanel(new BorderLayout(0, 8)));
         panel.add(new JScrollPane(table), BorderLayout.CENTER);
+        warning.setText("<html>Updating deletes Forge files that are not part of this version."
+                + " Custom skins, your own Adventure planes and forge.profile.properties are kept.</html>");
         panel.add(warning, BorderLayout.SOUTH);
         warning.setVisible(false);
         return panel;
@@ -510,19 +504,10 @@ final class InstallManagerFrame extends JFrame {
     }
 
     private void changeFolder(Path folder) {
-        installDir = safeFolder(folder.toAbsolutePath().normalize());
+        installDir = UpdatePlan.safeFolder(folder.toAbsolutePath().normalize());
         folderField.setText(installDir.toString());
         refreshLayout();
         loadRelease();
-    }
-
-    /** The folder itself when it is empty or holds Forge, else a Forge folder inside it, so other files are never touched. */
-    static Path safeFolder(Path folder) {
-        try {
-            return UpdatePlan.looksLikeForge(folder) ? folder : folder.resolve("Forge");
-        } catch (IOException e) {
-            return folder.resolve("Forge");
-        }
     }
 
     private void loadRelease() {
@@ -538,7 +523,7 @@ final class InstallManagerFrame extends JFrame {
             private Manifest newRemote;
             private Manifest newInstalled;
             private Set<String> newInstalledModules;
-            private boolean newHoldsForge;
+            private boolean newFolderHasFiles;
 
             @Override
             protected Void doInBackground() throws IOException {
@@ -549,9 +534,9 @@ final class InstallManagerFrame extends JFrame {
                     newRemote = Manifest.read(in);
                 }
                 newInstalled = Manifest.readInstalled(dir);
-                newHoldsForge = !UpdatePlan.looksLikeForge(dir) || UpdatePlan.isForgeInstall(dir);
+                newFolderHasFiles = UpdatePlan.hasFiles(dir);
                 newInstalledModules = newInstalled != null ? UpdatePlan.installedModules(newInstalled)
-                        : newHoldsForge ? UpdatePlan.detectInstalled(dir, newRemote) : Set.of();
+                        : newFolderHasFiles ? UpdatePlan.detectInstalled(dir, newRemote) : Set.of();
                 return null;
             }
 
@@ -570,7 +555,7 @@ final class InstallManagerFrame extends JFrame {
                 remote = newRemote;
                 installed = newInstalled;
                 installedModules = newInstalledModules;
-                holdsForge = newHoldsForge;
+                folderHasFiles = newFolderHasFiles;
                 ticked.clear();
                 ticked.addAll(installedModules);
                 if (!UpdatePlan.hasGui(remote, ticked)) {
@@ -588,11 +573,9 @@ final class InstallManagerFrame extends JFrame {
         if (installed != null) {
             installedValue.setText(installed.version);
         }
-        warning.setText("<html>Updating deletes Forge files that are not part of this version."
-                + " Custom skins, your own Adventure planes and forge.profile.properties are kept.</html>");
-        warning.setVisible(installed == null && holdsForge);
+        warning.setVisible(installed == null && folderHasFiles);
         if (finishedMessage == null) {
-            actionButton.setText(installed == null && !holdsForge ? "Install" : "Update");
+            actionButton.setText(freshInstall() ? "Install" : "Update");
         }
         tableModel.fireTableDataChanged();
         refreshFooter();
@@ -611,7 +594,7 @@ final class InstallManagerFrame extends JFrame {
         }
         long bytes = 0;
         for (Manifest.Pack p : remote.packs) {
-            if (wanted.contains(p.module) && changed(p)) {
+            if (wanted.contains(p.module) && UpdatePlan.changed(installed, p)) {
                 bytes += p.size;
             }
         }
@@ -620,36 +603,57 @@ final class InstallManagerFrame extends JFrame {
         actionButton.setEnabled(true);
     }
 
-    private boolean changed(Manifest.Pack p) {
-        if (installed == null) {
-            return true;
-        }
-        Manifest.Pack old = installed.pack(p.id);
-        return old == null || !old.sha256.equals(p.sha256);
+    /** No install record and nothing in the folder, so this run installs Forge for the first time. */
+    private boolean freshInstall() {
+        return installed == null && !folderHasFiles;
     }
 
-    /** A status text, or the percentage downloaded while this module is downloading. */
+    /** What the Status column shows. Pending ones are what pressing Install or Update will do. */
+    private enum Status {
+        WILL_INSTALL("Will install", true),
+        UPDATE_AVAILABLE("Update available", true),
+        UP_TO_DATE("Up to date", false),
+        WILL_REMOVE("Will remove", false),
+        NOT_SELECTED("Not selected", false),
+        NOT_INSTALLED("Not installed", false),
+        DOWNLOADED("Downloaded", false);
+
+        private final String text;
+        private final boolean pending;
+
+        Status(String text, boolean pending) {
+            this.text = text;
+            this.pending = pending;
+        }
+
+        @Override
+        public String toString() {
+            return text;
+        }
+    }
+
+    /** A status, or the percentage downloaded while this module is downloading. */
     private Object status(Manifest.Module m, Set<String> wanted) {
-        Long total = moduleTotal.get(m.id);
+        Long total = moduleTotal.get(m.id());
         if (total != null) {
-            long done = moduleDone.getOrDefault(m.id, 0L);
+            long done = moduleDone.getOrDefault(m.id(), 0L);
             if (done >= total) {
-                return "Downloaded";
+                return Status.DOWNLOADED;
             }
             return (int) (done * 100 / Math.max(1, total));
         }
-        boolean isInstalled = installedModules.contains(m.id);
-        if (wanted.contains(m.id)) {
+        boolean isInstalled = installedModules.contains(m.id());
+        if (wanted.contains(m.id())) {
             if (!isInstalled) {
-                return "Will install";
+                return Status.WILL_INSTALL;
             }
-            boolean anyChanged = remote.packs.stream().anyMatch(p -> p.module.equals(m.id) && changed(p));
-            return anyChanged ? "Update available" : "Up to date";
+            boolean anyChanged = remote.packs.stream().anyMatch(p -> p.module.equals(m.id()) && UpdatePlan.changed(installed, p));
+            return anyChanged ? Status.UPDATE_AVAILABLE : Status.UP_TO_DATE;
         }
         if (isInstalled) {
-            return "Will remove";
+            return Status.WILL_REMOVE;
         }
-        return installed == null && !holdsForge ? "Not selected" : "Not installed";
+        return freshInstall() ? Status.NOT_SELECTED : Status.NOT_INSTALLED;
     }
 
     private static String megabytes(long bytes) {
@@ -663,14 +667,18 @@ final class InstallManagerFrame extends JFrame {
         Set<String> wanted = new HashSet<>(ticked);
         boolean startMenu = installed == null ? startMenuBox.isSelected() : startMenuSetting.isSelected();
         boolean desktop = installed == null ? desktopBox.isSelected() : desktopSetting.isSelected();
+        Path dir = installDir;
+        Manifest from = installed;
+        Manifest release = remote;
+        String url = baseUrl;
 
         new SwingWorker<Boolean, Void>() {
             private boolean shortcutsFailed;
 
             @Override
             protected Boolean doInBackground() throws IOException {
-                Files.createDirectories(installDir);
-                UpdatePlan plan = UpdatePlan.create(installDir, installed, remote, wanted);
+                Files.createDirectories(dir);
+                UpdatePlan plan = UpdatePlan.create(dir, from, release, wanted);
                 if (plan.isEmpty()) {
                     applyShortcuts();
                     return false;
@@ -683,18 +691,14 @@ final class InstallManagerFrame extends JFrame {
                     totalBytes = all;
                     tableModel.fireTableDataChanged();
                 });
-                new Applier(installDir, baseUrl, new Applier.Progress() {
+                new Applier(dir, url, new Applier.Progress() {
                     private final Map<String, Long> packDone = new HashMap<>();
                     private long lastStep = -1;
 
                     @Override
-                    public void status(String text) {
-                        if ("Installing".equals(text)) {
-                            installStarted = true;
-                        }
-                        if (!"Done".equals(text)) {
-                            SwingUtilities.invokeLater(() -> footer.setText(text + "..."));
-                        }
+                    public void installing() {
+                        installStarted = true;
+                        SwingUtilities.invokeLater(() -> footer.setText("Installing..."));
                     }
 
                     @Override
@@ -714,7 +718,7 @@ final class InstallManagerFrame extends JFrame {
                             }
                         });
                     }
-                }).apply(plan, remote);
+                }).apply(plan, release);
                 applyShortcuts();
                 return true;
             }
@@ -725,7 +729,7 @@ final class InstallManagerFrame extends JFrame {
                     return;
                 }
                 try {
-                    Integration.apply(installDir, UpdatePlan.withDependencies(remote, wanted), startMenu, desktop);
+                    Integration.apply(dir, UpdatePlan.withDependencies(release, wanted), startMenu, desktop);
                 } catch (IOException | RuntimeException e) {
                     shortcutsFailed = true;
                 }
@@ -741,7 +745,7 @@ final class InstallManagerFrame extends JFrame {
                 try {
                     boolean changedFiles = get();
                     finishedMessage = (!changedFiles ? "Forge is up to date."
-                            : installed == null && !holdsForge ? "Forge is installed." : "Forge is updated.")
+                            : freshInstall() ? "Forge is installed." : "Forge is updated.")
                             + (shortcutsFailed ? " Shortcuts could not be created." : "");
                     footer.setText(finishedMessage);
                     finish();
@@ -782,24 +786,24 @@ final class InstallManagerFrame extends JFrame {
             protected Void doInBackground() throws IOException {
                 Manifest record = Manifest.readInstalled(installDir);
                 Applier.uninstall(installDir);
-                Integration.remove(installDir, record == null ? null : record.shortcuts);
+                // Applier.uninstall throws first when there is no record
+                Integration.remove(installDir, record.shortcuts);
                 return null;
             }
 
             @Override
             protected void done() {
                 applying = false;
+                setControlsEnabled(true);
                 try {
                     get();
                     uninstalled = true;
-                    setControlsEnabled(true);
                     finishedMessage = "Forge is uninstalled.";
                     footer.setText(finishedMessage);
                     refreshLayout();
                     showClose();
                 } catch (Exception e) {
                     footer.setText("Uninstall failed: " + rootMessage(e));
-                    setControlsEnabled(true);
                 }
             }
         }.execute();
@@ -810,6 +814,8 @@ final class InstallManagerFrame extends JFrame {
             startForge();
             return;
         }
+        // the Update tab is finished, but Settings stays usable
+        controlsEnabled = true;
         refreshLayout();
         loadRelease();
         showClose();
@@ -854,7 +860,7 @@ final class InstallManagerFrame extends JFrame {
         } catch (InvalidPathException e) {
             return restartCommand;
         }
-        boolean windows = System.getProperty("os.name").startsWith("Windows");
+        boolean windows = Integration.WINDOWS;
         for (String launcher : List.of("forge", "forge-adventure")) {
             Path exe = installDir.resolve(launcher + ".exe");
             Path sh = installDir.resolve(launcher + ".sh");
@@ -904,7 +910,7 @@ final class InstallManagerFrame extends JFrame {
 
         @Override
         public boolean isCellEditable(int row, int col) {
-            return col == 0 && table.isEnabled() && !module(row).required;
+            return col == 0 && table.isEnabled() && !module(row).required();
         }
 
         @Override
@@ -912,10 +918,10 @@ final class InstallManagerFrame extends JFrame {
             Manifest.Module m = module(row);
             Set<String> wanted = UpdatePlan.withDependencies(remote, ticked);
             return switch (col) {
-                case 0 -> wanted.contains(m.id);
-                case 1 -> m.name;
-                case 2 -> m.id;
-                case 3 -> megabytes(remote.packs.stream().filter(p -> p.module.equals(m.id)).mapToLong(p -> p.size).sum());
+                case 0 -> wanted.contains(m.id());
+                case 1 -> m.name();
+                case 2 -> m.id();
+                case 3 -> megabytes(remote.packs.stream().filter(p -> p.module.equals(m.id())).mapToLong(p -> p.size).sum());
                 default -> status(m, wanted);
             };
         }
@@ -924,10 +930,10 @@ final class InstallManagerFrame extends JFrame {
         public void setValueAt(Object value, int row, int col) {
             Manifest.Module m = module(row);
             if (Boolean.TRUE.equals(value)) {
-                ticked.add(m.id);
+                ticked.add(m.id());
             } else {
-                ticked.remove(m.id);
-                remote.modules.stream().filter(o -> m.id.equals(o.requires)).forEach(o -> ticked.remove(o.id));
+                ticked.remove(m.id());
+                remote.modules.stream().filter(o -> m.id().equals(o.requires())).forEach(o -> ticked.remove(o.id()));
             }
             fireTableDataChanged();
             refreshFooter();

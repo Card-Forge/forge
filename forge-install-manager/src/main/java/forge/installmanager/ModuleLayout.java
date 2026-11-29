@@ -2,6 +2,7 @@ package forge.installmanager;
 
 import java.util.List;
 import java.util.function.Predicate;
+import java.util.stream.Stream;
 
 /**
  * How a release is split. A module is what the user picks, named after the Maven module that builds it. A pack is
@@ -13,13 +14,11 @@ public final class ModuleLayout {
     public static final String MOBILE = "forge-gui-mobile-dev";
     public static final String EDITOR = "adventure-editor";
 
-    public record ModuleInfo(String id, String name, boolean required, boolean gui, String requires) { }
-
-    public static final List<ModuleInfo> MODULES = List.of(
-            new ModuleInfo(RES, "Resources", true, false, null),
-            new ModuleInfo(DESKTOP, "Desktop client", false, true, null),
-            new ModuleInfo(MOBILE, "Mobile client / Adventure mode", false, true, null),
-            new ModuleInfo(EDITOR, "Adventure editor", false, false, MOBILE));
+    public static final List<Manifest.Module> MODULES = List.of(
+            new Manifest.Module(RES, "Resources", true, false, null),
+            new Manifest.Module(DESKTOP, "Desktop client", false, true, null),
+            new Manifest.Module(MOBILE, "Mobile client / Adventure mode", false, true, null),
+            new Manifest.Module(EDITOR, "Adventure editor", false, false, MOBILE));
 
     private record Pack(String id, String module, Predicate<String> matches) { }
 
@@ -35,7 +34,7 @@ public final class ModuleLayout {
     );
     private static final String CORE_PACK = "res-core";
 
-    public static final List<String> PACK_IDS = List.of(MOBILE, EDITOR, DESKTOP, "res-cards", "res-assets", CORE_PACK);
+    static final List<String> PACK_IDS = Stream.concat(PACKS.stream().map(Pack::id), Stream.of(CORE_PACK)).toList();
 
     private ModuleLayout() {
     }

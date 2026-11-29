@@ -22,25 +22,13 @@ public class ManifestTest {
     }
 
     @Test
-    public void rejectsFilePathsOutsideTheInstallFolder() {
+    public void rejectsEntriesThatAreIncompleteOrPointOutsideTheInstallFolder() {
         assertThrows(IOException.class, () -> parse(module("forge-pack-res-cards.zip", "../evil.txt")));
         assertThrows(IOException.class, () -> parse(module("forge-pack-res-cards.zip", "/etc/passwd")));
         assertThrows(IOException.class, () -> parse(module("forge-pack-res-cards.zip", "C:/Windows/x")));
         assertThrows(IOException.class, () -> parse(module("forge-pack-res-cards.zip", "res\\\\..\\\\..\\\\x")));
-    }
-
-    @Test
-    public void rejectsArchiveNamesWithFolders() {
         assertThrows(IOException.class, () -> parse(module("../../forge.exe", "res/a.txt")));
-    }
-
-    @Test
-    public void rejectsModulesWithMissingFields() {
         assertThrows(IOException.class, () -> parse("{\"version\":\"v\",\"modules\":[],\"packs\":[{\"id\":\"res-cards\",\"archive\":\"a.zip\"}]}"));
-    }
-
-    @Test
-    public void rejectsUserModulesWithMissingFields() {
         assertThrows(IOException.class, () -> parse("{\"version\":\"v\",\"modules\":[{\"name\":\"x\"}],\"packs\":[]}"));
     }
 

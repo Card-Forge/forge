@@ -1,6 +1,7 @@
 package forge.installmanager;
 
 import org.testng.SkipException;
+import org.testng.annotations.BeforeMethod;
 import org.testng.annotations.Test;
 
 import java.io.IOException;
@@ -20,13 +21,24 @@ import static org.testng.Assert.assertTrue;
 public class ApplierTest {
     private static final Applier.Progress SILENT = new Applier.Progress() {
         @Override
-        public void status(String text) {
+        public void installing() {
         }
 
         @Override
         public void bytes(Manifest.Pack pack, long done) {
         }
     };
+
+    private Path server;
+    private Manifest remote;
+    private Path inst;
+
+    @BeforeMethod
+    public void packRelease() throws IOException {
+        server = Files.createTempDirectory("srv");
+        remote = Packer.pack(PackerTest.createRelease(), server, "v1");
+        inst = Files.createTempDirectory("inst");
+    }
 
     private static Applier applier(Path inst, Path server) {
         return new Applier(inst, server.toUri().toString(), SILENT);
@@ -38,9 +50,6 @@ public class ApplierTest {
 
     @Test
     public void installsIntoEmptyFolder() throws IOException {
-        Path server = Files.createTempDirectory("srv");
-        Manifest remote = Packer.pack(PackerTest.createRelease(), server, "v1");
-        Path inst = Files.createTempDirectory("inst");
         apply(inst, server, remote, Set.of("forge-gui-desktop", "forge-gui-mobile-dev"));
 
         for (String file : PackerTest.RELEASE_FILES) {
@@ -55,9 +64,6 @@ public class ApplierTest {
 
     @Test
     public void removingAModuleLeavesNoEmptyFolders() throws IOException {
-        Path server = Files.createTempDirectory("srv");
-        Manifest remote = Packer.pack(PackerTest.createRelease(), server, "v1");
-        Path inst = Files.createTempDirectory("inst");
         apply(inst, server, remote, Set.of("forge-gui-desktop", "forge-gui-mobile-dev"));
         Manifest record = Manifest.read(inst.resolve(Manifest.INSTALLED_FILE_NAME));
 
@@ -69,9 +75,6 @@ public class ApplierTest {
 
     @Test
     public void updateKeepsTheRecordedShortcuts() throws IOException {
-        Path server = Files.createTempDirectory("srv");
-        Manifest remote = Packer.pack(PackerTest.createRelease(), server, "v1");
-        Path inst = Files.createTempDirectory("inst");
         apply(inst, server, remote, Set.of("forge-gui-desktop"));
         Path recordFile = inst.resolve(Manifest.INSTALLED_FILE_NAME);
         Manifest record = Manifest.read(recordFile);
@@ -111,9 +114,6 @@ public class ApplierTest {
 
     @Test
     public void uninstallRemovesInstalledFilesAndKeepsUserFiles() throws IOException {
-        Path server = Files.createTempDirectory("srv");
-        Manifest remote = Packer.pack(PackerTest.createRelease(), server, "v1");
-        Path inst = Files.createTempDirectory("inst");
         apply(inst, server, remote, Set.of("forge-gui-desktop", "forge-gui-mobile-dev"));
         PackerTest.write(inst, "res/skins/mine/x.png", "mine");
         PackerTest.write(inst, "forge.profile.properties", "mine");
@@ -135,9 +135,6 @@ public class ApplierTest {
 
     @Test
     public void removesFilesLeftByAnInterruptedRun() throws IOException {
-        Path server = Files.createTempDirectory("srv");
-        Manifest remote = Packer.pack(PackerTest.createRelease(), server, "v1");
-        Path inst = Files.createTempDirectory("inst");
         PackerTest.write(inst, "forge-gui-desktop-1.0-jar-with-dependencies.jar.part", "half");
         Files.createDirectories(inst.resolve(Applier.STAGING_DIR));
 
@@ -148,8 +145,6 @@ public class ApplierTest {
 
     @Test
     public void hashMismatchChangesNothing() throws IOException {
-        Path server = Files.createTempDirectory("srv");
-        Manifest remote = Packer.pack(PackerTest.createRelease(), server, "v1");
         remote.pack("res-cards").sha256 = "0000";
         Path inst = Files.createTempDirectory("inst");
         PackerTest.write(inst, "res/adventure/old.txt", "keep me");
@@ -163,8 +158,6 @@ public class ApplierTest {
 
     @Test
     public void rejectsEntriesOutsideTheFolder() throws IOException {
-        Path server = Files.createTempDirectory("srv");
-        Manifest remote = Packer.pack(PackerTest.createRelease(), server, "v1");
         Manifest.Pack evil = remote.pack("res-core");
         Path archive = server.resolve(evil.archive);
         try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(archive))) {
@@ -184,9 +177,6 @@ public class ApplierTest {
 
     @Test
     public void refusesReadOnlyFolderBeforeDownloading() throws IOException {
-        Path server = Files.createTempDirectory("srv");
-        Manifest remote = Packer.pack(PackerTest.createRelease(), server, "v1");
-        Path inst = Files.createTempDirectory("inst");
         if (!inst.toFile().setWritable(false) || Files.isWritable(inst)) {
             throw new SkipException("Cannot make a folder read-only here");
         }

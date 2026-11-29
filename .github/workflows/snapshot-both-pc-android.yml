@@ -134,14 +134,7 @@ jobs:
           git push origin -f daily-snapshots
 
       - name: Build module archives for forge-install-manager
-        run: |
-          tarball=$(ls izpack/*.tar.bz2)
-          mkdir modules-src
-          tar -xjf "$tarball" -C modules-src
-          version=$(basename "$tarball" .tar.bz2)
-          java -jar modules-src/forge-install-manager.jar pack modules-src izpack "${version#forge-installer-}"
-          cp modules-src/forge-install-manager.jar izpack/
-          rm -rf modules-src
+        run: bash .github/scripts/pack-modules.sh
 
       - name: Upload snapshot to GitHub Prerelease
         uses: ncipollo/release-action@v1

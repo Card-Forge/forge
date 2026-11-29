@@ -11,7 +11,7 @@ import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.BasicFileAttributes;
-import java.util.Enumeration;
+import java.util.Collections;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
@@ -24,7 +24,8 @@ public final class Applier {
     public static final String STAGING_DIR = ".forge-install-manager-staging";
 
     public interface Progress {
-        void status(String text);
+        /** Every archive has downloaded and passed its checks, and the install folder starts to change. */
+        void installing();
 
         /** Bytes of the pack downloaded so far; its total is {@code pack.size}. */
         void bytes(Manifest.Pack pack, long done);
@@ -62,7 +63,7 @@ public final class Applier {
             checkEntries(archive);
         }
 
-        progress.status("Installing");
+        progress.installing();
         for (String file : plan.delete()) {
             deleteFile(installDir.resolve(file));
         }
@@ -79,7 +80,6 @@ public final class Applier {
         }
         record.write(installDir.resolve(Manifest.INSTALLED_FILE_NAME));
         deleteTree(staging);
-        progress.status("Done");
     }
 
     private void download(URL url, Path target, Manifest.Pack pack) throws IOException {
@@ -97,9 +97,8 @@ public final class Applier {
 
     private void checkEntries(Path archive) throws IOException {
         try (ZipFile zip = new ZipFile(archive.toFile())) {
-            Enumeration<? extends ZipEntry> entries = zip.entries();
-            while (entries.hasMoreElements()) {
-                resolveInside(entries.nextElement().getName());
+            for (ZipEntry entry : Collections.list(zip.entries())) {
+                resolveInside(entry.getName());
             }
         }
     }
@@ -129,9 +128,7 @@ public final class Applier {
 
     private void extract(Path archive) throws IOException {
         try (ZipFile zip = new ZipFile(archive.toFile())) {
-            Enumeration<? extends ZipEntry> entries = zip.entries();
-            while (entries.hasMoreElements()) {
-                ZipEntry entry = entries.nextElement();
+            for (ZipEntry entry : Collections.list(zip.entries())) {
                 Path target = resolveInside(entry.getName());
                 Files.createDirectories(target.getParent());
                 // write beside the target and move it into place, so an interrupted run never leaves a half-written jar
@@ -148,12 +145,10 @@ public final class Applier {
         }
     }
 
+    /** Deletes a file and then each parent folder it leaves empty, up to the install folder. */
     private void deleteFile(Path path) throws IOException {
         Files.deleteIfExists(path);
-        deleteEmptyParents(path.getParent());
-    }
-
-    private void deleteEmptyParents(Path dir) throws IOException {
+        Path dir = path.getParent();
         while (dir != null && !dir.equals(installDir) && dir.startsWith(installDir)) {
             try (Stream<Path> children = Files.list(dir)) {
                 if (children.findAny().isPresent()) {

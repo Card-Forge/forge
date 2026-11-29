@@ -15,12 +15,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
-/**
- * {@code pack <releaseDir> <outDir> <version>} builds the module archives for a release.
- * {@code run --dir <installDir> --channel snapshot|release [--wait-pid <pid>] [--restart <command...>]} installs,
- * updates or changes the modules of an install folder. {@code --uninstall} opens it on the Settings tab, from where
- * Forge is uninstalled.
- */
+/** Builds a release's module archives ({@code pack}) or opens the install manager ({@code run}); see the usage text. */
 public final class Main {
     public static final String URL_PROPERTY = "forge.installmanager.url";
     private static final String SNAPSHOT_URL = "https://github.com/Card-Forge/forge/releases/download/daily-snapshots/";
@@ -92,17 +87,17 @@ public final class Main {
         if (installDir == null && !chooseFolder) {
             throw new IllegalArgumentException("--dir or --choose-folder is required");
         }
+        if (!relaunched && relaunchFromTemp(args)) {
+            return;
+        }
         if (installDir == null) {
             installDir = Path.of(System.getProperty("user.home"), "Forge");
         }
         if (chooseFolder) {
-            installDir = InstallManagerFrame.safeFolder(installDir);
+            installDir = UpdatePlan.safeFolder(installDir);
         }
         if (channel == null) {
             channel = UpdatePlan.channelOf(installDir);
-        }
-        if (!relaunched && relaunchFromTemp(args)) {
-            return;
         }
         Path dir = installDir.toAbsolutePath().normalize();
         List<String> restartCommand = restart;

@@ -40,9 +40,7 @@ public final class Packer {
         Files.createDirectories(outDir);
         Manifest manifest = new Manifest();
         manifest.version = version;
-        for (ModuleLayout.ModuleInfo info : ModuleLayout.MODULES) {
-            manifest.modules.add(Manifest.Module.of(info));
-        }
+        manifest.modules = new ArrayList<>(ModuleLayout.MODULES);
         for (Map.Entry<String, List<String>> e : filesByPack.entrySet()) {
             if (e.getValue().isEmpty()) {
                 continue;

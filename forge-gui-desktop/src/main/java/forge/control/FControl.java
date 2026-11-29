@@ -29,6 +29,8 @@ import java.io.IOException;
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 import javax.swing.ImageIcon;
 import javax.swing.JLayeredPane;
@@ -41,6 +43,7 @@ import com.google.common.collect.Lists;
 import forge.ImageCache;
 import forge.Singletons;
 import forge.download.AutoUpdater;
+import forge.download.InstallManager;
 import forge.gamemodes.match.HostedMatch;
 import forge.gamemodes.quest.data.QuestPreferences.QPref;
 import forge.gamemodes.quest.io.QuestDataIO;
@@ -86,6 +89,7 @@ public enum FControl implements KeyEventDispatcher {
     private CloseAction closeAction;
     private final List<HostedMatch> currentMatches = Lists.newArrayList();
     private Date snapsVersion;
+    private String newerRelease;
     private Localizer localizer;
 
     public enum CloseAction {
@@ -230,13 +234,21 @@ public enum FControl implements KeyEventDispatcher {
      */
     public void initialize() {
         final ForgePreferences prefs = FModel.getPreferences();
+        boolean checkUpdates = prefs.getPrefBoolean(FPref.CHECK_SNAPSHOT_AT_STARTUP);
+        boolean managed = InstallManager.isManaged();
+        // the release manifest is over a megabyte, so it downloads while the skin loads
+        CompletableFuture<String> latest = checkUpdates && managed
+                ? CompletableFuture.supplyAsync(() -> InstallManager.newerRelease(BuildInfo.getVersionString()))
+                : CompletableFuture.completedFuture(null);
 
         // Preloads skin components (using progress bar).
         FSkin.loadFull(true);
 
         try {
-            if (BuildInfo.isDevelopmentVersion() && prefs.getPrefBoolean(FPref.CHECK_SNAPSHOT_AT_STARTUP)) {
-                AutoUpdater au = new AutoUpdater(false, () -> canExitForge(true));
+            if (managed) {
+                newerRelease = latest.get(5, TimeUnit.SECONDS);
+            } else if (BuildInfo.isDevelopmentVersion() && checkUpdates) {
+                AutoUpdater au = new AutoUpdater(false);
                 if (au.verifyUpdateable()) {
                     snapsVersion = au.getSnapsBuildDate();
                 }
@@ -289,6 +301,8 @@ public enum FControl implements KeyEventDispatcher {
     }
 
     public String getSnapshotNotification() {
+        if (newerRelease != null)
+            return getLocalizer().getMessage("lblNewSnapshotVersion", newerRelease);
         if (snapsVersion == null)
             return "";
         return getLocalizer().getMessage("lblNewSnapshotVersion", snapsVersion);
