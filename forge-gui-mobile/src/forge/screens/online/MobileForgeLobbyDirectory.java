@@ -15,7 +15,6 @@ import forge.gamemodes.net.ForgeLobbyLabels;
 import forge.gamemodes.net.ForgeLobbyLabels.Language;
 import forge.gamemodes.net.server.FServerManager;
 import forge.gui.GuiBase;
-import forge.toolbox.FButton;
 import forge.toolbox.FComboBox;
 import forge.toolbox.FContainer;
 import forge.toolbox.FLabel;
@@ -31,12 +30,9 @@ import java.util.Locale;
 import java.util.function.Consumer;
 
 final class MobileForgeLobbyDirectory {
-    private static final String FORGE_LOBBY_URL = "https://forge-lobby.pages.dev";
-
     private MobileForgeLobbyDirectory() {}
 
-    private static void chooseDirectory(final List<RegisteredLobby> lobbies, final Consumer<ForgeLobbyClient> action) {
-        final FTextField directory = new FTextField(ForgeLobbyClient.directoryUrl());
+    private static FComboBox<RegisteredLobby> lobbyChoices(final List<RegisteredLobby> lobbies, final FTextField directory) {
         final FComboBox<RegisteredLobby> choices = new FComboBox<>(lobbies);
         if (!lobbies.isEmpty() && directory.getText().isEmpty()) {
             directory.setText(lobbies.get(0).url());
@@ -49,6 +45,12 @@ final class MobileForgeLobbyDirectory {
                 directory.setText(lobby.url());
             }
         });
+        return choices;
+    }
+
+    private static void chooseDirectory(final List<RegisteredLobby> lobbies, final Consumer<ForgeLobbyClient> action) {
+        final FTextField directory = new FTextField(ForgeLobbyClient.directoryUrl());
+        final FComboBox<RegisteredLobby> choices = lobbyChoices(lobbies, directory);
         final float rowHeight = directory.getHeight() + Utils.scale(6);
         final FContainer fields = new FContainer() {
             @Override
@@ -193,6 +195,17 @@ final class MobileForgeLobbyDirectory {
             FOptionPane.showMessageDialog(label("lblForgeLobbyAlreadyPublishing"), label("lblForgeLobbyTitle"));
             return;
         }
+        service.loadRegisteredLobbies(lobbies -> {
+            if (service.hosting() == hosting) {
+                showPublicationForm(suggestedAddress, onPublished, service, hosting, lobbies);
+            }
+        });
+    }
+
+    private static void showPublicationForm(final String suggestedAddress, final Runnable onPublished,
+                                            final ForgeLobbyDirectoryService service,
+                                            final ForgeLobbyDirectoryService.Hosting hosting,
+                                            final List<RegisteredLobby> lobbies) {
         final Announcement room = hosting.preview();
         final String summary = ForgeLobbyLabels.publication(room);
         final FTextField directory = new FTextField(ForgeLobbyClient.directoryUrl());
@@ -209,27 +222,29 @@ final class MobileForgeLobbyDirectory {
                 add(new FLabel.Builder().text(label("lblForgeLobbyDescription")).build())
             };
             private final FTextField[] inputs = {add(directory), add(address), add(language), add(description)};
-            private final FButton suggested = add(new FButton(label("lblForgeLobbyUseSuggested")));
+            private final FComboBox<RegisteredLobby> choices = add(lobbyChoices(lobbies, directory));
 
             {
-                suggested.setCommand(e -> directory.setText(FORGE_LOBBY_URL));
+                choices.setVisible(!lobbies.isEmpty());
             }
 
             @Override
             protected void doLayout(final float width, final float height) {
                 final float padding = Utils.scale(8);
                 final float labelWidth = width * 0.42f;
-                final float rowHeight = height / (inputs.length + 1);
+                final float rowHeight = height / (inputs.length + (lobbies.isEmpty() ? 0 : 1));
                 for (int i = 0; i < inputs.length; i++) {
-                    final float y = rowHeight * (i == 0 ? 0 : i + 1);
+                    final float y = rowHeight * (i == 0 || lobbies.isEmpty() ? i : i + 1);
                     labels[i].setBounds(padding, y, labelWidth - 2 * padding, rowHeight);
                     inputs[i].setBounds(labelWidth, y + (rowHeight - inputs[i].getHeight()) / 2,
                             width - labelWidth - padding, inputs[i].getHeight());
                 }
-                suggested.setBounds(labelWidth, rowHeight, width - labelWidth - padding, rowHeight - padding / 2);
+                if (!lobbies.isEmpty()) {
+                    choices.setBounds(labelWidth, rowHeight, width - labelWidth - padding, choices.getHeight());
+                }
             }
         };
-        fields.setHeight(5 * (directory.getHeight() + Utils.scale(6)));
+        fields.setHeight((lobbies.isEmpty() ? 4 : 5) * (directory.getHeight() + Utils.scale(6)));
         new FOptionPane(summary, null, label("lblForgeLobbyPublish"), null, fields,
                 List.of(label("lblForgeLobbyPublish"), label("lblCancel")), 0, null) {
             @Override

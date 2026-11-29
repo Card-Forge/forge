@@ -32,24 +32,29 @@ import java.util.function.Consumer;
 final class ForgeLobbyDirectory {
     private ForgeLobbyDirectory() {}
 
+    private static FComboBox<RegisteredLobby> lobbyChoices(final List<RegisteredLobby> lobbies, final FTextField directory) {
+        final FComboBox<RegisteredLobby> choices = new FComboBox<>(lobbies);
+        if (!lobbies.isEmpty() && directory.getText().isEmpty()) {
+            directory.setText(lobbies.get(0).url());
+        }
+        choices.setSelectedItem(lobbies.stream().filter(lobby -> lobby.url().equals(directory.getText()))
+                .findFirst().orElse(null));
+        choices.addActionListener(event -> {
+            final RegisteredLobby lobby = choices.getSelectedItem();
+            if (lobby != null) {
+                directory.setText(lobby.url());
+            }
+        });
+        return choices;
+    }
+
     private static ForgeLobbyClient chooseDirectory(final List<RegisteredLobby> lobbies) {
         final FTextField url = new FTextField.Builder().text(ForgeLobbyClient.directoryUrl()).build();
         url.setColumns(30);
         final JPanel fields = new JPanel(new GridLayout(0, 1, 0, 5));
         fields.setOpaque(false);
         if (!lobbies.isEmpty()) {
-            final FComboBox<RegisteredLobby> choices = new FComboBox<>(lobbies);
-            if (url.getText().isEmpty()) {
-                url.setText(lobbies.get(0).url());
-            }
-            choices.setSelectedItem(lobbies.stream().filter(lobby -> lobby.url().equals(url.getText()))
-                    .findFirst().orElse(null));
-            choices.addActionListener(event -> {
-                final RegisteredLobby lobby = choices.getSelectedItem();
-                if (lobby != null) {
-                    url.setText(lobby.url());
-                }
-            });
+            final FComboBox<RegisteredLobby> choices = lobbyChoices(lobbies, url);
             fields.add(choices);
         }
         fields.add(url);
@@ -154,6 +159,17 @@ final class ForgeLobbyDirectory {
             FOptionPane.showMessageDialog(label("lblForgeLobbyAlreadyPublishing"), label("lblForgeLobbyTitle"));
             return;
         }
+        service.loadRegisteredLobbies(lobbies -> {
+            if (service.hosting() == hosting) {
+                showPublicationForm(suggestedAddress, onPublished, service, hosting, lobbies);
+            }
+        });
+    }
+
+    private static void showPublicationForm(final String suggestedAddress, final Runnable onPublished,
+                                            final ForgeLobbyDirectoryService service,
+                                            final ForgeLobbyDirectoryService.Hosting hosting,
+                                            final List<RegisteredLobby> lobbies) {
         final FTextField directory = new FTextField.Builder().text(ForgeLobbyClient.directoryUrl()).build();
         directory.setColumns(25);
         final FTextField address = new FTextField.Builder().text(suggestedAddress).build();
@@ -162,6 +178,13 @@ final class ForgeLobbyDirectory {
         language.setSelectedItem(Language.forLocale(FModel.getPreferences().getPref(FPref.UI_LANGUAGE)));
         final JPanel fields = new JPanel(new GridLayout(0, 2, 8, 4));
         fields.setOpaque(false);
+        if (!lobbies.isEmpty()) {
+            final FComboBox<RegisteredLobby> choices = lobbyChoices(lobbies, directory);
+            final FLabel lobbyLabel = new FLabel.Builder().text(label("lblForgeLobbyTitle")).build();
+            lobbyLabel.setLabelFor(choices);
+            fields.add(lobbyLabel);
+            fields.add(choices);
+        }
         final FLabel directoryLabel = new FLabel.Builder().text(label("lblForgeLobbyDirectoryField")).build();
         directoryLabel.setLabelFor(directory);
         fields.add(directoryLabel);
