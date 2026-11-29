@@ -1,4 +1,4 @@
-"""Single-process Forge Room Directory v1 for a small, trusted playgroup."""
+"""Single-process Forge public lobby for a small, trusted playgroup."""
 
 import hashlib
 import hmac
