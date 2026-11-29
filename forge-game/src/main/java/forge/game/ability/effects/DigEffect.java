@@ -212,7 +212,7 @@ public class DigEffect extends SpellAbilityEffect {
                 else if (sa.hasParam("RevealOptional")) {
                     // Ask before looking; do not pass the top card or it leaks via tempShowCard.
                     hasRevealed = p.getController().confirmAction(sa, null,
-                        Localizer.getInstance().getMessage("lblRevealCardToOtherPlayers"), null, null);
+                            Localizer.getInstance().getMessage("lblRevealCardToOtherPlayers"), null, null);
                     if (hasRevealed) {
                         game.getAction().reveal(top, p);
                     }

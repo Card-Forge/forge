@@ -219,6 +219,22 @@ public class AffectedCardsPromptShould {
     }
 
     @Test
+    public void keepTheCardSecretWhenAskingToRevealItUnseen() {
+        final Card[] top = new Card[1];
+        final List<Boolean> visibleWhileAsking = new ArrayList<>();
+        newGame(false, () -> visibleWhileAsking.add(top[0].getView().canBeShownTo(g.human.getView())));
+        final Card host = permanent(g.human, "Host");
+        top[0] = g.card(g.human, "Unseen", "Types:Creature Beast", "PT:1/1");
+        g.human.getZone(ZoneType.Library).add(top[0]);
+        final SpellAbility sa = ability("DB$ PeekAndReveal | NoPeek$ True | RevealOptional$ True", host);
+
+        sa.getApi().getSpellEffect().resolve(sa);
+
+        assertThat(visibleWhileAsking).containsExactly(false);
+        assertThat(prompts).containsExactly(new Prompt(host.getView(), null));
+    }
+
+    @Test
     public void showTheTargetBesideTheHostWhenPayingACost() {
         newGame();
         final Card stripMine = permanent(g.human, "Mine");
