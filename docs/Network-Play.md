@@ -2,7 +2,7 @@
 - [Status & Support](#status--support)
 - [Requirements](#requirements)
 - [Quick Start](#quick-start)
-- [Room Directories](#room-directories)
+- [Public Lobbies](#public-lobbies)
 - [Disconnect/Reconnect Support](#disconnectreconnect-support)
 - [AFK Timer](#afk-timer)
 - [Network Configuration](#network-configuration)
@@ -42,7 +42,7 @@
 # Quick Start
 
 > [!TIP]
-> **There is no built-in matchmaking.** Network play is designed for playing against people you know and manually sharing connection details.
+> **There is no built-in matchmaking.** Network play is designed for playing against people you know and manually sharing connection details. A [public lobby](#public-lobbies) can list games for a wider group.
 
 1. **Configure network** — Host must configure network settings to enable external connections (see [Network Configuration](#network-configuration) below).
 2. **Verify versions** — Confirm all devices are running the same Forge version (see [Version Compatibility](#version-compatibility) below).
@@ -65,11 +65,16 @@
 
 ---
 
-# Room Directories
+# Public Lobbies
 
-To find a listed game, choose **Find games in a room directory** in the online lobby and enter your group's directory URL. The host can list a game with **List game** in the server addresses dialog. Forge remembers the last URL on the device. Select a listing to see its details, copy the connection address, or join if a seat is open. Joining uses the same direct connection as entering the host's address manually.
+A public lobby lists hosted games so that other players can find them. Forge does not run one itself. Add the lobby your group runs from the lobby drop-down with **Add new...**, giving it a name and its HTTPS URL. The drop-down also edits and removes saved lobbies.
 
-For setup instructions and the HTTP contract, see the [Room Directory API guide](Development/Room-Directory-Workflow.md).
+- **To join**, click **"Join a Game"**, choose **"Public lobby"**, then pick a lobby. Select a game to see its details. **Join** appears when the game has an open seat, and it connects directly to the host.
+- **To list a game**, host it and click **"Publish game"** in the lobby. Forge shows the name, address and port it will share and asks for confirmation. The listing updates while you host and disappears when you stop. Players still need to reach your address and port, so the host's [network configuration](#network-configuration) applies as usual.
+
+To run a lobby, see the [Public Lobby API guide](Development/Public-Lobby-API.md).
+
+---
 
 # Disconnect/Reconnect Support
 

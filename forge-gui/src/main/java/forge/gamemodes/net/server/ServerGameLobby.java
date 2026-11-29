@@ -34,7 +34,6 @@ public final class ServerGameLobby extends GameLobby implements IHasForgeLog {
     private NetworkEvent currentEvent;
     private volatile Runnable roomStateListener;
 
-    /** Registers an optional observer of changes to this hosted room. */
     public void setRoomStateListener(final Runnable listener) {
         roomStateListener = listener;
     }

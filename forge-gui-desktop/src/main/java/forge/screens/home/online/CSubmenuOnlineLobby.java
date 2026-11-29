@@ -66,26 +66,7 @@ public enum CSubmenuOnlineLobby implements ICDoc, IMenuProvider {
     }
 
     void joinGame() {
-        final Localizer localizer = Localizer.getInstance();
-        final int choice = FOptionPane.showOptionDialog(localizer.getMessage("lblForgeLobbyJoinMethod"),
-                localizer.getMessage("lblJoinGame"), null, java.util.List.of(localizer.getMessage("lblServerURL"),
-                        localizer.getMessage("lblForgeLobbyTitle"), localizer.getMessage("lblCancel")), 0);
-        if (choice == 1) {
-            browseForgeLobby();
-        } else if (choice == 0) {
-            joinByAddress();
-        }
-    }
-
-    private void joinByAddress() {
-        final String url = NetConnectUtil.getJoinServerUrl();
-        if (url == null) { return; }
-
-        FThreads.invokeInBackgroundThread(() -> join(url));
-    }
-
-    private void browseForgeLobby() {
-        ForgeLobbyDirectory.browse(url -> {
+        PublicLobbyDialogs.showJoinDialog(url -> {
             NetConnectUtil.ensurePlayerName();
             FThreads.invokeInBackgroundThread(() -> join(url));
         });

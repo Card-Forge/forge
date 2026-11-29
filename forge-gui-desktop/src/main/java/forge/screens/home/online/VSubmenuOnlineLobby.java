@@ -1,7 +1,5 @@
 package forge.screens.home.online;
 
-import forge.gui.FThreads;
-import forge.gamemodes.net.NetConnectUtil;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Font;
@@ -13,10 +11,12 @@ import javax.swing.SwingConstants;
 import forge.deckchooser.FDeckChooser;
 import forge.gamemodes.match.GameLobby;
 import forge.gamemodes.net.IOnlineLobby;
+import forge.gamemodes.net.NetConnectUtil;
 import forge.gamemodes.net.client.FGameClient;
 import forge.gamemodes.net.server.FServerManager;
 import forge.gamemodes.net.server.HostingServer;
 import forge.gui.FNetOverlay;
+import forge.gui.FThreads;
 import forge.gui.framework.DragCell;
 import forge.gui.framework.DragTab;
 import forge.gui.framework.EDocID;
@@ -127,7 +127,7 @@ public enum VSubmenuOnlineLobby implements IVSubmenu<CSubmenuOnlineLobby>, IOnli
             btnJoin.setFont(FSkin.getRelativeFont(18));
             btnJoin.addActionListener(e -> getLayoutControl().joinGame());
 
-            final JPanel buttonPanel = new JPanel(new MigLayout("insets 0, gap 20, ax center, wrap 2"));
+            final JPanel buttonPanel = new JPanel(new MigLayout("insets 0, gap 20, ax center"));
             buttonPanel.setOpaque(false);
             buttonPanel.add(btnHost, "w 200!, h 50!");
             buttonPanel.add(btnJoin, "w 200!, h 50!");
@@ -164,19 +164,24 @@ public enum VSubmenuOnlineLobby implements IVSubmenu<CSubmenuOnlineLobby>, IOnli
             pnlTitle.add(btnServerUrl, "w 150!, h 35!, gap 10 10 0 0, align right");
             btnServerUrl.addActionListener(e -> CSubmenuOnlineLobby.showServerAddressesDialog());
             final Localizer localizer = Localizer.getInstance();
-            final var directory = FServerManager.getInstance().getRoomDirectory();
-            final FButton publish = new FButton(localizer.getMessage(directory.isListed()
-                    ? "lblForgeLobbyPublicIndicator" : "lblForgeLobbyPublishShort"));
+            final var publicLobby = FServerManager.getInstance().getPublicLobby();
+            final FButton publish = new FButton();
             publish.setFont(FSkin.getRelativeFont(14));
-            publish.setEnabled(!directory.isListed());
+            final Runnable showListing = () -> {
+                if (publicLobby.isListed()) {
+                    publish.setText(localizer.getMessage("lblForgeLobbyPublicIndicator"));
+                    publish.setForeground(PublicLobbyDialogs.PUBLIC);
+                } else {
+                    publish.setText(localizer.getMessage("lblForgeLobbyPublish"));
+                    publish.setForeground(FSkin.getColor(FSkin.Colors.CLR_TEXT));
+                }
+            };
+            showListing.run();
             publish.addActionListener(e -> FThreads.invokeInBackgroundThread(() -> {
                 final String host = NetConnectUtil.suggestedPublicHost();
-                FThreads.invokeInEdtLater(() -> ForgeLobbyDirectory.publish(host, () -> {
-                    publish.setText(localizer.getMessage("lblForgeLobbyPublicIndicator"));
-                    publish.setEnabled(false);
-                }));
+                FThreads.invokeInEdtLater(() -> PublicLobbyDialogs.publish(host, showListing));
             }));
-            pnlTitle.add(publish, "h 35!, gap 10 10 0 0, align right");
+            pnlTitle.add(publish, "w 150!, h 35!, gap 10 10 0 0, align right");
         }
         pnlTitle.add(btnStop, "gap 10 10 0 0, align right");
         container.add(pnlTitle,"w 80%, gap 0 0 0 0, al right, pushx");

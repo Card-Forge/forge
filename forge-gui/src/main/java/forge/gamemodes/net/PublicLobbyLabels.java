@@ -1,50 +1,53 @@
 package forge.gamemodes.net;
 
-import forge.gamemodes.net.ForgeLobbyClient.Announcement;
-import forge.gamemodes.net.ForgeLobbyClient.Room;
+import forge.game.GameFormat;
+import forge.game.GameType;
+import forge.gamemodes.net.PublicLobbyClient.Announcement;
+import forge.gamemodes.net.PublicLobbyClient.Room;
+import forge.model.FModel;
 import forge.util.Localizer;
 
-import java.time.Instant;
-import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeParseException;
-import java.time.format.FormatStyle;
-import java.util.Locale;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
 import java.util.stream.Collectors;
 
-import forge.game.GameType;
-import forge.game.GameFormat;
-import forge.model.FModel;
-
-/** Localizes directory labels while preserving the API's wire values. */
-public final class ForgeLobbyLabels {
+/** Localized text for public lobby rooms, keeping the API's own values on the wire. */
+public final class PublicLobbyLabels {
     public static final int MAX_DESCRIPTION_LENGTH = 240;
     public enum Language {
-        SPANISH("Español", "Es", "es"),
-        ENGLISH("Inglés", "En", "en"),
-        PORTUGUESE("Portugués", "Pt", "pt"),
-        FRENCH("Francés", "Fr", "fr"),
-        GERMAN("Alemán", "De", "de"),
-        OTHER("Otro", "Other", "");
+        SPANISH("Es", "es"),
+        ENGLISH("En", "en"),
+        PORTUGUESE("Pt", "pt"),
+        FRENCH("Fr", "fr"),
+        GERMAN("De", "de"),
+        OTHER("", "und");
 
-        private final String apiValue;
         private final String labelSuffix;
         private final String locale;
 
-        Language(final String apiValue, final String labelSuffix, final String locale) {
-            this.apiValue = apiValue;
+        Language(final String labelSuffix, final String locale) {
             this.labelSuffix = labelSuffix;
             this.locale = locale;
         }
 
         public String apiValue() {
-            return this == OTHER ? "und" : locale;
+            return locale;
         }
 
         @Override
         public String toString() {
-            return label("lblForgeLobbyLanguage" + labelSuffix);
+            return this == OTHER ? label("lblOther") : label("lblForgeLobbyLanguage" + labelSuffix);
+        }
+
+        public static Language forCode(final String code) {
+            for (final Language value : values()) {
+                if (value.locale.equals(code)) {
+                    return value;
+                }
+            }
+            return OTHER;
         }
 
         public static Language forLocale(final String locale) {
@@ -58,12 +61,7 @@ public final class ForgeLobbyLabels {
         }
     }
 
-    private ForgeLobbyLabels() {}
-
-    public static String publication(final Announcement room) {
-        return label("lblForgeLobbyPublicationSummary", room.name(), room.format(),
-                room.players(), room.capacity(), room.port()) + "\n\n" + label("lblForgeLobbyConsent");
-    }
+    private PublicLobbyLabels() {}
 
     public static String defaultDescription(final Announcement room) {
         final String text = label("lblForgeLobbyDefaultDescription", format(room.format()), room.capacity());
@@ -83,11 +81,6 @@ public final class ForgeLobbyLabels {
         return format(room.format());
     }
 
-    public static String room(final Room room) {
-        return label("lblForgeLobbyRoomEntry", roomFormat(room), listedHost(room),
-                label("lblForgeLobbyAvailable", room.availableSlots()));
-    }
-
     public static String listedHost(final Room room) {
         final String format = roomFormat(room);
         final String name = roomName(room);
@@ -101,23 +94,6 @@ public final class ForgeLobbyLabels {
             }
         }
         return listName;
-    }
-
-    public static String roomDetails(final Room room, final Locale locale) {
-        final String facts = label("lblForgeLobbyRoomDetails", roomName(room), format(room.format()), status(room),
-                value(room.capacity()), value(room.players()), room.availableSlots(), language(room.language()),
-                value(room.version()), lastActivity(room.updatedAt(), locale), room.connectionAddress());
-        return room.description() == null || room.description().trim().isEmpty()
-                ? facts : facts + "\n\n" + label("lblForgeLobbyDescription") + "\n" + room.description();
-    }
-
-    public static String legacyLanguage(final String code) {
-        for (final Language value : Language.values()) {
-            if (value.apiValue().equals(code)) {
-                return value.apiValue;
-            }
-        }
-        return code;
     }
 
     static String formatId(final String name) {
@@ -148,8 +124,8 @@ public final class ForgeLobbyLabels {
     private static String format(final String name) {
         if (name != null && name.equals(name.toLowerCase(Locale.ROOT))) {
             return Arrays.stream(name.split("\\+", -1))
-                    .map(ForgeLobbyLabels::formatPart)
-                    .map(ForgeLobbyLabels::displayFormat)
+                    .map(PublicLobbyLabels::formatPart)
+                    .map(PublicLobbyLabels::displayFormat)
                     .collect(Collectors.joining(" + "));
         }
         return displayFormat(name);
@@ -161,7 +137,7 @@ public final class ForgeLobbyLabels {
             case "Standard" -> label("lblStandard");
             case "Constructed" -> label("lblConstructed");
             case "Modern", "Pauper", "Legacy", "Vintage" -> label("lblForgeLobbyFormat" + name);
-            case "Otro", "" -> label("lblOther");
+            case "" -> label("lblOther");
             default -> name;
         };
     }
@@ -175,29 +151,35 @@ public final class ForgeLobbyLabels {
         };
     }
 
-    private static String language(final String language) {
+    public static String language(final String code) {
         for (final Language option : Language.values()) {
-            if ((option.apiValue().equals(language) || option.apiValue.equals(language))) {
+            if (option.apiValue().equals(code)) {
                 return option.toString();
             }
         }
-        return value(language);
+        return code == null || code.isBlank() ? label("lblForgeLobbyUnspecified") : code;
     }
 
-    private static String value(final Object value) {
-        return value == null || value.toString().trim().isEmpty() ? label("lblForgeLobbyUnspecified") : value.toString();
-    }
-
-    private static String lastActivity(final String updatedAt, final Locale locale) {
-        if (updatedAt != null) {
-            try {
-                return DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
-                        .withLocale(locale).withZone(ZoneId.systemDefault()).format(Instant.parse(updatedAt));
-            } catch (final DateTimeParseException e) {
-                return label("lblForgeLobbyUnspecified");
-            }
+    /** "2 / 4" for an open room, otherwise its status, such as Full or In progress. */
+    public static String seats(final Room room) {
+        if (!"open".equals(room.status())) {
+            return status(room);
         }
-        return label("lblForgeLobbyUnspecified");
+        if (room.players() != null && room.capacity() != null) {
+            return room.players() + " / " + room.capacity();
+        }
+        return label("lblForgeLobbyAvailable", room.availableSlots());
+    }
+
+    /** Format, seats taken and language, joined for one line of room details. */
+    public static String facts(final Room room) {
+        final List<String> parts = new ArrayList<>();
+        parts.add(roomFormat(room));
+        if (room.players() != null && room.capacity() != null) {
+            parts.add(label("lblForgeLobbySeatsTaken", room.players(), room.capacity()));
+        }
+        parts.add(language(room.language()));
+        return String.join(" · ", parts);
     }
 
     private static String label(final String key, final Object... arguments) {

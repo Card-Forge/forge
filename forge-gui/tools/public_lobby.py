@@ -1,4 +1,4 @@
-"""Single-process Forge Room Directory v1 for a small, trusted playgroup."""
+"""Single-process Forge public lobby for a small, trusted playgroup."""
 
 import hashlib
 import hmac
@@ -15,7 +15,7 @@ app.config["MAX_CONTENT_LENGTH"] = 8192
 PATH = "/api/v1/rooms"
 TTL = 300
 MAX_ROOMS = 100
-LANGUAGES = {"Español", "Inglés", "Portugués", "Francés", "Alemán", "Otro"}
+LANGUAGES = {"en", "es", "pt", "fr", "de", "und"}
 STATUSES = {"open", "full", "started"}
 lock = threading.Lock()
 rooms = {}
@@ -37,13 +37,14 @@ def announcement():
     if not isinstance(body, dict) or body.get("publicAddressAccepted") is not True:
         abort(400)
     fields = {}
-    for key, limit in {"name": 120, "format": 240, "language": 32, "version": 80,
+    for key, limit in {"client": 40, "name": 120, "format": 240, "language": 32, "version": 80,
                        "description": 500, "address": 253}.items():
         value = body.get(key)
         if not isinstance(value, str) or len(value) > limit:
             abort(400)
         fields[key] = value
-    if (not fields["address"] or any(c.isspace() or c in "[]/?#@\\" for c in fields["address"])
+    if (not fields["client"].strip() or not fields["address"]
+            or any(c.isspace() or c in "[]/?#@\\" for c in fields["address"])
             or not fields["format"].strip() or any(c in "\r\n\t" for c in fields["format"])
             or fields["language"] not in LANGUAGES):
         abort(400)
@@ -54,7 +55,7 @@ def announcement():
     if not (2 <= fields["capacity"] <= 8 and 1 <= fields["players"] <= fields["capacity"]
             and 1 <= fields["port"] <= 65535):
         abort(400)
-    status = body.get("status") if request.method == "PATCH" else "open"
+    status = body.get("status") if request.method == "PUT" else "open"
     if not isinstance(status, str) or status not in STATUSES:
         abort(400)
     fields["status"] = status
@@ -67,19 +68,21 @@ def digest(token):
     return hashlib.sha256(token.encode("utf-8")).digest()
 
 
-@app.route(PATH, methods=["GET", "POST", "PATCH", "DELETE"])
-def directory():
+@app.route(PATH, methods=["GET", "POST", "PUT", "DELETE"])
+def rooms_api():
     room_id = request.args.get("id")
     method = request.method
     if (room_id is None) != (method in ("GET", "POST")):
         abort(400)
-    fields = announcement() if method in ("POST", "PATCH") else None
+    fields = announcement() if method in ("POST", "PUT") else None
     with lock:
         now = time.monotonic()
         for expired in [key for key, entry in rooms.items() if entry[2] <= now]:
             del rooms[expired]
         if method == "GET":
-            return jsonify(rooms=[entry[0] for entry in rooms.values()])
+            client = request.args.get("client")
+            return jsonify(rooms=[entry[0] for entry in rooms.values()
+                                  if client is None or entry[0]["client"] == client])
         if method == "POST":
             if len(rooms) >= MAX_ROOMS:
                 abort(429)

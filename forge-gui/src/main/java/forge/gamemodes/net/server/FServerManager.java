@@ -15,7 +15,7 @@ import forge.gamemodes.net.ChatMessage;
 import forge.gamemodes.net.CompatibleObjectDecoder;
 import forge.gamemodes.net.CompatibleObjectEncoder;
 import forge.gamemodes.net.EventPhase;
-import forge.gamemodes.net.ForgeLobbyDirectoryService;
+import forge.gamemodes.net.PublicLobbyService;
 import forge.gamemodes.net.NetworkLogConfig;
 import forge.gamemodes.net.draft.BoosterDraftHost;
 import forge.util.IHasForgeLog;
@@ -157,7 +157,7 @@ public final class FServerManager implements IHasForgeLog, HostingServer.Server 
     private IDraftEventHandler draftHandler;
     private int port;
     private int boundPort;
-    private final ForgeLobbyDirectoryService roomDirectory = new ForgeLobbyDirectoryService();
+    private final PublicLobbyService publicLobby = new PublicLobbyService();
     private static final Localizer localizer = Localizer.getInstance();
     private final Thread shutdownHook = new Thread(() -> {
         if (HostingServer.isHosting()) {
@@ -311,8 +311,8 @@ public final class FServerManager implements IHasForgeLog, HostingServer.Server 
         }
     }
 
-    public ForgeLobbyDirectoryService getRoomDirectory() {
-        return roomDirectory;
+    public PublicLobbyService getPublicLobby() {
+        return publicLobby;
     }
 
     public void stopServer() {
@@ -323,7 +323,7 @@ public final class FServerManager implements IHasForgeLog, HostingServer.Server 
         if (!HostingServer.isHosting()) {
             return;
         }
-        roomDirectory.stopHosting();
+        publicLobby.stopHosting();
         // Cancel all reconnect timers
         for (final Timer timer : reconnectTimers.values()) {
             timer.cancel();
@@ -494,7 +494,7 @@ public final class FServerManager implements IHasForgeLog, HostingServer.Server 
     public void setLobby(final ServerGameLobby lobby) {
         this.localLobby = lobby;
         if (HostingServer.isHosting() && lobby != null) {
-            roomDirectory.startHosting(lobby, boundPort);
+            publicLobby.startHosting(lobby, boundPort);
         }
     }
 
