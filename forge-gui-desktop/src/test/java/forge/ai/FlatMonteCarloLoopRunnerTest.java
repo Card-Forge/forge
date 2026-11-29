@@ -2163,6 +2163,23 @@ public class FlatMonteCarloLoopRunnerTest extends AITest {
     }
 
     @Test(timeOut = 120000)
+    public void aWholeTurnWithDeadeyeNavigatorGildedLotusAndZealousConscriptsPaysForAFireball() {
+        elfDeckWith(0, "Fireball");
+        addCards("Island", 2, ai);
+        addCards("Mountain", 1, ai);
+        final Card nav = addCardToZone("Deadeye Navigator", ai, ZoneType.Battlefield);
+        final Card conscripts = addCardToZone("Zealous Conscripts", ai, ZoneType.Battlefield);
+        addCardToZone("Gilded Lotus", ai, ZoneType.Battlefield);
+        nav.setPairedWith(conscripts);
+        conscripts.setPairedWith(nav);
+        game.getAction().checkStateEffects(true);
+        opp.setLife(6, null);
+        runTurn();
+        AssertJUnit.assertTrue("{1}{U} to flicker the Conscripts, which untaps the Lotus for three\n" + trace + gameStateToString(game),
+                game.isGameOver() || opp.getLife() <= 0);
+    }
+
+    @Test(timeOut = 120000)
     public void aWholeTurnWithGrimMonolithAndPowerArtifactPaysForAFireball() {
         elfDeckWith(0, "Fireball");
         addCards("Mountain", 1, ai);

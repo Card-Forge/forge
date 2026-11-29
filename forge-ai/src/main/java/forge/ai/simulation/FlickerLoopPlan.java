@@ -79,6 +79,9 @@ public final class FlickerLoopPlan {
                 if (sa.getApi() == ApiType.Untap && untapsNonLand(sa.getParam("UntapType"), sa.getParam("ValidTgts"))) {
                     return true;
                 }
+                if (sa.getApi() == ApiType.GainControl && sa.hasParam("Untap") && untapsNonLand(null, sa.getParam("ValidTgts"))) {
+                    return true; // Zealous Conscripts: untap target permanent and gain control of it
+                }
                 if (sa.getApi() == ApiType.Charm && sa.hasParam("Choices")) {
                     for (final String name : sa.getParam("Choices").split(",")) {
                         final String sv = c.getSVar(name.trim());
