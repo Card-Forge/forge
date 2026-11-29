@@ -10,10 +10,10 @@ El anfitrión confirma que comparte su nombre de jugador, la dirección y el pue
 
 ## Usar un directorio en Forge
 
-1. En PC o Android, elige **Buscar partidas en un directorio** en el menú de juego en línea. Para anunciar una partida que alojas, elige **Publicar en un directorio** en el diálogo de direcciones del servidor.
+1. En PC o Android, elige **Buscar partidas en un directorio** en el menú de juego en línea. Para anunciar una partida que alojas, elige **Anunciar** en el diálogo de direcciones del servidor.
 2. Introduce una URL HTTPS. Sirve la URL base, como `https://forge-lobby.pages.dev`, o el endpoint completo, como `https://forge-lobby.pages.dev/api/v1/rooms`. Usa una URL sin credenciales, parámetros, fragmentos ni signos de igual literales.
 3. Confirma la URL. Forge guarda la última que confirmes en ese dispositivo. Si confirmas el campo vacío, borras la URL guardada. Si cancelas, se conserva la anterior.
-4. Para publicar, revisa la dirección y el puerto que compartirás. Al confirmar, tu nombre de jugador, la dirección y el puerto pasan a ser visibles para quienes tengan acceso al directorio.
+4. Para publicar, revisa la dirección y el puerto y edita la descripción sugerida si lo necesitas. Para unirte, elige una sala y revisa su ficha. Al confirmar, tu nombre de jugador, la dirección y el puerto pasan a ser visibles para quienes tengan acceso al directorio.
 
 La configuración general empieza vacía. Las builds de prueba del fork muestran `https://forge-lobby.pages.dev` por defecto en una instalación nueva. Puedes confirmarla, cambiarla o borrarla. Si cambias la URL, las búsquedas y publicaciones nuevas usan la nueva dirección. Una sala ya publicada sigue actualizándose en el directorio que emitió su token.
 
@@ -81,7 +81,7 @@ Ejecuta los ejemplos de escritura contra tu instancia de pruebas. Asigna a `TEST
 
 ### 1. Listar salas
 
-`GET /api/v1/rooms`. Sin token. Devuelve hasta 100 salas vigentes, ordenadas por actividad más reciente. Si no hay salas, devuelve `{"rooms":[]}`. La API carece de paginación y filtros por formato. Para replicar el selector de Forge, filtra en el cliente por `status == "open"` y `availableSlots > 0`. La tabla de salida de Room describe cada campo.
+`GET /api/v1/rooms`. Sin token. Devuelve hasta 100 salas vigentes, ordenadas por actividad más reciente. Si no hay salas, devuelve `{"rooms":[]}`. La API carece de paginación y filtros por formato. El selector de Forge muestra los anuncios activos y permite unirse solo si `status == "open"` y `availableSlots > 0`. La tabla de salida de Room describe cada campo.
 
 ```sh
 curl -fsS "$ROOMS_URL"

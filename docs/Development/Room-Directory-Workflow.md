@@ -10,9 +10,9 @@ The host confirms that their player name, address and port will be shared. If th
 
 ## Using a directory in Forge
 
-On desktop or mobile, choose **Find games in a room directory** from the online lobby or **Publish to a room directory** from the host addresses dialog. Enter the HTTPS base URL (for example, `https://directory.example.org`) or the complete `https://directory.example.org/api/v1/rooms` endpoint. The URL must omit embedded credentials, query parameters, fragments and literal equals signs. An installation starts with an empty setting. Forge remembers each confirmed URL on that device. Confirming an empty field clears it. Cancel leaves the previous URL in place.
+On desktop or mobile, choose **Find games in a room directory** from the online lobby or **List game** from the host addresses dialog. Enter the HTTPS base URL (for example, `https://directory.example.org`) or the complete `https://directory.example.org/api/v1/rooms` endpoint. The URL must omit embedded credentials, query parameters, fragments and literal equals signs. An installation starts with an empty setting. Forge remembers each confirmed URL on that device. Confirming an empty field clears it. Cancel leaves the previous URL in place.
 
-A host confirms that its player name, game address and port will be shared before Forge publishes. Selecting another directory affects subsequent browse and publish operations. An existing listing keeps using the directory that issued its token until hosting ends or the listing expires.
+The host can edit the suggested description. Players can review a listing’s details before joining. A host confirms that its player name, game address and port will be shared before Forge publishes. Selecting another directory affects subsequent browse and publish operations. An existing listing keeps using the directory that issued its token until hosting ends or the listing expires.
 
 ## Method index
 
@@ -78,7 +78,7 @@ Run write examples against your own test instance. Set `TEST_BASE` to its base U
 
 ### 1. List rooms
 
-`GET /api/v1/rooms`. No token. Returns up to 100 active rooms ordered by most recent update. An empty result is `{"rooms":[]}`. There is no pagination or server-side format filter. To match the Forge room picker, filter locally for `status == "open"` and `availableSlots > 0`. The Room output table describes each field.
+`GET /api/v1/rooms`. No token. Returns up to 100 active rooms ordered by most recent update. An empty result is `{"rooms":[]}`. There is no pagination or server-side format filter. The Forge room picker shows active listings and enables joining only when `status == "open"` and `availableSlots > 0`. The Room output table describes each field.
 
 ```sh
 curl -fsS "$ROOMS_URL"
