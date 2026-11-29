@@ -1102,7 +1102,9 @@ public class ComputerUtil {
                 }
 
                 sa.setActivatingPlayer(controller);
-                if (!(sa.canPlay() && ComputerUtilCost.canPayCost(sa, controller, false))) {
+                // Paying the cost can sacrifice a permanent for mana, which asks whether that permanent is
+                // threatened, which predicts combat, which asks canRegenerate again: guard against that loop (#13121)
+                if (!ComputerUtil.protectRecursion(sa, () -> sa.canPlay() && ComputerUtilCost.canPayCost(sa, controller, false), false)) {
                     continue;
                 }
 
