@@ -233,6 +233,7 @@ public class RogueConfig {
             meta.getProperty("description", "")));
         rogueDeck.setThemeDescription(localizer.getMessageorUseDefault(translationKey + ".theme",
             meta.getProperty("theme", "")));
+        rogueDeck.setContributor(meta.getProperty("contributor"));
         rogueDeck.setAvatarIndex(Integer.parseInt(meta.getProperty("avatarIndex", "1")));
         rogueDeck.setSleeveIndex(Integer.parseInt(meta.getProperty("sleeveIndex", "1")));
         rogueDeck.setLandEdition(meta.getProperty("landEdition", ""));
