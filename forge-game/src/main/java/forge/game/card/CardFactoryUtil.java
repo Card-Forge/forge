@@ -2735,7 +2735,8 @@ public class CardFactoryUtil {
             inst.addSpellAbility(sa);
         } else if (inst instanceof Craft craft) {
             // Create return transformed ability string
-            String ab = "AB$ ChangeZone | CostDesc$ " + craft.getTitle() + " | Cost$ Exile<1/CARDNAME> " + craft.getCostString() + " | " +
+            // materials come before the self-exile so they're chosen while the source can still be returned
+            String ab = "AB$ ChangeZone | CostDesc$ " + craft.getTitle() + " | Cost$ " + craft.getCostString() + " Exile<1/CARDNAME> | " +
                     "Origin$ Exile | Destination$ Battlefield | Transformed$ True | Defined$ CorrectedSelf | " +
                     "XAnnounceTitle$ " + Localizer.getInstance().getMessage("lblCraft") + " | " +
                     "SorcerySpeed$ True | StackDescription$ Return this card transformed under its owner's control. " +

@@ -258,8 +258,12 @@ public class CostExile extends CostPartWithList {
 
         // for Craft: do not count the source card twice (it will be sacrificed)
         if (ability.isCraft()) {
-            CostExile firstExileCost = ability.getPayCosts().getCostPartByType(CostExile.class);
-            if (firstExileCost != null && firstExileCost.payCostFromSource()) list.remove(ability.getHostCard());
+            for (CostPart part : ability.getPayCosts().getCostParts()) {
+                if (part instanceof CostExile exile && exile.payCostFromSource()) {
+                    list.remove(ability.getHostCard());
+                    break;
+                }
+            }
         }
 
         // for cards like Allosaurus Rider, do not count it
