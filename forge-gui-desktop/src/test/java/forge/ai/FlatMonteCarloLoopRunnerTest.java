@@ -2265,6 +2265,25 @@ public class FlatMonteCarloLoopRunnerTest extends AITest {
     }
 
     @Test(timeOut = 120000)
+    public void aBigDefenderDoesNotStopTheAscendancyLoop() {
+        elfDeckWith(0);
+        addCardToZone("Jeskai Ascendancy", ai, ZoneType.Battlefield);
+        final Card wall = addCardToZone("Wall of Razors", ai, ZoneType.Battlefield);
+        wall.setSickness(false);
+        final Card crypt = addCardToZone("Tormod's Crypt", ai, ZoneType.Battlefield);
+        final Card hawk = addCardToZone("Suntail Hawk", ai, ZoneType.Battlefield);
+        hawk.setSickness(false);
+        hawk.addSpellAbility(forge.game.ability.AbilityFactory.getAbility("AB$ ChangeZone | Cost$ T | ValidTgts$ Permanent.nonLand"
+                + " | TgtPrompt$ Select target nonland permanent | Origin$ Battlefield | Destination$ Hand", hawk));
+        game.getAction().checkStateEffects(true);
+        opp.setLife(wall.getNetPower(), null); // the Wall is lethal on paper, but it has defender: the Hawk is the attacker
+        final SpellAbility step = LoopRunner.next(ai, abilitiesOf(hawk), s -> true);
+        AssertJUnit.assertNotNull("the Hawk is too small yet: the loop goes on although the Wall is big enough", step);
+        AssertJUnit.assertEquals(hawk, step.getHostCard());
+        AssertJUnit.assertNotNull(crypt);
+    }
+
+    @Test(timeOut = 120000)
     public void theAscendancyLoopStopsWhenTheLibraryIsShort() {
         elfDeckWith(0, "Retraction Helix");
         addCards("Island", 2, ai);

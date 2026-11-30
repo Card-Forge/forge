@@ -47,7 +47,7 @@ public final class AscendancyPlan {
                 opp = p;
             }
         }
-        final Card attacker = bestAttacker(ai);
+        final Card attacker = bestAttacker(ai, opp);
         if (opp == null || attacker == null) {
             return null;
         }
@@ -228,10 +228,12 @@ public final class AscendancyPlan {
         return best;
     }
 
-    private static Card bestAttacker(final Player ai) {
+    /** The strongest creature that can attack the opponent: one that is tapped just now counts, the next Ascendancy trigger untaps it. */
+    private static Card bestAttacker(final Player ai, final Player opp) {
         Card best = null;
         for (final Card c : ai.getCreaturesInPlay()) {
-            if (!c.isSick() && (best == null || c.getNetPower() > best.getNetPower())) {
+            if (!c.isSick() && forge.game.combat.CombatUtil.canAttackNextTurn(c, opp)
+                    && (best == null || c.getNetPower() > best.getNetPower())) {
                 best = c;
             }
         }
