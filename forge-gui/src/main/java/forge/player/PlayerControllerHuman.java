@@ -2899,20 +2899,8 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
     @Override
     public String chooseCardName(final SpellAbility sa, final Predicate<ICardFace> cpp, final String valid,
                                  final String message) {
-        while (true) {
-            final ICardFace cardFace = chooseSingleCardFace(sa, message, cpp, sa.getHostCard().getName());
-            if (cardFace == null)
-                return "";
-            final PaperCard cp = FModel.getMagicDb().getCommonCards().getCard(cardFace.getName());
-            // the Card instance for test needs a game to be tested
-            final Card instanceForPlayer = Card.fromPaperCard(cp, player);
-            CardUtil.turnToRightFace(cardFace.getName(), instanceForPlayer);
-            // TODO need the valid check be done against the CardFace?
-            if (instanceForPlayer.isValid(valid.split(","), sa.getHostCard().getController(), sa.getHostCard(), sa)) {
-                // it need to return name for card face
-                return cardFace.getName();
-            }
-        }
+        final ICardFace cardFace = chooseSingleCardFace(sa, message, cpp, sa.getHostCard().getName());
+        return cardFace == null ? "" : cardFace.getName();
     }
 
     @Override

@@ -16,9 +16,11 @@ import forge.game.ability.SpellAbilityEffect;
 import forge.game.card.Card;
 import forge.game.card.CardCollection;
 import forge.game.card.CardLists;
+import forge.game.card.CardUtil;
 import forge.game.event.GameEventAddLog;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
+import forge.item.PaperCard;
 import forge.util.*;
 import org.apache.commons.lang3.StringUtils;
 
@@ -122,6 +124,10 @@ public class ChooseCardNameEffect extends SpellAbilityEffect {
                         final Predicate<ICardFace> innerCpp = cpp;
                         cpp = face -> innerCpp.test(face) && !host.getNamedCards().contains(face.getName());
                     }
+                    // the face predicate only sees printed values, e.g. a back face's mana value is that of its front face
+                    final Predicate<ICardFace> faceCpp = cpp;
+                    final String[] validCards = valid.split(",");
+                    cpp = face -> faceCpp.test(face) && (isMainFace(face) || isValidName(face, validCards, p, sa));
                 }
                 if (randomChoice) {
                     StaticData.instance().ensureAllCardsLoaded();
@@ -144,4 +150,19 @@ public class ChooseCardNameEffect extends SpellAbilityEffect {
         }
     }
 
+    private static boolean isMainFace(ICardFace face) {
+        CardRules rules = StaticData.instance().getCommonCards().getRules(face.getName(), true);
+        return rules == null || rules.getMainPart().getName().equals(face.getName());
+    }
+
+    private static boolean isValidName(ICardFace face, String[] valid, Player p, SpellAbility sa) {
+        PaperCard cp = StaticData.instance().getCommonCards().getCard(face.getName());
+        if (cp == null) {
+            return false;
+        }
+        final Card host = sa.getHostCard();
+        Card c = Card.fromPaperCard(cp, p);
+        CardUtil.turnToRightFace(face.getName(), c);
+        return c.isValid(valid, host.getController(), host, sa);
+    }
 }
