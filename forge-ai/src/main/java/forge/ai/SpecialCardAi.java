@@ -1508,14 +1508,13 @@ public class SpecialCardAi {
         static final int NEEDED = 12;
 
         /**
-         * The creatures to sacrifice: from the creatures that are really on the battlefield (not only what the generic
-         * chooser handed over, which is a pick one by one), the cheapest ones that add up to 12 power, and no more than
-         * needed. When the other creatures cannot reach 12 nothing is chosen: the Dreadnought dies either way and the
-         * creatures stay.
+         * The creatures to sacrifice: from the full legal candidate pool (not only the generic chooser's preliminary
+         * selections), the cheapest ones that add up to 12 power, and no more than needed. When the legal candidates
+         * cannot reach 12, nothing is chosen: the Dreadnought dies either way and the creatures stay.
          */
-        public static CardCollection reviseCreatureSacList(final Player ai, final SpellAbility sa, final CardCollection choices) {
+        public static CardCollection reviseCreatureSacList(final Player ai, final SpellAbility sa, final CardCollection eligibleChoices) {
             final String source = ComputerUtilAbility.getAbilitySourceName(sa);
-            final CardCollection pool = CardLists.filter(ai.getCreaturesInPlay(),
+            final CardCollection pool = CardLists.filter(eligibleChoices,
                     c -> !c.getName().equals(source) // not worth it sac'ing another Dreadnaught
                     && c.getNetPower() >= 1); // others contribute nothing to the requirement
             pool.sort(ComputerUtilCard.getCachedCreatureComparator()); // worst first
