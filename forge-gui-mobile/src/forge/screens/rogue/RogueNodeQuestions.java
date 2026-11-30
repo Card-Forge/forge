@@ -61,16 +61,16 @@ final class RogueNodeQuestions {
             List<RogueChoiceList.Choice> choices = new ArrayList<>();
             for (RogueEvent.EventChoice choice : event.getChoices()) {
                 String reason = choice.effect().isChoiceAvailable(run) ? null : choice.effect().getUnavailableReason(run);
-                choices.add(new RogueChoiceList.Choice(choice.label(), choice.effect().getRawDescription(),
+                choices.add(new RogueChoiceList.Choice(event.getChoiceLabel(choice), choice.effect().getRawDescription(),
                     choice.effect().isChoiceAvailable(run) ? null : reason == null ? "" : reason,
                     choice.effect().getEffectCardReference()));
             }
-            List<RogueButton> buttons = new ArrayList<>(List.of(viewMap(event.getDisplayName()), viewDeck(run)));
+            List<RogueButton> buttons = new ArrayList<>(List.of(viewMap(event.getLocalizedDisplayName()), viewDeck(run)));
             if (rerolls.remainingRerolls > 0) {
                 buttons.add(reroll(rerolls.remainingRerolls, () -> q.answer(new Pick<>(true, null))));
             }
             RogueChoiceList list = new RogueChoiceList(choices, 0, i -> q.answer(new Pick<>(false, event.getChoices().get(i))));
-            return new RogueSceneScreen(runOf(run), "title_bg", event.getDisplayName(), event.getRawDescription(),
+            return new RogueSceneScreen(runOf(run), "title_bg", event.getLocalizedDisplayName(), event.getRawDescription(),
                 RogueSceneScreen.building(240, 272, 16), list, buttons);
         });
     }

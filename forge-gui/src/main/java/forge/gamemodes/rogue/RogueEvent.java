@@ -2,6 +2,7 @@ package forge.gamemodes.rogue;
 
 import com.google.common.collect.ImmutableList;
 import forge.gamemodes.rogue.effect.EventEffect;
+import forge.util.Localizer;
 import java.util.List;
 
 /**
@@ -312,7 +313,21 @@ public enum RogueEvent {
     }
 
     public String getDisplayName() { return displayName; }
-    public String getRawDescription() { return description; }
+    public String getLocalizedDisplayName() { return localize("title", displayName); }
+    public String getRawDescription() { return localize("description", description); }
+
+    public String getChoiceLabel(EventChoice choice) {
+        return localize("choice." + choices.indexOf(choice) + ".label", choice.label());
+    }
+
+    public String getChoiceResultText(EventChoice choice) {
+        return localize("choice." + choices.indexOf(choice) + ".result", choice.resultText());
+    }
+
+    private String localize(String field, String fallback) {
+        return Localizer.getInstance().getMessageorUseDefault("rogue.event." + name() + "." + field, fallback);
+    }
+
     public String getDescription() { return TextHelper.stripPreviewMarkers(getRawDescription()); }
     public List<PreviewReference> getPreviewReferences() { return TextHelper.extractPreviewReferences(getRawDescription()); }
     public List<EventChoice> getChoices() { return choices; }

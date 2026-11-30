@@ -57,7 +57,7 @@ public class EventDialog {
     panel = new MainPanel();
 
     FLabel lblTitle = new FLabel.Builder()
-        .text(event.getDisplayName())
+        .text(event.getLocalizedDisplayName())
         .fontSize(20).fontStyle(Font.BOLD).fontAlign(SwingConstants.CENTER).build();
 
     FTextArea txtDescription = new FTextArea(event.getDescription());
@@ -75,7 +75,7 @@ public class EventDialog {
     desiredHeight += txtDescription.getPreferredSize().height + 10 + 20;
 
     for (EventChoice choice : event.getChoices()) {
-      FButton btn = RogueButtonHelper.createChoiceButton(choice.label(), choice.effect().getDescription(),
+      FButton btn = RogueButtonHelper.createChoiceButton(event.getChoiceLabel(choice), choice.effect().getDescription(),
           choice.effect().getPreviewReferences());
       RogueButtonHelper.setChoiceButtonSizeHint(btn, choiceButtonWidth);
       btn.addActionListener(e -> {
