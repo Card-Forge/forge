@@ -1,6 +1,5 @@
 package forge.gamemodes.rogue.npc;
 
-import com.google.common.collect.ImmutableList;
 import forge.gamemodes.rogue.RogueMetaProgress;
 import java.util.List;
 
