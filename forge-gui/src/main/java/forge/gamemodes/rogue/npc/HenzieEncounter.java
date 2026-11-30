@@ -97,7 +97,7 @@ public enum HenzieEncounter implements NPCEncounter {
 
     @Override
     public List<String> getOfferingBoonMonologues() {
-        return ImmutableList.of(
+        return localizeDialogue("boons",
             "Henzie checks the buckles on your pack. \"Heading out already? Hold on. I've been putting a few things " +
                 "aside for you. Take a look before you go getting yourself killed with somebody else's stuff.\"",
             "Henzie folds a supplier's letter and pockets it with a grin. \"Took a little asking around, but I've got " +
@@ -109,7 +109,7 @@ public enum HenzieEncounter implements NPCEncounter {
 
     private NPCContext buildAcceptedContractContext() {
         return buildContext(
-            ImmutableList.of(
+            localizeDialogue("accepted",
                 "The devil folds the signed contract and slips it inside his coat. \"Smarter than I thought. Name's Henzie 'Toolbox' Torre. " +
                     "You need something acquired, come find me.\"",
                 "He glances over your belongings and outfit. \"Actually, find me before your next trip. I can get you better " +
@@ -123,7 +123,7 @@ public enum HenzieEncounter implements NPCEncounter {
     private NPCContext buildDeclinedContractContext() {
         return buildContext(
             "???", getNpc().avatarIndex,
-            ImmutableList.of(
+            localizeDialogue("declined",
                 "The unsigned contract begins to fade, but the devil catches it between two claws and studies you " +
                     "with theatrical disappointment.",
                 "\"Bad choice. Would've guessed you Commanders were a little smarter than that. All right, I guess " +
@@ -136,7 +136,7 @@ public enum HenzieEncounter implements NPCEncounter {
 
     private NPCContext buildAutomaticUnlockContext() {
         return buildContext(
-            ImmutableList.of(
+            localizeDialogue("automaticUnlock",
                 "The devil spots you and puts away the contract he was reaching for. \"All right. I've spent " +
                     "enough on ink trying to sell you something. Let's try letting you see what I can do.\"",
                 "He holds out a hand. \"Henzie 'Toolbox' Torre. Come see me before you head out. I'll set you up " +

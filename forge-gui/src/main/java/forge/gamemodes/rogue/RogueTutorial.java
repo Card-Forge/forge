@@ -1,6 +1,7 @@
 package forge.gamemodes.rogue;
 
 import com.google.common.collect.ImmutableList;
+import forge.util.Localizer;
 import java.util.List;
 
 /**
@@ -259,15 +260,23 @@ public enum RogueTutorial {
   }
 
   public String getTitle() {
-    return title;
+    return localize("title", title);
   }
 
   public String getMessage() {
-    return String.join("\n", messageChunks);
+    return String.join("\n", getMessageChunks());
   }
 
   public List<String> getMessageChunks() {
-    return messageChunks;
+    ImmutableList.Builder<String> localized = ImmutableList.builder();
+    for (int i = 0; i < messageChunks.size(); i++) {
+      localized.add(localize(Integer.toString(i), messageChunks.get(i)));
+    }
+    return localized.build();
+  }
+
+  private String localize(String field, String fallback) {
+    return Localizer.getInstance().getMessageorUseDefault("rogue.tutorial." + name() + "." + field, fallback);
   }
 
   public String getId() {
