@@ -323,6 +323,25 @@ public final class UndoManager {
                 stack.push(target);
             }
         }
+        return restore(game, target);
+    }
+
+    /**
+     * Game thread. Puts the game back to the checkpoint of {@code who}'s current priority prompt, taking back an
+     * action started there that did not go through (a cancelled cast). False when there is no such checkpoint: undo
+     * is off, the history belongs to someone else, a barrier was hit or randomness was used since.
+     */
+    public boolean restoreCheckpoint(Game game, Player who) {
+        Entry target;
+        synchronized (this) {
+            if (mode == Mode.OFF || owner != who || stack.isEmpty() || MyRandom.callCount() != randomMark) return false;
+            target = stack.peek();
+            if (!recorder.isLatest(target.memento())) return false;
+        }
+        return restore(game, target);
+    }
+
+    private boolean restore(Game game, Entry target) {
         game.fireEvent(new GameEventSnapshotRestored(true));
         if (!target.memento().restore()) {            // refused, nothing was written: the history is unusable
             synchronized (this) {

@@ -1217,6 +1217,9 @@ public class PhaseHandler implements IHasForgeLog {
                         acted = true;
                     } else if (game.EXPERIMENTAL_RESTORE_SNAPSHOT) {
                         rollback = true;
+                    } else if (!acted && game.getUndoManager().restoreCheckpoint(game, pPlayerPriority)) {
+                        // also takes back what the cancelled cast's rollback doesn't track, e.g. improvise taps
+                        rollback = true;
                     }
 
                     saHost = game.getCardState(saHost);
