@@ -2265,12 +2265,14 @@ public class AiAttackController {
 
     /**
      * The hard reasons {@link #shouldAttack} turns a creature down, without the ones that need the lethal calculation (that
-     * would be recursive): it stays home for a tap ability, it gains nothing by attacking, it is lost by attacking (taken as
-     * not going, as it only goes when the attack wins anyway), or it would just be a gift to a blocker (animated land).
+     * would be recursive): it stays home for a tap ability, it gains nothing by attacking, it would just be a gift to a
+     * blocker (animated land), or it is lost by attacking. The last one is only a reason when {@code lostCounts} is false:
+     * such a creature only goes when the attack wins anyway, so {@link #isAttackLethal} asks without them first and then
+     * once more with them, and a lethal answer for the whole group is then also the reason for each of them to go.
      */
-    private boolean canJoinAttackGroup(final Card c, final Combat combat, final GameEntity defender) {
+    private boolean canJoinAttackGroup(final Card c, final Combat combat, final GameEntity defender, final boolean lostCounts) {
         return !holdsBackForTapAbility(c) && isEffectiveAttacker(ai, c, combat, defender)
-                && !isLostByAttacking(c) && !shouldDeclineLandGift(ai, c, combat, defender, false);
+                && (lostCounts || !isLostByAttacking(c)) && !shouldDeclineLandGift(ai, c, combat, defender, false);
     }
 
     /**
@@ -2278,7 +2280,7 @@ public class AiAttackController {
      * already sent at another defender, not the ones that stay home for a tap ability, and not the ones that gain
      * nothing by attacking.
      */
-    private List<Card> attackGroup(final Card attacker, final Combat combat, final GameEntity defender) {
+    private List<Card> attackGroup(final Card attacker, final Combat combat, final GameEntity defender, final boolean lostCounts) {
         final List<Card> group = new ArrayList<>();
         for (final Card c : this.attackers) {
             if (c.equals(attacker)) {
@@ -2287,7 +2289,7 @@ public class AiAttackController {
             if (combat != null && combat.isAttacking(c) && !defender.equals(combat.getDefenderByAttacker(c))) {
                 continue;
             }
-            if (!canJoinAttackGroup(c, combat, defender)) {
+            if (!canJoinAttackGroup(c, combat, defender, lostCounts)) {
                 continue;
             }
             group.add(c);
@@ -2312,25 +2314,66 @@ public class AiAttackController {
         } else {
             return false;
         }
-        final List<Card> byPower = attackGroup(attacker, combat, defender);
-        // a blocker can stop more than one attacker (canBlockAdditional / canBlockAny), but never more than it can block
-        int blocked = 0;
+        // the creatures that are lost by attacking only count when the attack is lethal with them: ask both ways
+        final List<Card> group = attackGroup(attacker, combat, defender, false);
+        if (damageThroughBlockers(group, defender) >= toSurvive) {
+            return true;
+        }
+        final List<Card> withLost = attackGroup(attacker, combat, defender, true);
+        return withLost.size() > group.size() && damageThroughBlockers(withLost, defender) >= toSurvive;
+    }
+
+    /**
+     * The damage the attackers get through when the defending player blocks as well as possible: every blocker stops as
+     * many attackers as it can block (canBlockAny / canBlockAdditional) and can legally block, and the blocks are chosen
+     * to stop the most damage (the strongest first, with a blocker given another attacker where that frees a better one).
+     */
+    private int damageThroughBlockers(final List<Card> group, final GameEntity defender) {
+        final int n = group.size();
+        final int[] dmg = new int[n];
+        int total = 0;
+        for (int i = 0; i < n; i++) {
+            dmg[i] = Math.max(0, ComputerUtilCombat.damageIfUnblocked(group.get(i), defender, null, false));
+            total += dmg[i];
+        }
+        // one slot for every block a blocker can make
+        final List<Card> slots = new ArrayList<>();
         for (final Card blocker : this.blockers) {
-            final int canBlockCount = (int) byPower.stream().filter(a -> CombatUtil.canBlock(a, blocker)).count();
-            if (canBlockCount == 0) {
+            final int canBlockCount = (int) group.stream().filter(a -> CombatUtil.canBlock(a, blocker)).count();
+            final int capacity = blocker.canBlockAny() ? canBlockCount : 1 + blocker.canBlockAdditional();
+            for (int k = 0; k < Math.min(capacity, canBlockCount); k++) {
+                slots.add(blocker);
+            }
+        }
+        final Integer[] order = new Integer[n];
+        for (int i = 0; i < n; i++) {
+            order[i] = i;
+        }
+        Arrays.sort(order, (x, y) -> Integer.compare(dmg[y], dmg[x]));
+        final int[] slotOwner = new int[slots.size()];
+        Arrays.fill(slotOwner, -1);
+        int blockedDamage = 0;
+        for (final int i : order) {
+            if (assignBlock(i, new boolean[slots.size()], group, slots, slotOwner)) {
+                blockedDamage += dmg[i];
+            }
+        }
+        return total - blockedDamage;
+    }
+
+    /** Gives attacker {@code a} a block slot, moving an attacker that has one to another slot if that makes room. */
+    private static boolean assignBlock(final int a, final boolean[] seen, final List<Card> group, final List<Card> slots, final int[] slotOwner) {
+        for (int s = 0; s < slots.size(); s++) {
+            if (seen[s] || !CombatUtil.canBlock(group.get(a), slots.get(s))) {
                 continue;
             }
-            final int capacity = blocker.canBlockAny() ? canBlockCount : 1 + blocker.canBlockAdditional();
-            blocked += Math.min(capacity, canBlockCount);
+            seen[s] = true;
+            if (slotOwner[s] < 0 || assignBlock(slotOwner[s], seen, group, slots, slotOwner)) {
+                slotOwner[s] = a;
+                return true;
+            }
         }
-        final int blockersLeft = Math.min(blocked, byPower.size());
-        CardLists.sortByPowerDesc(byPower);
-        int damage = 0;
-        // the strongest ones are the ones that get blocked
-        for (int i = blockersLeft; i < byPower.size(); i++) {
-            damage += ComputerUtilCombat.damageIfUnblocked(byPower.get(i), defender, null, false);
-        }
-        return damage >= toSurvive;
+        return false;
     }
 
     public static List<Card> exertAttackers(final List<Card> attackers, int aggression) {
