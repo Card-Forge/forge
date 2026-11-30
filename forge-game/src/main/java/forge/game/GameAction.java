@@ -1440,9 +1440,13 @@ public class GameAction {
 
         for (int q = 0; q < 9; q++) {
             boolean checkAgain = false;
-            CardCollection cardsToUpdateLKI = new CardCollection();
 
             checkStaticAbilities(false, affectedCards, CardCollection.EMPTY);
+
+            if (performedSBA) {
+                // CR 704.3 each check is a new event, look back to the result of the previous one
+                game.copyLastState();
+            }
 
             CardZoneTable table = new CardZoneTable(game.getLastStateBattlefield(), game.getLastStateGraveyard());
             Map<AbilityKey, Object> mapParams = AbilityKey.newMap();
@@ -1537,10 +1541,7 @@ public class GameAction {
                     noRegCreats.add(c);
                     checkAgainCard = true;
                 }
-                if (checkAgainCard) {
-                    cardsToUpdateLKI.add(c);
-                    checkAgain = true;
-                }
+                checkAgain |= checkAgainCard;
             }
             for (Card u : unAttachList) {
                 u.unattachFromEntity(u.getEntityAttachedTo());
@@ -1627,10 +1628,6 @@ public class GameAction {
 
             if (game.getCombat() != null) {
                 game.getCombat().removeAbsentCombatants();
-            }
-
-            for (final Card c : cardsToUpdateLKI) {
-                game.updateLastStateForCard(c);
             }
 
             if (checkAgain) {
