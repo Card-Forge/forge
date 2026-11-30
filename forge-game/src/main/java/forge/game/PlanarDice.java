@@ -2,6 +2,7 @@ package forge.game;
 
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.Lists;
+import com.google.common.collect.Maps;
 import forge.game.ability.AbilityKey;
 import forge.game.player.Player;
 import forge.game.replacement.ReplacementType;
@@ -23,18 +24,19 @@ public enum PlanarDice {
     public static PlanarDice roll(Player roller, PlanarDice riggedResult) {
         final Game game = roller.getGame();
         int rolls = 1;
-        int ignore = 0;
+        Map<Player, Integer> ignoreChosenMap = Maps.newHashMap();
 
         final Map<AbilityKey, Object> repParams = AbilityKey.mapFromAffected(roller);
         repParams.put(AbilityKey.Number, rolls);
-        repParams.put(AbilityKey.Ignore, ignore);
+        repParams.put(AbilityKey.IgnoreChosen, ignoreChosenMap);
 
         switch (game.getReplacementHandler().run(ReplacementType.RollPlanarDice, repParams)) {
             case NotReplaced:
                 break;
             case Updated: {
                 rolls = (int) repParams.get(AbilityKey.Number);
-                ignore = (int) repParams.get(AbilityKey.Ignore);
+                //noinspection unchecked
+                ignoreChosenMap = (Map<Player, Integer>) repParams.get(AbilityKey.IgnoreChosen);
                 break;
             }
         }
@@ -53,8 +55,11 @@ public enum PlanarDice {
             results.add(thisRoll);
         }
 
-        for (int ig = 0; ig < ignore; ig++) {
-            results.remove(roller.getController().choosePDRollToIgnore(results));
+        // Player chooses to ignore rolls
+        for (Player chooser : ignoreChosenMap.keySet()) {
+            for (int ig = 0; ig < ignoreChosenMap.get(chooser); ig++) {
+                results.remove(chooser.getController().choosePDRollToIgnore(results));
+            }
         }
         PlanarDice res = results.get(0);
 
@@ -97,7 +102,7 @@ public enum PlanarDice {
 
     /**
      * Parses a string into an enum member.
-     * @param string to parse
+     * @param value to parse
      * @return enum equivalent
      */
     public static PlanarDice smartValueOf(String value) {

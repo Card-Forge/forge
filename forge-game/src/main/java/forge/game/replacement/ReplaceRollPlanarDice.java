@@ -52,6 +52,6 @@ public class ReplaceRollPlanarDice extends ReplacementEffect {
     @Override
     public void setReplacingObjects(Map<AbilityKey, Object> runParams, SpellAbility sa) {
         sa.setReplacingObject(AbilityKey.Number, runParams.get(AbilityKey.Number));
-        sa.setReplacingObject(AbilityKey.Ignore, runParams.get(AbilityKey.Ignore));
+        sa.setReplacingObject(AbilityKey.IgnoreChosen, runParams.get(AbilityKey.IgnoreChosen));
     }
 }
