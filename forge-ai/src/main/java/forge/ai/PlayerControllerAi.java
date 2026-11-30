@@ -1256,7 +1256,24 @@ public class PlayerControllerAi extends PlayerController {
 
     @Override
     public List<AbilitySub> chooseModeForAbility(SpellAbility sa, List<AbilitySub> possible, int min, int num, boolean allowRepeat) {
+        AbilitySub untapMode = null;
+        if (forge.ai.simulation.FlickerLoopPlan.untapsMana(sa.getHostCard()) > 0 && forge.ai.simulation.FlickerLoopPlan.lotusLoop(player)) {
+            for (final AbilitySub mode : possible) {
+                if (mode.getApi() == ApiType.Untap) {
+                    untapMode = mode; // untap the Gilded Lotus
+                    break;
+                }
+            }
+        }
+        if (untapMode != null && num == 1 && min <= 1) {
+            return new java.util.ArrayList<>(java.util.Collections.singletonList(untapMode));
+        }
         List<AbilitySub> result = brains.chooseModeForAbility(sa, possible, min, num, allowRepeat);
+        if (untapMode != null && result != null && !result.isEmpty() && !result.contains(untapMode)) {
+            // several modes to choose: the number stays, the Untap mode takes the first place
+            result = new java.util.ArrayList<>(result);
+            result.set(0, untapMode);
+        }
         if (result != null) {
             return result;
         }
@@ -1292,6 +1309,12 @@ public class PlayerControllerAi extends PlayerController {
         // You may switch on sa.getApi() here and use sa.getParam("AILogic")
         CardCollectionView hand = player.getCardsIn(ZoneType.Hand);
         if (sa.getApi() == ApiType.Mana) {
+            final byte flickerColor = forge.ai.simulation.FlickerLoopPlan.flickerColor(player);
+            // a coloured shard (the {R} of a Fireball) is paid with its own colour; only a generic one takes the flicker's colour
+            if (flickerColor != 0 && (shardBeingPaid == null || shardBeingPaid.isGeneric()) && sa.getHostCard() != null && sa.getHostCard().equals(forge.ai.simulation.FlickerLoopPlan.lotus(player))
+                    && forge.ai.simulation.FlickerLoopPlan.lotusLoop(player) && (colors.getColor() & flickerColor) != 0) {
+                return flickerColor; // the colour the flicker costs ({1}{U} of Deadeye Navigator)
+            }
             if (shardBeingPaid != null) {
                 return ComputerUtilMana.chooseColorForShard(shardBeingPaid, colors.getColor());
             }
@@ -1628,6 +1651,18 @@ public class PlayerControllerAi extends PlayerController {
         if (sa.getApi() == ApiType.Charm) {
             if (!CharmEffect.makeChoices(sa)) {
                 return false;
+            }
+            if (forge.ai.simulation.FlickerLoopPlan.untapsMana(host) > 0 && forge.ai.simulation.FlickerLoopPlan.lotusLoop(player)) {
+                // the flicker loop: the chosen Untap mode is aimed at the big mana source right here
+                final Card lotus = forge.ai.simulation.FlickerLoopPlan.lotus(player);
+                for (SpellAbility sub = sa.getSubAbility(); sub != null; sub = sub.getSubAbility()) {
+                    if (sub.getApi() == ApiType.Untap && sub.usesTargeting()) {
+                        sub.resetTargets();
+                        if (sub.canTarget(lotus)) {
+                            sub.getTargets().add(lotus);
+                        }
+                    }
+                }
             }
             if (!sa.hasParam("Random")) {
                 return true;
