@@ -113,5 +113,6 @@ ScryfallCode=UND
 
 [CreatureTypes]
 Clamfolk:Clamfolk
+Die:Dice
 [WalkerTypes]
 B.O.B.

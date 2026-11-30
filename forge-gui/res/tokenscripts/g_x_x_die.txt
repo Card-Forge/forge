@@ -1,0 +1,6 @@
+Name:Die Token
+ManaCost:no cost
+Colors:green
+Types:Creature Die
+PT:*/*
+Oracle:

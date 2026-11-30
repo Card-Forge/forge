@@ -1,0 +1,7 @@
+Name:Wall of Fortune
+ManaCost:1 U
+Types:Artifact Creature Wall
+PT:0/4
+K:Defender
+S:Mode$ RollDiceReroll | MaxAmount$ 1 | Cost$ tapXType<1/Wall> | ValidPlayer$ Player | Description$ You may tap an untapped Wall you control to have any player reroll a die that player rolled.
+Oracle:Defender\nYou may tap an untapped Wall you control to have any player reroll a die that player rolled.

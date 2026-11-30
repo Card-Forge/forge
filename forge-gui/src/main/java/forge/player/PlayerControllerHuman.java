@@ -1522,13 +1522,13 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
     }
 
     @Override
-    public List<Integer> chooseDiceToReroll(List<Integer> rolls) {
+    public List<RollDiceEffect.DieRollResult> chooseDiceToReroll(List<RollDiceEffect.DieRollResult> rolls, int max) {
         return getGui().many(Localizer.getInstance().getMessage("lblChooseDiceToRerollTitle"),
-                Localizer.getInstance().getMessage("lblChooseDiceToRerollCaption"),0, rolls.size(), rolls, null);
+                Localizer.getInstance().getMessage("lblChooseDiceToRerollCaption"),0, max, rolls, null);
     }
 
     @Override
-    public Integer chooseRollToModify(List<Integer> rolls) {
+    public RollDiceEffect.DieRollResult chooseRollToModify(List<RollDiceEffect.DieRollResult> rolls) {
         return getGui().oneOrNone(Localizer.getInstance().getMessage("lblChooseRollToModify"), rolls);
     }
 
@@ -2309,17 +2309,16 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
     }
 
     @Override
-    public StaticAbility chooseSingleStaticAbility(final List<StaticAbility> possibleStatics) {
+    public StaticAbility chooseSingleStaticAbility(final List<StaticAbility> possibleStatics, String message) {
         final StaticAbility first = possibleStatics.get(0);
         boolean isCostReduction = first.getMode().contains(StaticAbilityMode.ReduceCost);
         // return first option without prompting if all options are the same, or if they don't care about ordering costs
         if (possibleStatics.size() == 1 || (isCostReduction && !isFullControl(FullControlFlag.ChooseCostOrder))) {
             return first;
         }
-        String prompt = Localizer.getInstance().getMessage(isCostReduction ? "lblChooseCostReduction" : "lblChooseAbilityToPlay");
         if (!GuiBase.isNetPlay(getGui())) //non network game don't need serialization
-            return getGui().one(prompt, possibleStatics);
-        StaticAbilityView stv = getGui().one(prompt, possibleStatics.stream().map(StaticAbility::getView).collect(Collectors.toList()));
+            return getGui().one(message, possibleStatics);
+        StaticAbilityView stv = getGui().one(message, possibleStatics.stream().map(StaticAbility::getView).collect(Collectors.toList()));
         return possibleStatics.stream().filter(st -> st.getId() == stv.getId()).findAny().orElse(first);
     }
 

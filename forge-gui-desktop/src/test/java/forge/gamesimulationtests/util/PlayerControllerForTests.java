@@ -537,12 +537,12 @@ public class PlayerControllerForTests extends PlayerController {
     }
 
     @Override
-    public List<Integer> chooseDiceToReroll(List<Integer> rolls) {
+    public List<RollDiceEffect.DieRollResult> chooseDiceToReroll(List<RollDiceEffect.DieRollResult> rolls, int max) {
         return new ArrayList<>();
     }
 
     @Override
-    public Integer chooseRollToModify(List<Integer> rolls) {
+    public RollDiceEffect.DieRollResult chooseRollToModify(List<RollDiceEffect.DieRollResult> rolls) {
         return Aggregates.random(rolls);
     }
 
@@ -591,7 +591,7 @@ public class PlayerControllerForTests extends PlayerController {
     }
 
     @Override
-    public StaticAbility chooseSingleStaticAbility(List<StaticAbility> possibleStatics) {
+    public StaticAbility chooseSingleStaticAbility(List<StaticAbility> possibleStatics, String message) {
         // TODO Auto-generated method stub
         return Iterables.getFirst(possibleStatics, null);
     }

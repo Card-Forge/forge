@@ -299,8 +299,8 @@ public abstract class PlayerController {
 
     public abstract PlanarDice choosePDRollToIgnore(List<PlanarDice> rolls);
     public abstract Integer chooseRollToIgnore(List<Integer> rolls);
-    public abstract List<Integer> chooseDiceToReroll(List<Integer> rolls);
-    public abstract Integer chooseRollToModify(List<Integer> rolls);
+    public abstract List<RollDiceEffect.DieRollResult> chooseDiceToReroll(List<RollDiceEffect.DieRollResult> rolls, int max);
+    public abstract RollDiceEffect.DieRollResult chooseRollToModify(List<RollDiceEffect.DieRollResult> rolls);
     public abstract RollDiceEffect.DieRollResult chooseRollToSwap(List<RollDiceEffect.DieRollResult> rolls);
     public abstract String chooseRollSwapValue(List<String> swapChoices, Integer currentResult, int power, int toughness);
 
@@ -348,7 +348,7 @@ public abstract class PlayerController {
 
     public abstract boolean confirmPayment(CostPart costPart, String string, SpellAbility sa);
     public abstract ReplacementEffect chooseSingleReplacementEffect(List<ReplacementEffect> possibleReplacers);
-    public abstract StaticAbility chooseSingleStaticAbility(List<StaticAbility> possibleReplacers);
+    public abstract StaticAbility chooseSingleStaticAbility(List<StaticAbility> possibleReplacers, String message);
     public abstract String chooseProtectionType(SpellAbility sa, List<String> choices);
 
     public abstract void revealAnte(String message, Multimap<Player, PaperCard> removedAnteCards);
