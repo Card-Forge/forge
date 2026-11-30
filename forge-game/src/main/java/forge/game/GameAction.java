@@ -1858,6 +1858,15 @@ public class GameAction {
 
             c.setMoveToCommandZone(false);
             if (c.getOwner().getController().confirmAction(c.getCurrentState().getFirstSpellAbilityWithFallback(), PlayerActionConfirmMode.ChangeZoneToAltDestination, c.getDisplayName() + ": If a commander is in a graveyard or in exile and that card was put into that zone since the last time state-based actions were checked, its owner may put it into the command zone.", null)) {
+                // the commander usually reached the graveyard after the last state was copied (e.g. combat damage + SBA),
+                // so add it there: otherwise "leaves your graveyard" triggers (On Wings of Gold) filter it out
+                if (c.isInZone(ZoneType.Graveyard)) {
+                    game.updateLastStateForCard(c);
+                    if (mapParams.get(AbilityKey.InternalTriggerTable) instanceof CardZoneTable table) {
+                        table.setLastStateGraveyard(game.getLastStateGraveyard());
+                        mapParams.put(AbilityKey.LastStateGraveyard, table.getLastStateGraveyard());
+                    }
+                }
                 moveTo(c.getOwner().getZone(ZoneType.Command), c, null, mapParams);
                 return true;
             }
@@ -2200,6 +2209,13 @@ public class GameAction {
         if (params != null) {
             runParams.putAll(params);
         }
+        // the trigger may only be checked after the card has moved, so test against its last known information
+        // (e.g. an enchantment that was a creature through Opalescence must not count as noncreature for Karmic Justice)
+        Card destroyedLKI = null;
+        if (params != null && params.get(AbilityKey.LastStateBattlefield) instanceof CardCollectionView lastState) {
+            destroyedLKI = lastState.get(c);
+        }
+        runParams.put(AbilityKey.CardLKI, destroyedLKI != null ? destroyedLKI : CardCopyService.getLKICopy(c));
         game.getTriggerHandler().runTrigger(TriggerType.Destroyed, runParams, false);
 
         final Card sacrificed = sacrificeDestroy(c, sa, params);

@@ -367,7 +367,13 @@ public class CostAdjustment {
             }
             cost.decreaseShard(conv.getValue(), 1);
             if (!test) {
-                if (c.tap(sa, payer)) tapped.add(c);
+                if (c.tap(sa, payer)) {
+                    tapped.add(c);
+                    if (artifacts) {
+                        // improvise / waterbend: remember the tapped permanents so a rollback can untap them
+                        sa.getTappedForImprovise().add(c);
+                    }
+                }
             }
         }
         if (!tapped.isEmpty()) {

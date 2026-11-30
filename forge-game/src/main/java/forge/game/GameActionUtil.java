@@ -348,6 +348,10 @@ public final class GameActionUtil {
                     && sa.getPayCosts().getCostMana().getXMin() > 0)) && o.getPayManaCost() == PayManaCost.NO) {
                 continue;
             }
+            // CR 118.9a: an alternative mana cost (e.g. Airbend) can't be combined with another alternative cost (Evoke, Bestow, ...)
+            if (o.getAltManaCost() != null && sa.getAlternativeCost() != null) {
+                continue;
+            }
             // Timeline Culler overrides zone restriction
             if (sa.isKeyword(Keyword.WARP) && !sa.getHostCard().equals(o.getHost())) {
                 continue;
@@ -1014,6 +1018,12 @@ public final class GameActionUtil {
                 c.setTapped(false);
             }
         }
+
+        // permanents tapped for improvise / waterbend are not part of the cost payment, untap them here
+        for (Card c : ability.getTappedForImprovise()) {
+            c.setTapped(false);
+        }
+        ability.getTappedForImprovise().clear();
 
         if (ability.getApi() == ApiType.Charm) {
             // reset chain

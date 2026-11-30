@@ -54,7 +54,10 @@ public class TriggerDiscarded extends Trigger {
      * @param runParams*/
     @Override
     public final boolean performTest(final Map<AbilityKey, Object> runParams) {
-        if (!matchesValidParam("ValidCard", runParams.get(AbilityKey.Card))) {
+        // check against the LKI from hand if available, the stale card object may have lost
+        // characteristics granted by static abilities (e.g. Changeling) after it was moved
+        final Object discarded = runParams.containsKey(AbilityKey.CardLKI) ? runParams.get(AbilityKey.CardLKI) : runParams.get(AbilityKey.Card);
+        if (!matchesValidParam("ValidCard", discarded)) {
             return false;
         }
         if (!matchesValidParam("ValidPlayer", runParams.get(AbilityKey.Player))) {

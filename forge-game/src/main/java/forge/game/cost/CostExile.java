@@ -93,7 +93,14 @@ public class CostExile extends CostPartWithList {
             typeList = payer.getCardsIn(this.from);
         }
 
-        typeList = CardLists.getValidCards(typeList, getType().split(";"), payer, source, ability);
+        String type = getType();
+        // "+withTypesGE<n>" is a check on the whole selection (Nethergoyf), not a card property
+        if (type.contains("+withTypesGE")) {
+            String num = type.split("withTypesGE")[1];
+            type = TextUtil.fastReplace(type, TextUtil.concatNoSpace("+withTypesGE", num), "");
+        }
+
+        typeList = CardLists.getValidCards(typeList, type.split(";"), payer, source, ability);
 
         return typeList.size();
     }

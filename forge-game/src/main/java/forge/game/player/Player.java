@@ -1487,6 +1487,9 @@ public class Player extends GameEntity implements Comparable<Player> {
             return null;
         }
 
+        // LKI of the card while it was still in hand: the stale object loses characteristics
+        // granted by static abilities (e.g. Changeling creature types) once statics are rechecked after the move
+        final Card discardLKI = CardCopyService.getLKICopy(c);
         discardedThisTurn.add(CardCopyService.getLKICopy(c));
 
         params.put(AbilityKey.Discard, true);
@@ -1510,6 +1513,7 @@ public class Player extends GameEntity implements Comparable<Player> {
         runParams.put(AbilityKey.Card, c);
         runParams.put(AbilityKey.Cause, sa);
         runParams.putAll(params);
+        runParams.put(AbilityKey.CardLKI, discardLKI);
         game.getTriggerHandler().runTrigger(TriggerType.Discarded, runParams, false);
 
         return newCard;

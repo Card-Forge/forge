@@ -2945,7 +2945,8 @@ public class CardFactoryUtil {
             final Cost evokedCost = new Cost(k[1], false);
             final SpellAbility sa = card.getFirstSpellAbility();
 
-            final SpellAbility newSA = sa.copyWithDefinedCost(evokedCost);
+            // evoke replaces only the mana cost, additional costs of the spell still apply (CR 601.2f, e.g. Rottenmouth Viper)
+            final SpellAbility newSA = sa.copyWithManaCostReplaced(host.getController(), evokedCost);
 
             final StringBuilder desc = new StringBuilder();
             boolean onlyMana = evokedCost.isOnlyManaCost();
