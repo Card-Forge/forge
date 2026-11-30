@@ -8,7 +8,7 @@ import { inspectPlayer } from '../preview';
 import { players, type Model } from '../model';
 import { playerAvatarUrl } from '../avatarsleeves';
 import { t, tSentence } from '../text';
-import { concedeLabel } from './gamemenu';
+import { askConcede, concedeLabel } from './gamemenu';
 
 const TABS = ['log', 'chat', 'players'] as const;
 type Tab = typeof TABS[number];
@@ -70,7 +70,7 @@ export function MenuSheet({ model }: { model: Model }) {
         <button type="button" onClick={() => changeUi(u => { u.menuSheet = null; u.optionsOpen = true; })}>{tSentence('lblOptions')}</button>
         <button type="button" class="concede" onClick={() => {
           close();
-          changeUi(u => { u.concedeAsk = true; });
+          askConcede(model);
         }}>{t(concedeLabel(model))}</button>
       </div>
     </div>

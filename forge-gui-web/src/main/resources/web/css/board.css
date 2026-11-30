@@ -919,8 +919,9 @@ html[data-motion="reduced"] #zoom.flipping > * { animation: none; }
 .shatter-glow.ring { width: 200px; height: 200px; box-sizing: border-box; border-radius: 50%; border: 1px solid rgba(222,234,255,.3); box-shadow: 0 0 14px rgba(168,198,255,.2), inset 0 0 14px rgba(168,198,255,.14); filter: blur(1.5px); }
 .shatter-glow.streak { width: 700px; height: 3px; border-radius: 50%; filter: blur(1.5px); background: linear-gradient(90deg, rgba(200,220,255,0), rgba(214,228,255,.55) 45%, rgba(255,250,240,.9) 50%, rgba(214,228,255,.55) 55%, rgba(200,220,255,0)); }
 #game-over { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; pointer-events: none; }
-#game-over .panel { display: flex; flex-direction: column; align-items: center; gap: 14px; pointer-events: auto; --metal: linear-gradient(180deg, #fff4d2 0%, #f5d27a 40%, #e8b73c 62%, #a3781a 100%); --rule: rgba(242,195,68,.65); }
-#game-over .panel.lose, #game-over .panel.draw, #game-over .panel.watched { --metal: linear-gradient(180deg, #f2f5f9 0%, #c7d0db 45%, #8f9aa9 72%, #5e6979 100%); --rule: rgba(170,185,205,.55); }
+#game-over .panel { display: flex; flex-direction: column; align-items: center; gap: 14px; pointer-events: auto; }
+#game-over :is(.panel, .to-result) { --metal: linear-gradient(180deg, #fff4d2 0%, #f5d27a 40%, #e8b73c 62%, #a3781a 100%); --rule: rgba(242,195,68,.65); }
+#game-over :is(.panel, .to-result):is(.lose, .draw, .watched) { --metal: linear-gradient(180deg, #f2f5f9 0%, #c7d0db 45%, #8f9aa9 72%, #5e6979 100%); --rule: rgba(170,185,205,.55); }
 #game-over .panel > * { animation: ending-rise .9s cubic-bezier(.2,.8,.2,1) both; }
 #game-over .panel > .word { animation-delay: .12s; }
 #game-over .panel > .rule { animation-delay: .3s; }
@@ -944,9 +945,22 @@ html[data-motion="reduced"] #zoom.flipping > * { animation: none; }
 #game-over .tally-player.champion .tally-won { color: #f5d27a; }
 #game-over .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 8px; }
 #game-over .actions button { padding: 9px 22px; }
-#game-over.viewing { place-items: end center; padding-bottom: 28px; }
+/* While the player looks over the final board, a bar with the result and the button back to it takes the phase pill's place on the divider.
+   Its negative margins keep the row at the pill's height, so the board does not move. */
+#game-over.viewing { position: relative; inset: auto; grid-area: phase; }
+#match:has(#game-over.viewing) #phase-strip .pill { opacity: 0; pointer-events: none; }
 #game-over.viewing .panel, #game-over:not(.viewing) .to-result { display: none; }
-#game-over .to-result { pointer-events: auto; padding: 9px 22px; box-shadow: 0 10px 30px #000c; }
+#game-over .to-result { display: flex; align-items: center; gap: 18px; height: 46px; margin-block: -4px; padding: 0 6px 0 22px; box-sizing: border-box; border-radius: 23px; pointer-events: auto;
+  background: color-mix(in srgb, var(--surface) 94%, transparent); border: 1px solid var(--rule); box-shadow: 0 10px 30px #000c; white-space: nowrap;
+  animation: bar-in .45s .2s cubic-bezier(.2,.8,.2,1) both, bar-ring 1.1s .65s ease-out; }
+#game-over .bar-word { font-family: Georgia, "Times New Roman", serif; font-size: 20px; font-weight: 700; line-height: 1; letter-spacing: .2em; text-transform: uppercase;
+  background: var(--metal); -webkit-background-clip: text; background-clip: text; color: transparent; }
+#game-over .bar-rule { width: 1px; height: 22px; background: linear-gradient(180deg, transparent, var(--rule), transparent); }
+#game-over .bar-stage { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 11px; letter-spacing: .24em; text-transform: uppercase; color: #aeb8c6; }
+#game-over .to-result:has(.bar-stage:empty) .bar-rule, #game-over .bar-stage:empty { display: none; }
+#game-over .to-result button { height: 34px; padding: 0 18px; border-radius: 17px; }
+@keyframes bar-in { from { opacity: 0; transform: translateY(-12px); } }
+@keyframes bar-ring { from { box-shadow: 0 0 0 0 var(--rule), 0 10px 30px #000c; } to { box-shadow: 0 0 0 14px transparent, 0 10px 30px #000c; } }
 @keyframes ending-rise { from { opacity: 0; transform: translateY(10px); } }
 /* Your own win: striped light rotates slowly behind the portrait while the result is shown. Particles rise past it once.
    The panel is its own stacking context, so the light is behind everything in the panel and in front of the board. */
@@ -964,6 +978,7 @@ html[data-motion="reduced"] #game-over .win-rays { animation: none; opacity: .55
 html[data-motion="reduced"] #game-over .win-mote { display: none; }
 html[data-motion="reduced"] #match.ending > :not(#game-over) { transition: none; }
 html[data-motion="reduced"] #game-over .panel > * { animation-duration: 1ms; }
+html[data-motion="reduced"] #game-over .to-result { animation: none; }
 /* Corners scale with the card, so the square corners of a large card's scan do not show */
 .card { --radius: max(6px, calc(var(--card-w) * var(--fit, 1) * .05)); width: calc(var(--card-w) * var(--fit, 1)); height: calc(var(--card-h) * var(--fit, 1)); border-radius: var(--radius); position: relative; background: var(--surface-2); cursor: pointer; transition: transform .15s ease, box-shadow .15s ease, filter .3s ease, opacity .3s ease; flex: none; }
 /* A tapped card's shadow rotates with it, so its offset is turned the other way to keep the shadow below the card. Glow states keep the shadow through --lift. */
@@ -1219,8 +1234,8 @@ html[data-motion="reduced"] .battlefield .card.barred .barred-mark { animation: 
 /* The turn banner replaces the phase pill instead of crossing the board, so it never covers the cards */
 #phase-strip .pill { transition: opacity .16s ease, background-color .15s ease, border-color var(--pill-ms) var(--pill-ease), box-shadow var(--pill-ms) var(--pill-ease); }
 #phase-strip.announcing .pill, #phase-strip.announcing .stops { opacity: 0; pointer-events: none; }
-/* Who goes first and how the game ended are shown in the middle of the board, so the pill is hidden for them too */
-html:has(#first-reveal, #coin-toss) #phase-strip .pill, #match:is(.starting, .ending) #phase-strip .pill { opacity: 0; pointer-events: none; }
+/* Who goes first, the opening hand and how the game ended are shown in the middle of the board, so the pill is hidden for them too */
+html:has(#first-reveal, #coin-toss) #phase-strip .pill, #match:is(.starting, .pregame, .ending) #phase-strip .pill { opacity: 0; pointer-events: none; }
 /* The opening hand is dealt and the mulligan is asked only after who goes first has been shown (match/board.ts) */
 #match.starting :is(#prompt, #hand .card, .mate-hand .card) { visibility: hidden; }
 .turn-banner {

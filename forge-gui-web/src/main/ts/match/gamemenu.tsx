@@ -15,6 +15,7 @@ import { Backdrop, Confirm } from '../dialog';
 import { ICONS, MenuIcon, Icon } from '../icons';
 import { useHoverIntent, useTwoPress } from '../hooks';
 import { isPortrait } from '../form';
+import { showResult } from './gameover';
 
 /** Starts recording a macro, or stops the recording. */
 export function recordMacro(actions: Actions): void {
@@ -25,9 +26,16 @@ export function recordMacro(actions: Actions): void {
 /** The player has lost, and the local game goes on without them. As on the out banner, only a local game offers to leave */
 const outOfLocalGame = (model: Model): boolean => !model.spectating && !model.networked && !!me(model)?.HasLost && !model.gameOver;
 
-/** A spectator stops watching and a player out of a local game leaves, so the concede action takes their name */
+/** A spectator stops watching and a player out of a local game leaves, so the concede action takes their name. After the game it shows the result */
 export const concedeLabel = (model: Model): TextKey =>
-  model.spectating ? 'lblStopWatching' : outOfLocalGame(model) ? 'lblWebBoardLeaveMatch' : 'lblConcede';
+  model.spectating ? 'lblStopWatching' : model.gameOver ? 'lblWebBoardShowResult'
+    : outOfLocalGame(model) ? 'lblWebBoardLeaveMatch' : 'lblConcede';
+
+/** Opens the concede question. After the game there is nothing to concede, so the result shows again, with the buttons that leave */
+export function askConcede(model: Model): void {
+  if (model.gameOver && !model.spectating) showResult();
+  else changeUi(u => { u.concedeAsk = true; });
+}
 
 /** Asks before conceding, as desktop does. A spectator or a player out of a local game is asked before leaving */
 export function ConcedeQuestion({ model, actions }: { model: Model; actions: Actions }) {
@@ -100,7 +108,7 @@ export function GameMenu({ model, actions, close, open, dev: atDev }: {
         </button>
         <button type="button" role="menuitem" class="card-menu-item concede" onClick={() => {
           close();
-          changeUi(u => { u.concedeAsk = true; });
+          askConcede(model);
         }}>
           <MenuIcon d={ICONS.concede} />{t(concedeLabel(model))}
         </button>

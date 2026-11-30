@@ -444,9 +444,11 @@ html[data-form="portrait"] #stack.chip.over-them .pile { padding: 8px 0 0; }
 html[data-form="portrait"] #stack.chip .stack-item.noimg { grid-template-columns: 0 minmax(0, 1fr) auto; column-gap: 4px; }
 /* When the game is over there is nothing to answer or pass, so the dock and the tools are hidden */
 html[data-form="portrait"] #match:has(#game-over:not([hidden])) :is(#prompt, #match > .tools) { display: none; }
-/* While the player looks over the final board, the button back to the result stays clear of the dock area */
-html[data-form="portrait"] #game-over.viewing { padding-bottom: calc(var(--dock-h, 110px) + 12px); }
-html[data-form="portrait"] #game-over .to-result { min-height: 48px; pointer-events: auto; }
+/* The result's bar fits the phone's width, and its button is large enough to tap */
+html[data-form="portrait"] #game-over .to-result { height: 52px; margin-block: -7px; gap: 10px; padding-left: 16px; max-width: calc(100vw - 24px); }
+html[data-form="portrait"] #game-over .bar-word { font-size: 17px; letter-spacing: .18em; }
+html[data-form="portrait"] #game-over .bar-rule { display: none; }
+html[data-form="portrait"] #game-over .to-result button { height: 44px; border-radius: 22px; padding: 0 16px; }
 /* A row that continues past the edge fades out there, to show that there is more */
 html[data-form="portrait"] :is(#phase-strip .stops .grid-scroll, .finder .rail) { padding-right: 32px; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 32px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 32px), transparent); }
 /* On a desktop, an open zone is placed beside the stack. Here it keeps the full width and is drawn over the stack's chip, because the chip would cover its cards. */

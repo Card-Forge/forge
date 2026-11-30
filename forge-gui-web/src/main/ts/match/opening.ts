@@ -19,11 +19,25 @@ const mulligans = new Map<number, number>();
 let open = false;
 /** The hand's cards at the end of the last frame. A card dealt since then is flown by its deal, not slid (motion.ts). */
 let lastHand = new Set<string>();
+/** The opening question the player last answered, and whether another follows: a mulligan deals a new hand, and keeping after a mulligan asks which cards go to the bottom. */
+let answered: { prompt: Prompt; more: boolean } | null = null;
+
+/**
+ * Notes the player's answer to an opening question. After the last answer the hand goes down at once. The first turn's state arrives
+ * moments later and is held while its banner shows (pacer.ts), so a hand that waited for it would stay up through the banner.
+ */
+export function noteOpeningAnswer(model: Model, ok: boolean): void {
+  const p = model.prompt;
+  if (!p?.opening || !(ok ? p.ok.enabled : p.cancel.enabled)) return;
+  const mulliganed = (mulligans.get(me(model)?.$key ?? -1) ?? 0) > 0;
+  answered = { prompt: p, more: p.opening === 'keep' && (!ok || mulliganed) };
+}
 
 export function resetOpening(): void {
   mulligans.clear();
   open = false;
   lastHand = new Set();
+  answered = null;
   document.getElementById('opening')?.remove();
   document.getElementById('match')?.classList.remove('opening');
 }
@@ -39,9 +53,9 @@ export function renderOpening(model: Model, actions: Actions, events: readonly G
   }
   const p = model.prompt;
   const before = !game(model)?.Turn && !model.gameOver && !model.spectating && !!me(model) && !isPortrait() && !starterShowing();
-  // Between its own answers the player waits while the others decide. Any other question before the first turn is the prompt's
-  const idle = !p || (!p.ok.enabled && !p.cancel.enabled && p.selectable.length === 0);
-  const show = before && (!!p?.opening || (open && idle));
+  // Between its own answers the panel stays open with nothing to answer. Any other question before the first turn is the prompt's
+  if (p?.opening && p !== answered?.prompt) answered = null;
+  const show = before && (answered ? answered.more : !!p?.opening);
   if (show !== open) {
     const move = () => {
       byId('match').classList.toggle('opening', show);

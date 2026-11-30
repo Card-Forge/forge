@@ -19,7 +19,8 @@ import { appendLog, initLog, logTints } from './match/log';
 import { initSide, renderSide, showLog } from './match/side';
 import { initDetail, nextFace, renderDetail } from './preview';
 import { initStack, showStack } from './match/stack';
-import { recordMacro } from './match/gamemenu';
+import { askConcede, recordMacro } from './match/gamemenu';
+import { noteOpeningAnswer } from './match/opening';
 import { showShortcuts } from './options';
 import { initOverlay, drawOverlay } from './match/overlay';
 import { afterCombatDrags, initCombatDrag, renderCombatDrag } from './match/combatdrag';
@@ -78,7 +79,11 @@ const wire = createActions(sendNow);
 const actions = {
   ...wire,
   // Cancel during a pass stops the pass. The host accepts that at any time, even while the page catches up
-  cancel: () => (pacer.holding() && passingFor(model.controls) ? wire.stopYield() : wire.cancel()),
+  cancel: () => {
+    noteOpeningAnswer(model, false);
+    if (pacer.holding() && passingFor(model.controls)) wire.stopYield();
+    else wire.cancel();
+  },
   // When the concession ends the game, the plays the player would have watched are skipped
   concede: () => {
     if (concedingEndsGame(model)) pacer.hurry();
@@ -86,6 +91,7 @@ const actions = {
   },
   // The zones the game shows close at once, as an answered dialog does. Not while the page catches up, because then OK is not sent
   ok: () => {
+    noteOpeningAnswer(model, true);
     if (!pacer.holding()) {
       closeShownZones(model);
       schedule();
@@ -196,7 +202,7 @@ function runKey(command: KeyCommand): void {
     case 'showLog': showLog(); break;
     // Desktop shows its dev panel only in dev mode. On the web only the host gets the dev menu
     case 'showDev': if (setting('devMode') && model.host && !model.spectating) changeUi(u => { u.gameMenu = 'dev'; }); break;
-    case 'concede': changeUi(u => { u.concedeAsk = true; }); break;
+    case 'concede': askConcede(model); break;
     case 'yieldOptions': changeUi(u => { u.gameMenu = 'stops'; }); break;
     case 'macroRecord': recordMacro(actions); break;
     case 'macroRepeat': actions.macroRepeat(); break;

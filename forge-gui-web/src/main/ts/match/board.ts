@@ -52,6 +52,8 @@ export function renderMatch(model: Model, actions: Actions, events: readonly Gam
   // The opening hand, the mulligan prompt and the phase pill wait until who goes first has been shown (board.css, motion.ts)
   const wasStarting = byId('match').classList.contains('starting');
   byId('match').classList.toggle('starting', !g.Turn && starterShowing());
+  // The phase pill shows whose turn it is, so it waits for the first turn. Until then the opening hand is shown in its place (board.css)
+  byId('match').classList.toggle('pregame', !g.Turn && !model.gameOver);
   noticeLosses(model, actions);
   // A prompt that offers cards or players to pick, or a spell to pick on the stack, dims everything else (board.css). Paying a cost does not count
   const p = model.prompt;
