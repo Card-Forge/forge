@@ -1858,14 +1858,6 @@ public class GameAction {
 
             c.setMoveToCommandZone(false);
             if (c.getOwner().getController().confirmAction(c.getCurrentState().getFirstSpellAbilityWithFallback(), PlayerActionConfirmMode.ChangeZoneToAltDestination, c.getDisplayName() + ": If a commander is in a graveyard or in exile and that card was put into that zone since the last time state-based actions were checked, its owner may put it into the command zone.", null)) {
-                // last state may predate the commander entering the graveyard
-                if (c.isInZone(ZoneType.Graveyard)) {
-                    game.updateLastStateForCard(c);
-                    if (mapParams.get(AbilityKey.InternalTriggerTable) instanceof CardZoneTable table) {
-                        table.setLastStateGraveyard(game.getLastStateGraveyard());
-                        mapParams.put(AbilityKey.LastStateGraveyard, table.getLastStateGraveyard());
-                    }
-                }
                 moveTo(c.getOwner().getZone(ZoneType.Command), c, null, mapParams);
                 return true;
             }
