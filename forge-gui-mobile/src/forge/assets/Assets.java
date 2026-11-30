@@ -108,6 +108,9 @@ public class Assets implements Disposable {
     private String transformAtlasPath;
     private TextureAtlas transformAtlas;
     private boolean transformAtlasFailed;
+    private String setLogoAtlasPath;
+    private TextureAtlas setLogoAtlas;
+    private boolean setLogoAtlasFailed;
     private String topMenuAtlasPath;
     private TextureAtlas topMenuAtlas;
     private boolean topMenuAtlasFailed;
@@ -138,6 +141,7 @@ public class Assets implements Disposable {
 
     @Override
     public void dispose() {
+        SetLogos.clear();
         if (isDisposed) {
             return;
         }
@@ -159,7 +163,7 @@ public class Assets implements Disposable {
         }
         Forge.safeDispose(
             defaultImage, blackTexture, whiteTexture, backdropTexture, grayTexture, coinHead, coinTail,
-            cardFrameBuffer, itemFrameBuffer, gifAnimation, miniMapTexture, transformAtlas, topMenuAtlas);
+            cardFrameBuffer, itemFrameBuffer, gifAnimation, miniMapTexture, transformAtlas, topMenuAtlas, setLogoAtlas);
         if (cardArtCache != null)
             cardArtCache.clear();
         if (avatarImages != null)
@@ -591,6 +595,50 @@ public class Assets implements Disposable {
             System.err.println("Failed to load topmenu.atlas: " + e.getMessage());
             return null;
         }
+    }
+
+    /** Single colour logos of the sets, named by set code: setlogo.atlas next to sprite_transform.atlas in the default skin folder. */
+    public TextureAtlas getSetLogoAtlas() {
+        if (isDisposed || setLogoAtlasFailed)
+            return null;
+        try {
+            if (setLogoAtlasPath == null && setLogoAtlas == null) {
+                FileHandle file = getDefaultSkinFile("setlogo.atlas");
+                if (file == null || !file.exists()) {
+                    setLogoAtlasFailed = true;
+                    return null;
+                }
+                if (FileType.Absolute.equals(file.type())) {
+                    setLogoAtlasPath = file.path();
+                } else { //inside an apk or jar, the asset manager can't see it
+                    setLogoAtlas = new TextureAtlas(file);
+                    smoothSetLogoAtlas(setLogoAtlas);
+                }
+            }
+            if (setLogoAtlas != null)
+                return setLogoAtlas;
+            TextureAtlas atlas = manager().get(setLogoAtlasPath, TextureAtlas.class, false);
+            if (atlas == null) {
+                manager().load(setLogoAtlasPath, TextureAtlas.class);
+                manager().finishLoadingAsset(setLogoAtlasPath);
+                atlas = manager().get(setLogoAtlasPath, TextureAtlas.class);
+                smoothSetLogoAtlas(atlas);
+            }
+            return atlas;
+        } catch (Exception e) {
+            setLogoAtlasFailed = true;
+            System.err.println("Failed to load setlogo.atlas: " + e.getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * The logos are drawn far smaller than they are in the atlas, so they always need its mipmaps, even without the
+     * texture filtering setting: picking single pixels makes their edges jagged.
+     */
+    private void smoothSetLogoAtlas(TextureAtlas atlas) {
+        for (Texture t : atlas.getTextures())
+            t.setFilter(Texture.TextureFilter.MipMapLinearLinear, Texture.TextureFilter.Linear);
     }
 
     private void smoothAtlas(TextureAtlas atlas) {

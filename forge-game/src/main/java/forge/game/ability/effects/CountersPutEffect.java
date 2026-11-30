@@ -185,8 +185,10 @@ public class CountersPutEffect extends SpellAbilityEffect {
         boolean putOnEachOther = sa.hasParam("PutOnEachOther");
         boolean putOnDefined = sa.hasParam("PutOnDefined");
 
+        // with Choices the receivers are picked after this question, so there are no affected cards yet
         if (sa.hasParam("Optional") && !pc.confirmAction
-                (sa, null, Localizer.getInstance().getMessage("lblDoYouWantPutCounter"), null)) {
+                (sa, null, Localizer.getInstance().getMessage("lblDoYouWantPutCounter"), sa.hasParam("Choices") ? null
+                        : PlayerController.affectedCardsParams(getDefinedEntitiesOrTargeted(sa, "Defined")))) {
             return;
         }
 
@@ -538,7 +540,8 @@ public class CountersPutEffect extends SpellAbilityEffect {
                         placer = pc.chooseSingleEntityForEffect(activator.getOpponents(), sa,
                                 Localizer.getInstance().getMessage("lblChooseAnOpponent"), params);
 
-                        if (placer.getController().confirmAction(sa, PlayerActionConfirmMode.Tribute, message, gameCard, null)) {
+                        params.putAll(PlayerController.affectedCardsParams(Collections.singletonList(gameCard)));
+                        if (placer.getController().confirmAction(sa, PlayerActionConfirmMode.Tribute, message, gameCard, params)) {
                             gameCard.setTributed(true);
                         } else {
                             continue;
