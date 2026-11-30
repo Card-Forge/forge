@@ -121,7 +121,7 @@ public class GameAction {
         boolean wasFacedown = c.isFaceDown();
 
         // CR 800.4a objects owned by a player who left the game stay out of it
-        if (c.getOwner() != null && !game.getPlayers().contains(c.getOwner())) {
+        if (c.getOwner() != null && !c.getOwner().isInGame()) {
             return c;
         }
 
