@@ -7,6 +7,7 @@ import forge.ai.PlayerControllerAi;
 import forge.ai.SpellAbilityAi;
 import forge.game.Game;
 import forge.game.ability.AbilityUtils;
+import forge.game.ability.effects.CloneEffect;
 import forge.game.card.*;
 import forge.game.phase.PhaseHandler;
 import forge.game.phase.PhaseType;
@@ -99,11 +100,9 @@ public class CloneAi extends SpellAbilityAi {
                 return new AiAbilityDecision(0, AiPlayDecision.StopRunawayActivations);
             }
             if (sa.hasParam("Choices")) {
-                // the cards to copy may be somewhere else than the battlefield (Superior Spider-Man: a graveyard)
-                final ZoneType choiceZone = sa.hasParam("ChoiceZone")
-                        ? ZoneType.smartValueOf(sa.getParam("ChoiceZone")) : ZoneType.Battlefield;
-                CardCollectionView choices = CardLists.getValidCards(host.getGame().getCardsIn(choiceZone),
-                        sa.getParam("Choices"), host.getController(), host, sa);
+                // the cards to copy may be somewhere else than the battlefield (Superior Spider-Man: a graveyard),
+                // use the same choices the effect will offer
+                CardCollectionView choices = CloneEffect.getCloneChoices(sa);
 
                 chance = !choices.isEmpty();
                 if (chance && copyIsNoCreature(sa) && !mandatory) {

@@ -43,6 +43,43 @@ public class SimultaneousEntryReplacementTest extends AITest {
         AssertJUnit.assertEquals("Clone", clone.getName());
     }
 
+    @Test
+    public void echoingDeepsCanCopyALandMovingBeforeItFromTheGraveyard() {
+        Card deeps = returnLandsWithAftermathAnalyst("Ancient Tomb", "Echoing Deeps");
+
+        AssertJUnit.assertEquals("Ancient Tomb", deeps.getName());
+        AssertJUnit.assertTrue(deeps.isTapped());
+    }
+
+    @Test
+    public void echoingDeepsCanCopyALandMovingAfterItFromTheGraveyard() {
+        Card deeps = returnLandsWithAftermathAnalyst("Echoing Deeps", "Ancient Tomb");
+
+        AssertJUnit.assertEquals("Ancient Tomb", deeps.getName());
+        AssertJUnit.assertTrue(deeps.isTapped());
+    }
+
+    private Card returnLandsWithAftermathAnalyst(String movesFirst, String movesSecond) {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(0);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN1, p);
+        Card analyst = addCard("Aftermath Analyst", p);
+        Card first = addCardToZone(movesFirst, p, ZoneType.Graveyard);
+        Card second = addCardToZone(movesSecond, p, ZoneType.Graveyard);
+        Card deeps = "Echoing Deeps".equals(movesFirst) ? first : second;
+        game.getAction().checkStateEffects(true);
+
+        SpellAbility sa = analyst.getSpellAbilities().stream()
+                .filter(SpellAbility::isActivatedAbility).findFirst().orElseThrow();
+        sa.setActivatingPlayer(p);
+        AbilityUtils.resolve(sa);
+
+        Card result = game.getCardState(deeps);
+        AssertJUnit.assertTrue(result.isInZone(ZoneType.Battlefield));
+        AssertJUnit.assertTrue(result.getType().hasSubtype("Cave"));
+        return result;
+    }
+
     private Card returnTogether(String movesFirst, String movesSecond) {
         Game game = initAndCreateGame();
         Player p = game.getPlayers().get(0);

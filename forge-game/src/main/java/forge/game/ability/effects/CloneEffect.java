@@ -6,6 +6,7 @@ import com.google.common.collect.Lists;
 import forge.GameCommand;
 import forge.StaticData;
 import forge.game.Game;
+import forge.game.ability.AbilityKey;
 import forge.game.ability.AbilityUtils;
 import forge.game.ability.SpellAbilityEffect;
 import forge.game.card.*;
@@ -81,31 +82,7 @@ public class CloneEffect extends SpellAbilityEffect {
         Card cardToCopy = null;
 
         if (sa.hasParam("Choices")) {
-            ZoneType choiceZone = ZoneType.Battlefield;
-            if (sa.hasParam("ChoiceZone")) {
-                choiceZone = ZoneType.smartValueOf(sa.getParam("ChoiceZone"));
-            }
-            CardCollection choices = new CardCollection(game.getCardsIn(choiceZone));
-
-            // choices need to be filtered by LastState Battlefield or Graveyard
-            // if a Clone enters the field as other cards it could clone,
-            // the clone should not be able to clone them
-            // but do that only for Replacement Effects
-            CardCollectionView lastState = null;
-            if (sa.isReplacementAbility()) {
-                if (choiceZone.equals(ZoneType.Battlefield)) {
-                    lastState = sa.getLastStateBattlefield();
-                } else if (choiceZone.equals(ZoneType.Graveyard)) {
-                    lastState = sa.getLastStateGraveyard();
-                }
-            }
-
-            if (lastState == null) {
-                choices = CardLists.getValidCards(choices, sa.getParam("Choices"), activator, host, sa);
-            } else {
-                // CR 614.12a what it can copy is decided by how they looked before the event
-                choices.retainAll(CardLists.getValidCards(lastState, sa.getParam("Choices"), activator, host, sa));
-            }
+            CardCollection choices = getCloneChoices(sa);
             boolean choiceOpt = sa.hasParam("ChoiceOptional");
 
             String title = sa.hasParam("ChoiceTitle") ? sa.getParam("ChoiceTitle") :
@@ -222,5 +199,49 @@ public class CloneEffect extends SpellAbilityEffect {
 
             game.fireEvent(new GameEventCardStatsChanged(tgtCard));
         }
+    }
+
+    /**
+     * The cards a "Choices$" clone can copy.
+     */
+    public static CardCollection getCloneChoices(final SpellAbility sa) {
+        final Card host = sa.getHostCard();
+        final Player activator = sa.getActivatingPlayer();
+        ZoneType choiceZone = ZoneType.Battlefield;
+        if (sa.hasParam("ChoiceZone")) {
+            choiceZone = ZoneType.smartValueOf(sa.getParam("ChoiceZone"));
+        }
+        CardCollection choices = new CardCollection(host.getGame().getCardsIn(choiceZone));
+
+        // choices need to be filtered by LastState Battlefield or Graveyard
+        // if a Clone enters the field as other cards it could clone,
+        // the clone should not be able to clone them
+        // but do that only for Replacement Effects
+        CardCollectionView lastState = null;
+        if (sa.isReplacementAbility()) {
+            if (choiceZone.equals(ZoneType.Battlefield)) {
+                lastState = sa.getLastStateBattlefield();
+            } else if (choiceZone.equals(ZoneType.Graveyard)) {
+                lastState = sa.getLastStateGraveyard();
+            }
+        }
+
+        if (lastState == null) {
+            return CardLists.getValidCards(choices, sa.getParam("Choices"), activator, host, sa);
+        }
+
+        // CR 614.12a what it can copy is decided by how they looked before the event
+        // cards leaving that zone together with the clone were still there before the event,
+        // so they can be copied using their last known information (e.g. lands returned with Echoing Deeps)
+        final Object simultaneous = sa.getReplacingObject(AbilityKey.SimultaneousETB);
+        final CardCollection result = new CardCollection();
+        for (final Card c : CardLists.getValidCards(lastState, sa.getParam("Choices"), activator, host, sa)) {
+            if (choices.contains(c)) {
+                result.add(choices.get(c));
+            } else if (simultaneous instanceof CardCollectionView sim && sim.contains(c)) {
+                result.add(c);
+            }
+        }
+        return result;
     }
 }
