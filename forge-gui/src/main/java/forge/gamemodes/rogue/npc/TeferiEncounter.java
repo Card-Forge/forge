@@ -3,8 +3,8 @@ package forge.gamemodes.rogue.npc;
 import com.google.common.collect.ImmutableList;
 import forge.gamemodes.rogue.RogueMetaProgress;
 import forge.util.Localizer;
+import java.util.ArrayList;
 import java.util.List;
-import java.util.stream.IntStream;
 
 /**
  * Teferi's linear, between-run main-story progression.
@@ -333,9 +333,11 @@ public enum TeferiEncounter implements NPCEncounter {
 
     public List<String> getJournalText() {
         List<String> chunks = getStoryTextChunks();
-        return IntStream.range(0, chunks.size())
-            .mapToObj(index -> localize("story." + index, chunks.get(index)))
-            .toList();
+        List<String> translated = new ArrayList<>(chunks.size());
+        for (int index = 0; index < chunks.size(); index++) {
+            translated.add(localize("story." + index, chunks.get(index)));
+        }
+        return List.copyOf(translated);
     }
 
     private String localize(String field, String fallback) {
