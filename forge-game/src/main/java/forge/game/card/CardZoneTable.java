@@ -132,12 +132,6 @@ public class CardZoneTable extends ForwardingTable<ZoneType, ZoneType, CardColle
             runParams.put(AbilityKey.Cards, new CardZoneTable(this));
             runParams.put(AbilityKey.Cause, cause);
             game.getTriggerHandler().runTrigger(TriggerType.ChangesZoneAll, runParams, false);
-
-            if (lastStateBattlefield != CardCollection.EMPTY) {
-                // CR 603.10a decide now what saw these cards leave, while the LTB triggers from last state are registered,
-                // otherwise a later reset (e.g. the next iteration of a RepeatEach) loses them
-                game.getTriggerHandler().collectTriggerForWaiting(true);
-            }
         }
         final CardZoneTable untilTable = game.getUntilHostLeavesPlayTriggerList();
         if (this != untilTable) {
