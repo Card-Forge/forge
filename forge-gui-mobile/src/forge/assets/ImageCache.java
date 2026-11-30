@@ -992,6 +992,12 @@ public class ImageCache {
     private String getpixelColorOnce(Texture t) {
         try {
             TextureData data = t.getTextureData();
+            if (data instanceof CardTextureData cardTextureData
+                    && cardTextureData.hasCachedBorderSampleColor()) {
+                return new Color(cardTextureData.getCachedBorderSampleColor()).toString();
+            }
+
+            // Non-CardTextureData assets retain the original sampling path.
             if (!data.isPrepared()) data.prepare();
             // Sample the same spot as before the optimization: just inside the cropped card border. The raw corner
             // (1,1) is transparent or scan-white on images with rounded corners and misclassifies the border color.

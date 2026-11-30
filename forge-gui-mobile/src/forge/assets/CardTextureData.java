@@ -30,6 +30,8 @@ final class CardTextureData implements TextureData {
     private final boolean useRgb565;
     private final boolean preserveOriginalQuality;
     private final boolean sharpenDownscaled;
+    private int cachedBorderSampleColor;
+    private boolean hasCachedBorderSampleColor;
     private int width, height;
     private Format format = Format.RGBA8888; // real format set in prepare(); safe default pre-prepare
     private Pixmap pixmap;
@@ -78,7 +80,37 @@ final class CardTextureData implements TextureData {
         width = p.getWidth();
         height = p.getHeight();
         format = p.getFormat();
+        cacheBorderSampleColor(p);
         prepared = true;
+    }
+
+    /**
+     * Returns whether prepare() has already captured the border-color pixel from the
+     * final texture pixmap. ImageCache uses this after upload instead of decoding and
+     * processing the same source image a second time.
+     */
+    boolean hasCachedBorderSampleColor() {
+        return hasCachedBorderSampleColor;
+    }
+
+    int getCachedBorderSampleColor() {
+        return cachedBorderSampleColor;
+    }
+
+    private void cacheBorderSampleColor(Pixmap source) {
+        int sampleX = 1;
+        int sampleY = 1;
+        // Keep this coordinate calculation in sync with ImageCache.croppedBorderImage().
+        if (path.contains(".fullborder.") || path.contains("tokens")) {
+            int regionWidth = Math.round(source.getWidth() * 0.96f);
+            int regionHeight = Math.round(source.getHeight() * 0.96f);
+            int regionX = Math.round((source.getWidth() - regionWidth) / 2f);
+            int regionY = Math.round((source.getHeight() - regionHeight) / 2f) - 2;
+            sampleX += regionX;
+            sampleY += regionY;
+        }
+        cachedBorderSampleColor = source.getPixel(sampleX, sampleY);
+        hasCachedBorderSampleColor = true;
     }
 
     @Override
@@ -177,7 +209,12 @@ final class CardTextureData implements TextureData {
             // pixmap is allocated, so RGB565 keeps its memory advantage. The row buffers
             // below use at most 3 * 512 * 4 bytes (about 6 KB).
             if (wasDownscaled && sharpenDownscaled) {
-                sharpenInPlace(dst);
+                try {
+                    sharpenInPlace(dst);
+                } catch (Exception ignored) {
+                    // Sharpening is cosmetic. Keep the successfully downscaled pixmap
+                    // rather than falling back to the original full-resolution image.
+                }
             }
 
             src.dispose();
