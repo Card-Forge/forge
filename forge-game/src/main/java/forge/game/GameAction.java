@@ -2197,6 +2197,12 @@ public class GameAction {
         if (params != null) {
             runParams.putAll(params);
         }
+        // triggers are tested after the card has moved
+        Card destroyedLKI = null;
+        if (params != null && params.get(AbilityKey.LastStateBattlefield) instanceof CardCollectionView lastState) {
+            destroyedLKI = lastState.get(c);
+        }
+        runParams.put(AbilityKey.CardLKI, destroyedLKI != null ? destroyedLKI : CardCopyService.getLKICopy(c));
         game.getTriggerHandler().runTrigger(TriggerType.Destroyed, runParams, false);
 
         final Card sacrificed = sacrificeDestroy(c, sa, params);
