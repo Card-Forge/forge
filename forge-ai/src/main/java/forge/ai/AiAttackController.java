@@ -2159,19 +2159,44 @@ public class AiAttackController {
         if (canBlock.size() < 2 || attacker.hasKeyword(Keyword.INDESTRUCTIBLE)) {
             return false;
         }
-        // an attacker that strikes first only meets the damage of blockers that strike first too (or at the same time)
-        final boolean strikesFirst = attacker.hasFirstStrike() || attacker.hasDoubleStrike();
-        // every blocker is its own damage source: what it deals is already reduced by what the attacker prevents from
-        // that very source (protection from a color, damage prevention), so the amounts can just be added up. (Deathtouch
-        // and wither are single-source kills, which the check above covers.)
-        int damage = 0;
-        for (final Card blocker : canBlock) {
-            if (strikesFirst && !blocker.hasFirstStrike() && !blocker.hasDoubleStrike()) {
-                continue;
-            }
-            damage += Math.max(0, ComputerUtilCombat.dealsDamageAsBlocker(attacker, blocker));
-        }
+        final int damage = gangDamage(attacker, canBlock);
         return damage > 0 && damage >= ComputerUtilCombat.getDamageToKill(attacker, true);
+    }
+
+    /**
+     * What a gang block deals to the attacker over both combat damage steps. Every blocker is its own damage source: what
+     * it deals is already reduced by what the attacker prevents from that very source (protection, damage prevention), so
+     * the amounts can just be added up. (Deathtouch and wither are single-source kills, which the check before covers.)
+     * An attacker that strikes first (or twice) uses its first damage to kill the blockers that do not strike first,
+     * most dangerous for the damage needed first, and what survives that deals its damage in the regular step.
+     */
+    private static int gangDamage(final Card attacker, final List<Card> blockers) {
+        final List<Card> surviving = new ArrayList<>(blockers);
+        if (attacker.hasFirstStrike() || attacker.hasDoubleStrike()) {
+            int power = Math.max(0, attacker.getNetCombatDamage());
+            final List<Card> order = new ArrayList<>(blockers);
+            order.removeIf(b -> b.hasFirstStrike() || b.hasDoubleStrike()); // these strike back at the same time anyway
+            order.sort((x, y) -> Double.compare(
+                    (double) Math.max(0, ComputerUtilCombat.dealsDamageAsBlocker(attacker, y)) / killNeeded(attacker, y),
+                    (double) Math.max(0, ComputerUtilCombat.dealsDamageAsBlocker(attacker, x)) / killNeeded(attacker, x)));
+            for (final Card b : order) {
+                final int needed = killNeeded(attacker, b);
+                if (power >= needed && ComputerUtilCombat.predictDamageTo(b, power, attacker, true) >= needed) {
+                    surviving.remove(b);
+                    power -= needed;
+                }
+            }
+        }
+        int damage = 0;
+        for (final Card b : surviving) {
+            damage += Math.max(0, ComputerUtilCombat.dealsDamageAsBlocker(attacker, b));
+        }
+        return damage;
+    }
+
+    /** The damage the attacker has to assign to kill the blocker. */
+    private static int killNeeded(final Card attacker, final Card blocker) {
+        return attacker.hasKeyword(Keyword.DEATHTOUCH) ? 1 : Math.max(1, ComputerUtilCombat.getDamageToKill(blocker, true));
     }
 
     /** Whether some creature of an opponent of {@code attacker}'s controller could block it. */
@@ -2239,6 +2264,16 @@ public class AiAttackController {
     }
 
     /**
+     * The hard reasons {@link #shouldAttack} turns a creature down, without the ones that need the lethal calculation (that
+     * would be recursive): it stays home for a tap ability, it gains nothing by attacking, it is lost by attacking (taken as
+     * not going, as it only goes when the attack wins anyway), or it would just be a gift to a blocker (animated land).
+     */
+    private boolean canJoinAttackGroup(final Card c, final Combat combat, final GameEntity defender) {
+        return !holdsBackForTapAbility(c) && isEffectiveAttacker(ai, c, combat, defender)
+                && !isLostByAttacking(c) && !shouldDeclineLandGift(ai, c, combat, defender, false);
+    }
+
+    /**
      * The attackers that will really go for the defender together with the attacker that is being judged: not the ones
      * already sent at another defender, not the ones that stay home for a tap ability, and not the ones that gain
      * nothing by attacking.
@@ -2252,7 +2287,7 @@ public class AiAttackController {
             if (combat != null && combat.isAttacking(c) && !defender.equals(combat.getDefenderByAttacker(c))) {
                 continue;
             }
-            if (holdsBackForTapAbility(c) || !isEffectiveAttacker(ai, c, combat, defender)) {
+            if (!canJoinAttackGroup(c, combat, defender)) {
                 continue;
             }
             group.add(c);
@@ -2278,12 +2313,17 @@ public class AiAttackController {
             return false;
         }
         final List<Card> byPower = attackGroup(attacker, combat, defender);
-        int blockersLeft = 0;
+        // a blocker can stop more than one attacker (canBlockAdditional / canBlockAny), but never more than it can block
+        int blocked = 0;
         for (final Card blocker : this.blockers) {
-            if (byPower.stream().anyMatch(a -> CombatUtil.canBlock(a, blocker))) {
-                blockersLeft++;
+            final int canBlockCount = (int) byPower.stream().filter(a -> CombatUtil.canBlock(a, blocker)).count();
+            if (canBlockCount == 0) {
+                continue;
             }
+            final int capacity = blocker.canBlockAny() ? canBlockCount : 1 + blocker.canBlockAdditional();
+            blocked += Math.min(capacity, canBlockCount);
         }
+        final int blockersLeft = Math.min(blocked, byPower.size());
         CardLists.sortByPowerDesc(byPower);
         int damage = 0;
         // the strongest ones are the ones that get blocked
