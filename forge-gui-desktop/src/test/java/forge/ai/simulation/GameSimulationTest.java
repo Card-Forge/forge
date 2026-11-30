@@ -1,11 +1,17 @@
 package forge.ai.simulation;
 
 import com.google.common.collect.Lists;
+import forge.StaticData;
 import forge.ai.ComputerUtilAbility;
+import forge.ai.PlayerControllerAi;
 import forge.card.CardStateName;
+import forge.card.CardRules;
+import forge.card.CardSplitType;
+import forge.card.ICardFace;
 import forge.card.MagicColor;
 import forge.game.Game;
 import forge.game.ability.ApiType;
+import forge.game.ability.effects.ChooseCardNameEffect;
 import forge.game.card.*;
 import forge.game.cost.Cost;
 import forge.game.keyword.Keyword;
@@ -24,6 +30,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 public class GameSimulationTest extends SimulationTest {
@@ -1894,6 +1901,34 @@ public class GameSimulationTest extends SimulationTest {
 
         SpellAbility discardAfterRevert = findSAWithPrefix(volrath, "{2}");
         AssertJUnit.assertTrue(discardAfterRevert != null && discardAfterRevert.getApi() == ApiType.Discard);
+    }
+
+    @Test
+    public void testNameCardOffersTransformedBackFacesByFrontManaValue() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(1);
+        List<String> offered = Lists.newArrayList();
+        p.dangerouslySetController(new PlayerControllerAi(game, p, p.getLobbyPlayer()) {
+            @Override
+            public String chooseCardName(SpellAbility sa, Predicate<ICardFace> cpp, String valid, String message) {
+                StaticData.instance().getCommonCards().streamAllFaces().filter(cpp).map(ICardFace::getName).forEach(offered::add);
+                return "";
+            }
+        });
+        Card svega = addCard("Svega, the Unconventional", p);
+        SpellAbility sa = svega.getSpellAbilities().stream().filter(s -> s.getApi() == ApiType.NameCard).findFirst().orElseThrow();
+        sa.setActivatingPlayer(p);
+        sa.setXManaCostPaid(0);
+
+        new ChooseCardNameEffect().resolve(sa);
+
+        // a transformed back face like Garruk, the Veil-Cursed has its front face's mana value (CR 712.8e)
+        AssertJUnit.assertTrue(offered.contains("Garruk the Slayer"));
+        for (String name : offered) {
+            CardRules rules = StaticData.instance().getCommonCards().getRules(name, true);
+            boolean backFace = rules.getSplitType() == CardSplitType.Transform && rules.getOtherPart().getName().equals(name);
+            AssertJUnit.assertFalse(name, backFace);
+        }
     }
 
     @Test
