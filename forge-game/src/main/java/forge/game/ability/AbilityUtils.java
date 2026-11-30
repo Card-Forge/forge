@@ -19,6 +19,7 @@ import forge.game.card.sticker.Sticker;
 import forge.game.card.sticker.StickerKind;
 import forge.game.cost.Cost;
 import forge.game.cost.CostAdjustment;
+import forge.game.event.GameEventAddLog;
 import forge.game.keyword.Keyword;
 import forge.game.keyword.KeywordInterface;
 import forge.game.keyword.KeywordWithCostAndType;
@@ -3233,6 +3234,13 @@ public class AbilityUtils implements IHasForgeParams {
         for (final Card c : choosen) {
             addSpliceEffect(newSA, c);
         }
+
+        // CR 702.47a: the spliced cards are revealed from hand as the splice is announced
+        final CardCollection spliced = new CardCollection(choosen);
+        final Game game = player.getGame();
+        game.getAction().reveal(spliced, player, true, player + " reveals cards spliced onto " + source.getName() + " from");
+        game.fireEvent(new GameEventAddLog(GameLogEntryType.INFORMATION,
+                player + " reveals " + Lang.joinHomogenous(spliced) + " (spliced onto " + source.getName() + ")"));
         return newSA;
     }
 
