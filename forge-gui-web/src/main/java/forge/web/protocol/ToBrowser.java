@@ -240,7 +240,8 @@ public final class ToBrowser {
 
     /** hiddenBySwitch counts the matching cards the deck can't use. It is sent only when nothing else matched. */
     @Message("catalogue")
-    public record CataloguePage(int request, List<CatalogueRow> rows, int total, int offset, int hiddenBySwitch, boolean ranked) {
+    /** printed: the filters chose the printing each row shows, so the browser shows it in place of its own preferred printing. */
+    public record CataloguePage(int request, List<CatalogueRow> rows, int total, int offset, int hiddenBySwitch, boolean ranked, boolean printed) {
     }
 
     /** The deck open in the editor, or none when the editor is closed. */

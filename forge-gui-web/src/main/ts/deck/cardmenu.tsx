@@ -187,7 +187,7 @@ export function PrintingPicker({ name, zone, model, state, actions, close }: {
           })}
         </div>
         <div class="actions">
-          <p class="hint">{zone ? t(IN_SECTION[zone], card?.count ?? 0) : t('lblWebCardMenuPreferredHint')}</p>
+          <p class="hint">{zone && t(IN_SECTION[zone], card?.count ?? 0)}</p>
           {!zone && <button disabled={!preferred} onClick={() => preferPrinting(name, null)}>{t('lblWebCardMenuPreferredNone')}</button>}
           <button class="primary" onClick={close}>{t('lblDone')}</button>
         </div>

@@ -367,7 +367,7 @@ public final class DeckWorkspace implements IHasForgeLog {
             // A section's own cards follow no format, so none is hidden as unusable
             final CardPool held = deck.get(section);
             return CardCatalog.of(section).query(q.request(), new CardCatalog.Query(q.text(), q.colours(), q.type(), q.filters(), q.sort(),
-                    q.offset(), q.showAll()), c -> null, printedIn(q.sets(), q.format()), name -> held == null ? 0 : held.countByName(name));
+                    q.offset(), q.showAll(), printedIn(q.sets(), q.format())), c -> null, null, name -> held == null ? 0 : held.countByName(name));
         }
         final List<PaperCard> commanders = Legality.commanders(deck, check);
         final DeckFormat df = check.deckFormat();
@@ -375,18 +375,17 @@ public final class DeckWorkspace implements IHasForgeLog {
         final Predicate<PaperCard> commanderOnly = df.hasCommander() && commanders.isEmpty()
                 ? c -> df.isAllowedCommander(c.getRules(), Legality.enforced()) && !c.getRules().getType().hasSubtype("Background")
                 : null;
-        final Predicate<PaperCard> only = SFilterUtil.optimizedAnd(printedIn(q.sets(), q.format()), commanderOnly);
         final CardPool inDeck = deck.getAllCardsInASinglePool(true, false);
         final Function<PaperCard, String> problems = Legality.cardProblems(check, commanders);
         return (e == null ? CardCatalog.get() : e.catalogue()).query(q.request(), new CardCatalog.Query(q.text(), q.colours(), q.type(), q.filters(), q.sort(),
-                q.offset(), q.showAll()), problems, only, inDeck::countByName);
+                q.offset(), q.showAll(), printedIn(q.sets(), q.format())), problems, commanderOnly, inDeck::countByName);
     }
 
-    /** Cards printed in any of these sets and legal in this format, read as desktop's card filters read them. Any printing counts. */
+    /** A printing from one of these sets that this format allows, or null when neither filter is set. Each printing is tested on its own. */
     private static Predicate<PaperCard> printedIn(final List<String> sets, final String format) {
         final GameFormat named = format == null ? null : FModel.getFormats().getFormat(format);
-        return SFilterUtil.optimizedAnd(sets == null || sets.isEmpty() ? null : new GameFormat(null, sets, null).getFilterRules(),
-                named == null ? null : named.getFilterRules());
+        return SFilterUtil.optimizedAnd(sets == null || sets.isEmpty() ? null : new GameFormat(null, sets, null).getFilterPrinted(),
+                named == null ? null : named.getFilterPrinted());
     }
 
     private ImportResult fetched(final ImportFetch fetch) {
