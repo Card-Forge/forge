@@ -753,7 +753,7 @@ public class ImageCache {
             final boolean useRgb565 = androidCardTexture && !preserveOriginalQuality
                     && (StringUtils.endsWithIgnoreCase(fileName, ".jpg")
                     || StringUtils.endsWithIgnoreCase(fileName, ".jpeg"));
-            p.textureData = new CardTextureData(fileName, useRgb565, preserveOriginalQuality);
+            p.textureData = new CardTextureData(fileName, useRgb565, preserveOriginalQuality, androidCardTexture);
             p.minFilter = Texture.TextureFilter.Linear;
             p.magFilter = Texture.TextureFilter.Linear;
             return p;
