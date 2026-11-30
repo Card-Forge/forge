@@ -2300,8 +2300,8 @@ public class AiAttackController {
 
     /**
      * Whether the attackers that go for the defender together with {@code attacker} (see {@link #attackGroup}) are
-     * lethal on it (a player's life, a planeswalker's loyalty or a battle's defense) even if each blocker that can
-     * block one of them stops one of the strongest.
+     * lethal on it (a player's life or poison, a planeswalker's loyalty or a battle's defense) however the defending
+     * player blocks (as the AI's blocking code would block).
      */
     private boolean isAttackLethal(final Card attacker, final Combat combat, final GameEntity defender) {
         final int toSurvive;
@@ -2316,64 +2316,55 @@ public class AiAttackController {
         }
         // the creatures that are lost by attacking only count when the attack is lethal with them: ask both ways
         final List<Card> group = attackGroup(attacker, combat, defender, false);
-        if (damageThroughBlockers(group, defender) >= toSurvive) {
+        if (isLethalAfterBlocks(group, defender, toSurvive)) {
             return true;
         }
         final List<Card> withLost = attackGroup(attacker, combat, defender, true);
-        return withLost.size() > group.size() && damageThroughBlockers(withLost, defender) >= toSurvive;
+        return withLost.size() > group.size() && isLethalAfterBlocks(withLost, defender, toSurvive);
     }
 
     /**
-     * The damage the attackers get through when the defending player blocks as well as possible: every blocker stops as
-     * many attackers as it can block (canBlockAny / canBlockAdditional) and can legally block, and the blocks are chosen
-     * to stop the most damage (the strongest first, with a blocker given another attacker where that frees a better one).
+     * Whether the group is lethal on the defender once the defending player has blocked. The blocks are the ones the AI's
+     * own blocking code makes in a mock combat, and the outcome is read from it, so that everything combat knows about is
+     * included (trample, infect and poison, menace and other minimum numbers of blockers, who can block whom, first
+     * strike) instead of being estimated again here. {@code toSurvive} is the loyalty or defense of a permanent.
      */
-    private int damageThroughBlockers(final List<Card> group, final GameEntity defender) {
-        final int n = group.size();
-        final int[] dmg = new int[n];
-        int total = 0;
-        for (int i = 0; i < n; i++) {
-            dmg[i] = Math.max(0, ComputerUtilCombat.damageIfUnblocked(group.get(i), defender, null, false));
-            total += dmg[i];
-        }
-        // one slot for every block a blocker can make
-        final List<Card> slots = new ArrayList<>();
-        for (final Card blocker : this.blockers) {
-            final int canBlockCount = (int) group.stream().filter(a -> CombatUtil.canBlock(a, blocker)).count();
-            final int capacity = blocker.canBlockAny() ? canBlockCount : 1 + blocker.canBlockAdditional();
-            for (int k = 0; k < Math.min(capacity, canBlockCount); k++) {
-                slots.add(blocker);
+    private boolean isLethalAfterBlocks(final List<Card> group, final GameEntity defender, final int toSurvive) {
+        final Combat mock = new Combat(ai);
+        for (final Card a : group) {
+            a.setCombatLKI(null); // avoid removing the original attacker, like ComputerUtilCard.canBeBlockedProfitably
+            if (canAttackWrapper(a, defender)) {
+                mock.addAttacker(a, defender);
             }
         }
-        final Integer[] order = new Integer[n];
-        for (int i = 0; i < n; i++) {
-            order[i] = i;
+        final Player defendingPlayer = defender instanceof Player ? (Player) defender : ((Card) defender).getController();
+        new AiBlockController(defendingPlayer, true).assignBlockersForCombat(mock);
+
+        if (defender instanceof Player) {
+            final Player p = (Player) defender;
+            return ComputerUtilCombat.lifeThatWouldRemain(p, mock) <= 0
+                    || ComputerUtilCombat.resultingPoison(p, mock) >= ai.getGame().getRules().getPoisonCountersToLose();
         }
-        Arrays.sort(order, (x, y) -> Integer.compare(dmg[y], dmg[x]));
-        final int[] slotOwner = new int[slots.size()];
-        Arrays.fill(slotOwner, -1);
-        int blockedDamage = 0;
-        for (final int i : order) {
-            if (assignBlock(i, new boolean[slots.size()], group, slots, slotOwner)) {
-                blockedDamage += dmg[i];
+        // a planeswalker or a battle: damage by every attacker, infect included (it is damage to a permanent)
+        int damage = 0;
+        for (final Card a : mock.getAttackers()) {
+            final List<Card> blockers = mock.getBlockers(a);
+            if (blockers.isEmpty()) {
+                damage += damageToPermanent(a, defender, mock);
+            } else if (a.hasKeyword(Keyword.TRAMPLE)) {
+                damage += Math.max(0, ComputerUtilCombat.getAttack(a) - ComputerUtilCombat.totalShieldDamage(a, blockers));
             }
         }
-        return total - blockedDamage;
+        return damage >= toSurvive;
     }
 
-    /** Gives attacker {@code a} a block slot, moving an attacker that has one to another slot if that makes room. */
-    private static boolean assignBlock(final int a, final boolean[] seen, final List<Card> group, final List<Card> slots, final int[] slotOwner) {
-        for (int s = 0; s < slots.size(); s++) {
-            if (seen[s] || !CombatUtil.canBlock(group.get(a), slots.get(s))) {
-                continue;
-            }
-            seen[s] = true;
-            if (slotOwner[s] < 0 || assignBlock(slotOwner[s], seen, group, slots, slotOwner)) {
-                slotOwner[s] = a;
-                return true;
-            }
+    private static int damageToPermanent(final Card attacker, final GameEntity defender, final Combat combat) {
+        if (!attacker.hasKeyword(Keyword.INFECT)) {
+            return ComputerUtilCombat.damageIfUnblocked(attacker, defender, combat, false);
         }
-        return false;
+        final int dmg = attacker.getNetCombatDamage() + ComputerUtilCombat.attackerDamageBonus(attacker, combat, false);
+        final int predicted = ComputerUtilCombat.predictDamageTo(defender, dmg, attacker, true);
+        return attacker.hasDoubleStrike() ? predicted * 2 : predicted;
     }
 
     public static List<Card> exertAttackers(final List<Card> attackers, int aggression) {
