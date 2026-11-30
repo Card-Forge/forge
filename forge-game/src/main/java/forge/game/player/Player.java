@@ -1507,7 +1507,9 @@ public class Player extends GameEntity implements Comparable<Player> {
             sa.getHostCard().addRemembered(newCard);
         }
         final Map<AbilityKey, Object> runParams = AbilityKey.mapFromPlayer(this);
-        runParams.put(AbilityKey.Card, c);
+        // CR 603.10: discarding isn't a look-back event, so check the new object
+        // (getCardState also covers a replaced move, e.g. Madness into exile)
+        runParams.put(AbilityKey.Card, game.getCardState(newCard));
         runParams.put(AbilityKey.Cause, sa);
         runParams.putAll(params);
         game.getTriggerHandler().runTrigger(TriggerType.Discarded, runParams, false);
