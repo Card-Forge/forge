@@ -2228,6 +2228,43 @@ public class FlatMonteCarloLoopRunnerTest extends AITest {
     }
 
     @Test(timeOut = 120000)
+    public void aBounceThatCanNotTargetTheArtifactIsNotAnAscendancyLoop() {
+        elfDeckWith(0);
+        addCardToZone("Jeskai Ascendancy", ai, ZoneType.Battlefield);
+        final Card crypt = addCardToZone("Tormod's Crypt", ai, ZoneType.Battlefield);
+        crypt.addIntrinsicKeyword("Shroud");
+        final Card hawk = addCardToZone("Suntail Hawk", ai, ZoneType.Battlefield);
+        hawk.setSickness(false);
+        hawk.addSpellAbility(forge.game.ability.AbilityFactory.getAbility("AB$ ChangeZone | Cost$ T | ValidTgts$ Permanent.nonLand"
+                + " | TgtPrompt$ Select target nonland permanent | Origin$ Battlefield | Destination$ Hand", hawk));
+        game.getAction().checkStateEffects(true);
+        opp.setLife(30, null);
+        AssertJUnit.assertNull("the Crypt has shroud: the Hawk can not return it, so there is no loop",
+                LoopRunner.next(ai, abilitiesOf(hawk), s -> true));
+    }
+
+    @Test(timeOut = 120000)
+    public void aTappedHawkThatIsBigEnoughStillCastsTheArtifactToUntap() {
+        elfDeckWith(0);
+        addCardToZone("Jeskai Ascendancy", ai, ZoneType.Battlefield);
+        final Card hawk = addCardToZone("Suntail Hawk", ai, ZoneType.Battlefield);
+        hawk.setSickness(false);
+        hawk.addSpellAbility(forge.game.ability.AbilityFactory.getAbility("AB$ ChangeZone | Cost$ T | ValidTgts$ Permanent.nonLand"
+                + " | TgtPrompt$ Select target nonland permanent | Origin$ Battlefield | Destination$ Hand", hawk));
+        final Card crypt = addCardToZone("Tormod's Crypt", ai, ZoneType.Hand);
+        hawk.tap(null, null);
+        game.getAction().checkStateEffects(true);
+        opp.setLife(1, null); // the Hawk is big enough already, but it is tapped
+        final java.util.List<SpellAbility> all = new ArrayList<>(abilitiesOf(hawk));
+        final SpellAbility cast = crypt.getFirstSpellAbility();
+        cast.setActivatingPlayer(ai);
+        all.add(cast);
+        final SpellAbility step = LoopRunner.next(ai, all, s -> true);
+        AssertJUnit.assertNotNull("the Ascendancy has to untap the Hawk before it can attack", step);
+        AssertJUnit.assertEquals("Tormod's Crypt", step.getHostCard().getName());
+    }
+
+    @Test(timeOut = 120000)
     public void theAscendancyLoopStopsWhenTheLibraryIsShort() {
         elfDeckWith(0, "Retraction Helix");
         addCards("Island", 2, ai);

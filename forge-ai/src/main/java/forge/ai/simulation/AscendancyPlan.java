@@ -51,13 +51,17 @@ public final class AscendancyPlan {
         if (opp == null || attacker == null) {
             return null;
         }
-        final int limit = enoughPower(attacker, opp) ? 0 : blockedByAny(attacker, opp) ? BLOCKED_LIMIT : LIMIT;
-        if (limit == 0) {
-            return null; // big enough: the attack is the AI's own
+        int limit = enoughPower(attacker, opp) ? 0 : blockedByAny(attacker, opp) ? BLOCKED_LIMIT : LIMIT;
+        // big enough but tapped (it has just bounced the artifact): the next cast of the artifact untaps it, so that one is still due
+        final boolean finishing = limit == 0 && attacker.isTapped();
+        if (limit == 0 && !finishing) {
+            return null; // big enough and ready: the attack is the AI's own
+        }
+        if (finishing) {
+            limit = LIMIT;
         }
         final Card free = freePermanent(ai);
-        final SpellAbility bounce = free == null ? null : bounce(ai, candidates, free);
-        
+        final SpellAbility bounce = free == null || finishing ? null : bounce(ai, candidates, free);
         if (bounce != null) {
             final SpellAbility step = LoopRunner.aimed(ai, bounce, free, approve, limit);
             if (step != null) {
@@ -76,7 +80,7 @@ public final class AscendancyPlan {
             }
         }
         final SpellAbility helix = free == null && !hasFreeSpellInHand(ai, candidates) ? null : helix(ai, candidates);
-        if (helix != null && bounce == null) {
+        if (helix != null && bounce == null && !finishing) {
             final Card creature = untappedCreature(ai);
             final SpellAbility step = creature == null ? null : LoopRunner.aimed(ai, helix, creature, approve, limit);
             if (step != null) {
@@ -146,6 +150,13 @@ public final class AscendancyPlan {
         if (!returnsForATap(sa) || sa.getTargetRestrictions() == null || free == null) {
             return false;
         }
+        if (free.isInZone(ZoneType.Battlefield)) {
+            // the whole targeting check: valid targets, zone, shroud, controller restrictions
+            sa.setActivatingPlayer(ai);
+            sa.resetTargets();
+            return sa.canTarget(free);
+        }
+        // an artifact still in hand can not be targeted yet: what its type allows is all that can be checked
         for (final String valid : sa.getTargetRestrictions().getValidTgts()) {
             if (free.isValid(valid, ai, sa.getHostCard(), sa)) {
                 return true;
