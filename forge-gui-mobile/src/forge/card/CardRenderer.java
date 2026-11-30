@@ -7,7 +7,6 @@ import java.util.List;
 import java.util.Map;
 
 import forge.ImageKeys;
-import forge.localinstance.properties.ForgeConstants;
 import forge.util.*;
 import org.apache.commons.lang3.StringUtils;
 
@@ -215,9 +214,37 @@ public class CardRenderer {
         return Math.round(MANA_SYMBOL_SIZE + FSkinFont.get(12).getLineHeight() + 3 * FList.PADDING + 1);
     }
 
+    /** Tags of the prints whose card art needs another crop, listed in blockdata/printtags.txt. */
+    private static final String FUTURE_SHIFTED_TAG = "FutureShifted"; // the future-shifted frame of Future Sight
+    private static final String CLASSIC_CROP_TAG = "ClassicCrop"; // full art lands, cropped as in the classic module
+
+    /** @param imageKey of a card, such as "c:Tarmogoyf|FUT|1" */
+    private static boolean hasPrintTag(String imageKey, String tag) {
+        if (imageKey == null || !imageKey.startsWith(ImageKeys.CARD_PREFIX)) {
+            return false;
+        }
+        final String[] parts = imageKey.substring(ImageKeys.CARD_PREFIX.length()).split("\\|");
+        if (parts.length < 2) {
+            return false;
+        }
+        final CardEdition edition = FModel.getMagicDb().getEditions().get(parts[1]);
+        if (edition == null) {
+            return false;
+        }
+        final List<CardEdition.EditionEntry> entries = edition.getCardInSet(parts[0]);
+        int index = 0;
+        if (entries.size() > 1 && parts.length > 2) { // several prints of the card in the set: the art index tells which
+            try {
+                index = Integer.parseInt(parts[2].replaceAll("[^0-9].*", "")) - 1; // the key may end with .jpg
+            } catch (NumberFormatException e) {
+                return false;
+            }
+        }
+        return index >= 0 && index < entries.size() && edition.hasTag(tag, entries.get(index).collectorNumber());
+    }
+
     public static final float CARD_ART_RATIO = 1.302f;
     public static final float CARD_ART_HEIGHT_PERCENTAGE = 0.43f;
-    private static List<String> classicModuleCardtoCrop = FileUtil.readFile(ForgeConstants.CLASSIC_MODULE_CARD_TO_CROP_FILE);
 
     public static void clearcardArtCache() {
         Forge.getAssets().cardArtCache().clear();
@@ -257,7 +284,6 @@ public class CardRenderer {
 
     public static FImageComplex getCardArt(String imageKey, boolean isSplitCard, boolean isHorizontalCard, boolean isAftermathCard, boolean isSaga, boolean isClass, boolean isDungeon, boolean isFlipCard, boolean isPlanesWalker, boolean isModernFrame, boolean isBattle, boolean isSagaCreature) {
         FImageComplex cardArt = Forge.getAssets().cardArtCache().get(imageKey);
-        boolean isClassicModule = imageKey != null && imageKey.length() > 2 && classicModuleCardtoCrop.contains(imageKey.substring(ImageKeys.CARD_PREFIX.length()).replace(".jpg", "").replace(".png", ""));
         if (cardArt == null) {
             Texture image = new RendererCachedCardImage(imageKey, true).getImage();
             if (image != null) {
@@ -267,7 +293,7 @@ public class CardRenderer {
                     float x, y;
                     float w = image.getWidth();
                     float h = image.getHeight();
-                    if (isClassicModule) {
+                    if (hasPrintTag(imageKey, CLASSIC_CROP_TAG)) {
                         x = w * 0.09f;
                         y = h * 0.2f;
                         w -= 2f * x;
@@ -349,6 +375,14 @@ public class CardRenderer {
                             float dh = h * (1 - ratioRatio);
                             h -= dh;
                             y += dh / 2;
+                        }
+                        if (hasPrintTag(imageKey, FUTURE_SHIFTED_TAG)) {
+                            // the mana cost of these runs down the left side of the art: cut that off, and as much
+                            // from the height to keep the proportions
+                            x += w * 0.12f;
+                            y += h * 0.0625f;
+                            w *= 0.875f;
+                            h *= 0.875f;
                         }
                     }
                     cardArt = new FTextureRegionImage(new TextureRegion(image, Math.round(x), Math.round(y), Math.round(w), Math.round(h)));
@@ -661,7 +695,7 @@ public class CardRenderer {
         }
         lh *= mod;
         lw *= mod;
-        g.drawSilhouette(logo, fill, fill == LOGO_COMMON ? null : Color.BLACK, x + (w - lw) / 2 - lw / 32, y + (h - lh) / 2, lw, lh);
+        g.drawSilhouette(logo, fill, fill == LOGO_COMMON ? null : Color.BLACK, x + (w - lw) / 2 - lw / 24, y + (h - lh) / 2, lw, lh);
     }
 
     public static void drawCard(Graphics g, IPaperCard pc, float x, float y, float w, float h, CardStackPosition pos) {

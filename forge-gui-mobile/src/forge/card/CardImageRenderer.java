@@ -375,6 +375,21 @@ public class CardImageRenderer {
         }
     }
 
+    private static boolean artBuffersReady;
+
+    /**
+     * The pictures that stand in for missing art (card images off, art not there yet) are buffers of their own, made the
+     * first time they are drawn. Made while a frame is drawn into its buffer, they end that drawing: a buffer ends by binding
+     * the screen, not the one that was bound before it, so the rest of the card (the art box, the type line, the text) is
+     * drawn to the screen and the cached frame is left with the header and the background. So they are made before.
+     */
+    private static void prepareArtBuffers() {
+        if (artBuffersReady) {
+            return;
+        }
+        artBuffersReady = forgeArt.getTexture() != null && stretchedArt.getTexture() != null && dungeonArt.getTexture() != null;
+    }
+
     /**
      * The texture of a buffered image. The first call draws the image, and FBufferedImage hands the bounds of the graphics back as
      * the very objects it changed, so they are copied before and put back after, or the rest of the frame is clipped away.
@@ -388,6 +403,7 @@ public class CardImageRenderer {
         batch.setTransformMatrix(new Matrix4());
         final Texture texture;
         try {
+            prepareArtBuffers();
             texture = image.getTexture();
         } finally {
             batch.setTransformMatrix(transform);
