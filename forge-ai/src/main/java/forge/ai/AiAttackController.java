@@ -1765,24 +1765,8 @@ public class AiAttackController {
                                        final boolean exaltedStrategy) {
         AITimeoutTracker.check();
         // Is it a creature that has a more valuable ability with a tap cost than what it can do by attacking?
-        if (attacker.hasSVar("NonCombatPriority") && !attacker.hasKeyword(Keyword.VIGILANCE)) {
-            // For each level of priority, enemy has to have life as much as the creature's power
-            // so a priority of 4 means the creature will not attack unless it can defeat that player in 4 successful attacks.
-            // the lower the priroity, the less willing the AI is to use the creature for attacking.
-            // TODO Somehow subtract expected damage of other attacking creatures from enemy life total (how? other attackers not yet declared? Can the AI guesstimate which of their creatures will not get blocked?)
-            if (Math.max(0, attacker.getNetCombatDamage()) * Integer.parseInt(attacker.getSVar("NonCombatPriority")) < ai.getOpponentsSmallestLifeTotal()) {
-                // Check if the card actually has an ability the AI can and wants to play, if not, attacking is fine!
-                for (SpellAbility sa : attacker.getSpellAbilities()) {
-                    // Do not attack if we can afford using the ability.
-                    if (sa.isActivatedAbility() && sa.getPayCosts().hasTapCost()) {
-                        if (ComputerUtilCost.canPayCost(sa, ai, false)) {
-                            return false;
-                        }
-                        // TODO Eventually The Ai will need to learn to predict if they have any use for the ability before next untap or not.
-                        // TODO abilities that tap enemy creatures should probably only be saved if the enemy has nonzero creatures? Haste can be a threat though...
-                    }
-                }
-            }
+        if (holdsBackForTapAbility(attacker)) {
+            return false;
         }
 
         if (!isEffectiveAttacker(ai, attacker, combat, defender)) {
@@ -1790,14 +1774,14 @@ public class AiAttackController {
         }
 
         // a creature that pays off every upkeep (Nut Collector) is not traded away unless the attack can win
-        if (isUpkeepEngine(attacker) && canBeKilledByABlocker(attacker, defenders, combat) && !isAttackLethal(defender)) {
+        if (isUpkeepEngine(attacker) && canBeKilledByABlocker(attacker, defenders, combat) && !isAttackLethal(attacker, combat, defender)) {
             return false;
         }
 
         // a creature that is sacrificed for attacking (decayed, "sacrifice it at end of combat") is not "free damage" while
         // nothing can block it, so it goes in only when that sacrifice buys something (otherwise the Monte Carlo
         // refinement would call the attack back)
-        if (isLostByAttacking(attacker) && !lostAttackerIsWorthIt(attacker, defender)) {
+        if (isLostByAttacking(attacker) && !lostAttackerIsWorthIt(attacker, combat, defender)) {
             return false;
         }
 
@@ -2117,6 +2101,32 @@ public class AiAttackController {
         return false;
     }
 
+    /**
+     * A creature that has a more valuable ability with a tap cost than what it can do by attacking stays home: for each
+     * level of NonCombatPriority the enemy has to have life as much as the creature's power, and the ability has to be
+     * one the AI can pay for.
+     */
+    private boolean holdsBackForTapAbility(final Card attacker) {
+        if (attacker.hasSVar("NonCombatPriority") && !attacker.hasKeyword(Keyword.VIGILANCE)) {
+            // the lower the priority, the less willing the AI is to use the creature for attacking.
+            // TODO Somehow subtract expected damage of other attacking creatures from enemy life total
+            if (Math.max(0, attacker.getNetCombatDamage()) * Integer.parseInt(attacker.getSVar("NonCombatPriority")) < ai.getOpponentsSmallestLifeTotal()) {
+                // Check if the card actually has an ability the AI can and wants to play, if not, attacking is fine!
+                for (SpellAbility sa : attacker.getSpellAbilities()) {
+                    // Do not attack if we can afford using the ability.
+                    if (sa.isActivatedAbility() && sa.getPayCosts().hasTapCost()) {
+                        if (ComputerUtilCost.canPayCost(sa, ai, false)) {
+                            return true;
+                        }
+                        // TODO Eventually The Ai will need to learn to predict if they have any use for the ability before next untap or not.
+                        // TODO abilities that tap enemy creatures should probably only be saved if the enemy has nonzero creatures? Haste can be a threat though...
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
     /** Makes a token or draws a card at each of its controller's upkeeps, and gets nothing out of attacking. */
     static boolean isUpkeepEngine(final Card c) {
         if (c.hasSVar("SacMe") || c.hasSVar("HasAttackEffect") || c.hasSVar("HasCombatEffect")) {
@@ -2146,14 +2156,22 @@ public class AiAttackController {
             }
             canBlock.add(blocker);
         }
-        if (canBlock.size() < 2) {
+        if (canBlock.size() < 2 || attacker.hasKeyword(Keyword.INDESTRUCTIBLE)) {
             return false;
         }
+        // an attacker that strikes first only meets the damage of blockers that strike first too (or at the same time)
+        final boolean strikesFirst = attacker.hasFirstStrike() || attacker.hasDoubleStrike();
+        // every blocker is its own damage source: what it deals is already reduced by what the attacker prevents from
+        // that very source (protection from a color, damage prevention), so the amounts can just be added up. (Deathtouch
+        // and wither are single-source kills, which the check above covers.)
         int damage = 0;
         for (final Card blocker : canBlock) {
+            if (strikesFirst && !blocker.hasFirstStrike() && !blocker.hasDoubleStrike()) {
+                continue;
+            }
             damage += Math.max(0, ComputerUtilCombat.dealsDamageAsBlocker(attacker, blocker));
         }
-        return damage > 0 && ComputerUtilCombat.getEnoughDamageToKill(attacker, damage, canBlock.get(0), true) <= damage;
+        return damage > 0 && damage >= ComputerUtilCombat.getDamageToKill(attacker, true);
     }
 
     /** Whether some creature of an opponent of {@code attacker}'s controller could block it. */
@@ -2207,7 +2225,7 @@ public class AiAttackController {
      * Whether giving up an attacker that its attack costs pays: it wants to die (SacMe) or has an attack effect, or the
      * attackers that the blockers cannot all stop are lethal on the defending player.
      */
-    private boolean lostAttackerIsWorthIt(final Card attacker, final GameEntity defender) {
+    private boolean lostAttackerIsWorthIt(final Card attacker, final Combat combat, final GameEntity defender) {
         // not aggression 5: "attack at all costs" is a war of attrition, which a creature that is gone after one attack
         // cannot wage (an empty opposing board is enough to set it)
         if (attacker.hasSVar("SacMe") || attacker.hasSVar("HasAttackEffect")) {
@@ -2217,14 +2235,38 @@ public class AiAttackController {
         if (aiAggression >= 4 && attacker.isToken() && !canBeBlockedByAnyOpponent(attacker)) {
             return true;
         }
-        return isAttackLethal(defender);
+        return isAttackLethal(attacker, combat, defender);
     }
 
     /**
-     * Whether all the attackers together are lethal on the defender (a player's life, a planeswalker's loyalty or a
-     * battle's defense) even if each blocker stops one of the strongest.
+     * The attackers that will really go for the defender together with the attacker that is being judged: not the ones
+     * already sent at another defender, not the ones that stay home for a tap ability, and not the ones that gain
+     * nothing by attacking.
      */
-    private boolean isAttackLethal(final GameEntity defender) {
+    private List<Card> attackGroup(final Card attacker, final Combat combat, final GameEntity defender) {
+        final List<Card> group = new ArrayList<>();
+        for (final Card c : this.attackers) {
+            if (c.equals(attacker)) {
+                continue;
+            }
+            if (combat != null && combat.isAttacking(c) && !defender.equals(combat.getDefenderByAttacker(c))) {
+                continue;
+            }
+            if (holdsBackForTapAbility(c) || !isEffectiveAttacker(ai, c, combat, defender)) {
+                continue;
+            }
+            group.add(c);
+        }
+        group.add(attacker);
+        return group;
+    }
+
+    /**
+     * Whether the attackers that go for the defender together with {@code attacker} (see {@link #attackGroup}) are
+     * lethal on it (a player's life, a planeswalker's loyalty or a battle's defense) even if each blocker that can
+     * block one of them stops one of the strongest.
+     */
+    private boolean isAttackLethal(final Card attacker, final Combat combat, final GameEntity defender) {
         final int toSurvive;
         if (defender instanceof Player) {
             toSurvive = ((Player) defender).getLife();
@@ -2235,11 +2277,17 @@ public class AiAttackController {
         } else {
             return false;
         }
-        final List<Card> byPower = new ArrayList<>(this.attackers);
+        final List<Card> byPower = attackGroup(attacker, combat, defender);
+        int blockersLeft = 0;
+        for (final Card blocker : this.blockers) {
+            if (byPower.stream().anyMatch(a -> CombatUtil.canBlock(a, blocker))) {
+                blockersLeft++;
+            }
+        }
         CardLists.sortByPowerDesc(byPower);
         int damage = 0;
         // the strongest ones are the ones that get blocked
-        for (int i = this.blockers.size(); i < byPower.size(); i++) {
+        for (int i = blockersLeft; i < byPower.size(); i++) {
             damage += ComputerUtilCombat.damageIfUnblocked(byPower.get(i), defender, null, false);
         }
         return damage >= toSurvive;

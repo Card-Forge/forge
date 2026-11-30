@@ -3287,6 +3287,9 @@ public class AiReportScenarioTest extends AITest {
         l.add(new Scenario("siegebreaker-dies-trigger", "Mardu Siegebreaker exiles Blisterpod: every copy makes a Scion when it is sacrificed", Fid.APPROX, M1, true,
                 c -> { c.bf("Blisterpod", c.ai); c.bf("Craw Wurm", c.ai); c.bf("Runeclaw Bear", c.ai); },
                 c -> siegebreakerExiles(c, "Blisterpod")));
+        l.add(new Scenario("siegebreaker-harmful-dies-trigger", "control: Caustic Hound and Soulcage Fiend (each player loses life when they die) are not exiled: every copy would hurt the AI", Fid.APPROX, M1, true,
+                c -> { c.bf("Caustic Hound", c.ai); c.bf("Soulcage Fiend", c.ai); c.bf("Craw Wurm", c.ai); },
+                c -> siegebreakerExiles(c, "Craw Wurm")));
         // Nut Collector attacked into a blocker that trades with it
         l.add(new Scenario("nut-collector-stays-home", "Nut Collector does not attack into a 1/1 token that can block and kill it", Fid.APPROX, "COMBAT_DECLARE_ATTACKERS", true,
                 c -> { c.bf("Nut Collector", c.ai); addTokens("g_1_1_squirrel", 2, c.ai).forEach(k -> k.setSickness(false)); addToken("w_1_1_soldier", c.opp); },

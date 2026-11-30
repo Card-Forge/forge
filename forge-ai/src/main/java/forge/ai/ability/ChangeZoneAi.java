@@ -1674,20 +1674,10 @@ public class ChangeZoneAi extends SpellAbilityAi {
                 && "Graveyard".equals(t.getParam("Destination")) && t.getParamOrDefault("ValidCard", "").contains("Self");
     }
 
-    /** A dies trigger that gives its controller something, which every sacrificed copy then triggers. */
+    /** A dies trigger whose whole effect gives its controller something and costs nothing, which every sacrificed copy triggers. */
     private static boolean hasBeneficialDiesTrigger(final Card c) {
         for (final Trigger t : c.getTriggers()) {
-            if (!isDiesTrigger(t)) {
-                continue;
-            }
-            final SpellAbility effect = t.ensureAbility();
-            if (effect == null) {
-                continue;
-            }
-            final ApiType api = effect.getApi();
-            if (api == ApiType.Draw || api == ApiType.Token || api == ApiType.GainLife || api == ApiType.DealDamage
-                    || api == ApiType.LoseLife || api == ApiType.PutCounter || api == ApiType.Scry
-                    || api == ApiType.Surveil) {
+            if (isDiesTrigger(t) && isSafeBeneficialEffect(t.ensureAbility())) {
                 return true;
             }
         }
@@ -1695,13 +1685,52 @@ public class ChangeZoneAi extends SpellAbilityAi {
     }
 
     /**
-     * Triggers that do something for a copy that enters attacking and is sacrificed at the end step: only the dies
-     * triggers (enter triggers are handled before). Upkeep, attack or "whenever you cast" triggers only work for the
+     * An effect, with all of its sub abilities, that only does good for the controller of the creature: it is judged by
+     * who gets it and not by the kind of effect (Caustic Hound makes each player lose life, Blistergrub only the
+     * opponents). At least one part has to give something, and no part may be anything that is not understood here.
+     */
+    private static boolean isSafeBeneficialEffect(final SpellAbility effect) {
+        boolean gives = false;
+        for (SpellAbility e = effect; e != null; e = e.getSubAbility()) {
+            if (e.getApi() == ApiType.Cleanup) {
+                continue;
+            }
+            if (!isBeneficialToController(e)) {
+                return false;
+            }
+            gives = true;
+        }
+        return gives;
+    }
+
+    private static boolean isBeneficialToController(final SpellAbility e) {
+        final ApiType api = e.getApi();
+        final String defined = e.getParamOrDefault("Defined", "You");
+        if (api == ApiType.Draw || api == ApiType.GainLife || api == ApiType.Scry || api == ApiType.Surveil) {
+            return !e.usesTargeting() && "You".equals(defined);
+        }
+        if (api == ApiType.Token) {
+            return "You".equals(e.getParamOrDefault("TokenOwner", "You"));
+        }
+        if (api == ApiType.LoseLife || api == ApiType.DealDamage) {
+            if (e.usesTargeting()) {
+                // the AI aims damage well, but life loss is only trusted when the targets are restricted to opponents
+                return api == ApiType.DealDamage || e.getParamOrDefault("ValidTgts", "").contains("Opponent");
+            }
+            return defined.startsWith("Player.Opponent") || defined.startsWith("Opponent");
+        }
+        return false; // counters, sacrifices, discards, anything else: not known to be good for the controller
+    }
+
+    /**
+     * Triggers that do something for a copy that enters attacking and is sacrificed at the end step: only dies
+     * triggers whose effect is good for the controller (a harmful one, like Caustic Hound's, would be set off by every
+     * copy). Enter triggers are handled before. Upkeep, attack or "whenever you cast" triggers only work for the
      * original that stays.
      */
     private static boolean onlyCopyableTriggers(final Card c) {
         for (final Trigger t : c.getTriggers()) {
-            if (!isDiesTrigger(t)) {
+            if (!isDiesTrigger(t) || !isSafeBeneficialEffect(t.ensureAbility())) {
                 return false;
             }
         }
