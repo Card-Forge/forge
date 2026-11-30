@@ -332,32 +332,32 @@ public class PlayerPanel extends FContainer {
         setMayControl(mayControl0);
     }
 
-    public void initialize(FPref savedStateSetting, FPref savedStateSettingCommander, FPref savedStateSettingOathbreaker, FPref savedStateSettingTinyLeader, FPref savedStateSettingDuelCommander, FPref savedStateSettingBrawl, DeckType defaultDeckType) {
+    public void initialize(FPref savedStateSetting, FPref savedStateSettingCommander, FPref savedStateSettingOathbreaker, FPref savedStateSettingTinyLeader, FPref savedStateSettingBrawl, DeckType defaultDeckType) {
         //order by last variant..
         final GameLobby lobby = screen.getLobby();
         if (lobby.hasVariant(GameType.Commander)) {
             lstCommanderDecks.initialize(savedStateSettingCommander, DeckType.COMMANDER_DECK);
             lstOathbreakerDecks.initialize(savedStateSettingOathbreaker, DeckType.OATHBREAKER_DECK);
             lstTinyLeadersDecks.initialize(savedStateSettingTinyLeader, DeckType.TINY_LEADERS_DECK);
-            lstDuelCommanderDecks.initialize(savedStateSettingDuelCommander, DeckType.DUEL_COMMANDER_DECK);
+            lstDuelCommanderDecks.initialize(savedStateSettingCommander, DeckType.CUSTOM_DECK);
             lstBrawlDecks.initialize(savedStateSettingBrawl, DeckType.BRAWL_DECK);
             deckChooser.initialize(savedStateSetting, defaultDeckType);
         } else if (lobby.hasVariant(GameType.Oathbreaker)) {
             lstOathbreakerDecks.initialize(savedStateSettingOathbreaker, DeckType.OATHBREAKER_DECK);
             lstCommanderDecks.initialize(savedStateSettingCommander, DeckType.COMMANDER_DECK);
             lstTinyLeadersDecks.initialize(savedStateSettingTinyLeader, DeckType.TINY_LEADERS_DECK);
-            lstDuelCommanderDecks.initialize(savedStateSettingDuelCommander, DeckType.DUEL_COMMANDER_DECK);
+            lstDuelCommanderDecks.initialize(savedStateSettingCommander, DeckType.CUSTOM_DECK);
             lstBrawlDecks.initialize(savedStateSettingBrawl, DeckType.BRAWL_DECK);
             deckChooser.initialize(savedStateSetting, defaultDeckType);
         } else if (lobby.hasVariant(GameType.TinyLeaders)) {
             lstTinyLeadersDecks.initialize(savedStateSettingTinyLeader, DeckType.TINY_LEADERS_DECK);
-            lstDuelCommanderDecks.initialize(savedStateSettingDuelCommander, DeckType.DUEL_COMMANDER_DECK);
+            lstDuelCommanderDecks.initialize(savedStateSettingCommander, DeckType.CUSTOM_DECK);
             lstOathbreakerDecks.initialize(savedStateSettingOathbreaker, DeckType.OATHBREAKER_DECK);
             lstCommanderDecks.initialize(savedStateSettingCommander, DeckType.COMMANDER_DECK);
             lstBrawlDecks.initialize(savedStateSettingBrawl, DeckType.BRAWL_DECK);
             deckChooser.initialize(savedStateSetting, defaultDeckType);
         } else if (lobby.hasVariant(GameType.DuelCommander)) {
-            lstDuelCommanderDecks.initialize(savedStateSettingDuelCommander, DeckType.DUEL_COMMANDER_DECK);
+            lstDuelCommanderDecks.initialize(savedStateSettingCommander, DeckType.CUSTOM_DECK);
             lstTinyLeadersDecks.initialize(savedStateSettingTinyLeader, DeckType.TINY_LEADERS_DECK);
             lstOathbreakerDecks.initialize(savedStateSettingOathbreaker, DeckType.OATHBREAKER_DECK);
             lstCommanderDecks.initialize(savedStateSettingCommander, DeckType.COMMANDER_DECK);
@@ -366,7 +366,7 @@ public class PlayerPanel extends FContainer {
         } else if (lobby.hasVariant(GameType.Brawl)) {
             lstBrawlDecks.initialize(savedStateSettingBrawl, DeckType.BRAWL_DECK);
             lstTinyLeadersDecks.initialize(savedStateSettingTinyLeader, DeckType.TINY_LEADERS_DECK);
-            lstDuelCommanderDecks.initialize(savedStateSettingDuelCommander, DeckType.DUEL_COMMANDER_DECK);
+            lstDuelCommanderDecks.initialize(savedStateSettingCommander, DeckType.CUSTOM_DECK);
             lstOathbreakerDecks.initialize(savedStateSettingOathbreaker, DeckType.OATHBREAKER_DECK);
             lstCommanderDecks.initialize(savedStateSettingCommander, DeckType.COMMANDER_DECK);
             deckChooser.initialize(savedStateSetting, defaultDeckType);
@@ -375,7 +375,7 @@ public class PlayerPanel extends FContainer {
             lstCommanderDecks.initialize(savedStateSettingCommander, DeckType.COMMANDER_DECK);
             lstOathbreakerDecks.initialize(savedStateSettingOathbreaker, DeckType.OATHBREAKER_DECK);
             lstTinyLeadersDecks.initialize(savedStateSettingTinyLeader, DeckType.TINY_LEADERS_DECK);
-            lstDuelCommanderDecks.initialize(savedStateSettingDuelCommander, DeckType.DUEL_COMMANDER_DECK);
+            lstDuelCommanderDecks.initialize(savedStateSettingCommander, DeckType.CUSTOM_DECK);
             lstBrawlDecks.initialize(savedStateSettingBrawl, DeckType.BRAWL_DECK);
         }
         lstPlanarDecks.initialize(null, DeckType.RANDOM_DECK);

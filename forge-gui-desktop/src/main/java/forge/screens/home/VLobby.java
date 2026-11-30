@@ -1319,7 +1319,7 @@ public class VLobby implements ILobbyView {
             case DuelCommander:
                 forCommander = true;
                 deckType = iSlot == 0 ? DeckType.COMMANDER_DECK : DeckType.RANDOM_CARDGEN_COMMANDER_DECK;
-                prefKey = FPref.DUEL_COMMANDER_DECK_STATES[iSlot];
+                prefKey = FPref.COMMANDER_DECK_STATES[iSlot];
                 break;
             case Oathbreaker:
                 forCommander = true;

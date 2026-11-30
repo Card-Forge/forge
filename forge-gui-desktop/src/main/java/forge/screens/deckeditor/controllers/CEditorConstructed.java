@@ -188,7 +188,8 @@ public final class CEditorConstructed extends CDeckEditor<Deck> {
                 this.controller = new DeckController<>(FModel.getDecks().getTinyLeaders(), this, newCreator);
                 break;
             case DuelCommander:
-                this.controller = new DeckController<>(FModel.getDecks().getDuelCommander(), this, newCreator);
+                // a Commander deck built and checked under Duel Commander rules
+                this.controller = new DeckController<>(FModel.getDecks().getCommander(), this, newCreator);
                 break;
             default:
         }

@@ -401,7 +401,7 @@ public final class DeckManager extends ItemManager<DeckProxy> implements IHasGam
                 break;
             case DuelCommander:
                 screen = FScreen.DECK_EDITOR_CONSTRUCTED;  // re-use "Deck Editor", rather than creating a new top level tab
-                DeckPreferences.setDuelCommanderDeck((deck != null) ? deck.toString() : "");
+                DeckPreferences.setCommanderDeck((deck != null) ? deck.toString() : "");
                 editorCtrl = new CEditorConstructed(getCDetailPicture(), this.gameType);
                 break;
             case Sealed:
