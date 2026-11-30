@@ -995,7 +995,7 @@ public class CardState implements GameObject, IHasSVars, ITranslatable {
     }
 
     /**
-     * Traits this state gets from its card types (CR 305.6, 306.5b, 310.4b, 714.3a) rather than from its text box.
+     * Traits this state gets from its card types (CR 305.6, 306.5b, 310.4b, 715.3a) rather than from its text box.
      */
     public boolean isTypeDerivedTrait(final CardTraitBase trait) {
         if (trait == null) {
