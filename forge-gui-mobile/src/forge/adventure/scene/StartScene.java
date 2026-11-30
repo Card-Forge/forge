@@ -13,11 +13,13 @@ import forge.Forge;
 import forge.adventure.stage.GameHUD;
 import forge.adventure.stage.GameStage;
 import forge.adventure.stage.MapStage;
+import forge.adventure.util.AdventureBackgroundDownloader;
 import forge.adventure.util.Config;
 import forge.adventure.util.Controls;
 import forge.adventure.world.WorldSave;
 import forge.assets.FSkinTexture;
 import forge.gui.GuiBase;
+import forge.localinstance.properties.ForgeConstants;
 import forge.localinstance.properties.ForgeProfileProperties;
 import forge.screens.TransitionScreen;
 import forge.sound.SoundSystem;
@@ -25,9 +27,10 @@ import forge.util.ZipUtil;
 
 import java.io.File;
 import java.io.IOException;
-import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Date;
+import java.util.List;
+import java.util.regex.Pattern;
 
 /**
  * First scene after the splash screen
@@ -165,16 +168,16 @@ public class StartScene extends UIScene {
         showDialog(backupDialog);
         return true;
     }
-    private final SimpleDateFormat TIMESTAMP_FORMAT = new SimpleDateFormat("yyMMdd_HHmmss");
     private final SelectBox<String> backupSelectBox = Controls.newComboBox();
     private final Array<String> fileNames = new Array<>();
+    private final String prefixPattern = ZipUtil.backupAdvFile.replace(".adv", "");
+    private final Pattern strictBackupRegex = Pattern.compile("^" + Pattern.quote(prefixPattern) + "_\\d{6}_\\d{6}\\.adv$");
     public boolean generateBackup() {
         try {
             File source = new FileHandle(ForgeProfileProperties.getUserDir() + "/adventure").file();
             File targetDir = new FileHandle(Forge.getDeviceAdapter().getDownloadsDir()).file();
 
-            String baseName = ZipUtil.backupAdvFile.replace(".adv", "");
-            String timestampedFileName = baseName + "_" + TIMESTAMP_FORMAT.format(new Date()) + ".adv";
+            String timestampedFileName = ZipUtil.newAdvBackupName();
             File targetFile = new File(targetDir, timestampedFileName);
 
             ZipUtil.zip(source, targetDir, timestampedFileName);
@@ -195,14 +198,24 @@ public class StartScene extends UIScene {
         }
         return true;
     }
+    public void showVersionBackupResult(boolean backedUp) {
+        TextraLabel message = Controls.newTextraLabel(Forge.getLocalizer().getMessage(backedUp ? "lblVersionBackupDone" : "lblVersionBackupFailed"));
+        message.setWrap(true);
+        Dialog dialog = createGenericDialog("", null, Forge.getLocalizer().getMessage("lblOK"), null, this::removeDialog, null);
+        dialog.getContentTable().add(message).width(Forge.isLandscapeMode() ? 250f : 150f);
+        showDialog(dialog);
+    }
     public boolean restoreBackup() {
         File downloadDir = new FileHandle(Forge.getDeviceAdapter().getDownloadsDir()).file();
 
-        String prefixPattern = ZipUtil.backupAdvFile.replace(".adv", "");
+        List<File> files = new ArrayList<>();
+        for (File dir : new File[] {downloadDir, new File(ForgeConstants.USER_ADVENTURE_BACKUP_DIR)}) {
+            File[] found = dir.listFiles((d, name) -> strictBackupRegex.matcher(name).matches());
+            if (found != null)
+                files.addAll(Arrays.asList(found));
+        }
 
-        File[] files = downloadDir.listFiles((dir, name) -> name.startsWith(prefixPattern) && name.endsWith(".adv"));
-
-        if (files == null || files.length == 0) {
+        if (files.isEmpty()) {
             zipDialog = createGenericDialog("",
                 Forge.getLocalizer().getMessageorUseDefault("lblNoBackupsFound", "No backups found!"),
                 Forge.getLocalizer().getMessage("lblOK"), null, this::removeDialog, null);
@@ -210,7 +223,7 @@ public class StartScene extends UIScene {
             return false;
         }
 
-        Arrays.sort(files, (f1, f2) -> Long.compare(f2.lastModified(), f1.lastModified()));
+        files.sort((f1, f2) -> Long.compare(f2.lastModified(), f1.lastModified()));
 
         fileNames.clear();
         for (File file : files) {
@@ -220,38 +233,35 @@ public class StartScene extends UIScene {
         backupSelectBox.setItems(fileNames);
 
         unzipDialog = createGenericDialog("",
-                Forge.getLocalizer().getMessage("lblDoYouWantToRestoreBackup"),
-                Forge.getLocalizer().getMessage("lblYes"), Forge.getLocalizer().getMessage("lblNo"),
-                () -> {
-                    String selectedName = backupSelectBox.getSelected(); // Resolves selected string target layout
-                    File source = new File(downloadDir, selectedName);
-                    File target = new FileHandle(ForgeProfileProperties.getUserDir() + "/adventure").file().getParentFile();
+            Forge.getLocalizer().getMessage("lblDoYouWantToRestoreBackup"),
+            Forge.getLocalizer().getMessage("lblYes"), Forge.getLocalizer().getMessage("lblNo"),
+            () -> {
+                File source = files.get(backupSelectBox.getSelectedIndex());
+                File target = new FileHandle(ForgeProfileProperties.getUserDir() + "/adventure").file().getParentFile();
+                removeDialog();
 
-                    removeDialog();
+                if (!ZipUtil.isValidZip(source)) {
+                    zipDialog = createGenericDialog("",
+                        Forge.getLocalizer().getMessageorUseDefault("lblCorruptedBackupError", "Corrupted Backup!"),
+                        Forge.getLocalizer().getMessage("lblOK"), null, this::removeDialog, null);
+                    showDialog(zipDialog);
+                    return;
+                }
 
-                    if (!ZipUtil.isValidZip(source)) {
-                        zipDialog = createGenericDialog("",
-                            Forge.getLocalizer().getMessageorUseDefault("lblCorruptedBackupError", "Corrupted Backup!"),
-                            Forge.getLocalizer().getMessage("lblOK"), null, this::removeDialog, null);
-                        showDialog(zipDialog);
-                        return;
-                    }
-
-                    Timer.schedule(new Timer.Task() {
-                        @Override
-                        public void run() {
+                Timer.schedule(new Timer.Task() {
+                    @Override
+                    public void run() {
                         try {
                             extract(source, target);
                         } catch (Exception e) {
                             e.printStackTrace();
                         }
-                        }
-                    }, 0.1f);
-                },
-                this::removeDialog, false, "", true
+                    }
+                }, 0.1f);
+            },
+            this::removeDialog, false, "", true
         );
 
-        //unzipDialog.getContentTable().row().pad(10);
         unzipDialog.getContentTable().row();
         unzipDialog.getContentTable().add(backupSelectBox).width(150).pad(5).center();
         unzipDialog.pack();
@@ -335,6 +345,8 @@ public class StartScene extends UIScene {
 
     @Override
     public void enter() {
+        // a new game or load starts from the overworld, so a dungeon's lift ends here
+        Config.instance().setPlaceIgnoresExcludedSets(false);
         boolean hasSaveButton = WorldSave.getCurrentSave().getWorld().getData() != null;
         if (hasSaveButton) {
             TileMapScene scene = TileMapScene.instance();
@@ -346,6 +358,8 @@ public class StartScene extends UIScene {
 
         FSkinTexture.invalidateAdventureTextures();
         GuiBase.setAdventureDirectory(Config.instance().getPrefix());
+        GuiBase.setAdventureCacheDirectory(Config.instance().getCachePrefix());
+        AdventureBackgroundDownloader.start();
 
         if (Forge.createNewAdventureMap) {
             this.NewGame();
@@ -353,6 +367,10 @@ public class StartScene extends UIScene {
         }
 
         super.enter();
+        if (Config.instance().takeExcludedSetsNotice())
+            showDialog(createGenericDialog(Forge.getLocalizer().getMessage("lblExcludedSets"),
+                    Forge.getLocalizer().getMessage("lblPlaneIgnoresExcludedSets"), Forge.getLocalizer().getMessage("lblOK"),
+                    null, this::removeDialog, null, false, "", true));
     }
 
     private void NewGamePlus() {

@@ -4,12 +4,14 @@ import com.google.common.collect.Iterables;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.google.common.collect.Multiset;
+import com.google.common.collect.Sets;
 
 import forge.ai.*;
 import forge.card.CardType;
 import forge.card.MagicColor;
 import forge.card.mana.ManaCostShard;
 import forge.game.Game;
+import forge.game.GameActionUtil;
 import forge.game.GameEntity;
 import forge.game.GameObject;
 import forge.game.ability.AbilityKey;
@@ -17,17 +19,26 @@ import forge.game.ability.AbilityUtils;
 import forge.game.ability.ApiType;
 import forge.game.card.*;
 import forge.game.combat.Combat;
+import forge.game.combat.CombatUtil;
 import forge.game.cost.*;
 import forge.game.keyword.Keyword;
+import forge.game.keyword.KeywordInterface;
 import forge.game.mana.ManaCostBeingPaid;
 import forge.game.phase.PhaseHandler;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
 import forge.game.player.PlayerActionConfirmMode;
+import forge.game.player.PlayerPredicates;
 import forge.game.spellability.AbilitySub;
 import forge.game.spellability.SpellAbility;
 import forge.game.spellability.TargetRestrictions;
+import forge.game.staticability.StaticAbility;
+import forge.game.staticability.StaticAbilityCantBeCast;
+import forge.game.staticability.StaticAbilityDisableTriggers;
+import forge.game.staticability.StaticAbilityMode;
 import forge.game.staticability.StaticAbilityMustTarget;
+import forge.game.trigger.Trigger;
+import forge.game.trigger.TriggerType;
 import forge.game.zone.ZoneType;
 import forge.util.Aggregates;
 import forge.util.MyRandom;
@@ -46,10 +57,6 @@ public class ChangeZoneAi extends SpellAbilityAi {
      * idea to re-factor ChangeZoneAi into more specific effects since it is really doing
      * too much: blink/bounce/exile/tutor/Raise Dead/Surgical Extraction/......
      */
-
-    // multipleCardsToChoose is used by Intuition and can be adapted to be used by other
-    // cards where multiple cards are fetched at once and they need to be coordinated
-    private static CardCollection multipleCardsToChoose = new CardCollection();
 
     protected boolean willPayCosts(Player payer, SpellAbility sa, Cost cost, Card source) {
         if (sa.isHidden()) {
@@ -139,7 +146,7 @@ public class ChangeZoneAi extends SpellAbilityAi {
 
     @Override
     protected AiAbilityDecision checkApiLogic(Player aiPlayer, SpellAbility sa) {
-        multipleCardsToChoose.clear();
+        AiCardMemory.clearMemorySet(aiPlayer, AiCardMemory.MemorySet.PLANNED_FETCHES);
         String aiLogic = sa.getParam("AILogic");
         if (aiLogic != null) {
             if (aiLogic.equals("Always")) {
@@ -157,9 +164,11 @@ public class ChangeZoneAi extends SpellAbilityAi {
             } else if (aiLogic.equals("SorinVengefulBloodlord")) {
                 return SpecialCardAi.SorinVengefulBloodlord.consider(aiPlayer, sa);
             } else if (aiLogic.equals("Intuition")) {
-                // This logic only fills the multiple cards array, the decision to play is made
+                // This logic only plans the cards to fetch, the decision to play is made
                 // separately in hiddenOriginCanPlayAI later.
-                multipleCardsToChoose = SpecialCardAi.Intuition.considerMultiple(aiPlayer, sa);
+                for (final Card c : SpecialCardAi.Intuition.considerMultiple(aiPlayer, sa)) {
+                    AiCardMemory.rememberCard(aiPlayer, c, AiCardMemory.MemorySet.PLANNED_FETCHES);
+                }
             } else if (aiLogic.equals("MazesEnd")) {
                 return SpecialCardAi.MazesEnd.consider(aiPlayer, sa);
             } else if (aiLogic.equals("Pongify")) {
@@ -170,11 +179,10 @@ public class ChangeZoneAi extends SpellAbilityAi {
                     return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
                 }
             } else if (aiLogic.equals("ReturnCastable")) {
-                if (!sa.getHostCard().getExiledCards().isEmpty()
-                        && ComputerUtilMana.canPayManaCost(sa.getHostCard().getExiledCards().getFirst().getFirstSpellAbility(), aiPlayer, 0, false)) {
-                    return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
-                }
-                return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
+                return !sa.getHostCard().getExiledCards().isEmpty()
+                        && !ComputerUtilAbility.shouldWaitForUginLabyrinthReturn(aiPlayer, sa)
+                        ? new AiAbilityDecision(100, AiPlayDecision.WillPlay)
+                        : new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
             }
         }
         if (sa.isHidden()) {
@@ -244,6 +252,10 @@ public class ChangeZoneAi extends SpellAbilityAi {
             return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
         }
 
+        if (sa.isHidden() && "Library".equals(sa.getParam("Destination")) && sa.hasParam("ChangeType")
+                && forge.ai.simulation.GoblinPlan.fetch(aiPlayer, sa, aiPlayer.getCardsIn(ZoneType.Library)) != null) {
+            return new AiAbilityDecision(100, AiPlayDecision.WillPlay); // Boggart Harbinger for Conspicuous Snoop
+        }
         if (sa.isHidden()) {
             return hiddenTriggerAI(aiPlayer, sa, mandatory);
         }
@@ -337,8 +349,9 @@ public class ChangeZoneAi extends SpellAbilityAi {
             CardCollectionView list = p.getCardsIn(origin);
 
             // remove cards that won't be seen if library can't be searched
-            if (!ai.canSearchLibraryWith(sa, p)) {
-                list = CardLists.filter(list, CardPredicates.inZone(ZoneType.Library).negate());
+            if (origin.contains(ZoneType.Library)) {
+                CardCollectionView searchable = ai.getSearchableLibrary(sa, p);
+                list = CardLists.filter(list, c -> !c.isInZone(ZoneType.Library) || (searchable != null && searchable.contains(c)));
             }
 
             if (type != null && p == ai) {
@@ -410,8 +423,10 @@ public class ChangeZoneAi extends SpellAbilityAi {
         }
 
         // don't use fetching to top of library/graveyard before main2
+        // (a tutor that only reveals the cards and hands them on with a follow-up, Gifts Ungiven, is a tutor to hand)
+        final boolean revealsForPile = sa.hasParam("RememberChanged") && sa.getSubAbility() != null;
         if (ai.getGame().getPhaseHandler().getPhase().isBefore(PhaseType.MAIN2)
-                && !sa.hasParam("ActivationPhases")) {
+                && !sa.hasParam("ActivationPhases") && !revealsForPile) {
             if (!destination.equals("Battlefield") && !destination.equals("Hand")) {
                 return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
             }
@@ -451,12 +466,14 @@ public class ChangeZoneAi extends SpellAbilityAi {
         // make sure this will actually do something:
         final TargetRestrictions tgt = sa.getTargetRestrictions();
         final Player opp = AiAttackController.choosePreferredDefenderPlayer(aiPlayer);
-        if (tgt != null && tgt.canTgtPlayer()) {
+        if (tgt != null && tgt.canTgtPlayer() && !sa.getTargets().isTargetingAnyPlayer()) { // a player already chosen (the naming spells) stays
             boolean isCurse = sa.isCurse();
             if (isCurse && sa.canTarget(opp)) {
                 sa.getTargets().add(opp);
             } else if (!isCurse && sa.canTarget(aiPlayer)) {
                 sa.getTargets().add(aiPlayer);
+            } else if ("Targeted".equals(sa.getParam("Chooser")) && sa.canTarget(opp)) {
+                sa.getTargets().add(opp); // the targeted opponent only chooses (Gifts Ungiven's piles): the cards are still the AI's
             } else {
                 return new AiAbilityDecision(0, AiPlayDecision.TargetingFailed);
             }
@@ -484,6 +501,7 @@ public class ChangeZoneAi extends SpellAbilityAi {
 
         // this works for hidden because the mana is paid first.
         final String type = sa.getParam("ChangeType");
+        final boolean uginLabyrinthImprint = "UginLabyrinthImprint".equals(sa.getParam("AILogic"));
         if (!mandatory && type != null && type.contains("X")) {
             ComputerUtilCost.setMaxXValue(sa, ai, sa.isTrigger());
         }
@@ -528,6 +546,9 @@ public class ChangeZoneAi extends SpellAbilityAi {
             // Computer should "know" his deck
             if (p == ai) {
                 list = AbilityUtils.filterListByType(list, sa.getParam("ChangeType"), sa);
+                if (uginLabyrinthImprint) {
+                    list = CardLists.filter(list, card -> !ComputerUtilAbility.canCastCardNow(ai, card));
+                }
             }
 
             if (list.isEmpty()) {
@@ -549,6 +570,8 @@ public class ChangeZoneAi extends SpellAbilityAi {
      * @return a {@link forge.game.card.Card} object.
      */
     private static Card basicManaFixing(final Player ai, List<Card> list) { // Search for a Basic Land
+        // with a Domain card around, the lands that add basic land types and make the colours the hand needs come first (#13125)
+        list = DomainLands.bestFetch(ai, list);
         final CardCollectionView combined = CardCollection.combine(ai.getCardsIn(ZoneType.Battlefield), ai.getCardsIn(ZoneType.Hand));
         final List<String> basics = new ArrayList<>();
 
@@ -622,6 +645,18 @@ public class ChangeZoneAi extends SpellAbilityAi {
         return true;
     }
 
+    /** The best card of the list that the AI can cast with the mana of its next turn, a land when it has none in hand. */
+    private static Card nearTermPileCard(final Player ai, final CardCollection list) {
+        int mana = ComputerUtilMana.getAvailableManaEstimate(ai, false);
+        final boolean landInHand = ai.getCardsIn(ZoneType.Hand).anyMatch(CardPredicates.LANDS);
+        if (landInHand) {
+            mana++;
+        }
+        final int nearTermMana = mana + 1;
+        final CardCollection cheap = CardLists.filter(list, c -> c.getCMC() <= nearTermMana && (!c.isLand() || !landInHand));
+        return cheap.isEmpty() ? null : ComputerUtilCard.getBestAI(cheap);
+    }
+
     /**
      * Some logic for picking a creature card from a list.
      * @param list
@@ -638,7 +673,9 @@ public class ChangeZoneAi extends SpellAbilityAi {
             return null;
         }
 
-        if (ai.getTurn() <= 3) {
+        {
+            // a creature the AI can cast with its next land is worth more than a bigger one it cannot (Eladamri's Call
+            // with four lands in play fetches the 4-drop, not Avacyn); with mana for everything the best one still wins
             int manaSources = ComputerUtilMana.getAvailableManaEstimate(ai, false);
             if (CardLists.count(ai.getCardsIn(ZoneType.Hand), CardPredicates.LANDS_PRODUCING_MANA) > 0) {
                 manaSources++;
@@ -669,6 +706,221 @@ public class ChangeZoneAi extends SpellAbilityAi {
      *            a {@link forge.game.spellability.SpellAbility} object.
      * @return a boolean.
      */
+    /** The target comes back with -1/-1 counters that take all its toughness (Persist on a 1/1). */
+    private static boolean diesToItsOwnMinusCounters(final SpellAbility sa) {
+        if (!"M1M1".equals(sa.getParam("WithCountersType"))) {
+            return false;
+        }
+        final int amount = AbilityUtils.calculateAmount(sa.getHostCard(), sa.getParamOrDefault("WithCountersAmount", "1"), sa);
+        for (final Card c : sa.getTargets().getTargetCards()) {
+            if (c.getNetToughness() - amount <= 0 && !c.hasKeyword(Keyword.PERSIST) && !c.hasKeyword(Keyword.UNDYING)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * A spell that returns a creature card with -1/-1 counters (Persist) when every creature card it could return dies to
+     * them: there is nothing worth the spell, however the rollouts like the enter-the-battlefield trigger (#4122).
+     */
+    public static boolean onlyReturnsCreaturesThatDie(final Player ai, final SpellAbility sa) {
+        if (sa == null || sa.getApi() != ApiType.ChangeZone || !"M1M1".equals(sa.getParam("WithCountersType"))
+                || !"Battlefield".equals(sa.getParam("Destination")) || !sa.usesTargeting()) {
+            return false;
+        }
+        final int amount = AbilityUtils.calculateAmount(sa.getHostCard(), sa.getParamOrDefault("WithCountersAmount", "1"), sa);
+        boolean any = false;
+        for (final Card c : ai.getGame().getCardsIn(ZoneType.Graveyard)) {
+            if (!sa.canTarget(c)) {
+                continue;
+            }
+            any = true;
+            if (c.getNetToughness() - amount > 0 || c.hasKeyword(Keyword.PERSIST) || c.hasKeyword(Keyword.UNDYING)) {
+                return false;
+            }
+        }
+        return any;
+    }
+
+    /** A creature that could block one of the attackers being declared at its defender, exiled until the end step. */
+    private static boolean takesABlockerOutOfTheWay(final Player ai, final Card c, final PredictedAttack prediction) {
+        if (prediction != null) {
+            // as below, only the creatures of the player that is attacked block (and a teammate under shared team turns)
+            return c.isCreature() && c.getController().sharesTeamWith(prediction.defendingPlayer())
+                    && prediction.attackers().stream().anyMatch(attacker -> CombatUtil.canBlock(attacker, c));
+        }
+        final PhaseHandler ph = ai.getGame().getPhaseHandler();
+        final Combat combat = ph.getCombat();
+        if (!c.isCreature() || combat == null || !ph.is(PhaseType.COMBAT_DECLARE_ATTACKERS, ai)) {
+            return false;
+        }
+        for (final Card attacker : combat.getAttackers()) {
+            // in multiplayer only the creatures of the player that is attacked block (planeswalker and battle defenders
+            // are found through their controller), and under shared team turns (Two-Headed Giant, CR 805.10d) the teammates
+            final GameEntity defender = combat.getDefenderByAttacker(attacker);
+            final Player defendingPlayer = combat.getDefenderPlayerByAttacker(attacker);
+            if (defender != null && c.getController().sharesTeamWith(defendingPlayer) && CombatUtil.canBlock(attacker, c)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Whether every spell this returns to hand is the card of an opponent who can cast it again right away: the card goes back
+     * to its owner's hand, whoever cast it, and from there is paid with the mana (colors and cost changes included) that is
+     * still untapped now. Reprieve on a Noble Hierarch with plenty of Forests open only costs the player a little mana; against
+     * Counterspell with two Forests it counters.
+     */
+    private static boolean targetsSpellItsOwnerCanRecast(final SpellAbility sa) {
+        final Player ai = sa.getActivatingPlayer();
+        final List<SpellAbility> spells = new ArrayList<>();
+        for (final SpellAbility spell : sa.getTargets().getTargetSpells()) {
+            spells.add(spell);
+        }
+        for (final Card card : sa.getTargets().getTargetCards()) {
+            final SpellAbility spell = ai.getGame().getStack().getSpellMatchingHost(card);
+            if (spell != null) {
+                spells.add(spell);
+            }
+        }
+        if (spells.isEmpty()) {
+            return false;
+        }
+        for (final SpellAbility spell : spells) {
+            final Card card = spell.getHostCard();
+            if (card == null || spell.isCopied()) {
+                return false; // a copy is gone for good when it is returned
+            }
+            final Player owner = card.getOwner(); // not necessarily the one who cast it (cast from exile with Gonti)
+            if (!owner.isOpponentOf(ai) || !canCastAgain(card, owner)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Whether the owner could cast the card once it is back in hand. Judged on a copy placed there, as GameActionUtil does for
+     * an alternate host: the owner controls it, and what applies to cards in that hand applies to it (Omniscience). The spell on
+     * the stack is left as it is.
+     */
+    private static boolean canCastAgain(final Card card, final Player owner) {
+        final Game game = owner.getGame();
+        game.getTracker().freeze(); // this check should not update the view
+        try {
+            final Card returned = CardCopyService.getLKICopy(card);
+            returned.setController(owner, 0);
+            returned.setLastKnownZone(owner.getZone(ZoneType.Hand));
+            // "can't cast spells from anywhere other than their hands" must not see where it was cast from this time
+            returned.setCastFrom(owner.getZone(ZoneType.Hand));
+            returned.setCastSA(null);
+            returned.clearStaticChangedCardKeywords(false);
+            game.getAction().checkStaticAbilities(false, Sets.newHashSet(returned), new CardCollection(returned));
+            return hasCastableSpell(returned, owner);
+        } finally {
+            game.getAction().checkStaticAbilities(false);
+            game.getTracker().clearDelayed();
+            game.getTracker().unfreeze();
+        }
+    }
+
+    /**
+     * Whether any way of casting the card in hand is available: its spells, their alternative costs (Force of Will by exiling a
+     * blue card) and permissions to cast them. Card#getAllPossibleAbilities does not fit here, as the timing to check is the one
+     * after the card has come back.
+     */
+    private static boolean hasCastableSpell(final Card card, final Player caster) {
+        for (final SpellAbility spell : card.getSpellAbilities()) {
+            final ZoneType zone = spell.getRestrictions().getZone();
+            if (!spell.isSpell() || (zone != null && zone != ZoneType.Hand)) {
+                continue;
+            }
+            spell.setActivatingPlayer(caster);
+            spell.resetTargets(); // those of the spell on the stack say nothing about what casting it again costs
+            final List<SpellAbility> options = Lists.newArrayList(spell);
+            // this also checks the conditions of the alternative cost (the Swamp of Snuff Out)
+            options.addAll(GameActionUtil.getAlternativeCosts(spell, caster, false));
+            for (final SpellAbility option : options) {
+                for (final SpellAbility recast : withAdditionalCostChoices(option)) {
+                    recast.setActivatingPlayer(caster);
+                    if (recast.isSpell() && canCastWith(recast, card, caster)) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * One ability per choice of an "as an additional cost, X or Y" spell, otherwise the ability itself.
+     * GameActionUtil#getAdditionalCostSpell drops every choice here, because the card is not in a zone it can be cast from.
+     */
+    private static List<SpellAbility> withAdditionalCostChoices(final SpellAbility sa) {
+        final List<SpellAbility> choices = new ArrayList<>();
+        for (final KeywordInterface inst : sa.getHostCard().getKeywords()) {
+            final String keyword = inst.getOriginal();
+            if (keyword.startsWith("AlternateAdditionalCost")) {
+                for (final String cost : keyword.split(":", 2)[1].split(":")) {
+                    final SpellAbility copy = sa.copy();
+                    copy.getPayCosts().add(new Cost(cost, false));
+                    choices.add(copy);
+                }
+            }
+        }
+        return choices.isEmpty() ? List.of(sa) : choices;
+    }
+
+    /**
+     * The whole of casting the returned card with this ability: its timing (once the stack is empty again, which is when it
+     * comes back), who may activate it, its own restrictions, effects that prohibit casting it (Abeyance, Rule of Law), and the
+     * full cost (the sacrifice of Culling the Weak, not just its mana).
+     */
+    private static boolean canCastWith(final SpellAbility recast, final Card card, final Player caster) {
+        final PhaseHandler ph = caster.getGame().getPhaseHandler();
+        final boolean sorceryTiming = ph.isPlayerTurn(caster) && ph.getPhase().isMain();
+        if (!sorceryTiming && !recast.withFlash(card, caster)) {
+            return false;
+        }
+        // a spell without a mana cost cannot be cast for it (Ancestral Vision)
+        final Cost cost = recast.getPayCosts();
+        if (cost.hasManaCost() && cost.getCostMana().getMana().isNoCost()) {
+            return false;
+        }
+        return recast.getRestrictions().checkActivatorRestrictions(card, recast)
+                && recast.getRestrictions().checkTimingRestrictions(card, recast)
+                && recast.getRestrictions().checkOtherRestrictions(card, recast, caster)
+                && isAllowedOnceReturned(recast, card, caster, sorceryTiming)
+                && ComputerUtilCost.canPayCost(recast, caster, false);
+    }
+
+    /**
+     * SpellAbility#checkRestrictions, except for "only any time they could cast a sorcery" (Teferi): that is judged with the
+     * stack as it is now, never empty here, so at sorcery timing it does not stand in the way of casting the card again.
+     */
+    private static boolean isAllowedOnceReturned(final SpellAbility recast, final Card card, final Player caster,
+            final boolean sorceryTiming) {
+        if (recast.checkRestrictions(card, caster)) {
+            return true;
+        }
+        if (!sorceryTiming) {
+            return false;
+        }
+        final CardCollection sources = new CardCollection(caster.getGame().getCardsIn(ZoneType.STATIC_ABILITIES_SOURCE_ZONES));
+        sources.add(card);
+        for (final Card source : sources) {
+            for (final StaticAbility st : source.getStaticAbilities()) {
+                if (!st.hasParam("OnlySorcerySpeed") && st.checkConditions(StaticAbilityMode.CantBeCast)
+                        && StaticAbilityCantBeCast.applyCantBeCastAbility(st, recast, card, caster)) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
     private static AiAbilityDecision knownOriginCanPlayAI(final Player ai, final SpellAbility sa) {
         // Retrieve either this card, or target Cards in Graveyard
 
@@ -684,6 +936,25 @@ public class ChangeZoneAi extends SpellAbilityAi {
         if (sa.usesTargeting()) {
             if (!isPreferredTarget(ai, sa, false, false)) {
                 return new AiAbilityDecision(0, AiPlayDecision.TargetingFailed);
+            }
+            if (origin.contains(ZoneType.Stack) && destination == ZoneType.Hand && targetsSpellItsOwnerCanRecast(sa)) {
+                // Reprieve on a Noble Hierarch with plenty of lands open only costs the player a little mana (#13103)
+                sa.resetTargets();
+                return new AiAbilityDecision(0, AiPlayDecision.WouldBeRecast);
+            }
+            if (ComputerUtilAbility.hasUnpromisedGiftReturn(sa)) {
+                for (final Card target : sa.getTargets().getTargetCards()) {
+                    if (target.getOwner() != null && target.getOwner().isOpponentOf(ai)) {
+                        // Do not spend mana on the mode that gives the opponent's creature back larger.
+                        sa.resetTargets();
+                        return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
+                    }
+                }
+            }
+            if (destination == ZoneType.Battlefield && diesToItsOwnMinusCounters(sa)) {
+                // Persist on a 1/1: it comes back with a -1/-1 counter and is gone again (#4122)
+                sa.resetTargets();
+                return new AiAbilityDecision(0, AiPlayDecision.WouldBecomeZeroToughnessCreature);
             }
         } else {
             // non-targeted retrieval
@@ -735,15 +1006,9 @@ public class ChangeZoneAi extends SpellAbilityAi {
                     return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
                 }
 
-                // predict whether something may put a ETBing creature below zero toughness
-                // (e.g. Reassembing Skeleton + Elesh Norn, Grand Cenobite)
                 for (final Card c : retrieval) {
-                    if (c.isCreature()) {
-                        final Card copy = CardCopyService.getLKICopy(c);
-                        ComputerUtilCard.applyStaticContPT(c.getGame(), copy, null);
-                        if (copy.getNetToughness() <= 0) {
-                            return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
-                        }
+                    if (ComputerUtilCard.wouldDieToStaticPT(c)) {
+                        return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
                     }
                 }
                 // predict Legendary cards already present
@@ -776,7 +1041,7 @@ public class ChangeZoneAi extends SpellAbilityAi {
         String aiLogic = sa.getParamOrDefault("AILogic", "");
 
         if (aiLogic.equals("SurvivalOfTheFittest")) {
-            return ph.getNextTurn().equals(ai) && ph.is(PhaseType.END_OF_TURN);
+            return ph.isPlayerNextTurn(ai) && ph.is(PhaseType.END_OF_TURN);
         } else if (aiLogic.equals("Main1") && ph.is(PhaseType.MAIN1, ai)) {
             return true;
         } else if (aiLogic.equals("BeforeCombat")) {
@@ -855,6 +1120,24 @@ public class ChangeZoneAi extends SpellAbilityAi {
         return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
     }
 
+    private static boolean hasEnabledEtbTrigger(final Player ai, final Card card) {
+        if (!card.hasETBTrigger(false)) {
+            return false;
+        }
+        final Map<AbilityKey, Object> runParams = AbilityKey.mapFromCard(card);
+        runParams.put(AbilityKey.Destination, ZoneType.Battlefield.name());
+        for (final Trigger trigger : card.getTriggers()) {
+            if (trigger.getMode() != TriggerType.ChangesZone
+                    || !ZoneType.Battlefield.toString().equals(trigger.getParam("Destination"))) {
+                continue;
+            }
+            if (!StaticAbilityDisableTriggers.disabled(ai.getGame(), trigger, runParams)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /**
      * <p>
      * changeKnownPreferredTarget.
@@ -867,6 +1150,36 @@ public class ChangeZoneAi extends SpellAbilityAi {
      * @return a boolean.
      */
     private static boolean isPreferredTarget(final Player ai, final SpellAbility sa, final boolean mandatory, boolean immediately) {
+        return isPreferredTarget(ai, sa, mandatory, immediately, null);
+    }
+
+    /** An attack that is only being considered: these creatures attacking this player, or its planeswalkers and battles. */
+    private record PredictedAttack(CardCollectionView attackers, Player defendingPlayer) {
+    }
+
+    /**
+     * What the AI would target with an attack trigger if these creatures attacked, chosen by the same code that chooses when the
+     * trigger is put on the stack, including its preference for its own permanents or a non-creature. Works on a copy of the
+     * ability. Empty when the choice cannot be known beforehand.
+     */
+    public static CardCollection predictAttackTriggerTargets(final Player ai, final SpellAbility sa,
+            final CardCollectionView attackers, final Player defendingPlayer) {
+        // these are targeted by other code, or by someone else
+        if (sa.isHidden() || sa.hasParam("AILogic") || sa.hasParam("TargetingPlayer") || sa.hasParam("TargetsAtRandom")
+                || "X".equals(sa.getTargetRestrictions().getMinTargets())) {
+            return new CardCollection();
+        }
+        final SpellAbility copy = sa.copy(ai);
+        copy.setTrigger(sa.getRootAbility().getTrigger());
+        if (!isPreferredTarget(ai, copy, false, true, new PredictedAttack(attackers, defendingPlayer))) {
+            return new CardCollection();
+        }
+        return new CardCollection(copy.getTargets().getTargetCards());
+    }
+
+    /** @param prediction null for a real choice; otherwise only a prediction, which must leave no trace in the AI's memory */
+    private static boolean isPreferredTarget(final Player ai, final SpellAbility sa, final boolean mandatory, boolean immediately,
+            final PredictedAttack prediction) {
         final Card source = sa.getHostCard();
         final List<ZoneType> origin = Lists.newArrayList();
         if (sa.hasParam("Origin")) {
@@ -1017,7 +1330,7 @@ public class ChangeZoneAi extends SpellAbilityAi {
                             CardLists.filter(ai.getOpponents().getCardsIn(ZoneType.Battlefield), CardPredicates.CREATURES).size() + ai.getOpponentsGreatestLifeTotal() + 10;
 
                     // remember that the card was bounced already unless it's a special combo case
-                    if (!saheeliFelidarCombo) {
+                    if (!saheeliFelidarCombo && prediction == null) {
                         rememberBouncedThisTurn(ai, tobounce);
                     }
 
@@ -1025,20 +1338,19 @@ public class ChangeZoneAi extends SpellAbilityAi {
                 }
                 // blink logic: get my own permanents back or blink permanents with ETB effects
                 if (blink) {
-                    CardCollection blinkTargets = CardLists.filter(list, c -> !c.isToken() && c.getOwner().equals(ai) && (c.getController().isOpponentOf(ai) || c.hasETBTrigger(false)));
+                    CardCollection blinkTargets = CardLists.filter(list, c -> !c.isToken() && c.getOwner().equals(ai) && (c.getController().isOpponentOf(ai) || hasEnabledEtbTrigger(ai, c)));
                     if (!blinkTargets.isEmpty()) {
                         CardCollection opponentBlinkTargets = CardLists.filterControlledBy(blinkTargets, ai.getOpponents());
                         // prefer post-combat unless targeting opponent's stuff or part of another ability
                         if (immediately || sa.getParent() != null || sa.isTrigger() || !opponentBlinkTargets.isEmpty() || !game.getPhaseHandler().getPhase().isBefore(PhaseType.MAIN2)) {
                             while (!blinkTargets.isEmpty() && sa.canAddMoreTarget()) {
-                                Card choice = null;
+                                Card choice;
                                 // first prefer targeting opponents stuff
-                                if (!opponentBlinkTargets.isEmpty()) {
+                                if (opponentBlinkTargets.isEmpty()) {
+                                    choice = ComputerUtilCard.getBestAI(blinkTargets);
+                                } else {
                                     choice = ComputerUtilCard.getBestAI(opponentBlinkTargets);
                                     opponentBlinkTargets.remove(choice);
-                                }
-                                else {
-                                    choice = ComputerUtilCard.getBestAI(blinkTargets);
                                 }
                                 sa.getTargets().add(choice);
                                 blinkTargets.remove(choice);
@@ -1056,7 +1368,9 @@ public class ChangeZoneAi extends SpellAbilityAi {
                             return aura.getController().isOpponentOf(ai);
                         }
                         if (blink) {
-                            return c.isToken();
+                            // a token never comes back; any other creature that could block comes back at the end step, which is
+                            // all of the attack it has to be out of the way for (Phelia, #13090)
+                            return c.isToken() || takesABlockerOutOfTheWay(ai, c, prediction);
                         }
                         return c.isToken() || c.getCMC() > 0;
                     });
@@ -1064,13 +1378,19 @@ public class ChangeZoneAi extends SpellAbilityAi {
             }
 
         } else if (origin.contains(ZoneType.Graveyard)) {
+            if (destination.equals(ZoneType.Battlefield)) {
+                // don't return creatures that would die right away to static effects
+                // (e.g. Karmic Guide returning itself under Elesh Norn, Grand Cenobite would loop)
+                // TODO If AI thinks it's about to lose it could try to force a Draw this way
+                list = CardLists.filter(list, c -> !ComputerUtilCard.wouldDieToStaticPT(c));
+            }
             if (destination.equals(ZoneType.Exile) || destination.equals(ZoneType.Library)) {
                 // Don't use these abilities before main 2 if possible
                 if (!immediately && game.getPhaseHandler().getPhase().isBefore(PhaseType.MAIN2)
                         && !sa.hasParam("ActivationPhases") && !ComputerUtil.castSpellInMain1(ai, sa)) {
                     return false;
                 }
-                if (!immediately && (!game.getPhaseHandler().getNextTurn().equals(ai)
+                if (!immediately && (!game.getPhaseHandler().isPlayerNextTurn(ai)
                             || game.getPhaseHandler().getPhase().isBefore(PhaseType.END_OF_TURN))
                         && !sa.hasParam("PlayerTurn") && !isSorcerySpeed(sa, ai)
                         && !ComputerUtil.activateForCost(sa, ai)) {
@@ -1081,12 +1401,8 @@ public class ChangeZoneAi extends SpellAbilityAi {
                 list = CardLists.filterControlledBy(list, ai);
             } else if (sa.hasParam("AttachedTo")) {
                 list = CardLists.filter(list, c -> {
-                    for (SpellAbility attach : c.getSpellAbilities()) {
-                        if ("Pump".equals(attach.getParam("AILogic"))) {
-                            return true; //only use good auras
-                        }
-                    }
-                    return false;
+                    // only use good auras
+                    return !c.isAura() || "Pump".equals(c.getSVar("AttachAILogic"));
                 });
             }
         }
@@ -1121,10 +1437,21 @@ public class ChangeZoneAi extends SpellAbilityAi {
                 if (origin.contains(ZoneType.Battlefield)) {
                     list = ComputerUtil.filterCreaturesThatWillDieThisTurn(ai, list);
                 }
+                if (origin.contains(ZoneType.Battlefield) && destination.equals(ZoneType.Hand)) {
+                    // a bounce is tempo: not for the creature that gives them a second trigger, or comes back with flash
+                    // (a bounce that is forced takes the best of what is left, whatever it is)
+                    final CardCollection worth = CardLists.filter(list, c -> BounceValue.worthBouncing(ai, c));
+                    if (!mandatory || !worth.isEmpty()) {
+                        list = worth;
+                    }
+                }
             }
 
             // See if maybe there's a special priority applicable for this, in case the opponent
             // has dangerous unblockables in play
+            if (!sa.isTrigger() && origin.contains(ZoneType.Battlefield)) {
+                list = ComputerUtilCard.withoutHarmlessCreatures(ai, list); // exile or bounce of a creature that cannot do anything is a waste
+            }
             if (CardLists.getNotType(list, "Creature").isEmpty()) {
                 list = ComputerUtilCard.prioritizeCreaturesWorthRemovingNow(ai, list, false);
             }
@@ -1482,13 +1809,10 @@ public class ChangeZoneAi extends SpellAbilityAi {
                 if (!list.isEmpty()) {
                     final Card attachedTo = list.get(0);
                     // This code is for the Dragon auras
-                    if (!attachedTo.getController().isOpponentOf(ai)) {
-                        // If the AI is not the controller of the attachedTo card, then it is not a valid target.
-                        return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
-                    } else {
-                        // If the AI is the controller of the attachedTo card, then it is a valid target.
+                    if (attachedTo.getController().isOpponentOf(ai)) {
                         return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
                     }
+                    return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
                 }
             }
         } else if (isPreferredTarget(ai, sa, mandatory, true)) {
@@ -1504,9 +1828,50 @@ public class ChangeZoneAi extends SpellAbilityAi {
         return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
     }
 
+    /**
+     * The card to take out of the hand of another player (Thought-Knot Seer): the first key card of THEIR deck list that is
+     * in the revealed cards, following the order of the list and skipping those already in play. The {@code player} that the
+     * chooser methods get is always the AI that decides, so its own list says nothing about the hand it looks at.
+     *
+     * @return null when the cards are the AI's own, the deck has no key card or none of them is among the cards
+     */
+    private static Card firstKeyCardOfHandOwner(final CardCollection fetchList, final Player decider) {
+        if (fetchList.isEmpty()) {
+            return null;
+        }
+        final Player owner = fetchList.getFirst().getOwner();
+        if (owner == null || owner.equals(decider) || owner.getRegisteredPlayer() == null
+                || owner.getRegisteredPlayer().getDeck() == null) {
+            return null;
+        }
+        final CardCollectionView inPlay = owner.getCardsIn(ZoneType.Battlefield);
+        for (final String keyName : owner.getRegisteredPlayer().getDeck().getKeyCards()) {
+            if (inPlay.anyMatch(CardPredicates.nameEquals(keyName))) {
+                continue; // already in play: the next one on the list
+            }
+            final CardCollection inHand = CardLists.filter(fetchList, CardPredicates.nameEquals(keyName));
+            if (!inHand.isEmpty()) {
+                return inHand.getFirst();
+            }
+        }
+        return null;
+    }
+
     public static Card chooseCardToHiddenOriginChangeZone(ZoneType destination, List<ZoneType> origin, SpellAbility sa, CardCollection fetchList, Player player, final Player decider) {
         if (fetchList.isEmpty()) {
             return null;
+        }
+        if (destination == null) {
+            return fetchList.isEmpty() ? null : ComputerUtilCard.getBestAI(fetchList);
+        }
+        final Card goblin = forge.ai.simulation.GoblinPlan.fetch(decider, sa, fetchList);
+        if (goblin != null) {
+            return goblin; // Boggart Harbinger for Conspicuous Snoop: Kiki-Jiki, then Sling-Gang Lieutenant
+        }
+        // an opponent choosing between cards revealed from outside the game (Extrapolate the Impossible, Wish-like
+        // effects with a chooser) hands over the worse one
+        if (player.isOpponentOf(decider) && ZoneType.Hand.equals(destination) && origin.contains(ZoneType.Sideboard)) {
+            return ComputerUtilCard.getWorstAI(fetchList);
         }
         List<String> keyCards = player.getRegisteredPlayer().getDeck().getKeyCards();
         String position = sa.getParamOrDefault("LibraryPosition", null);
@@ -1529,10 +1894,24 @@ public class ChangeZoneAi extends SpellAbilityAi {
             break;
         }
 
+        if (keycardFound == null && player == decider && player.getController() instanceof PlayerControllerAi
+                && (ZoneType.Hand.equals(destination) || ZoneType.Library.equals(destination) && "0".equals(position))) {
+            // no key card named by the deck file: the deck plan (combo, commander, ramp) knows what is missing,
+            // for the card taken into the hand and for the one put on top of the library (Vampiric Tutor)
+            keycardFound = ((PlayerControllerAi) player.getController()).getAi().deckPlan(player)
+                    .tutorPick(player, fetchList);
+        }
+
         if (sa.hasParam("AILogic")) {
             String logic = sa.getParamOrDefault("AILogic", "");
             if ("NeverBounceItself".equals(logic)) {
                 Card source = sa.getHostCard();
+                // Cavern Harpy in the Aluren deck: the creature the running loop casts again, or the Harpy itself
+                final Card loopChoice = "Cavern Harpy".equals(source.getName()) && decider == player
+                        ? forge.ai.simulation.AlurenPlan.harpyBounce(decider, fetchList) : null;
+                if (loopChoice != null) {
+                    return loopChoice;
+                }
                 if (fetchList.contains(source) && (fetchList.size() > 1 || !sa.getRootAbility().isMandatory())) {
                     // For cards that should never be bounced back to hand with their own [e.g. triggered] abilities, such as guild lands.
                     fetchList.remove(source);
@@ -1550,11 +1929,24 @@ public class ChangeZoneAi extends SpellAbilityAi {
             } else if ("MazesEnd".equals(logic)) {
                 return SpecialCardAi.MazesEnd.considerCardToGet(decider, sa);
             } else if ("Intuition".equals(logic)) {
-                if (!multipleCardsToChoose.isEmpty()) {
-                    Card choice = multipleCardsToChoose.get(0);
-                    multipleCardsToChoose.remove(0);
+                final Set<Card> planned = AiCardMemory.getMemorySet(decider, AiCardMemory.MemorySet.PLANNED_FETCHES);
+                if (planned != null && !planned.isEmpty()) {
+                    final Card choice = planned.iterator().next();
+                    AiCardMemory.forgetCard(decider, choice, AiCardMemory.MemorySet.PLANNED_FETCHES);
                     return choice;
                 }
+            } else if ("UginLabyrinthImprint".equals(logic)) {
+                // Keep cards the AI can already cast; imprint the least useful remaining option.
+                final CardCollection uncastable = CardLists.filter(fetchList, card -> !ComputerUtilAbility.canCastCardNow(decider, card));
+                return uncastable.isEmpty() ? null : ComputerUtilCard.getWorstAI(uncastable);
+            } else if ("ThoughtKnotSeer".equals(logic)) {
+                // The key cards of the deck whose hand it is, in the order of its list (#13037); without one of them in the
+                // hand, the highest-mana-value nonland card. The key cards of the AI's own deck say nothing about their hand.
+                final Card theirKeyCard = firstKeyCardOfHandOwner(fetchList, decider);
+                if (theirKeyCard != null) {
+                    return theirKeyCard;
+                }
+                return ComputerUtilCard.getMostExpensivePermanentAI(fetchList);
             } else if (logic.startsWith("ExilePreference")) {
                 return doExilePreferenceLogic(decider, sa, fetchList);
             } else if (logic.equals("BounceOwnTrigger")) {
@@ -1576,23 +1968,26 @@ public class ChangeZoneAi extends SpellAbilityAi {
         final Player activator = sa.getActivatingPlayer();
 
         CardLists.shuffle(fetchList);
-        // Save a card as a default, in case we can't find anything suitable.
+        // Save a card as a default, in case we can't find anything suitable
         Card first = fetchList.get(0);
 
         if (ZoneType.Battlefield.equals(destination)) {
-            fetchList = CardLists.filter(fetchList, c1 -> {
-                if (c1.getType().isLegendary()) {
-                    return !decider.isCardInPlay(c1.getName());
-                }
-                return true;
-            });
+            fetchList = CardLists.filter(fetchList, c1 -> !c1.getType().isLegendary() || !decider.isCardInPlay(c1.getName()));
+            if (!sa.hasParam("FaceDown")) {
+                // an Aura with nothing to enchant would stay where it is
+                final Game game = decider.getGame();
+                fetchList = CardLists.filter(fetchList, c1 -> !c1.isAura()
+                        || game.getPlayers().stream().anyMatch(PlayerPredicates.canBeAttached(c1, null))
+                        || game.getCardsIn(ZoneType.Battlefield).anyMatch(CardPredicates.canBeAttached(c1, null))
+                        || game.getCardsIn(ZoneType.Graveyard).anyMatch(CardPredicates.canBeAttached(c1, null)));
+            }
             if (player.isOpponentOf(decider) && sa.hasParam("GainControl") && activator.equals(decider)) {
-                fetchList = CardLists.filter(fetchList, c12 -> !ComputerUtilCard.isCardRemAIDeck(c12) && !ComputerUtilCard.isCardRemRandomDeck(c12));
+                fetchList = CardLists.filter(fetchList, c1 -> !ComputerUtilCard.isCardRemAIDeck(c1) && !ComputerUtilCard.isCardRemRandomDeck(c1));
             }
         }
         if (ZoneType.Exile.equals(destination) || origin.contains(ZoneType.Battlefield)
                 || (ZoneType.Library.equals(destination) && origin.contains(ZoneType.Hand))) {
-            // Exiling or bouncing stuff
+            // Exiling or bouncing
             if (player.isOpponentOf(decider)) {
                 c = ComputerUtilCard.getBestAI(fetchList);
             } else {
@@ -1642,14 +2037,19 @@ public class ChangeZoneAi extends SpellAbilityAi {
             // Does AI need a land?
             // The logic here seems wrong if the decider isn't the same as the player
             CardCollectionView hand = decider.getCardsIn(ZoneType.Hand);
-            if (!hand.anyMatch(CardPredicates.LANDS) && CardLists.count(decider.getCardsIn(ZoneType.Battlefield), CardPredicates.LANDS) < 4 &&
+            if (c == null && origin.contains(ZoneType.Library) && sa.hasParam("RememberChanged") && sa.getSubAbility() != null) {
+                // a pile for the opponent to split (Gifts Ungiven): the opponent leaves the worst two, so the first card
+                // taken is one the AI can use at once, whatever the others are
+                c = nearTermPileCard(decider, fetchList);
+            }
+            if (c == null && !hand.anyMatch(CardPredicates.LANDS) && CardLists.count(decider.getCardsIn(ZoneType.Battlefield), CardPredicates.LANDS) < 4 &&
                     !hand.anyMatch(crd -> ComputerUtilMana.hasEnoughManaSourcesToCast(crd.getFirstSpellAbility(), decider))) {
                 c = basicManaFixing(decider, fetchList);
             }
             if (c == null) {
                 if (fetchList.allMatch(CardPredicates.LANDS)) {
-                    // we're only choosing from lands, so get the best land
-                    c = ComputerUtilCard.getBestLandAI(fetchList);
+                    // we're only choosing from lands, so get the best land (of those that add basic land types, for Domain)
+                    c = ComputerUtilCard.getBestLandAI(DomainLands.bestFetch(decider, fetchList));
                 } else {
                     fetchList = CardLists.getNotType(fetchList, "Land");
                     // Prefer to pull a creature, generally more useful for AI.
@@ -1843,14 +2243,14 @@ public class ChangeZoneAi extends SpellAbilityAi {
         return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
     }
 
-    public AiAbilityDecision doReturnCommanderLogic(SpellAbility sa, Player aiPlayer) {
+    public AiAbilityDecision doReturnCommanderLogic(SpellAbility sa, Player ai) {
         @SuppressWarnings("unchecked")
         Map<AbilityKey, Object> originalParams = (Map<AbilityKey, Object>)sa.getReplacingObject(AbilityKey.OriginalParams);
         SpellAbility causeSa = (SpellAbility)originalParams.get(AbilityKey.Cause);
         SpellAbility causeSub = null;
         ZoneType destination = (ZoneType)originalParams.get(AbilityKey.Destination);
 
-        if (ZoneType.Hand.equals(destination)) {
+        if (destination == ZoneType.Hand) {
             // don't replace since its easier to cast it again
             return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
         }
@@ -1864,24 +2264,18 @@ public class ChangeZoneAi extends SpellAbilityAi {
         if (causeSa != null && (causeSub = causeSa.getSubAbility()) != null) {
             ApiType subApi = causeSub.getApi();
 
-            if (subApi == ApiType.ChangeZone && "Exile".equals(causeSub.getParam("Origin"))
-                    && "Battlefield".equals(causeSub.getParam("Destination"))) {
+            if (subApi == ApiType.ChangeZone
+                    && "Exile".equals(causeSub.getParam("Origin")) && "Battlefield".equals(causeSub.getParam("Destination"))) {
                 // A blink effect implemented using ChangeZone API
                 return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
             } else if (subApi == ApiType.DelayedTrigger) {
                 SpellAbility exec = causeSub.getAdditionalAbility("Execute");
-                if (exec != null && exec.getApi() == ApiType.ChangeZone) {
+                if (exec != null && exec.getApi() == ApiType.ChangeZone
+                        && "Exile".equals(exec.getParam("Origin")) && "Battlefield".equals(exec.getParam("Destination"))) {
                     // A blink effect implemented using a delayed trigger
-                    if (!"Exile".equals(exec.getParam("Origin")) || !"Battlefield".equals(exec.getParam("Destination"))) {
-                        return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
-                    }
                     return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
                 }
-            } else {
-                if (causeSa.getHostCard() == null || !causeSa.getHostCard().equals(sa.getReplacingObject(AbilityKey.Card))
-                        || !causeSa.getActivatingPlayer().equals(aiPlayer)) {
-                    return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
-                }
+            } else if (sa.getReplacingObject(AbilityKey.Card).equals(causeSa.getHostCard()) && causeSa.getActivatingPlayer().equals(ai)) {
                 return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
             }
         }

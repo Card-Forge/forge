@@ -2,6 +2,7 @@ package forge.game.player;
 
 import com.google.common.collect.ListMultimap;
 import com.google.common.collect.Lists;
+import com.google.common.collect.Maps;
 import com.google.common.collect.Multimap;
 import forge.LobbyPlayer;
 import forge.card.ColorSet;
@@ -15,6 +16,7 @@ import forge.game.GameOutcome.AnteResult;
 import forge.game.ability.AbilityUtils;
 import forge.game.ability.effects.RollDiceEffect;
 import forge.game.card.*;
+import forge.game.card.sticker.Sticker;
 import forge.game.combat.Combat;
 import forge.game.cost.*;
 import forge.game.keyword.KeywordInterface;
@@ -101,10 +103,36 @@ public abstract class PlayerController {
     public abstract void playSpellAbilityNoStack(SpellAbility effectSA, boolean mayChoseNewTargets);
     public abstract List<SpellAbility> orderSimultaneousSa(List<SpellAbility> activePlayerSAs);
     public abstract void orderAndPlaySimultaneousSa(List<SpellAbility> activePlayerSAs);
+
+    /** Has a teammate put their own ability from the team's shared order on the stack (CR 805.7); false if the ability is this player's. */
+    protected final boolean playedByTeammate(final SpellAbility sa) {
+        final Player owner = sa.getActivatingPlayer() != null ? sa.getActivatingPlayer() : sa.getHostCard().getController();
+        if (player.equals(owner)) {
+            return false;
+        }
+        owner.getController().orderAndPlaySimultaneousSa(Lists.newArrayList(sa));
+        return true;
+    }
     public abstract boolean playTrigger(Card host, WrappedAbility wrapperAbility, boolean isMandatory);
     public abstract boolean playSaFromPlayEffect(SpellAbility tgtSA);
 
     public abstract List<PaperCard> sideboard(final Deck deck, GameType gameType, String message);
+
+    /**
+     * Whether this controller plans its own sideboarding well enough that nobody needs to do it for it (an AI that
+     * reads the deck of its opponent). The match then does not hand its sideboard to a human.
+     */
+    public boolean sideboardsByItself() {
+        return false;
+    }
+
+    /**
+     * What this controller decided the last time it sideboarded by itself, one line each, for the game log: who it
+     * studied, and every card that came in or went out and why. Empty when it did nothing worth showing.
+     */
+    public List<String> getSideboardingReport() {
+        return java.util.Collections.emptyList();
+    }
     public abstract List<PaperCard> chooseCardsYouWonToAddToDeck(List<PaperCard> losses);
 
     public abstract Map<Card, Integer> assignCombatDamage(Card attacker, CardCollectionView blockers, CardCollectionView remaining, int damageDealt, GameEntity defender, boolean overrideOrder);
@@ -137,6 +165,42 @@ public abstract class PlayerController {
     public abstract List<SpellAbility> chooseSpellAbilitiesForEffect(List<SpellAbility> spells, SpellAbility sa, String title, int num, Map<String, Object> params);
 
     public abstract SpellAbility chooseSingleSpellForEffect(List<SpellAbility> spells, SpellAbility sa, String title, Map<String, Object> params);
+
+    /** confirmAction param: every card the question is about, so a UI can show them next to the host. */
+    public static final String AFFECTED_CARDS = "AffectedCards";
+    /** confirmAction param: set when the deciding player has just been shown {@link #AFFECTED_CARDS}. */
+    public static final String AFFECTED_CARDS_SEEN = "AffectedCardsSeen";
+
+    /**
+     * Params naming the affected cards. Non-card objects (players) are skipped so that the cards of a mixed list
+     * are still shown, and a card named twice (fighting itself, exchanging with itself) is only listed once.
+     */
+    public static Map<String, Object> affectedCardsParams(final Iterable<?> affected) {
+        final Map<String, Object> params = Maps.newHashMap();
+        final List<Card> cards = distinctAffectedCards(null, affected);
+        if (!cards.isEmpty()) {
+            params.put(AFFECTED_CARDS, cards);
+        }
+        return params;
+    }
+
+    /**
+     * The cards a confirmation grid has to show: only cards, without duplicates (first occurrence wins, so the
+     * order is kept) and without the host, which has its own place in the prompt.
+     * @param host the card shown on its own, may be null
+     */
+    public static List<Card> distinctAffectedCards(final Card host, final Iterable<?> affected) {
+        final List<Card> cards = Lists.newArrayList();
+        if (affected == null) {
+            return cards;
+        }
+        for (final Object o : affected) {
+            if (o instanceof Card c && !c.equals(host) && !cards.contains(c)) {
+                cards.add(c);
+            }
+        }
+        return cards;
+    }
 
     public final boolean confirmAction(SpellAbility sa, PlayerActionConfirmMode mode, String message, Map<String, Object> params) {
         return confirmAction(sa, mode, message, Lists.newArrayList(), null, params);
@@ -226,12 +290,11 @@ public abstract class PlayerController {
 
     /** p = target player, validCards - possible discards, min cards to discard. */
     public CardCollectionView chooseCardsToDiscardFrom(Player playerDiscard, SpellAbility sa, CardCollection validCards, int min, int max) {
-        return chooseCardsToDiscardFrom(playerDiscard, sa, validCards, min, max, validCards);
+        return chooseCardsToDiscardFrom(playerDiscard, sa, validCards, min, max, null);
     }
 
-    /** visibleToChooser - all cards the chooser is allowed to see during the choice (a superset of validCards
-     *  when an effect has revealed extra cards, e.g. Reveal/Look modes). */
-    public abstract CardCollectionView chooseCardsToDiscardFrom(Player playerDiscard, SpellAbility sa, CardCollection validCards, int min, int max, CardCollectionView visibleToChooser);
+    /** delayedReveal - cards revealed to the chooser by this effect, e.g. Reveal/Look modes; the controller shows them during the choice or reveals them first. */
+    public abstract CardCollectionView chooseCardsToDiscardFrom(Player playerDiscard, SpellAbility sa, CardCollection validCards, int min, int max, DelayedReveal delayedReveal);
     public abstract CardCollectionView chooseCardsToDiscardUnlessType(int min, CardCollectionView hand, String[] unlessTypes, SpellAbility sa);
     public abstract CardCollectionView chooseCardsToDiscardToMaximumHandSize(int numDiscard);
 
@@ -251,6 +314,14 @@ public abstract class PlayerController {
     }
 
     public abstract String chooseSector(Card assignee, String ai, List<String> sectors);
+
+    public abstract Sticker chooseSticker(List<Sticker> options, Card target, SpellAbility sa,
+            boolean isOptional);
+
+    // CR 123.6b - how many of the object's words precede the sticker's word
+    public abstract int chooseStickerNamePosition(Sticker sticker, Card target);
+    // CR 123.5c
+    public abstract Card chooseCardToKeepStickers(CardCollectionView options);
     public final String chooseSector(Card assignee, String ai) {
         final List<String> sectors = Arrays.asList("Alpha", "Beta", "Gamma");
         return chooseSector(assignee, ai, sectors);
@@ -349,7 +420,11 @@ public abstract class PlayerController {
     public CostDecisionMakerBase getCostDecisionMaker(Player player, SpellAbility ability, boolean effect) {
         return this.getCostDecisionMaker(player, ability, effect, null);
     }
-    public abstract CostDecisionMakerBase getCostDecisionMaker(Player player, SpellAbility ability, boolean effect, String prompt);
+    /**
+     * @param orString the " (or: ...)" suffix for payments made during resolution,
+     *                 already built by {@link PlaySpellAbility#getOrStringFromCost}; null for normal cost payment.
+     */
+    public abstract CostDecisionMakerBase getCostDecisionMaker(Player player, SpellAbility ability, boolean effect, String orString);
 
     public abstract String chooseCardName(SpellAbility sa, Predicate<ICardFace> cpp, String valid, String message);
     public abstract String chooseCardName(SpellAbility sa, List<ICardFace> faces, String message);

@@ -1,5 +1,7 @@
 package forge.game.ability.effects;
 
+import java.util.Arrays;
+import forge.game.player.PlayerController;
 import java.util.List;
 
 import forge.game.Game;
@@ -87,7 +89,8 @@ public class ControlExchangeEffect extends SpellAbilityEffect {
         if (sa.hasParam("Optional") && !sa.getActivatingPlayer().getController().confirmAction(sa, null,
                 Localizer.getInstance().getMessage("lblExchangeControl",
                         object1.getTranslatedName(),
-                        object2.getTranslatedName()), null)) {
+                        object2.getTranslatedName()), object1.equals(object2) ? object1 : null,
+                PlayerController.affectedCardsParams(Arrays.asList(object1, object2)))) {
             return;
         }
 

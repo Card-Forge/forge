@@ -65,6 +65,7 @@ public class CEditorQuestDraftingProcess extends ACEditorBase<PaperCard, DeckGro
     private DragCell duelCommanderDecksParent = null;
     private DragCell deckGenParent = null;
     private boolean saved = false;
+    private final DraftPicksSections picksSections;
 
     //========== Constructor
 
@@ -89,6 +90,7 @@ public class CEditorQuestDraftingProcess extends ACEditorBase<PaperCard, DeckGro
 
         setCatalogManager(catalogManager);
         setDeckManager(deckManager);
+        picksSections = new DraftPicksSections(deckManager);
     }
 
     /**
@@ -99,6 +101,7 @@ public class CEditorQuestDraftingProcess extends ACEditorBase<PaperCard, DeckGro
      */
     public final void showGui(final IBoosterDraft inBoosterDraft) {
         boosterDraft = inBoosterDraft;
+        picksSections.setDraft(inBoosterDraft);
     }
 
     /* (non-Javadoc)
@@ -106,14 +109,13 @@ public class CEditorQuestDraftingProcess extends ACEditorBase<PaperCard, DeckGro
      */
     @Override
     protected void onAddItems(Iterable<Entry<PaperCard, Integer>> items, boolean toAlternate) {
-        if (toAlternate) { return; }
-
         // can only draft one at a time, regardless of the requested quantity
         PaperCard card = items.iterator().next().getKey();
-        getDeckManager().addItem(card, 1);
 
         // get next booster pack
-        boosterDraft.setChoice(card);
+        DeckSection section = DraftPicksSections.getPickSection(toAlternate);
+        boosterDraft.setChoice(card, section);
+        picksSections.refresh();
 
         boolean nextChoice = this.boosterDraft.hasNextChoice();
         ItemPool<PaperCard> pool = null;
@@ -135,16 +137,23 @@ public class CEditorQuestDraftingProcess extends ACEditorBase<PaperCard, DeckGro
      */
     @Override
     protected void onRemoveItems(Iterable<Entry<PaperCard, Integer>> items, boolean toAlternate) {
+        if (!toAlternate) {
+            picksSections.move(items);
+        }
     }
 
     @Override
     protected void buildAddContextMenu(EditorContextMenuBuilder cmb) {
         cmb.addMoveItems(Localizer.getInstance().getMessage("lblDraft"), null);
+        cmb.addMoveAlternateItems(Localizer.getInstance().getMessage("lblDraft"),
+                Localizer.getInstance().getMessage("lbltosideboard"));
     }
 
     @Override
     protected void buildRemoveContextMenu(EditorContextMenuBuilder cmb) {
-        // no valid remove options
+        cmb.addMoveItems(Localizer.getInstance().getMessage("lblMove"),
+                Localizer.getInstance().getMessage(picksSections.getDestination() == DeckSection.Main
+                        ? "lblToMainDeck" : "lbltosideboard"));
     }
 
     /**
@@ -164,44 +173,6 @@ public class CEditorQuestDraftingProcess extends ACEditorBase<PaperCard, DeckGro
 
     /**
      * <p>
-     * getPlayersDeck.
-     * </p>
-     *
-     * @return a {@link forge.deck.Deck} object.
-     */
-    public Deck getPlayersDeck() {
-        final Deck deck = new Deck();
-
-        // add sideboard to deck
-        deck.getOrCreate(DeckSection.Sideboard).addAll(getDeckManager().getPool());
-
-        // No need to add basic lands now that Add Basic Lands button exists
-        /*final String landSet = IBoosterDraft.LAND_SET_CODE[0].getCode();
-        final boolean isZendikarSet = landSet.equals("ZEN"); // we want to generate one kind of Zendikar lands at a time only
-        final boolean zendikarSetMode = MyRandom.getRandom().nextBoolean();
-
-        final int landsCount = 10;
-
-        for(String landName : MagicColor.Constant.BASIC_LANDS) {
-            int numArt = FModel.getMagicDb().getCommonCards().getArtCount(landName, landSet);
-            int minArtIndex = isZendikarSet ? (zendikarSetMode ? 1 : 5) : 1;
-            int maxArtIndex = isZendikarSet ? minArtIndex + 3 : numArt;
-
-            if (FModel.getPreferences().getPrefBoolean(FPref.UI_RANDOM_ART_IN_POOLS)) {
-                for (int i = minArtIndex; i <= maxArtIndex; i++) {
-                    deck.get(DeckSection.Sideboard).add(landName, landSet, i, numArt > 1 ? landsCount : 30);
-                }
-            } else {
-                deck.get(DeckSection.Sideboard).add(landName, landSet, 30);
-            }
-        }
-        */
-
-        return deck;
-    } // getPlayersDeck()
-
-    /**
-     * <p>
      * saveDraft.
      * </p>
      */
@@ -214,7 +185,9 @@ public class CEditorQuestDraftingProcess extends ACEditorBase<PaperCard, DeckGro
         final Deck[] computer = boosterDraft.getComputerDecks();
 
         final DeckGroup finishedDraft = new DeckGroup(QuestEventDraft.DECK_NAME);
-        finishedDraft.setHumanDeck((Deck) getPlayersDeck().copyTo(QuestEventDraft.DECK_NAME));
+        Deck humanDeck = (Deck) boosterDraft.getHumanPlayer().getDeck().copyTo(QuestEventDraft.DECK_NAME);
+        humanDeck.setDraftNotes(boosterDraft.getHumanPlayer().getSerializedDraftNotes());
+        finishedDraft.setHumanDeck(humanDeck);
         finishedDraft.addAiDecks(computer);
 
         CSubmenuQuestDraft.SINGLETON_INSTANCE.update();
@@ -262,13 +235,13 @@ public class CEditorQuestDraftingProcess extends ACEditorBase<PaperCard, DeckGro
 
         ccAddLabel = getBtnAdd().getText();
 
-        if (getDeckManager().getPool() == null) { //avoid showing next choice or resetting pool if just switching back to Draft screen
+        if (getCatalogManager().getPool() == null) { //avoid showing next choice again when switching back to Draft screen
             showChoices(boosterDraft.nextChoice());
-            getDeckManager().setPool((Iterable<PaperCard>) null);
         }
         else {
             showChoices(getCatalogManager().getPool());
         }
+        picksSections.refresh();
 
         //Remove buttons
         getBtnAdd().setVisible(false);
@@ -276,7 +249,7 @@ public class CEditorQuestDraftingProcess extends ACEditorBase<PaperCard, DeckGro
         getBtnRemove().setVisible(false);
         getBtnRemove4().setVisible(false);
 
-        getCbxSection().setVisible(false);
+        getCbxSection().setVisible(true);
 
         VCurrentDeck.SINGLETON_INSTANCE.getPnlHeader().setVisible(false);
 
@@ -318,6 +291,7 @@ public class CEditorQuestDraftingProcess extends ACEditorBase<PaperCard, DeckGro
     public void resetUIChanges() {
         //Re-rename buttons
         getBtnAdd().setText(ccAddLabel);
+        getCbxSection().setVisible(false);
 
         //Re-add buttons
         getBtnAdd4().setVisible(true);

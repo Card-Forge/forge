@@ -1,5 +1,6 @@
 package forge.game.ability.effects;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
@@ -19,6 +20,7 @@ import forge.game.card.token.TokenInfo;
 import forge.game.event.GameEventCombatChanged;
 import forge.game.event.GameEventTokenCreated;
 import forge.game.player.Player;
+import forge.game.player.PlayerController;
 import forge.game.spellability.SpellAbility;
 import forge.game.zone.ZoneType;
 import forge.util.Lang;
@@ -67,6 +69,7 @@ public class EndureEffect extends TokenEffectBase {
             Map<String, Object> params = Maps.newHashMap();
             params.put("RevealedCard", c);
             params.put("Amount", amount);
+            params.putAll(PlayerController.affectedCardsParams(Collections.singletonList(gamec)));
             if (gamec != null && gamec.isInPlay() && gamec.equalsWithGameTimestamp(c) && gamec.canReceiveCounters(CounterEnumType.P1P1)
                     && pl.getController().confirmAction(sa, null,
                             Localizer.getInstance().getMessage("lblEndureAction", c.getTranslatedName(), amount),
