@@ -3342,6 +3342,25 @@ public class AiReportScenarioTest extends AITest {
         l.add(new Scenario("siegebreaker-etb-over-harmful-etb", "Mardu Siegebreaker exiles Elvish Visionary (draws for each copy) and not Leveler", Fid.APPROX, M1, true,
                 c -> { c.bf("Leveler", c.ai); c.bf("Elvish Visionary", c.ai); },
                 c -> siegebreakerExiles(c, "Elvish Visionary")));
+        l.add(new Scenario("siegebreaker-skip-turns-etb", "Mardu Siegebreaker exiles nothing when the only creature with an enter trigger is Eater of Days (each copy makes its controller skip two turns)", Fid.APPROX, M1, true,
+                c -> c.bf("Eater of Days", c.ai),
+                c -> siegebreakerExiles(c, null)));
+        // a double striking blocker that a first striking attacker kills in the first strike step does not get its second hit
+        l.add(new Scenario("gang-block-double-strike-blocker", "A 6/4 double striker kills the Fencing Ace in the first strike step: the gang block deals the Knight's damage and one hit of the Ace", Fid.APPROX, "COMBAT_DECLARE_ATTACKERS", true,
+                c -> {
+                    final Card wurm = c.bf("Craw Wurm", c.ai);
+                    wurm.addChangedCardKeywords(Arrays.asList("Double Strike"), new ArrayList<String>(), false, c.game.getNextTimestamp(), null);
+                    c.bf("Knight of Meadowgrain", c.opp); c.bf("Fencing Ace", c.opp);
+                },
+                c -> {
+                    final Card wurm = c.ai.getCardsIn(ZoneType.Battlefield).stream().filter(k -> k.getName().equals("Craw Wurm")).findFirst().get();
+                    final Card knight = c.opp.getCardsIn(ZoneType.Battlefield).stream().filter(k -> k.getName().equals("Knight of Meadowgrain")).findFirst().get();
+                    final Card ace = c.opp.getCardsIn(ZoneType.Battlefield).stream().filter(k -> k.getName().equals("Fencing Ace")).findFirst().get();
+                    final int expected = ComputerUtilCombat.dealsDamageAsBlocker(wurm, knight) + ComputerUtilCombat.dealsDamageAsBlocker(wurm, ace) / 2;
+                    final int actual = AiAttackController.gangDamage(wurm, Arrays.asList(knight, ace));
+                    return actual == expected ? null : "the gang block deals " + actual + " to the attacker, expected " + expected
+                            + " (the Ace is dead before its second hit)";
+                }));
         // a battle is blocked by the player who protects it, not by its controller
         l.add(new Scenario("battle-lethal-uses-protector-blockers", "The lethal check against a battle counts the blockers of the player who protects it", Fid.APPROX, "COMBAT_DECLARE_ATTACKERS", true,
                 c -> {

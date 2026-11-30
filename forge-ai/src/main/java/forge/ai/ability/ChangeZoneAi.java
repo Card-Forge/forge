@@ -1712,6 +1712,7 @@ public class ChangeZoneAi extends SpellAbilityAi {
             switch (api) {
                 case LoseLife: case DealDamage: case Discard: case Mill: case Sacrifice: case SacrificeAll:
                 case Destroy: case DestroyAll:
+                case SkipTurn: case SkipPhase: // Eater of Days: every copy skips two more turns
                     if (hitsYou || "Self".equals(defined) || "Self".equals(e.getParam("SacValid"))
                             || "Card.Self".equals(e.getParam("SacValid"))) {
                         return true;

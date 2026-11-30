@@ -2179,28 +2179,45 @@ public class AiAttackController {
      * An attacker that strikes first (or twice) uses its first damage to kill the blockers that do not strike first,
      * most dangerous for the damage needed first, and what survives that deals its damage in the regular step.
      */
-    private static int gangDamage(final Card attacker, final List<Card> blockers) {
-        final List<Card> surviving = new ArrayList<>(blockers);
+    static int gangDamage(final Card attacker, final List<Card> blockers) {
+        // what a blocker deals, in the step where it strikes first and in the regular one (a double striker in both)
+        final Set<Card> killedFirst = new HashSet<>();
         if (attacker.hasFirstStrike() || attacker.hasDoubleStrike()) {
             int power = Math.max(0, attacker.getNetCombatDamage());
-            final List<Card> order = new ArrayList<>(blockers);
-            order.removeIf(b -> b.hasFirstStrike() || b.hasDoubleStrike()); // these strike back at the same time anyway
+            // killing a blocker in the first strike step only takes damage away from it when it has some left to deal:
+            // a creature that is not a first striker deals nothing (all of it is lost), a double striker only its second hit,
+            // and a plain first striker deals its damage at the same time as the attacker anyway
+            final List<Card> order = new ArrayList<>();
+            for (final Card b : blockers) {
+                if (!b.hasFirstStrike() || b.hasDoubleStrike()) {
+                    order.add(b);
+                }
+            }
             order.sort((x, y) -> Double.compare(
-                    (double) Math.max(0, ComputerUtilCombat.dealsDamageAsBlocker(attacker, y)) / killNeeded(attacker, y),
-                    (double) Math.max(0, ComputerUtilCombat.dealsDamageAsBlocker(attacker, x)) / killNeeded(attacker, x)));
+                    (double) lostIfKilledFirst(attacker, y) / killNeeded(attacker, y),
+                    (double) lostIfKilledFirst(attacker, x) / killNeeded(attacker, x)));
             for (final Card b : order) {
                 final int needed = killNeeded(attacker, b);
                 if (power >= needed && ComputerUtilCombat.predictDamageTo(b, power, attacker, true) >= needed) {
-                    surviving.remove(b);
+                    killedFirst.add(b);
                     power -= needed;
                 }
             }
         }
         int damage = 0;
-        for (final Card b : surviving) {
+        for (final Card b : blockers) {
             damage += Math.max(0, ComputerUtilCombat.dealsDamageAsBlocker(attacker, b));
+            if (killedFirst.contains(b)) {
+                damage -= lostIfKilledFirst(attacker, b);
+            }
         }
         return damage;
+    }
+
+    /** What a blocker no longer deals to the attacker when it is killed in the first strike step: all of it, or only the second hit of a double striker. */
+    private static int lostIfKilledFirst(final Card attacker, final Card blocker) {
+        final int total = Math.max(0, ComputerUtilCombat.dealsDamageAsBlocker(attacker, blocker));
+        return blocker.hasDoubleStrike() ? total / 2 : total;
     }
 
     /** The damage the attacker has to assign to kill the blocker. */
