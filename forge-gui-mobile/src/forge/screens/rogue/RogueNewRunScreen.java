@@ -432,7 +432,9 @@ public class RogueNewRunScreen extends RogueScreen {
             RogueLook.skin(g, FSkinImage.LOCK, x, y + 41 * u, 13 * u);
             return y + 40 * u + RogueLook.wrap(g, d.getUnlockDescription(), x + 18 * u, y + 40 * u, w - 18 * u, 1.1f, RogueLook.INK, Align.left);
         }
-        RogueLook.fit(g, d.getCommanderCardName(), x, y, 1.6f, RogueLook.INK, w, Align.left);
+        String credit = d.getContributor() == null ? null
+            : localizer.getMessage("lblRogueContributedByInline", d.getContributor());
+        RogueLook.drawHeading(g, d.getCommanderCardName(), 1.6f, credit, x, y, w);
         y += 24 * u;
         y += RogueLook.wrap(g, d.getDescription(), x, y, w, 1, RogueLook.INK, Align.left) + 6 * u;
         if (!RogueStart.tabsUnlocked(progress)) {
