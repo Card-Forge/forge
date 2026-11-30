@@ -47,6 +47,10 @@ public enum CSubmenuRogueCodex implements ICDoc {
 
   @Override
   public void update() {
+    view.collapseExperimentalCommanders();
+    if (selectedCommander != null && selectedCommander.isExperimental()) {
+      selectedCommander = null;
+    }
     if (!RogueUIHelper.progressReadable()) {
       return;
     }
@@ -72,8 +76,8 @@ public enum CSubmenuRogueCodex implements ICDoc {
     switch (activeTab) {
       case GLOBAL_STATS -> view.showGlobalStats();
       case COMMANDERS -> {
-        List<RogueDeck> commanders = CodexHelper.codexCommanders();
-        selectedCommander = resolveSelectedCommander(commanders);
+        List<RogueDeck> commanders = CodexHelper.codexCommanders(progress);
+        selectedCommander = CodexHelper.resolveSelectedCommander(commanders, selectedCommander);
         view.showCommanders(commanders, selectedCommander, progress, commander -> {
           selectedCommander = commander;
           activeTab = VSubmenuRogueCodex.CodexTab.COMMANDERS;
@@ -98,18 +102,6 @@ public enum CSubmenuRogueCodex implements ICDoc {
     List<JournalEntry> journal = CodexHelper.journal(progress);
     view.showJournal(journal.stream().filter(entry -> !entry.story()).toList(),
         journal.stream().filter(JournalEntry::story).toList());
-  }
-
-  private RogueDeck resolveSelectedCommander(List<RogueDeck> commanders) {
-    if (selectedCommander != null) {
-      for (RogueDeck commander : commanders) {
-        if (selectedCommander.getCommanderCardName().equals(commander.getCommanderCardName())
-            && commander.isUnlocked()) {
-          return commander;
-        }
-      }
-    }
-    return commanders.stream().filter(RogueDeck::isUnlocked).findFirst().orElse(null);
   }
 
   private RoguePlanebound resolveSelectedPlanebound(List<RoguePlanebound> planebounds,
@@ -152,6 +144,7 @@ public enum CSubmenuRogueCodex implements ICDoc {
       RogueMetaProgress.getInstance().reset();
       selectedCommander = null;
       selectedPlanebound = null;
+      view.collapseExperimentalCommanders();
       loadStatistics();
     }
   }

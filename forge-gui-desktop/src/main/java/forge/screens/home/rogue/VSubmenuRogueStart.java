@@ -13,6 +13,7 @@ import forge.toolbox.*;
 import forge.util.Localizer;
 import forge.view.arcane.CardPanel;
 import java.awt.Dimension;
+import java.awt.Font;
 import java.awt.Rectangle;
 import java.awt.Window;
 import java.awt.event.ComponentAdapter;
@@ -63,8 +64,10 @@ public enum VSubmenuRogueStart implements IVSubmenu<CSubmenuRogueStart> {
   private final FLabel lblCommanderName = new FLabel.Builder()
       .text("")
       .fontSize(18)
+      .fontStyle(Font.BOLD)
       .fontAlign(SwingConstants.LEFT)
       .build();
+  private final FLabel lblContributor = new FLabel.Builder().fontSize(13).build();
 
   private final FLabel lblDescriptionLabel = new FLabel.Builder()
       .text(localizer.getMessage("lblRogueDescriptionLabel"))
@@ -263,7 +266,11 @@ public enum VSubmenuRogueStart implements IVSubmenu<CSubmenuRogueStart> {
     // Row 0: Commander name
     panel.add(new FLabel.Builder().text(localizer.getMessage("lblRogueCommanderLabel")).fontSize(14).build(),
         "cell 0 0, alignx left, aligny top");
-    panel.add(lblCommanderName, "cell 1 0, alignx left, growx");
+    JPanel commanderHeading = new JPanel(new MigLayout("insets 0, gap 0", "[][]", "[baseline]"));
+    commanderHeading.setOpaque(false);
+    commanderHeading.add(lblCommanderName);
+    commanderHeading.add(lblContributor, "gapleft 8px, wmin 0");
+    panel.add(commanderHeading, "cell 1 0, growx");
 
     // Row 1: Description (label can change to "Unlock:" for locked commanders)
     descriptionHeader = new JPanel(new MigLayout("insets 0, gap 4"));
@@ -471,8 +478,9 @@ public enum VSubmenuRogueStart implements IVSubmenu<CSubmenuRogueStart> {
   }
 
   // Getters for controller access
-  public FLabel getLblCommanderName() {
-    return lblCommanderName;
+  void setCommanderHeading(String name, String contributor) {
+    lblCommanderName.setText(name);
+    lblContributor.setText(contributor == null ? "" : "(" + localizer.getMessage("lblRogueContributedBy", contributor) + ")");
   }
 
   public FLabel getLblDescriptionLabel() {
