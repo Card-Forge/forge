@@ -57,7 +57,6 @@ public class TriggerDestroyed extends Trigger {
         if (!matchesValidParam("ValidCauser", runParams.get(AbilityKey.Causer))) {
             return false;
         }
-        // use last known information if available, the card may have already left the battlefield
         final Object destroyed = runParams.containsKey(AbilityKey.CardLKI) ? runParams.get(AbilityKey.CardLKI) : runParams.get(AbilityKey.Card);
         if (!matchesValidParam("ValidCard", destroyed)) {
             return false;

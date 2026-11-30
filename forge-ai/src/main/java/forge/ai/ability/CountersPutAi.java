@@ -582,7 +582,7 @@ public class CountersPutAi extends CountersAi {
 
                 list.remove(choice);
                 sa.getTargets().add(choice);
-                // drop candidates the new target made illegal (e.g. TargetsForEachPlayer)
+                // e.g. TargetsForEachPlayer
                 list = CardLists.filter(list, c -> sa.canTarget(c));
                 if (divided) {
                     sa.addDividedAllocation(choice, amount);
@@ -729,7 +729,7 @@ public class CountersPutAi extends CountersAi {
                 }
                 list.remove(choice);
                 sa.getTargets().add(choice);
-                // drop candidates the new target made illegal (e.g. TargetsForEachPlayer)
+                // e.g. TargetsForEachPlayer
                 list = CardLists.filter(list, c -> sa.canTarget(c));
                 if (divided) {
                     sa.addDividedAllocation(choice, amount);
@@ -895,7 +895,7 @@ public class CountersPutAi extends CountersAi {
                 if (choice != null) {
                     sa.getTargets().add(choice);
                     list.remove(choice);
-                    // drop candidates the new target made illegal (e.g. TargetsForEachPlayer)
+                    // e.g. TargetsForEachPlayer
                     list = CardLists.filter(list, c -> sa.canTarget(c));
                 } else {
                     // Didn't want to choose anything?

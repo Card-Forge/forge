@@ -1858,8 +1858,7 @@ public class GameAction {
 
             c.setMoveToCommandZone(false);
             if (c.getOwner().getController().confirmAction(c.getCurrentState().getFirstSpellAbilityWithFallback(), PlayerActionConfirmMode.ChangeZoneToAltDestination, c.getDisplayName() + ": If a commander is in a graveyard or in exile and that card was put into that zone since the last time state-based actions were checked, its owner may put it into the command zone.", null)) {
-                // the commander usually reached the graveyard after the last state was copied (e.g. combat damage + SBA),
-                // so add it there: otherwise "leaves your graveyard" triggers (On Wings of Gold) filter it out
+                // last state may predate the commander entering the graveyard
                 if (c.isInZone(ZoneType.Graveyard)) {
                     game.updateLastStateForCard(c);
                     if (mapParams.get(AbilityKey.InternalTriggerTable) instanceof CardZoneTable table) {
@@ -2209,8 +2208,7 @@ public class GameAction {
         if (params != null) {
             runParams.putAll(params);
         }
-        // the trigger may only be checked after the card has moved, so test against its last known information
-        // (e.g. an enchantment that was a creature through Opalescence must not count as noncreature for Karmic Justice)
+        // triggers are tested after the card has moved
         Card destroyedLKI = null;
         if (params != null && params.get(AbilityKey.LastStateBattlefield) instanceof CardCollectionView lastState) {
             destroyedLKI = lastState.get(c);

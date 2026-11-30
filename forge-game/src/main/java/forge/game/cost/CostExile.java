@@ -94,7 +94,7 @@ public class CostExile extends CostPartWithList {
         }
 
         String type = getType();
-        // "+withTypesGE<n>" is a check on the whole selection (Nethergoyf), not a card property
+        // withTypesGE applies to the whole selection, not to each card
         if (type.contains("+withTypesGE")) {
             String num = type.split("withTypesGE")[1];
             type = TextUtil.fastReplace(type, TextUtil.concatNoSpace("+withTypesGE", num), "");

@@ -151,7 +151,6 @@ public abstract class SpellAbility extends CardTraitBase implements ISpellAbilit
     private final Supplier<List<String>> pipsToReduce = Suppliers.memoize(ArrayList::new);
     private List<AbilitySub> chosenList = null;
     private final Supplier<CardCollection> tappedForConvoke = Suppliers.memoize(CardCollection::new);
-    // artifacts (and creatures) tapped for improvise or waterbend, so a cancelled cast can untap them
     private final Supplier<CardCollection> tappedForImprovise = Suppliers.memoize(CardCollection::new);
     private Card sacrificedAsOffering;
     private Card sacrificedAsEmerge;

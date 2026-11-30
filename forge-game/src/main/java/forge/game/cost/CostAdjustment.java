@@ -370,7 +370,6 @@ public class CostAdjustment {
                 if (c.tap(sa, payer)) {
                     tapped.add(c);
                     if (artifacts) {
-                        // improvise / waterbend: remember the tapped permanents so a rollback can untap them
                         sa.getTappedForImprovise().add(c);
                     }
                 }

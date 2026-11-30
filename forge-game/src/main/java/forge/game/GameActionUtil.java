@@ -348,7 +348,7 @@ public final class GameActionUtil {
                     && sa.getPayCosts().getCostMana().getXMin() > 0)) && o.getPayManaCost() == PayManaCost.NO) {
                 continue;
             }
-            // CR 118.9a: an alternative mana cost (e.g. Airbend) can't be combined with another alternative cost (Evoke, Bestow, ...)
+            // CR 118.9a: only one alternative cost
             if (o.getAltManaCost() != null && sa.getAlternativeCost() != null) {
                 continue;
             }
@@ -1019,7 +1019,7 @@ public final class GameActionUtil {
             }
         }
 
-        // permanents tapped for improvise / waterbend are not part of the cost payment, untap them here
+        // not part of the cost payment, so not undone with it
         for (Card c : ability.getTappedForImprovise()) {
             c.setTapped(false);
         }
