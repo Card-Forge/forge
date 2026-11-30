@@ -1,6 +1,7 @@
 package forge.ai.simulation;
 
 import com.google.common.collect.Lists;
+import forge.ai.AiCostDecision;
 import forge.ai.ComputerUtilAbility;
 import forge.card.CardStateName;
 import forge.card.MagicColor;
@@ -8,6 +9,9 @@ import forge.game.Game;
 import forge.game.ability.ApiType;
 import forge.game.card.*;
 import forge.game.cost.Cost;
+import forge.game.cost.CostExile;
+import forge.game.cost.CostPayment;
+import forge.game.cost.PaymentDecision;
 import forge.game.keyword.Keyword;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
@@ -1894,6 +1898,33 @@ public class GameSimulationTest extends SimulationTest {
 
         SpellAbility discardAfterRevert = findSAWithPrefix(volrath, "{2}");
         AssertJUnit.assertTrue(discardAfterRevert != null && discardAfterRevert.getApi() == ApiType.Discard);
+    }
+
+    @Test
+    public void testCancellingCraftMaterialsKeepsSourceOnBattlefield() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(1);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN1, p);
+        Card blade = addCard("Tithing Blade", p);
+        addCard("Grizzly Bears", p);
+        addCards("Swamp", 5, p);
+        game.getAction().checkStateEffects(true);
+        SpellAbility craft = blade.getSpellAbilities().stream().filter(SpellAbility::isCraft).findFirst().orElseThrow();
+        craft.setActivatingPlayer(p);
+
+        // decline the material choice, like an empty selection from the client
+        AiCostDecision cancelMaterials = new AiCostDecision(p, craft, false) {
+            @Override
+            public PaymentDecision visit(CostExile cost) {
+                return cost.payCostFromSource() ? super.visit(cost) : null;
+            }
+        };
+        CostPayment payment = new CostPayment(craft.getPayCosts(), craft);
+        AssertJUnit.assertFalse(payment.payCost(cancelMaterials));
+        payment.refundPayment();
+
+        AssertJUnit.assertTrue(game.getCardState(blade).isInZone(ZoneType.Battlefield));
+        AssertJUnit.assertTrue(p.getCardsIn(ZoneType.Exile).isEmpty());
     }
 
     @Test
