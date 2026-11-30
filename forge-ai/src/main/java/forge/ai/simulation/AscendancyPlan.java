@@ -6,6 +6,7 @@ import forge.game.card.Card;
 import forge.game.combat.CombatUtil;
 import forge.game.cost.CostPartMana;
 import forge.game.keyword.Keyword;
+import forge.game.phase.PhaseHandler;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
@@ -36,7 +37,7 @@ public final class AscendancyPlan {
     }
 
     static SpellAbility next(final Player ai, final List<SpellAbility> candidates, final Predicate<SpellAbility> approve) {
-        final forge.game.phase.PhaseHandler ph = ai.getGame().getPhaseHandler();
+        final PhaseHandler ph = ai.getGame().getPhaseHandler();
         if (!ph.isPlayerTurn(ai) || !ai.getGame().getStack().isEmpty() || !ph.is(PhaseType.MAIN1)
                 || ai.getCardsIn(ZoneType.Library).size() < LIBRARY_FLOOR || !hasEngine(ai)) {
             return null;
@@ -232,7 +233,7 @@ public final class AscendancyPlan {
     private static Card bestAttacker(final Player ai, final Player opp) {
         Card best = null;
         for (final Card c : ai.getCreaturesInPlay()) {
-            if (!c.isSick() && forge.game.combat.CombatUtil.canAttackNextTurn(c, opp)
+            if (!CombatUtil.isAttackerSick(c, opp) && CombatUtil.canAttackNextTurn(c, opp)
                     && (best == null || c.getNetPower() > best.getNetPower())) {
                 best = c;
             }

@@ -2284,6 +2284,24 @@ public class FlatMonteCarloLoopRunnerTest extends AITest {
     }
 
     @Test(timeOut = 120000)
+    public void aCreatureThatCanAttackAsThoughItHadHasteIsTheAscendancyAttacker() {
+        elfDeckWith(0);
+        addCardToZone("Jeskai Ascendancy", ai, ZoneType.Battlefield);
+        addCardToZone("Tormod's Crypt", ai, ZoneType.Battlefield);
+        final Card hawk = addCardToZone("Suntail Hawk", ai, ZoneType.Battlefield);
+        hawk.setSickness(false);
+        hawk.addSpellAbility(forge.game.ability.AbilityFactory.getAbility("AB$ ChangeZone | Cost$ T | ValidTgts$ Permanent.nonLand"
+                + " | TgtPrompt$ Select target nonland permanent | Origin$ Battlefield | Destination$ Hand", hawk));
+        final Card bears = addCardToZone("Grizzly Bears", ai, ZoneType.Battlefield); // just entered: sick
+        final Card aura = addCardToZone("Instill Energy", ai, ZoneType.Battlefield);
+        aura.attachToEntity(bears, null);
+        game.getAction().checkStateEffects(true);
+        opp.setLife(2, null); // the Bears are lethal and can attack through the Aura; the Hawk alone is not
+        AssertJUnit.assertNull("the Bears can attack as though they had haste: big enough, no more looping",
+                LoopRunner.next(ai, abilitiesOf(hawk), s -> true));
+    }
+
+    @Test(timeOut = 120000)
     public void theAscendancyLoopStopsWhenTheLibraryIsShort() {
         elfDeckWith(0, "Retraction Helix");
         addCards("Island", 2, ai);
