@@ -1622,26 +1622,108 @@ public class ChangeZoneAi extends SpellAbilityAi {
 
     /**
      * Mardu Siegebreaker: exiles one of the AI's own creatures, and each attack makes a tapped and attacking copy of it
-     * that is sacrificed at the end step. Best is a creature with an enter-the-battlefield trigger (every copy has it).
-     * Otherwise a creature that does nothing but fight: one with other abilities is worth more where it is.
+     * that is sacrificed at the end step. Best is a creature with an enter-the-battlefield trigger (every copy has it),
+     * then one with a beneficial dies trigger (every copy pays it off when sacrificed). Otherwise a creature that does
+     * nothing but fight, possibly with static abilities that only concern itself (the copies keep those): one with other
+     * abilities is worth more where it is.
      * No target is fine, the trigger says "up to one".
      */
     private static AiAbilityDecision doExileToCopyLogic(final Player ai, final SpellAbility sa) {
         sa.resetTargets();
         // a token would be gone for good, a stolen creature would return to its owner, and counters and auras are lost
         final CardCollection own = CardLists.filter(CardUtil.getValidCardsToTarget(sa), c -> !c.isToken()
-                && ai.equals(c.getOwner()) && !c.isCommander() && c.getCounters(CounterEnumType.P1P1) == 0
+                && ai.equals(c.getOwner()) && !c.isCommander() && !hasValuableCounters(c)
                 && c.getEnchantedBy().isEmpty());
         CardCollection choices = CardLists.filter(own, c -> hasEnabledEtbTrigger(ai, c));
         if (choices.isEmpty()) {
-            choices = CardLists.filter(own, c -> c.getNetPower() > 0 && c.getTriggers().isEmpty()
-                    && c.getStaticAbilities().isEmpty()
-                    && c.getSpellAbilities().stream().noneMatch(SpellAbility::isActivatedAbility));
+            choices = CardLists.filter(own, c -> c.getNetPower() > 0 && hasBeneficialDiesTrigger(c)
+                    && onlyCopyableTriggers(c) && onlySelfStaticAbilities(c) && !hasActivatedAbility(c));
+        }
+        if (choices.isEmpty()) {
+            choices = CardLists.filter(own, c -> c.getNetPower() > 0 && onlyCopyableTriggers(c)
+                    && onlySelfStaticAbilities(c) && !hasActivatedAbility(c));
         }
         if (!choices.isEmpty()) {
             sa.getTargets().add(ComputerUtilCard.getBestCreatureAI(choices));
         }
         return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+    }
+
+    /**
+     * Counters that are lost when the card is exiled and are worth something: +1/+1 and keyword counters (unless the
+     * card has the keyword anyway) and anything else the counter categories rate as positive. Negative counters and
+     * counters that do nothing are not missed, and the exile even gets rid of the former.
+     */
+    private static boolean hasValuableCounters(final Card c) {
+        for (final Multiset.Entry<CounterType> e : c.getCounters().entrySet()) {
+            if (e.getCount() > 0 && (e.getElement().is(CounterEnumType.P1P1)
+                    || ComputerUtil.getCounterCategory(e.getElement(), c) == CounterAiCategory.Positive)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean hasActivatedAbility(final Card c) {
+        return c.getSpellAbilities().stream().anyMatch(SpellAbility::isActivatedAbility);
+    }
+
+    /** "When this creature dies" (or is put into a graveyard from the battlefield). */
+    private static boolean isDiesTrigger(final Trigger t) {
+        return t.getMode() == TriggerType.ChangesZone && "Battlefield".equals(t.getParam("Origin"))
+                && "Graveyard".equals(t.getParam("Destination")) && t.getParamOrDefault("ValidCard", "").contains("Self");
+    }
+
+    /** A dies trigger that gives its controller something, which every sacrificed copy then triggers. */
+    private static boolean hasBeneficialDiesTrigger(final Card c) {
+        for (final Trigger t : c.getTriggers()) {
+            if (!isDiesTrigger(t)) {
+                continue;
+            }
+            final SpellAbility effect = t.ensureAbility();
+            if (effect == null) {
+                continue;
+            }
+            final ApiType api = effect.getApi();
+            if (api == ApiType.Draw || api == ApiType.Token || api == ApiType.GainLife || api == ApiType.DealDamage
+                    || api == ApiType.LoseLife || api == ApiType.PutCounter || api == ApiType.Scry
+                    || api == ApiType.Surveil) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Triggers that do something for a copy that enters attacking and is sacrificed at the end step: only the dies
+     * triggers (enter triggers are handled before). Upkeep, attack or "whenever you cast" triggers only work for the
+     * original that stays.
+     */
+    private static boolean onlyCopyableTriggers(final Card c) {
+        for (final Trigger t : c.getTriggers()) {
+            if (!isDiesTrigger(t)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Static abilities that only concern the creature itself (they are copied), and not a lord effect lost while exiled.
+     * Characteristic-defining ones (Devoid) and the statics behind keywords (Defender, "ValidCard$ Card.Self") have no
+     * "Affected" and count as self.
+     */
+    private static boolean onlySelfStaticAbilities(final Card c) {
+        for (final StaticAbility st : c.getStaticAbilities()) {
+            if (st.hasParam("CharacteristicDefining")) {
+                continue;
+            }
+            final String affected = st.getParamOrDefault("Affected", st.getParamOrDefault("ValidCard", ""));
+            if (!affected.isEmpty() && !affected.startsWith("Card.Self") && !affected.startsWith("Creature.Self")) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**

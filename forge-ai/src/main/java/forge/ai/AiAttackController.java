@@ -2134,9 +2134,26 @@ public class AiAttackController {
         return false;
     }
 
+    /** Whether a blocker kills the attacker alone, or all the creatures that can block it kill it together in a gang block. */
     private boolean canBeKilledByABlocker(final Card attacker, final List<Card> defenders, final Combat combat) {
-        return defenders.stream().anyMatch(blocker -> CombatUtil.canBlock(attacker, blocker)
-                && ComputerUtilCombat.canDestroyAttacker(ai, attacker, blocker, combat, false));
+        final List<Card> canBlock = new ArrayList<>();
+        for (final Card blocker : defenders) {
+            if (!CombatUtil.canBlock(attacker, blocker)) {
+                continue;
+            }
+            if (ComputerUtilCombat.canDestroyAttacker(ai, attacker, blocker, combat, false)) {
+                return true;
+            }
+            canBlock.add(blocker);
+        }
+        if (canBlock.size() < 2) {
+            return false;
+        }
+        int damage = 0;
+        for (final Card blocker : canBlock) {
+            damage += Math.max(0, ComputerUtilCombat.dealsDamageAsBlocker(attacker, blocker));
+        }
+        return damage > 0 && ComputerUtilCombat.getEnoughDamageToKill(attacker, damage, canBlock.get(0), true) <= damage;
     }
 
     /** Whether some creature of an opponent of {@code attacker}'s controller could block it. */
@@ -2203,9 +2220,19 @@ public class AiAttackController {
         return isAttackLethal(defender);
     }
 
-    /** Whether all the attackers together are lethal on the player even if each blocker stops one of the strongest. */
+    /**
+     * Whether all the attackers together are lethal on the defender (a player's life, a planeswalker's loyalty or a
+     * battle's defense) even if each blocker stops one of the strongest.
+     */
     private boolean isAttackLethal(final GameEntity defender) {
-        if (!(defender instanceof Player)) {
+        final int toSurvive;
+        if (defender instanceof Player) {
+            toSurvive = ((Player) defender).getLife();
+        } else if (defender instanceof Card && ((Card) defender).isPlaneswalker()) {
+            toSurvive = ((Card) defender).getCurrentLoyalty();
+        } else if (defender instanceof Card && ((Card) defender).isBattle()) {
+            toSurvive = ((Card) defender).getCounters(CounterEnumType.DEFENSE);
+        } else {
             return false;
         }
         final List<Card> byPower = new ArrayList<>(this.attackers);
@@ -2215,7 +2242,7 @@ public class AiAttackController {
         for (int i = this.blockers.size(); i < byPower.size(); i++) {
             damage += ComputerUtilCombat.damageIfUnblocked(byPower.get(i), defender, null, false);
         }
-        return damage >= ((Player) defender).getLife();
+        return damage >= toSurvive;
     }
 
     public static List<Card> exertAttackers(final List<Card> attackers, int aggression) {

@@ -28,6 +28,7 @@ import forge.game.GameObject;
 import forge.game.card.Card;
 import forge.game.card.CardCollection;
 import forge.game.card.CounterEnumType;
+import forge.game.card.CounterType;
 import forge.game.combat.Combat;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
@@ -3280,6 +3281,12 @@ public class AiReportScenarioTest extends AITest {
                     addToken("w_1_1_soldier", c.ai);
                 },
                 c -> siegebreakerExiles(c, null)));
+        l.add(new Scenario("siegebreaker-keyword-counter", "control: a creature with a flying counter is not exiled (the counter is lost, the copies do not have it)", Fid.APPROX, M1, true,
+                c -> { c.bf("Craw Wurm", c.ai).setCounters(CounterType.getType("Flying"), 1); c.bf("Runeclaw Bear", c.ai); },
+                c -> siegebreakerExiles(c, "Runeclaw Bear")));
+        l.add(new Scenario("siegebreaker-dies-trigger", "Mardu Siegebreaker exiles Blisterpod: every copy makes a Scion when it is sacrificed", Fid.APPROX, M1, true,
+                c -> { c.bf("Blisterpod", c.ai); c.bf("Craw Wurm", c.ai); c.bf("Runeclaw Bear", c.ai); },
+                c -> siegebreakerExiles(c, "Blisterpod")));
         // Nut Collector attacked into a blocker that trades with it
         l.add(new Scenario("nut-collector-stays-home", "Nut Collector does not attack into a 1/1 token that can block and kill it", Fid.APPROX, "COMBAT_DECLARE_ATTACKERS", true,
                 c -> { c.bf("Nut Collector", c.ai); addTokens("g_1_1_squirrel", 2, c.ai).forEach(k -> k.setSickness(false)); addToken("w_1_1_soldier", c.opp); },
@@ -3290,6 +3297,12 @@ public class AiReportScenarioTest extends AITest {
                     c.opp.setLife(2, null);
                 },
                 c -> c.attackers().stream().anyMatch(a -> a.getName().equals("Nut Collector")) ? null : "Nut Collector stayed home from a lethal attack"));
+        l.add(new Scenario("nut-collector-walker", "Nut Collector joins an attack that kills the opposing planeswalker through the one blocker", Fid.APPROX, "COMBAT_DECLARE_ATTACKERS", true,
+                c -> {
+                    c.bf("Nut Collector", c.ai); addTokens("g_1_1_squirrel", 2, c.ai).forEach(k -> k.setSickness(false)); addToken("w_1_1_soldier", c.opp);
+                    c.counters(c.bf("Jace Beleren", c.opp), CounterEnumType.LOYALTY, 1);
+                },
+                c -> c.attackers().stream().anyMatch(a -> a.getName().equals("Nut Collector")) ? null : "Nut Collector stayed home from an attack that kills the planeswalker"));
         // Deadly Dispute: a Food token is a cheaper sacrifice than Skullclamp (did not reproduce, kept as a guard)
         l.add(new Scenario("deadly-dispute-food", "Deadly Dispute sacrifices the Food token, not Skullclamp", Fid.APPROX, M1, true,
                 c -> { c.bf("Swamp", 2, c.ai); c.bf("Skullclamp", c.ai); addToken("c_a_food_sac", c.ai); },
