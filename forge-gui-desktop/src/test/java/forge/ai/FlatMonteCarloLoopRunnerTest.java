@@ -2302,6 +2302,25 @@ public class FlatMonteCarloLoopRunnerTest extends AITest {
     }
 
     @Test(timeOut = 120000)
+    public void aPhasedOutCreatureDoesNotStopTheAscendancyLoop() {
+        elfDeckWith(0);
+        addCardToZone("Jeskai Ascendancy", ai, ZoneType.Battlefield);
+        addCardToZone("Tormod's Crypt", ai, ZoneType.Battlefield);
+        final Card hawk = addCardToZone("Suntail Hawk", ai, ZoneType.Battlefield);
+        hawk.setSickness(false);
+        hawk.addSpellAbility(forge.game.ability.AbilityFactory.getAbility("AB$ ChangeZone | Cost$ T | ValidTgts$ Permanent.nonLand"
+                + " | TgtPrompt$ Select target nonland permanent | Origin$ Battlefield | Destination$ Hand", hawk));
+        final Card wurm = addCardToZone("Craw Wurm", ai, ZoneType.Battlefield);
+        wurm.setSickness(false);
+        wurm.phase(false);
+        game.getAction().checkStateEffects(true);
+        opp.setLife(6, null); // the Wurm is lethal on paper, but it is phased out: it can not attack this turn
+        final SpellAbility step = LoopRunner.next(ai, abilitiesOf(hawk), s -> true);
+        AssertJUnit.assertNotNull("the Hawk is the only attacker and too small yet: the loop goes on", step);
+        AssertJUnit.assertEquals(hawk, step.getHostCard());
+    }
+
+    @Test(timeOut = 120000)
     public void theAscendancyLoopStopsWhenTheLibraryIsShort() {
         elfDeckWith(0, "Retraction Helix");
         addCards("Island", 2, ai);

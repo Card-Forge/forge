@@ -233,7 +233,7 @@ public final class AscendancyPlan {
     private static Card bestAttacker(final Player ai, final Player opp) {
         Card best = null;
         for (final Card c : ai.getCreaturesInPlay()) {
-            if (!CombatUtil.isAttackerSick(c, opp) && CombatUtil.canAttackNextTurn(c, opp)
+            if (!c.isPhasedOut() && !CombatUtil.isAttackerSick(c, opp) && CombatUtil.canAttackNextTurn(c, opp)
                     && (best == null || c.getNetPower() > best.getNetPower())) {
                 best = c;
             }
