@@ -57,6 +57,7 @@ public enum TrackableProperty {
     IsCommander(TrackableTypes.BooleanType),
     IsRingBearer(TrackableTypes.BooleanType),
     CommanderAltType(TrackableTypes.StringType),
+    LockedInCommandZone(TrackableTypes.BooleanType),
     Damage(TrackableTypes.IntegerType),
     AssignedDamage(TrackableTypes.IntegerType),
     LethalDamage(TrackableTypes.IntegerType),
@@ -177,7 +178,6 @@ public enum TrackableProperty {
     AdditionalVillainousChoices(TrackableTypes.IntegerType),
     Commander(TrackableTypes.CardViewCollectionType, FreezeMode.IgnoresFreeze),
     CommanderCast(TrackableTypes.IntegerMapType),
-    CommandZoneCastLock(TrackableTypes.BooleanType),
     CommanderDamage(TrackableTypes.IntegerMapType),
     MindSlaveMaster(TrackableTypes.PlayerViewType),
 

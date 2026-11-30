@@ -142,7 +142,7 @@ public class PlayerView extends GameEntityView {
 
         sb.append(Localizer.getInstance().getMessage("lblCommanderCastCard", getCommanderCast(v)));
         sb.append("\n");
-        if (isCommanderLockedInCommandZone(v)) {
+        if (v.isLockedInCommandZone()) {
             sb.append(Localizer.getInstance().getMessage("lblDuelCommanderLockedInCommandZone"));
             sb.append("\n");
         }
@@ -381,26 +381,6 @@ public class PlayerView extends GameEntityView {
             Integer damage = map.get(commander.getId());
             map.put(card.getId(), damage);
         }
-    }
-
-    /** Duel Commander 404: another of this player's commanders was cast from the command zone first. */
-    public boolean isCommanderLockedInCommandZone(CardView commander) {
-        Boolean lock = get(TrackableProperty.CommandZoneCastLock);
-        if (lock == null || !lock) {
-            return false;
-        }
-        Map<Integer, Integer> map = get(TrackableProperty.CommanderCast);
-        if (map == null) {
-            return false;
-        }
-        int total = 0;
-        for (Integer casts : map.values()) {
-            total += casts;
-        }
-        return total > getCommanderCast(commander);
-    }
-    void updateCommandZoneCastLock(boolean lock) {
-        set(TrackableProperty.CommandZoneCastLock, lock);
     }
 
     public int getCommanderCast(CardView commander) {

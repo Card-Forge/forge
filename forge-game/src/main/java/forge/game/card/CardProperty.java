@@ -1982,9 +1982,7 @@ public class CardProperty {
                 return false;
             }
         } else if (property.equals("NoOtherCommanderCastFromCommandZone")) {
-            // its owner hasn't cast any of their other commanders from the command zone this game
-            final Player owner = card.getOwner();
-            if (owner.getTotalCommanderCast() > owner.getCommanderCast(card)) {
+            if (card.getOwner().isCommanderLockedInCommandZone(card)) {
                 return false;
             }
         } else if (property.startsWith("NotedFor")) {
