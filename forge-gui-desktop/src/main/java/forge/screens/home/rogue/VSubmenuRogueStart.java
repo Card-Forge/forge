@@ -480,7 +480,7 @@ public enum VSubmenuRogueStart implements IVSubmenu<CSubmenuRogueStart> {
   // Getters for controller access
   void setCommanderHeading(String name, String contributor) {
     lblCommanderName.setText(name);
-    lblContributor.setText(contributor == null ? "" : localizer.getMessage("lblRogueContributedByInline", contributor));
+    lblContributor.setText(contributor == null ? "" : "(" + localizer.getMessage("lblRogueContributedBy", contributor) + ")");
   }
 
   public FLabel getLblDescriptionLabel() {

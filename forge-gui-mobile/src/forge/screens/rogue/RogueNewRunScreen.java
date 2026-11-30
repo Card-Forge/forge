@@ -433,7 +433,7 @@ public class RogueNewRunScreen extends RogueScreen {
             return y + 40 * u + RogueLook.wrap(g, d.getUnlockDescription(), x + 18 * u, y + 40 * u, w - 18 * u, 1.1f, RogueLook.INK, Align.left);
         }
         String credit = d.getContributor() == null ? null
-            : localizer.getMessage("lblRogueContributedByInline", d.getContributor());
+            : "(" + localizer.getMessage("lblRogueContributedBy", d.getContributor()) + ")";
         RogueLook.drawHeading(g, d.getCommanderCardName(), 1.6f, credit, x, y, w);
         y += 24 * u;
         y += RogueLook.wrap(g, d.getDescription(), x, y, w, 1, RogueLook.INK, Align.left) + 6 * u;
