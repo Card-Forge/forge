@@ -1789,6 +1789,11 @@ public class AiAttackController {
             return false;
         }
 
+        // a creature that pays off every upkeep (Nut Collector) is not traded away unless the attack can win
+        if (isUpkeepEngine(attacker) && canBeKilledByABlocker(attacker, defenders, combat) && !isAttackLethal(defender)) {
+            return false;
+        }
+
         // a creature that is sacrificed for attacking (decayed, "sacrifice it at end of combat") is not "free damage" while
         // nothing can block it, so it goes in only when that sacrifice buys something (otherwise the Monte Carlo
         // refinement would call the attack back)
@@ -2112,6 +2117,28 @@ public class AiAttackController {
         return false;
     }
 
+    /** Makes a token or draws a card at each of its controller's upkeeps, and gets nothing out of attacking. */
+    static boolean isUpkeepEngine(final Card c) {
+        if (c.hasSVar("SacMe") || c.hasSVar("HasAttackEffect") || c.hasSVar("HasCombatEffect")) {
+            return false;
+        }
+        for (final Trigger t : c.getTriggers()) {
+            if (TriggerType.Phase.equals(t.getMode()) && "Upkeep".equals(t.getParam("Phase"))
+                    && "You".equals(t.getParam("ValidPlayer"))) {
+                final SpellAbility effect = t.ensureAbility();
+                if (effect != null && (effect.getApi() == ApiType.Token || effect.getApi() == ApiType.Draw)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private boolean canBeKilledByABlocker(final Card attacker, final List<Card> defenders, final Combat combat) {
+        return defenders.stream().anyMatch(blocker -> CombatUtil.canBlock(attacker, blocker)
+                && ComputerUtilCombat.canDestroyAttacker(ai, attacker, blocker, combat, false));
+    }
+
     /** Whether some creature of an opponent of {@code attacker}'s controller could block it. */
     static boolean canBeBlockedByAnyOpponent(final Card attacker) {
         for (final Player opp : attacker.getController().getOpponents()) {
@@ -2173,6 +2200,11 @@ public class AiAttackController {
         if (aiAggression >= 4 && attacker.isToken() && !canBeBlockedByAnyOpponent(attacker)) {
             return true;
         }
+        return isAttackLethal(defender);
+    }
+
+    /** Whether all the attackers together are lethal on the player even if each blocker stops one of the strongest. */
+    private boolean isAttackLethal(final GameEntity defender) {
         if (!(defender instanceof Player)) {
             return false;
         }

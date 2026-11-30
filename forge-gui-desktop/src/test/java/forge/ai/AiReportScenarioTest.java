@@ -3248,7 +3248,91 @@ public class AiReportScenarioTest extends AITest {
                     final List<Card> drops = c.landPlays();
                     return drops.isEmpty() ? "no land drop" : drops.get(0).getName().equals("Mountain") ? null : "played " + drops.get(0).getName() + " first";
                 }));
+        // Morningtide's Light: "exile any number of creatures" is removal for good against tokens
+        l.add(new Scenario("morningtide-tokens", "Morningtide's Light exiles the opponent's whole board of 10 Elementals and 6 Tentacles", Fid.EXACT, M1, true,
+                c -> { c.bf("Plains", 4, c.ai); c.hand("Morningtide's Light", c.ai); bigTokenBoard(c); },
+                c -> morningtideExiles(c, 16)));
+        l.add(new Scenario("morningtide-tokens-own-etb", "Morningtide's Light goes for the opposing tokens, not for blinking the AI's own Elvish Visionary", Fid.EXACT, "MAIN2", true,
+                c -> { c.bf("Plains", 4, c.ai); c.bf("Elvish Visionary", c.ai); c.hand("Morningtide's Light", c.ai); bigTokenBoard(c); },
+                c -> morningtideExiles(c, 16)));
+        l.add(new Scenario("morningtide-tokens-forced", "a Morningtide's Light that must be cast does not choose zero targets", Fid.APPROX, M1, true,
+                c -> bigTokenBoard(c),
+                c -> {
+                    final SpellAbility sa = c.hand("Morningtide's Light", c.ai).getFirstSpellAbility();
+                    sa.setActivatingPlayer(c.ai);
+                    c.gates++;
+                    SpellApiToAi.Converter.get(sa).doTrigger(c.ai, sa, true);
+                    return sa.getTargets().size() == 16 ? null : "targets: " + sa.getTargets();
+                }));
+        l.add(noPlay("morningtide-small-tokens", "control: two 1/1 tokens are not worth Morningtide's Light", Fid.APPROX, M1, true, "Morningtide's Light",
+                c -> { c.bf("Plains", 4, c.ai); c.hand("Morningtide's Light", c.ai); addTokens("w_1_1_soldier", 2, c.opp); }));
+        // Mardu Siegebreaker: the exiled creature is copied by each attack
+        l.add(new Scenario("siegebreaker-etb", "Mardu Siegebreaker exiles Elvish Visionary: every copy draws a card", Fid.EXACT, M1, true,
+                c -> { c.bf("Elvish Visionary", c.ai); c.bf("Serra Angel", c.ai); c.bf("Runeclaw Bear", c.ai); },
+                c -> siegebreakerExiles(c, "Elvish Visionary")));
+        l.add(new Scenario("siegebreaker-plain", "without an enter trigger Mardu Siegebreaker exiles the best creature that only fights", Fid.EXACT, M1, true,
+                c -> { c.bf("Runeclaw Bear", c.ai); c.bf("Craw Wurm", c.ai); c.bf("Llanowar Elves", c.ai); },
+                c -> siegebreakerExiles(c, "Craw Wurm")));
+        l.add(new Scenario("siegebreaker-nothing-suitable", "control: a mana creature, a creature with counters and a token stay where they are", Fid.APPROX, M1, true,
+                c -> {
+                    c.bf("Llanowar Elves", c.ai);
+                    c.counters(c.bf("Runeclaw Bear", c.ai), CounterEnumType.P1P1, 3);
+                    addToken("w_1_1_soldier", c.ai);
+                },
+                c -> siegebreakerExiles(c, null)));
+        // Nut Collector attacked into a blocker that trades with it
+        l.add(new Scenario("nut-collector-stays-home", "Nut Collector does not attack into a 1/1 token that can block and kill it", Fid.APPROX, "COMBAT_DECLARE_ATTACKERS", true,
+                c -> { c.bf("Nut Collector", c.ai); addTokens("g_1_1_squirrel", 2, c.ai).forEach(k -> k.setSickness(false)); addToken("w_1_1_soldier", c.opp); },
+                c -> c.attackers().stream().anyMatch(a -> a.getName().equals("Nut Collector")) ? "Nut Collector attacked into the blocker" : null));
+        l.add(new Scenario("nut-collector-lethal", "control: Nut Collector joins an attack that is lethal through the one blocker", Fid.APPROX, "COMBAT_DECLARE_ATTACKERS", true,
+                c -> {
+                    c.bf("Nut Collector", c.ai); addTokens("g_1_1_squirrel", 2, c.ai).forEach(k -> k.setSickness(false)); addToken("w_1_1_soldier", c.opp);
+                    c.opp.setLife(2, null);
+                },
+                c -> c.attackers().stream().anyMatch(a -> a.getName().equals("Nut Collector")) ? null : "Nut Collector stayed home from a lethal attack"));
+        // Deadly Dispute: a Food token is a cheaper sacrifice than Skullclamp (did not reproduce, kept as a guard)
+        l.add(new Scenario("deadly-dispute-food", "Deadly Dispute sacrifices the Food token, not Skullclamp", Fid.APPROX, M1, true,
+                c -> { c.bf("Swamp", 2, c.ai); c.bf("Skullclamp", c.ai); addToken("c_a_food_sac", c.ai); },
+                c -> {
+                    final SpellAbility sa = c.hand("Deadly Dispute", c.ai).getFirstSpellAbility();
+                    sa.setActivatingPlayer(c.ai);
+                    c.decisions++;
+                    if (!ComputerUtil.playStack(sa, c.ai, c.game)) {
+                        return "Deadly Dispute could not be cast";
+                    }
+                    return c.ai.getCardsIn(ZoneType.Battlefield).anyMatch(k -> k.getName().equals("Skullclamp"))
+                            ? null : "Skullclamp was sacrificed: " + c.ai.getCardsIn(ZoneType.Battlefield);
+                }));
         return l;
+    }
+
+    private void bigTokenBoard(final Ctx c) {
+        addTokens("g_5_3_elemental", 10, c.opp);
+        addTokens("g_3_3_forest_tentacle", 6, c.opp);
+    }
+
+    private static String morningtideExiles(final Ctx c, final int tokens) {
+        final SpellAbility sa = c.playOf("Morningtide's Light");
+        if (sa == null) {
+            return "AI did not cast Morningtide's Light" + c.why("Morningtide's Light");
+        }
+        final List<Card> chosen = new ArrayList<>(sa.getTargets().getTargetCards());
+        return chosen.size() == tokens && chosen.stream().allMatch(k -> k.isToken() && k.getController() == c.opp)
+                ? null : "targets: " + chosen;
+    }
+
+    /** Mardu Siegebreaker is cast and its enter trigger resolves; null means it should exile nothing. */
+    private static String siegebreakerExiles(final Ctx c, final String expected) {
+        c.bf("Mountain", 2, c.ai); c.bf("Plains", c.ai); c.bf("Swamp", c.ai);
+        final SpellAbility cast = c.hand("Mardu Siegebreaker", c.ai).getFirstSpellAbility();
+        cast.setActivatingPlayer(c.ai);
+        c.resolve(cast);
+        if (c.ai.getCardsIn(ZoneType.Battlefield).stream().noneMatch(k -> k.getName().equals("Mardu Siegebreaker"))) {
+            return "setup: Mardu Siegebreaker did not enter";
+        }
+        final List<String> exiled = c.ai.getCardsIn(ZoneType.Exile).stream().map(Card::getName).collect(Collectors.toList());
+        final List<String> wanted = expected == null ? List.of() : List.of(expected);
+        return exiled.equals(wanted) ? null : "exiled " + exiled + " instead of " + wanted;
     }
 
     // ------------------------------------------------------------------------------------------ runner

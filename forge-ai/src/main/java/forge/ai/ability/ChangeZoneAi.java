@@ -1270,6 +1270,14 @@ public class ChangeZoneAi extends SpellAbilityAi {
                 return true;
             }
 
+            // "exile any number of creatures, return them later" (Morningtide's Light): an opposing token never comes
+            // back, so for the tokens this is mass removal, good at any time
+            if (destination == ZoneType.Exile && subApi == ApiType.DelayedTrigger && sa.getMaxTargets() > 1
+                    && !sa.hasParam("AITgtOwnCards") && (mandatory || game.getStack().isEmpty())
+                    && targetOpposingTokens(ai, sa, list, mandatory)) {
+                return true;
+            }
+
             // Combat bouncing
             if (sa.getMinTargets() <= 1) {
                 if (game.getPhaseHandler().is(PhaseType.COMBAT_DECLARE_BLOCKERS)) {
@@ -1583,6 +1591,60 @@ public class ChangeZoneAi extends SpellAbilityAi {
     }
 
     /**
+     * Targets the opposing tokens, best first, for an exile that only gives back cards. Unless the choice is forced, the
+     * tokens have to be worth a card: one big one, or several with some power between them.
+     */
+    private static boolean targetOpposingTokens(final Player ai, final SpellAbility sa, final CardCollectionView list,
+            final boolean mandatory) {
+        final CardCollection tokens = CardLists.filter(list, c -> c.isToken() && c.getController().isOpponentOf(ai));
+        if (tokens.isEmpty()) {
+            return false;
+        }
+        final int power = tokens.stream().mapToInt(c -> Math.max(0, c.getNetPower())).sum();
+        if (!mandatory && (power < 4 || tokens.size() < sa.getMinTargets())) {
+            return false;
+        }
+        ComputerUtilCard.sortByEvaluateCreature(tokens);
+        for (final Card token : tokens) {
+            if (!sa.canAddMoreTarget()) {
+                break;
+            }
+            if (sa.canTarget(token)) {
+                sa.getTargets().add(token);
+            }
+        }
+        if (sa.getTargets().isEmpty() || !sa.isTargetNumberValid()) {
+            sa.resetTargets();
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * Mardu Siegebreaker: exiles one of the AI's own creatures, and each attack makes a tapped and attacking copy of it
+     * that is sacrificed at the end step. Best is a creature with an enter-the-battlefield trigger (every copy has it).
+     * Otherwise a creature that does nothing but fight: one with other abilities is worth more where it is.
+     * No target is fine, the trigger says "up to one".
+     */
+    private static AiAbilityDecision doExileToCopyLogic(final Player ai, final SpellAbility sa) {
+        sa.resetTargets();
+        // a token would be gone for good, a stolen creature would return to its owner, and counters and auras are lost
+        final CardCollection own = CardLists.filter(CardUtil.getValidCardsToTarget(sa), c -> !c.isToken()
+                && ai.equals(c.getOwner()) && !c.isCommander() && c.getCounters(CounterEnumType.P1P1) == 0
+                && c.getEnchantedBy().isEmpty());
+        CardCollection choices = CardLists.filter(own, c -> hasEnabledEtbTrigger(ai, c));
+        if (choices.isEmpty()) {
+            choices = CardLists.filter(own, c -> c.getNetPower() > 0 && c.getTriggers().isEmpty()
+                    && c.getStaticAbilities().isEmpty()
+                    && c.getSpellAbilities().stream().noneMatch(SpellAbility::isActivatedAbility));
+        }
+        if (!choices.isEmpty()) {
+            sa.getTargets().add(ComputerUtilCard.getBestCreatureAI(choices));
+        }
+        return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+    }
+
+    /**
      * Checks if a permanent threatened by a stack ability or in combat can
      * be saved by bouncing.
      * @param ai controlling player
@@ -1800,6 +1862,8 @@ public class ChangeZoneAi extends SpellAbilityAi {
             return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
         } else if ("ExileCombatThreat".equals(logic)) {
             return doExileCombatThreatLogic(ai, sa);
+        } else if ("ExileToCopy".equals(logic)) {
+            return doExileToCopyLogic(ai, sa);
         }
 
         if (!sa.usesTargeting()) {
