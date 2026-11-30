@@ -4,5 +4,5 @@ Types:Legendary Creature Human Noble
 PT:2/2
 A:AB$ RollDice | Cost$ 2 G T | ResultSVar$ Result | SubAbility$ Token | SpellDescription$ Roll a six-sided die. It becomes a green Die creature token with power and toughness each equal to its result.
 SVar:Token:DB$ Token | TokenAmount$ 1 | TokenScript$ g_x_x_die | TokenPower$ Result | TokenToughness$ Result
-S:Mode$ RollDiceReroll | MaxAmount$ 1 | Cost$ 2 U tapXType<1/Card.Self+!isAbilitySick/CARDNAME> | ValidPlayer$ Player | Description$ {2}{U}, {T}: Reroll any die.
+S:Mode$ RollDiceReroll | MaxAmount$ 1 | Cost$ 2 U tapXType<1/Card.Self+!isAbilitySick/CARDNAME> | ValidPlayer$ Player | NewRoller$ You | Description$ {2}{U}, {T}: Reroll any die.
 Oracle:{2}{G}, {T}: Roll a six-sided die. It becomes a green Die creature token with power and toughness each equal to its result.\n{2}{U}, {T}: Reroll any die. (Activate only any time it makes sense.)

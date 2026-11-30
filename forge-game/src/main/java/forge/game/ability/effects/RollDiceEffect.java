@@ -131,6 +131,16 @@ public class RollDiceEffect extends SpellAbilityEffect {
         return naturalResults;
     }
 
+    public static List<Integer> getFinalResults(List<DieRollResult> results, Player player) {
+        List<Integer> naturalResults = new ArrayList<>();
+        for (DieRollResult r : results) {
+            if (r.getPlayer().equals(player)) {
+                naturalResults.add(r.getModifiedValue());
+            }
+        }
+        return naturalResults;
+    }
+
     /* (non-Javadoc)
      * @see forge.card.abilityfactory.SpellEffect#getStackDescription(java.util.Map, forge.card.spellability.SpellAbility)
      */
@@ -175,9 +185,8 @@ public class RollDiceEffect extends SpellAbilityEffect {
         Map<Player, Integer> ignoreChosenMap = Maps.newHashMap();
         Set<Card> dicePTExchanges = new HashSet<>();
 
-        final Map<AbilityKey, Object> repParams = AbilityKey.mapFromAffected(player);
         List<Integer> ignored = new ArrayList<>();
-        List<Integer> naturalRolls = rollAction(amount, sides, ignore, ignored, ignoreChosenMap, dicePTExchanges, player, repParams);
+        List<Integer> naturalRolls = rollAction(amount, sides, ignore, ignored, ignoreChosenMap, dicePTExchanges, player);
 
         if (sa != null && sa.hasParam("UseHighestRoll")) {
             naturalRolls.subList(0, naturalRolls.size() - 1).clear();
@@ -216,7 +225,13 @@ public class RollDiceEffect extends SpellAbilityEffect {
                 }
                 if (paid) {
                     int amountToReroll = diceToReroll.size();
-                    List<Integer> rerolls = rollAction(amountToReroll, sides, 0, ignored, Maps.newHashMap(), dicePTExchanges, player, repParams);
+                    if (st.hasParam("NewRoller")) {
+                        Player newRoller = AbilityUtils.getDefinedPlayers(c, st.getParam("NewRoller"), st).getFirst();
+                        for (DieRollResult r: diceToReroll) {
+                            r.setPlayer(newRoller);
+                        }
+                    }
+                    List<Integer> rerolls = rollAction(amountToReroll, sides, 0, ignored, Maps.newHashMap(), dicePTExchanges, diceToReroll.get(0).getPlayer());
                     int i = 0;
                     for (DieRollResult r: diceToReroll) {
                         r.setNaturalValue(rerolls.get(i));
@@ -268,7 +283,7 @@ public class RollDiceEffect extends SpellAbilityEffect {
                     int byAmount =  AbilityUtils.calculateAmount(c, st.getParamOrDefault("ByAmount", "1"), st);
                     if (!st.hasParam("CantDecrement")) {
                         message = Localizer.getInstance().getMessage("lblChooseRollIncrement", rollToModify, byAmount);
-                        isPositive = player.getController().chooseBinary(sa, message, PlayerController.BinaryChoiceType.IncreaseOrDecrease);
+                        isPositive = p.getController().chooseBinary(sa, message, PlayerController.BinaryChoiceType.IncreaseOrDecrease);
                     }
                     int increment = isPositive ? byAmount : -byAmount;
                     hasBeenModified = true;
@@ -373,15 +388,26 @@ public class RollDiceEffect extends SpellAbilityEffect {
         SpellAbility sourceSA = sa != null ? sa.getRootAbility() : null;
         int rollNum = 1;
         for (DieRollResult roll : resultsList) {
-            final Map<AbilityKey, Object> runParams = AbilityKey.mapFromPlayer(player);
+            Player p = roll.getPlayer();
+            final Map<AbilityKey, Object> runParams = AbilityKey.mapFromPlayer(p);
             runParams.put(AbilityKey.Sides, sides);
             runParams.put(AbilityKey.Result, roll.getModifiedValue());
             runParams.put(AbilityKey.NaturalResult, roll.getNaturalValue());
             runParams.put(AbilityKey.RolledToVisitAttractions, toVisitAttractions);
-            runParams.put(AbilityKey.Number, player.getNumRollsThisTurn() - amount + rollNum);
+            runParams.put(AbilityKey.Number, p.getNumRollsThisTurn() - amount + rollNum);
             runParams.put(AbilityKey.SourceSA, sourceSA);
-            player.getGame().getTriggerHandler().runTrigger(TriggerType.RolledDie, runParams, false);
+            p.getGame().getTriggerHandler().runTrigger(TriggerType.RolledDie, runParams, false);
             rollNum++;
+        }
+        for (Player p: player.getGame().getPlayersInTurnOrder(player)) {
+            List<Integer> finalResultsForPlayer = getFinalResults(resultsList, p);
+            if (finalResultsForPlayer.isEmpty()) continue;
+            final Map<AbilityKey, Object> runParams = AbilityKey.mapFromPlayer(p);
+            runParams.put(AbilityKey.Sides, sides);
+            runParams.put(AbilityKey.Result, finalResultsForPlayer);
+            runParams.put(AbilityKey.RolledToVisitAttractions, toVisitAttractions);
+            runParams.put(AbilityKey.SourceSA, sourceSA);
+            p.getGame().getTriggerHandler().runTrigger(TriggerType.RolledDieOnce, runParams, false);
         }
         List<Integer> finalResults;
         if (rollsResult != null) {
@@ -390,13 +416,6 @@ public class RollDiceEffect extends SpellAbilityEffect {
         } else {
             finalResults = getFinalResults(resultsList);
         }
-        final Map<AbilityKey, Object> runParams = AbilityKey.mapFromPlayer(player);
-        runParams.put(AbilityKey.Sides, sides);
-        runParams.put(AbilityKey.Result, finalResults);
-        runParams.put(AbilityKey.RolledToVisitAttractions, toVisitAttractions);
-        runParams.put(AbilityKey.SourceSA, sourceSA);
-        player.getGame().getTriggerHandler().runTrigger(TriggerType.RolledDieOnce, runParams, false);
-
         return finalResults.stream().reduce(0, Integer::sum);
     }
 
@@ -409,11 +428,11 @@ public class RollDiceEffect extends SpellAbilityEffect {
      * @param ignored         list to store ignored roll results
      * @param ignoreChosenMap mapping of players to number of rolls they can choose to ignore
      * @param player          the player performing the roll
-     * @param repParams       replacement effect parameters
      * @return list of final roll results after applying ignores and replacements, sorted in ascending order
      */
     @SuppressWarnings("unchecked")
-    private static List<Integer> rollAction(int amount, int sides, int ignore, List<Integer> ignored, Map<Player, Integer> ignoreChosenMap, Set<Card> dicePTExchanges, Player player, Map<AbilityKey, Object> repParams) {
+    private static List<Integer> rollAction(int amount, int sides, int ignore, List<Integer> ignored, Map<Player, Integer> ignoreChosenMap, Set<Card> dicePTExchanges, Player player) {
+        final Map<AbilityKey, Object> repParams = AbilityKey.mapFromAffected(player);
         repParams.put(AbilityKey.Sides, sides);
         repParams.put(AbilityKey.Number, amount);
         repParams.put(AbilityKey.Ignore, ignore);

@@ -16,7 +16,6 @@ import forge.game.staticability.StaticAbility;
 import forge.game.staticability.StaticAbilityRollDiceMod;
 import forge.game.trigger.TriggerType;
 import forge.util.Localizer;
-import org.apache.commons.lang3.StringUtils;
 
 import java.util.Arrays;
 import java.util.List;
@@ -84,7 +83,11 @@ public enum PlanarDice {
                     paid = p.getController().payCostDuringRoll(cost, modifierSA);
                 }
                 if (paid) {
-                    dieResult.get(0).setPlanarDice(rollAction(roller, riggedResult));
+                    if (st.hasParam("NewRoller")) {
+                        Player newRoller = AbilityUtils.getDefinedPlayers(c, st.getParam("NewRoller"), st).getFirst();
+                        dieResult.get(0).setPlayer(newRoller);
+                    }
+                    dieResult.get(0).setPlanarDice(rollAction(dieResult.get(0).getPlayer(), riggedResult));
                     if (st.hasParam("ModsLimit")) {
                         String[] parts = c.getSVar("ModsThisTurn").split("\\$");
                         int activationsThisTurn = Integer.parseInt(parts[1]);
@@ -97,12 +100,13 @@ public enum PlanarDice {
         }
 
         res = dieResult.get(0).getPlanarDice();
+        Player newRoller = dieResult.get(0).getPlayer();
 
         game.fireEvent(new GameEventRollDie(res));
         String message = Localizer.getInstance().getMessage("lblPlanarDiceResult", res.toString());
         game.getAction().notifyOfValue(null, roller, message, null);
 
-        final Map<AbilityKey, Object> resRepParams = AbilityKey.mapFromAffected(roller);
+        final Map<AbilityKey, Object> resRepParams = AbilityKey.mapFromAffected(newRoller);
         resRepParams.put(AbilityKey.Result, res);
 
         switch (game.getReplacementHandler().run(ReplacementType.PlanarDiceResult, resRepParams)) {
@@ -114,22 +118,21 @@ public enum PlanarDice {
             }
         }
 
-        Map<AbilityKey, Object> runParams = AbilityKey.mapFromPlayer(roller);
+        Map<AbilityKey, Object> runParams = AbilityKey.mapFromPlayer(newRoller);
         runParams.put(AbilityKey.Result, res);
         game.getTriggerHandler().runTrigger(TriggerType.PlanarDice, runParams, false);
 
         // Also run normal RolledDie and RolledDieOnce triggers
-        for (int r = 0; r < rolls; r++) {
-            runParams = AbilityKey.mapFromPlayer(roller);
-            runParams.put(AbilityKey.Sides, 6);
-            runParams.put(AbilityKey.Result, 0);
-            roller.getGame().getTriggerHandler().runTrigger(TriggerType.RolledDie, runParams, false);
-        }
+        runParams = AbilityKey.mapFromPlayer(newRoller);
+        runParams.put(AbilityKey.Sides, 6);
+        runParams.put(AbilityKey.Result, 0);
+        newRoller.getGame().getTriggerHandler().runTrigger(TriggerType.RolledDie, runParams, false);
 
-        runParams = AbilityKey.mapFromPlayer(roller);
+
+        runParams = AbilityKey.mapFromPlayer(newRoller);
         runParams.put(AbilityKey.Sides, 6);
         runParams.put(AbilityKey.Result, Arrays.asList(0));
-        roller.getGame().getTriggerHandler().runTrigger(TriggerType.RolledDieOnce, runParams, false);
+        newRoller.getGame().getTriggerHandler().runTrigger(TriggerType.RolledDieOnce, runParams, false);
 
         if (res == Chaos) {
             runParams = AbilityKey.mapFromPlayer(roller);

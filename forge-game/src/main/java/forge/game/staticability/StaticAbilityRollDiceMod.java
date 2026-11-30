@@ -7,6 +7,7 @@ import forge.game.cost.Cost;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
 import forge.game.zone.ZoneType;
+import forge.util.Expressions;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -33,9 +34,6 @@ public class StaticAbilityRollDiceMod {
 
     public static boolean isValid(StaticAbility stAb, final Player affected, final Player controller, int sides, List<RollDiceEffect.DieRollResult> rolls) {
         Card c = stAb.getHostCard();
-        if (!stAb.matchesValidParam("ValidPlayer", affected)) {
-            return false;
-        }
         if (controller != null && !stAb.getHostCard().getController().equals(controller)) {
             return false;
         }
@@ -65,9 +63,20 @@ public class StaticAbilityRollDiceMod {
 
     public static List<RollDiceEffect.DieRollResult> affectedRolls(StaticAbility stAb, List<RollDiceEffect.DieRollResult> rolls) {
         ArrayList<RollDiceEffect.DieRollResult> affectedRolls = new ArrayList<>(rolls);
-        if (stAb.hasParam("RollResult")) {
-            int rollResult = AbilityUtils.calculateAmount(stAb.getHostCard(), stAb.getParam("RollResult"), stAb);
-            affectedRolls.removeIf(r->r.getModifiedValue() != rollResult);
+        affectedRolls.removeIf(r -> !stAb.matchesValidParam("ValidPlayer", r.getPlayer()));
+        if (stAb.hasParam("ValidResult")) {
+            affectedRolls.removeIf(r -> r.getPlanarDice() != null);
+            if (affectedRolls.isEmpty()) {
+                return affectedRolls;
+            }
+            Card host = stAb.getHostCard();
+            String compare = stAb.getParam("ValidResult");
+            String operator = compare.substring(0, 2);
+            String operand = compare.substring(2);
+
+            final int operandValue = AbilityUtils.calculateAmount(host, operand, stAb);
+
+            affectedRolls.removeIf(r -> !Expressions.compare(r.getModifiedValue(), operator, operandValue));
         }
         return affectedRolls;
     }
