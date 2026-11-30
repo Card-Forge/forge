@@ -1,5 +1,5 @@
 Name:Summitfest Closing Ceremony
-ManaCost:3 U R
+ManaCost:4 U R
 Types:Instant
 K:Starting intensity:3
 T:Mode$ SpellCast | ValidCard$ Instant.Other,Sorcery.Other | ValidActivatingPlayer$ You | TriggerZones$ Hand,Library,Graveyard,Exile,Stack | Static$ True | Execute$ TrigIntensify | TriggerDescription$ Covercast — Whenever you cast another instant or sorcery spell, if five or more mana was spent to cast it, this card intensifies.
