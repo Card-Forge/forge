@@ -4,9 +4,19 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import forge.game.ability.AbilityKey;
+import forge.game.ability.AbilityUtils;
+import forge.game.ability.effects.RollDiceEffect;
+import forge.game.card.Card;
+import forge.game.cost.Cost;
+import forge.game.event.GameEventRollDie;
 import forge.game.player.Player;
 import forge.game.replacement.ReplacementType;
+import forge.game.spellability.SpellAbility;
+import forge.game.staticability.StaticAbility;
+import forge.game.staticability.StaticAbilityRollDiceMod;
 import forge.game.trigger.TriggerType;
+import forge.util.Localizer;
+import org.apache.commons.lang3.StringUtils;
 
 import java.util.Arrays;
 import java.util.List;
@@ -43,15 +53,7 @@ public enum PlanarDice {
 
         List<PlanarDice> results = Lists.newArrayList();
         for (int r = 0; r < rolls; r++) {
-            PlanarDice thisRoll = Blank;
-            int i = forge.util.MyRandom.getRandom().nextInt(6);
-            roller.roll();
-            if (riggedResult != null)
-                thisRoll = riggedResult;
-            else if (i == 0)
-                thisRoll = Planeswalk;
-            else if (i == 1)
-                thisRoll = Chaos;
+            PlanarDice thisRoll = rollAction(roller, riggedResult);
             results.add(thisRoll);
         }
 
@@ -62,6 +64,43 @@ public enum PlanarDice {
             }
         }
         PlanarDice res = results.get(0);
+        List<RollDiceEffect.DieRollResult> dieResult = List.of(new RollDiceEffect.DieRollResult(res, roller));
+        for (Player p: roller.getGame().getPlayersInTurnOrder(roller)) {
+            List<StaticAbility> canRerollDice = StaticAbilityRollDiceMod.getDiceRerollAbilities(roller, p, 6, dieResult);
+            if (!canRerollDice.isEmpty()) {
+                game.fireEvent(new GameEventRollDie(res));
+                String message = Localizer.getInstance().getMessage("lblPlanarDiceResult", res.toString());
+                p.getController().notifyOfValue(null, roller, message);
+            }
+            while (!canRerollDice.isEmpty()) {
+                String message = Localizer.getInstance().getMessage("lblChooseRerollCard");
+                StaticAbility st = p.getController().chooseAbilityToModifyWith(canRerollDice, message);
+                if (st == null) break;
+                Card c = st.getHostCard();
+                boolean paid = true;
+                if (st.hasParam("Cost")) {
+                    SpellAbility modifierSA = c.getFirstSpellAbility();
+                    Cost cost = new Cost(st.getParam("Cost"), false);
+                    paid = p.getController().payCostDuringRoll(cost, modifierSA);
+                }
+                if (paid) {
+                    dieResult.get(0).setPlanarDice(rollAction(roller, riggedResult));
+                    if (st.hasParam("ModsLimit")) {
+                        String[] parts = c.getSVar("ModsThisTurn").split("\\$");
+                        int activationsThisTurn = Integer.parseInt(parts[1]);
+                        activationsThisTurn += 1;
+                        c.setSVar("ModsThisTurn", "Number$" + activationsThisTurn);
+                    }
+                }
+                canRerollDice = StaticAbilityRollDiceMod.getDiceRerollAbilities(roller, p, 6, dieResult);
+            }
+        }
+
+        res = dieResult.get(0).getPlanarDice();
+
+        game.fireEvent(new GameEventRollDie(res));
+        String message = Localizer.getInstance().getMessage("lblPlanarDiceResult", res.toString());
+        game.getAction().notifyOfValue(null, roller, message, null);
 
         final Map<AbilityKey, Object> resRepParams = AbilityKey.mapFromAffected(roller);
         resRepParams.put(AbilityKey.Result, res);
@@ -98,6 +137,19 @@ public enum PlanarDice {
         }
 
         return res;
+    }
+
+    public static PlanarDice rollAction(Player roller, PlanarDice riggedResult) {
+        PlanarDice thisRoll = Blank;
+        int i = forge.util.MyRandom.getRandom().nextInt(6);
+        roller.roll();
+        if (riggedResult != null)
+            thisRoll = riggedResult;
+        else if (i == 0)
+            thisRoll = Planeswalk;
+        else if (i == 1)
+            thisRoll = Chaos;
+        return thisRoll;
     }
 
     /**

@@ -557,6 +557,11 @@ public class PlayerControllerForTests extends PlayerController {
     }
 
     @Override
+    public StaticAbility chooseAbilityToModifyWith(List<StaticAbility> abilities, String message) {
+        return null;
+    }
+
+    @Override
     public Object vote(SpellAbility sa, String prompt, List<Object> options, ListMultimap<Object, Player> votes, Player forPlayer, boolean optional) {
         return chooseItem(options);
     }
@@ -591,7 +596,7 @@ public class PlayerControllerForTests extends PlayerController {
     }
 
     @Override
-    public StaticAbility chooseSingleStaticAbility(List<StaticAbility> possibleStatics, String message) {
+    public StaticAbility chooseSingleStaticAbility(List<StaticAbility> possibleStatics) {
         // TODO Auto-generated method stub
         return Iterables.getFirst(possibleStatics, null);
     }

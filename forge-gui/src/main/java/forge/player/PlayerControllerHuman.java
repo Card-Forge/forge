@@ -1543,6 +1543,11 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
     }
 
     @Override
+    public StaticAbility chooseAbilityToModifyWith(List<StaticAbility> abilities, String message) {
+        return getGui().oneOrNone(message, abilities);
+    }
+
+    @Override
     public Object vote(final SpellAbility sa, final String prompt, final List<Object> options,
                        final ListMultimap<Object, Player> votes, Player forPlayer, boolean optional) {
         if (sa.hasParam("Choices")) {
@@ -2309,16 +2314,17 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
     }
 
     @Override
-    public StaticAbility chooseSingleStaticAbility(final List<StaticAbility> possibleStatics, String message) {
+    public StaticAbility chooseSingleStaticAbility(final List<StaticAbility> possibleStatics) {
         final StaticAbility first = possibleStatics.get(0);
         boolean isCostReduction = first.getMode().contains(StaticAbilityMode.ReduceCost);
         // return first option without prompting if all options are the same, or if they don't care about ordering costs
         if (possibleStatics.size() == 1 || (isCostReduction && !isFullControl(FullControlFlag.ChooseCostOrder))) {
             return first;
         }
+        String prompt = Localizer.getInstance().getMessage(isCostReduction ? "lblChooseCostReduction" : "lblChooseAbilityToPlay");
         if (!GuiBase.isNetPlay(getGui())) //non network game don't need serialization
-            return getGui().one(message, possibleStatics);
-        StaticAbilityView stv = getGui().one(message, possibleStatics.stream().map(StaticAbility::getView).collect(Collectors.toList()));
+            return getGui().one(prompt, possibleStatics);
+        StaticAbilityView stv = getGui().one(prompt, possibleStatics.stream().map(StaticAbility::getView).collect(Collectors.toList()));
         return possibleStatics.stream().filter(st -> st.getId() == stv.getId()).findAny().orElse(first);
     }
 

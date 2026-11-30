@@ -892,6 +892,11 @@ public class PlayerControllerAi extends PlayerController {
         return Aggregates.random(swapChoices);
     }
 
+    @Override
+    public StaticAbility chooseAbilityToModifyWith(List<StaticAbility> abilities, String message) {
+        return null;
+    }
+
     /** Momir Basic and MoJhoSto: every deck is basic lands, the avatar in the command zone is the whole game. */
     private boolean isBasicLandDeckVariant() {
         final forge.game.GameRules rules = player.getGame().getRules();
@@ -1411,7 +1416,7 @@ public class PlayerControllerAi extends PlayerController {
     }
 
     @Override
-    public StaticAbility chooseSingleStaticAbility(List<StaticAbility> possibleStatics, String message) {
+    public StaticAbility chooseSingleStaticAbility(List<StaticAbility> possibleStatics) {
         // only matters in corner cases
         return Iterables.getFirst(possibleStatics, null);
     }

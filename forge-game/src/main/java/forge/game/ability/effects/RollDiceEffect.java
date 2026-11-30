@@ -2,6 +2,7 @@ package forge.game.ability.effects;
 
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
+import forge.game.PlanarDice;
 import forge.game.ability.AbilityKey;
 import forge.game.ability.AbilityUtils;
 import forge.game.ability.SpellAbilityEffect;
@@ -47,11 +48,19 @@ public class RollDiceEffect extends SpellAbilityEffect {
         private int index;
         private int naturalValue;
         private int modifiedValue;
+        private Player player;
+        private PlanarDice planarDice;
 
-        public DieRollResult(int index, int naturalValue, int modifiedValue) {
+        public DieRollResult(int index, int naturalValue, int modifiedValue, Player player) {
             this.index =index;
             this.naturalValue = naturalValue;
             this.modifiedValue = modifiedValue;
+            this.player = player;
+        }
+
+        public DieRollResult(PlanarDice planarDice, Player player) {
+            this.planarDice = planarDice;
+            this.player = player;
         }
 
         public int getIndex() {
@@ -60,6 +69,14 @@ public class RollDiceEffect extends SpellAbilityEffect {
 
         public void setIndex(int index) {
             this.index = index;
+        }
+
+        public Player getPlayer() {
+            return player;
+        }
+
+        public void setPlayer(Player player) {
+            this.player = player;
         }
 
         public int getNaturalValue() {
@@ -76,6 +93,9 @@ public class RollDiceEffect extends SpellAbilityEffect {
             this.modifiedValue = modifiedValue;
         }
 
+        public PlanarDice getPlanarDice() { return planarDice; }
+        public void setPlanarDice (PlanarDice planarDice) { this.planarDice = planarDice; }
+
         public boolean equals(DieRollResult otherResult) {
             return this.index == otherResult.index;
         }
@@ -86,11 +106,11 @@ public class RollDiceEffect extends SpellAbilityEffect {
         }
     }
 
-    public static List<DieRollResult> getResultsList(List<Integer> naturalResults) {
+    public static List<DieRollResult> getResultsList(List<Integer> naturalResults, Player player) {
         List<DieRollResult> results = new ArrayList<>();
         for (int i = 0; i < naturalResults.size(); i++) {
             int r = naturalResults.get(i);
-            results.add(new DieRollResult(i, r, r));
+            results.add(new DieRollResult(i, r, r, player));
         }
         return results;
     }
@@ -162,7 +182,7 @@ public class RollDiceEffect extends SpellAbilityEffect {
         if (sa != null && sa.hasParam("UseHighestRoll")) {
             naturalRolls.subList(0, naturalRolls.size() - 1).clear();
         }
-        List<DieRollResult> resultsList = getResultsList(naturalRolls);
+        List<DieRollResult> resultsList = getResultsList(naturalRolls, player);
 
         // Reroll Phase:
         for (Player p: player.getGame().getPlayersInTurnOrder(player)) {
@@ -176,13 +196,14 @@ public class RollDiceEffect extends SpellAbilityEffect {
             }
             while (!canRerollDice.isEmpty()) {
                 String message = Localizer.getInstance().getMessage("lblChooseRerollCard");
-                StaticAbility st = p.getController().chooseSingleStaticAbility(canRerollDice, message);
+                StaticAbility st = p.getController().chooseAbilityToModifyWith(canRerollDice, message);
+                if (st == null) break;
                 Card c = st.getHostCard();
-                int max = naturalRolls.size();
+                List<DieRollResult> filteredResults = StaticAbilityRollDiceMod.affectedRolls(st, resultsList);
+                int max = filteredResults.size();
                 if (st.hasParam("MaxAmount")) {
                     max = AbilityUtils.calculateAmount(c, st.getParam("MaxAmount"), st);
                 }
-                List<DieRollResult> filteredResults = StaticAbilityRollDiceMod.affectedRolls(st, resultsList);
                 List<DieRollResult> diceToReroll = p.getController().chooseDiceToReroll(filteredResults, max);
                 if (diceToReroll.isEmpty()) {
                     break;
@@ -228,11 +249,13 @@ public class RollDiceEffect extends SpellAbilityEffect {
         for (Player p: player.getGame().getPlayersInTurnOrder(player)) {
             List<StaticAbility> canIncrementDice = StaticAbilityRollDiceMod.getDiceIncrementAbilities(player, p, sides, resultsList);
             while(!canIncrementDice.isEmpty()) {
-                DieRollResult rollToModify = p.getController().chooseRollToModify(resultsList);
+                String message = Localizer.getInstance().getMessage("lblChooseRollIncrementCard");
+                StaticAbility st = p.getController().chooseAbilityToModifyWith(canIncrementDice, message);
+                if (st == null) break;;
+                List<DieRollResult> filteredResults = StaticAbilityRollDiceMod.affectedRolls(st, resultsList);
+                DieRollResult rollToModify = p.getController().chooseRollToModify(filteredResults);
                 if (rollToModify == null) {break;}
 
-                String message = Localizer.getInstance().getMessage("lblChooseRollIncrementCard", rollToModify);
-                StaticAbility st = p.getController().chooseSingleStaticAbility(canIncrementDice, message);
                 Card c = st.getHostCard();
                 boolean paid = true;
                 if (st.hasParam("Cost")) {

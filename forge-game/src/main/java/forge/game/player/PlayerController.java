@@ -303,6 +303,7 @@ public abstract class PlayerController {
     public abstract RollDiceEffect.DieRollResult chooseRollToModify(List<RollDiceEffect.DieRollResult> rolls);
     public abstract RollDiceEffect.DieRollResult chooseRollToSwap(List<RollDiceEffect.DieRollResult> rolls);
     public abstract String chooseRollSwapValue(List<String> swapChoices, Integer currentResult, int power, int toughness);
+    public abstract StaticAbility chooseAbilityToModifyWith(List<StaticAbility> abilities, String message);
 
     public abstract Object vote(SpellAbility sa, String prompt, List<Object> options, ListMultimap<Object, Player> votes, Player forPlayer, boolean optional);
 
@@ -348,7 +349,7 @@ public abstract class PlayerController {
 
     public abstract boolean confirmPayment(CostPart costPart, String string, SpellAbility sa);
     public abstract ReplacementEffect chooseSingleReplacementEffect(List<ReplacementEffect> possibleReplacers);
-    public abstract StaticAbility chooseSingleStaticAbility(List<StaticAbility> possibleReplacers, String message);
+    public abstract StaticAbility chooseSingleStaticAbility(List<StaticAbility> possibleReplacers);
     public abstract String chooseProtectionType(SpellAbility sa, List<String> choices);
 
     public abstract void revealAnte(String message, Multimap<Player, PaperCard> removedAnteCards);
