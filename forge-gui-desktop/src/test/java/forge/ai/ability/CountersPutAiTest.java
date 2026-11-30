@@ -14,6 +14,7 @@ import forge.game.ability.ApiType;
 import forge.game.card.Card;
 import forge.game.card.CounterEnumType;
 import forge.game.combat.Combat;
+import forge.game.combat.CombatUtil;
 import forge.game.cost.CostSacrifice;
 import forge.game.cost.PaymentDecision;
 import forge.game.keyword.Keyword;
@@ -23,6 +24,8 @@ import forge.game.spellability.SpellAbility;
 import forge.game.zone.ZoneType;
 import org.testng.annotations.Test;
 import org.testng.annotations.DataProvider;
+
+import java.util.List;
 
 import static junit.framework.Assert.assertEquals;
 import static junit.framework.Assert.assertFalse;
@@ -167,6 +170,71 @@ public class CountersPutAiTest extends SimulationTest {
         feeder.setCounters(CounterEnumType.P1P1, 3);
         assertFalse("no more sacrifices are needed once the combat goal is met",
                 logic.canPlayWithSubs(ai, growth).willingToPlay());
+    }
+
+    @DataProvider
+    public Object[][] deathtouchCombat() {
+        return new Object[][] {
+            {true, "Wren's Run Vanquisher", "", 2, false},
+            {false, "Wren's Run Vanquisher", "", 1, false},
+            {true, "Glissa, the Traitor", "", 0, false},
+            {true, "Wren's Run Vanquisher", "First Strike", 2, true},
+            {true, "Wren's Run Vanquisher", "Double Strike", 1, false},
+            {true, "Glissa, the Traitor", "Double Strike", 2, false}
+        };
+    }
+
+    @Test(dataProvider = "deathtouchCombat")
+    public void aristocratOnlySacrificesForDamageItCanDealAgainstDeathtouch(final boolean attacking,
+            final String enemyName, final String strikeKeyword, final int sacrifices, final boolean outletSurvives) {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        final Player opponent = game.getPlayers().get(0);
+        ((LobbyPlayerAi) ai.getLobbyPlayer()).setAiProfile("Default");
+        final Card outlet = addCard(attacking ? "Carrion Feeder" : "Unburied Earthcarver", ai);
+        final Card enemy = addCard(enemyName, opponent);
+        if (!strikeKeyword.isEmpty()) {
+            outlet.addChangedCardKeywords(List.of(strikeKeyword), null, false, game.getNextTimestamp(), null);
+        }
+        addTokens("w_0_1_goat", 3, ai);
+        addCards("Swamp", 4, ai);
+        final SpellAbility growth = counterAbility(outlet, ai);
+        final SpellAbilityAi logic = SpellApiToAi.Converter.get(growth);
+
+        final Player active = attacking ? ai : opponent;
+        game.getPhaseHandler().devModeSet(PhaseType.COMBAT_DECLARE_BLOCKERS, active);
+        final Combat combat = new Combat(active);
+        final Card attacker = attacking ? outlet : enemy;
+        final Card blocker = attacking ? enemy : outlet;
+        attacker.setSickness(false);
+        combat.addAttacker(attacker, attacking ? opponent : ai);
+        assertTrue("the blocker can legally block the attacker", CombatUtil.canBlock(attacker, blocker));
+        combat.addBlocker(attacker, blocker);
+        combat.setBlocked(attacker, true);
+        game.getPhaseHandler().setCombat(combat);
+
+        for (int i = 0; i < sacrifices; i++) {
+            assertTrue("the outlet can grow to deal lethal damage", logic.canPlayWithSubs(ai, growth).willingToPlay());
+            game.copyLastState();
+            assertTrue("the actual activation can be paid and resolved", ComputerUtil.playNoStack(ai, growth, game, false));
+        }
+        assertFalse("extra toughness cannot save the outlet from deathtouch",
+                logic.canPlayWithSubs(ai, growth).willingToPlay());
+        assertEquals(sacrifices, outlet.getCounters(CounterEnumType.P1P1));
+        assertEquals("only the needed Goats are sacrificed", 4 - sacrifices, ai.getCreaturesInPlay().size());
+
+        combat.orderBlockersForDamageAssignment();
+        combat.orderAttackersForDamageAssignment();
+        for (final boolean firstStrike : new boolean[] {true, false}) {
+            if (combat.assignCombatDamage(firstStrike)) {
+                combat.dealAssignedDamage();
+                game.getAction().checkStateEffects(true);
+                combat.removeAbsentCombatants();
+            }
+        }
+        assertEquals("outlet survival after combat damage", outletSurvives, ai.getCreaturesInPlay().contains(outlet));
+        assertEquals("deathtouch creature survival after combat damage", sacrifices == 0,
+                opponent.getCreaturesInPlay().contains(enemy));
     }
 
     @Test

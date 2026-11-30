@@ -420,15 +420,66 @@ public class SpecialAiLogic {
                 c -> isExpendableAristocratFodder(ai, sa, source, c)
                         || ComputerUtilCombat.combatantWouldBeDestroyed(ai, c, combat));
         final boolean sourceCantDie = ComputerUtilCombat.combatantCantBeDestroyed(ai, source);
-        final int damage = sourceCantDie ? 0 : Aggregates.sum(enemies, Card::getNetCombatDamage);
-        final int sacsToSurvive = sourceCantDie ? 0
-                : Math.max(0, (int) Math.ceil((damage - source.getNetToughness() + source.getDamage() + 1) / (double) counters));
-        final int sacsToKill = Math.max(0, (int) Math.ceil(
-                (Aggregates.min(enemies, Card::getLethalDamage) - source.getNetCombatDamage()) / (double) counters));
-        final int needed = Math.max(sacsToSurvive, sacsToKill);
+        final int needed;
+        if (!sourceCantDie && enemies.stream().anyMatch(enemy -> enemy.hasKeyword(Keyword.DEATHTOUCH)
+                && ComputerUtilCombat.predictDamageTo(source, enemy.getNetCombatDamage(), enemy, true) > 0)) {
+            needed = aristocratSacrificesAgainstDeathtouch(ai, source, enemies, counters, suitable.size(), combat);
+        } else {
+            final int damage = sourceCantDie ? 0 : Aggregates.sum(enemies, Card::getNetCombatDamage);
+            final int sacsToSurvive = sourceCantDie ? 0
+                    : Math.max(0, (int) Math.ceil((damage - source.getNetToughness() + source.getDamage() + 1) / (double) counters));
+            final int sacsToKill = Math.max(0, (int) Math.ceil(
+                    (Aggregates.min(enemies, Card::getLethalDamage) - source.getNetCombatDamage()) / (double) counters));
+            needed = Math.max(sacsToSurvive, sacsToKill);
+        }
         return needed > 0 && suitable.size() >= needed
                 ? new AiAbilityDecision(100, AiPlayDecision.ImpactCombat)
                 : new AiAbilityDecision(0, AiPlayDecision.DoesntImpactCombat);
+    }
+
+    private static int aristocratSacrificesAgainstDeathtouch(final Player ai, final Card source,
+            final List<Card> enemies, final int counters, final int maxSacrifices, final Combat combat) {
+        final int unaffordable = maxSacrifices + 1;
+        if (source.assignNoCombatDamage()) {
+            return unaffordable;
+        }
+
+        int earlyDamage = 0;
+        boolean earlyDeathtouch = false;
+        for (final Card enemy : enemies) {
+            if (ComputerUtilCombat.dealsFirstStrikeDamage(enemy, true, combat)) {
+                final int damage = ComputerUtilCombat.predictDamageTo(source, enemy.getNetCombatDamage(), enemy, true);
+                earlyDamage += damage;
+                earlyDeathtouch |= damage > 0 && enemy.hasKeyword(Keyword.DEATHTOUCH);
+            }
+        }
+
+        final boolean strikesEarly = ComputerUtilCombat.dealsFirstStrikeDamage(source, true, combat);
+        if (earlyDeathtouch && !strikesEarly) {
+            return unaffordable;
+        }
+        final CardCollection killable = CardLists.filter(enemies,
+                enemy -> source.isWitherDamage() || !ComputerUtilCombat.combatantCantBeDestroyed(ai, enemy));
+        final int damagePerCounter = !source.toughnessAssignsDamage() && source.negateCombatAssignedDamage() ? -1 : 1;
+        for (int needed = 0; needed <= maxSacrifices; needed++) {
+            final int growth = needed * counters;
+            final boolean strikesLate = source.hasSecondStrike() && !earlyDeathtouch
+                    && earlyDamage < source.getNetToughness() - source.getDamage() + growth;
+            // A lethal hit in a damage step doesn't stop the outlet from dealing damage in that same step.
+            final int hits = (strikesEarly ? 1 : 0) + (strikesLate ? 1 : 0);
+            final int damagePerHit = source.getNetCombatDamage() + growth * damagePerCounter;
+            if (hits == 0 || damagePerHit <= 0) {
+                continue;
+            }
+            for (final Card enemy : killable) {
+                final int damage = ComputerUtilCombat.predictDamageTo(enemy, damagePerHit, source, true);
+                if (damage > 0 && (source.hasKeyword(Keyword.DEATHTOUCH)
+                        || damage * hits >= ComputerUtilCombat.getDamageToKill(enemy, false))) {
+                    return needed;
+                }
+            }
+        }
+        return unaffordable;
     }
 
     // AF Branch Counterspell with UnlessCost logic (Bring the Ending, Anticognition)
