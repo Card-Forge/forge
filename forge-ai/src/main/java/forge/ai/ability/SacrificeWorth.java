@@ -6,9 +6,11 @@ import forge.game.ability.AbilityUtils;
 import forge.game.ability.ApiType;
 import forge.game.card.Card;
 import forge.game.card.CardCollection;
+import forge.game.card.CardCollectionView;
 import forge.game.card.CardLists;
 import forge.game.card.CardPredicates;
 import forge.game.player.Player;
+import forge.game.player.PlayerCollection;
 import forge.game.spellability.SpellAbility;
 import forge.game.zone.ZoneType;
 
@@ -59,6 +61,9 @@ public final class SacrificeWorth {
             if (chosen == null || chosen.isEmpty()) {
                 return false;
             }
+            if (usesMatchingSacrificePayoff(ai, sa)) {
+                return true; // The chooser already compared the payoff and the payment.
+            }
             if (diesWithoutSacrificing(ai, sa)) {
                 return true; // the sacrifice is what keeps the AI alive: whatever the chooser gives up
             }
@@ -70,6 +75,42 @@ public final class SacrificeWorth {
         } catch (final RuntimeException e) {
             return true;
         }
+    }
+
+    public static boolean usesMatchingSacrificePayoff(final Player ai, final SpellAbility sa) {
+        return ai.equals(sa.getActivatingPlayer())
+                && "MatchingSacrificePayoff".equals(sa.getParam("AIPermanentSacPreference"));
+    }
+
+    /** Score an optional sacrifice whose opponents can match its type or grant a payoff. */
+    public static Card chooseMatchingSacrifice(final Player ai, final SpellAbility sa,
+            final CardCollectionView candidates) {
+        final SpellAbility repeat = sa.findSubAbilityByType(ApiType.RepeatEach);
+        final SpellAbility response = repeat == null ? null : repeat.getAdditionalAbility("RepeatSubAbility");
+        if (response == null || response.getApi() != ApiType.Sacrifice) {
+            return null;
+        }
+        final int refusalPayoff = reward(response);
+        final PlayerCollection opponents = ai.getOpponents();
+        Card best = null;
+        int bestNet = 0;
+        int bestCost = Integer.MAX_VALUE;
+        for (final Card candidate : candidates) {
+            final int ownCost = cost(ai, candidate);
+            int net = -ownCost;
+            for (final Player opponent : opponents) {
+                final int cheapestMatch = opponent.getCardsIn(ZoneType.Battlefield).stream()
+                        .filter(c -> c.sharesCardTypeWith(candidate) && c.canBeSacrificedBy(response, true))
+                        .mapToInt(c -> cost(opponent, c)).min().orElse(refusalPayoff);
+                net += Math.min(cheapestMatch, refusalPayoff);
+            }
+            if (net > 0 && (net > bestNet || net == bestNet && ownCost < bestCost)) {
+                best = candidate;
+                bestNet = net;
+                bestCost = ownCost;
+            }
+        }
+        return best;
     }
 
     /**

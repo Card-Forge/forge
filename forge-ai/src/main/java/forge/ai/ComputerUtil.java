@@ -21,6 +21,7 @@ import com.google.common.collect.*;
 
 import forge.ai.AiCardMemory.MemorySet;
 import forge.ai.ability.ProtectAi;
+import forge.ai.ability.SacrificeWorth;
 import forge.ai.ability.TokenAi;
 import forge.ai.simulation.OpeningHand;
 import forge.ai.simulation.RampPlan;
@@ -953,6 +954,16 @@ public class ComputerUtil {
             remaining.remove(host);
         }
 
+        if (isOptional && !destroy && SacrificeWorth.usesMatchingSacrificePayoff(ai, source)) {
+            if (amount > 0) {
+                final Card choice = SacrificeWorth.chooseMatchingSacrifice(ai, source, remaining);
+                if (choice != null) {
+                    sacrificed.add(choice);
+                }
+            }
+            return sacrificed;
+        }
+
         if (isOptional && (source.isKeyword(Keyword.DEVOUR) || source.isKeyword(Keyword.EXPLOIT))) {
             if (source.isKeyword(Keyword.EXPLOIT)) {
                 for (Trigger t : host.getTriggers()) {
@@ -1065,10 +1076,7 @@ public class ComputerUtil {
             c = ComputerUtilCard.getWorstLand(CardLists.filter(remaining, CardPredicates.LANDS));
         }
         else {
-            c = choosePreferredSacrificeTypePermanent(ai, source, remaining);
-            if (c == null) {
-                c = ComputerUtilCard.getWorstPermanentAI(remaining, false, false, false, false);
-            }
+            c = ComputerUtilCard.getWorstPermanentAI(remaining, false, false, false, false);
         }
 
         if (c != null && c.isEnchanted()) {
@@ -1080,50 +1088,6 @@ public class ComputerUtil {
             }
         }
         return c;
-    }
-
-    private static Card choosePreferredSacrificeTypePermanent(final Player ai, final SpellAbility source,
-            final CardCollection remaining) {
-        if (source == null || !"DeckMostProminentType".equals(source.getParam("AIPermanentSacPreference"))) {
-            return null;
-        }
-
-        final EnumSet<CardType.CoreType> validTypes = EnumSet.noneOf(CardType.CoreType.class);
-        final CardCollection nonlandTokens = new CardCollection();
-        for (Card card : remaining) {
-            validTypes.addAll(card.getType().getCoreTypes());
-            if (card.isToken() && !card.isLand()) {
-                nonlandTokens.add(card);
-            }
-        }
-
-        validTypes.remove(CardType.CoreType.Land);
-        if (validTypes.isEmpty()) {
-            return null;
-        }
-
-        CardType.CoreType preferredType = null;
-        if (!nonlandTokens.isEmpty()) {
-            preferredType = ComputerUtilCard.getMostProminentCardType(nonlandTokens, validTypes);
-        }
-        if (preferredType == null) {
-            preferredType = ComputerUtilCard.getMostProminentCardType(ai.getAllCards(), validTypes);
-        }
-
-        return chooseWorstPermanentWithSacrificeTypeBias(remaining, preferredType);
-    }
-
-    private static Card chooseWorstPermanentWithSacrificeTypeBias(final CardCollection remaining,
-            final CardType.CoreType preferredType) {
-        if (preferredType == null) {
-            return null;
-        }
-        final CardCollection preferred = CardLists.filter(remaining, card -> card.getType().hasType(preferredType));
-        return ComputerUtilCard.getWorstPermanentAI(preferred,
-                preferredType == CardType.CoreType.Enchantment,
-                false,
-                preferredType == CardType.CoreType.Artifact,
-                preferredType == CardType.CoreType.Creature);
     }
 
     public static boolean canRegenerate(Player ai, final Card card) {

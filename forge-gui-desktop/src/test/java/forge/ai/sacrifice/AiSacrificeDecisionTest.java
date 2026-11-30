@@ -144,29 +144,23 @@ public class AiSacrificeDecisionTest extends AITest {
     }
 
     @Test
-    public void mixedPermanentPreferenceIsOptInAndRetainsMandatoryFallback() {
+    public void korvoldUsesOrdinarySacrificeValueAndRetainsMandatoryFallback() {
         final Game game = initAndCreateGame();
         final Player ai = game.getPlayers().get(1);
-        final Card braids = addCard("Braids, Arisen Nightmare", ai);
-        final Card goat = addToken("w_0_1_goat", ai);
-        final Card ring = addCard("Sol Ring", ai);
+        final Card korvold = addCard("Korvold, Fae-Cursed King", ai);
+        final Card creature = addCard("Serra Angel", ai);
+        final Card artifact = addCard("Darksteel Relic", ai);
         final Card land = addCard("Swamp", ai);
-        final SpellAbility sacrifice = AbilityFactory.getAbility(
-                "DB$ Sacrifice | Defined$ You | SacValid$ Permanent | Amount$ 1"
-                + " | AIPermanentSacPreference$ DeckMostProminentType", braids);
+        final SpellAbility sacrifice = korvold.getTriggers().get(0).ensureAbility();
         sacrifice.setActivatingPlayer(ai);
-        final CardCollection options = new CardCollection(ai.getCardsIn(ZoneType.Battlefield));
 
-        CardCollection chosen = ComputerUtil.choosePermanentsToSacrifice(ai, options, 1, sacrifice, false, true);
-        AssertJUnit.assertEquals(1, chosen.size());
-        AssertJUnit.assertTrue("prefer the nonland token's type", chosen.contains(goat));
-        sacrifice.getMapParams().remove("AIPermanentSacPreference");
-        chosen = ComputerUtil.choosePermanentsToSacrifice(ai, options, 1, sacrifice, false, true);
-        AssertJUnit.assertEquals(1, chosen.size());
-        AssertJUnit.assertTrue("ordinary mixed-permanent selection is unchanged", chosen.contains(ring));
+        game.copyLastState();
+        AbilityUtils.resolve(sacrifice);
+        AssertJUnit.assertTrue("Korvold sacrifices the cheaper artifact", ai.getCardsIn(ZoneType.Graveyard).contains(artifact));
+        AssertJUnit.assertTrue(ai.getCreaturesInPlay().contains(creature));
+        AssertJUnit.assertTrue(ai.getCreaturesInPlay().contains(korvold));
 
-        sacrifice.getMapParams().put("AIPermanentSacPreference", "DeckMostProminentType");
-        chosen = ComputerUtil.choosePermanentsToSacrifice(
+        CardCollection chosen = ComputerUtil.choosePermanentsToSacrifice(
                 ai, new CardCollection(land), 1, sacrifice, false, false);
         AssertJUnit.assertTrue("a mandatory sacrifice still uses a land when necessary", chosen.contains(land));
         AssertJUnit.assertTrue(SpellApiToAi.Converter.get(ApiType.Sacrifice).doTrigger(ai, sacrifice, true));
@@ -176,6 +170,60 @@ public class AiSacrificeDecisionTest extends AITest {
         mandatory.setActivatingPlayer(ai);
         chosen = ComputerUtil.choosePermanentsToSacrifice(ai, new CardCollection(centaur), 1, mandatory, false, false);
         AssertJUnit.assertTrue("mandatory ExceptSelf still sacrifices its source as a last resort", chosen.contains(centaur));
+    }
+
+    @DataProvider
+    public Object[][] braidsOpponentBoards() {
+        return new Object[][] {
+            {"Grizzly Bears", "Glorious Anthem", false, false, true},
+            {"Darksteel Relic", "Glorious Anthem", false, true, true},
+            {"Wall of Wood", "Wall of Wood", true, true, false}
+        };
+    }
+
+    @Test(dataProvider = "braidsOpponentBoards")
+    public void braidsWeighsTheOpponentsMatchingSacrifices(final String firstPermanent, final String secondPermanent,
+            final boolean bothHaveArtifacts, final boolean sacrificeCreature, final boolean guaranteedDraws) {
+        final Game game = initAndCreateThreePlayerGame();
+        final Player ai = game.getPlayers().get(1);
+        final Player first = game.getPlayers().get(0);
+        final Player second = game.getPlayers().get(2);
+        ((LobbyPlayerAi) ai.getLobbyPlayer()).setAiProfile("Default");
+        addCard(firstPermanent, first);
+        addCard(secondPermanent, second);
+        if (bothHaveArtifacts) {
+            addCard("Darksteel Relic", first);
+            addCard("Darksteel Relic", second);
+        }
+        final Card braids = addCard("Braids, Arisen Nightmare", ai);
+        final Card goat = addToken("w_0_1_goat", ai);
+        final Card artifact = addCard("Darksteel Relic", ai);
+        for (int i = 0; i < 2; i++) {
+            addCardToZone("Swamp", ai, ZoneType.Library);
+        }
+        final SpellAbility sacrifice = braids.getTriggers().get(0).ensureAbility();
+        sacrifice.setActivatingPlayer(ai);
+
+        AssertJUnit.assertTrue(ai.getController().confirmAction(sacrifice, null, "Sacrifice a permanent?", null));
+        final Card expected = sacrificeCreature ? goat : artifact;
+        final Card retained = sacrificeCreature ? artifact : goat;
+        final CardCollection chosen = ComputerUtil.choosePermanentsToSacrifice(ai,
+                ai.getCardsIn(ZoneType.Battlefield), 1, sacrifice, false, true);
+        AssertJUnit.assertEquals(1, chosen.size());
+        AssertJUnit.assertTrue("choose the best payment across both opponents", chosen.contains(expected));
+
+        if (guaranteedDraws) {
+            final int firstLife = first.getLife();
+            final int secondLife = second.getLife();
+            game.copyLastState();
+            AbilityUtils.resolve(sacrifice);
+            AssertJUnit.assertFalse(ai.getCardsIn(ZoneType.Battlefield).contains(expected));
+            AssertJUnit.assertTrue(ai.getCardsIn(ZoneType.Battlefield).contains(retained));
+            AssertJUnit.assertTrue(ai.getCreaturesInPlay().contains(braids));
+            AssertJUnit.assertEquals(2, ai.getCardsIn(ZoneType.Hand).size());
+            AssertJUnit.assertEquals(firstLife - 2, first.getLife());
+            AssertJUnit.assertEquals(secondLife - 2, second.getLife());
+        }
     }
 
     @DataProvider
