@@ -962,12 +962,46 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
 
     @Override
     public List<CostPart> orderCosts(List<CostPart> costs) {
-        if (!isFullControl(FullControlFlag.ChooseCostOrder) || costs.size() < 2) {
+        if (costs.size() < 2) {
             return costs;
+        }
+        if (!isFullControl(FullControlFlag.ChooseCostOrder)) {
+            return orderGraveyardCosts(costs);
         }
         List<CostPart> chosen = getGui().order(localizer.getMessage("lblOrderCosts"), localizer.getMessage("lblPayFirst"),
                 0, 0, costs, null, null, false);
         return chosen;
+    }
+
+    /**
+     * CR 601.2h lets the player pay the parts of a cost in any order. When several parts put cards into the graveyard
+     * (e.g. Masked Meower's discard and sacrifice), that order is visible in the graveyard, so let the player order
+     * just those parts; every other part keeps its place in the usual payment order.
+     * Mill is left out on purpose: it reveals hidden information, so it is always paid last.
+     */
+    private List<CostPart> orderGraveyardCosts(List<CostPart> costs) {
+        List<Integer> slots = Lists.newArrayList();
+        List<CostPart> graveyardParts = Lists.newArrayList();
+        for (int i = 0; i < costs.size(); i++) {
+            CostPart part = costs.get(i);
+            if (part instanceof CostDiscard || part instanceof CostSacrifice || part instanceof CostExiledMoveToGrave) {
+                slots.add(i);
+                graveyardParts.add(part);
+            }
+        }
+        if (graveyardParts.size() < 2) {
+            return costs;
+        }
+        List<CostPart> chosen = getGui().order(localizer.getMessage("lblOrderCosts"), localizer.getMessage("lblPayFirst"),
+                0, 0, graveyardParts, null, null, false);
+        if (chosen == null || chosen.size() != graveyardParts.size()) {
+            return costs;
+        }
+        List<CostPart> result = Lists.newArrayList(costs);
+        for (int i = 0; i < slots.size(); i++) {
+            result.set(slots.get(i), chosen.get(i));
+        }
+        return result;
     }
 
     @Override
