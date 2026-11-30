@@ -2209,6 +2209,25 @@ public class FlatMonteCarloLoopRunnerTest extends AITest {
     }
 
     @Test(timeOut = 120000)
+    public void aBounceThatOnlyReturnsLandsIsNotAnAscendancyLoop() {
+        elfDeckWith(0);
+        addCardToZone("Jeskai Ascendancy", ai, ZoneType.Battlefield);
+        final Card hawk = addCardToZone("Suntail Hawk", ai, ZoneType.Battlefield);
+        hawk.setSickness(false);
+        hawk.addSpellAbility(forge.game.ability.AbilityFactory.getAbility("AB$ ChangeZone | Cost$ T | ValidTgts$ Land"
+                + " | TgtPrompt$ Select target land | Origin$ Battlefield | Destination$ Hand", hawk));
+        final Card crypt = addCardToZone("Tormod's Crypt", ai, ZoneType.Hand);
+        game.getAction().checkStateEffects(true);
+        opp.setLife(30, null);
+        final java.util.List<SpellAbility> all = new ArrayList<>(abilitiesOf(hawk));
+        final SpellAbility cast = crypt.getFirstSpellAbility();
+        cast.setActivatingPlayer(ai);
+        all.add(cast);
+        AssertJUnit.assertNull("the Hawk can only return lands: casting the Crypt for the Ascendancy leads nowhere",
+                LoopRunner.next(ai, all, s -> true));
+    }
+
+    @Test(timeOut = 120000)
     public void theAscendancyLoopStopsWhenTheLibraryIsShort() {
         elfDeckWith(0, "Retraction Helix");
         addCards("Island", 2, ai);

@@ -56,8 +56,8 @@ public final class AscendancyPlan {
             return null; // big enough: the attack is the AI's own
         }
         final Card free = freePermanent(ai);
-        final SpellAbility bounce = free == null ? null : bounce(ai, candidates);
-        final boolean granted = grantedBounce(ai); // the creature may be tapped just now: the free artifact is cast to untap it
+        final SpellAbility bounce = free == null ? null : bounce(ai, candidates, free);
+        
         if (bounce != null) {
             final SpellAbility step = LoopRunner.aimed(ai, bounce, free, approve, limit);
             if (step != null) {
@@ -66,7 +66,7 @@ public final class AscendancyPlan {
             }
         }
         for (final SpellAbility sa : candidates) {
-            if (freeSpell(ai, sa) && (granted || helix(ai, candidates) != null) && !RunawayLoop.exceeded(sa, limit)) {
+            if (freeSpell(ai, sa) && (grantedBounce(ai, sa.getHostCard()) || helix(ai, candidates) != null) && !RunawayLoop.exceeded(sa, limit)) {
                 sa.setActivatingPlayer(ai);
                 sa.resetTargets();
                 if (approve.test(sa)) {
@@ -130,10 +130,10 @@ public final class AscendancyPlan {
     }
 
     /** Whether a creature of the AI's has the ability to return a nonland permanent to hand for a tap alone, tapped or not. */
-    private static boolean grantedBounce(final Player ai) {
+    private static boolean grantedBounce(final Player ai, final Card free) {
         for (final Card c : ai.getCreaturesInPlay()) {
             for (final SpellAbility sa : c.getSpellAbilities()) {
-                if (isBounce(sa)) {
+                if (isBounce(ai, sa, free)) {
                     return true;
                 }
             }
@@ -141,18 +141,31 @@ public final class AscendancyPlan {
         return false;
     }
 
-    private static boolean isBounce(final SpellAbility sa) {
+    /** The ability returns a nonland permanent for a tap alone, and the free artifact is among the permanents it may target. */
+    private static boolean isBounce(final Player ai, final SpellAbility sa, final Card free) {
+        if (!returnsForATap(sa) || sa.getTargetRestrictions() == null || free == null) {
+            return false;
+        }
+        for (final String valid : sa.getTargetRestrictions().getValidTgts()) {
+            if (free.isValid(valid, ai, sa.getHostCard(), sa)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean returnsForATap(final SpellAbility sa) {
         return sa.isActivatedAbility() && sa.getApi() == ApiType.ChangeZone && "Hand".equals(sa.getParam("Destination"))
                 && "Battlefield".equals(sa.getParam("Origin")) && sa.usesTargeting() && sa.getPayCosts().hasTapCost()
                 && sa.getPayCosts().getCostParts().size() == 1;
     }
 
     /** The untapped creature's ability to return a nonland permanent to hand for a tap alone (what the spell gave it). */
-    private static SpellAbility bounce(final Player ai, final List<SpellAbility> candidates) {
+    private static SpellAbility bounce(final Player ai, final List<SpellAbility> candidates, final Card free) {
         for (final SpellAbility sa : candidates) {
             final Card host = sa == null ? null : sa.getHostCard();
             if (host != null && host.isCreature() && host.isInZone(ZoneType.Battlefield) && ai.equals(host.getController())
-                    && host.isUntapped() && !host.isSick() && isBounce(sa)) {
+                    && host.isUntapped() && !host.isSick() && isBounce(ai, sa, free)) {
                 return sa;
             }
         }
