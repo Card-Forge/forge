@@ -2,6 +2,7 @@ package forge.assets;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.HashMap;
 
 import com.badlogic.gdx.Gdx;
@@ -99,8 +100,13 @@ public class FSkinFont {
         }
     }
 
-    //filter changes of a styled draw are undone afterwards, the draws happen on the render thread only
-    private static final float[] Y_RANGE = new float[2];
+    //slack for wrapping, so a text given exactly its measured width does not wrap because of float rounding
+    private static final float WRAP_SLACK = 0.01f;
+
+    //scratch of the styled text, used by the measuring and the drawing on the render thread
+    private static final float[] INK = new float[2];
+    private static int[] pageCursors = new int[1];
+    //font pages that styled text left on linear filtering, with the filters to give back to them
     private static final Array<Texture> SMOOTH_TEXTURES = new Array<>();
     private static final Array<Texture.TextureFilter> SMOOTH_MIN = new Array<>();
     private static final Array<Texture.TextureFilter> SMOOTH_MAG = new Array<>();
@@ -254,7 +260,7 @@ public class FSkinFont {
             GlyphLayout layout = glyphLayoutThreadLocal.get();
             layout.setText(font, str, start, end, font.getColor(), 0, Align.left, false, null);
 
-            outBounds.set(layout.width + style.extraWidth(fontSize, font.getData().capHeight), font.getData().capHeight);
+            outBounds.set(layout.width + extraWidth(font, str, start, end), font.getData().capHeight);
         } catch (Exception ignored) {
             // shouldn't be but lets have fallback approximation
             outBounds.set((end - start) * (font.getData().capHeight * 0.6f), font.getData().capHeight);
@@ -278,7 +284,7 @@ public class FSkinFont {
             GlyphLayout layout = glyphLayoutThreadLocal.get();
             layout.setText(font, str, 0, str.length(), font.getColor(), 0, Align.left, false, null);
 
-            outBounds.set(layout.width + style.extraWidth(fontSize, font.getData().capHeight), layout.height);
+            outBounds.set(layout.width + extraWidth(font, str, 0, str.length()), layout.height);
         } catch (Exception ignored) {
             // shouldn't be but lets have fallback approximation
             outBounds.set(font.getData().capHeight * 10f, font.getData().capHeight);
@@ -303,9 +309,10 @@ public class FSkinFont {
 
         try {
             GlyphLayout layout = glyphLayoutThreadLocal.get();
-            layout.setText(font, str, 0, str.length(), font.getColor(), wrapWidth, Align.left, true, null);
+            final float extra = extraWidth(font, str, 0, str.length());
+            layout.setText(font, str, 0, str.length(), font.getColor(), layoutWidth(wrapWidth, extra, true), Align.left, true, null);
 
-            outBounds.set(layout.width + style.extraWidth(fontSize, font.getData().capHeight), layout.height);
+            outBounds.set(layout.width + extra, layout.height);
         } catch (Exception ignored) {
             // shouldn't be but lets have fallback approximation
             outBounds.set(Math.min(wrapWidth, font.getData().capHeight * 10f), font.getData().capHeight * 2f);
@@ -338,75 +345,141 @@ public class FSkinFont {
         final BitmapFont font = base.font;
         font.setColor(color);
         if (style == FSkinFontStyle.REGULAR) {
+            restoreFilters(batch, font.getRegions());
             font.draw(batch, text, x, y, w, horzAlignment, wrap);
             return;
         }
         drawStyled(batch, font, text, x, y, w, wrap, horzAlignment);
     }
 
-    //Bold is the text drawn twice, a fraction of a pixel apart. Italic leans the glyph quads of the text.
-    //Both put glyphs between pixels, which is smooth with linear filtering only, so the filter of the font pages
-    //is switched to linear for the draw and put back after it. The regular text keeps its crisp look.
+    //how much wider than its glyph advances a text of this style is, the same for any way it is broken into lines
+    private float extraWidth(BitmapFont font, CharSequence str, int start, int end) {
+        if (style == FSkinFontStyle.REGULAR) {
+            return 0;
+        }
+        measureInk(font, str, start, end);
+        return style.extraWidth(fontSize, INK[0], INK[1]);
+    }
+
+    //leaves in INK how far the glyphs of the text reach above and below the baseline, which only italic needs
+    private void measureInk(BitmapFont font, CharSequence str, int start, int end) {
+        INK[0] = 0;
+        INK[1] = 0;
+        if (style.isItalic()) {
+            FSkinFontStyle.accumulateInk(font.getData(), font.isFlipped(), str, start, end, INK);
+        }
+    }
+
+    //the width left for the glyph advances, used by both measuring and drawing so they break lines the same way
+    private static float layoutWidth(float width, float extra, boolean wrap) {
+        return wrap ? Math.max(1f, width - extra + WRAP_SLACK) : width - extra;
+    }
+
+    //Bold is the text drawn three times, spread evenly around its middle. Italic leans each line around its baseline.
+    //The extra width is part of the measured width: the text starts to the right of x by what leans out to the left,
+    //and is aligned in what remains of w, so the ink stays inside of the measured box for every alignment.
     private void drawStyled(Batch batch, BitmapFont font, String text, float x, float y, float w, boolean wrap, int horzAlignment) {
         final BitmapFontCache cache = font.getCache();
-        final Array<TextureRegion> regions = font.getRegions();
         final boolean oldInteger = font.usesIntegerPositions();
 
-        SMOOTH_TEXTURES.clear();
-        SMOOTH_MIN.clear();
-        SMOOTH_MAG.clear();
+        measureInk(font, text, 0, text.length());
+        final float extra = style.extraWidth(fontSize, INK[0], INK[1]);
+        final float left = style.leftOverhang(INK[1]);
+
+        smoothFilters(batch, font.getRegions());
+        try {
+            font.setUseIntegerPositions(false); //rounding glyphs to whole pixels would undo the fractions
+            cache.clear();
+            final GlyphLayout layout = cache.addText(text, x + left, y, 0, text.length(),
+                    layoutWidth(w, extra, wrap), horzAlignment, wrap);
+            if (style.isItalic()) {
+                shear(cache, font, layout, y);
+            }
+            cache.draw(batch);
+            if (style.isBold()) {
+                final float halfOffset = FSkinFontStyle.boldOffset(fontSize) / 2;
+                for (int pass = 0; pass < 2; pass++) {
+                    cache.translate(halfOffset, 0);
+                    cache.draw(batch);
+                }
+            }
+        } finally {
+            font.setUseIntegerPositions(oldInteger);
+        }
+    }
+
+    //leans every line of the cache around its own baseline, so pieces drawn next to each other line up
+    private static void shear(BitmapFontCache cache, BitmapFont font, GlyphLayout layout, float y) {
+        final int pages = font.getRegions().size;
+        if (pageCursors.length < pages) {
+            pageCursors = new int[pages];
+        }
+        Arrays.fill(pageCursors, 0);
+        final boolean flipped = font.isFlipped();
+        final float skew = flipped ? FSkinFontStyle.ITALIC_SKEW : -FSkinFontStyle.ITALIC_SKEW;
+        final float firstBaseline = y + (flipped ? font.getData().capHeight : -font.getData().capHeight);
+
+        //the cache holds the quads of a page in the order of the runs and their glyphs
+        for (int i = 0; i < layout.runs.size; i++) {
+            final GlyphLayout.GlyphRun run = layout.runs.get(i);
+            final float baseline = firstBaseline + run.y;
+            for (int j = 0; j < run.glyphs.size; j++) {
+                final int page = run.glyphs.get(j).page;
+                FSkinFontStyle.shearVertices(cache.getVertices(page), pageCursors[page], FSkinFontStyle.FLOATS_PER_GLYPH, baseline, skew);
+                pageCursors[page] += FSkinFontStyle.FLOATS_PER_GLYPH;
+            }
+        }
+    }
+
+    //Styled text puts glyphs between pixels, which is smooth with linear filtering only. The pages stay linear until
+    //regular text needs them again, so a run of styled draws (like reminder text and its shadow) switches only once.
+    //Only FSkinFont draws these pages, so nothing else sees the changed filter.
+    private static void smoothFilters(Batch batch, Array<TextureRegion> regions) {
+        for (int i = SMOOTH_TEXTURES.size - 1; i >= 0; i--) { //forget pages of fonts disposed meanwhile
+            if (SMOOTH_TEXTURES.get(i).getTextureObjectHandle() == 0) {
+                forgetSmoothed(i);
+            }
+        }
+        boolean flushed = false;
         for (int i = 0; i < regions.size; i++) {
             final Texture texture = regions.get(i).getTexture();
             if (texture.getMinFilter() == Texture.TextureFilter.Linear && texture.getMagFilter() == Texture.TextureFilter.Linear) {
                 continue;
             }
-            if (SMOOTH_TEXTURES.size == 0) {
+            if (!flushed) {
                 batch.flush(); //what is queued must be drawn with the old filter
+                flushed = true;
             }
             SMOOTH_TEXTURES.add(texture);
             SMOOTH_MIN.add(texture.getMinFilter());
             SMOOTH_MAG.add(texture.getMagFilter());
             texture.setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear);
         }
-        try {
-            font.setUseIntegerPositions(false); //rounding glyphs to whole pixels would undo the fractions
-            cache.clear();
-            cache.addText(text, x, y, 0, text.length(), w, horzAlignment, wrap);
-            if (style.isItalic() && !wrap && text.indexOf('\n') < 0) { //leaning is made for one line
-                shear(cache, font, regions.size);
+    }
+
+    private static void restoreFilters(Batch batch, Array<TextureRegion> regions) {
+        if (SMOOTH_TEXTURES.size == 0) {
+            return;
+        }
+        boolean flushed = false;
+        for (int i = 0; i < regions.size; i++) {
+            final int index = SMOOTH_TEXTURES.indexOf(regions.get(i).getTexture(), true);
+            if (index < 0) {
+                continue;
             }
-            cache.draw(batch);
-            if (style.isBold()) {
-                cache.translate(FSkinFontStyle.boldOffset(fontSize), 0);
-                cache.draw(batch);
+            if (!flushed) {
+                batch.flush(); //queued styled text must be drawn with the linear filter
+                flushed = true;
             }
-        } finally {
-            font.setUseIntegerPositions(oldInteger);
-            if (SMOOTH_TEXTURES.size > 0) {
-                batch.flush(); //draw with the linear filter before it is put back
-                for (int i = 0; i < SMOOTH_TEXTURES.size; i++) {
-                    SMOOTH_TEXTURES.get(i).setFilter(SMOOTH_MIN.get(i), SMOOTH_MAG.get(i));
-                }
-                SMOOTH_TEXTURES.clear();
-            }
+            SMOOTH_TEXTURES.get(index).setFilter(SMOOTH_MIN.get(index), SMOOTH_MAG.get(index));
+            forgetSmoothed(index);
         }
     }
 
-    //leans all glyphs of the cache around the vertical middle of the text, so the line keeps its place
-    private static void shear(BitmapFontCache cache, BitmapFont font, int pages) {
-        Y_RANGE[0] = Float.MAX_VALUE;
-        Y_RANGE[1] = -Float.MAX_VALUE;
-        for (int page = 0; page < pages; page++) {
-            FSkinFontStyle.accumulateYRange(cache.getVertices(page), cache.getVertexCount(page), Y_RANGE);
-        }
-        if (Y_RANGE[0] > Y_RANGE[1]) {
-            return; //no glyphs
-        }
-        final float centerY = (Y_RANGE[0] + Y_RANGE[1]) / 2;
-        final float skew = font.isFlipped() ? FSkinFontStyle.ITALIC_SKEW : -FSkinFontStyle.ITALIC_SKEW;
-        for (int page = 0; page < pages; page++) {
-            FSkinFontStyle.shearVertices(cache.getVertices(page), cache.getVertexCount(page), centerY, skew);
-        }
+    private static void forgetSmoothed(int index) {
+        SMOOTH_TEXTURES.removeIndex(index);
+        SMOOTH_MIN.removeIndex(index);
+        SMOOTH_MAG.removeIndex(index);
     }
 
     //update scale of font if needed
