@@ -26,6 +26,7 @@ import forge.model.FModel;
 import forge.player.PlayerControllerHuman;
 import forge.util.Localizer;
 
+import java.util.Collections;
 import java.util.List;
 
  /**
@@ -46,6 +47,7 @@ public class InputConfirm extends InputSyncronizedBase {
     private boolean result;
     private SpellAbility sa;
     private CardView card;
+    private List<CardView> affectedCards = Collections.emptyList();
 
     // simple interface to hide ugliness deciding how to confirm
     public static ImmutableList<String> defaultOptions = ImmutableList.of(Localizer.getInstance().getMessage("lblYes"), Localizer.getInstance().getMessage("lblNo"));
@@ -66,7 +68,17 @@ public class InputConfirm extends InputSyncronizedBase {
          return confirm(controller, card, sa, message, true, defaultOptions);
      }
      public static boolean confirm(final PlayerControllerHuman controller, final CardView card, final SpellAbility sa, final String message, final boolean defaultIsYes, final List<String> options) {
+         return confirm(controller, card, sa, message, defaultIsYes, options, Collections.emptyList());
+     }
+     /** Confirmation about one or more cards. They are shown alongside the SA's host card. */
+     public static boolean confirm(final PlayerControllerHuman controller, final SpellAbility sa, final String message, final boolean defaultIsYes, final List<String> options, final List<CardView> affectedCards) {
+         return confirm(controller, null, sa, message, defaultIsYes, options, affectedCards);
+     }
+     private static boolean confirm(final PlayerControllerHuman controller, final CardView card, final SpellAbility sa, final String message, final boolean defaultIsYes, final List<String> options, final List<CardView> affectedCards) {
          if (controller.getGui().isLibgdxPort()) {
+             if (!affectedCards.isEmpty()) {
+                 return controller.getGui().confirmWithCards(CardView.get(sa.getHostCard()), affectedCards, message, defaultIsYes, options);
+             }
              CardView dialogCard = card;
              if (dialogCard == null && sa != null) {
                  if (sa.getTargets() != null && sa.getTargets().isTargetingAnyCard() && sa.getTargets().size() == 1) {
@@ -83,6 +95,7 @@ public class InputConfirm extends InputSyncronizedBase {
          } else {
              inp = new InputConfirm(controller, message, defaultOptions.get(0), defaultOptions.get(1), defaultIsYes, card, sa);
          }
+         inp.affectedCards = affectedCards;
          inp.showAndWait();
          return inp.getResult();
      }
@@ -106,18 +119,32 @@ public class InputConfirm extends InputSyncronizedBase {
     @Override
     protected final void showMessage() {
         getController().getGui().updateButtons(getOwner(), yesButtonText, noButtonText, true, true, defaultYes);
-        if (FModel.getPreferences().getPrefBoolean(ForgePreferences.FPref.UI_DETAILED_SPELLDESC_IN_PROMPT) && card != null) {
+        // every confirmation about an ability keeps its host at hand, also when it names no other card
+        final CardView host = sa == null ? null : CardView.get(sa.getHostCard());
+        final CardView promptCard = card != null ? card : host;
+        if (card != null && FModel.getPreferences().getPrefBoolean(ForgePreferences.FPref.UI_DETAILED_SPELLDESC_IN_PROMPT)) {
             final StringBuilder sb = new StringBuilder();
             sb.append(sa != null ? sa.getHostCard().toString() : card.toString());
             if (sa != null && sa.toString().length() > 1) { // some spell abilities have no useful string value
                 sb.append(" - ").append(sa.toString());
             }
             sb.append("\n\n").append(message);
-            showMessage(sb.toString(), card);
-        } else if (card != null) {
-            showMessage(message, card);
+            showMessage(sb.toString(), promptCard);
         } else {
-            showMessage(message);
+            showMessage(message, promptCard);
+        }
+        if (host != null && host.equals(promptCard)) {
+            getController().getGui().setCard(host); //show the host right away, not only on mouse over
+        }
+        if (!affectedCards.isEmpty()) {
+            getController().getGui().showAffectedCards(getOwner(), host, affectedCards, message);
+        }
+    }
+
+    @Override
+    protected void onStop() {
+        if (!affectedCards.isEmpty()) {
+            getController().getGui().hideAffectedCards();
         }
     }
     

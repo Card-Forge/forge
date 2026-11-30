@@ -278,6 +278,32 @@ public class GameSimulationTest extends SimulationTest {
     }
 
     @Test
+    public void testAlternativeCostCountsTowardActivationLimit() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(1);
+        Card sheHulk = addCard("She-Hulk, Attorney-at-Law", p);
+        addCard("Advancing the Spirit", p);
+
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN1, p);
+        game.getAction().checkStateEffects(true);
+
+        SpellAbility powerUp = StreamUtil.stream(sheHulk.getSpellAbilities())
+                .filter(SpellAbility::isPowerUp).findFirst().orElse(null);
+        AssertJUnit.assertNotNull(powerUp);
+        SpellAbility freePowerUp = sheHulk.getAllPossibleAbilities(p, true).stream()
+                .filter(sa -> sa.isPowerUp() && sa != powerUp).findFirst().orElse(null);
+        AssertJUnit.assertNotNull(freePowerUp);
+
+        game.getStack().add(freePowerUp);
+        game.getStack().resolveStack();
+
+        powerUp.setActivatingPlayer(p);
+        AssertJUnit.assertEquals(1, powerUp.getActivationsThisGame());
+        AssertJUnit.assertFalse(powerUp.canPlay());
+        AssertJUnit.assertTrue(sheHulk.getAllPossibleAbilities(p, true).stream().noneMatch(SpellAbility::isPowerUp));
+    }
+
+    @Test
     public void testPlaneswalkerEmblems() {
         Game game = initAndCreateGame();
         Player p = game.getPlayers().get(1);

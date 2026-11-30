@@ -41,7 +41,7 @@ public class CardAvatarImage implements FImage {
     public void draw(Graphics g, float x, float y, float w, float h) {
         if (image == null || imageKeyString == null || !imageKeyString.equals(imageKey)) {
             this.imageKeyString = imageKey;
-            this.image = CardRenderer.getCardArt(imageKey, false, false, false, false, false, false, false, false, true, false);
+            this.image = CardRenderer.getCardArt(imageKey, false, false, false, false, false, false, false, false, true, false, false);
         }
 
         if (image == null) {
