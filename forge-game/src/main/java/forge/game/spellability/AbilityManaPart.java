@@ -374,6 +374,10 @@ public class AbilityManaPart implements java.io.Serializable {
         return meetsManaRestrictions(sa, this.manaRestrictions) && meetsManaRestrictions(sa, this.extraManaRestrictions);
     }
 
+    private boolean isPaymentForResolvingSA(final SpellAbility sa) {
+        return getSourceCard().getGame().getStack().getInstanceMatchingSpellAbilityID(sa.getRootAbility()) != null;
+    }
+
     /**
      * <p>
      * meetsManaRestrictions.
@@ -429,7 +433,8 @@ public class AbilityManaPart implements java.io.Serializable {
 
             // "can't" zone restriction – shouldn't be mixed with other restrictions
             if (restriction.startsWith("CantCastSpellFrom")) {
-                if (!sa.isSpell()) {
+                // paying a cost of a resolving spell (e.g. Force Spike's unless cost) isn't casting it
+                if (!sa.isSpell() || isPaymentForResolvingSA(sa)) {
                     return true;
                 }
                 final ZoneType badZone = ZoneType.smartValueOf(restriction.substring(17));
@@ -448,7 +453,7 @@ public class AbilityManaPart implements java.io.Serializable {
 
             // TODO refactor to differ between ForCost and ForEffect
             // the payment is for a resolving SA, currently no other restrictions would allow that
-            if (getSourceCard().getGame().getStack().getInstanceMatchingSpellAbilityID(sa.getRootAbility()) != null) {
+            if (isPaymentForResolvingSA(sa)) {
                 return false;
             }
 
