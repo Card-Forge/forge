@@ -3326,6 +3326,56 @@ public class AiReportScenarioTest extends AITest {
                     return c.ai.getCardsIn(ZoneType.Battlefield).anyMatch(k -> k.getName().equals("Craw Wurm"))
                             ? null : "the Craw Wurm was sacrificed too";
                 }));
+        // Dreadnought: the cast decision (the script's NeedsToPlayVar needs 12 power from the other creatures). In Main 2: the AI
+        // holds an ordinary creature until then (PermanentAi.checkPhaseRestrictions), which would make the 11 power case pass for
+        // the wrong reason and the 12 power case fail before the card's own check is reached
+        l.add(new Scenario("dreadnought-cast-with-12", "Phyrexian Dreadnought is cast when the other creatures have 12 power to pay it", Fid.APPROX, "MAIN2", true,
+                c -> { c.bf("Mountain", c.ai); c.hand("Phyrexian Dreadnought", c.ai); c.bf("Craw Wurm", 2, c.ai); },
+                c -> c.plays("Phyrexian Dreadnought") ? null : "AI did not cast the Dreadnought with 12 power available" + c.why("Phyrexian Dreadnought")));
+        l.add(new Scenario("dreadnought-no-cast-with-11", "Phyrexian Dreadnought is not cast when the other creatures only have 11 power", Fid.APPROX, "MAIN2", true,
+                c -> { c.bf("Mountain", c.ai); c.hand("Phyrexian Dreadnought", c.ai); addTokens("w_1_1_soldier", 11, c.ai); },
+                c -> c.plays("Phyrexian Dreadnought") ? "AI cast a Dreadnought that dies to its own trigger: " + c.plays() : null));
+        // Mardu Siegebreaker: a harmful enter trigger (Leveler exiles the library, each copy again) is not worth a copy
+        l.add(new Scenario("siegebreaker-harmful-etb", "Mardu Siegebreaker exiles nothing when the only creature with an enter trigger is Leveler", Fid.APPROX, M1, true,
+                c -> c.bf("Leveler", c.ai),
+                c -> siegebreakerExiles(c, null)));
+        l.add(new Scenario("siegebreaker-etb-over-harmful-etb", "Mardu Siegebreaker exiles Elvish Visionary (draws for each copy) and not Leveler", Fid.APPROX, M1, true,
+                c -> { c.bf("Leveler", c.ai); c.bf("Elvish Visionary", c.ai); },
+                c -> siegebreakerExiles(c, "Elvish Visionary")));
+        // a battle is blocked by the player who protects it, not by its controller
+        l.add(new Scenario("battle-lethal-uses-protector-blockers", "The lethal check against a battle counts the blockers of the player who protects it", Fid.APPROX, "COMBAT_DECLARE_ATTACKERS", true,
+                c -> {
+                    c.bf("Nut Collector", c.ai); c.bf("Craw Wurm", c.ai);
+                    final Card battle = c.bf("Invasion of Alara", c.ai);
+                    battle.setProtectingPlayer(c.opp);
+                    c.counters(battle, CounterEnumType.DEFENSE, 7);
+                    c.bf("Runeclaw Bear", c.opp);
+                },
+                c -> {
+                    final Card battle = c.ai.getCardsIn(ZoneType.Battlefield).stream().filter(k -> k.isBattle()).findFirst().get();
+                    final Card nut = c.ai.getCardsIn(ZoneType.Battlefield).stream().filter(k -> k.getName().equals("Nut Collector")).findFirst().get();
+                    final AiAttackController attack = new AiAttackController(c.ai);
+                    attack.refreshCombatants(battle);
+                    // 1 + 6 = 7 damage is lethal only if the protector's Bear is left out: it blocks and safely kills Nut Collector, 6 get through
+                    if (attack.isAttackLethal(nut, new Combat(c.ai), battle)) {
+                        return "the attack on the battle was called lethal through the protector's Runeclaw Bear";
+                    }
+                    return null;
+                }));
+        l.add(new Scenario("battle-lethal-unblocked", "Control: the same attack on the battle is lethal when its protector has no blockers", Fid.APPROX, "COMBAT_DECLARE_ATTACKERS", true,
+                c -> {
+                    c.bf("Nut Collector", c.ai); c.bf("Craw Wurm", c.ai);
+                    final Card battle = c.bf("Invasion of Alara", c.ai);
+                    battle.setProtectingPlayer(c.opp);
+                    c.counters(battle, CounterEnumType.DEFENSE, 7);
+                },
+                c -> {
+                    final Card battle = c.ai.getCardsIn(ZoneType.Battlefield).stream().filter(k -> k.isBattle()).findFirst().get();
+                    final Card nut = c.ai.getCardsIn(ZoneType.Battlefield).stream().filter(k -> k.getName().equals("Nut Collector")).findFirst().get();
+                    final AiAttackController attack = new AiAttackController(c.ai);
+                    attack.refreshCombatants(battle);
+                    return attack.isAttackLethal(nut, new Combat(c.ai), battle) ? null : "1 + 6 unblocked damage should be lethal on 7 defense";
+                }));
         // Deadly Dispute: a Food token is a cheaper sacrifice than Skullclamp (did not reproduce, kept as a guard)
         l.add(new Scenario("deadly-dispute-food", "Deadly Dispute sacrifices the Food token, not Skullclamp", Fid.APPROX, M1, true,
                 c -> { c.bf("Swamp", 2, c.ai); c.bf("Skullclamp", c.ai); addToken("c_a_food_sac", c.ai); },

@@ -1634,7 +1634,14 @@ public class ChangeZoneAi extends SpellAbilityAi {
         final CardCollection own = CardLists.filter(CardUtil.getValidCardsToTarget(sa), c -> !c.isToken()
                 && ai.equals(c.getOwner()) && !c.isCommander() && !hasValuableCounters(c)
                 && c.getEnchantedBy().isEmpty());
-        CardCollection choices = CardLists.filter(own, c -> hasEnabledEtbTrigger(ai, c));
+        // an enter trigger is run by every copy: first the ones that give something, then the ones that do no harm
+        // (Leveler exiles the whole library of its controller with each of them)
+        CardCollection choices = CardLists.filter(own, c -> hasBeneficialEtb(ai, c));
+        if (choices.isEmpty()) {
+            choices = CardLists.filter(own, c -> hasEnabledEtbTrigger(ai, c) && !hasHarmfulEtb(ai, c));
+        }
+        // a creature with an enter trigger that does harm is not a candidate for the later choices either, as
+        // onlyCopyableTriggers() lets only dies triggers through
         if (choices.isEmpty()) {
             choices = CardLists.filter(own, c -> c.getNetPower() > 0 && hasBeneficialDiesTrigger(c)
                     && onlyCopyableTriggers(c) && onlySelfStaticAbilities(c) && !hasActivatedAbility(c));
@@ -1647,6 +1654,86 @@ public class ChangeZoneAi extends SpellAbilityAi {
             sa.getTargets().add(ComputerUtilCard.getBestCreatureAI(choices));
         }
         return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+    }
+
+    /** The enter-the-battlefield triggers of the card that are not turned off (see {@link #hasEnabledEtbTrigger}). */
+    private static List<Trigger> enabledEtbTriggers(final Player ai, final Card card) {
+        final List<Trigger> out = new ArrayList<>();
+        final Map<AbilityKey, Object> runParams = AbilityKey.mapFromCard(card);
+        runParams.put(AbilityKey.Destination, ZoneType.Battlefield.name());
+        for (final Trigger trigger : card.getTriggers()) {
+            if (trigger.getMode() == TriggerType.ChangesZone
+                    && ZoneType.Battlefield.toString().equals(trigger.getParam("Destination"))
+                    && !StaticAbilityDisableTriggers.disabled(ai.getGame(), trigger, runParams)) {
+                out.add(trigger);
+            }
+        }
+        return out;
+    }
+
+    /** The card has enter triggers, and every one of the enabled ones only gives its controller something ({@link #isSafeBeneficialEffect}). */
+    private static boolean hasBeneficialEtb(final Player ai, final Card card) {
+        final List<Trigger> triggers = enabledEtbTriggers(ai, card);
+        if (triggers.isEmpty()) {
+            return false;
+        }
+        for (final Trigger t : triggers) {
+            if (!isSafeBeneficialEffect(t.ensureAbility())) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean hasHarmfulEtb(final Player ai, final Card card) {
+        for (final Trigger t : enabledEtbTriggers(ai, card)) {
+            if (isHarmfulToController(t.ensureAbility())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * An effect, with all of its sub abilities, that is known to hurt the controller of the creature: it empties its
+     * library (Leveler), makes it lose life, take damage, discard, or sacrifice, destroys or exiles its own permanents.
+     * Effects that are not understood here are not called harmful, as an enter trigger is what the choice looks for.
+     */
+    private static boolean isHarmfulToController(final SpellAbility effect) {
+        for (SpellAbility e = effect; e != null; e = e.getSubAbility()) {
+            final ApiType api = e.getApi();
+            if (api == null) {
+                continue;
+            }
+            final String defined = e.getParamOrDefault("Defined", "You");
+            // no targets chosen and the player is the controller, or every player
+            final boolean hitsYou = !e.usesTargeting() && (defined.startsWith("You") || defined.equals("Player")
+                    || defined.startsWith("Player.You"));
+            switch (api) {
+                case LoseLife: case DealDamage: case Discard: case Mill: case Sacrifice: case SacrificeAll:
+                case Destroy: case DestroyAll:
+                    if (hitsYou || "Self".equals(defined) || "Self".equals(e.getParam("SacValid"))
+                            || "Card.Self".equals(e.getParam("SacValid"))) {
+                        return true;
+                    }
+                    break;
+                case ChangeZoneAll: {
+                    final String origin = e.getParamOrDefault("Origin", "");
+                    final String destination = e.getParamOrDefault("Destination", "");
+                    final String type = e.getParamOrDefault("ChangeType", "");
+                    final boolean lost = "Exile".equals(destination) || "Graveyard".equals(destination);
+                    final boolean ownCards = type.contains("YouOwn") || type.contains("YouCtrl") || !type.contains("Opp");
+                    if (lost && ownCards && (origin.contains("Library") || origin.contains("Battlefield")
+                            || origin.contains("Hand"))) {
+                        return true;
+                    }
+                    break;
+                }
+                default:
+                    break;
+            }
+        }
+        return false;
     }
 
     /**

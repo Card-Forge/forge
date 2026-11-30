@@ -122,7 +122,7 @@ public class AiAttackController {
         this.blockers = getPossibleBlockers(oppList, this.attackers, this.nextTurn);
     } // overloaded constructor to evaluate single specified attacker
 
-    private void refreshCombatants(GameEntity defender) {
+    void refreshCombatants(GameEntity defender) {
         if (defender instanceof Card card && card.isBattle()) {
             this.oppList = getOpponentCreatures(card.getProtectingPlayer());
         } else {
@@ -2312,7 +2312,7 @@ public class AiAttackController {
      * lethal on it (a player's life or poison, a planeswalker's loyalty or a battle's defense) however the defending
      * player blocks (as the AI's blocking code would block).
      */
-    private boolean isAttackLethal(final Card attacker, final Combat combat, final GameEntity defender) {
+    boolean isAttackLethal(final Card attacker, final Combat combat, final GameEntity defender) {
         final int toSurvive;
         if (defender instanceof Player) {
             toSurvive = ((Player) defender).getLife();
@@ -2332,6 +2332,18 @@ public class AiAttackController {
         return withLost.size() > group.size() && isLethalAfterBlocks(withLost, defender, toSurvive);
     }
 
+    /** The player who blocks for the defender: the player, the protector of a battle, or the controller of a planeswalker. */
+    static Player defendingPlayerOf(final GameEntity defender) {
+        if (defender instanceof Player) {
+            return (Player) defender;
+        }
+        if (defender instanceof Card) {
+            final Card card = (Card) defender;
+            return card.isBattle() ? card.getProtectingPlayer() : card.getController();
+        }
+        return null;
+    }
+
     /**
      * Whether the group is lethal on the defender once the defending player has blocked. The blocks are the ones the AI's
      * own blocking code makes in a mock combat, and the outcome is read from it, so that everything combat knows about is
@@ -2346,7 +2358,11 @@ public class AiAttackController {
                 mock.addAttacker(a, defender);
             }
         }
-        final Player defendingPlayer = defender instanceof Player ? (Player) defender : ((Card) defender).getController();
+        // the blockers are the ones of the player who protects a battle (not necessarily its controller)
+        final Player defendingPlayer = defendingPlayerOf(defender);
+        if (defendingPlayer == null) {
+            return false;
+        }
         new AiBlockController(defendingPlayer, true).assignBlockersForCombat(mock);
 
         if (defender instanceof Player) {
