@@ -11,6 +11,7 @@ import forge.game.cost.Cost;
 import forge.game.keyword.Keyword;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
+import forge.game.spellability.AbilityManaPart;
 import forge.game.spellability.SpellAbility;
 import forge.game.zone.ZoneType;
 import forge.util.StreamUtil;
@@ -1894,6 +1895,42 @@ public class GameSimulationTest extends SimulationTest {
 
         SpellAbility discardAfterRevert = findSAWithPrefix(volrath, "{2}");
         AssertJUnit.assertTrue(discardAfterRevert != null && discardAfterRevert.getApi() == ApiType.Discard);
+    }
+
+    private SpellAbility castFromHandForTest(Game game, String name, Player p, SpellAbility target) {
+        Card c = addCardToZone(name, p, ZoneType.Hand);
+        SpellAbility sa = c.getFirstSpellAbility();
+        sa.setActivatingPlayer(p);
+        Card onStack = game.getAction().moveToStack(c, sa);
+        onStack.setCastFrom(p.getZone(ZoneType.Hand));
+        sa.setHostCard(onStack);
+        if (target != null) {
+            sa.getTargets().add(target);
+        }
+        game.getStack().add(sa);
+        return sa;
+    }
+
+    @Test
+    public void testRestrictedManaPaysUnlessCostOfResolvingSpell() {
+        Game game = initAndCreateGame();
+        Player me = game.getPlayers().get(0);
+        Player opp = game.getPlayers().get(1);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN1, me);
+        AbilityManaPart crafterMana = addCard("Heartwood Crafter", me).getManaAbilities().get(0).getManaPart();
+        AbilityManaPart powerstoneMana = addToken("c_a_powerstone", me).getManaAbilities().get(0).getManaPart();
+
+        // casting a nonartifact spell from hand is still restricted
+        SpellAbility inHand = addCardToZone("Grizzly Bears", me, ZoneType.Hand).getFirstSpellAbility();
+        inHand.setActivatingPlayer(me);
+        AssertJUnit.assertFalse(crafterMana.meetsManaRestrictions(inHand));
+        AssertJUnit.assertFalse(powerstoneMana.meetsManaRestrictions(inHand));
+
+        SpellAbility bears = castFromHandForTest(game, "Grizzly Bears", me, null);
+        // paying Force Spike's unless cost isn't casting a spell
+        SpellAbility forceSpike = castFromHandForTest(game, "Force Spike", opp, bears);
+        AssertJUnit.assertTrue(crafterMana.meetsManaRestrictions(forceSpike));
+        AssertJUnit.assertTrue(powerstoneMana.meetsManaRestrictions(forceSpike));
     }
 
     @Test

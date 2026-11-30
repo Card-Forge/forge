@@ -448,7 +448,7 @@ public class AbilityManaPart implements java.io.Serializable {
             }
 
             if (restriction.equals("CantCastNonArtifactSpells")) {
-                return !sa.isSpell() || sa.getHostCard().isArtifact();
+                return !sa.isSpell() || isPaymentForResolvingSA(sa) || sa.getHostCard().isArtifact();
             }
 
             // TODO refactor to differ between ForCost and ForEffect
