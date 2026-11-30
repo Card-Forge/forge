@@ -286,7 +286,7 @@ public class CardImageRenderer {
         NAME_FONT = FSkinFont.forHeight(MANA_SYMBOL_SIZE);
         TYPE_FONT = FSkinFont.forHeight(MANA_SYMBOL_SIZE * 0.9f);
         TEXT_FONT = FSkinFont.forHeight(MANA_SYMBOL_SIZE * 0.95f);
-        PT_FONT = NAME_FONT;
+        PT_FONT = NAME_FONT.bold(); //like the name and the type line, P/T are bold on the card frame
         ADV_NAME_FONT = FSkinFont.forHeight(MANA_SYMBOL_SIZE * 0.8f); //the desktop shrinks the fonts of the adventure bars
         ADV_TYPE_FONT = FSkinFont.forHeight(MANA_SYMBOL_SIZE * 0.72f);
         LEVEL_FONT = FSkinFont.forHeight(MANA_SYMBOL_SIZE * 0.5f);
@@ -557,8 +557,8 @@ public class CardImageRenderer {
     public static final class FrameCache {
         private static final int SIZE = 48;
         // The frames are GL textures (4 bytes a pixel), outside the Java heap but still memory of the device. A frame at
-        // the reference size is about 0.18M pixels, one at twice that 0.73M, so this is room for about 16 of those
-        // (~48 MB) or all 48 of the others. The frames of a card-shaped display are the first kind, see refScale.
+        // the reference size is about 0.18M pixels, one at twice that 0.73M and one at three times that 1.63M, so this is
+        // room for about 16 of the middle kind (~48 MB) or all 48 of the first. See CardFrameScale for which is used.
         private static final long MAX_PIXELS = 12_000_000L;
         static final Map<String, FBufferedImage> MAP = new LinkedHashMap<>(64, 0.75f, true) {
             @Override
@@ -633,12 +633,13 @@ public class CardImageRenderer {
             drawCardImageLive(g, card, altState, x, y, w, h, pos, useCardBGTexture, noText, isChoiceList, showArtist, showArtBox, useEditionLabel);
             return;
         }
-        // A frame of the card shape is laid out at the reference size (twice that for a really big display) and the picture
-        // is scaled, so the text does not wrap and jump to another font size while the card is resized, like in a
-        // scrolling carousel. Other shapes are laid out at the size asked for.
+        // A frame of the card shape is laid out at the reference size, or at 2 or 3 times that when the card is shown bigger so
+        // the picture is never stretched (see CardFrameScale), and the picture is scaled, so the text does not wrap and jump
+        // to another font size while the card is resized, like in a scrolling carousel. Other shapes are laid out at the
+        // size asked for.
         final float baseAspect = BASE_IMAGE_WIDTH / BASE_IMAGE_HEIGHT;
         final boolean cardShaped = Math.abs(w / h - baseAspect) < 0.02f * baseAspect;
-        final float refScale = fixedLayout || Math.min(w / BASE_IMAGE_WIDTH, h / BASE_IMAGE_HEIGHT) <= 1.5f ? 1f : 2f;
+        final float refScale = fixedLayout ? 1f : CardFrameScale.refScale(Math.min(w / BASE_IMAGE_WIDTH, h / BASE_IMAGE_HEIGHT));
         final int cw = fixedLayout || cardShaped ? (int) (BASE_IMAGE_WIDTH * refScale) : (int) Math.ceil(w / 8f) * 8;
         final int ch = fixedLayout || cardShaped ? (int) (BASE_IMAGE_HEIGHT * refScale) : (int) Math.ceil(h / 8f) * 8;
         final Object art = CardRenderer.getCardArt(card); //the art can arrive later, then the picture changes
@@ -928,7 +929,7 @@ public class CardImageRenderer {
     private static void drawHeader(Graphics g, CardView card, CardStateView state, Color[] colors, float x, float y, float w, float h, boolean noText, boolean isAdventure) {
         //like on the desktop the bars of an adventure are plain gray bands with white text inside of the frame of the box
         final boolean band = MODERN_FRAME && isAdventure;
-        final FSkinFont nameFont = band ? ADV_NAME_FONT : NAME_FONT;
+        final FSkinFont nameFont = (band ? ADV_NAME_FONT : NAME_FONT).bold();
         final Color textColor = band ? Color.WHITE : Color.BLACK;
         if (band) {
             fillColorBackground(g, colors, x, y, w, h);
@@ -1243,7 +1244,7 @@ public class CardImageRenderer {
 
     private static void drawTypeLine(Graphics g, CardStateView state, boolean canShow, Color[] colors, float x, float y, float w, float h, boolean noText, boolean noRarity, boolean isAdventure, boolean useEditionLabel) {
         final boolean band = MODERN_FRAME && isAdventure;
-        final FSkinFont typeFont = band ? ADV_TYPE_FONT : TYPE_FONT;
+        final FSkinFont typeFont = (band ? ADV_TYPE_FONT : TYPE_FONT).bold();
         final Color textColor = band ? Color.WHITE : Color.BLACK;
         if (band) {
             fillColorBackground(g, colors, x, y, w, h);
@@ -1316,7 +1317,10 @@ public class CardImageRenderer {
     }
 
     //use text renderer to handle mana symbols and reminder text
-    private static final TextRenderer cardTextRenderer = new TextRenderer(true);
+    //the reminder text of the card frame is italic, like on a printed card
+    private static final TextRenderer cardTextRenderer = new TextRenderer(true, true);
+    //the details panel keeps its regular reminder text and has its own renderer, so the two never re-break each other's text
+    private static final TextRenderer detailsTextRenderer = new TextRenderer(true);
 
     private static void drawTextBox(Graphics g, CardView card, CardStateView state, Color[] colors, float x, float y, float w, float h, boolean onTop, boolean useCardBGTexture, boolean noText, boolean altstate, boolean isFacedown, boolean canShow, boolean isChoiceList, boolean isArtVisible) {
         if (card.hasSecondaryState() || card.hasPreparedSpell()) {
@@ -1551,7 +1555,7 @@ public class CardImageRenderer {
 
     private static TextRenderer getRowTextRenderer(int index) {
         while (rowTextRenderers.size() <= index) {
-            rowTextRenderers.add(new TextRenderer(true));
+            rowTextRenderers.add(new TextRenderer(true, true));
         }
         return rowTextRenderers.get(index);
     }
@@ -2444,7 +2448,7 @@ public class CardImageRenderer {
         y += padY;
         w -= 2 * padX;
         h -= 2 * padY;
-        cardTextRenderer.drawText(g, CardDetailUtil.composeCardText(state, gameView, canShow), TEXT_FONT, Color.BLACK, x, y, w, h, y, h, true, Align.left, false);
+        detailsTextRenderer.drawText(g, CardDetailUtil.composeCardText(state, gameView, canShow), TEXT_FONT, Color.BLACK, x, y, w, h, y, h, true, Align.left, false);
     }
 
     private static void drawDetailsIdAndPtBox(Graphics g, CardStateView state, boolean canShow, Color idForeColor, Color[] colors, float x, float y, float w, float h) {
@@ -2460,7 +2464,7 @@ public class CardImageRenderer {
             return;
         }
 
-        TextBounds bounds = cardTextRenderer.getBounds(ptText, PT_FONT);
+        TextBounds bounds = detailsTextRenderer.getBounds(ptText, NAME_FONT);
         float padding = getCapHeight(PT_FONT) / 2;
         float boxWidth = Math.min(bounds.width + 2 * padding,
                 w - idWidth - padding); //prevent box overlapping ID
@@ -2469,6 +2473,6 @@ public class CardImageRenderer {
 
         fillColorBackground(g, state.isVehicle() ? VEHICLE_PTBOX_COLOR : state.isSpaceCraft() ? SPACECRAFT_PTBOX_COLOR : colors, x, y, w, h);
         g.drawRect(BORDER_THICKNESS, Color.BLACK, x, y, w, h);
-        cardTextRenderer.drawText(g, ptText, PT_FONT, state.isVehicle() || state.isSpaceCraft() ? Color.WHITE : Color.BLACK, x, y, w, h, y, h, false, Align.center, true);
+        detailsTextRenderer.drawText(g, ptText, NAME_FONT, state.isVehicle() || state.isSpaceCraft() ? Color.WHITE : Color.BLACK, x, y, w, h, y, h, false, Align.center, true);
     }
 }
