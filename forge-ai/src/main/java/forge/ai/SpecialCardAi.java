@@ -1504,25 +1504,46 @@ public class SpecialCardAi {
 
     // Phyrexian Dreadnought
     public static class PhyrexianDreadnought {
+        /** The power the trigger needs: "total power 12 or greater". */
+        static final int NEEDED = 12;
+
+        /**
+         * The creatures to sacrifice: from the creatures that are really on the battlefield (not only what the generic
+         * chooser handed over, which is a pick one by one), the cheapest ones that add up to 12 power, and no more than
+         * needed. When the other creatures cannot reach 12 nothing is chosen: the Dreadnought dies either way and the
+         * creatures stay.
+         */
         public static CardCollection reviseCreatureSacList(final Player ai, final SpellAbility sa, final CardCollection choices) {
-            choices.sort(ComputerUtilCard.getCachedCreatureComparator());
+            final String source = ComputerUtilAbility.getAbilitySourceName(sa);
+            final CardCollection pool = CardLists.filter(ai.getCreaturesInPlay(),
+                    c -> !c.getName().equals(source) // not worth it sac'ing another Dreadnaught
+                    && c.getNetPower() >= 1); // others contribute nothing to the requirement
+            pool.sort(ComputerUtilCard.getCachedCreatureComparator()); // worst first
+            int available = 0;
+            for (final Card c : pool) {
+                available += c.getNetPower();
+            }
+            if (available < NEEDED) {
+                return new CardCollection();
+            }
+            final List<Card> toSac = Lists.newArrayList();
             int power = 0;
-            List<Card> toKeep = Lists.newArrayList();
-            for (Card c : choices) {
-                if (c.getName().equals(ComputerUtilAbility.getAbilitySourceName(sa))) {
-                    continue; // not worth it sac'ing another Dreadnaught
-                }
-                if (c.getNetPower() < 1) {
-                    continue; // contributes nothing to Dreadnought requirements
-                }
-                if (power >= 12) {
+            for (final Card c : pool) {
+                if (power >= NEEDED) {
                     break;
                 }
-                toKeep.add(c);
+                toSac.add(c);
                 power += c.getNetPower();
             }
-
-            return new CardCollection(toKeep);
+            // the last one added may have made an earlier, better one unnecessary: give those back, best first
+            for (int i = toSac.size() - 1; i >= 0; i--) {
+                final Card c = toSac.get(i);
+                if (power - c.getNetPower() >= NEEDED) {
+                    toSac.remove(i);
+                    power -= c.getNetPower();
+                }
+            }
+            return new CardCollection(toSac);
         }
     }
 
