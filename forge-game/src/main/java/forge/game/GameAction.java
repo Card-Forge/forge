@@ -120,6 +120,11 @@ public class GameAction {
         boolean fromGraveyard = zoneFrom != null && zoneFrom.is(ZoneType.Graveyard);
         boolean wasFacedown = c.isFaceDown();
 
+        // CR 800.4a objects owned by a player who left the game stay out of it
+        if (c.getOwner() != null && !game.getPlayers().contains(c.getOwner())) {
+            return c;
+        }
+
         // Rule 111.8: A token that has left the battlefield can't move to another zone
         if (!c.isSpell() && c.isToken() && !fromBattlefield && zoneFrom != null && !zoneFrom.is(ZoneType.Stack)
                 && (cause == null || !(cause instanceof SpellPermanent || cause.isCastFaceDown()) || !cause.isCastFromPlayEffect())) {

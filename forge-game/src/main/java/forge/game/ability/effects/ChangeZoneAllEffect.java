@@ -124,10 +124,6 @@ public class ChangeZoneAllEffect extends SpellAbilityEffect {
 
         for (final Card c : cards) {
             final Zone originZone = game.getZoneOf(c);
-            // CR 800.4a its owner left the game
-            if (originZone.is(ZoneType.None)) {
-                continue;
-            }
 
             // Fizzle spells so that they are removed from stack (e.g. Summary Dismissal)
             if (originZone.is(ZoneType.Stack)) {
