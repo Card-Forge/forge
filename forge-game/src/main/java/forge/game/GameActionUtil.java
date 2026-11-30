@@ -1019,12 +1019,6 @@ public final class GameActionUtil {
             }
         }
 
-        // not part of the cost payment, so not undone with it
-        for (Card c : ability.getTappedForImprovise()) {
-            c.setTapped(false);
-        }
-        ability.getTappedForImprovise().clear();
-
         if (ability.getApi() == ApiType.Charm) {
             // reset chain
             ability.setSubAbility(null);
