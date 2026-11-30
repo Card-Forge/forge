@@ -3313,10 +3313,19 @@ public class AiReportScenarioTest extends AITest {
         l.add(new Scenario("dreadnought-exact-12-many", "Phyrexian Dreadnought stays when twelve 1/1s are all the power there is", Fid.APPROX, M1, true,
                 c -> addTokens("w_1_1_soldier", 12, c.ai),
                 c -> dreadnoughtStays(c)));
+        l.add(new Scenario("dreadnought-insufficient-power", "Phyrexian Dreadnought sacrifices itself when the other creatures have only 11 total power", Fid.APPROX, M1, true,
+                c -> addTokens("w_1_1_soldier", 11, c.ai),
+                c -> dreadnoughtDiesWithoutSacrificingOthers(c)));
         l.add(new Scenario("dreadnought-no-overshoot", "Phyrexian Dreadnought is paid with the cheap creatures, the 6/4 and the bears stay out of it when 12 power is there without them", Fid.APPROX, M1, true,
                 c -> { c.bf("Craw Wurm", c.ai); addTokens("w_1_1_soldier", 12, c.ai); },
-                c -> dreadnoughtStays(c) != null ? dreadnoughtStays(c)
-                        : c.ai.getCardsIn(ZoneType.Battlefield).anyMatch(k -> k.getName().equals("Craw Wurm")) ? null : "the Craw Wurm was sacrificed too"));
+                c -> {
+                    final String failure = dreadnoughtStays(c);
+                    if (failure != null) {
+                        return failure;
+                    }
+                    return c.ai.getCardsIn(ZoneType.Battlefield).anyMatch(k -> k.getName().equals("Craw Wurm"))
+                            ? null : "the Craw Wurm was sacrificed too";
+                }));
         // Deadly Dispute: a Food token is a cheaper sacrifice than Skullclamp (did not reproduce, kept as a guard)
         l.add(new Scenario("deadly-dispute-food", "Deadly Dispute sacrifices the Food token, not Skullclamp", Fid.APPROX, M1, true,
                 c -> { c.bf("Swamp", 2, c.ai); c.bf("Skullclamp", c.ai); addToken("c_a_food_sac", c.ai); },
@@ -3356,6 +3365,24 @@ public class AiReportScenarioTest extends AITest {
         c.resolve(cast);
         return c.ai.getCardsIn(ZoneType.Battlefield).anyMatch(k -> k.getName().equals("Phyrexian Dreadnought"))
                 ? null : "Phyrexian Dreadnought did not stay: " + c.ai.getCardsIn(ZoneType.Battlefield);
+    }
+
+    /** With only 11 eligible power, Dreadnought dies and none of the other creatures should be sacrificed. */
+    private static String dreadnoughtDiesWithoutSacrificingOthers(final Ctx c) {
+        c.bf("Mountain", c.ai);
+        final int creaturesBefore = c.ai.getCreaturesInPlay().size();
+        final SpellAbility cast = c.hand("Phyrexian Dreadnought", c.ai).getFirstSpellAbility();
+        cast.setActivatingPlayer(c.ai);
+        c.resolve(cast);
+
+        if (c.ai.getCardsIn(ZoneType.Battlefield).anyMatch(k -> k.getName().equals("Phyrexian Dreadnought"))) {
+            return "Phyrexian Dreadnought stayed with only 11 power available";
+        }
+        if (!c.ai.getCardsIn(ZoneType.Graveyard).anyMatch(k -> k.getName().equals("Phyrexian Dreadnought"))) {
+            return "Phyrexian Dreadnought was not found in the graveyard after its trigger resolved";
+        }
+        return c.ai.getCreaturesInPlay().size() == creaturesBefore ? null
+                : "other creatures were sacrificed despite only 11 total power: " + c.ai.getCardsIn(ZoneType.Battlefield);
     }
 
     /** Mardu Siegebreaker is cast and its enter trigger resolves; null means it should exile nothing. */
@@ -3466,6 +3493,22 @@ public class AiReportScenarioTest extends AITest {
         final Card spellskite = addCard("Spellskite", ai);
         AssertJUnit.assertTrue("Spellskite gains nothing from Aerial Guide's flying, it is still a pointless attacker",
                 AiAttackController.isPointlessAttacker(ai, spellskite, opponent, Map.of(guide, opponent, spellskite, opponent)));
+    }
+
+    @Test
+    public void upkeepEngineOnlyCountsBenefitsForItsController() {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        final Card nutCollector = addCard("Nut Collector", ai);
+        final Card daryl = addCard("Daryl, Hunter of Walkers", ai);
+        final Card akroanHorse = addCard("Akroan Horse", ai);
+
+        AssertJUnit.assertTrue("Nut Collector creates its upkeep tokens for its controller",
+                AiAttackController.isUpkeepEngine(nutCollector));
+        AssertJUnit.assertFalse("Daryl creates its upkeep tokens for the targeted opponent",
+                AiAttackController.isUpkeepEngine(daryl));
+        AssertJUnit.assertFalse("Akroan Horse creates its upkeep tokens for the opponents",
+                AiAttackController.isUpkeepEngine(akroanHorse));
     }
 
     @Test

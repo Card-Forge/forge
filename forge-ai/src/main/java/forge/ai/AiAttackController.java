@@ -2136,7 +2136,16 @@ public class AiAttackController {
             if (TriggerType.Phase.equals(t.getMode()) && "Upkeep".equals(t.getParam("Phase"))
                     && "You".equals(t.getParam("ValidPlayer"))) {
                 final SpellAbility effect = t.ensureAbility();
-                if (effect != null && (effect.getApi() == ApiType.Token || effect.getApi() == ApiType.Draw)) {
+                if (effect == null || (effect.getApi() != ApiType.Token && effect.getApi() != ApiType.Draw)) {
+                    continue;
+                }
+                // The trigger is useful only when the tokens or cards go to this creature's controller.
+                final String definedParam = effect.getApi() == ApiType.Token ? "TokenOwner" : "Defined";
+                final String defined = effect.usesTargeting() && !effect.hasParam(definedParam)
+                        ? "TargetedPlayer" : effect.getParamOrDefault(definedParam, "You");
+                final PlayerCollection recipients = AbilityUtils.getDefinedPlayers(c, defined, effect);
+                final Player controller = c.getController();
+                if (!recipients.isEmpty() && recipients.stream().allMatch(controller::equals)) {
                     return true;
                 }
             }
