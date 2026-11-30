@@ -282,6 +282,8 @@ public class PlayEffect extends SpellAbilityEffect {
                 if (zone != null) {
                     zone.add(tgtCard);
                 }
+                // apply statics like Dragon's Smile to the new card before collecting its spells
+                game.getAction().checkStaticAbilities(false, new HashSet<>(Set.of(tgtCard)), new CardCollection(tgtCard));
             }
 
             CardStateName state = CardStateName.Original;
