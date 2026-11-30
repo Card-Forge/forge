@@ -2165,6 +2165,50 @@ public class FlatMonteCarloLoopRunnerTest extends AITest {
     }
 
     @Test(timeOut = 120000)
+    public void theAscendancyPlanBouncesCastsAndBouncesAgain() {
+        elfDeckWith(0);
+        final Card ascendancy = addCardToZone("Jeskai Ascendancy", ai, ZoneType.Battlefield);
+        final Card crypt = addCardToZone("Tormod's Crypt", ai, ZoneType.Battlefield);
+        final Card hawk = addCardToZone("Suntail Hawk", ai, ZoneType.Battlefield);
+        hawk.setSickness(false);
+        // what Retraction Helix gives the Hawk until end of turn
+        final SpellAbility granted = forge.game.ability.AbilityFactory.getAbility("AB$ ChangeZone | Cost$ T | ValidTgts$ Permanent.nonLand"
+                + " | TgtPrompt$ Select target nonland permanent | Origin$ Battlefield | Destination$ Hand", hawk);
+        hawk.addSpellAbility(granted);
+        game.getAction().checkStateEffects(true);
+        opp.setLife(30, null);
+        final java.util.List<SpellAbility> all = new ArrayList<>(abilitiesOf(hawk));
+        final SpellAbility cast = crypt.getFirstSpellAbility();
+        cast.setActivatingPlayer(ai);
+        all.add(cast);
+
+        final SpellAbility first = LoopRunner.next(ai, all, s -> true);
+        AssertJUnit.assertNotNull("the Hawk is ready: it bounces the Crypt", first);
+        AssertJUnit.assertEquals(hawk, first.getHostCard());
+        AssertJUnit.assertTrue("aimed at the Crypt", first.getTargets().contains(crypt));
+
+        // the Crypt is in hand and the Hawk is tapped
+        final Card back = game.getAction().moveToHand(crypt, null);
+        hawk.tap(null, null);
+        final SpellAbility recast = back.getFirstSpellAbility();
+        recast.setActivatingPlayer(ai);
+        final java.util.List<SpellAbility> second = new ArrayList<>(abilitiesOf(hawk));
+        second.add(recast);
+        final SpellAbility step = LoopRunner.next(ai, second, s -> true);
+        AssertJUnit.assertNotNull("the Hawk is tapped: the Crypt is cast again for the Ascendancy to untap it", step);
+        AssertJUnit.assertEquals("Tormod's Crypt", step.getHostCard().getName());
+
+        // cast and untapped: the Hawk bounces it once more
+        game.getAction().moveToPlay(back, null, forge.game.ability.AbilityKey.newMap());
+        hawk.untap();
+        final java.util.List<SpellAbility> third = new ArrayList<>(abilitiesOf(hawk));
+        final SpellAbility again = LoopRunner.next(ai, third, s -> true);
+        AssertJUnit.assertNotNull("untapped again: bounce, and round it goes", again);
+        AssertJUnit.assertEquals(hawk, again.getHostCard());
+        AssertJUnit.assertNotNull(ascendancy);
+    }
+
+    @Test(timeOut = 120000)
     public void theAscendancyLoopStopsWhenTheLibraryIsShort() {
         elfDeckWith(0, "Retraction Helix");
         addCards("Island", 2, ai);

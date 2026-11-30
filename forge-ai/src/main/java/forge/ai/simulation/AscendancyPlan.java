@@ -57,6 +57,7 @@ public final class AscendancyPlan {
         }
         final Card free = freePermanent(ai);
         final SpellAbility bounce = free == null ? null : bounce(ai, candidates);
+        final boolean granted = grantedBounce(ai); // the creature may be tapped just now: the free artifact is cast to untap it
         if (bounce != null) {
             final SpellAbility step = LoopRunner.aimed(ai, bounce, free, approve, limit);
             if (step != null) {
@@ -65,7 +66,7 @@ public final class AscendancyPlan {
             }
         }
         for (final SpellAbility sa : candidates) {
-            if (freeSpell(ai, sa) && (bounce != null || helix(ai, candidates) != null) && !RunawayLoop.exceeded(sa, limit)) {
+            if (freeSpell(ai, sa) && (granted || helix(ai, candidates) != null) && !RunawayLoop.exceeded(sa, limit)) {
                 sa.setActivatingPlayer(ai);
                 sa.resetTargets();
                 if (approve.test(sa)) {
@@ -128,14 +129,30 @@ public final class AscendancyPlan {
         return null;
     }
 
+    /** Whether a creature of the AI's has the ability to return a nonland permanent to hand for a tap alone, tapped or not. */
+    private static boolean grantedBounce(final Player ai) {
+        for (final Card c : ai.getCreaturesInPlay()) {
+            for (final SpellAbility sa : c.getSpellAbilities()) {
+                if (isBounce(sa)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean isBounce(final SpellAbility sa) {
+        return sa.isActivatedAbility() && sa.getApi() == ApiType.ChangeZone && "Hand".equals(sa.getParam("Destination"))
+                && "Battlefield".equals(sa.getParam("Origin")) && sa.usesTargeting() && sa.getPayCosts().hasTapCost()
+                && sa.getPayCosts().getCostParts().size() == 1;
+    }
+
     /** The untapped creature's ability to return a nonland permanent to hand for a tap alone (what the spell gave it). */
     private static SpellAbility bounce(final Player ai, final List<SpellAbility> candidates) {
         for (final SpellAbility sa : candidates) {
             final Card host = sa == null ? null : sa.getHostCard();
             if (host != null && host.isCreature() && host.isInZone(ZoneType.Battlefield) && ai.equals(host.getController())
-                    && host.isUntapped() && !host.isSick() && sa.isActivatedAbility() && sa.getApi() == ApiType.ChangeZone
-                    && "Hand".equals(sa.getParam("Destination")) && "Battlefield".equals(sa.getParam("Origin"))
-                    && sa.usesTargeting() && sa.getPayCosts().hasTapCost() && sa.getPayCosts().getCostParts().size() == 1) {
+                    && host.isUntapped() && !host.isSick() && isBounce(sa)) {
                 return sa;
             }
         }

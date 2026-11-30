@@ -16,6 +16,7 @@ import forge.util.Aggregates;
 import forge.util.MyRandom;
 import forge.util.collect.FCollection;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -50,7 +51,7 @@ public class CharmAi extends SpellAbilityAi {
             chosenList = choices.subList(1, choices.size());
         } else if ("Triskaidekaphobia".equals(ComputerUtilAbility.getAbilitySourceName(sa))) {
             chosenList = chooseTriskaidekaphobia(choices, ai);
-        } else if (forge.ai.simulation.FlickerLoopPlan.untapsMana(sa.getHostCard()) > 0
+        } else if (num == 1 && min <= 1 && forge.ai.simulation.FlickerLoopPlan.untapsMana(sa.getHostCard()) > 0
                 && forge.ai.simulation.FlickerLoopPlan.lotusLoop(ai) && untapMode(choices) != null) {
             // the flicker loop: the creature that came back untaps the big mana source
             chosenList = Lists.newArrayList(untapMode(choices));
@@ -84,6 +85,14 @@ public class CharmAi extends SpellAbilityAi {
             } else {
                 return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
             }
+        }
+
+        if (num > 1 && !chosenList.isEmpty() && forge.ai.simulation.FlickerLoopPlan.untapsMana(sa.getHostCard()) > 0
+                && forge.ai.simulation.FlickerLoopPlan.lotusLoop(ai) && untapMode(choices) != null
+                && !chosenList.contains(untapMode(choices))) {
+            // the flicker loop with several modes to choose: the number stays, the Untap mode takes the first place
+            chosenList = new ArrayList<>(chosenList);
+            chosenList.set(0, untapMode(choices));
         }
 
         // store the choices so they'll get reused

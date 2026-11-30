@@ -1256,15 +1256,24 @@ public class PlayerControllerAi extends PlayerController {
 
     @Override
     public List<AbilitySub> chooseModeForAbility(SpellAbility sa, List<AbilitySub> possible, int min, int num, boolean allowRepeat) {
-        if (forge.ai.simulation.FlickerLoopPlan.untapsMana(sa.getHostCard()) > 0
-                && forge.ai.simulation.FlickerLoopPlan.lotusLoop(player)) {
+        AbilitySub untapMode = null;
+        if (forge.ai.simulation.FlickerLoopPlan.untapsMana(sa.getHostCard()) > 0 && forge.ai.simulation.FlickerLoopPlan.lotusLoop(player)) {
             for (final AbilitySub mode : possible) {
                 if (mode.getApi() == ApiType.Untap) {
-                    return new java.util.ArrayList<>(java.util.Collections.singletonList(mode)); // untap the Gilded Lotus
+                    untapMode = mode; // untap the Gilded Lotus
+                    break;
                 }
             }
         }
+        if (untapMode != null && num == 1 && min <= 1) {
+            return new java.util.ArrayList<>(java.util.Collections.singletonList(untapMode));
+        }
         List<AbilitySub> result = brains.chooseModeForAbility(sa, possible, min, num, allowRepeat);
+        if (untapMode != null && result != null && !result.isEmpty() && !result.contains(untapMode)) {
+            // several modes to choose: the number stays, the Untap mode takes the first place
+            result = new java.util.ArrayList<>(result);
+            result.set(0, untapMode);
+        }
         if (result != null) {
             return result;
         }
