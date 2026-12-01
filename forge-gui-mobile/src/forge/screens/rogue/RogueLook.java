@@ -43,6 +43,7 @@ public final class RogueLook {
     private static final Map<String, Texture> textures = new HashMap<>();
     private static final TextureRegion INSET = new TextureRegion();
     private static final int TRAIL_STEPS = 44;
+    private static final float TEXT_TOP_PADDING = 2;
     private static final float[] TRAIL_X = new float[TRAIL_STEPS + 1];
     private static final float[] TRAIL_Y = new float[TRAIL_STEPS + 1];
     private static final float[] TRAIL_ALONG = new float[TRAIL_STEPS + 1];
@@ -228,6 +229,24 @@ public final class RogueLook {
         text(g, s, x, y + (scale - k) * 6 * unit(), k, c, w, align);
     }
 
+    static void drawHeading(Graphics g, String name, float nameScale, String credit, float x, float y, float w) {
+        float u = unit();
+        float gap = 6 * u;
+        if (credit == null || w <= gap) {
+            fit(g, name, x, y, nameScale, INK, w, Align.left);
+            return;
+        }
+
+        float scale = Math.min(1, (w - gap) / (textWidth(name, nameScale) + textWidth(credit, 1)));
+        float titleScale = nameScale * scale;
+        GlyphLayout title = layout(name, titleScale, 0, false, Align.left, INK);
+        // The two font sizes share the title's baseline.
+        float creditTop = y + (font().getCapHeight() + TEXT_TOP_PADDING * titleScale) * (1 - 1 / nameScale) * u;
+        draw(g, title, x, y, titleScale);
+        draw(g, title, x + 0.5f * u, y, titleScale);
+        text(g, credit, x + title.width * u + gap, creditTop, scale, SOFT);
+    }
+
     /** Wrapped text with its top at y. Returns the height it took. */
     public static float wrap(Graphics g, String s, float x, float y, float w, float scale, Color c, int align) {
         GlyphLayout l = layout(s, scale, w, true, align, c);
@@ -238,7 +257,7 @@ public final class RogueLook {
     private static void draw(Graphics g, GlyphLayout l, float x, float y, float scale) {
         float u = unit();
         float bx = g.adjustX(x) / u;
-        float by = g.adjustY(y, 0) / u - 2 * scale;
+        float by = g.adjustY(y, 0) / u - TEXT_TOP_PADDING * scale;
         inUnits(g, () -> font().draw(g.getBatch(), l, bx, by));
     }
 
