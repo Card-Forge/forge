@@ -9,6 +9,7 @@ import forge.StaticData;
 import forge.card.*;
 import forge.card.mana.ManaCost;
 import forge.game.*;
+import forge.game.ability.ApiType;
 import forge.game.combat.Combat;
 import forge.game.keyword.Keyword;
 import forge.game.keyword.KeywordCollectionView;
@@ -1663,47 +1664,95 @@ public class CardView extends GameEntityView {
                     "you choose among defending player and/or any number of creatures they control."));
         }
         void updateManaColorBG(CardState state) {
-            boolean anyMana = false;
-            boolean cMana = false;
-            byte colors = 0;
+            final ManaScan scan = new ManaScan();
             for (SpellAbility sa : state.getManaAbilities()) {
                 if (sa == null)
                     continue;
+                //Command Tower or Exotic Orchard have the frame of an any color land,
+                //whatever they can produce right now
+                if (sa.getApi() == ApiType.ManaReflected) {
+                    scan.any = true;
+                }
                 for (AbilityManaPart mp : sa.getAllManaParts()) {
-                    if (mp.isAnyMana()) {
-                        anyMana = true;
-                        continue;
+                    scan.add(mp.getOrigProduced());
+                }
+            }
+            //A card made only to be shown (negative id) doesn't get the abilities of its script
+            //(see CardFactory.readCardFace), so read the produced mana from the script itself
+            final ICardFace face = getScriptFace(state);
+            if (face != null) {
+                if (state.getCard().getId() < 0 && face.getAbilities() != null) {
+                    for (final String ability : face.getAbilities()) {
+                        scan.addAbility(ability);
                     }
-
-                    String[] colorsProduced = mp.mana(sa).split(" ");
-
-                    //todo improve this
-                    for (final String s : colorsProduced) {
-                        switch (s.toUpperCase()) {
-                            case "R":
-                                colors |= MagicColor.RED;
-                                break;
-                            case "G":
-                                colors |= MagicColor.GREEN;
-                                break;
-                            case "B":
-                                colors |= MagicColor.BLACK;
-                                break;
-                            case "U":
-                                colors |= MagicColor.BLUE;
-                                break;
-                            case "W":
-                                colors |= MagicColor.WHITE;
-                                break;
-                            case "C":
-                                cMana = true;
-                                break;
+                }
+                //a land that is given its mana ability later, like Jace's Saga, is framed by it from the start
+                if (state.getType().isLand() && face.getVariables() != null) {
+                    for (final Map.Entry<String, String> variable : face.getVariables()) {
+                        if (variable.getValue().startsWith("AB$ Mana")) {
+                            scan.addAbility(variable.getValue());
                         }
                     }
                 }
             }
-            set(TrackableProperty.OrigProduceMana, colors > 0 ? ColorSet.fromMask(colors) : cMana ? ColorSet.C : null);
-            set(TrackableProperty.OrigProduceAnyMana, anyMana);
+            //a color that is chosen, like Valgavoth's Lair has, can be any color
+            final boolean any = scan.any || (scan.chosen && scan.colors == 0 && !scan.colorless);
+            set(TrackableProperty.OrigProduceMana, scan.colors > 0 ? ColorSet.fromMask(scan.colors) : scan.colorless ? ColorSet.C : null);
+            set(TrackableProperty.OrigProduceAnyMana, any);
+        }
+
+        /** The kinds of mana the abilities of a card are printed to produce. */
+        private static final class ManaScan {
+            byte colors;
+            boolean colorless, any, chosen;
+
+            void addAbility(final String ability) {
+                final Map<String, String> params = FileSection.parseToMap(ability, FileSection.DOLLAR_SIGN_KV_SEPARATOR);
+                final String api = params.get("AB");
+                if ("ManaReflected".equals(api)) {
+                    any = true;
+                } else if ("Mana".equals(api)) {
+                    add(params.getOrDefault("Produced", ""));
+                }
+            }
+
+            void add(final String produced) {
+                for (final String s : produced.split(" ")) {
+                    if (s.startsWith("Any") || s.equals("ColorIdentity")) {
+                        any = true;
+                    } else if (s.startsWith("Chosen") || s.equals("Special") || s.equals("ColorID") || s.equals("NotedColors")) {
+                        chosen = true;
+                    }
+                    colors |= producedColor(s);
+                    colorless |= "C".equalsIgnoreCase(s);
+                }
+            }
+        }
+
+        private static byte producedColor(final String symbol) {
+            return switch (symbol.toUpperCase()) {
+                case "W" -> MagicColor.WHITE;
+                case "U" -> MagicColor.BLUE;
+                case "B" -> MagicColor.BLACK;
+                case "R" -> MagicColor.RED;
+                case "G" -> MagicColor.GREEN;
+                default -> 0;
+            };
+        }
+
+        /** @return the script face this state was read from, or null if there is none */
+        private static ICardFace getScriptFace(final CardState state) {
+            final CardRules rules = state.getCard().getRules();
+            if (rules == null) {
+                return null;
+            }
+            return switch (state.getStateName()) {
+                case Original, LeftSplit -> rules.getMainPart();
+                case FaceDown -> null;
+                case SpecializeW, SpecializeU, SpecializeB, SpecializeR, SpecializeG ->
+                        rules.getSpecializeParts().get(state.getStateName());
+                default -> rules.getOtherPart();
+            };
         }
 
         public boolean isBasicLand() {

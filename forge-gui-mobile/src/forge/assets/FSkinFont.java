@@ -38,6 +38,10 @@ public class FSkinFont {
     private static final int MAX_FONT_SIZE_MANY_GLYPHS = 36;
 
     private static final String TTF_FILE = "font1.ttf";
+    //always generated, on top of FreeTypeFontGenerator.DEFAULT_CHARS: bullet, dashes, Polish/Croatian/Czech letters and the Windows-1252 symbols (euro, curly quotes, ellipsis, ...)
+    private static final String EXTRA_CHARS = "\u2022\u2014\u0105\u0107\u0119\u0142\u0144\u00F3\u015B\u017A\u017C\u0104\u0106\u0118\u0141\u0143\u00D3\u015A\u0179\u017B\u010D\u010C\u0161\u0160\u0111\u0110\u017E\u017D\u2013\u20AC\u201A\u0192\u201E\u2026\u2020\u2021\u02C6\u2030\u2039\u0152\u2018\u2019\u201C\u201D\u02DC\u2122\u203A\u0153\u0178";
+    //kept next to the cached fonts, holds the fingerprint of the TTF_FILE they were made from
+    private static final String TTF_STAMP_FILE = TTF_FILE + ".stamp";
     private static HashMap<String, String> langUniqueCharacterSet = new HashMap<>();
     private static final ThreadLocal<GlyphLayout> glyphLayoutThreadLocal =
             new ThreadLocal<GlyphLayout>() {
@@ -87,11 +91,65 @@ public class FSkinFont {
     public static void deleteCachedFiles() {
         final FileHandle dir = Gdx.files.absolute(ForgeConstants.FONTS_DIR);
         for (FileHandle fontFile : dir.list()) {
-            String name = fontFile.name();
-            if (name.endsWith(".fnt") || name.endsWith(".png")) {
+            if (isCachedFile(fontFile)) {
                 fontFile.delete();
             }
         }
+    }
+
+    //Cached fonts are used as long as they exist, so they are deleted when the font file of the skin is not the one
+    //they were made from. Must run on the render thread, after the skin directory is chosen.
+    static void clearCacheIfFontChanged() {
+        final FileHandle ttfFile = FSkin.getSkinFile(TTF_FILE);
+        if (!ttfFile.exists()) {
+            return; //nothing to make new fonts from, keep the cached ones
+        }
+        try {
+            final String fingerprint = FontFingerprint.of(ttfFile);
+            final FileHandle dir = Gdx.files.absolute(ForgeConstants.FONTS_DIR);
+            final FileHandle stampFile = dir.child(TTF_STAMP_FILE);
+            if (stampFile.exists() && fingerprint.equals(stampFile.readString("UTF-8"))) {
+                return;
+            }
+            System.out.println("Clearing the font cache, it was not made from " + ttfFile.path());
+            unloadCachedFonts(dir); //or the asset manager would hand out the old fonts again
+            deleteCachedFiles();
+            final boolean deleted = !hasCachedFiles(dir);
+            if (!Forge.getAssets().fonts().isEmpty()) {
+                updateAll();
+            }
+            if (deleted) { //else try again on the next start
+                stampFile.writeString(fingerprint, false, "UTF-8");
+            }
+        } catch (Exception e) {
+            System.err.println("Could not check the font cache for changes of " + TTF_FILE + ": " + e.getMessage());
+        }
+    }
+
+    private static void unloadCachedFonts(FileHandle dir) {
+        for (FileHandle file : dir.list()) {
+            if (!file.name().endsWith(".fnt")) {
+                continue;
+            }
+            final String path = file.path();
+            while (Forge.getAssets().manager().isLoaded(path)) { //once for every time it was loaded
+                Forge.getAssets().manager().unload(path);
+            }
+        }
+    }
+
+    private static boolean isCachedFile(FileHandle file) {
+        final String name = file.name();
+        return name.endsWith(".fnt") || name.endsWith(".png");
+    }
+
+    private static boolean hasCachedFiles(FileHandle dir) {
+        for (FileHandle file : dir.list()) {
+            if (isCachedFile(file)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public static void updateAll() {
@@ -515,11 +573,18 @@ public class FSkinFont {
             return langUniqueCharacterSet.get(langCode);
         }
         StringBuilder characters = new StringBuilder(FreeTypeFontGenerator.DEFAULT_CHARS);
-        characters.append("•").append("—");//add bullet and long dash to default characters
         IntSet characterSet = new IntSet();
         for (int offset = 0; offset < FreeTypeFontGenerator.DEFAULT_CHARS.length();) {
             final int codePoint = FreeTypeFontGenerator.DEFAULT_CHARS.codePointAt(offset);
             characterSet.add(codePoint);
+            offset += Character.charCount(codePoint);
+        }
+        //add the extra characters to default characters
+        for (int offset = 0; offset < EXTRA_CHARS.length();) {
+            final int codePoint = EXTRA_CHARS.codePointAt(offset);
+            if (characterSet.add(codePoint)) {
+                characters.append(Character.toChars(codePoint));
+            }
             offset += Character.charCount(codePoint);
         }
         String[] translationFilePaths = { ForgeConstants.LANG_DIR + "cardnames-" + langCode + ".txt",
@@ -609,7 +674,7 @@ public class FSkinFont {
         //approximate optimal page size
         int pageSize;
         if (fontSize >= 50) {
-          pageSize = 1024;
+            pageSize = 1024;
         } else if (fontSize >= 20) {
             pageSize = 512;
         } else {

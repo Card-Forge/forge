@@ -100,8 +100,7 @@ public class CardImageRenderer {
         final DetailColors first = borderColors.get(0);
         final Color bar;
         if (state.isLand() && first != DetailColors.FACE_DOWN) {
-            bar = borderColors.size() > 1 || first == DetailColors.MULTICOLOR || first == DetailColors.LAND
-                    ? BAR_LAND : getBarColor(first);
+            bar = getLandBarColor(state, borderColors);
         } else if (borderColors.size() == 2 && isHybridCost(state.getManaCost())) {
             bar = BAR_HYBRID;
         } else if (borderColors.size() > 1) {
@@ -111,6 +110,27 @@ public class CardImageRenderer {
         }
         return bar != null ? new Color[] { bar }
                 : FSkinColor.tintColors(Color.WHITE, frameColors, CardRenderer.NAME_BOX_TINT);
+    }
+
+    /**
+     * A printed land is framed by the mana it can produce: one color has the bars of that color, two colors keep the
+     * neutral land bars (the text box shows both colors), three or more colors or any color have gold bars.
+     */
+    private static Color getLandBarColor(CardStateView state, List<DetailColors> borderColors) {
+        final ColorSet produced = state.origProduceMana();
+        final int count = produced == null ? 0 : produced.countColors();
+        if (state.origProduceAnyMana() || count > 2) {
+            return BAR_GOLD;
+        }
+        if (count == 2) {
+            return BAR_LAND;
+        }
+        if (count == 1) {
+            return getBarColor(CardDetailUtil.getColor(produced.iterator().next()));
+        }
+        //no colored mana: a colored land such as a land creature keeps its own color
+        return borderColors.size() > 1 || borderColors.get(0) == DetailColors.MULTICOLOR
+                ? BAR_LAND : getBarColor(borderColors.get(0));
     }
 
     /** @return null for a frame without a printed counterpart, such as a face down card */
