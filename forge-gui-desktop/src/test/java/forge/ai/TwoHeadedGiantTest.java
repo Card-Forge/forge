@@ -119,6 +119,30 @@ public class TwoHeadedGiantTest extends AITest {
         table.replaceCounterEffect(p.getGame(), null);
     }
 
+    /** Fails if a teammate's attackers count as "you attacked" for Deepway Navigator or Raid on the shared turn. */
+    @Test
+    public void aTeammatesAttackersAreNotYours() {
+        Game game = twoHeadedGiant();
+        Player a1 = game.getPlayers().get(0), a2 = game.getPlayers().get(1), b1 = game.getPlayers().get(2);
+        Card navigator = ready(addCard("Deepway Navigator", a1));
+        Card ownMerfolk = ready(addCard("Merfolk of the Pearl Trident", a1));
+        List<Card> teammateMerfolk = Lists.newArrayList();
+        for (int i = 0; i < 3; i++) {
+            teammateMerfolk.add(ready(addCard("Merfolk of the Pearl Trident", a2)));
+        }
+        scriptCombat(a1, (p, combat) -> { }, null);
+        scriptCombat(a2, (p, combat) -> teammateMerfolk.forEach(c -> combat.addAttacker(c, b1)), null);
+        playUntilPhase(game, PhaseType.COMBAT_DECLARE_BLOCKERS);
+
+        assertEquals(game.getCombat().getAttackers().size(), 3, "the teammate's Merfolk did not attack");
+        assertEquals(AbilityUtils.calculateAmount(navigator, "Count$AttackersDeclared", navigator.getStaticAbilities().iterator().next()), 0);
+        assertEquals(AbilityUtils.calculateAmount(navigator, "Count$CreaturesAttackedThisTurn Creature.Merfolk", navigator.getStaticAbilities().iterator().next()), 0);
+        assertFalse(a1.hasProperty("attackedWithCreaturesThisTurn", a1, navigator, null), "Raid saw the teammate's attack");
+        assertTrue(a2.hasProperty("attackedWithCreaturesThisTurn", a2, navigator, null));
+        assertEquals(ownMerfolk.getNetPower(), 1, "the teammate's attack gave the Navigator bonus");
+        assertEquals(navigator.getNetPower(), 2);
+    }
+
     /** Fails if life lost or poison given to one player does not change the teammate's total too (CR 810.9, 810.10). */
     @Test
     public void teammatesShareLifeAndPoison() {
