@@ -50,6 +50,9 @@ final class CardFace implements ICardFace, Cloneable {
 
     private Map<String, CardFace> functionalVariants = null;
 
+    /** the card this face belongs to, set once its rules are built */
+    private CardRules rules = null;
+
 
 
     // these implement ICardCharacteristics 
@@ -64,6 +67,16 @@ final class CardFace implements ICardFace, Cloneable {
     @Override public String getName()               { return this.name; }
     @Override public CardType getType()             { return this.type; }
     @Override public ManaCost getManaCost()         { return this.manaCost; }
+    @Override public int getManaValue() {
+        boolean backFace = rules != null && rules.getOtherPart() != null && rules.getOtherPart().getName().equals(name);
+        if (backFace && rules.getSplitType() == CardSplitType.Transform) {
+            return rules.getMainPart().getManaCost().getCMC();
+        }
+        if (backFace && rules.getSplitType() == CardSplitType.Meld) {
+            return rules.getMeldedManaValue();
+        }
+        return manaCost == null ? 0 : manaCost.getCMC();
+    }
     @Override public ColorSet getColor()            { return this.color; }
         
     // these are raw and unparsed used for Card creation
@@ -93,6 +106,12 @@ final class CardFace implements ICardFace, Cloneable {
     void setFlavorName(String name)          { this.flavorName = name; }
     void setType(CardType type0)             { this.type = type0; }
     void setManaCost(ManaCost manaCost0)     { this.manaCost = manaCost0; }
+    void setRules(CardRules rules0) {
+        this.rules = rules0;
+        if (this.functionalVariants != null) {
+            this.functionalVariants.values().forEach(v -> v.setRules(rules0));
+        }
+    }
     void setColor(ColorSet color0)           { this.color = color0; }
     void setOracleText(String text)          { this.oracleText = text; }
     void setInitialLoyalty(String value)     { this.initialLoyalty = value; }
@@ -160,7 +179,10 @@ final class CardFace implements ICardFace, Cloneable {
             this.functionalVariants = new HashMap<>();
         }
         if (!this.functionalVariants.containsKey(variant)) {
-            this.functionalVariants.put(variant, new CardFace(this.name));
+            CardFace variantFace = new CardFace(this.name);
+            // flavor name variants are added after the rules are built
+            variantFace.rules = this.rules;
+            this.functionalVariants.put(variant, variantFace);
         }
         return this.functionalVariants.get(variant);
     }

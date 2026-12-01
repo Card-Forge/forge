@@ -4,6 +4,7 @@ import com.google.common.collect.Lists;
 import forge.StaticData;
 import forge.ai.ComputerUtilAbility;
 import forge.ai.PlayerControllerAi;
+import forge.card.CardFacePredicates;
 import forge.card.CardStateName;
 import forge.card.CardRules;
 import forge.card.CardSplitType;
@@ -19,6 +20,7 @@ import forge.game.phase.PhaseType;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
 import forge.game.zone.ZoneType;
+import forge.model.FModel;
 import forge.util.StreamUtil;
 
 import org.testng.AssertJUnit;
@@ -1929,6 +1931,34 @@ public class GameSimulationTest extends SimulationTest {
             boolean backFace = rules.getSplitType() == CardSplitType.Transform && rules.getOtherPart().getName().equals(name);
             AssertJUnit.assertFalse(name, backFace);
         }
+    }
+
+    @Test
+    public void testMeldedBackFaceHasBothFrontFacesManaValue() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(1);
+        // Brisela is Gisela (4) + Bruna (7); Urza, Planeswalker is Urza, Lord Protector (3) + The Mightstone and Weakstone (5)
+        String[][] melded = {{"Brisela, Voice of Nightmares", "11"}, {"Urza, Planeswalker", "8"}};
+        for (String[] m : melded) {
+            String name = m[0];
+            int manaValue = Integer.parseInt(m[1]);
+            ICardFace face = StaticData.instance().getCommonCards().streamAllFaces()
+                    .filter(f -> f.getName().equals(name)).findFirst().orElseThrow();
+            AssertJUnit.assertEquals(name, manaValue, face.getManaValue());
+            AssertJUnit.assertFalse(name, CardFacePredicates.valid("Card.cmcEQ0").test(face));
+            AssertJUnit.assertTrue(name, CardFacePredicates.valid("Card.cmcEQ" + manaValue).test(face));
+
+            // the human controller checks the chosen name against a card turned to that face
+            Card instance = Card.fromPaperCard(FModel.getMagicDb().getCommonCards().getCard(name), p);
+            CardUtil.turnToRightFace(name, instance);
+            AssertJUnit.assertEquals(name, manaValue, instance.getCMC());
+        }
+
+        // a transformed back face keeps its front face's mana value
+        ICardFace garruk = StaticData.instance().getCommonCards().streamAllFaces()
+                .filter(f -> f.getName().equals("Garruk, the Veil-Cursed")).findFirst().orElseThrow();
+        AssertJUnit.assertEquals(4, garruk.getManaValue());
+        AssertJUnit.assertEquals(0, garruk.getManaCost().getCMC());
     }
 
     @Test

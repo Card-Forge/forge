@@ -18,6 +18,12 @@ public interface ICardFace extends ICardCharacteristics, ICardRawAbilites, Compa
         return this.getName();
     }
 
+    /**
+     * @return the mana value of this face as a card: a transformed back face has the mana value of its front face
+     * (CR 712.8e), a melded back face the total of both front faces.
+     */
+    int getManaValue();
+
     boolean hasFunctionalVariants();
     ICardFace getFunctionalVariant(String variant);
     Map<String, ? extends ICardFace> getFunctionalVariants();

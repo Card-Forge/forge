@@ -7398,11 +7398,18 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
             requestedCMC = getState(CardStateName.Original).getManaCost().getCMC();
         } else if (currentStateName == CardStateName.Meld) {
             // to follow the rules (but we shouldn't get here while cloned)
-            if (getCopiedPermanent() != null || this.getMeldedWith() == null) {
+            if (getCopiedPermanent() != null) {
                 return 0;
             }
             // Melded creatures have a combined CMC of each of their parts
-            requestedCMC = getState(CardStateName.Original).getManaCost().getCMC() + this.getMeldedWith().getManaCost().getCMC();
+            if (this.getMeldedWith() != null) {
+                requestedCMC = getState(CardStateName.Original).getManaCost().getCMC() + this.getMeldedWith().getManaCost().getCMC();
+            } else if (getRules() != null) {
+                // a card turned to its melded face without a partner, e.g. to check a chosen card name
+                requestedCMC = getRules().getMeldedManaValue();
+            } else {
+                return 0;
+            }
         } else {
             requestedCMC = getManaCost().getCMC() + xPaid;
         }

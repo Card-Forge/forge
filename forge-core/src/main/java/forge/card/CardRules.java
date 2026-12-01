@@ -21,6 +21,7 @@ import com.google.common.collect.Iterables;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.google.common.collect.Sets;
+import forge.StaticData;
 import forge.card.mana.ManaCost;
 import forge.util.TextUtil;
 import org.apache.commons.lang3.StringUtils;
@@ -73,6 +74,11 @@ public final class CardRules implements ICardCharacteristics {
 
         // Android doesn't support toUnmodifiableList
         allFaces = Arrays.stream(faces).filter(Objects::nonNull).collect(Collectors.toList());
+        for (ICardFace face : allFaces) {
+            if (face instanceof CardFace) {
+                ((CardFace) face).setRules(this);
+            }
+        }
 
         aiHints = cah;
         meldWith = "";
@@ -452,6 +458,17 @@ public final class CardRules implements ICardCharacteristics {
 
     public String getMeldWith() {
         return meldWith;
+    }
+
+    /** A melded permanent has the total mana value of both front faces. */
+    public int getMeldedManaValue() {
+        int result = mainPart.getManaCost().getCMC();
+        CardRules partner = StringUtils.isEmpty(meldWith) || StaticData.instance() == null ? null
+                : StaticData.instance().getCommonCards().getRules(meldWith, false);
+        if (partner != null) {
+            result += partner.getMainPart().getManaCost().getCMC();
+        }
+        return result;
     }
 
     public String getPartnerWith() {

@@ -1,6 +1,5 @@
 package forge.card;
 
-import forge.StaticData;
 import forge.card.mana.ManaCost;
 
 import java.util.function.Predicate;
@@ -124,14 +123,7 @@ public final class CardFacePredicates {
         }
 
         static protected boolean hasCMC(ICardFace input, final int value) {
-            ManaCost cost = input.getManaCost();
-            // CR 712.8e a transformed back face has the mana value of its front face
-            CardRules rules = StaticData.instance() == null ? null : StaticData.instance().getCommonCards().getRules(input.getName(), true);
-            if (rules != null && rules.getSplitType() == CardSplitType.Transform && rules.getOtherPart() != null
-                    && rules.getOtherPart().getName().equals(input.getName())) {
-                cost = rules.getMainPart().getManaCost();
-            }
-            return cost != null && cost.getCMC() == value;
+            return input.getManaValue() == value;
         }
 
     }
