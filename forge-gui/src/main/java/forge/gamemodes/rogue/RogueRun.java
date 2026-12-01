@@ -26,6 +26,8 @@ import java.util.function.Predicate;
  */
 public class RogueRun {
 
+    private static final int QUESTION_MARK_AVATAR = 125;
+
     @XStreamOmitField
     private String name;  // Set based on filename on load
 
@@ -535,12 +537,32 @@ public class RogueRun {
             selectedRogueDeck.shouldIncludeColorlessBasics();
     }
 
-    public String getCurrentCommanderName() {
-        List<PaperCard> commanders = getActiveCommanders();
-        if (!commanders.isEmpty()) {
-            return commanders.get(0).getName();
-        }
+    public String getStartingCommanderName() {
         return selectedRogueDeck != null ? selectedRogueDeck.getCommanderCardName() : "";
+    }
+
+    public record CommanderDisplay(String name, int avatarIndex) {}
+
+    public CommanderDisplay getStartingCommanderDisplay() {
+        int avatarIndex = selectedRogueDeck != null ? selectedRogueDeck.getAvatarIndex() : 0;
+        return new CommanderDisplay(getStartingCommanderName(), avatarIndex);
+    }
+
+    public CommanderDisplay getCommanderDisplay() {
+        CommanderDisplay starter = getStartingCommanderDisplay();
+        if (currentDeck == null) {
+            return starter;
+        }
+
+        List<PaperCard> commanders = currentDeck.getCommanders();
+        if (commanders.stream().anyMatch(card -> card.getName().equals(starter.name()))) {
+            return starter;
+        }
+        return commanders.stream()
+            .map(PaperCard::getName)
+            .min(String::compareTo)
+            .map(name -> new CommanderDisplay(name, QUESTION_MARK_AVATAR))
+            .orElse(starter);
     }
 
     private List<PaperCard> getActiveCommanders() {
