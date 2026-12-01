@@ -98,13 +98,6 @@ public final class GameActionUtil {
         if (sa.isSpell() || sa.isLandAbility()) {
             boolean lkicheck = false;
 
-            // CR 601.2a the caster controls the spell, e.g. one cast from an opponent's exile
-            if (!activator.equals(source.getController())) {
-                source = CardCopyService.getLKICopy(source);
-                source.setController(activator, 0);
-                lkicheck = true;
-            }
-
             Card newHost = sa.getAlternateHost(source);
             if (newHost != null) {
                 source = newHost;
