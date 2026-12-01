@@ -2410,7 +2410,7 @@ public class AiAttackController {
      * the first step, and an attacker without first strike no damage at all.
      */
     static int blockedTramplerDamage(final Card attacker, final List<Card> blockers, final Combat combat) {
-        final int shield = ComputerUtilCombat.totalShieldDamage(attacker, blockers);
+        final int shield = lethalDamageToBlockers(attacker, blockers);
         for (final Card blocker : blockers) {
             // destroyed by a trigger before any damage is dealt
             if (ComputerUtilCombat.canDestroyAttackerBeforeFirstStrike(attacker, blocker, combat, false)) {
@@ -2429,9 +2429,26 @@ public class AiAttackController {
         return Math.max(0, ComputerUtilCombat.getAttack(attacker) - shield);
     }
 
+    /**
+     * The damage the attacker has to assign to the blockers before the rest can trample over: the lethal damage of each of
+     * them, and no more than 1 for each when the attacker has deathtouch (any damage is lethal then, indestructible or not).
+     */
+    private static int lethalDamageToBlockers(final Card attacker, final List<Card> blockers) {
+        final boolean deathtouch = attacker.hasKeyword(Keyword.DEATHTOUCH);
+        int total = 0;
+        for (final Card blocker : blockers) {
+            final int lethal = ComputerUtilCombat.shieldDamage(attacker, blocker);
+            total += deathtouch ? Math.min(1, lethal) : lethal;
+        }
+        return total;
+    }
+
     /** Whether the blockers that deal first strike damage (or double strike) destroy the attacker in the first strike step. */
     static boolean diesInFirstStrikeStep(final Card attacker, final List<Card> blockers, final Combat combat) {
-        if (ComputerUtilCombat.combatantCantBeDestroyed(attacker.getController(), attacker)) {
+        // only a creature that stays in combat after the damage is not "killed" here: an indestructible one, or one with a
+        // shield counter. One that regenerates is tapped and removed from combat, so it deals no regular damage either
+        // (combatantCantBeDestroyed also says yes to regeneration, which is why it is not used)
+        if (attacker.hasKeyword(Keyword.INDESTRUCTIBLE) || attacker.getCounters(CounterEnumType.SHIELD) > 0) {
             return false;
         }
         int damage = 0;

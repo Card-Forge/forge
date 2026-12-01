@@ -3408,6 +3408,47 @@ public class AiReportScenarioTest extends AITest {
                         return actual == expected ? null : "the blocked trampler deals " + actual + " to the permanent, expected " + expected;
                     }));
         }
+        // a deathtouch trampler needs to assign 1 damage to a blocker, not its toughness
+        for (final boolean deathtouch : new boolean[] { true, false }) {
+            l.add(new Scenario("double-strike-trample-" + (deathtouch ? "deathtouch" : "plain") + "-vs-bear",
+                    deathtouch ? "A 6/4 double strike deathtouch trampler blocked by a 2/2 assigns 1 to it: 5 + 6 = 11 through"
+                            : "Control: without deathtouch the same trampler assigns 2 to the 2/2: 4 + 6 = 10 through",
+                    Fid.APPROX, "COMBAT_DECLARE_ATTACKERS", true,
+                    c -> {
+                        final Card wurm = c.bf("Craw Wurm", c.ai);
+                        wurm.addChangedCardKeywords(deathtouch ? Arrays.asList("Double Strike", "Trample", "Deathtouch")
+                                : Arrays.asList("Double Strike", "Trample"), new ArrayList<String>(), false, c.game.getNextTimestamp(), null);
+                        c.bf("Runeclaw Bear", c.opp);
+                    },
+                    c -> {
+                        final Card wurm = c.ai.getCardsIn(ZoneType.Battlefield).stream().filter(k -> k.getName().equals("Craw Wurm")).findFirst().get();
+                        final Card bear = c.opp.getCardsIn(ZoneType.Battlefield).stream().filter(k -> k.getName().equals("Runeclaw Bear")).findFirst().get();
+                        final Combat combat = new Combat(c.ai);
+                        combat.addAttacker(wurm, c.opp);
+                        combat.addBlocker(wurm, bear);
+                        final int expected = deathtouch ? 11 : 10;
+                        final int actual = AiAttackController.blockedTramplerDamage(wurm, Arrays.asList(bear), combat);
+                        return actual == expected ? null : "the blocked trampler deals " + actual + " to the permanent, expected " + expected;
+                    }));
+        }
+        // a double strike trampler that regenerates (a shield) from first strike damage is out of combat: no regular damage
+        l.add(new Scenario("double-strike-trample-regenerates", "A 6/4 double strike trampler with a regeneration shield, blocked by a 6/4 first striker, deals 6 - 4 = 2: it is removed from combat after the first step", Fid.APPROX, "COMBAT_DECLARE_ATTACKERS", true,
+                c -> {
+                    final Card wurm = c.bf("Craw Wurm", c.ai);
+                    wurm.addChangedCardKeywords(Arrays.asList("Double Strike", "Trample"), new ArrayList<String>(), false, c.game.getNextTimestamp(), null);
+                    wurm.incShieldCount();
+                    final Card blocker = c.bf("Craw Wurm", c.opp);
+                    blocker.addChangedCardKeywords(Arrays.asList("First Strike"), new ArrayList<String>(), false, c.game.getNextTimestamp(), null);
+                },
+                c -> {
+                    final Card wurm = c.ai.getCardsIn(ZoneType.Battlefield).stream().filter(k -> k.getName().equals("Craw Wurm")).findFirst().get();
+                    final Card blocker = c.opp.getCardsIn(ZoneType.Battlefield).stream().filter(k -> k.getName().equals("Craw Wurm")).findFirst().get();
+                    final Combat combat = new Combat(c.ai);
+                    combat.addAttacker(wurm, c.opp);
+                    combat.addBlocker(wurm, blocker);
+                    final int actual = AiAttackController.blockedTramplerDamage(wurm, Arrays.asList(blocker), combat);
+                    return actual == 2 ? null : "the blocked trampler deals " + actual + " to the permanent, expected 2";
+                }));
         // a battle is blocked by the player who protects it, not by its controller
         l.add(new Scenario("battle-lethal-uses-protector-blockers", "The lethal check against a battle counts the blockers of the player who protects it", Fid.APPROX, "COMBAT_DECLARE_ATTACKERS", true,
                 c -> {
