@@ -1713,6 +1713,7 @@ public class ChangeZoneAi extends SpellAbilityAi {
                 case LoseLife: case DealDamage: case Discard: case Mill: case Sacrifice: case SacrificeAll:
                 case Destroy: case DestroyAll:
                 case SkipTurn: case SkipPhase: // Eater of Days: every copy skips two more turns
+                case LosesGame: // Phage the Untouchable: a copy that was not cast from the hand makes its controller lose
                     if (hitsYou || "Self".equals(defined) || "Self".equals(e.getParam("SacValid"))
                             || "Card.Self".equals(e.getParam("SacValid"))) {
                         return true;

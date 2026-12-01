@@ -3342,6 +3342,9 @@ public class AiReportScenarioTest extends AITest {
         l.add(new Scenario("siegebreaker-etb-over-harmful-etb", "Mardu Siegebreaker exiles Elvish Visionary (draws for each copy) and not Leveler", Fid.APPROX, M1, true,
                 c -> { c.bf("Leveler", c.ai); c.bf("Elvish Visionary", c.ai); },
                 c -> siegebreakerExiles(c, "Elvish Visionary")));
+        l.add(new Scenario("siegebreaker-loses-game-etb", "Mardu Siegebreaker exiles nothing when the only creature with an enter trigger is Phage the Untouchable (a copy that was not cast makes its controller lose the game)", Fid.APPROX, M1, true,
+                c -> c.bf("Phage the Untouchable", c.ai),
+                c -> siegebreakerExiles(c, null)));
         l.add(new Scenario("siegebreaker-skip-turns-etb", "Mardu Siegebreaker exiles nothing when the only creature with an enter trigger is Eater of Days (each copy makes its controller skip two turns)", Fid.APPROX, M1, true,
                 c -> c.bf("Eater of Days", c.ai),
                 c -> siegebreakerExiles(c, null)));
