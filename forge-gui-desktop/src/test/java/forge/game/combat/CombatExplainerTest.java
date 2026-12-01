@@ -5,11 +5,13 @@ import java.util.List;
 import org.testng.AssertJUnit;
 import org.testng.annotations.Test;
 
+import forge.ai.PlayerControllerAi;
 import forge.ai.simulation.SimulationTest;
 import forge.game.Game;
 import forge.game.GameEntity;
 import forge.game.ability.AbilityUtils;
 import forge.game.card.Card;
+import forge.game.cost.Cost;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
@@ -47,6 +49,55 @@ public class CombatExplainerTest extends SimulationTest {
         for (String e : expected) {
             AssertJUnit.assertTrue("Expected '" + e + "' in: " + text, text.contains(e));
         }
+    }
+
+    @Test
+    public void testCancelingBlockPaymentRestartsDeclaration() {
+        setUp();
+        Card tusker = addCreature("Kalonian Tusker", attacking);
+        Card hipparion = addCreature("Hipparion", defending);
+        Card bear = addCreature("Grizzly Bears", defending);
+        game.getPhaseHandler().devModeSet(PhaseType.COMBAT_DECLARE_ATTACKERS, attacking);
+        Combat combat = startCombat();
+        combat.addAttacker(tusker, defending);
+
+        class Defender extends PlayerControllerAi {
+            int declarations;
+            int payments;
+
+            Defender(Player player) {
+                super(player.getGame(), player, player.getLobbyPlayer());
+            }
+
+            @Override
+            public boolean isAI() {
+                return false;
+            }
+
+            @Override
+            public void declareBlockers(Player defender, Combat currentCombat) {
+                AssertJUnit.assertTrue(currentCombat.getAllBlockers().isEmpty());
+                currentCombat.addBlocker(tusker, hipparion);
+                if (++declarations == 1) {
+                    currentCombat.addBlocker(tusker, bear);
+                }
+            }
+
+            @Override
+            public boolean payCombatCost(Card card, Cost cost, SpellAbility sa, String prompt) {
+                AssertJUnit.assertEquals(hipparion, card);
+                return ++payments == 2;
+            }
+        }
+
+        Defender defender = new Defender(defending);
+        defending.addController(game.getNextTimestamp(), defending, defender, false);
+        AssertJUnit.assertTrue(game.getPhaseHandler().devAdvanceToPhase(PhaseType.COMBAT_DECLARE_BLOCKERS, null));
+
+        AssertJUnit.assertEquals(2, defender.declarations);
+        AssertJUnit.assertEquals(2, defender.payments);
+        AssertJUnit.assertTrue(combat.isBlocking(hipparion, tusker));
+        AssertJUnit.assertFalse(combat.isBlocking(bear, tusker));
     }
 
     @Test

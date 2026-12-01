@@ -31,6 +31,7 @@ import forge.game.ability.effects.SkipPhaseEffect;
 import forge.game.card.*;
 import forge.game.combat.Combat;
 import forge.game.combat.CombatUtil;
+import forge.game.cost.Cost;
 import forge.game.cost.CostEnlist;
 import forge.game.cost.CostExert;
 import forge.game.event.*;
@@ -751,7 +752,7 @@ public class PhaseHandler implements IHasForgeLog {
         game.fireEvent(new GameEventCombatChanged());
     }
 
-    private void declareBlockersFor(final Player p) {
+    private boolean declareBlockersFor(final Player p) {
         // Apply Odric's effect here
         Player whoDeclaresBlockers = Objects.requireNonNullElse(p.getDeclaresBlockers(), p);
         if (CombatUtil.canBlock(p, combat)) {
@@ -765,8 +766,36 @@ public class PhaseHandler implements IHasForgeLog {
                 }
                 // If not replaced, run normal declare blockers
                 whoDeclaresBlockers.getController().declareBlockers(p, combat);
+                return !whoDeclaresBlockers.getController().isAI() && !p.getController().isAI();
             }
         }
+        return false;
+    }
+
+    private boolean payBlockCosts(final PlayerCollection defendingTeam, boolean canRetry) {
+        for (Card blocker : CardLists.filterControlledBy(combat.getAllBlockers(), defendingTeam)) {
+            for (Card attacker : combat.getAttackersBlockedBy(blocker)) {
+                final Cost cost = CombatUtil.getBlockCost(game, blocker, attacker);
+                if (cost == null) {
+                    continue;
+                }
+                if (!CombatUtil.payBlockCost(blocker, cost)) {
+                    // A first mana-only payment uses the controller's existing mana rollback.
+                    // Retrying after other payment attempts would require rolling those costs back too.
+                    if (canRetry && cost.isOnlyManaCost()) {
+                        for (Card proposedBlocker : CardLists.filterControlledBy(combat.getAllBlockers(), defendingTeam)) {
+                            combat.undoBlockingAssignment(proposedBlocker);
+                        }
+                        game.updateCombatForView();
+                        game.fireEvent(new GameEventCombatChanged());
+                        return false;
+                    }
+                    combat.removeBlockAssignment(attacker, blocker);
+                }
+                canRetry = false;
+            }
+        }
+        return true;
     }
 
     private void declareBlockersTurnBasedAction() {
@@ -781,31 +810,27 @@ public class PhaseHandler implements IHasForgeLog {
             // CR 805.10d: a defending team declares one combined block, and declares again until it is legal as a whole
             final PlayerCollection defendingTeam = p.getSharedTeam();
             declared.addAll(defendingTeam);
-            String teamError;
-            do {
+            while (true) {
+                boolean canRetry = false;
                 for (final Player defender : defendingTeam) {
-                    declareBlockersFor(defender);
+                    canRetry |= declareBlockersFor(defender);
                     if (game.isGameOver()) { // they just like to close window at any moment
                         return;
                     }
                 }
-                teamError = defendingTeam.size() > 1 ? CombatUtil.validateTeamBlock(combat, p) : null;
+                String teamError = defendingTeam.size() > 1 ? CombatUtil.validateTeamBlock(combat, p) : null;
                 if (teamError != null) {
                     for (final Player defender : defendingTeam) {
                         Objects.requireNonNullElse(defender.getDeclaresBlockers(), defender).getController().notifyOfValue(null, null, teamError);
                     }
+                    continue;
                 }
-            } while (teamError != null);
-
-            // Handles removing cards like Mogg Flunkies from combat if group block didn't occur
-            for (Card blocker : CardLists.filterControlledBy(combat.getAllBlockers(), defendingTeam)) {
-                final List<Card> attackers = combat.getAttackersBlockedBy(blocker);
-                for (Card attacker : attackers) {
-                    boolean hasPaid = CombatUtil.payRequiredBlockCosts(game, blocker, attacker);
-
-                    if (!hasPaid) {
-                        combat.removeBlockAssignment(attacker, blocker);
-                    }
+                final boolean finished = payBlockCosts(defendingTeam, defendingTeam.size() == 1 && canRetry);
+                if (game.isGameOver()) {
+                    return;
+                }
+                if (finished) {
+                    break;
                 }
             }
 

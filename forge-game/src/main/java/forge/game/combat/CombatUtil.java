@@ -366,12 +366,7 @@ public class CombatUtil {
         return attackersWithCost;
     }
 
-    public static boolean payRequiredBlockCosts(Game game, Card blocker, Card attacker) {
-        Cost blockCost = getBlockCost(game, blocker, attacker);
-        if (blockCost == null) {
-            return true;
-        }
-
+    public static boolean payBlockCost(final Card blocker, final Cost blockCost) {
         SpellAbility fakeSA = new SpellAbility.EmptySa(blocker, blocker.getController());
         fakeSA.setCardState(blocker.getCurrentState());
         fakeSA.setPayCosts(blockCost);
