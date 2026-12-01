@@ -335,9 +335,18 @@ public class CardView extends GameEntityView {
                 set(TrackableProperty.CommanderAltType, "Commander");
             }
         }
+        // Duel Commander 404: worked out on the host from the real commander, since a merged permanent has no cast count of its own
+        final Card real = isCommander ? c.getRealCommander() : null;
+        set(TrackableProperty.LockedInCommandZone, real != null && c.getGame().getRules().hasAppliedVariant(GameType.DuelCommander)
+                && real.getOwner().isCommanderLockedInCommandZone(real));
     }
     public String getCommanderType() {
         return get(TrackableProperty.CommanderAltType);
+    }
+
+    /** Duel Commander 404: another of its owner's commanders was cast from the command zone first. */
+    public boolean isLockedInCommandZone() {
+        return get(TrackableProperty.LockedInCommandZone);
     }
 
     public boolean hasSamePT(CardView otherCard) {
