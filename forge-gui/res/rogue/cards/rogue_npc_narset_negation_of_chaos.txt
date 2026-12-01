@@ -1,6 +1,7 @@
 Name:Narset Trait - Negation of Chaos
 ManaCost:no cost
 Types:Trait
-R:Event$ ChaosEnsues | ActiveZones$ Command | ValidPlayer$ Opponent | ValidCause$ PlanarDie | Optional$ True | OptionalDecider$ You | ReplaceWith$ RELoseLife | Description$ If chaos would ensue as a result of an opponent rolling the planar die, instead you may lose 3 life. If you do, chaos doesn't ensue.
+R:Event$ PlanarDiceResult | ActiveZones$ Command | ValidPlayer$ Opponent | ValidRoll$ Chaos | Optional$ True | OptionalDecider$ You | SuppressChaos$ True | ReplaceWith$ RESuppressChaos | Description$ If chaos would ensue as a result of an opponent rolling the planar die, instead you may lose 3 life. If you do, chaos doesn't ensue.
+SVar:RESuppressChaos:DB$ ReplaceEffect | VarName$ SuppressChaos | VarValue$ 1 | SubAbility$ RELoseLife
 SVar:RELoseLife:DB$ LoseLife | Defined$ You | LifeAmount$ 3
 Oracle:If chaos would ensue as a result of an opponent rolling the planar die, instead you may lose 3 life. If you do, chaos doesn't ensue.

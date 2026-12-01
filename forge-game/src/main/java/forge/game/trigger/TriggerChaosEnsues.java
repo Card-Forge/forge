@@ -33,9 +33,6 @@ public class TriggerChaosEnsues extends Trigger {
         if (!matchesValidParam("ValidPlayer", runParams.get(AbilityKey.Player))) {
             return false;
         }
-        if (!matchesValidParam("ValidCause", runParams.get(AbilityKey.Cause))) {
-            return false;
-        }
         if (runParams.containsKey(AbilityKey.Affected)) {
             final Object o = runParams.get(AbilityKey.Affected);
             if (o instanceof GameObject) {
@@ -56,7 +53,7 @@ public class TriggerChaosEnsues extends Trigger {
 
     @Override
     public void setTriggeringObjects(Map<AbilityKey, Object> objects, Map<AbilityKey, Object> runParams) {
-        AbilityKey.copyKeys(runParams, objects, AbilityKey.Player, AbilityKey.Cause);
+        AbilityKey.copyKeys(runParams, objects, AbilityKey.Player);
     }
 
     @Override

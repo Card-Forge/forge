@@ -3,7 +3,6 @@ package forge.game;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.Lists;
 import forge.game.ability.AbilityKey;
-import forge.game.ability.effects.ChaosEnsuesEffect;
 import forge.game.event.GameEventAddLog;
 import forge.game.event.GameEventRollDie;
 import forge.game.player.Player;
@@ -97,8 +96,9 @@ public enum PlanarDice {
         runParams.put(AbilityKey.Result, Arrays.asList(0));
         roller.getGame().getTriggerHandler().runTrigger(TriggerType.RolledDieOnce, runParams, false);
 
-        if (res == Chaos) {
-            ChaosEnsuesEffect.dispatchChaosEnsues(roller, "PlanarDie", null);
+        if (res == Chaos && !resRepParams.containsKey(AbilityKey.SuppressChaos)) {
+            runParams = AbilityKey.mapFromPlayer(roller);
+            game.getTriggerHandler().runTrigger(TriggerType.ChaosEnsues, runParams, false);
         }
 
         return res;

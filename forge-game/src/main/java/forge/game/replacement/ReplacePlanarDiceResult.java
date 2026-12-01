@@ -40,10 +40,9 @@ public class ReplacePlanarDiceResult extends ReplacementEffect {
      */
     @Override
     public boolean canReplace(Map<AbilityKey, Object> runParams) {
-        if (!matchesValidParam("ValidRoll", runParams.get(AbilityKey.Result))) {
-            return false;
-        }
-        return true;
+        return matchesValidParam("ValidRoll", runParams.get(AbilityKey.Result))
+                && matchesValidParam("ValidPlayer", runParams.get(AbilityKey.Affected))
+                && !(hasParam("SuppressChaos") && runParams.containsKey(AbilityKey.SuppressChaos));
     }
 
     /* (non-Javadoc)

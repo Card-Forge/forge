@@ -131,6 +131,7 @@ public enum AbilityKey {
     SpellAbilityTargets("SpellAbilityTargets"),
     StackSa("StackSa"),
     StickerKind("StickerKind"),
+    SuppressChaos("SuppressChaos"),
     SurveilNum("SurveilNum"),
     Target("Target"),
     Targets("Targets"),
