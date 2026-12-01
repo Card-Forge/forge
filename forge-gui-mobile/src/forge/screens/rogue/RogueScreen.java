@@ -6,6 +6,7 @@ import com.badlogic.gdx.math.Interpolation;
 import forge.Forge;
 import forge.Graphics;
 import forge.gamemodes.rogue.RogueRun;
+import forge.gamemodes.rogue.RogueRun.CommanderDisplay;
 import forge.item.PaperCard;
 import forge.screens.FScreen;
 import forge.toolbox.FDisplayObject;
@@ -49,6 +50,10 @@ public abstract class RogueScreen extends FScreen {
             runBar = add(new RogueRunBar(this, run, this::openMenu));
             menuButton = add(new RogueButton("", "Menu", RogueButton.State.NORMAL, this::openMenu).weight(0.3f));
         }
+    }
+
+    protected CommanderDisplay commanderDisplay(RogueRun run) {
+        return run.getStartingCommanderDisplay();
     }
 
     /** Upright, top row first. Each button must already be added to the screen. */

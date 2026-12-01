@@ -5,12 +5,15 @@ import forge.ai.ComputerUtilAbility;
 import forge.card.CardStateName;
 import forge.card.MagicColor;
 import forge.game.Game;
+import forge.game.ability.AbilityFactory;
+import forge.game.ability.AbilityUtils;
 import forge.game.ability.ApiType;
 import forge.game.card.*;
 import forge.game.cost.Cost;
 import forge.game.keyword.Keyword;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
+import forge.game.replacement.ReplacementEffect;
 import forge.game.spellability.SpellAbility;
 import forge.game.zone.ZoneType;
 import forge.util.StreamUtil;
@@ -1894,6 +1897,36 @@ public class GameSimulationTest extends SimulationTest {
 
         SpellAbility discardAfterRevert = findSAWithPrefix(volrath, "{2}");
         AssertJUnit.assertTrue(discardAfterRevert != null && discardAfterRevert.getApi() == ApiType.Discard);
+    }
+
+    private static boolean hasEtbLoreCounterRep(Card c) {
+        for (ReplacementEffect re : c.getReplacementEffects()) {
+            SpellAbility sa = re.getOverridingAbility();
+            if (sa != null && sa.getApi() == ApiType.PutCounter && "LORE".equals(sa.getParam("CounterType"))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @Test
+    public void testExchangeTextBoxWithSaga() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(0);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN1, p);
+        Card bears = addCard("Grizzly Bears", p);
+        Card saga = addCard("Summon: Yojimbo", p);
+        game.getAction().checkStateEffects(true);
+
+        SpellAbility sa = AbilityFactory.getAbility("DB$ ExchangeTextBox | Defined$ Self & Remembered", bears);
+        bears.addRemembered(saga);
+        sa.setActivatingPlayer(p);
+        AbilityUtils.resolve(sa);
+
+        // the lore counter replacement comes from the Saga type, not the text box (CR 715.3a)
+        AssertJUnit.assertTrue(bears.hasChapter());
+        AssertJUnit.assertFalse(hasEtbLoreCounterRep(bears));
+        AssertJUnit.assertTrue(hasEtbLoreCounterRep(saga));
     }
 
     @Test

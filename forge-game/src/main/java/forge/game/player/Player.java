@@ -711,11 +711,12 @@ public class Player extends GameEntity implements Comparable<Player> {
             addPoisonCounters(poisonCounters, source.getController(), counterTable);
         }
 
-        //Oathbreaker, Tiny Leaders, and Brawl ignore commander damage rule
+        //Oathbreaker, Tiny Leaders, Brawl and Duel Commander ignore commander damage rule
         if (source.isCommander() && isCombat
                 && !this.getGame().getRules().hasAppliedVariant(GameType.Oathbreaker)
                 && !this.getGame().getRules().hasAppliedVariant(GameType.TinyLeaders)
-                && !this.getGame().getRules().hasAppliedVariant(GameType.Brawl)) {
+                && !this.getGame().getRules().hasAppliedVariant(GameType.Brawl)
+                && !this.getGame().getRules().hasAppliedVariant(GameType.DuelCommander)) {
             // In case that commander is merged permanent, get the real commander card
             final Card realCommander = source.getRealCommander();
             // not in the CR: the Two-Headed Giant format page counts commander damage per team
@@ -2955,6 +2956,7 @@ public class Player extends GameEntity implements Comparable<Player> {
     public void incCommanderCast(Card commander) {
         commanderCast.merge(commander, 1, Integer::sum);
         getView().updateCommanderCast(this, commander);
+        updateCommandZoneLocks();
         getGame().fireEvent(new GameEventPlayerStatsChanged(this));
     }
 
@@ -2966,6 +2968,21 @@ public class Player extends GameEntity implements Comparable<Player> {
     public void updateMergedCommanderInfo(Card target, Card commander) {
         getView().updateMergedCommanderCast(this, target, commander);
         getView().updateMergedCommanderDamage(target, commander);
+    }
+
+    /** Duel Commander 404.1-404.4: another of this player's commanders has been cast from the command zone this game. */
+    public boolean isCommanderLockedInCommandZone(Card commander) {
+        return getTotalCommanderCast() > getCommanderCast(commander);
+    }
+
+    /** A cast can lock the other commanders (Duel Commander), which their card text says. */
+    private void updateCommandZoneLocks() {
+        if (!getGame().getRules().hasAppliedVariant(GameType.DuelCommander)) {
+            return;
+        }
+        for (final Card c : getCommanders()) {
+            c.updateCommanderView();
+        }
     }
 
     public int getTotalCommanderCast() {
@@ -3363,7 +3380,13 @@ public class Player extends GameEntity implements Comparable<Player> {
         re.setOverridingAbility(AbilityFactory.getAbility(effStr, eff));
         eff.addReplacementEffect(re);
 
-        String mayBePlayedAbility = "Mode$ Continuous | EffectZone$ Command | MayPlay$ True | Affected$ Card.IsCommander+YouOwn | AffectedZone$ Command";
+        String castableCommander = "Card.IsCommander+YouOwn";
+        if (game.getRules().hasAppliedVariant(GameType.DuelCommander)) {
+            // Duel Commander 404.1-404.4: once one of your commanders has been cast from the command zone, the others
+            // can't be cast from there this game. They can still be cast from any other zone (Command Beacon).
+            castableCommander += "+NoOtherCommanderCastFromCommandZone";
+        }
+        String mayBePlayedAbility = "Mode$ Continuous | EffectZone$ Command | MayPlay$ True | Affected$ " + castableCommander + " | AffectedZone$ Command";
         if (game.getRules().hasAppliedVariant(GameType.Planeswalker)) { //support paying for Planeswalker with any color mana
             mayBePlayedAbility += " | MayPlayIgnoreColor$ True";
         }

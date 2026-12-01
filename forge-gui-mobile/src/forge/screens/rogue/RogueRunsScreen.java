@@ -193,12 +193,12 @@ public class RogueRunsScreen extends RogueScreen {
         float y = 3 * u;
         RogueLook.gilded(g, 3 * u, y, w, h);
         float cw = cardWidth(wide);
-        RogueLook.card(g, commander(run.getSelectedRogueDeck()), cardX(), y + 15 * u, cw, 1);
+        RogueLook.card(g, run.getSelectedRogueDeck().getCommanderCard(), cardX(), y + 15 * u, cw, 1);
         float tx = cardX() + cw + 10 * u;
         float tw = w - cw - 38 * u;
         RogueLook.text(g, localizer.getMessage("lblRogueCurrentRun"), tx, y + 13 * u, 1, RogueLook.DEEP);
         float ty = y + 27 * u;
-        ty += RogueLook.wrap(g, run.getCurrentCommanderName(), tx, ty, tw, 1.5f, RogueLook.INK, Align.left) + 3 * u;
+        ty += RogueLook.wrap(g, run.getStartingCommanderName(), tx, ty, tw, 1.5f, RogueLook.INK, Align.left) + 3 * u;
         int level = run.getDescensionLevel();
         DescensionLevel descension = DescensionLevel.forLevel(level);
         String descensionText = level == 0 ? localizer.getMessage("lblOff")
