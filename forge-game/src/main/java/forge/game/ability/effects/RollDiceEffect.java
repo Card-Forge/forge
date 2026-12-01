@@ -102,7 +102,7 @@ public class RollDiceEffect extends SpellAbilityEffect {
 
         @Override
         public String toString() {
-            return String.valueOf(modifiedValue);
+            return planarDice != null ? planarDice.toString() : String.valueOf(modifiedValue);
         }
     }
 
@@ -603,20 +603,16 @@ public class RollDiceEffect extends SpellAbilityEffect {
     }
 
     private void rerollDice(SpellAbility sa, Card host, Player roller, int sides) {
-        List<Integer> toReroll = Lists.newArrayList();
+        List<DieRollResult> storedResults = getResultsList(host.getStoredRolls(), roller);
+        List<DieRollResult> toReroll = roller.getController().chooseDiceToReroll(storedResults, storedResults.size());
 
-        for (Integer storedResult : host.getStoredRolls()) {
-            if (roller.getController().confirmAction(sa, null,
-                    Localizer.getInstance().getMessage("lblRerollResult", storedResult), null)) {
-                toReroll.add(storedResult);
-            }
-        }
+        List<Integer> rerolls = new ArrayList<>();
+        rollDiceForPlayer(sa, roller, toReroll.size(), sides, 0, 0, rerolls, false);
 
-        Map<Integer, Integer> replaceMap = Maps.newHashMap();
-        for (Integer old : toReroll) {
-            int newRoll = rollDice(sa, roller, 1, sides);
-            replaceMap.put(old, newRoll);
+        storedResults.removeAll(toReroll);
+        for (DieRollResult r: storedResults) {
+            rerolls.add(r.getModifiedValue());
         }
-        host.replaceStoredRoll(replaceMap);
+        host.replaceStoredRoll(rerolls);
     }
 }
