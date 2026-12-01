@@ -348,6 +348,10 @@ public final class GameActionUtil {
                     && sa.getPayCosts().getCostMana().getXMin() > 0)) && o.getPayManaCost() == PayManaCost.NO) {
                 continue;
             }
+            // CR 118.9a: only one alternative cost
+            if (o.getAltManaCost() != null && sa.getAlternativeCost() != null) {
+                continue;
+            }
             // Timeline Culler overrides zone restriction
             if (sa.isKeyword(Keyword.WARP) && !sa.getHostCard().equals(o.getHost())) {
                 continue;
