@@ -55,7 +55,6 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.TreeSet;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -121,6 +120,7 @@ public enum VSubmenuRogueCodex implements IVSubmenu<CSubmenuRogueCodex> {
   private final FTabbedPane codexTabs = new FTabbedPane();
   private final Map<CodexTab, SkinnedPanel> tabPanels = new EnumMap<>(CodexTab.class);
   private final Set<JournalSection> collapsedJournalSections = EnumSet.noneOf(JournalSection.class);
+  private boolean experimentalCommandersExpanded;
   private String selectedJournalEntryId;
   private CardUtil zoomUtil;
   private Consumer<CodexTab> tabSelectionCallback;
@@ -214,12 +214,19 @@ public enum VSubmenuRogueCodex implements IVSubmenu<CSubmenuRogueCodex> {
                              RogueMetaProgress progress, Consumer<RogueDeck> selectionCallback) {
     setActiveTab(CodexTab.COMMANDERS);
     SkinnedPanel pnlContent = getContentPanel(CodexTab.COMMANDERS);
+    int sidebarScrollValue = getSidebarScrollValue(pnlContent);
     pnlContent.removeAll();
     pnlContent.setLayout(new MigLayout(SPACED_LAYOUT, "[" + SIDEBAR_WIDTH + "px!]" + GROW_AXIS, GROW_AXIS));
-    pnlContent.add(createSidebarScrollPane(createCommanderSidebar(commanders, selectedCommander, selectionCallback)),
-        "growy");
+    FScrollPane sidebarScroller = createSidebarScrollPane(createCommanderSidebar(commanders, selectedCommander,
+        progress.isCustomRunsUnlocked(), selectionCallback));
+    pnlContent.add(sidebarScroller, "growy");
     pnlContent.add(createCommanderDetails(selectedCommander, progress), FILL_CONTENT);
     refreshContent();
+    restoreSidebarScrollValue(sidebarScroller, sidebarScrollValue);
+  }
+
+  void collapseExperimentalCommanders() {
+    experimentalCommandersExpanded = false;
   }
 
   public void showPlanebounds(List<RoguePlanebound> planebounds, RoguePlanebound selectedPlanebound,
@@ -288,13 +295,7 @@ public enum VSubmenuRogueCodex implements IVSubmenu<CSubmenuRogueCodex> {
 
   private JPanel createJournalSection(JournalSection section, List<JournalEntry> entries,
       JournalEntry initialEntry, List<FList<JournalEntry>> entryLists, Consumer<JournalEntry> selectEntry) {
-    JPanel group = new SkinnedPanel(new MigLayout("insets 0, gap 2, wrap 1, hidemode 3", GROW_AXIS, ""));
-    group.setOpaque(false);
     String label = localizer.getMessage(section.labelKey);
-    FLabel header = new FLabel.Builder().fontSize(14).fontStyle(Font.BOLD)
-        .fontAlign(SwingConstants.LEFT).hoverable().build();
-    header.setBorder(BorderFactory.createEmptyBorder(4, 4, 4, 0));
-
     JPanel body = new SkinnedPanel(new MigLayout("insets 0 0 0 16", GROW_AXIS, ""));
     body.setOpaque(false);
     if (entries.isEmpty()) {
@@ -323,22 +324,36 @@ public enum VSubmenuRogueCodex implements IVSubmenu<CSubmenuRogueCodex> {
       body.add(entryList, "wmin 0, growx");
     }
 
-    Runnable updateVisibility = () -> {
-      boolean expanded = !collapsedJournalSections.contains(section);
-      header.setText((expanded ? "- " : "+ ") + label);
-      body.setVisible(expanded);
+    return createCollapsibleSection(label, body, !collapsedJournalSections.contains(section), expanded -> {
+      if (expanded) {
+        collapsedJournalSections.remove(section);
+      } else {
+        collapsedJournalSections.add(section);
+      }
+    });
+  }
+
+  private JPanel createCollapsibleSection(String label, JPanel body, boolean expanded,
+                                          Consumer<Boolean> expansionChanged) {
+    JPanel group = new SkinnedPanel(new MigLayout("insets 0, gap 2, wrap 1, hidemode 3", GROW_AXIS, ""));
+    group.setOpaque(false);
+    FLabel header = new FLabel.Builder().fontSize(14).fontStyle(Font.BOLD)
+        .fontAlign(SwingConstants.LEFT).hoverable().build();
+    header.setBorder(BorderFactory.createEmptyBorder(4, 4, 4, 0));
+    Consumer<Boolean> setExpanded = open -> {
+      header.setText((open ? "- " : "+ ") + label);
+      body.setVisible(open);
       group.revalidate();
       group.repaint();
     };
     header.setCommand((Runnable) () -> {
-      if (!collapsedJournalSections.remove(section)) {
-        collapsedJournalSections.add(section);
-      }
-      updateVisibility.run();
+      boolean open = !body.isVisible();
+      expansionChanged.accept(open);
+      setExpanded.accept(open);
     });
     group.add(header, "wmin 0, hmin 28, growx");
     group.add(body, "wmin 0, growx");
-    updateVisibility.run();
+    setExpanded.accept(expanded);
     return group;
   }
 
@@ -352,25 +367,12 @@ public enum VSubmenuRogueCodex implements IVSubmenu<CSubmenuRogueCodex> {
     JPanel sections = new CodexSectionsPanel(new MigLayout("insets 12, gap 0, wrap 1", GROW_AXIS));
     sections.setOpaque(false);
 
-    List<CodexCardGrid.Entry> chestEntries = createTraitEntries(
-        traitsByCategory.get(CodexHelper.TraitCategory.CHEST), progress);
-    List<CodexCardGrid.Entry> npcEntries = createTraitEntries(
-        traitsByCategory.get(CodexHelper.TraitCategory.NPC), progress);
-    List<CodexCardGrid.Entry> eventEntries = createTraitEntries(
-        traitsByCategory.get(CodexHelper.TraitCategory.EVENT), progress);
-    List<CodexCardGrid.Entry> woundEntries = createTraitEntries(
-        traitsByCategory.get(CodexHelper.TraitCategory.WOUND), progress);
-
     List<CodexCardGrid.Entry> traitEntries = new ArrayList<>();
-    traitEntries.addAll(chestEntries);
-    traitEntries.addAll(npcEntries);
-    traitEntries.addAll(eventEntries);
-    traitEntries.addAll(woundEntries);
-
-    addTraitSection(sections, localizer.getMessage("lblRogueChest"), chestEntries);
-    addTraitSection(sections, localizer.getMessage("lblRogueNpc"), npcEntries);
-    addTraitSection(sections, localizer.getMessage("lblRogueEvent"), eventEntries);
-    addTraitSection(sections, localizer.getMessage("lblRogueWound"), woundEntries);
+    for (CodexHelper.TraitCategory category : CodexHelper.TraitCategory.values()) {
+      List<CodexCardGrid.Entry> entries = createTraitEntries(traitsByCategory.get(category), progress);
+      traitEntries.addAll(entries);
+      addTraitSection(sections, category.label(), entries);
+    }
 
     pnlContent.add(createTraitStatsHeader(traitEntries), STATS_HEADER_CONSTRAINTS);
     pnlContent.add(createPanelScrollPane(sections), FILL_CONTENT);
@@ -468,14 +470,29 @@ public enum VSubmenuRogueCodex implements IVSubmenu<CSubmenuRogueCodex> {
   }
 
   private JPanel createCommanderSidebar(List<RogueDeck> commanders, RogueDeck selectedCommander,
+                                        boolean showExperimental,
                                         Consumer<RogueDeck> selectionCallback) {
+    JPanel sidebar = new CodexSectionsPanel(new MigLayout(STACKED_LAYOUT, GROW_AXIS, ""));
+    sidebar.add(createCommanderAvatars(commanders, selectedCommander, false, selectionCallback), "growx");
+    if (showExperimental) {
+      JPanel avatars = createCommanderAvatars(commanders, selectedCommander, true, selectionCallback);
+      sidebar.add(createCollapsibleSection(localizer.getMessage("lblRogueExperimentalCommanders"), avatars,
+          experimentalCommandersExpanded, expanded -> experimentalCommandersExpanded = expanded), "growx");
+    }
+    return sidebar;
+  }
+
+  private JPanel createCommanderAvatars(List<RogueDeck> commanders, RogueDeck selectedCommander,
+                                        boolean experimental, Consumer<RogueDeck> selectionCallback) {
     JPanel panel = createAvatarSidebarPanel();
     for (RogueDeck commander : commanders) {
-      boolean unlocked = commander.isUnlocked();
-      boolean selected = selectedCommander != null
-          && selectedCommander.getCommanderCardName().equals(commander.getCommanderCardName());
+      if (commander.isExperimental() != experimental) {
+        continue;
+      }
+      boolean unlocked = experimental || commander.isUnlocked();
       FLabel avatar = createAvatarLabel(unlocked ? commander.getAvatarIndex() : -1,
-          unlocked ? commander.getName() : localizer.getMessage("lblRogueLockedCommander"), selected, unlocked);
+          unlocked ? commander.getName() : localizer.getMessage("lblRogueLockedCommander"),
+          selectedCommander == commander, unlocked);
       if (unlocked) {
         avatar.setCommand((Runnable) () -> selectionCallback.accept(commander));
       }
@@ -590,7 +607,7 @@ public enum VSubmenuRogueCodex implements IVSubmenu<CSubmenuRogueCodex> {
     sortCodexCardEntries(nonMythicEntries);
     sortCodexCardEntries(mythicEntries);
     sortCodexCardEntries(startDeckEntries);
-    panel.add(createCommanderStatsHeader(selectedCommander, progress, nonMythicEntries, mythicEntries),
+    panel.add(createCommanderHeader(selectedCommander, progress, nonMythicEntries, mythicEntries),
         STATS_HEADER_CONSTRAINTS);
 
     JPanel sections = new CodexSectionsPanel(new MigLayout(STACKED_LAYOUT, GROW_AXIS));
@@ -605,20 +622,28 @@ public enum VSubmenuRogueCodex implements IVSubmenu<CSubmenuRogueCodex> {
 
   private CodexCardGrid.Entry createCommanderRewardEntry(RogueDeck commander, PaperCard card,
                                                          RogueMetaProgress progress) {
-    CodexState state = CodexHelper.state(progress, commander, card);
+    CodexState state = commander.isExperimental() ? CodexState.ACQUIRED : CodexHelper.state(progress, commander, card);
     return new CodexCardGrid.Entry(card, card.getName(),
         state == CodexState.UNKNOWN ? localizer.getMessage("lblRogueUnknownCard") : card.getName(), state);
   }
 
-  private JPanel createCommanderStatsHeader(RogueDeck selectedCommander, RogueMetaProgress progress,
-                                            List<CodexCardGrid.Entry> nonMythicEntries,
-                                            List<CodexCardGrid.Entry> mythicEntries) {
-    JPanel panel = new SkinnedPanel(new MigLayout(STATS_HEADER_LAYOUT, "[][][][][][][]", ""));
+  private JPanel createCommanderHeader(RogueDeck selectedCommander, RogueMetaProgress progress,
+                                       List<CodexCardGrid.Entry> nonMythicEntries,
+                                       List<CodexCardGrid.Entry> mythicEntries) {
+    JPanel panel = new SkinnedPanel(new MigLayout(STATS_HEADER_LAYOUT, "", "[baseline]"));
     panel.setOpaque(false);
+    panel.add(new FLabel.Builder().text(selectedCommander.getName()).fontSize(16).fontStyle(Font.BOLD).build());
+    if (selectedCommander.isExperimental()) {
+      if (selectedCommander.getContributor() != null) {
+        panel.add(new FLabel.Builder().text(localizer.getMessage("lblRogueContributedBy", selectedCommander.getContributor()))
+            .fontSize(13).build(), "gapleft 8px, wmin 0");
+      }
+      return panel;
+    }
+
     String commanderName = selectedCommander.getCommanderCardName();
     List<CodexCardGrid.Entry> rewardEntries = new ArrayList<>(nonMythicEntries);
     rewardEntries.addAll(mythicEntries);
-    panel.add(new FLabel.Builder().text(selectedCommander.getName()).fontSize(16).fontStyle(Font.BOLD).build());
     panel.add(new FLabel.Builder().text(localizer.getMessage("lblRogueCommanderRunCount", progress.getRunsStartedWithCommander(commanderName))).fontSize(13).build());
     panel.add(new FLabel.Builder().text(localizer.getMessage("lblRogueCommanderWins", progress.getRunsWonWithCommander(commanderName))).fontSize(13).build());
     panel.add(new FLabel.Builder().text(localizer.getMessage("lblRogueMaxDescension", progress.getMaxDescensionWon(commanderName))).fontSize(13).build());
@@ -722,14 +747,8 @@ public enum VSubmenuRogueCodex implements IVSubmenu<CSubmenuRogueCodex> {
   private static List<CodexCardGrid.Entry> createDeckEntries(List<PaperCard> cards,
       Function<PaperCard, CodexCardGrid.Entry> createEntry) {
     List<CodexCardGrid.Entry> entries = new ArrayList<>();
-    Set<String> displayedBasicLandNames = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
-    for (PaperCard card : cards) {
-      if (card == null || card.getRules() == null) {
-        continue;
-      }
-      if (!card.getRules().getType().isBasicLand() || displayedBasicLandNames.add(card.getName())) {
-        entries.add(createEntry.apply(card));
-      }
+    for (PaperCard card : CodexHelper.eachBasicOnce(cards)) {
+      entries.add(createEntry.apply(card));
     }
     return entries;
   }
@@ -792,10 +811,7 @@ public enum VSubmenuRogueCodex implements IVSubmenu<CSubmenuRogueCodex> {
   }
 
   private void sortCodexCardEntries(List<CodexCardGrid.Entry> entries) {
-    entries.sort(Comparator
-        .comparingInt((CodexCardGrid.Entry entry) -> CodexHelper.codexCardTypeOrder(entry.card()))
-        .thenComparing(entry -> entry.card() == null ? entry.label() : entry.card().getName(),
-            String.CASE_INSENSITIVE_ORDER));
+    entries.sort(Comparator.comparing(CodexCardGrid.Entry::card, CodexHelper.CODEX_CARD_ORDER));
   }
 
 

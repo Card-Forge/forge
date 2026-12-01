@@ -755,21 +755,77 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
     @Override
     public boolean confirmAction(final SpellAbility sa, final PlayerActionConfirmMode mode, final String message,
                                  List<String> options, Card cardToShow, Map<String, Object> params) {
-        // Another card should be displayed in the prompt on mouse over rather than the SA source
+        // The card of the one-card prompt has always been shown to the player, so it stays visible while asking
         if (cardToShow != null) {
             tempShowCard(cardToShow);
-            boolean result = options.isEmpty() ? InputConfirm.confirm(this, cardToShow.getView(), sa, message)
-                    : InputConfirm.confirm(this, cardToShow.getView(), message, true, options);
-            endTempShowCards();
-            recordConfirm(cardToShow.getView(), result);
-            return result;
         }
+        try {
+            // Affected cards come first: they are shown next to the host, even if there is just one and even if the
+            // effect also supplies cardToShow (the one-card prompt cannot show the host as well)
+            final Card host = sa == null ? null : sa.getHostCard();
+            final List<Card> affected = host == null ? Collections.emptyList()
+                    : PlayerController.distinctAffectedCards(host, getAffectedCards(params));
+            final boolean result;
+            if (!affected.isEmpty()) {
+                result = confirmWithAffectedCards(sa, message, options, affected, params.containsKey(AFFECTED_CARDS_SEEN));
+            } else if (cardToShow != null) {
+                // Another card should be displayed in the prompt on mouse over rather than the SA source
+                result = options.isEmpty() ? InputConfirm.confirm(this, cardToShow.getView(), sa, message)
+                        : InputConfirm.confirm(this, cardToShow.getView(), message, true, options);
+            } else {
+                // The general case: only the source of the SA is known
+                result = options.isEmpty() ? InputConfirm.confirm(this, sa, message) :
+                        InputConfirm.confirm(this, sa.getHostCard().getView(), sa, message, true, options);
+            }
+            // macros remember the card of the one-card prompt, or else the source
+            if (cardToShow != null) {
+                recordConfirm(cardToShow.getView(), result);
+            } else {
+                recordConfirm(sa, result);
+            }
+            return result;
+        } finally {
+            if (cardToShow != null) {
+                endTempShowCards();
+            }
+        }
+    }
 
-        // The general case: display the source of the SA in the prompt on mouse over
-        final boolean result = options.isEmpty() ? InputConfirm.confirm(this, sa, message) :
-                InputConfirm.confirm(this, sa.getHostCard().getView(), sa, message, true, options);
-        recordConfirm(sa, result);
-        return result;
+    private static List<?> getAffectedCards(final Map<String, Object> params) {
+        if (params == null || !(params.get(AFFECTED_CARDS) instanceof List<?> list)) {
+            return Collections.emptyList();
+        }
+        return list;
+    }
+
+    /**
+     * @param affected distinct cards other than the host, see {@link PlayerController#distinctAffectedCards}
+     */
+    private boolean confirmWithAffectedCards(final SpellAbility sa, final String message, final List<String> options,
+                                             final List<Card> affected, final boolean alreadySeen) {
+        if (alreadySeen) {
+            tempShowCards(affected);
+        }
+        try {
+            // All or nothing: a partial grid would misstate what is affected, and hidden cards must stay hidden
+            final boolean allVisible = affected.stream().allMatch(c -> c.getView().canBeShownTo(player.getView()));
+            // a TrackableCollection, so a network client attaches its tracker to the entries
+            final List<CardView> views = allVisible ? CardView.getCollection(affected) : Collections.emptyList();
+
+            String question = message;
+            if (views.size() > MAX_NAMED_AFFECTED_CARDS) {
+                // the grid shows the cards, so a long list of names would only push the question off the prompt
+                question = question.replace(Lang.joinHomogenous(affected),
+                        localizer.getMessage("lblNAffectedCards", String.valueOf(views.size())));
+            }
+
+            return InputConfirm.confirm(this, sa, question, true,
+                    options.isEmpty() ? InputConfirm.defaultOptions : options, views);
+        } finally {
+            if (alreadySeen) {
+                endTempShowCards();
+            }
+        }
     }
 
     @Override
@@ -786,6 +842,8 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
         recordConfirm(CardView.get(hostCard), result);
         return result;
     }
+
+    private static final int MAX_NAMED_AFFECTED_CARDS = 3;
 
     private void recordConfirm(final SpellAbility sa, final boolean result) {
         recordConfirm(sa == null ? null : sa.getCardView(), result);
@@ -2164,16 +2222,65 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
         return getGui().one(prompt, options);
     }
 
+    /** The targeted cards of a cost payment prompt, without duplicates and without the host. Empty if the prompt has no targets. */
+    List<Card> getPaymentAffectedCards(final SpellAbility sa) {
+        if (sa == null || sa.getHostCard() == null || sa.getTargets() == null || !sa.getTargets().isTargetingAnyCard()) {
+            return Collections.emptyList();
+        }
+        final CardView view = sa.getCardView();
+        if (view != null && view.getImprintedCards().size() == 1) {
+            return Collections.emptyList(); // abilities using imprinted as container keep showing that card
+        }
+        return PlayerController.distinctAffectedCards(sa.getHostCard(), sa.getTargets().getTargetCards());
+    }
+
+    /**
+     * Payment confirmation about cards which are already known, such as exiling a whole zone. They are shown next to
+     * the host. Without a card other than the host this is the ordinary payment confirmation.
+     */
+    boolean confirmPaymentWithCards(final CostPart costPart, final String question, final SpellAbility sa, final Iterable<Card> paid) {
+        final List<Card> shown = sa == null || sa.getHostCard() == null ? Collections.emptyList()
+                : PlayerController.distinctAffectedCards(sa.getHostCard(), paid);
+        return shown.isEmpty() ? confirmPayment(costPart, question, sa) : confirmPaymentShowing(sa, question, shown);
+    }
+
+    private boolean confirmPaymentShowing(final SpellAbility sa, final String message, final List<Card> shown) {
+        final boolean result = confirmWithAffectedCards(sa, message, Collections.emptyList(), shown, false);
+        // same macro bookkeeping as confirmPayment, which only records on the desktop
+        if (result && !getGui().isLibgdxPort()) {
+            macros().addRememberedAction(new PayCostAction(sa.getCardView()));
+        }
+        return result;
+    }
+
     @Override
     public boolean confirmPayment(final CostPart costPart, final String question, SpellAbility sa) {
+        // Strip Mine and the like: show the host (the sacrificed or paid card) together with every targeted card
+        final List<Card> targeted = getPaymentAffectedCards(sa);
+        if (!targeted.isEmpty()) {
+            // the cost question alone ("Sacrifice X?") does not say what happens to the targets, so add the effect
+            String message = question.replaceAll("\\n", " ");
+            String effect = sa.getStackDescription();
+            if (effect != null) {
+                // the host is already named by the question: drop the "Host (id) - " lead-in and the card ids
+                final String hostName = sa.getHostCard().getDisplayName();
+                final int dash = effect.indexOf(" - ");
+                if (effect.startsWith(hostName) && dash >= 0) {
+                    effect = effect.substring(dash + 3);
+                }
+                effect = effect.replaceAll("\\s*\\(\\d+\\)", "").replaceAll("\\s+", " ").trim();
+                if (!effect.isEmpty() && !message.contains(effect)) {
+                    message += " - " + effect;
+                }
+            }
+            return confirmPaymentShowing(sa, message, targeted);
+        }
         if (getGui().isLibgdxPort()) {
             CardView cardView = sa.getCardView();
             try {
                 //for cards like Sword-Point Diplomacy and others that uses imprinted as container for their ability
                 if (cardView != null && cardView.getImprintedCards().size() == 1)
                     cardView = CardView.getCardForUi(ImageUtil.getPaperCardFromImageKey(cardView.getImprintedCards().get(0).getCurrentState().getTrackableImageKey()));
-                else if (sa.getTargets() != null && sa.getTargets().isTargetingAnyCard() && sa.getTargets().size() == 1)
-                    cardView = CardView.get(sa.getTargetCard());
                 else if (cardView.getZone() == null || cardView.getZone().isHidden()) {
                     if (!cardView.hasAlternateState()) //don't override if it has alternatestate since it maybe showing alternate view
                         cardView = CardView.getCardForUi(ImageUtil.getPaperCardFromImageKey(cardView.getCurrentState().getTrackableImageKey()));
@@ -2776,8 +2883,8 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
     }
 
     @Override
-    public CostDecisionMakerBase getCostDecisionMaker(Player player, SpellAbility ability, boolean effect, String prompt) {
-        return new HumanCostDecision(this, player, ability, effect, prompt);
+    public CostDecisionMakerBase getCostDecisionMaker(Player player, SpellAbility ability, boolean effect, String orString) {
+        return new HumanCostDecision(this, player, ability, effect, orString);
     }
 
     @Override

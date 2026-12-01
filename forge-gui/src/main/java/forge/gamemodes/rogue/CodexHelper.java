@@ -29,15 +29,26 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 
 public final class CodexHelper {
+    /** In the order the Codex lists them. */
     public enum TraitCategory {
-        NPC,
         CHEST,
+        NPC,
         EVENT,
-        WOUND
+        WOUND;
+
+        public String label() {
+            return Localizer.getInstance().getMessage(switch (this) {
+                case CHEST -> "lblRogueChest";
+                case NPC -> "lblRogueNpc";
+                case EVENT -> "lblRogueEvent";
+                case WOUND -> "lblRogueWound";
+            });
+        }
     }
 
     public enum CodexState { UNKNOWN, SEEN, ACQUIRED }
@@ -423,17 +434,16 @@ public final class CodexHelper {
             }
         }
 
-        Set<String> displayedBasicLandNames = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
-        for (PaperCard card : deck.getAllCardsInASinglePool(false, false).toFlatList()) {
-            if (isValidCard(card)) {
-                boolean shouldAddCard = !card.getRules().getType().isBasicLand()
-                    || displayedBasicLandNames.add(card.getName());
-                if (shouldAddCard) {
-                    cards.add(card);
-                }
-            }
-        }
+        cards.addAll(eachBasicOnce(deck.getAllCardsInASinglePool(false, false).toFlatList()));
         return cards;
+    }
+
+    /** The cards a Codex list shows: each basic land once, and no card without rules. */
+    public static List<PaperCard> eachBasicOnce(List<PaperCard> cards) {
+        Set<String> basics = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        return cards.stream()
+            .filter(card -> isValidCard(card) && (!card.getRules().getType().isBasicLand() || basics.add(card.getName())))
+            .collect(Collectors.toList());
     }
 
     private static boolean isValidCard(PaperCard card) {
@@ -511,12 +521,27 @@ public final class CodexHelper {
         return card == null || card.getRules() == null ? null : card.getRules().getNormalizedName();
     }
 
-    /** The official commanders by name; locked ones keep their place. */
-    public static List<RogueDeck> codexCommanders() {
+    /** Commanders by name, including experimental entries once custom runs unlock. */
+    public static List<RogueDeck> codexCommanders(RogueMetaProgress progress) {
+        boolean showExperimental = progress.isCustomRunsUnlocked();
         return RogueConfig.loadRogueDecks().stream()
-            .filter(deck -> !deck.isExperimental())
+            .filter(deck -> showExperimental || !deck.isExperimental())
             .sorted(Comparator.comparing(RogueDeck::getName, String.CASE_INSENSITIVE_ORDER))
             .collect(Collectors.toList());
+    }
+
+    public static RogueDeck resolveSelectedCommander(List<RogueDeck> commanders, RogueDeck selected) {
+        if (selected != null) {
+            for (RogueDeck deck : commanders) {
+                if (deck.isExperimental() == selected.isExperimental()
+                    && Objects.equals(deck.getCommanderCardName(), selected.getCommanderCardName())
+                    && (deck.isExperimental() ? Objects.equals(deck.getName(), selected.getName()) : deck.isUnlocked())) {
+                    return deck;
+                }
+            }
+        }
+        return commanders.stream().filter(deck -> !deck.isExperimental() && deck.isUnlocked())
+            .findFirst().orElse(null);
     }
 
     public static List<RoguePlanebound> codexPlanebounds() {
@@ -524,6 +549,10 @@ public final class CodexHelper {
             .sorted(Comparator.comparing(RoguePlanebound::planeboundName, String.CASE_INSENSITIVE_ORDER))
             .collect(Collectors.toList());
     }
+
+    /** Codex card lists group by card type, then sort by name. */
+    public static final Comparator<PaperCard> CODEX_CARD_ORDER = Comparator.comparingInt(CodexHelper::codexCardTypeOrder)
+        .thenComparing(PaperCard::getName, String.CASE_INSENSITIVE_ORDER);
 
     /** Codex card lists group by card type, then sort by name; a missing card goes last. */
     public static int codexCardTypeOrder(PaperCard card) {

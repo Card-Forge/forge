@@ -1,5 +1,6 @@
 package forge.game.ability.effects;
 
+import java.util.Collections;
 import com.google.common.collect.Iterables;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
@@ -590,7 +591,8 @@ public class ChangeZoneEffect extends SpellAbilityEffect {
             final Card lkiCopy = sa.hasParam("RememberLKI") ? CardCopyService.getLKICopy(gameCard) : null;
 
             final String prompt = TextUtil.concatWithSpace(Localizer.getInstance().getMessage("lblDoYouWantMoveTargetFromOriToDest", gameCard.getTranslatedName(), Lang.joinHomogenous(origin, ZoneType::getTranslatedName), destination.getTranslatedName()));
-            if (optional && !chooser.getController().confirmAction(sa, null, prompt, gameCard, null)) {
+            if (optional && !chooser.getController().confirmAction(sa, null, prompt, gameCard,
+                    PlayerController.affectedCardsParams(Collections.singletonList(gameCard)))) {
                 continue;
             }
 
@@ -911,7 +913,7 @@ public class ChangeZoneEffect extends SpellAbilityEffect {
                     // FCollection already does use set.
                     pl.add(tgtC.getOwner());
                 }
-                if (pl.isEmpty()) {
+                if (pl.isEmpty() && !sa.usesTargeting()) {
                     pl.add(activator);
                 }
             }
@@ -1738,7 +1740,8 @@ public class ChangeZoneEffect extends SpellAbilityEffect {
             // Prefer showing the card being moved (e.g. Illuna's revealed permanent) over the SA host
             final Card cardToShow = cardsToMove != null && cardsToMove.size() == 1 ? cardsToMove.get(0) : null;
             if (decider != null && !decider.getController().confirmAction(sa,
-                    PlayerActionConfirmMode.ChangeZoneToAltDestination, prompt, options, cardToShow, null))
+                    PlayerActionConfirmMode.ChangeZoneToAltDestination, prompt, options, cardToShow,
+                    cardsToMove == null ? null : PlayerController.affectedCardsParams(cardsToMove)))
                 return alt;
         }
         return Pair.of(dest1, libPos1);
