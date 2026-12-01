@@ -816,22 +816,23 @@ html[data-motion="reduced"] #zoom.flipping > * { animation: none; }
 #zoom :is(.cond, .aw) .tick { width: 12px; height: 12px; flex: none; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 #zoom .cond img.sym { width: 15px; height: 15px; }
 /* The same condition as a chip on its ability word in the rules text */
-#zoom .text .aw { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 700; font-style: normal; line-height: 1.5; padding: 0 7px; border-radius: 5px;
+#zoom .text .aw { display: inline-flex; align-items: center; gap: 5px; font-size: calc(11.5 * var(--zu, 1px)); font-weight: 700; font-style: normal; line-height: 1.5; padding: 0 calc(7 * var(--zu, 1px)); border-radius: 5px;
   border: 1px solid var(--line-bright); color: var(--muted); vertical-align: 1px; font-variant-numeric: tabular-nums; }
 #zoom .text .aw.met { background: var(--brass); border-color: color-mix(in srgb, var(--accent-2) 45%, #000); color: var(--on-brass); }
-/* The rules text has the card's own shape and size, so switching between it and the image with T moves nothing */
-#zoom.text-card .detail { position: relative; width: var(--zoom-w); aspect-ratio: 63 / 88; box-sizing: border-box; display: flex; flex-direction: column; gap: 5px;
-  padding: 6px; overflow: hidden; border: 7px solid #0b0d11; border-radius: 14px; font-size: 13px; line-height: 1.38;
+/* The rules text has the card's own shape and size, so switching between it and the image with T moves nothing.
+   --zu scales its text and spacing with the preview width, from the Small preview (280px) up; it never goes below 1px. */
+#zoom.text-card .detail { --zu: max(1px, calc(var(--zoom-w) / 280)); position: relative; width: var(--zoom-w); aspect-ratio: 63 / 88; box-sizing: border-box; display: flex; flex-direction: column; gap: 5px;
+  padding: 6px; overflow: hidden; border: 7px solid #0b0d11; border-radius: 14px; font-size: calc(13 * var(--zu)); line-height: 1.38;
   background: linear-gradient(165deg, color-mix(in srgb, var(--frame) 40%, #1b2029), color-mix(in srgb, var(--frame) 16%, #0d1016));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--frame) 55%, transparent), 0 10px 40px #000a; }
-#zoom.text-card .detail > header, #zoom.text-card .detail > .type { flex: none; display: flex; align-items: center; gap: 8px; padding: 5px 9px; border-radius: 6px;
+#zoom.text-card .detail > header, #zoom.text-card .detail > .type { flex: none; display: flex; align-items: center; gap: 8px; padding: calc(5 * var(--zu)) calc(9 * var(--zu)); border-radius: 6px;
   background: color-mix(in srgb, var(--frame) 28%, #0d1016); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--frame) 45%, transparent); }
 #zoom.text-card .detail > header { justify-content: space-between; }
-#zoom.text-card .detail .name { font-size: 15.5px; line-height: 1.2; }
+#zoom.text-card .detail .name { font-size: calc(15.5 * var(--zu)); line-height: 1.2; }
 #zoom.text-card .detail .cost { white-space: nowrap; }
-#zoom.text-card .detail > .type { color: #dfe4ea; font-size: 12.5px; font-weight: 600; line-height: 1.25; }
+#zoom.text-card .detail > .type { color: #dfe4ea; font-size: calc(12.5 * var(--zu)); font-weight: 600; line-height: 1.25; }
 #zoom.text-card .detail .type-line { flex: 1; }
-#zoom .detail .kind-chip, #zoom .detail .set { flex: none; font-size: 10px; font-weight: 700; line-height: 1; padding: 3px 5px; border-radius: 4px; }
+#zoom .detail .kind-chip, #zoom .detail .set { flex: none; font-size: calc(10 * var(--zu, 1px)); font-weight: 700; line-height: 1; padding: calc(3 * var(--zu, 1px)) calc(5 * var(--zu, 1px)); border-radius: 4px; }
 #zoom .detail .kind-chip { color: var(--accent-2); border: 1px solid var(--accent-2); }
 #zoom .detail .set { letter-spacing: .06em; color: #0d1016; background: #d8dbe0; }
 #zoom .detail .set[data-rarity="Uncommon"] { background: linear-gradient(135deg, #e4ecf2, #8fa3b3); }
@@ -839,47 +840,47 @@ html[data-motion="reduced"] #zoom.flipping > * { animation: none; }
 #zoom .detail .set[data-rarity="MythicRare"] { background: linear-gradient(135deg, #ffb070, #d0461e); }
 #zoom .detail .set[data-rarity="Special"] { background: linear-gradient(135deg, #d9c2ff, #8a5cd6); }
 #zoom .detail .kind-chip:empty, #zoom .detail .set:empty, #zoom:not(.text-card) .detail .foot { display: none; }
-#zoom.text-card .detail .from { flex: none; padding: 3px 10px; border-radius: 5px; background: var(--zone-glow); color: #15121c; font-size: 11.5px; font-weight: 700; }
+#zoom.text-card .detail .from { flex: none; padding: calc(3 * var(--zu)) calc(10 * var(--zu)); border-radius: 5px; background: var(--zone-glow); color: #15121c; font-size: calc(11.5 * var(--zu)); font-weight: 700; }
 #zoom.text-card .detail .text { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; display: flex; flex-direction: column; white-space: normal;
   border-radius: 6px; background: #12161e; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--frame) 22%, transparent); }
-#zoom.text-card .text > * { padding: 7px 10px; }
+#zoom.text-card .text > * { padding: calc(7 * var(--zu)) calc(10 * var(--zu)); }
 #zoom.text-card .text > * + * { border-top: 1px solid #262e3b; }
 #zoom.text-card .text .rem { font-style: italic; color: var(--muted); }
-#zoom.text-card .text > .mode-option { position: relative; padding-left: 22px; }
+#zoom.text-card .text > .mode-option { position: relative; padding-left: calc(22 * var(--zu)); }
 #zoom.text-card .text > * + .mode-option { border-top: 0; padding-top: 0; }
-#zoom.text-card .text > .mode-option::before { content: '•'; position: absolute; left: 11px; }
-#zoom.text-card .text .kws { display: flex; flex-wrap: wrap; gap: 4px 5px; align-items: center; }
-#zoom.text-card .text .kw { font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 999px;
+#zoom.text-card .text > .mode-option::before { content: '•'; position: absolute; left: calc(11 * var(--zu)); }
+#zoom.text-card .text .kws { display: flex; flex-wrap: wrap; gap: calc(4 * var(--zu)) calc(5 * var(--zu)); align-items: center; }
+#zoom.text-card .text .kw { font-size: calc(12 * var(--zu)); font-weight: 700; padding: calc(1 * var(--zu)) calc(8 * var(--zu)); border-radius: 999px;
   background: color-mix(in srgb, var(--frame) 18%, #1b212b); border: 1px solid color-mix(in srgb, var(--frame) 45%, transparent); }
 /* Changes the game made to the card's printed rules. Gained text is gold. Lost text is struck through and dimmed. */
-#zoom.text-card .text .change { font-style: normal; font-size: 9.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; margin-left: 5px; color: var(--muted); }
+#zoom.text-card .text .change { font-style: normal; font-size: calc(9.5 * var(--zu)); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; margin-left: 5px; color: var(--muted); }
 #zoom.text-card .text .kw:has(.change) { box-shadow: 0 0 0 1px var(--cost-changed); }
 #zoom.text-card .text .kw:has(.change) .change { color: var(--cost-changed); }
 #zoom.text-card .text .kw.lost { box-shadow: none; opacity: .6; }
 #zoom.text-card .text .kw.lost .change { color: var(--muted); }
 #zoom.text-card .text .lost > span:not(.change), #zoom .detail .text .struck { text-decoration: line-through; opacity: .6; }
 #zoom.text-card .text div.lost { color: var(--muted); }
-#zoom.text-card .text .kwrem { flex-basis: 100%; font-size: 11.5px; line-height: 1.35; color: var(--muted); font-style: italic; }
-#zoom.text-card .text .ab { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 9px; align-items: baseline; }
-#zoom.text-card .text .ac { font-size: 12px; font-weight: 700; padding: 1px 6px; border-radius: 5px; background: #1e2530; border: 1px solid var(--line-bright); white-space: nowrap; }
+#zoom.text-card .text .kwrem { flex-basis: 100%; font-size: calc(11.5 * var(--zu)); line-height: 1.35; color: var(--muted); font-style: italic; }
+#zoom.text-card .text .ab { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 calc(9 * var(--zu)); align-items: baseline; }
+#zoom.text-card .text .ac { font-size: calc(12 * var(--zu)); font-weight: 700; padding: calc(1 * var(--zu)) calc(6 * var(--zu)); border-radius: 5px; background: #1e2530; border: 1px solid var(--line-bright); white-space: nowrap; }
 #zoom.text-card .text .ab.long { grid-template-columns: minmax(0, 1fr); gap: 4px; }
 #zoom.text-card .text .ab.long .ac { white-space: normal; justify-self: start; }
 /* Loyalty up is blue and loyalty down is orange-red, the same pair the P/T uses */
 #zoom.text-card .text .ac.plus { color: #7cc8ff; border-color: #7cc8ff73; }
 #zoom.text-card .text .ac.minus { color: var(--damage); border-color: #ff7a5973; }
-#zoom.text-card .text .notes { margin-top: auto; display: grid; gap: 2px; font-size: 11.5px; color: #c5cdd8; background: #0d1016; }
-#zoom.text-card .detail .foot { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-height: 30px; padding-right: 64px; }
-#zoom .detail .foot .chip { font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 999px; background: #0d1016cc; border: 1px solid var(--line-bright); white-space: nowrap; }
+#zoom.text-card .text .notes { margin-top: auto; display: grid; gap: 2px; font-size: calc(11.5 * var(--zu)); color: #c5cdd8; background: #0d1016; }
+#zoom.text-card .detail .foot { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-height: calc(30 * var(--zu)); padding-right: calc(64 * var(--zu)); }
+#zoom .detail .foot .chip { font-size: calc(11 * var(--zu, 1px)); font-weight: 700; padding: calc(1 * var(--zu, 1px)) calc(7 * var(--zu, 1px)); border-radius: 999px; background: #0d1016cc; border: 1px solid var(--line-bright); white-space: nowrap; }
 #zoom .detail .foot .counter { color: #7cc8ff; border-color: #7cc8ff66; }
 #zoom .detail .foot .damage { color: var(--damage); border-color: #ff7a5966; }
-#zoom.text-card .detail .pt { position: absolute; right: 5px; bottom: 4px; font-size: 17px; font-weight: 800; line-height: 1; padding: 5px 10px; border-radius: 7px;
+#zoom.text-card .detail .pt { position: absolute; right: 5px; bottom: 4px; font-size: calc(17 * var(--zu)); font-weight: 800; line-height: 1; padding: calc(5 * var(--zu)) calc(10 * var(--zu)); border-radius: 7px;
   font-variant-numeric: tabular-nums; background: color-mix(in srgb, var(--frame) 30%, #0d1016);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--frame) 65%, transparent), 0 2px 6px #000a; }
 #zoom.text-card .detail .pt i { font-style: normal; }
 #zoom.text-card .detail .pt [data-shift="up"] { color: #7cc8ff; }
 #zoom.text-card .detail .pt [data-shift="down"] { color: var(--damage); }
 /* A planeswalker's loyalty is drawn in a shield, as it is printed */
-#zoom.text-card .detail .pt.shield { width: 40px; padding: 7px 0 10px; border-radius: 0; text-align: center; background: #1c1f26; color: #fff;
+#zoom.text-card .detail .pt.shield { width: calc(40 * var(--zu)); padding: calc(7 * var(--zu)) 0 calc(10 * var(--zu)); border-radius: 0; text-align: center; background: #1c1f26; color: #fff;
   clip-path: polygon(0 0, 100% 0, 100% 70%, 50% 100%, 0 70%); box-shadow: inset 0 0 0 2px #cfd3da; }
 
 /* A card image's corner radius is about 4.5% of its width. So the rounding scales with the preview and hides the white corners behind it. */
