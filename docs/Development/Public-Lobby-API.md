@@ -123,6 +123,18 @@ GET https://lobby.example.org/api/v1/rooms?client=forge
 
 Forge offers **Join** for a room whose `status` is `open` and whose `availableSlots` is above 0. It skips rooms whose `client` names a different client. `id`, `client` and `updatedAt` are optional in this response.
 
+### Hosted games (optional proposal)
+
+Forge does not use this extension yet. The [hosted-games proposal](https://github.com/Card-Forge/forge/pull/13115#issuecomment-7293884435) lets a lobby create a game on a server that a Forge client can join.
+
+In the proposed browser flow, a lobby advertises support by adding a top-level `"lobby": { "name": "Example Lobby", "createUrl": "https://lobby.example.org/forge" }` to its [List](#list) response. The name is optional. The client opens the HTTPS `createUrl` with an opaque URL-safe code in the `forgeRequest` query parameter so the player can set up the game there. It then polls `GET /api/v1/rooms/hosted?request=<code>`.
+
+- `202` with `{ "status": "pending" }` while the game starts.
+- `200` with `{ "status": "ready", "name": "…", "address": "…", "port": 36751 }` once it accepts players. The address and port follow the room-listing rules.
+- `404` if no game is associated with that code.
+
+The client flow will be reviewed separately. Lobbies can implement the room directory API below without implementing hosted games.
+
 ### Field values
 
 - `format` is a lowercase identifier, with variants joined by `+`, such as `commander+planechase`.

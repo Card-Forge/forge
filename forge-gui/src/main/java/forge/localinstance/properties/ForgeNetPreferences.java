@@ -33,7 +33,8 @@ public class ForgeNetPreferences extends AbstractPreferences<ForgeNetPreferences
         NET_LAST_COPIED_URL(""),
         NET_PUBLIC_LOBBY_URL(""),
         NET_SAVED_LOBBIES("[{\"name\":\"Manabrew\",\"url\":\"https://relay.manabrew.app\"},"
-                + "{\"name\":\"Viti's Forge Lobby\",\"url\":\"https://forge-lobby.pages.dev\"}]");
+                + "{\"name\":\"Viti's Forge Lobby\",\"url\":\"https://forge-lobby.pages.dev\"},"
+                + "{\"name\":\"LAF Lounge\",\"url\":\"https://forge.laflounge.com\"}]");
 
         private final String strDefaultVal;
 
