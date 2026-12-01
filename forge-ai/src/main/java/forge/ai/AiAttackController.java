@@ -2394,10 +2394,59 @@ public class AiAttackController {
             if (blockers.isEmpty()) {
                 damage += damageToPermanent(a, defender, mock);
             } else if (a.hasKeyword(Keyword.TRAMPLE)) {
-                damage += Math.max(0, ComputerUtilCombat.getAttack(a) - ComputerUtilCombat.totalShieldDamage(a, blockers));
+                damage += blockedTramplerDamage(a, blockers, mock);
             }
         }
         return damage >= toSurvive;
+    }
+
+    /**
+     * What a blocked attacker with trample deals to the permanent it attacks (a planeswalker or a battle).
+     * getAttack() is the damage of every strike (a double striker's power twice) and the blockers soak up their lethal
+     * damage once, as damage stays marked on them between the two steps: (P - s) in the first strike step and P in the
+     * regular one once the blocker is gone is 2P - s, as is P - s' with what is left over after a blocker that survived
+     * the first step. That holds as long as the attacker lives to strike twice: a blocker that kills it in the first strike
+     * step (first strike or double strike with enough damage, or deathtouch) leaves the double striker only the damage of
+     * the first step, and an attacker without first strike no damage at all.
+     */
+    static int blockedTramplerDamage(final Card attacker, final List<Card> blockers, final Combat combat) {
+        final int shield = ComputerUtilCombat.totalShieldDamage(attacker, blockers);
+        for (final Card blocker : blockers) {
+            // destroyed by a trigger before any damage is dealt
+            if (ComputerUtilCombat.canDestroyAttackerBeforeFirstStrike(attacker, blocker, combat, false)) {
+                return 0;
+            }
+        }
+        if (diesInFirstStrikeStep(attacker, blockers, combat)) {
+            if (attacker.hasDoubleStrike()) {
+                return Math.max(0, attacker.getNetCombatDamage() - shield);
+            }
+            if (!attacker.hasFirstStrike()) {
+                return 0;
+            }
+            // a first striker deals its (only) damage at the same time as the blockers that strike first
+        }
+        return Math.max(0, ComputerUtilCombat.getAttack(attacker) - shield);
+    }
+
+    /** Whether the blockers that deal first strike damage (or double strike) destroy the attacker in the first strike step. */
+    static boolean diesInFirstStrikeStep(final Card attacker, final List<Card> blockers, final Combat combat) {
+        if (ComputerUtilCombat.combatantCantBeDestroyed(attacker.getController(), attacker)) {
+            return false;
+        }
+        int damage = 0;
+        for (final Card blocker : blockers) {
+            if (!ComputerUtilCombat.dealsFirstStrikeDamage(blocker, false, combat)) {
+                continue;
+            }
+            final int total = Math.max(0, ComputerUtilCombat.dealsDamageAsBlocker(attacker, blocker));
+            final int hit = blocker.hasDoubleStrike() ? total / 2 : total; // dealsDamageAsBlocker has both hits of a double striker
+            if (hit > 0 && (ComputerUtilCombat.hasKeyword(blocker, "Deathtouch", false, combat) || attacker.hasSVar("DestroyWhenDamaged"))) {
+                return true;
+            }
+            damage += hit;
+        }
+        return damage > 0 && damage >= ComputerUtilCombat.getDamageToKill(attacker, false);
     }
 
     private static int damageToPermanent(final Card attacker, final GameEntity defender, final Combat combat) {

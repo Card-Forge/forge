@@ -3361,6 +3361,53 @@ public class AiReportScenarioTest extends AITest {
                     return actual == expected ? null : "the gang block deals " + actual + " to the attacker, expected " + expected
                             + " (the Ace is dead before its second hit)";
                 }));
+        // a double striking trampler: (6 - 1) in the first strike step and 6 more once the Lions are dead, 11 in all
+        for (final int defense : new int[] { 11, 13 }) {
+            final boolean lethal = defense == 11;
+            l.add(new Scenario("double-strike-trample-battle-" + defense, "A 6/4 double strike trampler blocked by a 2/1 deals 11 to a battle: "
+                    + (lethal ? "lethal on 11 defense" : "not lethal on 13 defense"), Fid.APPROX, "COMBAT_DECLARE_ATTACKERS", true,
+                    c -> {
+                        final Card wurm = c.bf("Craw Wurm", c.ai);
+                        wurm.addChangedCardKeywords(Arrays.asList("Double Strike", "Trample"), new ArrayList<String>(), false, c.game.getNextTimestamp(), null);
+                        final Card battle = c.bf("Invasion of Alara", c.ai);
+                        battle.setProtectingPlayer(c.opp);
+                        c.counters(battle, CounterEnumType.DEFENSE, defense);
+                        c.bf("Savannah Lions", c.opp);
+                    },
+                    c -> {
+                        final Card battle = c.ai.getCardsIn(ZoneType.Battlefield).stream().filter(k -> k.isBattle()).findFirst().get();
+                        final Card wurm = c.ai.getCardsIn(ZoneType.Battlefield).stream().filter(k -> k.getName().equals("Craw Wurm")).findFirst().get();
+                        final AiAttackController attack = new AiAttackController(c.ai);
+                        attack.refreshCombatants(battle);
+                        return attack.isAttackLethal(wurm, new Combat(c.ai), battle) == lethal ? null
+                                : "the double strike trampler was called " + (lethal ? "not lethal on 11" : "lethal on 13") + " defense";
+                    }));
+        }
+        // a double strike trampler that dies in the first strike step does not get its regular damage step
+        for (final boolean firstStrikeDeathtouch : new boolean[] { true, false }) {
+            l.add(new Scenario("double-strike-trample-vs-" + (firstStrikeDeathtouch ? "first-strike-deathtouch" : "plain") + "-blocker",
+                    firstStrikeDeathtouch ? "A 6/4 double strike trampler blocked by a first strike deathtouch 2/1 dies in the first strike step: only 5 trample through"
+                            : "Control: the same trampler blocked by a plain 2/1 deals 6 - 1 and then 6 more, 11 in all",
+                    Fid.APPROX, "COMBAT_DECLARE_ATTACKERS", true,
+                    c -> {
+                        final Card wurm = c.bf("Craw Wurm", c.ai);
+                        wurm.addChangedCardKeywords(Arrays.asList("Double Strike", "Trample"), new ArrayList<String>(), false, c.game.getNextTimestamp(), null);
+                        final Card lions = c.bf("Savannah Lions", c.opp);
+                        if (firstStrikeDeathtouch) {
+                            lions.addChangedCardKeywords(Arrays.asList("First Strike", "Deathtouch"), new ArrayList<String>(), false, c.game.getNextTimestamp(), null);
+                        }
+                    },
+                    c -> {
+                        final Card wurm = c.ai.getCardsIn(ZoneType.Battlefield).stream().filter(k -> k.getName().equals("Craw Wurm")).findFirst().get();
+                        final Card lions = c.opp.getCardsIn(ZoneType.Battlefield).stream().filter(k -> k.getName().equals("Savannah Lions")).findFirst().get();
+                        final Combat combat = new Combat(c.ai);
+                        combat.addAttacker(wurm, c.opp);
+                        combat.addBlocker(wurm, lions);
+                        final int expected = firstStrikeDeathtouch ? 5 : 11;
+                        final int actual = AiAttackController.blockedTramplerDamage(wurm, Arrays.asList(lions), combat);
+                        return actual == expected ? null : "the blocked trampler deals " + actual + " to the permanent, expected " + expected;
+                    }));
+        }
         // a battle is blocked by the player who protects it, not by its controller
         l.add(new Scenario("battle-lethal-uses-protector-blockers", "The lethal check against a battle counts the blockers of the player who protects it", Fid.APPROX, "COMBAT_DECLARE_ATTACKERS", true,
                 c -> {
