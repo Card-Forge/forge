@@ -3103,4 +3103,30 @@ public class GameSimulationTest extends SimulationTest {
         AssertJUnit.fail("no mana-adding activated ability found on " + c.getName());
         return null;
     }
+
+    @Test
+    public void testAltCostCheckedForCasterOfOpponentsCard() {
+        Game game = initAndCreateGame();
+        Player p0 = game.getPlayers().get(0);
+        Player p1 = game.getPlayers().get(1);
+        addCard("Grizzly Bears", p1).setCommander(true);
+        addCards("Swamp", 3, p1);
+        Card grasp = addCardToZone("Praetor's Grasp", p1, ZoneType.Hand);
+        Card fg = addCardToZone("Fierce Guardianship", p0, ZoneType.Library);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN2, p1);
+        game.getAction().checkStateEffects(true);
+
+        GameSimulator sim = createSimulator(p1);
+        SpellAbility graspSa = grasp.getFirstSpellAbility();
+        graspSa.getTargets().add(p0);
+        sim.simulateSpellAbility(graspSa);
+        Game simGame = sim.getSimulatedGameState();
+        Card fierce = simGame.findById(fg.getId());
+        AssertJUnit.assertTrue(fierce.isInZone(ZoneType.Exile));
+
+        // p1 casts it, so "If you control a commander" is checked for p1, not its owner
+        Player simP1 = simGame.getPlayer(p1.getId());
+        AssertJUnit.assertEquals(1, fierce.getAllPossibleAbilities(simP1, true).stream()
+                .filter(sa -> sa.getPayCosts().getTotalMana().isZero()).count());
+    }
 }
