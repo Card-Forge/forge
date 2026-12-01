@@ -2513,28 +2513,16 @@ public class AbilityUtils implements IHasForgeParams {
 
         // Count$AttackersDeclared
         if (sq[0].startsWith("AttackersDeclared")) {
-            List<Card> attackers = player.getCreaturesAttackedThisTurn();
-            List<Card> differentAttackers = new ArrayList<>();
-            for (Card attacker : attackers) {
-                boolean add = true;
-                for (Card different : differentAttackers) {
-                    if (different.equalsWithGameTimestamp(attacker)) {
-                        add = false;
-                        break;
-                    }
-                }
-                if (add) {
-                    differentAttackers.add(attacker);
-                }
-            }
-            return doXMath(differentAttackers.size(), expr, c, ctb);
+            return doXMath(distinctAttackers(player.getCreaturesAttackedThisTurn()).size(), expr, c, ctb);
         }
 
-        // Count$CardAttackedThisTurn <Valid>
+        // Count$CreaturesAttackedThisTurn <Valid>
         if (sq[0].startsWith("CreaturesAttackedThisTurn")) {
             final String[] workingCopy = l[0].split(" ", 2);
             final String validFilter = workingCopy[1];
-            return doXMath(CardLists.getValidCardCount(player.getCreaturesAttackedThisTurn(), validFilter, player, c, ctb), expr, c, ctb);
+            // a creature attacking in several combats is recorded once per combat, count it only once
+            List<Card> attackers = CardLists.getValidCards(player.getCreaturesAttackedThisTurn(), validFilter, player, c, ctb);
+            return doXMath(distinctAttackers(attackers).size(), expr, c, ctb);
         }
 
         // Count$LeftBattlefieldThisTurn <Valid>
@@ -3270,6 +3258,16 @@ public class AbilityUtils implements IHasForgeParams {
         sa.getPayCosts().add(spliceCost);
         sa.setDescription(sa.getDescription() + " (Splicing " + c + " onto it)");
         sa.addSplicedCards(c);
+    }
+
+    private static List<Card> distinctAttackers(final List<Card> attackers) {
+        List<Card> result = new ArrayList<>();
+        for (Card attacker : attackers) {
+            if (result.stream().noneMatch(different -> different.equalsWithGameTimestamp(attacker))) {
+                result.add(attacker);
+            }
+        }
+        return result;
     }
 
     public static int doXMath(final int num, final String operators, final Card c, CardTraitBase ctb) {
