@@ -5,6 +5,7 @@ import forge.ImageKeys;
 import forge.deck.CardPool;
 import forge.game.card.Card;
 import forge.game.card.CardView;
+import forge.gamemodes.rogue.CodexHelper;
 import forge.gamemodes.rogue.RogueConfig;
 import forge.gamemodes.rogue.RoguePlaneboundType;
 import forge.gamemodes.rogue.path.NodePlanebound;
@@ -95,6 +96,9 @@ public class NodePlaneboundPanel extends NodePanel implements ImageFetcher.Callb
 
     // Store the plane card for zoom functionality
     currentPlaneCard = planeCard;
+    if (isFaceUp) {
+      showPlaneRulesTooltip();
+    }
 
     // Add mouse wheel listener for zoom (only for face-up cards)
     addMouseWheelListener(e -> {
@@ -156,6 +160,14 @@ public class NodePlaneboundPanel extends NodePanel implements ImageFetcher.Callb
     add(pnlLifeRow);
   }
 
+  private void showPlaneRulesTooltip() {
+    if (currentPlaneCard != null) {
+      String rules = CodexHelper.getPlaneRulesText(currentPlaneCard)
+          .replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\n", "<br>");
+      cardImage.setToolTipText("<html><div width='300'>" + rules + "</div></html>");
+    }
+  }
+
   private void loadFaceUpImage(PaperCard planeCard, String planeName, boolean animateReveal) {
     if (planeCard == null) {
       Logger.warn("Plane card not found in database: {}", planeName);
@@ -182,6 +194,7 @@ public class NodePlaneboundPanel extends NodePanel implements ImageFetcher.Callb
         SoundEffectType.FlipCard.isSynced());
     flipAnimation.start(() -> {
       isFaceUp = true;
+      showPlaneRulesTooltip();
       cardImage.setItem(revealImage);
       lblPlaneboundName.setText(((NodePlanebound) node).getRoguePlanebound().planeboundName());
     });

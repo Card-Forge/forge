@@ -19,6 +19,7 @@ import forge.gamemodes.rogue.npc.TeferiEncounter;
 import forge.gamemodes.rogue.npc.TeferiOptionalEncounter;
 import forge.item.PaperCard;
 import forge.itemmanager.GroupDef;
+import forge.util.CardTranslation;
 import forge.util.Localizer;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -300,6 +301,12 @@ public final class CodexHelper {
             return CodexState.ACQUIRED;
         }
         return seen ? CodexState.SEEN : CodexState.UNKNOWN;
+    }
+
+    public static String getPlaneRulesText(PaperCard planeCard) {
+        String translated = CardTranslation.getTranslatedOracle(planeCard.getName());
+        return (translated.isEmpty() ? planeCard.getRules().getOracleText() : translated)
+            .replace("\r\n", "\n").replace("\\n", "\n");
     }
 
     public static PaperCard getPlaneCard(RoguePlanebound planebound) {

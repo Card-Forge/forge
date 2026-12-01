@@ -22,6 +22,7 @@ import forge.item.PaperCard;
 import forge.toolbox.FContainer;
 import forge.toolbox.FDisplayObject;
 import forge.toolbox.FOverlay;
+import forge.util.CardTranslation;
 import forge.util.Localizer;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -478,7 +479,7 @@ public class RogueMapScreen extends RogueScreen {
             RoguePlanebound b = n.getRoguePlanebound();
             PaperCard planeCard = CodexHelper.getPlaneCard(b);
             boolean shown = !down && planeCard != null;
-            String rules = shown ? planeCard.getRules().getOracleText().replace("\\n", "\n") : localizer.getMessage("lblRogueHiddenPlanes");
+            String rules = shown ? CodexHelper.getPlaneRulesText(planeCard) : localizer.getMessage("lblRogueHiddenPlanes");
             boolean named = shown && !planeCard.getName().equals(b.planeName());
             String name = down ? "???" : b.planeboundName();
             float nameWidth = side - 54 * u;
@@ -507,10 +508,10 @@ public class RogueMapScreen extends RogueScreen {
             } else {
                 RogueLook.text(g, name, 44 * u, top + 57 * u, 1.05f, RogueLook.INK);
             }
-            RogueLook.fit(g, down ? "???" : b.planeName(), 44 * u, top + shift + 71 * u, 0.95f, RogueLook.SOFT, nameWidth, Align.left);
+            RogueLook.fit(g, down ? "???" : CardTranslation.getTranslatedName(b.planeName()), 44 * u, top + shift + 71 * u, 0.95f, RogueLook.SOFT, nameWidth, Align.left);
             marks(g, run, n, 12 * u, top + shift + 92 * u);
             if (named) {
-                RogueLook.fit(g, planeCard.getName(), 12 * u, top + shift + 108 * u, 1, RogueLook.DEEP, side - 20 * u, Align.left);
+                RogueLook.fit(g, CardTranslation.getTranslatedName(planeCard.getName()), 12 * u, top + shift + 108 * u, 1, RogueLook.DEEP, side - 20 * u, Align.left);
             }
             RogueLook.wrap(g, rules, 12 * u, top + rulesTop, side - 24 * u, 0.8f, shown ? RogueLook.INK : RogueLook.SOFT, Align.left);
             RogueLook.line(g, 12 * u, top + y, side - 8 * u, top + y, 0.8f, RogueLook.SOFT);
