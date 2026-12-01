@@ -3902,7 +3902,7 @@ public class AiController {
 
         // TODO: Hack for Phyrexian Dreadnought. Might need generalization (possibly its own AI logic)
         if ("Phyrexian Dreadnought".equals(ComputerUtilAbility.getAbilitySourceName(sa))) {
-            result = SpecialCardAi.PhyrexianDreadnought.reviseCreatureSacList(player, sa, result);
+            result = SpecialCardAi.PhyrexianDreadnought.reviseCreatureSacList(player, sa, new CardCollection(pool));
         }
 
         return result;
