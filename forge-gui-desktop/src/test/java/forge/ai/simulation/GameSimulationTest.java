@@ -5,6 +5,8 @@ import forge.ai.ComputerUtilAbility;
 import forge.card.CardStateName;
 import forge.card.MagicColor;
 import forge.game.Game;
+import forge.game.ability.AbilityFactory;
+import forge.game.ability.AbilityUtils;
 import forge.game.ability.ApiType;
 import forge.game.card.*;
 import forge.game.cost.Cost;
@@ -12,6 +14,7 @@ import forge.game.keyword.Keyword;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
+import forge.game.spellability.SpellAbilityStackInstance;
 import forge.game.zone.ZoneType;
 import forge.util.StreamUtil;
 
@@ -3069,5 +3072,81 @@ public class GameSimulationTest extends SimulationTest {
         }
         AssertJUnit.fail("no mana-adding activated ability found on " + c.getName());
         return null;
+    }
+
+    // Discarding isn't a look-back event (CR 603.10): the Discarded trigger checks the new object
+    private void discardHand(Game game, Player p) {
+        game.getAction().checkStateEffects(true);
+        SpellAbility sa = AbilityFactory.getAbility("DB$ Discard | Defined$ You | Mode$ Hand", addCard("Forest", p));
+        sa.setActivatingPlayer(p);
+        AbilityUtils.resolve(sa);
+        game.getAction().checkStateEffects(true);
+        game.getStack().addAllTriggeredAbilitiesToStack();
+    }
+
+    private int countTriggersOnStack(Game game, String hostName) {
+        int n = 0;
+        for (SpellAbilityStackInstance si : game.getStack()) {
+            if (si.getSourceCard().getName().equals(hostName)) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    @Test
+    public void testDiscardedChangelingIsSpirit() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(0);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN1, p);
+        addCard("Shipwreck Sifters", p);
+        addCardToZone("Woodland Changeling", p, ZoneType.Hand);
+
+        discardHand(game, p);
+        AssertJUnit.assertEquals(1, countTriggersOnStack(game, "Shipwreck Sifters"));
+    }
+
+    @Test
+    public void testDiscardedCardSeesGraveyardEffects() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(0);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN1, p);
+        addCard("Shipwreck Sifters", p);
+        addCard("Ashes of the Fallen", p).setChosenType("Spirit");
+        addCardToZone("Runeclaw Bear", p, ZoneType.Hand);
+
+        discardHand(game, p);
+        AssertJUnit.assertEquals(1, countTriggersOnStack(game, "Shipwreck Sifters"));
+    }
+
+    @Test
+    public void testDiscardedMadnessCardChecksExiledObject() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(0);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN1, p);
+        addCard("Shipwreck Sifters", p);
+        addCard("Maskwood Nexus", p);
+        Card rootwalla = addCardToZone("Basking Rootwalla", p, ZoneType.Hand);
+
+        discardHand(game, p);
+        AssertJUnit.assertEquals(1, countTriggersOnStack(game, "Shipwreck Sifters"));
+        AssertJUnit.assertTrue(game.getCardState(rootwalla).isInZone(ZoneType.Exile));
+    }
+
+    @Test
+    public void testDiscardedIntoLibraryHasUndefinedCharacteristics() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(0);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN1, p);
+        addCard("Shipwreck Sifters", p);
+        addCard("Flameblade Adept", p);
+        addCard("Library of Leng", p);
+        Card changeling = addCardToZone("Woodland Changeling", p, ZoneType.Hand);
+
+        discardHand(game, p);
+        AssertJUnit.assertTrue(game.getCardState(changeling).isInZone(ZoneType.Library));
+        // CR 701.8c it's still a discard, but not of a Spirit card
+        AssertJUnit.assertEquals(0, countTriggersOnStack(game, "Shipwreck Sifters"));
+        AssertJUnit.assertEquals(1, countTriggersOnStack(game, "Flameblade Adept"));
     }
 }
