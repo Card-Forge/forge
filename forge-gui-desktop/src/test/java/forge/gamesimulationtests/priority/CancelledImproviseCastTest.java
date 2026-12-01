@@ -37,6 +37,8 @@ public class CancelledImproviseCastTest extends PriorityTestBase {
         final Deque<Boolean> cancels = new ArrayDeque<>();
         boolean cancelThisCast;
         int attempts;
+        /** After the first cast, prompt the way a running macro does: without a checkpoint. */
+        boolean macroAfterFirstCast;
 
         HumanLikeController(final Player p) {
             super(p);
@@ -44,7 +46,11 @@ public class CancelledImproviseCastTest extends PriorityTestBase {
 
         @Override
         public List<SpellAbility> chooseSpellAbilityToPlay() {
-            getGame().getUndoManager().checkpoint(getGame(), player);
+            if (macroAfterFirstCast && attempts > 0) {
+                getGame().getUndoManager().skipCheckpoint();
+            } else {
+                getGame().getUndoManager().checkpoint(getGame(), player);
+            }
             return super.chooseSpellAbilityToPlay();
         }
 
@@ -127,5 +133,22 @@ public class CancelledImproviseCastTest extends PriorityTestBase {
         assertEquals(tapped, 5, "only the artifacts of the cast that went through stay tapped\n" + log);
         assertTrue(island.isTapped());
         assertEquals(count("Bastion Inventor", ZoneType.Hand), 1, "only the cancelled one is back in hand\n" + log);
+    }
+
+    @Test(timeOut = 60000)
+    public void cancelWithoutPromptCheckpointKeepsEarlierCast() {
+        final HumanLikeController human = setUpHuman();
+        human.macroAfterFirstCast = true;
+        addCard("Island", a);
+        lands("Darksteel Relic", a, 6);
+        castInventor(human, false);
+        // the prompt this one is started from has no checkpoint, so the older one must not be restored
+        castInventor(human, true);
+
+        runUntil(() -> human.attempts == 2, "both casts");
+
+        assertEquals(count("Bastion Inventor", ZoneType.Hand), 1, "only the cancelled one is back in hand\n" + log);
+        assertEquals(count("Bastion Inventor", ZoneType.Stack) + count("Bastion Inventor", ZoneType.Battlefield), 1,
+                "the first cast is not taken back\n" + log);
     }
 }

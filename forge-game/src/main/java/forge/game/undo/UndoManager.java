@@ -30,6 +30,8 @@ public final class UndoManager {
     private Mode mode = Mode.FREE;
     /** The player whose priority prompts the stack was recorded for. Only they may undo. */
     private Player owner;
+    /** The memento taken (or restored) for the current priority prompt; null when that prompt has none. */
+    private GameMemento promptMemento;
     private int undosLeft = UNDOS_PER_PHASE;
     private long budgetPhase = -1;
     /** Set when undo is switched off: the recorder is emptied by the game thread at the next checkpoint. */
@@ -161,6 +163,7 @@ public final class UndoManager {
     public void checkpoint(Game game, Player who) {
         synchronized (this) {
             requested = false;
+            promptMemento = null;
             if (resetRecorder) { resetRecorder = false; recorder.reset(); }
             if (mode == Mode.OFF) { return; }
             if (owner != null && owner != who) {      // another human is now acting: their history is not ours to rewind
@@ -169,7 +172,11 @@ public final class UndoManager {
                 justRestored = false;
             }
             owner = who;
-            if (justRestored) { justRestored = false; return; }
+            if (justRestored) {
+                justRestored = false;
+                promptMemento = stack.isEmpty() ? null : stack.peek().memento();
+                return;
+            }
             long r = MyRandom.callCount();
             if (DEBUG) {
                 final String sites = MyRandom.drainTrace(6);   // also clears the tally for the next interval
@@ -219,6 +226,7 @@ public final class UndoManager {
 
         synchronized (this) {
             stack.push(entry);
+            promptMemento = entry.memento();
             if (DEBUG) {
                 debug("depth=" + stack.size() + " retained=" + (retainedBytes() >> 20) + "MB of "
                         + (MAX_RETAINED_BYTES >> 20) + "MB, objects=" + lastObjects);
@@ -292,6 +300,11 @@ public final class UndoManager {
         return clean;
     }
 
+    /** Game thread. A priority prompt without a checkpoint (e.g. while a macro runs): a cancel there can't restore. */
+    public synchronized void skipCheckpoint() {
+        promptMemento = null;
+    }
+
     /** Anything that reveals hidden info or makes the opponent act. */
     public synchronized void barrier(String why) {
         if (!stack.isEmpty()) { debug("barrier '" + why + "' cleared " + stack.size() + " steps"); }
@@ -336,7 +349,8 @@ public final class UndoManager {
         synchronized (this) {
             if (mode == Mode.OFF || owner != who || stack.isEmpty() || MyRandom.callCount() != randomMark) return false;
             target = stack.peek();
-            if (!recorder.isLatest(target.memento())) return false;
+            // only the checkpoint of this very prompt, not an older one a skipped checkpoint left on top
+            if (target.memento() != promptMemento || !recorder.isLatest(target.memento())) return false;
         }
         return restore(game, target);
     }
