@@ -134,6 +134,14 @@ public class RogueDeck {
         return commanderCardName;
     }
 
+    public PaperCard getCommanderCard() {
+        List<PaperCard> commanders = startDeck.getCommanders();
+        return commanders.stream()
+            .filter(card -> card.getName().equals(commanderCardName))
+            .findFirst()
+            .orElseGet(() -> commanders.get(0));
+    }
+
     public void setCommanderCardName(String commanderCardName) {
         this.commanderCardName = commanderCardName;
     }
