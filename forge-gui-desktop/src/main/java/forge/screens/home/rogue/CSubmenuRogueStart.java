@@ -164,6 +164,7 @@ public enum CSubmenuRogueStart implements ICDoc {
     List<CommanderCardPanel> panels = view.getCommanderPanels();
     if (panels.isEmpty()) {
       selectedDeck = null;
+      view.setCommanderHeading("", null);
       updateDescensionVisibility(null, true);
       return;
     }
@@ -322,7 +323,7 @@ public enum CSubmenuRogueStart implements ICDoc {
 
     if (panel.isLocked()) {
       // Show unlock condition for locked commanders
-      view.getLblCommanderName().setText("???");
+      view.setCommanderHeading("???", null);
       view.getLblDescriptionLabel().setText(Localizer.getInstance().getMessage("lblRogueUnlockLabel"));
       view.getLblDescriptionLock().setVisible(true);
       String unlockDesc = deck.getUnlockDescription();
@@ -336,7 +337,7 @@ public enum CSubmenuRogueStart implements ICDoc {
       view.getScrollTheme().setVisible(false);
     } else {
       // Show normal details for unlocked commanders
-      view.getLblCommanderName().setText(deck.getCommanderCardName());
+      view.setCommanderHeading(deck.getCommanderCardName(), deck.getContributor());
       view.getLblDescriptionLabel().setText(Localizer.getInstance().getMessage("lblRogueDescriptionLabel"));
       view.getLblDescriptionLock().setVisible(false);
       view.getTxtDescription().setText(deck.getDescription());

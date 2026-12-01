@@ -40,11 +40,20 @@ RULES = {
     "UniversesBeyond": lambda card: bool({"universesbeyond", "godzillaseries"} & set(card.get("promo_types", []))),
     "Digital": lambda card: card.get("digital", False),
     "Funny": is_funny,
+    # Default Cards holds a print in another language only when it was not printed in English
+    "NonEnglish": lambda card: card.get("lang", "en") != "en",
+    # Future Sight's future-shifted frame, which the mobile card art crop reads
+    "FutureShifted": lambda card: card.get("frame") == "future",
 }
 
 # Tags Scryfall cannot give, taken from a section of the edition files
 SECTION_RULES = {
     "Rebalanced": "rebalanced",  # Scryfall no longer lists Alchemy rebalances
+}
+
+# Tags Scryfall cannot give and no edition section holds, kept here by hand: the numbers each edition lists
+MANUAL_RULES = {
+    "ClassicCrop": {"AFR": "350..358"},  # the showcase full art lands, cropped as in the classic module
 }
 
 # Sections holding card entries, as in CardEdition.EditionSectionWithCollectorNumbers
@@ -149,7 +158,7 @@ def main():
     wanted = {scryfall_key(metadata, number) for metadata, numbers, _ in editions for number in numbers}
     card_tags, basics = read_scryfall(args.bulk or download_bulk(), wanted)
 
-    lines = {tag: [] for tag in [*RULES, *SECTION_RULES]}
+    lines = {tag: [] for tag in [*RULES, *SECTION_RULES, *MANUAL_RULES]}
     total = found = 0
     unmatched = []
     for metadata, numbers, section_numbers in editions:
@@ -176,6 +185,9 @@ def main():
         for tag, section in SECTION_RULES.items():
             if section in section_numbers:
                 lines[tag].append(code + " " + " ".join(with_ranges(section_numbers[section])))
+
+    for tag, tagged in MANUAL_RULES.items():
+        lines[tag] = [f"{code} {numbers}" for code, numbers in tagged.items()]
 
     print(f"{found} of {total} edition entries found on Scryfall")
     if total == 0 or found / total < MIN_MATCHED:

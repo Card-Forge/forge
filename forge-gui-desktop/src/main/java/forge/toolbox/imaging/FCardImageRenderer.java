@@ -55,6 +55,8 @@ public class FCardImageRenderer {
     private static final float NAME_BOX_TINT = 0.2f;
     private static final float TEXT_BOX_TINT = 0.1f;
     private static final float PT_BOX_TINT = 0.2f;
+    /** The widest a set logo may be drawn, as a multiple of its height. */
+    private static final float MAX_SET_LOGO_ASPECT = 2f;
     private static float CARD_ART_RATIO;
     private static int PT_BOX_WIDTH, HEADER_PADDING, TYPE_PADDING, BLACK_BORDER_THICKNESS, BOX_LINE_THICKNESS;
     private static int ART_INSET, OUTER_BORDER_THICKNESS;
@@ -229,13 +231,13 @@ public class FCardImageRenderer {
                 int halfWidth = Math.round(360 * ratio);
                 CARD_ART_RATIO = 2.719f;
                 updateAreaSizes(ratio, ratio);
-                drawCardStateImage(g, leftState, leftText, width, halfHeight, leftArt);
+                drawCardStateImage(g, leftState, leftText, width, halfHeight, leftArt, true);
                 CARD_ART_RATIO = 1.714f;
                 int widthAdjust = OUTER_BORDER_THICKNESS;
                 int heightAdjust = OUTER_BORDER_THICKNESS + PT_SIZE / 2;
                 g.translate((double) width - widthAdjust, (double)halfWidth);
                 g.rotate(Math.PI / 2.);
-                drawCardStateImage(g, rightState, rightText, height - halfWidth - heightAdjust, width, rightArt);
+                drawCardStateImage(g, rightState, rightText, height - halfWidth - heightAdjust, width, rightArt, false);
             } else {
                 if (art != null) {
                     leftArt = art.getSubimage(0, 0, art.getWidth() / 2, art.getHeight());
@@ -248,11 +250,11 @@ public class FCardImageRenderer {
                 AffineTransform tf = g.getTransform();
                 g.translate(0., (double)(height - widthAdjust));
                 g.rotate(-Math.PI / 2.);
-                drawCardStateImage(g, leftState, leftText, heightAdjust / 2, width + widthAdjust, leftArt);
+                drawCardStateImage(g, leftState, leftText, heightAdjust / 2, width + widthAdjust, leftArt, false);
                 g.setTransform(tf);
                 g.translate(0., (double)(heightAdjust / 2));
                 g.rotate(-Math.PI / 2.);
-                drawCardStateImage(g, rightState, rightText, heightAdjust / 2, width + widthAdjust, rightArt);
+                drawCardStateImage(g, rightState, rightText, heightAdjust / 2, width + widthAdjust, rightArt, true);
             }
         } else if (card.isFlipCard()) {
             boolean needTranslation = !card.isToken() || card.getCloneOrigin() != null;
@@ -286,12 +288,13 @@ public class FCardImageRenderer {
                 CARD_ART_RATIO = (float)art.getWidth() / (float)art.getHeight();
             }
             updateAreaSizes(ratio, ratio);
-            drawCardStateImage(g, state, text, width, height, art);
+            drawCardStateImage(g, state, text, width, height, art, true);
         }
         g.dispose();
     }
 
-    private static void drawCardStateImage(Graphics2D g, CardStateView state, String text, int w, int h, BufferedImage art) {
+    private static void drawCardStateImage(Graphics2D g, CardStateView state, String text, int w, int h, BufferedImage art,
+                                           boolean showSetSymbol) {
         int x = 0, y = 0;
 
         //determine colors for borders
@@ -457,7 +460,7 @@ public class FCardImageRenderer {
         drawHeader(g, state, headerColors, x, y, w, headerHeight, true, true);
 
         //draw type line
-        drawTypeLine(g, state, headerColors, x, typeY, w, typeBoxHeight, 0, true, true);
+        drawTypeLine(g, state, headerColors, x, typeY, w, typeBoxHeight, 0, showSetSymbol, true);
     }
 
     private static void drawFlipCardImage(Graphics2D g, CardStateView state, String text, CardStateView flipState, String flipText, int w, int h, BufferedImage art) {
@@ -746,12 +749,21 @@ public class FCardImageRenderer {
 
         w -= adjust;
 
-        //draw square icon for rarity
+        //draw set logo, or else the square icon for rarity
         if (drawRarity) {
             int iconSize = Math.round(h * 0.9f);
             int iconPadding = (h - iconSize) / 2;
-            w -= iconSize + iconPadding * 2;
-            if (state.getRarity() == null) {
+            final BufferedImage logo = SetLogos.get(state.getSetCode());
+            // a logo is as high as the icon and as wide as it is, up to a limit: M11 is twice as wide as high
+            int iconWidth = iconSize;
+            if (logo != null) {
+                iconWidth = Math.round(Math.min(iconSize * (float) logo.getWidth() / logo.getHeight(),
+                        iconSize * MAX_SET_LOGO_ASPECT));
+            }
+            w -= iconWidth + iconPadding * 2;
+            if (logo != null) {
+                SetLogos.draw(g, logo, x + w + iconPadding, y + (h - iconSize + 1) / 2, iconWidth, iconSize);
+            } else if (state.getRarity() == null) {
                 FSkin.drawImage(g, FSkin.getImage(FSkinProp.IMG_SETLOGO_SPECIAL), x + w + iconPadding, y + (h - iconSize + 1) / 2, iconSize, iconSize);
             } else if (state.getRarity() == CardRarity.Special ) {
                 FSkin.drawImage(g, FSkin.getImage(FSkinProp.IMG_SETLOGO_SPECIAL), x + w + iconPadding, y + (h - iconSize + 1) / 2, iconSize, iconSize);

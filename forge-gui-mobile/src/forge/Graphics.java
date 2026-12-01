@@ -2105,6 +2105,37 @@ public class Graphics implements Disposable {
             return;
         batch.draw(image, adjustX(x), adjustY(y, h), w, h);
     }
+    /**
+     * Draws a single colour logo (only its alpha counts) in a colour of its own, with an outline of another one if
+     * that is not null: the logo is drawn in the outline colour a little to every side first.
+     */
+    public void drawSilhouette(TextureRegion image, Color fill, Color outline, float x, float y, float w, float h) {
+        if (image == null)
+            return;
+        final Color previous = new Color(batch.getColor());
+        batch.flush();
+        batch.setShader(ShaderUtil.getInstance().getShaderSilhouette());
+        // on whole pixels: between them every edge is smeared over two
+        final float ax = Math.round(adjustX(x)), ay = Math.round(adjustY(y, h));
+        w = Math.max(1, Math.round(w));
+        h = Math.max(1, Math.round(h));
+        if (outline != null) {
+            final float t = Math.max(1f, Math.min(w, h) * 0.05f);
+            batch.setColor(outline.r, outline.g, outline.b, outline.a * alphaComposite);
+            for (int dx = -1; dx <= 1; dx++) {
+                for (int dy = -1; dy <= 1; dy++) {
+                    if (dx != 0 || dy != 0)
+                        batch.draw(image, ax + dx * t, ay + dy * t, w, h);
+                }
+            }
+        }
+        batch.setColor(fill.r, fill.g, fill.b, fill.a * alphaComposite);
+        batch.draw(image, ax, ay, w, h);
+        batch.flush();
+        batch.setShader(null);
+        batch.setColor(previous);
+    }
+
     public void drawImage(TextureRegion image, float x, float y, float w, float h, int foilIndex) {
         if (image == null)
             return;

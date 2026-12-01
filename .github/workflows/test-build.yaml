@@ -10,16 +10,19 @@ jobs:
         java: ['17', '21']
     name: Test with Java ${{ matrix.Java }}
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 2   # a PR build checks out the merge commit; its first parent is the base
 
       - name: Setup java
-        uses: actions/setup-java@v3
+        uses: actions/setup-java@v6
         with:
           distribution: 'temurin'
           java-version: ${{ matrix.java }}
           cache: 'maven'
+          cache-dependency-path: |
+            **/pom.xml
+            .github/workflows/test-build.yaml
 
       - name: Install virtual framebuffer (if not available) to allow running GUI on a headless server
         run: command -v Xvfb >/dev/null 2>&1 || { sudo apt update && sudo apt install -y xvfb; }
