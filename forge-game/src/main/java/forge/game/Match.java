@@ -41,6 +41,9 @@ public class Match {
     private GameOutcome lastOutcome = null;
 
     public Match(final GameRules rules0, final List<RegisteredPlayer> players0, final String title) {
+        if (rules0.hasAppliedVariant(GameType.TinyLeadersReborn) && players0.size() != 2) {
+            throw new IllegalArgumentException("Tiny Leaders: Reborn requires exactly two players.");
+        }
         players = Collections.unmodifiableList(Lists.newArrayList(players0));
         rules = rules0;
         this.title = title;

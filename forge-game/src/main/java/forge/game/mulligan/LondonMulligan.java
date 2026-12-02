@@ -10,6 +10,22 @@ public class LondonMulligan extends AbstractMulligan {
         super(p, firstMullFree);
     }
 
+    private boolean forcedOpeningMulliganApplied;
+
+    /** TLR 906.6a: bottom one from the initial seven before the first keep decision. */
+    public void applyForcedOpeningMulligan() {
+        if (forcedOpeningMulliganApplied) { return; }
+        forcedOpeningMulliganApplied = true;
+        CardCollection hand = new CardCollection(player.getCardsIn(ZoneType.Hand));
+        for (final Card c : player.getController().tuckCardsViaMulligan(hand, 1)) {
+            player.getGame().getAction().moveToLibrary(c, -1, null);
+        }
+        if (!player.getGame().isGameOver()) {
+            timesMulliganed++;
+            player.onMulliganned();
+        }
+    }
+
     @Override
     public boolean canMulligan() {
         return !kept && tuckCardsDuringMulligan() <= player.getMaxHandSize();

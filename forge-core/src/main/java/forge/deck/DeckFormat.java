@@ -132,6 +132,8 @@ public enum DeckFormat {
             cmcLevels.add(ImmutablePair.of(new FilterCMC(3, 3), 3));
         }
     },
+    // TLR 906: 50 cards including commander(s); full card legality follows in phase 2.
+    TinyLeadersReborn (Range.is(49), Range.of(0, 10), 1),
     // Duel Commander (duelcommander.org): no sideboard (302.1), but a companion lives there in Forge (302.2).
     DuelCommander  ( Range.is(99),                         Range.of(0, 1), 1, null,
             card -> StaticData.instance().getDuelCommanderPredicate().test(card)
@@ -212,7 +214,7 @@ public enum DeckFormat {
     }
 
     public boolean hasCommander() {
-        return this == Commander || this == CommanderDraft || this == Oathbreaker || this == TinyLeaders || this == Brawl || this == DuelCommander;
+        return this == Commander || this == CommanderDraft || this == Oathbreaker || this == TinyLeaders || this == Brawl || this == DuelCommander || this == TinyLeadersReborn;
     }
 
     public boolean hasSignatureSpell() {

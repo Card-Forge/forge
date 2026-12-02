@@ -27,6 +27,9 @@ public class GameRules {
 
     public GameRules(final GameType type) {
         this.gameType = type;
+        if (type == GameType.TinyLeadersReborn) {
+            appliedVariants.add(type);
+        }
     }
 
     public GameType getGameType() {
@@ -126,7 +129,8 @@ public class GameRules {
                 || appliedVariants.contains(GameType.Oathbreaker)
                 || appliedVariants.contains(GameType.TinyLeaders)
                 || appliedVariants.contains(GameType.Brawl)
-                || appliedVariants.contains(GameType.DuelCommander);
+                || appliedVariants.contains(GameType.DuelCommander)
+                || appliedVariants.contains(GameType.TinyLeadersReborn);
     }
 
     /** Teams take turns and hold priority together (CR 805), as in Two-Headed Giant. */

@@ -711,12 +711,13 @@ public class Player extends GameEntity implements Comparable<Player> {
             addPoisonCounters(poisonCounters, source.getController(), counterTable);
         }
 
-        //Oathbreaker, Tiny Leaders, Brawl and Duel Commander ignore commander damage rule
+        // Oathbreaker, Tiny Leaders, TLR, Brawl and Duel Commander ignore commander damage rule
         if (source.isCommander() && isCombat
                 && !this.getGame().getRules().hasAppliedVariant(GameType.Oathbreaker)
                 && !this.getGame().getRules().hasAppliedVariant(GameType.TinyLeaders)
                 && !this.getGame().getRules().hasAppliedVariant(GameType.Brawl)
-                && !this.getGame().getRules().hasAppliedVariant(GameType.DuelCommander)) {
+                && !this.getGame().getRules().hasAppliedVariant(GameType.DuelCommander)
+                && !this.getGame().getRules().hasAppliedVariant(GameType.TinyLeadersReborn)) {
             // In case that commander is merged permanent, get the real commander card
             final Card realCommander = source.getRealCommander();
             // not in the CR: the Two-Headed Giant format page counts commander damage per team
@@ -2130,7 +2131,8 @@ public class Player extends GameEntity implements Comparable<Player> {
             return true;
         }
 
-        if (game.getRules().hasAppliedVariant(GameType.Commander)) {
+        if (game.getRules().hasAppliedVariant(GameType.Commander)
+                && !game.getRules().hasAppliedVariant(GameType.TinyLeadersReborn)) {
             for (Entry<Card, Integer> entry : getCommanderDamage()) {
                 if (entry.getValue() >= 21 && loseConditionMet(GameLossReason.CommanderDamage, null)) {
                     return true;
