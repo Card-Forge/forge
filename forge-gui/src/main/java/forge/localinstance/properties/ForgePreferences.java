@@ -331,6 +331,8 @@ public class ForgePreferences extends AbstractPreferences<ForgePreferences.FPref
         OATHBREAKER_P6_DECK_STATE(""),
         OATHBREAKER_P7_DECK_STATE(""),
         OATHBREAKER_P8_DECK_STATE(""),
+        TLR_P1_DECK_STATE(""),
+        TLR_P2_DECK_STATE(""),
         TINY_LEADER_P1_DECK_STATE(""),
         TINY_LEADER_P2_DECK_STATE(""),
         TINY_LEADER_P3_DECK_STATE(""),

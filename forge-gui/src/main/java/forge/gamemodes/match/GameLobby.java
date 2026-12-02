@@ -164,7 +164,8 @@ public abstract class GameLobby implements IHasGameType {
             if (field.startsWith(SETUP_VARIANTS)) {
                 for (final String name : StringUtils.split(field.substring(SETUP_VARIANTS.length()), ',')) {
                     final GameType variant = GameType.smartValueOf(name);
-                    if (variant != null && (choices.contains(variant) || variant == GameType.TinyLeadersReborn || FormatChoices.VARIANTS.contains(variant))) {
+                    boolean tlrAvailable = variant == GameType.TinyLeadersReborn && GuiBase.isAndroid() && !isAllowNetworking();
+                    if (variant != null && (choices.contains(variant) || tlrAvailable || FormatChoices.VARIANTS.contains(variant))) {
                         applyVariant(variant);
                     }
                 }

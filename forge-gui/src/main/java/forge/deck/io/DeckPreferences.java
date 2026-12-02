@@ -21,7 +21,7 @@ import java.util.Map;
  */
 public class DeckPreferences {
     private static String selectedDeckType = "", currentDeck = "", draftDeck = "", sealedDeck = "", commanderDeck = "",
-            oathbreakerDeck = "", tinyLeadersDeck = "", brawlDeck = "", planarDeck = "", schemeDeck = "";
+            oathbreakerDeck = "", tinyLeadersDeck = "", tinyLeadersRebornDeck = "", brawlDeck = "", planarDeck = "", schemeDeck = "";
     private static Map<String, DeckPreferences> allPrefs = new HashMap<>();
 
     public static DeckType getSelectedDeckType() {
@@ -88,6 +88,15 @@ public class DeckPreferences {
         save();
     }
 
+    public static String getTinyLeadersRebornDeck() {
+        return tinyLeadersRebornDeck;
+    }
+    public static void setTinyLeadersRebornDeck(String deckName) {
+        if (tinyLeadersRebornDeck.equals(deckName)) { return; }
+        tinyLeadersRebornDeck = deckName;
+        save();
+    }
+
     public static String getBrawlDeck() {
         return brawlDeck;
     }
@@ -137,6 +146,7 @@ public class DeckPreferences {
             oathbreakerDeck = root.getAttribute("oathbreakerDeck");
             brawlDeck = root.getAttribute("brawlDeck");
             tinyLeadersDeck = root.getAttribute("tinyLeadersDeck");
+            tinyLeadersRebornDeck = root.getAttribute("tinyLeadersRebornDeck");
             planarDeck = root.getAttribute("planarDeck");
             schemeDeck = root.getAttribute("schemeDeck");
 
@@ -170,6 +180,7 @@ public class DeckPreferences {
             root.setAttribute("oathbreakerDeck", oathbreakerDeck);
             root.setAttribute("brawlDeck", brawlDeck);
             root.setAttribute("tinyLeadersDeck", tinyLeadersDeck);
+            root.setAttribute("tinyLeadersRebornDeck", tinyLeadersRebornDeck);
             root.setAttribute("planarDeck", planarDeck);
             root.setAttribute("schemeDeck", schemeDeck);
             document.appendChild(root);

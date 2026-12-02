@@ -211,9 +211,8 @@ public class PlayerPanel extends FContainer {
                 if( ((DeckManager)e.getSource()).getSelectedItem() != null) {
                     btnTinyLeadersRebornDeck.setText(Forge.getLocalizer().getMessage("lblTinyLeadersRebornDeck")
                             + ":" + (Forge.isLandscapeMode() ? " " : "\n") + ((DeckManager) e.getSource()).getSelectedItem().getName());
-                    // TLR uses a session-local selection.
-                    if (allowNetworking && btnTinyLeadersRebornDeck.isEnabled() && humanAiSwitch.isToggled()) {
-                        screen.updateMyDeck(index);
+                    if (index < 2 && !allowNetworking) {
+                        lstTinyLeadersRebornDecks.saveState();
                     }
                 }else{
                     btnTinyLeadersRebornDeck.setText(Forge.getLocalizer().getMessage("lblTinyLeadersRebornDeck"));
@@ -399,7 +398,8 @@ public class PlayerPanel extends FContainer {
             lstDuelCommanderDecks.initialize(savedStateSettingCommander, DeckType.CUSTOM_DECK);
             lstBrawlDecks.initialize(savedStateSettingBrawl, DeckType.BRAWL_DECK);
         }
-        lstTinyLeadersRebornDecks.initialize(null, DeckType.CUSTOM_DECK);
+        FPref tlrDeckState = index == 0 ? FPref.TLR_P1_DECK_STATE : index == 1 ? FPref.TLR_P2_DECK_STATE : null;
+        lstTinyLeadersRebornDecks.initialize(tlrDeckState, DeckType.CUSTOM_DECK);
         lstPlanarDecks.initialize(null, DeckType.RANDOM_DECK);
         lstSchemeDecks.initialize(null, DeckType.RANDOM_DECK);
     }

@@ -194,7 +194,7 @@ public abstract class LobbyScreen extends LaunchScreen implements ILobbyView {
         cbFormat.setFont(VARIANTS_FONT);
         for (final Object choice : FormatChoices.get(true)) {
             cbFormat.addItem(choice);
-            if (choice == GameType.TinyLeaders && !lobby.isAllowNetworking()) {
+            if (choice == GameType.TinyLeaders && GuiBase.isAndroid() && !lobby.isAllowNetworking()) {
                 cbFormat.addItem(GameType.TinyLeadersReborn);
             }
         }
@@ -336,6 +336,12 @@ public abstract class LobbyScreen extends LaunchScreen implements ILobbyView {
     }
 
     void updateLayoutForVariants() {
+        boolean tlr = hasVariant(GameType.TinyLeadersReborn);
+        boolean canChangePlayers = lobby.hasControl() && !tlr;
+        cbPlayerCount.setEnabled(canChangePlayers);
+        lblPlayers.setEnabled(canChangePlayers);
+        cbVariants.setEnabled(canChangePlayers);
+        lblVariants.setEnabled(canChangePlayers);
         for (int i = 0; i < getNumPlayers(); i++) {
             playerPanels.get(i).updateVariantControlsVisibility();
         }
@@ -837,6 +843,7 @@ public abstract class LobbyScreen extends LaunchScreen implements ILobbyView {
         else if (hasVariant(GameType.TinyLeadersReborn)) {
             deck = playerPanel.getTinyLeadersRebornDeck();
             if (deck != null) {
+                playerPanel.getTinyLeadersRebornDeckChooser().saveState();
                 deckName =  Forge.getLocalizer().getMessage("lblTinyLeadersRebornDeck") + ": "
                         + deck.getName();
             }

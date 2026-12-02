@@ -272,6 +272,8 @@ public class FDeckChooser extends FScreen {
                     lstDecks.setSelectedString(DeckPreferences.getOathbreakerDeck());
                     break;
                 case TinyLeadersReborn:
+                    lstDecks.setSelectedString(DeckPreferences.getTinyLeadersRebornDeck());
+                    break;
                 case TinyLeaders:
                     lstDecks.setSelectedString(DeckPreferences.getTinyLeadersDeck());
                     break;
@@ -523,6 +525,8 @@ public class FDeckChooser extends FScreen {
                 DeckPreferences.setOathbreakerDeck(deck.getName());
                 break;
             case TinyLeadersReborn:
+                DeckPreferences.setTinyLeadersRebornDeck(deck.getName());
+                break;
             case TinyLeaders:
                 DeckPreferences.setTinyLeadersDeck(deck.getName());
                 break;
