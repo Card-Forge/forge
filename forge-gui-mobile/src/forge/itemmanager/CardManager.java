@@ -88,6 +88,24 @@ public class CardManager extends ItemManager<PaperCard> {
             if (cardDb.canExcludePrints(Lists.transform(entries, Entry::getKey)))
                 entries = entries.stream().filter(e -> !cardDb.isPrintExcluded(e.getKey())).collect(Collectors.toList());
 
+            // The art the user explicitly picked for this card always wins over the Card Art Preference policy
+            PaperCard preferredArt = cardDb.getPreferredArt(cardName);
+            if (preferredArt != null) {
+                Entry<PaperCard, Integer> preferredEntry = null;
+                for (Entry<PaperCard, Integer> entry : entries) {
+                    PaperCard pc = entry.getKey();
+                    if (pc.getEdition().equals(preferredArt.getEdition())
+                            && pc.getCollectorNumber().equals(preferredArt.getCollectorNumber())) {
+                        preferredEntry = entry;
+                        break;
+                    }
+                }
+                if (preferredEntry != null) {
+                    cardsMap.put(preferredEntry.getKey(), preferredEntry.getValue());
+                    continue;
+                }
+            }
+
             ListMultimap<CardEdition, Entry<PaperCard, Integer>> entriesByEdition = Multimaps.newListMultimap(new HashMap<>(), Lists::newArrayList);
             for (Entry<PaperCard, Integer> entry : entries) {
                 CardEdition ed = StaticData.instance().getCardEdition(entry.getKey().getEdition());

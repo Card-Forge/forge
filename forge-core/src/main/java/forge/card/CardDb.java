@@ -910,6 +910,15 @@ public final class CardDb implements ICardDatabase, IDeckGenPool {
         return artPrefs.getOrDefault(cardName, null) != null;
     }
 
+    /**
+     * @return the print the user picked as preferred art for the given card name, or null if none was picked
+     * (or the picked print no longer exists).
+     */
+    public PaperCard getPreferredArt(String cardName) {
+        String request = artPrefs.get(cardName);
+        return request == null ? null : this.getCard(request);
+    }
+
     @Override
     public CardArtPreference getCardArtPreference(){ return this.defaultCardArtPreference; }
     public void setCardArtPreference(boolean latestArt, boolean coreExpansionOnly){
