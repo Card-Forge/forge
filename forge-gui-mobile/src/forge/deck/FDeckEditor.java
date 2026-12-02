@@ -2046,7 +2046,7 @@ public class FDeckEditor extends TabPageScreen<FDeckEditor> {
                                     //The catalog pool holds every print of the card, so don't swap prints in it
                                     //(that removed the shown print and exposed the next one instead of the chosen one).
                                     //Rebuild the view instead, which applies the new preferred art.
-                                    cardManager.updateView(true, Collections.singletonList(result));
+                                    cardManager.updateView(false, Collections.singletonList(result));
                                 }
                             }
                         });
