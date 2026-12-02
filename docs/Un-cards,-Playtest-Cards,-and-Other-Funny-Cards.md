@@ -656,8 +656,24 @@ Cards prefixed with (P) are playtest cards. Cards prefixed with (Uk) were exclus
 1. (Uk) Pizza Parlor - (Plane)
 1. (Uk) Fleem-for-All - (Plane)
 1. (Uk) Ikori-All-You-Can-Eat - (Plane) Perpetually granting Mutate
-
-
+1. (Uk) Cat Café - (Plane)
+1. (Uk) Grachtengordel - (Plane)
+1. (Uk) Overstuffed Bicycle Rack - (Plane)
+1. (UK) Rule 104.3a - (Plane)
+1. (Uk) Sandbox Black Market - (Plane)
+1. (Uk) Showdown of the Supers - (Plane)
+1. (Uk) Ultimate Team-Up - (Plane)
+1. (Uk) Your Turn at the Merch Booth - (Phenomenon) Pawprint like cost
+1. (Uk) Clash Me Outside - (Plane)
+1. (Uk) Forbidden Peach Orchard - (Plane)
+1. (Uk) Fractured Realities - (Phenomenon)
+1. (Uk) Jace's Bloomburrow - (Plane)
+1. (Uk) Jace's Capenna - (Plane)
+1. (Uk) Jace's Thuuuuunder Junction - (Plane)
+1. (Uk) Jace's Zendikar - (Plane)
+1. (Uk) New Coopenna - (Kindred Plane)
+1. (Uk) Phoenix Nest - (Plane)
+1. (Uk) Serra's Jace's Realm - (Plane)
 
 #### Rerolling Dice (statically)
 (Difficult, but feature is needed for some legal UNF like Monitor Monitor and Xenosquirrels)
@@ -799,6 +815,7 @@ Cards prefixed with (P) are playtest cards. Cards prefixed with (Uk) were exclus
 1. (Uk) The Rhystic Friends - Triggers when a optional cost of exactly {1} is not paid.
 1. (Uk) The Tale of Jimothy - The token its creates is treated as your commander. Unsure if commander damage caries over if you make a new one.
 1. (Uk) The Kinnan Hirer - activate a specific ability of each specific named card on the battlefield.
+1. (Uk) Multiversal Field Trip (Phenomenon) - Planeswalk to a Plane you have never Planeswalked to.
 
 #### Unique but Simple Keywords
 (These have custom keywords or named mechanics that could probably be reproduced within a card script. See "Keyword or Mechanic Recreated via Card Script", Tier 0.5)
@@ -905,6 +922,7 @@ Cards prefixed with (P) are playtest cards. Cards prefixed with (Uk) were exclus
 1. The Majestic Duo
 1. (HTR) The Secret Lair - [Supposedly](https://mtg.wiki/page/Heroes_of_the_Realm#Trivia), the secret word is "word".
 1. (Uk) Game Knights Live - (Plane)
+1. (Uk) National Museum - (Plane)
 1. (See also: "Magic Word", tier 3)
 
 #### Compliments, Insults, Apologies
@@ -1883,6 +1901,7 @@ Cards prefixed with (P) are playtest cards. Cards prefixed with (Uk) were exclus
 1. The Big Top
 1. (Uk) Pin Collector's Booth - (Plane)
 1. (Uk) Pin Trading - (Phenomenon)
+1. (UK) Omega-Level Threat - (Phenomenon)
 
 #### Dialog
 (Stuff that involves table chat, or just doesn't work in spirit if converted to a zero cost)
