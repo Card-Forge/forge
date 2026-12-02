@@ -3,68 +3,52 @@ name: TLR Android test APK
 on:
   push:
     branches: [tiny-leaders-reborn-android]
+    paths:
+      - .github/workflows/tlr-android-test.yml
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  build:
+  apk:
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        java: [ '17' ]
-    name: Test with Java ${{ matrix.Java }}
     steps:
-      - uses: actions/checkout@v7
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v6
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
         with:
-          java-version: ${{ matrix.java }}
-          distribution: 'temurin'
-          cache: 'maven'
-          cache-dependency-path: |
-            **/pom.xml
-            .github/workflows/test-android-build.yml
-
-      - name: Install old maven (3.8.1)
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+      - name: Install Android SDK packages
         run: |
-          curl -o apache-maven-3.8.1-bin.tar.gz https://archive.apache.org/dist/maven/maven-3/3.8.1/binaries/apache-maven-3.8.1-bin.tar.gz
-          tar xf apache-maven-3.8.1-bin.tar.gz
-          echo "$PWD/apache-maven-3.8.1/bin" >> "$GITHUB_PATH"
-          export PATH=$PWD/apache-maven-3.8.1/bin:$PATH
-          export MAVEN_HOME=$PWD/apache-maven-3.8.1
-          mvn --version
-
-      - name: Set Up Android tools
+          sdk="$RUNNER_TEMP/forge-android-sdk"
+          mkdir -p "$sdk/platforms" "$sdk/build-tools"
+          curl -fsSL https://dl.google.com/android/repository/platform-35_r02.zip -o "$RUNNER_TEMP/forge-android-platform.zip"
+          curl -fsSL https://dl.google.com/android/repository/build-tools_r35_linux.zip -o "$RUNNER_TEMP/forge-android-tools.zip"
+          curl -fsSL https://dl.google.com/android/repository/platform-tools-latest-linux.zip -o "$RUNNER_TEMP/forge-android-platform-tools.zip"
+          unzip -q "$RUNNER_TEMP/forge-android-platform.zip" -d "$sdk/platforms"
+          unzip -q "$RUNNER_TEMP/forge-android-tools.zip" -d "$sdk/build-tools"
+          unzip -q "$RUNNER_TEMP/forge-android-platform-tools.zip" -d "$sdk"
+          mv "$sdk/build-tools/android-15" "$sdk/build-tools/35.0.0"
+          printf 'ANDROID_SDK_ROOT=%s\nANDROID_HOME=%s\n' "$sdk" "$sdk" >> "$GITHUB_ENV"
+      - name: Install Forge's Android Maven plugin
         run: |
-          JAVA_HOME=${JAVA_HOME_17_X64} ${ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager --sdk_root=$ANDROID_SDK_ROOT --install "build-tools;35.0.0" "platform-tools" "platforms;android-35"
-
-      - name: Install Android maven plugin
+          plugin="$HOME/.m2/repository/com/simpligility/maven/plugins/android-maven-plugin/4.6.2"
+          mkdir -p "$plugin"
+          for extension in jar pom; do
+            curl -fsSL "https://github.com/Card-Forge/android-maven-plugin/releases/download/4.6.2/android-maven-plugin-4.6.2.$extension" -o "$plugin/android-maven-plugin-4.6.2.$extension"
+          done
+      - name: Build and verify the signed development APK
         run: |
-          mkdir  -p ~/.m2/repository/com/simpligility/maven/plugins/android-maven-plugin/4.6.2
-          cd ~/.m2/repository/com/simpligility/maven/plugins/android-maven-plugin/4.6.2
-          curl -L -o android-maven-plugin-4.6.2.jar https://github.com/Card-Forge/android-maven-plugin/releases/download/4.6.2/android-maven-plugin-4.6.2.jar
-          curl -L -o android-maven-plugin-4.6.2.pom https://github.com/Card-Forge/android-maven-plugin/releases/download/4.6.2/android-maven-plugin-4.6.2.pom
-          #mvn install:install-file -Dfile=android-maven-plugin-4.6.2.jar -DgroupId=com.simpligility.maven.plugins -DartifactId=android-maven-plugin -Dversion=4.6.2 -Dpackaging=jar
-          cd -
-          mvn install -Dmaven.test.skip=true
-          mvn dependency:tree
-
-      - name: Install virtual framebuffer (if not available) to allow running GUI on a headless server
-        run: command -v Xvfb >/dev/null 2>&1 || { sudo apt update && sudo apt install -y xvfb; }
-
-      - name: Run build in virtual framebuffer
-        run: |
-          export DISPLAY=":1"
-          Xvfb :1 -screen 0 800x600x8 &
-          mvn -U -B -P android-dev-build verify -e -T 1C -Dandroid.sdk.path=$ANDROID_SDK_ROOT -Dandroid.buildToolsVersion=35.0.0 -Dmaven.test.skip=true
-
-      - name: Upload signed development APK
-        uses: actions/upload-artifact@v7
+          mvn -B -pl forge-gui-android -am -P android-dev-build -Dandroid.sdk.path="$ANDROID_SDK_ROOT" -Dandroid.buildToolsVersion=35.0.0 -Dmaven.test.skip=true verify
+          mkdir downloads
+          cp forge-gui-android/target/*-aligned-debugSigned.apk downloads/Forge-TLR-Android.apk
+          "$ANDROID_SDK_ROOT/build-tools/35.0.0/apksigner" verify --print-certs downloads/Forge-TLR-Android.apk
+          "$ANDROID_SDK_ROOT/build-tools/35.0.0/aapt" dump badging downloads/Forge-TLR-Android.apk | grep -F "package: name='forge.app.dev'"
+      - uses: actions/upload-artifact@v4
         with:
-          name: forge-tlr-android-dev
-          path: forge-gui-android/target/*-signed-aligned.apk
+          name: Forge-TLR-Android
+          path: downloads/Forge-TLR-Android.apk
           if-no-files-found: error
-          retention-days: 14
+          compression-level: 0
