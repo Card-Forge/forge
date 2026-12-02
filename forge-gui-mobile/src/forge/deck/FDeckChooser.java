@@ -597,6 +597,9 @@ public class FDeckChooser extends FScreen {
                 break;
             case TinyLeadersReborn:
                 cmbDeckTypes.addItem(DeckType.CUSTOM_DECK);
+                cmbDeckTypes.addItem(DeckType.RANDOM_DECK);
+                cmbDeckTypes.addItem(DeckType.RANDOM_COMMANDER_DECK);
+                if (FModel.isdeckGenMatrixLoaded()) { cmbDeckTypes.addItem(DeckType.RANDOM_CARDGEN_COMMANDER_DECK); }
                 break;
             case Commander:
             case Oathbreaker:
@@ -1339,6 +1342,7 @@ public class FDeckChooser extends FScreen {
 
     public void saveState() {
         if (stateSetting == null) {
+            if (lstDecks.getGameType() == GameType.TinyLeadersReborn) { return; }
             throw new NullPointerException("State setting missing. Specify first using the initialize() method.");
         }
         prefs.setPref(stateSetting, getState());

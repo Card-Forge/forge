@@ -411,6 +411,10 @@ public abstract class LobbyScreen extends LaunchScreen implements ILobbyView {
             if(!lobby.isAllowNetworking()) //on networkplay, update deck will be handled differently
                 updateDeck(i);
 
+            if (hasVariant(GameType.TinyLeadersReborn) && decks[i] == null) {
+                FOptionPane.showErrorDialog(Forge.getLocalizer().getMessage("lblTinyLeadersRebornGenerationFailed"));
+                return;
+            }
             //TODO: Investigate why AI names cannot be overriden?
             updateName(i, getPlayerName(i));
             if(i == 0 && Forge.isMobileAdventureMode) {
@@ -659,6 +663,12 @@ public abstract class LobbyScreen extends LaunchScreen implements ILobbyView {
             default:
                 break;
         }
+        final FDeckChooser tlrChooser = playerPanels.get(slot).getTinyLeadersRebornDeckChooser();
+        if (tlrChooser.getSelectedDeckType() == DeckType.RANDOM_COMMANDER_DECK
+                || tlrChooser.getSelectedDeckType() == DeckType.RANDOM_CARDGEN_COMMANDER_DECK
+                || tlrChooser.getSelectedDeckType() == DeckType.RANDOM_DECK) {
+            tlrChooser.refreshDeckListForAI();
+        }
         final FDeckChooser brawlDeckChooser = playerPanels.get(slot).getBrawlDeckChooser();
         selectedDeckType = brawlDeckChooser.getSelectedDeckType();
         switch (selectedDeckType){
@@ -848,6 +858,9 @@ public abstract class LobbyScreen extends LaunchScreen implements ILobbyView {
         }
 
         if (deck == null) {
+            if (hasVariant(GameType.TinyLeadersReborn)) {
+                decks[playerIndex] = null;
+            }
             return;
         }
 
