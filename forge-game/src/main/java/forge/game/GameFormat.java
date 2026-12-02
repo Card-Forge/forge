@@ -477,7 +477,9 @@ public class GameFormat implements Comparable<GameFormat> {
 
         @Override
         protected GameFormat read(File file) {
-            if (!includeArchived && !coreFormats.contains(file.getName())) {
+            // A file the user put in their own formats folder always loads
+            final boolean userFile = userDirectory != null && file.toPath().startsWith(userDirectory.toPath());
+            if (!includeArchived && !userFile && !coreFormats.contains(file.getName())) {
                 return null;
             }
             final Map<String, List<String>> contents = FileSection.parseSections(FileUtil.readFile(file));
@@ -555,6 +557,10 @@ public class GameFormat implements Comparable<GameFormat> {
             final DeckRules deckRules = readDeckRules(section, title);
             final File root = file.toPath().startsWith(directory.toPath()) ? directory : userDirectory;
             final String folder = root.toPath().relativize(file.getParentFile().toPath()).toString().replace(File.separatorChar, '/');
+            if (userFile) {
+                // Built-in files are read first, so a built-in format waiting for its card pool is dropped here
+                cardPoolFormats.removeIf(pending -> pending.title().equals(title));
+            }
             final String cardPool = section.get("cardpool");
             if (cardPool != null) {
                 cardPoolFormats.add(new CardPoolFormat(cardPool, title, date, listOrEmpty(bannedCards), restrictedCards,
@@ -563,7 +569,6 @@ public class GameFormat implements Comparable<GameFormat> {
             }
             GameFormat result = new GameFormat(title, date, sets, bannedCards, restrictedCards, restrictedLegendary, additionalCards, rarities, idx, formatType, formatsubType, deckRules);
             result.folder = folder;
-            naturallyOrdered.add(result);
             return result;
         }
 
@@ -611,7 +616,6 @@ public class GameFormat implements Comparable<GameFormat> {
                     if (base != null) {
                         final GameFormat format = withCardPool(next, base);
                         formats.put(format.getName(), format);
-                        naturallyOrdered.add(format);
                         it.remove();
                         built = true;
                     }
@@ -620,6 +624,8 @@ public class GameFormat implements Comparable<GameFormat> {
             for (final CardPoolFormat unbuilt : pending) {
                 System.out.println("Format " + unbuilt.title() + " takes its card pool from " + unbuilt.cardPool() + ", which does not exist");
             }
+            // From the map, so a format replaced by a user file is listed once
+            naturallyOrdered.addAll(formats.values());
             return formats;
         }
 
