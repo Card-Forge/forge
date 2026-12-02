@@ -194,6 +194,9 @@ public abstract class LobbyScreen extends LaunchScreen implements ILobbyView {
         cbFormat.setFont(VARIANTS_FONT);
         for (final Object choice : FormatChoices.get(true)) {
             cbFormat.addItem(choice);
+            if (choice == GameType.TinyLeaders && !lobby.isAllowNetworking()) {
+                cbFormat.addItem(GameType.TinyLeadersReborn);
+            }
         }
         cbFormat.setChangedHandler(event -> {
             if (cbFormat.getSelectedItem() == FormatChoices.ARCHIVED) {
@@ -275,6 +278,9 @@ public abstract class LobbyScreen extends LaunchScreen implements ILobbyView {
 
     private void applyFormatChoice(final Object choice) {
         lobby.setFormatChoice(choice);
+        if (choice == GameType.TinyLeadersReborn) {
+            setNumPlayers(2);
+        }
         if (lobby.isAllowNetworking()) {
             for (int i = 0; i < getNumPlayers(); i++) {
                 if (isPlayerAI(i)) {
@@ -816,6 +822,13 @@ public abstract class LobbyScreen extends LaunchScreen implements ILobbyView {
                 playerPanel.getDuelCommanderDeckChooser().saveState();
                 deckName =  Forge.getLocalizer().getMessage("lblDuelCommanderDeck") + ": "
                         + playerPanel.getDuelCommanderDeckChooser().getDeck().getName();
+            }
+        }
+        else if (hasVariant(GameType.TinyLeadersReborn)) {
+            deck = playerPanel.getTinyLeadersRebornDeck();
+            if (deck != null) {
+                deckName =  Forge.getLocalizer().getMessage("lblTinyLeadersRebornDeck") + ": "
+                        + deck.getName();
             }
         }
         else if (hasVariant(GameType.Brawl)) {

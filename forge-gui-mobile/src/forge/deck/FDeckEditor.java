@@ -352,6 +352,10 @@ public class FDeckEditor extends TabPageScreen<FDeckEditor> {
             new FileDeckController<>(FModel.getDecks().getCommander(), Deck::new, DeckPreferences::setCommanderDeck))
             .setCardFilter(DeckFormat.DuelCommander.isLegalCardPredicate());
 
+    public static DeckEditorConfig EditorConfigTinyLeadersReborn = new GameTypeDeckEditorConfig(GameType.TinyLeadersReborn,
+            new FileDeckController<>(FModel.getDecks().getTinyLeaders(), Deck::new, DeckPreferences::setTinyLeadersDeck))
+            .setCardFilter(DeckFormat.TinyLeadersReborn.isLegalCardPredicate());
+
     public static DeckEditorConfig EditorConfigBrawl = new GameTypeDeckEditorConfig(GameType.Brawl,
             new FileDeckController<>(FModel.getDecks().getBrawl(), Deck::new, DeckPreferences::setBrawlDeck))
             .setCardFilter(DeckFormat.Brawl.isLegalCardPredicate());

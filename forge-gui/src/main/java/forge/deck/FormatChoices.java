@@ -19,7 +19,7 @@ import forge.util.Localizer;
 /** The entries of the Format dropdowns in the lobby and the deck editor. Each entry is a GameType, a GameFormat, a ListHeading or ARCHIVED. */
 public final class FormatChoices {
     public static final List<GameType> COMMANDER_GAME_TYPES = List.of(
-            GameType.Commander, GameType.Oathbreaker, GameType.Brawl, GameType.TinyLeaders, GameType.DuelCommander);
+            GameType.Commander, GameType.Oathbreaker, GameType.Brawl, GameType.TinyLeaders, GameType.DuelCommander, GameType.TinyLeadersReborn);
     public static final List<GameType> GENERATED_GAME_TYPES = List.of(GameType.MomirBasic, GameType.MoJhoSto);
     /** Game types that replace Constructed's deck rules. Only one of them can be applied at a time. */
     public static final List<GameType> FORMAT_GAME_TYPES = Stream.concat(
@@ -69,6 +69,7 @@ public final class FormatChoices {
         }
         choices.add(new ListHeading(localizer.getMessage("lblCommander")));
         choices.addAll(COMMANDER_GAME_TYPES);
+        choices.remove(GameType.TinyLeadersReborn); // TLR is exposed by the mobile lobby only
         if (generatedDecks) {
             choices.add(new ListHeading(localizer.getMessage("lblOther")));
             choices.addAll(GENERATED_GAME_TYPES);

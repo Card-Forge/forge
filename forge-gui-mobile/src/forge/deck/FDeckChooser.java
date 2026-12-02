@@ -208,6 +208,7 @@ public class FDeckChooser extends FScreen {
         case CommanderGauntlet:
             initialize(null, DeckType.COMMANDER_DECK);
             break;
+        case TinyLeadersReborn:
         case Oathbreaker:
         case TinyLeaders:
         case DuelCommander:
@@ -270,6 +271,7 @@ public class FDeckChooser extends FScreen {
                 case Oathbreaker:
                     lstDecks.setSelectedString(DeckPreferences.getOathbreakerDeck());
                     break;
+                case TinyLeadersReborn:
                 case TinyLeaders:
                     lstDecks.setSelectedString(DeckPreferences.getTinyLeadersDeck());
                     break;
@@ -442,6 +444,7 @@ public class FDeckChooser extends FScreen {
                                 case Brawl:
                                     storage = FModel.getDecks().getBrawl();
                                     break;
+                                case TinyLeadersReborn:
                                 case TinyLeaders:
                                     storage = FModel.getDecks().getTinyLeaders();
                                     break;
@@ -491,6 +494,8 @@ public class FDeckChooser extends FScreen {
             return FDeckEditor.EditorConfigOathbreaker;
         case TinyLeaders:
             return FDeckEditor.EditorConfigTinyLeaders;
+        case TinyLeadersReborn:
+            return FDeckEditor.EditorConfigTinyLeadersReborn;
         case DuelCommander:
             return FDeckEditor.EditorConfigDuelCommander;
         case Brawl:
@@ -517,6 +522,7 @@ public class FDeckChooser extends FScreen {
             case Oathbreaker:
                 DeckPreferences.setOathbreakerDeck(deck.getName());
                 break;
+            case TinyLeadersReborn:
             case TinyLeaders:
                 DeckPreferences.setTinyLeadersDeck(deck.getName());
                 break;
@@ -588,6 +594,9 @@ public class FDeckChooser extends FScreen {
                 cmbDeckTypes.addItem(DeckType.COMMANDER_DECK);
                 cmbDeckTypes.addItem(DeckType.PRECON_COMMANDER_DECK);
 
+                break;
+            case TinyLeadersReborn:
+                cmbDeckTypes.addItem(DeckType.CUSTOM_DECK);
                 break;
             case Commander:
             case Oathbreaker:
@@ -914,6 +923,10 @@ public class FDeckChooser extends FScreen {
                 break;
             case TinyLeaders:
                 pool = DeckProxy.getAllTinyLeadersDecks();
+                config = ItemManagerConfig.COMMANDER_DECKS;
+                break;
+            case TinyLeadersReborn:
+                pool = DeckProxy.getAllTinyLeadersRebornDecks();
                 config = ItemManagerConfig.COMMANDER_DECKS;
                 break;
             case DuelCommander:

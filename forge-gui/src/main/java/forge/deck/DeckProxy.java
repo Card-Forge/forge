@@ -522,6 +522,13 @@ public class DeckProxy implements InventoryItem {
         return result;
     }
 
+    public static Iterable<DeckProxy> getAllTinyLeadersRebornDecks() {
+        final List<DeckProxy> result = new ArrayList<>();
+        addDecksRecursivelly("Tiny Leaders", GameType.TinyLeadersReborn, result, "", FModel.getDecks().getTinyLeaders(),
+                deck -> DeckFormat.TinyLeadersReborn.getDeckConformanceProblem(deck) == null);
+        return result;
+    }
+
     public static Iterable<DeckProxy> getAllBrawlDecks() {
         return getAllBrawlDecks(null);
     }

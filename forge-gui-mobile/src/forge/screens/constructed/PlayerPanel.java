@@ -89,6 +89,7 @@ public class PlayerPanel extends FContainer {
     private final FLabel btnOathbreakDeck   = new FLabel.ButtonBuilder().text(Forge.getLocalizer().getMessage("lblOathbreakerDeckRandomGenerated")).build();
     private final FLabel btnTinyLeadersDeck = new FLabel.ButtonBuilder().text(Forge.getLocalizer().getMessage("lblTinyLeadersDeckRandomGenerated")).build();
     private final FLabel btnDuelCommanderDeck = new FLabel.ButtonBuilder().text(Forge.getLocalizer().getMessage("lblDuelCommanderDeckRandomGenerated")).build();
+    private final FLabel btnTinyLeadersRebornDeck = new FLabel.ButtonBuilder().text(Forge.getLocalizer().getMessage("lblTinyLeadersRebornDeckRandomGenerated")).build();
     private final FLabel btnBrawlDeck       = new FLabel.ButtonBuilder().text(Forge.getLocalizer().getMessage("lblBrawlDeckRandomGenerated")).build();
     private final FLabel btnPlanarDeck      = new FLabel.ButtonBuilder().text(Forge.getLocalizer().getMessage("lblPlanarDeckRandomGenerated")).build();
     private final FLabel btnVanguardAvatar  = new FLabel.ButtonBuilder().text(Forge.getLocalizer().getMessage("lblVanguardAvatarRandom")).build();
@@ -101,7 +102,7 @@ public class PlayerPanel extends FContainer {
     private boolean hasCommanderChoices;
     private List<PaperCard> commanderPick;
 
-    private final FDeckChooser deckChooser, lstSchemeDecks, lstCommanderDecks, lstOathbreakerDecks, lstTinyLeadersDecks, lstDuelCommanderDecks, lstBrawlDecks, lstPlanarDecks;
+    private final FDeckChooser deckChooser, lstSchemeDecks, lstCommanderDecks, lstOathbreakerDecks, lstTinyLeadersDecks, lstDuelCommanderDecks, lstTinyLeadersRebornDecks, lstBrawlDecks, lstPlanarDecks;
     private final FVanguardChooser lstVanguardAvatars;
 
     public PlayerPanel(final LobbyScreen screen0, final int index0, final LobbySlot slot, final boolean mayEdit0, final boolean mayControl0) {
@@ -204,6 +205,21 @@ public class PlayerPanel extends FContainer {
                 }
             }
         });
+        lstTinyLeadersRebornDecks = new FDeckChooser(GameType.TinyLeadersReborn, isAi, new FEventHandler() {
+            @Override
+            public void handleEvent(FEvent e) {
+                if( ((DeckManager)e.getSource()).getSelectedItem() != null) {
+                    btnTinyLeadersRebornDeck.setText(Forge.getLocalizer().getMessage("lblTinyLeadersRebornDeck")
+                            + ":" + (Forge.isLandscapeMode() ? " " : "\n") + ((DeckManager) e.getSource()).getSelectedItem().getName());
+                    // TLR uses a session-local selection.
+                    if (allowNetworking && btnTinyLeadersRebornDeck.isEnabled() && humanAiSwitch.isToggled()) {
+                        screen.updateMyDeck(index);
+                    }
+                }else{
+                    btnTinyLeadersRebornDeck.setText(Forge.getLocalizer().getMessage("lblTinyLeadersRebornDeck"));
+                }
+            }
+        });
         lstBrawlDecks = new FDeckChooser(GameType.Brawl, isAi, new FEventHandler() {
             @Override
             public void handleEvent(FEvent e) {
@@ -302,6 +318,11 @@ public class PlayerPanel extends FContainer {
             lstDuelCommanderDecks.setHeaderCaption(Forge.getLocalizer().getMessage("lblSelectDuelCommanderDeckFor").replace("%s", txtPlayerName.getText()));
             Forge.openScreen(lstDuelCommanderDecks);
         });
+        add(btnTinyLeadersRebornDeck);
+        btnTinyLeadersRebornDeck.setCommand(e -> {
+            lstTinyLeadersRebornDecks.setHeaderCaption(Forge.getLocalizer().getMessage("lblSelectTinyLeadersRebornDeckFor").replace("%s", txtPlayerName.getText()));
+            Forge.openScreen(lstTinyLeadersRebornDecks);
+        });
         add(btnBrawlDeck);
         btnBrawlDeck.setCommand(e -> {
             lstBrawlDecks.setHeaderCaption(Forge.getLocalizer().getMessage("lblSelectBrawlDeckFor").replace("%s", txtPlayerName.getText()));
@@ -378,6 +399,7 @@ public class PlayerPanel extends FContainer {
             lstDuelCommanderDecks.initialize(savedStateSettingCommander, DeckType.CUSTOM_DECK);
             lstBrawlDecks.initialize(savedStateSettingBrawl, DeckType.BRAWL_DECK);
         }
+        lstTinyLeadersRebornDecks.initialize(null, DeckType.CUSTOM_DECK);
         lstPlanarDecks.initialize(null, DeckType.RANDOM_DECK);
         lstSchemeDecks.initialize(null, DeckType.RANDOM_DECK);
     }
@@ -473,6 +495,10 @@ public class PlayerPanel extends FContainer {
             btnDuelCommanderDeck.setBounds(x, y, w, fieldHeight);
             y += dy;
         }
+        else if (btnTinyLeadersRebornDeck.isVisible()) {
+            btnTinyLeadersRebornDeck.setBounds(x, y, w, fieldHeight);
+            y += dy;
+        }
         else if (btnBrawlDeck.isVisible()) {
             btnBrawlDeck.setBounds(x, y, w, fieldHeight);
             y += dy;
@@ -500,7 +526,7 @@ public class PlayerPanel extends FContainer {
             if(Forge.isLandscapeMode())
                 rows--;
         }
-        if (btnCommanderDeck.isVisible() || btnOathbreakDeck.isVisible() || btnTinyLeadersDeck.isVisible() || btnDuelCommanderDeck.isVisible() || btnBrawlDeck.isVisible()) {
+        if (btnCommanderDeck.isVisible() || btnOathbreakDeck.isVisible() || btnTinyLeadersDeck.isVisible() || btnDuelCommanderDeck.isVisible() || btnTinyLeadersRebornDeck.isVisible() || btnBrawlDeck.isVisible()) {
             if(Forge.isLandscapeMode())
                 rows++;
         }
@@ -605,6 +631,7 @@ public class PlayerPanel extends FContainer {
         lstCommanderDecks.setIsAi(isAi);
         lstTinyLeadersDecks.setIsAi(isAi);
         lstDuelCommanderDecks.setIsAi(isAi);
+        lstTinyLeadersRebornDecks.setIsAi(isAi);
         lstBrawlDecks.setIsAi(isAi);
         lstPlanarDecks.setIsAi(isAi);
         lstSchemeDecks.setIsAi(isAi);
@@ -746,6 +773,9 @@ public class PlayerPanel extends FContainer {
         if (btnDuelCommanderDeck.isVisible())
             btnDuelCommanderDeck.setText(text);
 
+        if (btnTinyLeadersRebornDeck.isVisible())
+            btnTinyLeadersRebornDeck.setText(text);
+
         if (btnBrawlDeck.isVisible())
             btnBrawlDeck.setText(text);
     }
@@ -773,6 +803,7 @@ public class PlayerPanel extends FContainer {
         boolean isOathbreakerApplied = false;
         boolean isTinyLeadersApplied = false;
         boolean isDuelCommanderApplied = false;
+        boolean isTinyLeadersRebornApplied = false;
         boolean isBrawlApplied = false;
         boolean isPlanechaseApplied = false;
         boolean isVanguardApplied = false;
@@ -810,6 +841,11 @@ public class PlayerPanel extends FContainer {
             case DuelCommander:
                 isDuelCommanderApplied = true;
                 isDeckBuildingAllowed = false; //Duel Commander deck replaces basic deck, so hide that
+                replacedbasicdeck = true;
+                break;
+            case TinyLeadersReborn:
+                isTinyLeadersRebornApplied = true;
+                isDeckBuildingAllowed = false; //Tiny Leaders: Reborn deck replaces basic deck, so hide that
                 replacedbasicdeck = true;
                 break;
             case Brawl:
@@ -863,6 +899,12 @@ public class PlayerPanel extends FContainer {
             } else {
                 btnDuelCommanderDeck.setVisible(false);
             }
+            if (isTinyLeadersRebornApplied) {
+                btnTinyLeadersRebornDeck.setVisible(true);
+                btnTinyLeadersRebornDeck.setEnabled(mayEdit);
+            } else {
+                btnTinyLeadersRebornDeck.setVisible(false);
+            }
             if (isBrawlApplied) {
                 btnBrawlDeck.setVisible(true);
                 btnBrawlDeck.setEnabled(mayEdit);
@@ -902,6 +944,7 @@ public class PlayerPanel extends FContainer {
             btnOathbreakDeck.setVisible(isOathbreakerApplied && mayEdit);
             btnTinyLeadersDeck.setVisible(isTinyLeadersApplied && mayEdit);
             btnDuelCommanderDeck.setVisible(isDuelCommanderApplied && mayEdit);
+            btnTinyLeadersRebornDeck.setVisible(isTinyLeadersRebornApplied && mayEdit);
             btnBrawlDeck.setVisible(isBrawlApplied && mayEdit);
 
             btnSchemeDeck.setVisible(archenemyVisiblity && mayEdit);
@@ -1332,6 +1375,7 @@ public class PlayerPanel extends FContainer {
             btnOathbreakDeck.setEnabled(mayEdit);
             btnTinyLeadersDeck.setEnabled(mayEdit);
             btnDuelCommanderDeck.setEnabled(mayEdit);
+            btnTinyLeadersRebornDeck.setEnabled(mayEdit);
             btnBrawlDeck.setEnabled(mayEdit);
             btnSchemeDeck.setEnabled(mayEdit);
             btnPlanarDeck.setEnabled(mayEdit);
@@ -1376,6 +1420,10 @@ public class PlayerPanel extends FContainer {
         return lstDuelCommanderDecks;
     }
 
+    public FDeckChooser getTinyLeadersRebornDeckChooser() {
+        return lstTinyLeadersRebornDecks;
+    }
+
     public FDeckChooser getBrawlDeckChooser() {
         return lstBrawlDecks;
     }
@@ -1396,6 +1444,10 @@ public class PlayerPanel extends FContainer {
 
     public Deck getDuelCommanderDeck() {
         return lstDuelCommanderDecks.getDeck();
+    }
+
+    public Deck getTinyLeadersRebornDeck() {
+        return lstTinyLeadersRebornDecks.getDeck();
     }
 
     public Deck getBrawlDeck() {
