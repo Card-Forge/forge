@@ -2942,6 +2942,9 @@ public class Player extends GameEntity implements Comparable<Player> {
         byte ci = 0;
         for (final Card c : commanders) {
             ci |= c.getRules().getColorIdentity().getColor();
+            if (c.getRules().getAddsWildCardColor() && c.hasChosenColor()) {
+                ci |= MagicColor.fromName(c.getChosenColor());
+            }
         }
         ColorSet identity = ColorSet.fromMask(ci);
         return identity;
