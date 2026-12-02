@@ -3215,7 +3215,11 @@ public class Player extends GameEntity implements Comparable<Player> {
     }
 
     public boolean allCardsUniqueManaSymbols() {
-        for (final Card c : getCardsIn(ZoneType.Library)) {
+        return allCardsUniqueManaSymbols(getCardsIn(ZoneType.Library));
+    }
+
+    private boolean allCardsUniqueManaSymbols(Iterable<Card> cards) {
+        for (final Card c : cards) {
             Set<CardStateName> cardStateNames = c.isSplitCard() ?  EnumSet.of(CardStateName.LeftSplit, CardStateName.RightSplit) : EnumSet.of(CardStateName.Original);
             Set<ManaCostShard> coloredManaSymbols = new HashSet<>();
             Set<Integer> genericManaSymbols = new HashSet<>();
@@ -3244,7 +3248,12 @@ public class Player extends GameEntity implements Comparable<Player> {
         boolean uniqueNames = true;
         Set<String> cardNames = new HashSet<>();
         Set<CardType.CoreType> cardTypes = EnumSet.allOf(CardType.CoreType.class);
-        final CardCollection nonLandInDeck = CardLists.getNotType(getCardsIn(ZoneType.Library), "Land");
+        final boolean tlr = game.getRules().hasAppliedVariant(GameType.TinyLeadersReborn);
+        final CardCollection startingDeck = new CardCollection(getCardsIn(ZoneType.Library));
+        if (tlr) {
+            startingDeck.addAll(getCommanders());
+        }
+        final CardCollection nonLandInDeck = CardLists.getNotType(startingDeck, "Land");
         for (final Card c : nonLandInDeck) {
             if (uniqueNames) {
                 if (cardNames.contains(c.getName())) {
@@ -3263,8 +3272,7 @@ public class Player extends GameEntity implements Comparable<Player> {
         game.getAction().checkStaticAbilities(false);
 
         for (final Card c : getCardsIn(ZoneType.Sideboard)) {
-            if (game.getRules().hasAppliedVariant(GameType.TinyLeadersReborn)
-                    && !forge.StaticData.instance().getTinyLeadersRebornCompanionPredicate().test(c.getPaperCard().getRules())) {
+            if (tlr && !forge.StaticData.instance().getTinyLeadersRebornCompanionPredicate().test(c.getPaperCard().getRules())) {
                 continue;
             }
             for (KeywordInterface inst : c.getKeywords(Keyword.COMPANION)) {
@@ -3279,7 +3287,7 @@ public class Player extends GameEntity implements Comparable<Player> {
                             legalCompanions.add(c);
                         }
                     } else if (specialRules.equals("UniqueManaSymbols")) {
-                        if (this.allCardsUniqueManaSymbols()) {
+                        if (allCardsUniqueManaSymbols(startingDeck)) {
                             legalCompanions.add(c);
                         }
                     } else if (specialRules.equals("DeckSizePlus20")) {
@@ -3295,7 +3303,7 @@ public class Player extends GameEntity implements Comparable<Player> {
                     }
                 } else {
                     String restriction = kwInstance.getDeckRestriction();
-                    if (deckMatchesDeckRestriction(c, restriction)) {
+                    if (deckMatchesDeckRestriction(c, restriction, startingDeck)) {
                         legalCompanions.add(c);
                     }
                 }
@@ -3321,7 +3329,11 @@ public class Player extends GameEntity implements Comparable<Player> {
     }
 
     public boolean deckMatchesDeckRestriction(Card source, String restriction) {
-        for (final Card c : getCardsIn(ZoneType.Library)) {
+        return deckMatchesDeckRestriction(source, restriction, getCardsIn(ZoneType.Library));
+    }
+
+    private boolean deckMatchesDeckRestriction(Card source, String restriction, Iterable<Card> cards) {
+        for (final Card c : cards) {
             if (!c.isValid(restriction.split(","), this, source, null)) {
                 return false;
             }

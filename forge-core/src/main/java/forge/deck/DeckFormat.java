@@ -137,7 +137,11 @@ public enum DeckFormat {
             rules -> isTinyLeadersRebornCostLegal(rules)) {
         @Override
         public boolean isLegalCard(PaperCard card) {
-            return super.isLegalCard(card) && StaticData.instance().getTinyLeadersRebornPredicate().test(card);
+            return super.isLegalCard(card) && StaticData.instance().getTinyLeadersRebornPredicate().test(card)
+                    && !card.isRebalanced()
+                    && (hasTinyLeadersRebornPaperPrinting(card)
+                        || StaticData.instance().getCommonCards().getAllCards(card).stream()
+                            .anyMatch(DeckFormat::hasTinyLeadersRebornPaperPrinting));
         }
 
         @Override
@@ -156,8 +160,14 @@ public enum DeckFormat {
             if (deck.getMain().countAll() + deck.getCommanders().size() != 50) {
                 return "must contain exactly 50 cards including commanders";
             }
+            Set<String> names = new HashSet<>();
             for (final Entry<PaperCard, Integer> entry : deck.getAllCardsInASinglePool()) {
-                if (!isLegalCard(entry.getKey())) {
+                PaperCard card = entry.getKey();
+                if (!card.getRules().getType().isBasicLand()
+                        && (entry.getValue() > 1 || !names.add(card.getRules().getNormalizedName()))) {
+                    return "must not contain more than one copy of " + card.getName();
+                }
+                if (!isLegalCard(card)) {
                     return "contains an illegal TLR card: " + entry.getKey().getName();
                 }
             }
@@ -264,11 +274,24 @@ public enum DeckFormat {
         cardPoolFilter = null;
     }
 
+    private static boolean hasTinyLeadersRebornPaperPrinting(PaperCard card) {
+        CardEdition edition = StaticData.instance().getCardEdition(card.getEdition());
+        return edition != null && edition != CardEdition.UNKNOWN && edition.getType() != CardEdition.Type.ONLINE
+                && edition.getBorderColor() != CardEdition.BorderColor.SILVER
+                && edition.getBorderColor() != CardEdition.BorderColor.GOLD
+                && !(edition.getCode().equals("UNF") && card.getCollectorNumber().startsWith("F"))
+                && edition.isCardObtainable(card.getRules().getName());
+    }
+
     public static boolean isTinyLeadersRebornCostLegal(CardRules rules) {
         if (rules.isVariant() || rules.isCustom() || rules.isUnsupported()) {
             return false;
         }
-        for (ICardFace face : rules.getAllFaces()) {
+        List<ICardFace> faces = switch (rules.getSplitType()) {
+            case Flip, Meld -> List.of(rules.getMainPart());
+            default -> rules.getAllFaces();
+        };
+        for (ICardFace face : faces) {
             if (face.getManaCost().getCMC() > 3) {
                 return false;
             }
@@ -602,7 +625,7 @@ public enum DeckFormat {
         Set<String> basicLandNames = new HashSet<>();
         for (final Entry<PaperCard, Integer> cp : deck.get(DeckSection.Main)) {
             // If colourless commander allow one type of basic land
-            if (cmdCI == 0 && cp.getKey().getRules().getType().isBasicLand()){
+            if (this != TinyLeadersReborn && cmdCI == 0 && cp.getKey().getRules().getType().isBasicLand()){
                 basicLandNames.add(cp.getKey().getName());
                 if(basicLandNames.size() < 2){
                     continue;

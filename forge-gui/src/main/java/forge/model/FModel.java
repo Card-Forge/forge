@@ -417,10 +417,12 @@ public final class FModel {
         getMagicDb().setOathbreakerPredicate(getFormats().get("Oathbreaker").getFilterRules());
         getMagicDb().setBrawlPredicate(getFormats().get("Brawl").getFilterRules());
         GameFormat tlr = getFormats().get("Tiny Leaders: Reborn");
-        getMagicDb().setTinyLeadersRebornPredicate(tlr.getFilterRules());
-        getMagicDb().setTinyLeadersRebornCommanderPredicate(rules -> !tlr.getBannedCardNames().contains(rules.getName())
+        getMagicDb().setTinyLeadersRebornPredicate(card -> tlr != null && tlr.getFilterRules().test(card));
+        getMagicDb().setTinyLeadersRebornCommanderPredicate(rules -> tlr != null
+                && !tlr.getBannedCardNames().contains(rules.getName())
                 && !tlr.getBannedAsCommanderCardNames().contains(rules.getName()));
-        getMagicDb().setTinyLeadersRebornCompanionPredicate(rules -> !tlr.getBannedAsCompanionCardNames().contains(rules.getName()));
+        getMagicDb().setTinyLeadersRebornCompanionPredicate(rules -> tlr != null
+                && !tlr.getBannedAsCompanionCardNames().contains(rules.getName()));
         GameFormat duelCommander = getFormats().get("Duel Commander");
         getMagicDb().setDuelCommanderPredicate(duelCommander.getFilterRules());
         // isLegalCommander never sees the paper-card filter, so a commander is checked against both lists here

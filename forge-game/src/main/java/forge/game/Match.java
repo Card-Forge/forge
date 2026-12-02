@@ -358,10 +358,15 @@ public class Match {
             if (myDeck.getLeft().has(DeckSection.Sideboard)) {
                 preparePlayerZone(player, ZoneType.Sideboard, myDeck.getLeft().get(DeckSection.Sideboard), psc.useRandomFoil());
 
-                player.assignCompanion(game, person);
+                if (!rules.hasAppliedVariant(GameType.TinyLeadersReborn)) {
+                    player.assignCompanion(game, person);
+                }
             }
 
             player.initVariantsZones(psc);
+            if (rules.hasAppliedVariant(GameType.TinyLeadersReborn) && myDeck.getLeft().has(DeckSection.Sideboard)) {
+                player.assignCompanion(game, person);
+            }
 
             player.shuffle(null);
 
