@@ -565,6 +565,10 @@ public class StaticAbility extends CardTraitBase implements IIdentifiable, Clone
         return mayPlayTurn + (int)this.hostCard.getGame().getStack().getSpellsCastThisTurn().stream().filter(sp -> this.equals(sp.getMayPlay())).count();
     }
 
+    public int getUsedThisTurn() {
+        return mayPlayTurn;
+    }
+
     public void incMayPlayTurn() {
         this.mayPlayTurn++;
     }

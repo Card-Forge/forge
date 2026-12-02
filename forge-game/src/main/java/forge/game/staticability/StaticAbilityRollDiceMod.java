@@ -32,14 +32,13 @@ public class StaticAbilityRollDiceMod {
         return filterStaticAbilities(RollDiceIncrementAll, affected, null, sides, rolls).collect(Collectors.toList());
     }
 
-    public static boolean isValid(StaticAbility stAb, final Player affected, final Player controller, int sides, List<RollDiceEffect.DieRollResult> rolls) {
+    public static boolean isValid(StaticAbility stAb, final Player controller, int sides, List<RollDiceEffect.DieRollResult> rolls) {
         Card c = stAb.getHostCard();
         if (controller != null && !stAb.getHostCard().getController().equals(controller)) {
             return false;
         }
         if (stAb.hasParam("ModsLimit")) {
-            String[] parts = c.getSVar("ModsThisTurn").split("\\$");
-            if (Integer.parseInt(stAb.getParam("ModsLimit")) <= Integer.parseInt(parts[1])) {
+            if (Integer.parseInt(stAb.getParam("ModsLimit")) <= stAb.getUsedThisTurn()) {
                 return false;
             }
         }
@@ -86,6 +85,6 @@ public class StaticAbilityRollDiceMod {
                 .getCardsIn(ZoneType.STATIC_ABILITIES_SOURCE_ZONES)
                 .stream()
                 .flatMap(card -> card.getStaticAbilities().stream())
-                .filter(stAb -> stAb.checkConditions(mode) && isValid(stAb, affected, controller, sides, rolls));
+                .filter(stAb -> stAb.checkConditions(mode) && isValid(stAb, controller, sides, rolls));
     }
 }

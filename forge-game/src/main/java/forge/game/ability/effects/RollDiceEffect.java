@@ -96,8 +96,8 @@ public class RollDiceEffect extends SpellAbilityEffect {
         public PlanarDice getPlanarDice() { return planarDice; }
         public void setPlanarDice (PlanarDice planarDice) { this.planarDice = planarDice; }
 
-        public boolean equals(DieRollResult otherResult) {
-            return this.index == otherResult.index;
+        public boolean equals(Object otherResult) {
+            return otherResult instanceof DieRollResult && this.index == ((DieRollResult) otherResult).index;
         }
 
         @Override
@@ -198,7 +198,7 @@ public class RollDiceEffect extends SpellAbilityEffect {
             List<StaticAbility> canRerollDice = StaticAbilityRollDiceMod.getDiceRerollAbilities(player, p, sides, resultsList);
             StringBuilder sb = new StringBuilder();
             if (!canRerollDice.isEmpty()) {
-                String rollResults = StringUtils.join(naturalRolls, ", ");
+                String rollResults = StringUtils.join(getNaturalResults(resultsList), ", ");
                 String resultMessage = toVisitAttractions ? "lblAttractionRollResult" : "lblPlayerRolledResult";
                 sb.append(Localizer.getInstance().getMessage(resultMessage, player, rollResults));
                 p.getController().notifyOfValue(sa, player, sb.toString());
@@ -219,9 +219,10 @@ public class RollDiceEffect extends SpellAbilityEffect {
                 }
                 boolean paid = true;
                 if (st.hasParam("Cost")) {
-                    SpellAbility modifierSA = c.getFirstSpellAbility();
+                    final SpellAbility fakeSA = new SpellAbility.EmptySa(c, c.getController());
+                    fakeSA.setCardState(c.getCurrentState());
                     Cost cost = new Cost(st.getParam("Cost"), false);
-                    paid = p.getController().payCostDuringRoll(cost, modifierSA);
+                    paid = p.getController().payCostDuringRoll(cost, fakeSA);
                 }
                 if (paid) {
                     int amountToReroll = diceToReroll.size();
@@ -239,10 +240,7 @@ public class RollDiceEffect extends SpellAbilityEffect {
                         i++;
                     }
                     if (st.hasParam("ModsLimit")) {
-                        String[] parts = c.getSVar("ModsThisTurn").split("\\$");
-                        int activationsThisTurn = Integer.parseInt(parts[1]);
-                        activationsThisTurn += 1;
-                        c.setSVar("ModsThisTurn", "Number$" + activationsThisTurn);
+                        st.incMayPlayTurn();
                     }
                 }
                 canRerollDice = StaticAbilityRollDiceMod.getDiceRerollAbilities(player, p, sides, resultsList);
@@ -274,9 +272,10 @@ public class RollDiceEffect extends SpellAbilityEffect {
                 Card c = st.getHostCard();
                 boolean paid = true;
                 if (st.hasParam("Cost")) {
-                    SpellAbility modifierSA = c.getFirstSpellAbility();
+                    final SpellAbility fakeSA = new SpellAbility.EmptySa(c, c.getController());
+                    fakeSA.setCardState(c.getCurrentState());
                     Cost cost = new Cost(st.getParam("Cost"), false);
-                    paid = p.getController().payCostDuringRoll(cost, modifierSA);
+                    paid = p.getController().payCostDuringRoll(cost, fakeSA);
                 }
                 if (paid) {
                     boolean isPositive = true;
@@ -289,10 +288,7 @@ public class RollDiceEffect extends SpellAbilityEffect {
                     hasBeenModified = true;
                     rollToModify.setModifiedValue(rollToModify.getModifiedValue() + increment);
                     if (st.hasParam("ModsLimit")) {
-                        String[] parts = c.getSVar("ModsThisTurn").split("\\$");
-                        int activationsThisTurn = Integer.parseInt(parts[1]);
-                        activationsThisTurn += 1;
-                        c.setSVar("ModsThisTurn", "Number$" + activationsThisTurn);
+                        st.incMayPlayTurn();
                     }
                 }
                 canIncrementDice = StaticAbilityRollDiceMod.getDiceIncrementAbilities(player, p, sides, resultsList);

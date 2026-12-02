@@ -3,10 +3,8 @@ package forge.game.ability.effects;
 import forge.game.Game;
 import forge.game.PlanarDice;
 import forge.game.ability.SpellAbilityEffect;
-import forge.game.event.GameEventRollDie;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
-import forge.util.Localizer;
 
 /**
  * TODO: Write javadoc for this type.

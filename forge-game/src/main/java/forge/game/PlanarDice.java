@@ -66,21 +66,19 @@ public enum PlanarDice {
         List<RollDiceEffect.DieRollResult> dieResult = List.of(new RollDiceEffect.DieRollResult(res, roller));
         for (Player p: roller.getGame().getPlayersInTurnOrder(roller)) {
             List<StaticAbility> canRerollDice = StaticAbilityRollDiceMod.getDiceRerollAbilities(roller, p, 6, dieResult);
-            if (!canRerollDice.isEmpty()) {
-                game.fireEvent(new GameEventRollDie(res));
-                String message = Localizer.getInstance().getMessage("lblPlanarDiceResult", res.toString());
-                p.getController().notifyOfValue(null, roller, message);
-            }
             while (!canRerollDice.isEmpty()) {
+                String resultMessage = Localizer.getInstance().getMessage("lblPlanarDiceResult", dieResult.get(0).toString());
+                p.getController().notifyOfValue(null, roller, resultMessage);
                 String message = Localizer.getInstance().getMessage("lblChooseRerollCard");
                 StaticAbility st = p.getController().chooseAbilityToModifyWith(canRerollDice, message);
                 if (st == null) break;
                 Card c = st.getHostCard();
                 boolean paid = true;
                 if (st.hasParam("Cost")) {
-                    SpellAbility modifierSA = c.getFirstSpellAbility();
+                    final SpellAbility fakeSA = new SpellAbility.EmptySa(c, c.getController());
+                    fakeSA.setCardState(c.getCurrentState());
                     Cost cost = new Cost(st.getParam("Cost"), false);
-                    paid = p.getController().payCostDuringRoll(cost, modifierSA);
+                    paid = p.getController().payCostDuringRoll(cost, fakeSA);
                 }
                 if (paid) {
                     if (st.hasParam("NewRoller")) {
@@ -89,10 +87,7 @@ public enum PlanarDice {
                     }
                     dieResult.get(0).setPlanarDice(rollAction(dieResult.get(0).getPlayer(), riggedResult));
                     if (st.hasParam("ModsLimit")) {
-                        String[] parts = c.getSVar("ModsThisTurn").split("\\$");
-                        int activationsThisTurn = Integer.parseInt(parts[1]);
-                        activationsThisTurn += 1;
-                        c.setSVar("ModsThisTurn", "Number$" + activationsThisTurn);
+                        st.incMayPlayTurn();
                     }
                 }
                 canRerollDice = StaticAbilityRollDiceMod.getDiceRerollAbilities(roller, p, 6, dieResult);
@@ -102,7 +97,6 @@ public enum PlanarDice {
         res = dieResult.get(0).getPlanarDice();
         Player newRoller = dieResult.get(0).getPlayer();
 
-        game.fireEvent(new GameEventRollDie(res));
         String message = Localizer.getInstance().getMessage("lblPlanarDiceResult", res.toString());
         game.getAction().notifyOfValue(null, roller, message, null);
 
@@ -152,6 +146,7 @@ public enum PlanarDice {
             thisRoll = Planeswalk;
         else if (i == 1)
             thisRoll = Chaos;
+        roller.getGame().fireEvent(new GameEventRollDie(thisRoll));
         return thisRoll;
     }
 
