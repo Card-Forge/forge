@@ -2,6 +2,7 @@ package forge.assets;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.HashMap;
 
 import com.badlogic.gdx.Gdx;
@@ -37,6 +38,10 @@ public class FSkinFont {
     private static final int MAX_FONT_SIZE_MANY_GLYPHS = 36;
 
     private static final String TTF_FILE = "font1.ttf";
+    //always generated, on top of FreeTypeFontGenerator.DEFAULT_CHARS: bullet, dashes, Polish/Croatian/Czech letters and the Windows-1252 symbols (euro, curly quotes, ellipsis, ...)
+    private static final String EXTRA_CHARS = "\u2022\u2014\u0105\u0107\u0119\u0142\u0144\u00F3\u015B\u017A\u017C\u0104\u0106\u0118\u0141\u0143\u00D3\u015A\u0179\u017B\u010D\u010C\u0161\u0160\u0111\u0110\u017E\u017D\u2013\u20AC\u201A\u0192\u201E\u2026\u2020\u2021\u02C6\u2030\u2039\u0152\u2018\u2019\u201C\u201D\u02DC\u2122\u203A\u0153\u0178";
+    //kept next to the cached fonts, holds the fingerprint of the TTF_FILE they were made from
+    private static final String TTF_STAMP_FILE = TTF_FILE + ".stamp";
     private static HashMap<String, String> langUniqueCharacterSet = new HashMap<>();
     private static final ThreadLocal<GlyphLayout> glyphLayoutThreadLocal =
             new ThreadLocal<GlyphLayout>() {
@@ -86,11 +91,65 @@ public class FSkinFont {
     public static void deleteCachedFiles() {
         final FileHandle dir = Gdx.files.absolute(ForgeConstants.FONTS_DIR);
         for (FileHandle fontFile : dir.list()) {
-            String name = fontFile.name();
-            if (name.endsWith(".fnt") || name.endsWith(".png")) {
+            if (isCachedFile(fontFile)) {
                 fontFile.delete();
             }
         }
+    }
+
+    //Cached fonts are used as long as they exist, so they are deleted when the font file of the skin is not the one
+    //they were made from. Must run on the render thread, after the skin directory is chosen.
+    static void clearCacheIfFontChanged() {
+        final FileHandle ttfFile = FSkin.getSkinFile(TTF_FILE);
+        if (!ttfFile.exists()) {
+            return; //nothing to make new fonts from, keep the cached ones
+        }
+        try {
+            final String fingerprint = FontFingerprint.of(ttfFile);
+            final FileHandle dir = Gdx.files.absolute(ForgeConstants.FONTS_DIR);
+            final FileHandle stampFile = dir.child(TTF_STAMP_FILE);
+            if (stampFile.exists() && fingerprint.equals(stampFile.readString("UTF-8"))) {
+                return;
+            }
+            System.out.println("Clearing the font cache, it was not made from " + ttfFile.path());
+            unloadCachedFonts(dir); //or the asset manager would hand out the old fonts again
+            deleteCachedFiles();
+            final boolean deleted = !hasCachedFiles(dir);
+            if (!Forge.getAssets().fonts().isEmpty()) {
+                updateAll();
+            }
+            if (deleted) { //else try again on the next start
+                stampFile.writeString(fingerprint, false, "UTF-8");
+            }
+        } catch (Exception e) {
+            System.err.println("Could not check the font cache for changes of " + TTF_FILE + ": " + e.getMessage());
+        }
+    }
+
+    private static void unloadCachedFonts(FileHandle dir) {
+        for (FileHandle file : dir.list()) {
+            if (!file.name().endsWith(".fnt")) {
+                continue;
+            }
+            final String path = file.path();
+            while (Forge.getAssets().manager().isLoaded(path)) { //once for every time it was loaded
+                Forge.getAssets().manager().unload(path);
+            }
+        }
+    }
+
+    private static boolean isCachedFile(FileHandle file) {
+        final String name = file.name();
+        return name.endsWith(".fnt") || name.endsWith(".png");
+    }
+
+    private static boolean hasCachedFiles(FileHandle dir) {
+        for (FileHandle file : dir.list()) {
+            if (isCachedFile(file)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public static void updateAll() {
@@ -99,11 +158,35 @@ public class FSkinFont {
         }
     }
 
+    //slack for wrapping, so a text given exactly its measured width does not wrap because of float rounding
+    private static final float WRAP_SLACK = 0.01f;
+
+    //scratch of the styled text, used by the measuring and the drawing on the render thread
+    private static final float[] INK = new float[2];
+    private static int[] pageCursors = new int[1];
+    //font pages that styled text left on linear filtering, with the filters to give back to them
+    private static final Array<Texture> SMOOTH_TEXTURES = new Array<>();
+    private static final Array<Texture.TextureFilter> SMOOTH_MIN = new Array<>();
+    private static final Array<Texture.TextureFilter> SMOOTH_MAG = new Array<>();
+
     private final int fontSize;
     private final float scale;
+    private final FSkinFont base; //the regular font that owns the glyphs, this for the regular font itself
+    private final FSkinFontStyle style;
+    private FSkinFont boldVariant, italicVariant, boldItalicVariant; //made when first asked for, kept on the base
     BitmapFont font;
 
+    //a style of an existing font, it shares the glyphs of its base and never loads or generates a font
+    private FSkinFont(FSkinFont base0, FSkinFontStyle style0) {
+        base = base0;
+        style = style0;
+        fontSize = base0.fontSize;
+        scale = base0.scale;
+    }
+
     private FSkinFont(int fontSize0) {
+        base = this;
+        style = FSkinFontStyle.REGULAR;
         if (fontSize0 > MAX_FONT_SIZE) {
             scale = (float)fontSize0 / MAX_FONT_SIZE;
         }
@@ -116,6 +199,40 @@ public class FSkinFont {
         fontSize = fontSize0;
         updateFont();
     }
+    public FSkinFontStyle getStyle() {
+        return style;
+    }
+    public FSkinFont bold() {
+        return withStyle(FSkinFontStyle.of(true, style.isItalic()));
+    }
+    public FSkinFont italic() {
+        return withStyle(FSkinFontStyle.of(style.isBold(), true));
+    }
+    public FSkinFont boldItalic() {
+        return withStyle(FSkinFontStyle.BOLD_ITALIC);
+    }
+    public FSkinFont regular() {
+        return base;
+    }
+    public FSkinFont withStyle(FSkinFontStyle newStyle) {
+        if (newStyle == null || newStyle == FSkinFontStyle.REGULAR) {
+            return base;
+        }
+        if (newStyle == style) {
+            return this;
+        }
+        switch (newStyle) {
+            case BOLD:
+                if (base.boldVariant == null) base.boldVariant = new FSkinFont(base, newStyle);
+                return base.boldVariant;
+            case ITALIC:
+                if (base.italicVariant == null) base.italicVariant = new FSkinFont(base, newStyle);
+                return base.italicVariant;
+            default:
+                if (base.boldItalicVariant == null) base.boldItalicVariant = new FSkinFont(base, newStyle);
+                return base.boldItalicVariant;
+        }
+    }
     static int indexOf (CharSequence text, char ch, int start) {
         final int n = text.length();
         for (; start < n; start++)
@@ -124,6 +241,7 @@ public class FSkinFont {
 
     }
     public int computeVisibleGlyphs (CharSequence str, int start, int end, float availableWidth) {
+        final BitmapFont font = base.font;
         if (font == null)
             return 0;
         BitmapFontData data = font.getData();
@@ -156,6 +274,7 @@ public class FSkinFont {
         return index - start;
     }
     public boolean isBreakChar (char c) {
+        final BitmapFont font = base.font;
         BitmapFontData data = font.getData();
         if (data.breakChars == null) return false;
         for (char br : data.breakChars)
@@ -183,6 +302,7 @@ public class FSkinFont {
         return TEXT_BOUNDS;
     }
     public void getBounds(CharSequence str, int start, int end, TextBounds outBounds) {
+        final BitmapFont font = base.font;
         if (outBounds == null) return;
         if (font == null || str == null || start >= end || str.length() == 0 || start < 0 || end > str.length()) {
             outBounds.set(0f, 0f);
@@ -198,7 +318,7 @@ public class FSkinFont {
             GlyphLayout layout = glyphLayoutThreadLocal.get();
             layout.setText(font, str, start, end, font.getColor(), 0, Align.left, false, null);
 
-            outBounds.set(layout.width, font.getData().capHeight);
+            outBounds.set(layout.width + extraWidth(font, str, start, end), font.getData().capHeight);
         } catch (Exception ignored) {
             // shouldn't be but lets have fallback approximation
             outBounds.set((end - start) * (font.getData().capHeight * 0.6f), font.getData().capHeight);
@@ -210,6 +330,7 @@ public class FSkinFont {
         return TEXT_BOUNDS;
     }
     public void getMultiLineBounds(CharSequence str, TextBounds outBounds) {
+        final BitmapFont font = base.font;
         if (outBounds == null) return;
         if (font == null || str == null || str.length() == 0) {
             outBounds.set(0f, 0f);
@@ -221,7 +342,7 @@ public class FSkinFont {
             GlyphLayout layout = glyphLayoutThreadLocal.get();
             layout.setText(font, str, 0, str.length(), font.getColor(), 0, Align.left, false, null);
 
-            outBounds.set(layout.width, layout.height);
+            outBounds.set(layout.width + extraWidth(font, str, 0, str.length()), layout.height);
         } catch (Exception ignored) {
             // shouldn't be but lets have fallback approximation
             outBounds.set(font.getData().capHeight * 10f, font.getData().capHeight);
@@ -235,6 +356,7 @@ public class FSkinFont {
         return TEXT_BOUNDS;
     }
     public void getWrappedBounds(CharSequence str, float wrapWidth, TextBounds outBounds) {
+        final BitmapFont font = base.font;
         if (outBounds == null) return;
         if (font == null || str == null || str.length() == 0) {
             outBounds.set(0f, 0f);
@@ -245,27 +367,31 @@ public class FSkinFont {
 
         try {
             GlyphLayout layout = glyphLayoutThreadLocal.get();
-            layout.setText(font, str, 0, str.length(), font.getColor(), wrapWidth, Align.left, true, null);
+            final float extra = extraWidth(font, str, 0, str.length());
+            layout.setText(font, str, 0, str.length(), font.getColor(), layoutWidth(wrapWidth, extra, true), Align.left, true, null);
 
-            outBounds.set(layout.width, layout.height);
+            outBounds.set(layout.width + extra, layout.height);
         } catch (Exception ignored) {
             // shouldn't be but lets have fallback approximation
             outBounds.set(Math.min(wrapWidth, font.getData().capHeight * 10f), font.getData().capHeight * 2f);
         }
     }
     public float getAscent() {
+        final BitmapFont font = base.font;
         if (font == null)
             return 0f;
         updateScale();
         return font.getAscent();
     }
     public float getCapHeight() {
+        final BitmapFont font = base.font;
         if (font == null)
             return 0f;
         updateScale();
         return font.getCapHeight();
     }
     public float getLineHeight() {
+        final BitmapFont font = base.font;
         if (font == null)
             return 0f;
         updateScale();
@@ -274,12 +400,149 @@ public class FSkinFont {
 
     public void draw(Batch batch, String text, Color color, float x, float y, float w, boolean wrap, int horzAlignment) {
         updateScale();
+        final BitmapFont font = base.font;
         font.setColor(color);
-        font.draw(batch, text, x, y, w, horzAlignment, wrap);
+        if (style == FSkinFontStyle.REGULAR) {
+            restoreFilters(batch, font.getRegions());
+            font.draw(batch, text, x, y, w, horzAlignment, wrap);
+            return;
+        }
+        drawStyled(batch, font, text, x, y, w, wrap, horzAlignment);
+    }
+
+    //how much wider than its glyph advances a text of this style is, the same for any way it is broken into lines
+    private float extraWidth(BitmapFont font, CharSequence str, int start, int end) {
+        if (style == FSkinFontStyle.REGULAR) {
+            return 0;
+        }
+        measureInk(font, str, start, end);
+        return style.extraWidth(fontSize, INK[0], INK[1]);
+    }
+
+    //leaves in INK how far the glyphs of the text reach above and below the baseline, which only italic needs
+    private void measureInk(BitmapFont font, CharSequence str, int start, int end) {
+        INK[0] = 0;
+        INK[1] = 0;
+        if (style.isItalic()) {
+            FSkinFontStyle.accumulateInk(font.getData(), font.isFlipped(), str, start, end, INK);
+        }
+    }
+
+    //the width left for the glyph advances, used by both measuring and drawing so they break lines the same way
+    private static float layoutWidth(float width, float extra, boolean wrap) {
+        return wrap ? Math.max(1f, width - extra + WRAP_SLACK) : width - extra;
+    }
+
+    //Bold is the text drawn three times, spread evenly around its middle. Italic leans each line around its baseline.
+    //The extra width is part of the measured width: the text starts to the right of x by what leans out to the left,
+    //and is aligned in what remains of w, so the ink stays inside of the measured box for every alignment.
+    private void drawStyled(Batch batch, BitmapFont font, String text, float x, float y, float w, boolean wrap, int horzAlignment) {
+        final BitmapFontCache cache = font.getCache();
+        final boolean oldInteger = font.usesIntegerPositions();
+
+        measureInk(font, text, 0, text.length());
+        final float extra = style.extraWidth(fontSize, INK[0], INK[1]);
+        final float left = style.leftOverhang(INK[1]);
+
+        smoothFilters(batch, font.getRegions());
+        try {
+            font.setUseIntegerPositions(false); //rounding glyphs to whole pixels would undo the fractions
+            cache.clear();
+            final GlyphLayout layout = cache.addText(text, x + left, y, 0, text.length(),
+                    layoutWidth(w, extra, wrap), horzAlignment, wrap);
+            if (style.isItalic()) {
+                shear(cache, font, layout, y);
+            }
+            cache.draw(batch);
+            if (style.isBold()) {
+                final float halfOffset = FSkinFontStyle.boldOffset(fontSize) / 2;
+                for (int pass = 0; pass < 2; pass++) {
+                    cache.translate(halfOffset, 0);
+                    cache.draw(batch);
+                }
+            }
+        } finally {
+            font.setUseIntegerPositions(oldInteger);
+        }
+    }
+
+    //leans every line of the cache around its own baseline, so pieces drawn next to each other line up
+    private static void shear(BitmapFontCache cache, BitmapFont font, GlyphLayout layout, float y) {
+        final int pages = font.getRegions().size;
+        if (pageCursors.length < pages) {
+            pageCursors = new int[pages];
+        }
+        Arrays.fill(pageCursors, 0);
+        final boolean flipped = font.isFlipped();
+        final float skew = flipped ? FSkinFontStyle.ITALIC_SKEW : -FSkinFontStyle.ITALIC_SKEW;
+        final float firstBaseline = y + (flipped ? font.getData().capHeight : -font.getData().capHeight);
+
+        //the cache holds the quads of a page in the order of the runs and their glyphs
+        for (int i = 0; i < layout.runs.size; i++) {
+            final GlyphLayout.GlyphRun run = layout.runs.get(i);
+            final float baseline = firstBaseline + run.y;
+            for (int j = 0; j < run.glyphs.size; j++) {
+                final int page = run.glyphs.get(j).page;
+                FSkinFontStyle.shearVertices(cache.getVertices(page), pageCursors[page], FSkinFontStyle.FLOATS_PER_GLYPH, baseline, skew);
+                pageCursors[page] += FSkinFontStyle.FLOATS_PER_GLYPH;
+            }
+        }
+    }
+
+    //Styled text puts glyphs between pixels, which is smooth with linear filtering only. The pages stay linear until
+    //regular text needs them again, so a run of styled draws (like reminder text and its shadow) switches only once.
+    //Only FSkinFont draws these pages, so nothing else sees the changed filter.
+    private static void smoothFilters(Batch batch, Array<TextureRegion> regions) {
+        for (int i = SMOOTH_TEXTURES.size - 1; i >= 0; i--) { //forget pages of fonts disposed meanwhile
+            if (SMOOTH_TEXTURES.get(i).getTextureObjectHandle() == 0) {
+                forgetSmoothed(i);
+            }
+        }
+        boolean flushed = false;
+        for (int i = 0; i < regions.size; i++) {
+            final Texture texture = regions.get(i).getTexture();
+            if (texture.getMinFilter() == Texture.TextureFilter.Linear && texture.getMagFilter() == Texture.TextureFilter.Linear) {
+                continue;
+            }
+            if (!flushed) {
+                batch.flush(); //what is queued must be drawn with the old filter
+                flushed = true;
+            }
+            SMOOTH_TEXTURES.add(texture);
+            SMOOTH_MIN.add(texture.getMinFilter());
+            SMOOTH_MAG.add(texture.getMagFilter());
+            texture.setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear);
+        }
+    }
+
+    private static void restoreFilters(Batch batch, Array<TextureRegion> regions) {
+        if (SMOOTH_TEXTURES.size == 0) {
+            return;
+        }
+        boolean flushed = false;
+        for (int i = 0; i < regions.size; i++) {
+            final int index = SMOOTH_TEXTURES.indexOf(regions.get(i).getTexture(), true);
+            if (index < 0) {
+                continue;
+            }
+            if (!flushed) {
+                batch.flush(); //queued styled text must be drawn with the linear filter
+                flushed = true;
+            }
+            SMOOTH_TEXTURES.get(index).setFilter(SMOOTH_MIN.get(index), SMOOTH_MAG.get(index));
+            forgetSmoothed(index);
+        }
+    }
+
+    private static void forgetSmoothed(int index) {
+        SMOOTH_TEXTURES.removeIndex(index);
+        SMOOTH_MIN.removeIndex(index);
+        SMOOTH_MAG.removeIndex(index);
     }
 
     //update scale of font if needed
     private void updateScale() {
+        final BitmapFont font = base.font;
         try {
             if (font.getScaleX() != scale) {
                 font.getData().setScale(scale);
@@ -298,11 +561,11 @@ public class FSkinFont {
     }
 
     public FSkinFont shrink() {
-        return _get(fontSize - 1);
+        return _get(fontSize - 1).withStyle(style);
     }
 
     public FSkinFont increase() {
-        return _get(fontSize + 3);
+        return _get(fontSize + 3).withStyle(style);
     }
 
     public String getCharacterSet(String langCode) {
@@ -310,11 +573,18 @@ public class FSkinFont {
             return langUniqueCharacterSet.get(langCode);
         }
         StringBuilder characters = new StringBuilder(FreeTypeFontGenerator.DEFAULT_CHARS);
-        characters.append("•").append("—");//add bullet and long dash to default characters
         IntSet characterSet = new IntSet();
         for (int offset = 0; offset < FreeTypeFontGenerator.DEFAULT_CHARS.length();) {
             final int codePoint = FreeTypeFontGenerator.DEFAULT_CHARS.codePointAt(offset);
             characterSet.add(codePoint);
+            offset += Character.charCount(codePoint);
+        }
+        //add the extra characters to default characters
+        for (int offset = 0; offset < EXTRA_CHARS.length();) {
+            final int codePoint = EXTRA_CHARS.codePointAt(offset);
+            if (characterSet.add(codePoint)) {
+                characters.append(Character.toChars(codePoint));
+            }
             offset += Character.charCount(codePoint);
         }
         String[] translationFilePaths = { ForgeConstants.LANG_DIR + "cardnames-" + langCode + ".txt",
@@ -404,7 +674,7 @@ public class FSkinFont {
         //approximate optimal page size
         int pageSize;
         if (fontSize >= 50) {
-          pageSize = 1024;
+            pageSize = 1024;
         } else if (fontSize >= 20) {
             pageSize = 512;
         } else {
