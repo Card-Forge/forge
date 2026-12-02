@@ -38,6 +38,10 @@ public class PointOfInterest implements Serializable, SaveFileContent {
         {
             displayName = data==null?"":data.getDisplayName();
         }
+        // Quest flags that activate this POI come from its definition, so they also apply after loading a save.
+        questFlagsToActivate.clear();
+        if (data != null)
+            questFlagsToActivate.addAll(Arrays.asList(data.questFlagsToActivate));
 
         oldMapId="";
         Array<Sprite> textureAtlas = Config.instance().getPOISprites(this.data);
@@ -52,7 +56,7 @@ public class PointOfInterest implements Serializable, SaveFileContent {
         data.store("rectangle",rectangle);
         data.store("spriteIndex",spriteIndex);
         data.store("active",active);
-        data.store("displayName",getDisplayName());
+        data.store("displayName",getEnglishDisplayName());
         data.storeObject("questFlagsToActivate", questFlagsToActivate);
 
         return data;
@@ -141,6 +145,11 @@ public class PointOfInterest implements Serializable, SaveFileContent {
     }
 
     public String getDisplayName() {
+        String englishName = getEnglishDisplayName();
+        return forge.Forge.getLocalizer().getMessageorUseDefault(
+            "adv.poi." + englishName.replaceAll("[^A-Za-z0-9]", "") + ".displayName", englishName);
+    }
+    private String getEnglishDisplayName() {
         if (displayName == null || displayName.isEmpty())
             displayName = data.getDisplayName();
         return displayName;

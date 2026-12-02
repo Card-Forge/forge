@@ -7,7 +7,6 @@ import java.util.List;
 import java.util.Map;
 
 import forge.ImageKeys;
-import forge.localinstance.properties.ForgeConstants;
 import forge.util.*;
 import org.apache.commons.lang3.StringUtils;
 
@@ -51,6 +50,7 @@ import forge.localinstance.skin.FSkinProp;
 import forge.model.FModel;
 import forge.screens.match.MatchController;
 import forge.toolbox.FList;
+import forge.toolbox.FSelectionBox;
 
 import static forge.assets.FSkin.getDefaultSkinFile;
 
@@ -214,9 +214,37 @@ public class CardRenderer {
         return Math.round(MANA_SYMBOL_SIZE + FSkinFont.get(12).getLineHeight() + 3 * FList.PADDING + 1);
     }
 
+    /** Tags of the prints whose card art needs another crop, listed in blockdata/printtags.txt. */
+    private static final String FUTURE_SHIFTED_TAG = "FutureShifted"; // the future-shifted frame of Future Sight
+    private static final String CLASSIC_CROP_TAG = "ClassicCrop"; // full art lands, cropped as in the classic module
+
+    /** @param imageKey of a card, such as "c:Tarmogoyf|FUT|1" */
+    private static boolean hasPrintTag(String imageKey, String tag) {
+        if (imageKey == null || !imageKey.startsWith(ImageKeys.CARD_PREFIX)) {
+            return false;
+        }
+        final String[] parts = imageKey.substring(ImageKeys.CARD_PREFIX.length()).split("\\|");
+        if (parts.length < 2) {
+            return false;
+        }
+        final CardEdition edition = FModel.getMagicDb().getEditions().get(parts[1]);
+        if (edition == null) {
+            return false;
+        }
+        final List<CardEdition.EditionEntry> entries = edition.getCardInSet(parts[0]);
+        int index = 0;
+        if (entries.size() > 1 && parts.length > 2) { // several prints of the card in the set: the art index tells which
+            try {
+                index = Integer.parseInt(parts[2].replaceAll("[^0-9].*", "")) - 1; // the key may end with .jpg
+            } catch (NumberFormatException e) {
+                return false;
+            }
+        }
+        return index >= 0 && index < entries.size() && edition.hasTag(tag, entries.get(index).collectorNumber());
+    }
+
     public static final float CARD_ART_RATIO = 1.302f;
     public static final float CARD_ART_HEIGHT_PERCENTAGE = 0.43f;
-    private static List<String> classicModuleCardtoCrop = FileUtil.readFile(ForgeConstants.CLASSIC_MODULE_CARD_TO_CROP_FILE);
 
     public static void clearcardArtCache() {
         Forge.getAssets().cardArtCache().clear();
@@ -233,7 +261,7 @@ public class CardRenderer {
             return CardImageRenderer.forgeArt;
         //token?
         if (pc.getRules() == null)
-            return getCardArt(pc.getImageKey(backFace), false, false, false, false, false, false, false, false, true, false);
+            return getCardArt(pc.getImageKey(backFace), false, false, false, false, false, false, false, false, true, false, false);
 
         if (pc.getRules().isUnsupported()) {
             return CardImageRenderer.forgeArt;
@@ -243,19 +271,19 @@ public class CardRenderer {
         return getCardArt(pc.getImageKey(backFace), pc.getRules().getSplitType() == CardSplitType.Split,
                 type.isPlane() || type.isPhenomenon(), pc.getRules().getOracleText().contains("Aftermath"),
                 type.hasSubtype("Saga"), type.hasSubtype("Class") || type.hasSubtype("Case"), type.isDungeon(), CardSplitType.Flip.equals(pc.getRules().getSplitType()),
-                type.isPlaneswalker(), isModernFrame(pc), type.isBattle());
+                type.isPlaneswalker(), isModernFrame(pc), type.isBattle(), type.hasSubtype("Saga") && type.isCreature());
     }
 
     public static FImageComplex getCardArt(CardView card) {
         CardTypeView type = card.getCurrentState().getType();
         return getCardArt(card.getCurrentState().getImageKey(), card.isSplitCard(), type.isPlane() || type.isPhenomenon(),
                 card.getText().contains("Aftermath"), type.hasSubtype("Saga"), type.hasSubtype("Class") || type.hasSubtype("Case"), type.isDungeon(),
-                card.isFlipCard(), type.isPlaneswalker(), isModernFrame(card), type.isBattle());
+                card.isFlipCard(), type.isPlaneswalker(), isModernFrame(card), type.isBattle(),
+                type.hasSubtype("Saga") && type.isCreature());
     }
 
-    public static FImageComplex getCardArt(String imageKey, boolean isSplitCard, boolean isHorizontalCard, boolean isAftermathCard, boolean isSaga, boolean isClass, boolean isDungeon, boolean isFlipCard, boolean isPlanesWalker, boolean isModernFrame, boolean isBattle) {
+    public static FImageComplex getCardArt(String imageKey, boolean isSplitCard, boolean isHorizontalCard, boolean isAftermathCard, boolean isSaga, boolean isClass, boolean isDungeon, boolean isFlipCard, boolean isPlanesWalker, boolean isModernFrame, boolean isBattle, boolean isSagaCreature) {
         FImageComplex cardArt = Forge.getAssets().cardArtCache().get(imageKey);
-        boolean isClassicModule = imageKey != null && imageKey.length() > 2 && classicModuleCardtoCrop.contains(imageKey.substring(ImageKeys.CARD_PREFIX.length()).replace(".jpg", "").replace(".png", ""));
         if (cardArt == null) {
             Texture image = new RendererCachedCardImage(imageKey, true).getImage();
             if (image != null) {
@@ -265,7 +293,7 @@ public class CardRenderer {
                     float x, y;
                     float w = image.getWidth();
                     float h = image.getHeight();
-                    if (isClassicModule) {
+                    if (hasPrintTag(imageKey, CLASSIC_CROP_TAG)) {
                         x = w * 0.09f;
                         y = h * 0.2f;
                         w -= 2f * x;
@@ -298,6 +326,13 @@ public class CardRenderer {
                         cardArt = new FRotatedImage(image, Math.round(x), Math.round(y), Math.round(w), Math.round(h), true);
                         Forge.getAssets().cardArtCache().put(imageKey, cardArt);
                         return cardArt;
+                    } else if (isSagaCreature) {
+                        // the reminder text of these spans the whole card above the art and the type line is higher up
+                        // than on other cards, so the art is shorter; it is also narrower to keep the proportions
+                        x = w * 0.553f;
+                        y = h * 0.205f;
+                        w *= 0.314f;
+                        h *= 0.545f;
                     } else if (isSaga) {
                         x = (w * 0.1f) + (w * 0.8f / 2);
                         y = h * 0.11f;
@@ -340,6 +375,14 @@ public class CardRenderer {
                             float dh = h * (1 - ratioRatio);
                             h -= dh;
                             y += dh / 2;
+                        }
+                        if (hasPrintTag(imageKey, FUTURE_SHIFTED_TAG)) {
+                            // the mana cost of these runs down the left side of the art: cut that off, and as much
+                            // from the height to keep the proportions
+                            x += w * 0.12f;
+                            y += h * 0.0625f;
+                            w *= 0.875f;
+                            h *= 0.875f;
                         }
                     }
                     cardArt = new FTextureRegionImage(new TextureRegion(image, Math.round(x), Math.round(y), Math.round(w), Math.round(h)));
@@ -618,6 +661,43 @@ public class CardRenderer {
         g.drawText(set, font, foreColor, x, y, w, h, false, Align.center, true);
     }
 
+    private static final Color LOGO_COMMON = new Color(0.10f, 0.10f, 0.10f, 1f);
+    private static final Color LOGO_UNCOMMON = new Color(0.72f, 0.78f, 0.84f, 1f);
+    private static final Color LOGO_RARE = new Color(0.89f, 0.70f, 0.20f, 1f);
+    private static final Color LOGO_MYTHIC = new Color(0.91f, 0.39f, 0.12f, 1f);
+    private static final Color LOGO_SPECIAL = new Color(0.56f, 0.31f, 0.79f, 1f);
+
+    /**
+     * Draws the logo of a set in the colour of the rarity. The logos are plain black, so they are painted with a
+     * shader; all but the common ones get a black outline to stand out from the frame.
+     */
+    public static void drawSetLogo(Graphics g, TextureRegion logo, CardRarity rarity, float x, float y, float w, float h) {
+        final Color fill = LOGO_COMMON;
+        /*if (rarity == null) {
+            fill = LOGO_SPECIAL;
+        } else {
+            fill = switch (rarity) {
+                case Special -> LOGO_SPECIAL;
+                case MythicRare -> LOGO_MYTHIC;
+                case Rare -> LOGO_RARE;
+                case Uncommon -> LOGO_UNCOMMON;
+                default -> LOGO_COMMON;
+            };
+        }*/
+        // keep the proportions of the logo, centred in the box
+        final float aspect = (float) logo.getRegionWidth() / logo.getRegionHeight();
+        float lw = w, lh = h;
+        float mod = 0.8f;
+        if (aspect > w / h) {
+            lh = w / aspect;
+        } else {
+            lw = h * aspect;
+        }
+        lh *= mod;
+        lw *= mod;
+        g.drawSilhouette(logo, fill, fill == LOGO_COMMON ? null : Color.BLACK, x + (w - lw) / 2 - lw / 24, y + (h - lh) / 2, lw, lh);
+    }
+
     public static void drawCard(Graphics g, IPaperCard pc, float x, float y, float w, float h, CardStackPosition pos) {
         Texture image = new RendererCachedCardImage(pc, false).getImage();
         final CardView card = CardView.getCardForUi(pc);
@@ -660,10 +740,10 @@ public class CardRenderer {
         };
     }
 
-    public static void drawCard(Graphics g, CardView card, float x, float y, float w, float h, CardStackPosition pos, boolean rotate) {
-        drawCard(g, card, x, y, w, h, pos, rotate, false, false, false);
+    public static void drawCard(Graphics g, CardView card, float x, float y, float w, float h, CardStackPosition pos) {
+        drawCard(g, card, x, y, w, h, pos, false, false, false);
     }
-    public static void drawCard(Graphics g, CardView card, float x, float y, float w, float h, CardStackPosition pos, boolean rotate, boolean showAltState, boolean isChoiceList, boolean magnify) {
+    public static void drawCard(Graphics g, CardView card, float x, float y, float w, float h, CardStackPosition pos, boolean showAltState, boolean isChoiceList, boolean magnify) {
         boolean canshow = MatchController.instance.mayView(card);
         boolean showsleeves = card.isFaceDown() && card.isInZone(EnumSet.of(ZoneType.Exile)); //fix facedown card image ie gonti lord of luxury
         Texture image = new RendererCachedCardImage(card, false).getImage(showAltState ? card.getAlternateState().getImageKey() : card.getCurrentState().getImageKey());
@@ -672,7 +752,6 @@ public class CardRenderer {
         float radius = (h - w) / 8;
         float croppedArea = isModernFrame(card) ? CROP_MULTIPLIER : 0.97f;
         float minusxy = isModernFrame(card) ? 0.0f : 0.13f * radius;
-        boolean needsRotation = rotate && !Forge.enableUIMask.equals("Art") && CardRendererUtils.needsRotation(card, showAltState);
         if (card.getCurrentState().getSetCode().equals("LEA") || card.getCurrentState().getSetCode().equals("LEB")) {
             croppedArea = 0.975f;
             minusxy = 0.135f * radius;
@@ -686,7 +765,7 @@ public class CardRenderer {
                 else
                     g.drawCardImage(image, crack_overlay, x, y, w, h, CardRendererUtils.drawGray(card), CardRendererUtils.drawCracks(card, magnify), CardRendererUtils.getFoilIndex(card));
             } else {
-                if (card.isFlipped() || needsRotation) {
+                if (card.isFlipped()) {
                     float rotation = card.isFlipped() ? 180 
                         : CardRendererUtils.hasAftermath(card) ? 90 : -90;
                     if (Forge.enableUIMask.equals("Full")) {
@@ -729,7 +808,7 @@ public class CardRenderer {
         cy = y;
         cw = w;
         ch = h;
-        drawCard(g, card, x, y, w, h, pos, false, showAltState, isChoiceList, false);
+        drawCard(g, card, x, y, w, h, pos, showAltState, isChoiceList, false);
 
         float padding = w * PADDING_MULTIPLIER; //adjust for card border
         x += padding;
@@ -819,16 +898,19 @@ public class CardRenderer {
         if (unselectable) {
             g.fillRect(FSkinColor.getStandardColor(Color.BLACK).alphaColor(0.6f), cx, cy, cw, ch);
         }
-        //Magenta outline when card is chosen
+        //Solid outline when card is chosen, moving dashes when it can be chosen
         if (MatchController.instance.isHighlighted(card)) {
-            g.drawRect(BORDER_THICKNESS, Color.MAGENTA, cx, cy, cw, ch);
+            FSelectionBox.drawChosen(g, BORDER_THICKNESS, cx, cy, cw, ch);
         } else {
+            if (MatchController.instance.isSelectable(card)) {
+                FSelectionBox.draw(g, cx, cy, cw, ch);
+            }
             if (!unselectable && FModel.getPreferences().getPrefBoolean(FPref.UI_SHOW_ACTIONABLE_HIGHLIGHTS)
-                    && MatchController.instance.isWeaklySelectable(card)) {
+                    && MatchController.instance.isActionable(card)) {
                 g.drawRect(BORDER_THICKNESS, parseActionableHighlightColor(), cx, cy, cw, ch);
             }
             if (FModel.getPreferences().getPrefBoolean(FPref.UI_SHOW_AUTOTAP_PREVIEW)
-                    && MatchController.instance.getWeakSelectableStrength(card) >= 2) {
+                    && MatchController.instance.getActionableStrength(card) >= 2) {
                 drawAutoTapGlow(g, cx, cy, cw, ch);
             }
         }
@@ -1024,7 +1106,32 @@ public class CardRenderer {
 
     private static final int GL_BLEND = GL20.GL_BLEND;
 
+    // libGDX crashes with index -1 when the string is non-empty but none of its characters exist in the font
+    // and the font has no missing-glyph fallback. Likely source is the counter name from getCounterOnCardDisplayName(),
+    // for example a translated name or odd characters in a font that can’t draw them
+    private static String drawable(BitmapFont font, String text) {
+        final BitmapFont.BitmapFontData data = font.getData();
+        StringBuilder sb = null;
+        for (int i = 0; i < text.length(); i++) {
+            final char c = text.charAt(i);
+            if (data.hasGlyph(c)) {
+                if (sb != null)
+                    sb.append(c);
+            }
+            else if (sb == null) {
+                sb = new StringBuilder(text.length());
+                sb.append(text, 0, i);
+            }
+        }
+        return sb == null ? text : sb.toString();
+    }
+
     private static void drawText(Graphics g, String text, BitmapFont font, Color color, float x, float y, float w, float h, int horizontalAlignment) {
+        if (font == null || text == null)
+            return;
+        text = drawable(font, text);
+        if (text.isEmpty())
+            return;
         if (color.a < 1) { // enable blending so alpha colored shapes work properly
             Gdx.gl.glEnable(GL_BLEND);
         }
@@ -1038,7 +1145,9 @@ public class CardRenderer {
             }
 
             font.setColor(color);
-            font.draw(g.getBatch(), text, g.adjustX(x), g.adjustY(y, 0), w, horizontalAlignment, true);
+            // no wrapping: counter names and values are short and already sized to their box, and
+            // GlyphLayout.wrap throws IndexOutOfBoundsException on runs it cannot break
+            font.draw(g.getBatch(), text, g.adjustX(x), g.adjustY(y, 0), w, horizontalAlignment, false);
 
             if (color.a < 1) {
                 Gdx.gl.glDisable(GL_BLEND);

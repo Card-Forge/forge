@@ -5,6 +5,7 @@ import com.badlogic.gdx.audio.Music;
 import com.badlogic.gdx.files.FileHandle;
 import com.badlogic.gdx.graphics.g2d.Sprite;
 import com.badlogic.gdx.scenes.scene2d.Actor;
+import com.badlogic.gdx.scenes.scene2d.Group;
 import com.badlogic.gdx.scenes.scene2d.InputEvent;
 import com.badlogic.gdx.scenes.scene2d.ui.Dialog;
 import com.badlogic.gdx.scenes.scene2d.ui.Image;
@@ -49,6 +50,7 @@ public class MapDialog {
     private final int parentID;
     private final static float WIDTH = 250f;
     public String questAccepted = "";
+    private final String blockedGateText = "YOU ARE NOT WORTHY, BEGONE!";
     static private final String defaultJSON = "[\n" +
             "  {\n" +
             //"    \"effect\":[],\n" +
@@ -67,6 +69,25 @@ public class MapDialog {
     private float volumeFade = 1.0f;
     private int volumeFadeStepCount = 0;
 
+    /**
+     * Finds the dialogue's TypingLabel, including labels nested inside
+     * scrolling containers and other Scene2D groups.
+     */
+    private static TypingLabel findTypingLabel(Actor actor) {
+        if (actor instanceof TypingLabel label)
+            return label;
+
+        if (actor instanceof Group group) {
+            for (Actor child : group.getChildren()) {
+                TypingLabel label = findTypingLabel(child);
+                if (label != null)
+                    return label;
+            }
+        }
+
+        return null;
+    }
+
     public MapDialog(String S, MapStage stage, int parentID) {
         this(S, stage, parentID, null);
     }
@@ -74,17 +95,25 @@ public class MapDialog {
     public MapDialog(String S, MapStage stage, int parentID, String sourceMapFile) {
         this.stage = stage;
         this.parentID = parentID;
-        this.signalChangeListener = null;
+        // An "issueQuest" action in a map object's dialog gives the player that quest (unless they already have it).
+        this.signalChangeListener = new ChangeListener() {
+            @Override
+            public void changed(ChangeEvent changeEvent, Actor actor) {
+                if (questAccepted == null || questAccepted.isEmpty())
+                    return;
+                int questID = Integer.parseInt(questAccepted);
+                if (Current.player().getQuests().stream().noneMatch(q -> q.getID() == questID))
+                    Current.player().addQuest(questID, false);
+            }
+        };
+        addQuestAcceptedListener(signalChangeListener);
         this.skipClickListener = new ClickListener() {
             @Override
             public void clicked(InputEvent event, float x, float y) {
                 if (event.getListenerActor() instanceof Dialog d) {
-                    for (Actor child : d.getContentTable().getChildren()) {
-                        if (child instanceof TypingLabel) {
-                            ((TypingLabel) child).skipToTheEnd();
-                            break;
-                        }
-                    }
+                    TypingLabel label = findTypingLabel(d.getContentTable());
+                    if (label != null)
+                        label.skipToTheEnd();
                 }
                 super.clicked(event, x, y);
             }
@@ -109,12 +138,9 @@ public class MapDialog {
             @Override
             public void clicked(InputEvent event, float x, float y) {
                 if (event.getListenerActor() instanceof Dialog d) {
-                    for (Actor child : d.getContentTable().getChildren()) {
-                        if (child instanceof TypingLabel) {
-                            ((TypingLabel) child).skipToTheEnd();
-                            break;
-                        }
-                    }
+                    TypingLabel label = findTypingLabel(d.getContentTable());
+                    if (label != null)
+                        label.skipToTheEnd();
                 }
                 super.clicked(event, x, y);
             }
@@ -207,7 +233,7 @@ public class MapDialog {
         Sprite sprite = null;
 
         Actor actor = stage.getByID(parentID);
-        if (actor instanceof CharacterSprite)
+        if (actor instanceof CharacterSprite && !dialog.narrator)
             sprite = ((CharacterSprite) actor).getAvatar();
         String text; //Check for localized string (locname), otherwise print text.
         if (dialog.loctext != null && !dialog.loctext.isEmpty()) text = L.getMessageorUseDefault(dialog.loctext, dialog.text);
@@ -233,6 +259,13 @@ public class MapDialog {
             }
         } else {
             fadeIn();
+        }
+        // Only used by castle though this should be controlled by map creator as dialog option but no one has updated it in ages
+        boolean blockedGate;
+        if (blockedGateText.equalsIgnoreCase(text))
+            blockedGate = true;
+        else {
+            blockedGate = false;
         }
         TypingLabel A = Controls.newTypingLabel(text);
         A.setWrap(true);
@@ -265,7 +298,6 @@ public class MapDialog {
         } else {
             width = WIDTH;
         }
-        D.getContentTable().add(A).width(width); //Add() returns a Cell, which is what the width is being applied to.
         if (dialog.options != null) {
             int i = 0;
             for (DialogData option : dialog.options) {
@@ -278,7 +310,13 @@ public class MapDialog {
                         B = Controls.newTextButton(name);
                         B.setDisabled(true);
                     } else {
-                        B = Controls.newTextButton(name, () -> loadDialog(option));
+                        B = Controls.newTextButton(name, () -> {
+                            loadDialog(option);
+                            if (blockedGate) {
+                                // TODO: Add support for extra dialog actions and maybe animated bounce back..
+                                stage.getPlayerSprite().moveBy(0f, -stage.getPlayerSprite().getHeight());
+                            }
+                        });
                     }
                     B.getTextraLabel().setWrap(true); //We want this to wrap in case it's a wordy choice.
                     buttons.add(B);
@@ -297,6 +335,7 @@ public class MapDialog {
                 return false;
             }
             else{
+                stage.addScrollingText(A, width);
                 stage.showDialog();
                 return true;
             }

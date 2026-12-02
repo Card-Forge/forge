@@ -6,7 +6,7 @@ import forge.Forge;
 import forge.Graphics;
 import forge.MulliganDefs;
 import forge.StaticData;
-import forge.adventure.util.Config;
+import forge.adventure.util.WindowMode;
 import forge.ai.AiProfileUtil;
 import forge.assets.*;
 import forge.game.GameLogEntryType;
@@ -24,6 +24,9 @@ import forge.screens.TabPageScreen;
 import forge.screens.TabPageScreen.TabPage;
 import forge.screens.home.HomeScreen;
 import forge.screens.match.MatchController;
+import forge.screens.match.views.VPhaseIndicator;
+import forge.screens.match.views.VPlayerPanel;
+import forge.screens.match.views.VPrompt;
 import forge.sound.MusicPlaylist;
 import forge.sound.SoundSystem;
 import forge.toolbox.FCheckBox;
@@ -141,15 +144,30 @@ public class SettingsPage extends TabPage<SettingsScreen> {
                 Forge.getLocalizer().getMessage("lblMinimizeScreenLock"),
                 Forge.getLocalizer().getMessage("nlMinimizeScreenLock")), 0);*/
         } else {
-            //fullscreen
-            lstSettings.addItem(new BooleanSetting(FPref.UI_FULLSCREEN_MODE,
-                Forge.getLocalizer().getMessage("lblFullScreenMode"),
-                Forge.getLocalizer().getMessage("nlFullScreenMode")) {
+            //windowed, fullscreen or borderless fullscreen, stored as two settings, see WindowMode
+            lstSettings.addItem(new CustomSelectSetting(FPref.UI_FULLSCREEN_MODE,
+                Forge.getLocalizer().getMessage("lblDisplayMode"),
+                Forge.getLocalizer().getMessage("nlDisplayMode"),
+                WindowMode.getAvailableLabels()) {
+                    @Override
+                    protected String getCurrentValue() {
+                        return WindowMode.getCurrent().getLabel();
+                    }
+                    @Override
+                    public void valueChanged(String newValue) {
+                        WindowMode mode = WindowMode.fromLabel(newValue);
+                        if (mode != null) {
+                            mode.apply();
+                        }
+                    }
+                }, 0);
+            lstSettings.addItem(new BooleanSetting(FPref.UI_KEEP_MOUSE_IN_FULLSCREEN,
+                Forge.getLocalizer().getMessage("lblKeepMouseInFullscreen"),
+                Forge.getLocalizer().getMessage("nlKeepMouseInFullscreen")) {
                     @Override
                     public void select() {
                         super.select();
-                        Config.instance().getSettingData().fullScreen = FModel.getPreferences().getPrefBoolean(FPref.UI_FULLSCREEN_MODE);
-                        Config.instance().saveSettings();
+                        Forge.updateMouseConfine();
                     }
                 }, 0);
             lstSettings.addItem(new CustomSelectSetting(FPref.UI_VIDEO_MODE,
@@ -201,12 +219,18 @@ public class SettingsPage extends TabPage<SettingsScreen> {
         lstSettings.addItem(new BooleanSetting(FPref.UI_ANTE_INCLUDE_BASIC_LANDS,
             Forge.getLocalizer().getMessage("cbAnteIncludeBasicLands"),
             Forge.getLocalizer().getMessage("nlAnteIncludeBasicLands")), 1);
+        lstSettings.addItem(new BooleanSetting(FPref.UI_RECORD_REPLAYS,
+            "Record replays",
+            "Save each game you play so it can be watched again later. Only the last 20 are kept."), 1);
         lstSettings.addItem(new BooleanSetting(FPref.MATCH_HOT_SEAT_MODE,
             Forge.getLocalizer().getMessage("lblHotSeatMode"),
             Forge.getLocalizer().getMessage("nlHotSeatMode")), 1);
         lstSettings.addItem(new BooleanSetting(FPref.UI_ENABLE_AI_CHEATS,
             Forge.getLocalizer().getMessage("cbEnableAICheats"),
             Forge.getLocalizer().getMessage("nlEnableAICheats")), 1);
+        lstSettings.addItem(new BooleanSetting(FPref.MATCH_AI_FLAT_MONTE_CARLO,
+            Forge.getLocalizer().getMessage("cbAiFlatMonteCarlo"),
+            Forge.getLocalizer().getMessage("nlAiFlatMonteCarlo")), 1);
         lstSettings.addItem(new BooleanSetting(FPref.LEGACY_MANABURN,
             Forge.getLocalizer().getMessage("cbManaBurn"),
             Forge.getLocalizer().getMessage("nlManaBurn")), 1);
@@ -232,9 +256,9 @@ public class SettingsPage extends TabPage<SettingsScreen> {
                     AiProfileUtil.setAiSideboardingMode(AiProfileUtil.AISideboardingMode.normalizedValueOf(newValue));
                 }
             }, 1);
-        lstSettings.addItem(new BooleanSetting(FPref.MATCH_EXPERIMENTAL_RESTORE,
+        /*lstSettings.addItem(new BooleanSetting(FPref.MATCH_EXPERIMENTAL_RESTORE,
             Forge.getLocalizer().getMessage("cbExperimentalRestore"),
-            Forge.getLocalizer().getMessage("nlExperimentalRestore")), 1);
+            Forge.getLocalizer().getMessage("nlExperimentalRestore")), 1);*/
         lstSettings.addItem(new CustomSelectSetting(FPref.MATCH_AI_TIMEOUT, Forge.getLocalizer().getMessage("cbAITimeout"),
             Forge.getLocalizer().getMessage("nlAITimeout"),
             Lists.newArrayList("5", "10", "60", "120", "240", "300", "600")), 1);
@@ -256,6 +280,9 @@ public class SettingsPage extends TabPage<SettingsScreen> {
         lstSettings.addItem(new BooleanSetting(FPref.UI_SHOW_STORM_COUNT_IN_PROMPT,
             Forge.getLocalizer().getMessage("cbShowStormCount"),
             Forge.getLocalizer().getMessage("nlShowStormCount")), 1);
+        lstSettings.addItem(new BooleanSetting(FPref.UI_SHOW_TARGET_BOX,
+            Forge.getLocalizer().getMessage("lblShowTargetBox"),
+            Forge.getLocalizer().getMessage("nlShowTargetBox")), 1);
         lstSettings.addItem(new BooleanSetting(FPref.UI_SHOW_ACTIONABLE_HIGHLIGHTS,
             Forge.getLocalizer().getMessage("cbShowActionableHighlights"),
             Forge.getLocalizer().getMessage("nlShowActionableHighlights")), 1);
@@ -276,6 +303,21 @@ public class SettingsPage extends TabPage<SettingsScreen> {
                 ForgeConstants.GRAVEYARD_ORDERING_NEVER, ForgeConstants.GRAVEYARD_ORDERING_OWN_CARDS,
                 ForgeConstants.GRAVEYARD_ORDERING_ALWAYS
             }), 1);
+        lstSettings.addItem(new CustomSelectSetting(FPref.UI_UNDO_MODE,
+            Forge.getLocalizer().getMessage("cbUndoMode"),
+            Forge.getLocalizer().getMessage("nlUndoMode"),
+            new String[] {
+                ForgeConstants.UNDO_MODE_OFF, ForgeConstants.UNDO_MODE_SINGLE, ForgeConstants.UNDO_MODE_FREE
+            }), 1);
+        lstSettings.addItem(new BooleanSetting(FPref.UI_SEPARATE_UNDO_BUTTON,
+            Forge.getLocalizer().getMessage("lblSeparateUndo"),
+            Forge.getLocalizer().getMessage("nlSeparateUndo")) {
+                @Override
+                public void select() {
+                    super.select();
+                    VPrompt.reloadSeparateUndo();
+                }
+            }, 1);
         lstSettings.addItem(new CustomSelectSetting(FPref.UI_AUTO_DECISION_MODE,
             Forge.getLocalizer().getMessage("lblAutoYieldsAndTriggers"),
             Forge.getLocalizer().getMessage("nlpAutoDecisionMode"),
@@ -300,19 +342,107 @@ public class SettingsPage extends TabPage<SettingsScreen> {
                         MatchController.instance.resetPlayerPanels();
                 }
             }, 1);
-        lstSettings.addItem(new CustomSelectSetting(FPref.UI_ALT_PLAYERZONETABS,
-            Forge.getLocalizer().getMessage("lblAltZoneTabs"),
-            Forge.getLocalizer().getMessage("nlAltZoneTabs"),
-            Lists.newArrayList("Off", "Vertical", "Horizontal")) {
+        lstSettings.addItem(new BooleanSetting(FPref.UI_ALT_PLAYERZONETABS,
+            Forge.getLocalizer().getMessageorUseDefault("lblAltZoneTabs", "Alternate Zone Layout (Landscape Mode)"),
+            Forge.getLocalizer().getMessageorUseDefault("nlAltZoneTabs", "Shows the open zone (hand, graveyard...) as a wide bottom row instead of a side panel.")) {
+                @Override
+                public void select() {
+                    super.select();
+                    VPlayerPanel.reloadAltZoneLayout();
+                    if (MatchController.instance != null) {
+                        MatchController.instance.resetPlayerPanels();
+                    }
+                }
+            }, 1);
+        VPlayerPanel.reloadCompactLayout(); //also converts the old on/off value of this setting
+        lstSettings.addItem(new CustomSelectSetting(FPref.UI_COMPACT_LANDSCAPE_LAYOUT,
+            Forge.getLocalizer().getMessage("lblCompactLayout"),
+            Forge.getLocalizer().getMessage("nlCompactLayout"),
+            new String[] { "Off", "Left", "Right", "Alternate" }) {
                 @Override
                 public void valueChanged(String newValue) {
                     super.valueChanged(newValue);
-                    //update
-                    Forge.setAltZoneTabMode(FModel.getPreferences().getPref(FPref.UI_ALT_PLAYERZONETABS));
-                    if (MatchController.instance != null)
+                    VPlayerPanel.reloadCompactLayout();
+                    if (MatchController.instance != null) {
                         MatchController.instance.resetPlayerPanels();
+                    }
+                    if (MatchController.getView() != null) {
+                        MatchController.getView().revalidate();
+                    }
                 }
             }, 1);
+        lstSettings.addItem(new BooleanSetting(FPref.UI_COMPACT_HIDE_MENU,
+            Forge.getLocalizer().getMessageorUseDefault("lblCompactHideMenu", "Hide Top Menu (Compact Layout)"),
+            Forge.getLocalizer().getMessageorUseDefault("nlCompactHideMenu", "Hides the Game, Players, Log and other menus to give the battlefield more height. A menu button next to the prompt buttons shows them for a few seconds.")) {
+            @Override
+            public void select() {
+                super.select();
+                VPlayerPanel.reloadMenuHidden();
+                if (MatchController.getView() != null) {
+                    MatchController.getView().revalidate();
+                }
+            }
+        }, 1);
+        lstSettings.addItem(new BooleanSetting(FPref.UI_UNIFIED_PHASE_LABEL,
+            Forge.getLocalizer().getMessageorUseDefault("lblUnifiedPhaseLabel", "Unified Phase Label (Compact Layout)"),
+            Forge.getLocalizer().getMessageorUseDefault("nlUnifiedPhaseLabel", "Shows one phase label next to the Stack menu instead of one on each player panel. Tap it to see and change every player's phase stops.")) {
+            @Override
+            public void select() {
+                super.select();
+                VPlayerPanel.reloadUnifiedPhase();
+                if (MatchController.instance != null) {
+                    MatchController.instance.resetPlayerPanels();
+                }
+                if (MatchController.getView() != null) {
+                    MatchController.getView().revalidate();
+                }
+            }
+        }, 1);
+        lstSettings.addItem(new BooleanSetting(FPref.UI_COMPACT_DOUBLE_TABS,
+            Forge.getLocalizer().getMessageorUseDefault("lblCompactDoubleTabs", "Double Zone Tabs (Compact Layout)"),
+            Forge.getLocalizer().getMessageorUseDefault("nlCompactDoubleTabs", "Shows every zone tab at once in two columns, like the desktop version, instead of one scrolling column. The counts are shown under the icons.")) {
+            @Override
+            public void select() {
+                super.select();
+                VPlayerPanel.reloadDoubleTabs();
+                if (MatchController.instance != null) {
+                    MatchController.instance.resetPlayerPanels();
+                }
+                if (MatchController.getView() != null) {
+                    MatchController.getView().revalidate();
+                }
+            }
+        }, 1);
+        lstSettings.addItem(new BooleanSetting(FPref.UI_COMPACT_ZONE_TABS,
+            Forge.getLocalizer().getMessageorUseDefault("lblCompactZoneTabs", "Compact Zone Tabs (Landscape Mode)"),
+            Forge.getLocalizer().getMessageorUseDefault("nlCompactZoneTabs", "When a zone tab is opened, the zone is shown over the battlefield instead of shrinking it.")) {
+            @Override
+            public void select() {
+                super.select();
+                VPlayerPanel.reloadZoneOverlay();
+                if (MatchController.instance != null) {
+                    MatchController.instance.resetPlayerPanels();
+                }
+            }
+        }, 1);
+        lstSettings.addItem(new BooleanSetting(FPref.UI_FROSTED_STYLE,
+            Forge.getLocalizer().getMessageorUseDefault("lblFrostedStyle", "Frosted Style (Match Screen)"),
+            Forge.getLocalizer().getMessageorUseDefault("nlFrostedStyle", "Gives the match screen a modern frosted glass look in any layout. The compact layout always uses it.")) {
+            @Override
+            public void select() {
+                super.select();
+                VPlayerPanel.reloadFrosted();
+            }
+        }, 1);
+        lstSettings.addItem(new BooleanSetting(FPref.UI_HIDE_PHASESTOP,
+            Forge.getLocalizer().getMessageorUseDefault("lblHidePhaseStop", "Hide Phase stop (Landscape Mode)"),
+            Forge.getLocalizer().getMessageorUseDefault("nlHidePhaseStop", "When enabled, Phase stop is covered by Phase name label. Tap the label to access Phase stop.")) {
+            @Override
+            public void select() {
+                super.select();
+                VPhaseIndicator.HIDE_PHASESTOP = FModel.getPreferences().getPrefBoolean(FPref.UI_HIDE_PHASESTOP);
+            }
+        }, 1);
         lstSettings.addItem(new BooleanSetting(FPref.UI_ANIMATED_CARD_TAPUNTAP,
             Forge.getLocalizer().getMessage("lblAnimatedCardTapUntap"),
             Forge.getLocalizer().getMessage("nlAnimatedCardTapUntap")) {
@@ -436,24 +566,6 @@ public class SettingsPage extends TabPage<SettingsScreen> {
                         );
                 }
             }, 3);
-        lstSettings.addItem(new BooleanSetting(FPref.UI_LOAD_NONLEGAL_CARDS,
-            Forge.getLocalizer().getMessage("lblEnableNonLegalCards"),
-            Forge.getLocalizer().getMessage("nlEnableNonLegalCards")) {
-                @Override
-                public void select() {
-                    super.select();
-                    FOptionPane.showConfirmDialog(
-                        Forge.getLocalizer().getMessage("lblRestartForgeDescription"),
-                        Forge.getLocalizer().getMessage("lblRestartForge"),
-                        Forge.getLocalizer().getMessage("lblRestart"),
-                        Forge.getLocalizer().getMessage("lblLater"), result -> {
-                            if (result) {
-                                Forge.restart(true);
-                            }
-                        }
-                    );
-                }
-            }, 3);
         lstSettings.addItem(new BooleanSetting(FPref.ALLOW_CUSTOM_CARDS_IN_DECKS_CONFORMANCE,
             Forge.getLocalizer().getMessage("lblAllowCustomCardsInDecks"),
             Forge.getLocalizer().getMessage("nlAllowCustomCardsInDecks")) {
@@ -515,6 +627,27 @@ public class SettingsPage extends TabPage<SettingsScreen> {
         lstSettings.addItem(new BooleanSetting(FPref.UI_ENABLE_ONLINE_IMAGE_FETCHER,
             Forge.getLocalizer().getMessage("cbImageFetcher"),
             Forge.getLocalizer().getMessage("nlImageFetcher")), 4);
+        if (GuiBase.isAndroid()) {
+            lstSettings.addItem(new BooleanSetting(FPref.UI_ANDROID_ORIGINAL_TEXTURE_QUALITY,
+                Forge.getLocalizer().getMessage("cbOriginalTextureQuality"),
+                Forge.getLocalizer().getMessage("nlOriginalTextureQuality")) {
+                    @Override
+                    public void select() {
+                        super.select();
+                        // Reload card textures using the newly selected decode settings.
+                        ImageCache.getInstance().disposeTextures();
+                    }
+                }, 4);
+        }
+        lstSettings.addItem(new BooleanSetting(FPref.UI_CACHE_CARD_FRAMES,
+            Forge.getLocalizer().getMessage("cbCacheCardFrames"),
+            Forge.getLocalizer().getMessage("nlCacheCardFrames")) {
+                @Override
+                public void select() {
+                    super.select();
+                    forge.card.CardImageRenderer.setFrameCacheEnabled(FModel.getPreferences().getPrefBoolean(FPref.UI_CACHE_CARD_FRAMES));
+                }
+            }, 4);
         final Map<String, String> cardLangMapping = ForgeConstants.getScryfallCardLanguageMapping();
         lstSettings.addItem(new CustomSelectSetting(FPref.UI_CARD_DOWNLOAD_LANG, "Card art language",
                 "Preferred language for downloaded card images",
@@ -541,22 +674,36 @@ public class SettingsPage extends TabPage<SettingsScreen> {
                 @Override
                 public void valueChanged(String newValue) {
                     super.valueChanged(newValue);
-                    FOptionPane.showConfirmDialog (
-                        Forge.getLocalizer().getMessage("lblRestartForgeDescription"),
-                        Forge.getLocalizer().getMessage("lblRestartForge"),
-                        Forge.getLocalizer().getMessage("lblRestart"),
-                        Forge.getLocalizer().getMessage("lblLater"), result -> {
-                            if (result) {
-                                Forge.restart(true);
-                            }
-                        }
-                    );
+                    // apply right away: no restart needed (the unique prints index is rebuilt)
+                    FModel.getMagicDb().setCardArtPreference(newValue);
                 }
             }, 4);
         lstSettings.addItem(new BooleanSetting(FPref.UI_SMART_CARD_ART,
             Forge.getLocalizer().getMessage("lblSmartCardArtOpt"),
             Forge.getLocalizer().getMessage("nlSmartCardArtOpt") + "\n" +
-            Forge.getLocalizer().getMessage("nlSmartCardArtOptNote")), 4);
+            Forge.getLocalizer().getMessage("nlSmartCardArtOptNote")) {
+                @Override
+                public void select() {
+                    super.select();
+                    FModel.getMagicDb().setEnableSmartCardArtSelection(
+                        FModel.getPreferences().getPrefBoolean(FPref.UI_SMART_CARD_ART));
+                }
+            }, 4);
+        lstSettings.addItem(new Setting(FPref.UI_EXCLUDED_SETS,
+            Forge.getLocalizer().getMessage("lblExcludedSets"),
+            Forge.getLocalizer().getMessage("nlExcludedSets")) {
+                private String count = String.valueOf(FModel.getExcludedEditionCodes().size());
+
+                @Override
+                public void select() {
+                    Forge.openScreen(new ExcludedSetsScreen(() -> count = String.valueOf(FModel.getExcludedEditionCodes().size())));
+                }
+                @Override
+                public void drawPrefValue(Graphics g, FSkinFont font, FSkinColor color,
+                                          float x, float y, float w, float h) {
+                    g.drawText(count, font, color, x, y, w, h, false, Align.right, false);
+                }
+            }, 4);
         lstSettings.addItem(new BooleanSetting(FPref.UI_OVERLAY_FOIL_EFFECT,
             Forge.getLocalizer().getMessage("cbDisplayFoil"),
             Forge.getLocalizer().getMessage("nlDisplayFoil")), 4);
@@ -596,12 +743,6 @@ public class SettingsPage extends TabPage<SettingsScreen> {
                 ForgeConstants.DISP_CURRENT_COLORS_NEVER, ForgeConstants.DISP_CURRENT_COLORS_MULTICOLOR,
                 ForgeConstants.DISP_CURRENT_COLORS_CHANGED, ForgeConstants.DISP_CURRENT_COLORS_MULTI_OR_CHANGED,
                 ForgeConstants.DISP_CURRENT_COLORS_ALWAYS}), 4);
-        lstSettings.addItem(new BooleanSetting(FPref.UI_ROTATE_SPLIT_CARDS,
-            Forge.getLocalizer().getMessage("lblRotateZoomSplit"),
-            Forge.getLocalizer().getMessage("nlRotateZoomSplit")), 4);
-        lstSettings.addItem(new BooleanSetting(FPref.UI_ROTATE_PLANE_OR_PHENOMENON,
-            Forge.getLocalizer().getMessage("lblRotateZoomPlanesPhenomena"),
-            Forge.getLocalizer().getMessage("nlRotateZoomPlanesPhenomena")), 4);
         lstSettings.addItem(new BooleanSetting(FPref.UI_DISABLE_IMAGES_EFFECT_CARDS,
             Forge.getLocalizer().getMessage("lblDisableCardEffect"),
             Forge.getLocalizer().getMessage("nlDisableCardEffect")), 4);
@@ -900,19 +1041,23 @@ public class SettingsPage extends TabPage<SettingsScreen> {
             Forge.openScreen(new CustomSelectScreen());
         }
 
+        //the option shown as selected; override when the value isn't stored in this one preference
+        protected String getCurrentValue() {
+            if(pref instanceof FPref) {
+                return FModel.getPreferences().getPref((FPref) pref);
+            } else if(pref instanceof ForgeNetPreferences.FNetPref) {
+                return FModel.getNetPreferences().getPref((ForgeNetPreferences.FNetPref) pref);
+            }
+            return null;
+        }
+
         private class CustomSelectScreen extends FScreen {
             private final FList<String> lstOptions;
             private final String currentValue;
 
             private CustomSelectScreen() {
                 super("Select " + label.substring(0, label.length() - 1));
-                if(pref instanceof FPref) {
-                    currentValue = FModel.getPreferences().getPref((FPref) pref);
-                } else if(pref instanceof ForgeNetPreferences.FNetPref) {
-                    currentValue = FModel.getNetPreferences().getPref((ForgeNetPreferences.FNetPref) pref);
-                } else {
-                    currentValue = null;
-                }
+                currentValue = getCurrentValue();
                 lstOptions = add(new FList<>(options));
                 lstOptions.setListItemRenderer(new FList.DefaultListItemRenderer<String>() {
                     @Override
@@ -961,15 +1106,8 @@ public class SettingsPage extends TabPage<SettingsScreen> {
 
         @Override
         public void drawPrefValue(Graphics g, FSkinFont font, FSkinColor color, float x, float y, float w, float h) {
-            String value;
-            if(pref instanceof FPref) {
-                value = FModel.getPreferences().getPref((FPref)pref);
-            } else if(pref instanceof ForgeNetPreferences.FNetPref) {
-                value = FModel.getNetPreferences().getPref((ForgeNetPreferences.FNetPref)pref);
-            } else {
-                value = "";
-            }
-            g.drawText(value, font, color, x, y, w, h, false, Align.right, false);
+            String value = getCurrentValue();
+            g.drawText(value == null ? "" : value, font, color, x, y, w, h, false, Align.right, false);
         }
     }
 

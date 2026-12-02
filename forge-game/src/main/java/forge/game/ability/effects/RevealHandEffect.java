@@ -1,5 +1,6 @@
 package forge.game.ability.effects;
 
+import forge.game.player.PlayerController;
 import java.util.List;
 
 import forge.game.ability.SpellAbilityEffect;
@@ -41,12 +42,17 @@ public class RevealHandEffect extends SpellAbilityEffect {
             if (!p.isInGame()) {
                 continue;
             }
-            if (optional && !p.getController().confirmAction(sa, null, Localizer.getInstance().getMessage("lblDoYouWantRevealYourHand"), null)) {
-                continue;
-            }
             CardCollectionView hand = p.getCardsIn(ZoneType.Hand);
             if (sa.hasParam("RevealType")) {
                 hand = CardLists.getType(hand, sa.getParam("RevealType"));
+            }
+            if (optional) {
+                final Card cardToShow = hand.size() == 1 ? hand.get(0) : null;
+                if (!p.getController().confirmAction(sa, null,
+                        Localizer.getInstance().getMessage("lblDoYouWantRevealYourHand"), cardToShow,
+                        PlayerController.affectedCardsParams(hand))) {
+                    continue;
+                }
             }
             if (sa.hasParam("Look")) {
                 sa.getActivatingPlayer().getController().reveal(hand, ZoneType.Hand, p);
