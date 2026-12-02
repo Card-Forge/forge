@@ -6,6 +6,7 @@ import java.util.Map;
 
 import com.google.common.collect.Maps;
 
+import forge.game.player.PlayerController;
 import forge.game.ability.AbilityUtils;
 import forge.game.ability.SpellAbilityEffect;
 import forge.game.card.*;
@@ -82,7 +83,12 @@ public class PeekAndRevealEffect extends SpellAbilityEffect {
             }
 
             if (doReveal && sa.hasParam("RevealOptional")) {
-                // NoPeek + RevealOptional must not leak the face before the reveal choice (e.g. Powerbalance).
+                // NoPeek + RevealOptional must not leak the face before the reveal choice (e.g. Powerbalance),
+                // neither as the preview card nor among the affected cards.
+                if (!noPeek) {
+                    params.putAll(PlayerController.affectedCardsParams(revealableCards));
+                    params.put(PlayerController.AFFECTED_CARDS_SEEN, true);
+                }
                 final Card cardToShow = (!noPeek && revealableCards.size() == 1)
                         ? revealableCards.get(0) : null;
                 doReveal = peekingPlayer.getController().confirmAction(sa, null,

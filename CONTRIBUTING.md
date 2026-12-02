@@ -49,6 +49,8 @@ Card scripts are in `forge-gui/res/cardsfolder`. The [Card scripting API](https:
 
 The easiest way to write a new script is to use a similar card as a template. Prefer one from a recent set, since older scripts can use outdated forms. Test the card in a game before you open a PR.
 
+It is recommended to run the card-script linter before you open a PR, to identify mistakes such as misspelt parameters and ones the engine doesn't read. [Card-script linting](https://github.com/Card-Forge/forge/wiki/Card-Script-Linting) explains how to run it and what its findings mean.
+
 ## Opening a pull request
 
 Before opening a pull request you should do the following:

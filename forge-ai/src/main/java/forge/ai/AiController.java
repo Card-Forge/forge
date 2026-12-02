@@ -623,6 +623,9 @@ public class AiController {
         return duplicate ? missing : null;
     }
 
+    /** What a basic land type is worth that a Domain card can count and no land in play has, on top of the usual bonus. */
+    private static final int DOMAIN_TYPE_BONUS = 60;
+
     private Card chooseBestLandToPlay(CardCollection landList) {
         if (landList.isEmpty()) {
             return null;
@@ -795,6 +798,11 @@ public class AiController {
             }
         }
 
+        // with a Domain card in hand or in play every new basic type is worth more, the colours of the spells in hand are
+        // looked after by the LandPlanner above (#13125)
+        final boolean domain = DomainLands.wantsNewBasicLandTypes(player);
+        final Set<String> haveTypes = domain ? DomainLands.basicLandTypes(player, false) : null;
+
         // pick the land with the best score.
         // use the evaluation plus a modifier for each new color pip and basic type
         Card toReturn = Aggregates.itemWithMax(IterableUtil.filter(landList, Card::hasPlayableLandFace),
@@ -806,6 +814,9 @@ public class AiController {
                         if (CardType.isABasicLandType(cardType) && !basics.contains(cardType)) {
                             score += 25;
                         }
+                    }
+                    if (domain) {
+                        score += DOMAIN_TYPE_BONUS * DomainLands.newBasicLandTypes(card, haveTypes);
                     }
 
                     // TODO handle fetchlands and what they can fetch for
@@ -2716,6 +2727,9 @@ public class AiController {
                     continue;
                 }
                 counter.setActivatingPlayer(player);
+                if (wastedCounter(counter, top)) {
+                    continue; // the spell can't be countered (#13124)
+                }
                 // AILogic$ Never: out, unless it is one of the kinds that can be judged and discovery or a ramp deck's
                 // key card asks for it (Kozilek, the Great Distortion's counter)
                 final boolean guarded = GuardedAbilities.isNeverLogic(counter);
@@ -2738,6 +2752,12 @@ public class AiController {
                     counter.resetTargets(); // not castable after all
                 }
             }
+        }
+        // CounterAi refuses a spell that can't be countered, but a play it refuses can still come back as a discovery
+        // (isLegalDiscovery lets CantPlayAi through): no rollout may spend a counterspell on it (#13124)
+        if (top != null) {
+            extras.removeIf(sa -> wastedCounter(sa, top));
+            approved.removeIf(sa -> wastedCounter(sa, top));
         }
         // Card draw and selection only make sense in response to a spell or at the end step; during combat only
         // interaction is worth an instant.
@@ -2790,6 +2810,15 @@ public class AiController {
             FlatMonteCarloStats.noteFailure("reactive: " + e);
             return shown.isEmpty() ? null : shown.get(0);
         }
+    }
+
+    /**
+     * A counterspell aimed at a spell that can't be countered: Sigarda cast with the mana of Delighted Halfling, a spell
+     * cast with Cavern of Souls, a Carnage Tyrant. The counterspell does nothing to it, so it only gives away the card
+     * (and, for Strix Serenade, a Bird to the opponent). The same test as {@link forge.ai.ability.CounterAi}.
+     */
+    private static boolean wastedCounter(final SpellAbility sa, final SpellAbility top) {
+        return sa != null && top != null && sa.getApi() == ApiType.Counter && top.isSpell() && !top.isCounterableBy(sa);
     }
 
     private boolean usesFlatMonteCarlo(final boolean mustRespond) {
@@ -3873,7 +3902,7 @@ public class AiController {
 
         // TODO: Hack for Phyrexian Dreadnought. Might need generalization (possibly its own AI logic)
         if ("Phyrexian Dreadnought".equals(ComputerUtilAbility.getAbilitySourceName(sa))) {
-            result = SpecialCardAi.PhyrexianDreadnought.reviseCreatureSacList(player, sa, result);
+            result = SpecialCardAi.PhyrexianDreadnought.reviseCreatureSacList(player, sa, new CardCollection(pool));
         }
 
         return result;

@@ -408,7 +408,7 @@ public final class RogueFlow {
 
     public void devWinRun() {
         if (currentRun == null) return;
-        String commanderName = currentRun.getCurrentCommanderName();
+        String commanderName = currentRun.getStartingCommanderName();
         currentRun.setRunWon(true);
         currentRun.getRunTimer().stop();
         RogueMetaProgress progress = RogueMetaProgress.getInstance();

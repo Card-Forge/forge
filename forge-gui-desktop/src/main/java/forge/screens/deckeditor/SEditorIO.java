@@ -62,6 +62,7 @@ public class SEditorIO {
                     VBrawlDecks.SINGLETON_INSTANCE.getLstDecks().setSelectedString(deckStr);
                     break;
                 case Commander:
+                case DuelCommander: // kept with the Commander decks
                     CCommanderDecks.SINGLETON_INSTANCE.refresh();
                     VCommanderDecks.SINGLETON_INSTANCE.getLstDecks().setSelectedString(deckStr);
                     break;

@@ -3,6 +3,7 @@ package forge.card;
 import static forge.assets.FSkin.getDefaultSkinFile;
 
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -24,6 +25,7 @@ import org.apache.commons.lang3.StringUtils;
 import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
+import com.badlogic.gdx.graphics.g2d.TextureRegion;
 import com.badlogic.gdx.math.Matrix4;
 import com.badlogic.gdx.math.Rectangle;
 import com.badlogic.gdx.utils.Align;
@@ -35,6 +37,7 @@ import forge.Forge;
 import forge.Graphics;
 import forge.card.CardRenderer.CardStackPosition;
 import forge.card.mana.ManaCost;
+import forge.card.mana.ManaCostShard;
 import forge.game.GameView;
 import forge.game.card.CardView;
 import forge.game.card.CardView.CardStateView;
@@ -79,6 +82,87 @@ public class CardImageRenderer {
     private static final float TYPE_BOX_RATIO = 0.85f; //height of the type line relative to the title bar, measured on the desktop render
     private static final Color[] FRAME_SPACECRAFT_COLOR = MODERN_FRAME ? new Color[] { Color.BLACK } : SPACECRAFT_PTBOX_COLOR;
     private static final Color[] FRAME_VEHICLE_COLOR = MODERN_FRAME ? new Color[] { new Color(128 / 255f, 96 / 255f, 64 / 255f, 1f) } : VEHICLE_PTBOX_COLOR;
+
+    // The title bar, type line and P/T box of printed cards are not a pale tint of the frame color, every kind of frame
+    // has a bar color of its own. These are meant to be tuned by eye against real cards.
+    private static final Color BAR_WHITE = Color.valueOf("#F5F2E6");
+    private static final Color BAR_BLUE = Color.valueOf("#C2D9EA");
+    private static final Color BAR_BLACK = Color.valueOf("#C5C1BE");
+    private static final Color BAR_RED = Color.valueOf("#F6C5AD");
+    private static final Color BAR_GREEN = Color.valueOf("#CAD9CC");
+    private static final Color BAR_GOLD = Color.valueOf("#E6D193");
+    private static final Color BAR_ARTIFACT = Color.valueOf("#D3DDE3");
+    private static final Color BAR_LAND = Color.valueOf("#DBCFC2");
+    private static final Color BAR_HYBRID = Color.valueOf("#D8D2CC");
+
+    /** @return the one color of the title bar, type line and P/T box, or else the tint of the frame colors */
+    private static Color[] getBarColors(CardStateView state, List<DetailColors> borderColors, Color[] frameColors) {
+        final DetailColors first = borderColors.get(0);
+        final Color bar;
+        if (state.isLand() && first != DetailColors.FACE_DOWN) {
+            bar = getLandBarColor(state, borderColors);
+        } else if (borderColors.size() == 2 && isHybridCost(state.getManaCost())) {
+            bar = BAR_HYBRID;
+        } else if (borderColors.size() > 1) {
+            bar = BAR_GOLD;
+        } else {
+            bar = getBarColor(first);
+        }
+        return bar != null ? new Color[] { bar }
+                : FSkinColor.tintColors(Color.WHITE, frameColors, CardRenderer.NAME_BOX_TINT);
+    }
+
+    /**
+     * A printed land is framed by the mana it can produce: one color has the bars of that color, two colors keep the
+     * neutral land bars (the text box shows both colors), three or more colors or any color have gold bars.
+     */
+    private static Color getLandBarColor(CardStateView state, List<DetailColors> borderColors) {
+        final ColorSet produced = state.origProduceMana();
+        final int count = produced == null ? 0 : produced.countColors();
+        if (state.origProduceAnyMana() || count > 2) {
+            return BAR_GOLD;
+        }
+        if (count == 2) {
+            return BAR_LAND;
+        }
+        if (count == 1) {
+            return getBarColor(CardDetailUtil.getColor(produced.iterator().next()));
+        }
+        //no colored mana: a colored land such as a land creature keeps its own color
+        return borderColors.size() > 1 || borderColors.get(0) == DetailColors.MULTICOLOR
+                ? BAR_LAND : getBarColor(borderColors.get(0));
+    }
+
+    /** @return null for a frame without a printed counterpart, such as a face down card */
+    private static Color getBarColor(DetailColors color) {
+        return switch (color) {
+            case WHITE -> BAR_WHITE;
+            case BLUE -> BAR_BLUE;
+            case BLACK -> BAR_BLACK;
+            case RED -> BAR_RED;
+            case GREEN -> BAR_GREEN;
+            case MULTICOLOR -> BAR_GOLD;
+            case COLORLESS -> BAR_ARTIFACT;
+            case LAND -> BAR_LAND;
+            default -> null;
+        };
+    }
+
+    /** Whether every colored symbol of the cost is a hybrid one, and there is at least one. */
+    private static boolean isHybridCost(ManaCost cost) {
+        if (cost == null) {
+            return false;
+        }
+        boolean hybrid = false;
+        for (final ManaCostShard shard : cost) {
+            if (shard.isMultiColor()) {
+                hybrid = true;
+            } else if (shard.isMonoColor() && !shard.isHybrid()) {
+                return false;
+            }
+        }
+        return hybrid;
+    }
 
     private static float barRx(float h) {
         return MODERN_FRAME ? h / 6 : 0;
@@ -222,7 +306,7 @@ public class CardImageRenderer {
         NAME_FONT = FSkinFont.forHeight(MANA_SYMBOL_SIZE);
         TYPE_FONT = FSkinFont.forHeight(MANA_SYMBOL_SIZE * 0.9f);
         TEXT_FONT = FSkinFont.forHeight(MANA_SYMBOL_SIZE * 0.95f);
-        PT_FONT = NAME_FONT;
+        PT_FONT = NAME_FONT.bold(); //like the name and the type line, P/T are bold on the card frame
         ADV_NAME_FONT = FSkinFont.forHeight(MANA_SYMBOL_SIZE * 0.8f); //the desktop shrinks the fonts of the adventure bars
         ADV_TYPE_FONT = FSkinFont.forHeight(MANA_SYMBOL_SIZE * 0.72f);
         LEVEL_FONT = FSkinFont.forHeight(MANA_SYMBOL_SIZE * 0.5f);
@@ -311,6 +395,21 @@ public class CardImageRenderer {
         }
     }
 
+    private static boolean artBuffersReady;
+
+    /**
+     * The pictures that stand in for missing art (card images off, art not there yet) are buffers of their own, made the
+     * first time they are drawn. Made while a frame is drawn into its buffer, they end that drawing: a buffer ends by binding
+     * the screen, not the one that was bound before it, so the rest of the card (the art box, the type line, the text) is
+     * drawn to the screen and the cached frame is left with the header and the background. So they are made before.
+     */
+    private static void prepareArtBuffers() {
+        if (artBuffersReady) {
+            return;
+        }
+        artBuffersReady = forgeArt.getTexture() != null && stretchedArt.getTexture() != null && dungeonArt.getTexture() != null;
+    }
+
     /**
      * The texture of a buffered image. The first call draws the image, and FBufferedImage hands the bounds of the graphics back as
      * the very objects it changed, so they are copied before and put back after, or the rest of the frame is clipped away.
@@ -324,6 +423,7 @@ public class CardImageRenderer {
         batch.setTransformMatrix(new Matrix4());
         final Texture texture;
         try {
+            prepareArtBuffers();
             texture = image.getTexture();
         } finally {
             batch.setTransformMatrix(transform);
@@ -353,60 +453,94 @@ public class CardImageRenderer {
         return image;
     }
 
+    /** Where the halves of a split card are and how big their pictures are, for a card of the size it was made for. */
+    private static final class SplitLayout {
+        float lx, ly, lw, lh, rx, ry, rw, rh; //where the halves are, turned
+        float leftTurn, rightTurn;
+        float below; //the black space under the halves
+        float leftW, leftH, rightW, rightH; //the upright pictures of the halves
+        float leftArtRatio, rightArtRatio;
+    }
+
+    private static SplitLayout splitLayout(boolean aftermath, float w, float h, float border) {
+        final SplitLayout d = new SplitLayout();
+        final float ix = border, iy = border, iw = w - 2 * border, ih = h - 2 * border;
+        final float outer = 0.6f * border;
+        if (aftermath) {
+            final float r = Math.min(w / 488f, h / 680f); //the sizes of the desktop frame
+            final float halfHeight = Math.round(370 * r);
+            final float widthAdjust = outer, heightAdjust = outer + MANA_SYMBOL_SIZE / 2;
+            //the first half upright on top, the second one turned to the right below it. The desktop lets them overlap by a
+            //few pixels, here the second one starts where the first one ends so nothing is covered.
+            d.lw = iw;
+            d.lh = halfHeight;
+            d.lx = ix;
+            d.ly = iy;
+            d.leftTurn = 0;
+            d.leftW = d.lw;
+            d.leftH = d.lh;
+            d.leftArtRatio = 2.719f;
+            final float localW = ih - halfHeight - heightAdjust, localH = iw;
+            d.rw = localH;
+            d.rh = localW;
+            d.rx = ix - widthAdjust;
+            d.ry = iy + halfHeight;
+            d.rightTurn = -90;
+            d.rightW = localW;
+            d.rightH = localH;
+            d.rightArtRatio = 1.714f;
+            d.below = heightAdjust;
+        } else {
+            final float widthAdjust = outer + MANA_SYMBOL_SIZE / 2;
+            final float heightAdjust = ih - widthAdjust - border;
+            final float localW = heightAdjust / 2, localH = iw + widthAdjust;
+            //the first half below, the second one above it, both turned to the left
+            d.lw = d.rw = localH;
+            d.lh = d.rh = localW;
+            d.lx = d.rx = ix;
+            d.ly = iy + ih - widthAdjust - localW;
+            d.ry = iy;
+            d.leftTurn = d.rightTurn = 90;
+            d.leftW = d.rightW = localW;
+            d.leftH = d.rightH = localH;
+            d.leftArtRatio = d.rightArtRatio = 1.443f;
+            d.below = widthAdjust;
+        }
+        return d;
+    }
+
     /**
      * Draws a split card like the desktop: the black border of the card, and two frames of their own. Both halves are
      * turned a quarter to the left (an Aftermath card has its first half upright and the second one turned to the right).
      * A half is drawn once, upright, into a texture, then that texture is drawn turned on every frame.
      */
     private static void drawSplitFrames(Graphics g, CardView card, float x, float y, float w, float h, boolean useCardBGTexture, boolean noText, boolean showArtist, boolean useEditionLabel) {
-        updateStaticFields(w, h);
-        final float ratio = Math.min(w / BASE_IMAGE_WIDTH, h / BASE_IMAGE_HEIGHT);
-        final float border = w * BLACK_BORDER_THICKNESS_RATIO;
+        // The halves are laid out at the reference size and the pictures are scaled, so the text does not wrap and jump to
+        // another font size while the card is resized, like in a scrolling carousel.
+        final float baseAspect = BASE_IMAGE_WIDTH / BASE_IMAGE_HEIGHT;
+        final boolean cardShaped = Math.abs(w / h - baseAspect) < 0.02f * baseAspect;
+        final float refW = cardShaped ? BASE_IMAGE_WIDTH * (Math.min(w / BASE_IMAGE_WIDTH, h / BASE_IMAGE_HEIGHT) <= 1.5f ? 1f : 2f) : w;
+        final float refH = cardShaped ? refW / baseAspect : h;
+        updateStaticFields(refW, refH);
+        final float refBorder = refW * BLACK_BORDER_THICKNESS_RATIO;
+        final CardStateView left = card.getLeftSplitState(), right = card.getRightSplitState();
+        final boolean aftermath = right.hasAftermath() || (right.getOracleText() != null && right.getOracleText().startsWith("Aftermath"));
+        final SplitLayout ref = splitLayout(aftermath, refW, refH, refBorder);
+        final float refRatio = Math.min(refW / BASE_IMAGE_WIDTH, refH / BASE_IMAGE_HEIGHT);
+        final FBufferedImage leftImage = splitHalfImage(card, left, 0, ref.leftW, ref.leftH, refRatio, refBorder, ref.leftArtRatio, aftermath, useCardBGTexture, noText, useEditionLabel);
+        final FBufferedImage rightImage = splitHalfImage(card, right, 1, ref.rightW, ref.rightH, refRatio, refBorder, ref.rightArtRatio, aftermath, useCardBGTexture, noText, useEditionLabel);
+
+        //where everything goes on the screen: the reference layout, scaled
+        final float sx = w / refW, sy = h / refH;
+        final float border = refBorder * sx;
         final float cardCorner = w * CARD_CORNER_RATIO;
         g.fillMaskedRoundRect(Color.BLACK, Color.BLACK, x, y, w, h, cardCorner, cardCorner, true, true);
         final float ix = x + border, iy = y + border, iw = w - 2 * border, ih = h - 2 * border;
-        final float outer = 0.6f * border;
-        final CardStateView left = card.getLeftSplitState(), right = card.getRightSplitState();
         final float alpha = g.getfloatAlphaComposite();
-        final FBufferedImage leftImage, rightImage;
-        final float lx, ly, lw, lh, rx, ry, rw, rh; //where the halves are, turned
-        final float leftTurn, rightTurn;
-        final float below; //the black space under the halves, for the name of the artist
-        if (right.hasAftermath() || (right.getOracleText() != null && right.getOracleText().startsWith("Aftermath"))) {
-            final float r = Math.min(w / 488f, h / 680f); //the sizes of the desktop frame
-            final float halfHeight = Math.round(370 * r);
-            final float widthAdjust = outer, heightAdjust = outer + MANA_SYMBOL_SIZE / 2;
-            //the first half upright on top, the second one turned to the right below it. The desktop lets them overlap by a
-            //few pixels, here the second one starts where the first one ends so nothing is covered.
-            lw = iw;
-            lh = halfHeight;
-            lx = ix;
-            ly = iy;
-            leftTurn = 0;
-            leftImage = splitHalfImage(card, left, 0, lw, lh, ratio, border, 2.719f, true, useCardBGTexture, noText, useEditionLabel);
-            final float localW = ih - halfHeight - heightAdjust, localH = iw;
-            rw = localH;
-            rh = localW;
-            rx = ix - widthAdjust;
-            ry = iy + halfHeight;
-            rightTurn = -90;
-            rightImage = splitHalfImage(card, right, 1, localW, localH, ratio, border, 1.714f, true, useCardBGTexture, noText, useEditionLabel);
-            below = heightAdjust;
-        } else {
-            final float widthAdjust = outer + MANA_SYMBOL_SIZE / 2;
-            final float heightAdjust = ih - widthAdjust - border;
-            final float localW = heightAdjust / 2, localH = iw + widthAdjust;
-            //the first half below, the second one above it, both turned to the left
-            lw = rw = localH;
-            lh = rh = localW;
-            lx = rx = ix;
-            ly = iy + ih - widthAdjust - localW;
-            ry = iy;
-            leftTurn = rightTurn = 90;
-            leftImage = splitHalfImage(card, left, 0, localW, localH, ratio, border, 1.443f, false, useCardBGTexture, noText, useEditionLabel);
-            rightImage = splitHalfImage(card, right, 1, localW, localH, ratio, border, 1.443f, false, useCardBGTexture, noText, useEditionLabel);
-            below = widthAdjust;
-        }
+        final float lx = x + ref.lx * sx, ly = y + ref.ly * sy, lw = ref.lw * sx, lh = ref.lh * sy;
+        final float rx = x + ref.rx * sx, ry = y + ref.ry * sy, rw = ref.rw * sx, rh = ref.rh * sy;
+        final float leftTurn = ref.leftTurn, rightTurn = ref.rightTurn;
+        final float below = ref.below * sy; //the black space under the halves, for the name of the artist
         g.resetAlphaComposite(); //the alpha is applied once, when the halves are drawn
         final Texture leftTexture = textureOf(g, leftImage), rightTexture = textureOf(g, rightImage);
         if (alpha < 1) {
@@ -442,6 +576,10 @@ public class CardImageRenderer {
     // initializer of CardImageRenderer needs the skin and the assets (textures), so it must not run before GL is ready.
     public static final class FrameCache {
         private static final int SIZE = 48;
+        // The frames are GL textures (4 bytes a pixel), outside the Java heap but still memory of the device. A frame at
+        // the reference size is about 0.18M pixels, one at twice that 0.73M and one at three times that 1.63M, so this is
+        // room for about 16 of the middle kind (~48 MB) or all 48 of the first. See CardFrameScale for which is used.
+        private static final long MAX_PIXELS = 12_000_000L;
         static final Map<String, FBufferedImage> MAP = new LinkedHashMap<>(64, 0.75f, true) {
             @Override
             protected boolean removeEldestEntry(Map.Entry<String, FBufferedImage> eldest) {
@@ -452,6 +590,25 @@ public class CardImageRenderer {
                 return false;
             }
         };
+
+        private static long pixels(final FBufferedImage image) {
+            return (long) image.getWidth() * (long) image.getHeight();
+        }
+
+        /** Drops the least recently used frames until the rest fit the budget; the newest frame always stays. */
+        static void trim() {
+            long total = 0;
+            for (final FBufferedImage image : MAP.values()) {
+                total += pixels(image);
+            }
+            final Iterator<FBufferedImage> it = MAP.values().iterator();
+            while (total > MAX_PIXELS && MAP.size() > 1 && it.hasNext()) {
+                final FBufferedImage eldest = it.next();
+                total -= pixels(eldest);
+                eldest.clear();
+                it.remove();
+            }
+        }
 
         public static void clear() {
             for (FBufferedImage image : MAP.values()) {
@@ -465,6 +622,18 @@ public class CardImageRenderer {
     /** Drops all cached frames, for example after the GL context was lost. */
     public static void clearFrameCache() {
         FrameCache.clear();
+    }
+
+    private static boolean fixedLayout;
+
+    /**
+     * While set, a generated frame is always laid out at the reference size (360x504), whatever its shape, and that
+     * picture is scaled to the size asked for. Without it only frames of the card shape are. The fonts come in whole sizes, so laying the frame out at every size separately makes the
+     * rules text wrap and scale differently from one size to the next; a scaled picture keeps it identical.
+     * Needs the frame cache, without it the frame is laid out at the size asked for. Call from the render thread.
+     */
+    public static void setFixedLayout(final boolean fixed) {
+        fixedLayout = fixed;
     }
 
     public static void drawCardImage(Graphics g, CardView card, boolean altState, float x, float y, float w, float h, CardStackPosition pos, boolean useCardBGTexture, boolean noText, boolean isChoiceList, boolean showArtist, boolean showArtBox, boolean useEditionLabel) {
@@ -484,7 +653,15 @@ public class CardImageRenderer {
             drawCardImageLive(g, card, altState, x, y, w, h, pos, useCardBGTexture, noText, isChoiceList, showArtist, showArtBox, useEditionLabel);
             return;
         }
-        final int cw = (int) Math.ceil(w / 8f) * 8, ch = (int) Math.ceil(h / 8f) * 8;
+        // A frame of the card shape is laid out at the reference size, or at 2 or 3 times that when the card is shown bigger so
+        // the picture is never stretched (see CardFrameScale), and the picture is scaled, so the text does not wrap and jump
+        // to another font size while the card is resized, like in a scrolling carousel. Other shapes are laid out at the
+        // size asked for.
+        final float baseAspect = BASE_IMAGE_WIDTH / BASE_IMAGE_HEIGHT;
+        final boolean cardShaped = Math.abs(w / h - baseAspect) < 0.02f * baseAspect;
+        final float refScale = fixedLayout ? 1f : CardFrameScale.refScale(Math.min(w / BASE_IMAGE_WIDTH, h / BASE_IMAGE_HEIGHT));
+        final int cw = fixedLayout || cardShaped ? (int) (BASE_IMAGE_WIDTH * refScale) : (int) Math.ceil(w / 8f) * 8;
+        final int ch = fixedLayout || cardShaped ? (int) (BASE_IMAGE_HEIGHT * refScale) : (int) Math.ceil(h / 8f) * 8;
         final Object art = CardRenderer.getCardArt(card); //the art can arrive later, then the picture changes
         final String key = card.getId() + "|" + altState + "|" + isChoiceList + "|" + card.isFaceDown() + "|" + MatchController.instance.mayView(card)
                 + "|" + useCardBGTexture + Forge.allowCardBG + noText + showArtist + showArtBox + useEditionLabel + "|" + cw + "x" + ch
@@ -505,6 +682,7 @@ public class CardImageRenderer {
                 }
             };
             frameCache.put(key, image);
+            FrameCache.trim();
         }
         final float alpha = g.getfloatAlphaComposite();
         g.resetAlphaComposite(); //the alpha is applied once, when the texture is drawn
@@ -587,7 +765,7 @@ public class CardImageRenderer {
         float headerHeight = getHeaderHeight();
 
         //draw header containing name and mana cost
-        Color[] headerColors = FSkinColor.tintColors(Color.WHITE, colors, CardRenderer.NAME_BOX_TINT);
+        Color[] headerColors = getBarColors(state, borderColors, colors);
         drawHeader(g, card, state, headerColors, x, y, w, headerHeight, isFaceDown && !altState, false);
 
         if (pos == CardStackPosition.BehindVert) {
@@ -700,7 +878,7 @@ public class CardImageRenderer {
         //draw P/T box
         if (onTop && ptBoxHeight > 0) {
             //only needed if on top since otherwise P/T will be hidden
-            Color[] ptColors = FSkinColor.tintColors(Color.WHITE, colors, CardRenderer.PT_BOX_TINT);
+            Color[] ptColors = headerColors;
             if (MODERN_FRAME) //like the desktop: centered on the bottom edge of the text box, ending where the text box ends
                 drawPtBox(g, state, ptColors, x, y - ptBoxHeight / 2, w - artInset, ptBoxHeight, noText);
             else
@@ -771,7 +949,7 @@ public class CardImageRenderer {
     private static void drawHeader(Graphics g, CardView card, CardStateView state, Color[] colors, float x, float y, float w, float h, boolean noText, boolean isAdventure) {
         //like on the desktop the bars of an adventure are plain gray bands with white text inside of the frame of the box
         final boolean band = MODERN_FRAME && isAdventure;
-        final FSkinFont nameFont = band ? ADV_NAME_FONT : NAME_FONT;
+        final FSkinFont nameFont = (band ? ADV_NAME_FONT : NAME_FONT).bold();
         final Color textColor = band ? Color.WHITE : Color.BLACK;
         if (band) {
             fillColorBackground(g, colors, x, y, w, h);
@@ -917,7 +1095,8 @@ public class CardImageRenderer {
                             else {
                                 altArt = CardRenderer.getCardArt(cv.getAlternateState().getImageKey(), cv.isSplitCard(), cv.getAlternateState().isPlane() || cv.getAlternateState().isPhenomenon(), cv.getText().contains("Aftermath"),
                                         cv.getAlternateState().getType().hasSubtype("Saga"), cv.getAlternateState().getType().hasSubtype("Class") || cv.getAlternateState().getType().hasSubtype("Case"), cv.getAlternateState().getType().isDungeon(),
-                                        cv.isFlipCard(), cv.getAlternateState().isPlaneswalker(), CardRenderer.isModernFrame(cv), cv.getAlternateState().getType().isBattle());
+                                        cv.isFlipCard(), cv.getAlternateState().isPlaneswalker(), CardRenderer.isModernFrame(cv), cv.getAlternateState().getType().isBattle(),
+                                        cv.getAlternateState().getType().hasSubtype("Saga") && cv.getAlternateState().getType().isCreature());
                             }
                         }
                     }
@@ -1071,9 +1250,21 @@ public class CardImageRenderer {
             g.drawImage(cardArt, x, y, w, h);
     }
 
+    /** The widest a set logo may be drawn, as a multiple of its height. */
+    private static final float MAX_SET_LOGO_ASPECT = 2f;
+
+    /**
+     * A split card has one set symbol, not one for each half: on the first half of an Aftermath card, which is the main
+     * one, and on the second half of the others, like on the real cards.
+     */
+    private static boolean showsSetSymbol() {
+        final SplitHalf half = splitHalf;
+        return half == null || half.aftermath == half.first;
+    }
+
     private static void drawTypeLine(Graphics g, CardStateView state, boolean canShow, Color[] colors, float x, float y, float w, float h, boolean noText, boolean noRarity, boolean isAdventure, boolean useEditionLabel) {
         final boolean band = MODERN_FRAME && isAdventure;
-        final FSkinFont typeFont = band ? ADV_TYPE_FONT : TYPE_FONT;
+        final FSkinFont typeFont = (band ? ADV_TYPE_FONT : TYPE_FONT).bold();
         final Color textColor = band ? Color.WHITE : Color.BLACK;
         if (band) {
             fillColorBackground(g, colors, x, y, w, h);
@@ -1092,7 +1283,7 @@ public class CardImageRenderer {
         float padding = MODERN_FRAME ? h / 3 : h / 8;
 
         //draw rarity: edition text box (deck-editor style) or classic anvil set icons
-        if (!noRarity && state != null) {
+        if (!noRarity && state != null && showsSetSymbol()) {
             if (useEditionLabel) {
                 String set = canShow ? state.getSetCode() : CardEdition.UNKNOWN_CODE;
                 CardRarity rarity = canShow ? state.getRarity() : CardRarity.Unknown;
@@ -1109,7 +1300,14 @@ public class CardImageRenderer {
             } else {
                 float iconSize = h * 0.9f;
                 float iconPadding = (h - iconSize) / 2;
-                w -= iconSize + iconPadding * 2;
+                final TextureRegion logo = canShow ? SetLogos.get(state.getSetCode()) : null;
+                // a logo is as high as the icon and as wide as it is, up to a limit: M11 is twice as wide as high
+                float iconWidth = iconSize;
+                if (logo != null) {
+                    final float aspect = (float) logo.getRegionWidth() / logo.getRegionHeight();
+                    iconWidth = Math.min(iconSize * aspect, iconSize * MAX_SET_LOGO_ASPECT);
+                }
+                w -= iconWidth + iconPadding * 2;
                 CardRarity rarity = state.getRarity();
                 FSkinImage image = rarity == null ? FSkinImage.SET_SPECIAL : switch (rarity) {
                     case Special -> FSkinImage.SET_SPECIAL;
@@ -1118,7 +1316,11 @@ public class CardImageRenderer {
                     case Uncommon -> FSkinImage.SET_UNCOMMON;
                     default -> FSkinImage.SET_COMMON;
                 };
-                g.drawImage(image, x + w + iconPadding, y + (h - iconSize) / 2, iconSize, iconSize);
+                if (logo != null) {
+                    CardRenderer.drawSetLogo(g, logo, rarity, x + w + iconPadding, y + (h - iconSize) / 2, iconWidth, iconSize);
+                } else {
+                    g.drawImage(image, x + w + iconPadding, y + (h - iconSize) / 2, iconSize, iconSize);
+                }
             }
         }
 
@@ -1135,7 +1337,10 @@ public class CardImageRenderer {
     }
 
     //use text renderer to handle mana symbols and reminder text
-    private static final TextRenderer cardTextRenderer = new TextRenderer(true);
+    //the reminder text of the card frame is italic, like on a printed card
+    private static final TextRenderer cardTextRenderer = new TextRenderer(true, true);
+    //the details panel keeps its regular reminder text and has its own renderer, so the two never re-break each other's text
+    private static final TextRenderer detailsTextRenderer = new TextRenderer(true);
 
     private static void drawTextBox(Graphics g, CardView card, CardStateView state, Color[] colors, float x, float y, float w, float h, boolean onTop, boolean useCardBGTexture, boolean noText, boolean altstate, boolean isFacedown, boolean canShow, boolean isChoiceList, boolean isArtVisible) {
         if (card.hasSecondaryState() || card.hasPreparedSpell()) {
@@ -1370,7 +1575,7 @@ public class CardImageRenderer {
 
     private static TextRenderer getRowTextRenderer(int index) {
         while (rowTextRenderers.size() <= index) {
-            rowTextRenderers.add(new TextRenderer(true));
+            rowTextRenderers.add(new TextRenderer(true, true));
         }
         return rowTextRenderers.get(index);
     }
@@ -2263,7 +2468,7 @@ public class CardImageRenderer {
         y += padY;
         w -= 2 * padX;
         h -= 2 * padY;
-        cardTextRenderer.drawText(g, CardDetailUtil.composeCardText(state, gameView, canShow), TEXT_FONT, Color.BLACK, x, y, w, h, y, h, true, Align.left, false);
+        detailsTextRenderer.drawText(g, CardDetailUtil.composeCardText(state, gameView, canShow), TEXT_FONT, Color.BLACK, x, y, w, h, y, h, true, Align.left, false);
     }
 
     private static void drawDetailsIdAndPtBox(Graphics g, CardStateView state, boolean canShow, Color idForeColor, Color[] colors, float x, float y, float w, float h) {
@@ -2279,7 +2484,7 @@ public class CardImageRenderer {
             return;
         }
 
-        TextBounds bounds = cardTextRenderer.getBounds(ptText, PT_FONT);
+        TextBounds bounds = detailsTextRenderer.getBounds(ptText, NAME_FONT);
         float padding = getCapHeight(PT_FONT) / 2;
         float boxWidth = Math.min(bounds.width + 2 * padding,
                 w - idWidth - padding); //prevent box overlapping ID
@@ -2288,6 +2493,6 @@ public class CardImageRenderer {
 
         fillColorBackground(g, state.isVehicle() ? VEHICLE_PTBOX_COLOR : state.isSpaceCraft() ? SPACECRAFT_PTBOX_COLOR : colors, x, y, w, h);
         g.drawRect(BORDER_THICKNESS, Color.BLACK, x, y, w, h);
-        cardTextRenderer.drawText(g, ptText, PT_FONT, state.isVehicle() || state.isSpaceCraft() ? Color.WHITE : Color.BLACK, x, y, w, h, y, h, false, Align.center, true);
+        detailsTextRenderer.drawText(g, ptText, NAME_FONT, state.isVehicle() || state.isSpaceCraft() ? Color.WHITE : Color.BLACK, x, y, w, h, y, h, false, Align.center, true);
     }
 }

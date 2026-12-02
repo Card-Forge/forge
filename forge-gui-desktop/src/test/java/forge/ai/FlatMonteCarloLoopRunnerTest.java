@@ -85,7 +85,12 @@ public class FlatMonteCarloLoopRunnerTest extends AITest {
                             .append(c.hasKeyword("Lifelink") ? " lifelink" : "").append("; ");
                 }
             }
-            now.append(']');
+            now.append("] pool ").append(ai.getManaPool().totalMana()).append(" tapped");
+            for (final Card c : ai.getCardsIn(ZoneType.Battlefield)) {
+                if (c.isTapped()) {
+                    now.append(' ').append(c.getName());
+                }
+            }
             if (!now.toString().equals(last)) {
                 last = now.toString();
                 trace.append(steps).append(": ").append(last).append('\n');
@@ -2088,6 +2093,356 @@ public class FlatMonteCarloLoopRunnerTest extends AITest {
         addCardToZone("Sanguine Bond", ai, ZoneType.Battlefield); // the piece that completes it
         runTurn();
         AssertJUnit.assertTrue("the earlier life loss is not the loop: the Soul Feast starts it\n" + trace + gameStateToString(game),
+                game.isGameOver() || opp.getLife() <= 0);
+    }
+
+    @Test(timeOut = 120000)
+    public void aWholeTurnWithLeylineOfTheVoidAndHelmOfObedienceEmptiesTheLibrary() {
+        elfDeckWith(0);
+        addCards("Swamp", 2, ai);
+        addCardToZone("Leyline of the Void", ai, ZoneType.Battlefield);
+        addCardToZone("Helm of Obedience", ai, ZoneType.Battlefield);
+        runTurn();
+        AssertJUnit.assertTrue("the Leyline exiles what the Helm mills, so no creature stops it\n" + trace + gameStateToString(game),
+                game.isGameOver() || opp.getCardsIn(ZoneType.Library).isEmpty());
+    }
+
+    @Test(timeOut = 120000)
+    public void aWholeTurnWithSpikeFeederAndArchangelOfThuneKillsTheOpponent() {
+        elfDeckWith(0);
+        addCards("Plains", 5, ai);
+        final Card angel = addCardToZone("Archangel of Thune", ai, ZoneType.Battlefield);
+        angel.setSickness(false);
+        final Card feeder = addCardToZone("Spike Feeder", ai, ZoneType.Battlefield);
+        feeder.addCounterInternal(forge.game.card.CounterEnumType.P1P1, 2, ai, false, null, null);
+        opp.setLife(30, null);
+        runTurn();
+        AssertJUnit.assertTrue("two life for a counter, a counter back from the Archangel, until it is big enough\n" + trace
+                + gameStateToString(game), game.isGameOver() || opp.getLife() <= 0);
+    }
+
+    @Test(timeOut = 120000)
+    public void theFeederPlanStepsAsideForAFlyingBlockerButNotWithoutOne() {
+        setUp();
+        final Card angel = addCardToZone("Archangel of Thune", ai, ZoneType.Battlefield);
+        angel.setSickness(false);
+        final Card feeder = addCardToZone("Spike Feeder", ai, ZoneType.Battlefield);
+        feeder.addCounterInternal(forge.game.card.CounterEnumType.P1P1, 2, ai, false, null, null);
+        opp.setLife(30, null);
+        AssertJUnit.assertNotNull("no blocker: the plan grows the Archangel", LoopRunner.next(ai, abilitiesOf(feeder, angel), s -> true));
+        addCardToZone("Suntail Hawk", opp, ZoneType.Battlefield);
+        AssertJUnit.assertNull("a flying blocker stops the Archangel whatever its size: the plan has no step",
+                LoopRunner.next(ai, abilitiesOf(feeder, angel), s -> true));
+    }
+
+    @Test(timeOut = 120000)
+    public void theLotusStillPaysTheRedOfAFireballWhileTheLoopRuns() {
+        elfDeckWith(0, "Fireball");
+        addCards("Island", 2, ai); // no Mountain: the red can only come from the Lotus
+        final Card nav = addCardToZone("Deadeye Navigator", ai, ZoneType.Battlefield);
+        final Card exarch = addCardToZone("Deceiver Exarch", ai, ZoneType.Battlefield);
+        addCardToZone("Gilded Lotus", ai, ZoneType.Battlefield);
+        nav.setPairedWith(exarch);
+        exarch.setPairedWith(nav);
+        game.getAction().checkStateEffects(true);
+        opp.setLife(6, null);
+        runTurn();
+        AssertJUnit.assertTrue("the Lotus makes blue for the flicker and red for the Fireball\n" + trace + gameStateToString(game),
+                game.isGameOver() || opp.getLife() <= 0);
+    }
+
+    @Test(timeOut = 120000)
+    public void theHelmIsLeftAloneWhenTheOpponentsLibraryIsAlreadyEmpty() {
+        elfDeckWith(0);
+        addCards("Swamp", 2, ai);
+        addCardToZone("Leyline of the Void", ai, ZoneType.Battlefield);
+        final Card helm = addCardToZone("Helm of Obedience", ai, ZoneType.Battlefield);
+        for (final Card c : new forge.game.card.CardCollection(opp.getCardsIn(ZoneType.Library))) {
+            game.getAction().exile(c, null, null);
+        }
+        runTurn();
+        AssertJUnit.assertTrue("nothing to mill: the Helm stays untapped\n" + trace + gameStateToString(game), helm.isUntapped());
+    }
+
+    @Test(timeOut = 120000)
+    public void theAscendancyPlanBouncesCastsAndBouncesAgain() {
+        elfDeckWith(0);
+        final Card ascendancy = addCardToZone("Jeskai Ascendancy", ai, ZoneType.Battlefield);
+        final Card crypt = addCardToZone("Tormod's Crypt", ai, ZoneType.Battlefield);
+        final Card hawk = addCardToZone("Suntail Hawk", ai, ZoneType.Battlefield);
+        hawk.setSickness(false);
+        // what Retraction Helix gives the Hawk until end of turn
+        final SpellAbility granted = forge.game.ability.AbilityFactory.getAbility("AB$ ChangeZone | Cost$ T | ValidTgts$ Permanent.nonLand"
+                + " | TgtPrompt$ Select target nonland permanent | Origin$ Battlefield | Destination$ Hand", hawk);
+        hawk.addSpellAbility(granted);
+        game.getAction().checkStateEffects(true);
+        opp.setLife(30, null);
+        final java.util.List<SpellAbility> all = new ArrayList<>(abilitiesOf(hawk));
+        final SpellAbility cast = crypt.getFirstSpellAbility();
+        cast.setActivatingPlayer(ai);
+        all.add(cast);
+
+        final SpellAbility first = LoopRunner.next(ai, all, s -> true);
+        AssertJUnit.assertNotNull("the Hawk is ready: it bounces the Crypt", first);
+        AssertJUnit.assertEquals(hawk, first.getHostCard());
+        AssertJUnit.assertTrue("aimed at the Crypt", first.getTargets().contains(crypt));
+
+        // the Crypt is in hand and the Hawk is tapped
+        final Card back = game.getAction().moveToHand(crypt, null);
+        hawk.tap(null, null);
+        final SpellAbility recast = back.getFirstSpellAbility();
+        recast.setActivatingPlayer(ai);
+        final java.util.List<SpellAbility> second = new ArrayList<>(abilitiesOf(hawk));
+        second.add(recast);
+        final SpellAbility step = LoopRunner.next(ai, second, s -> true);
+        AssertJUnit.assertNotNull("the Hawk is tapped: the Crypt is cast again for the Ascendancy to untap it", step);
+        AssertJUnit.assertEquals("Tormod's Crypt", step.getHostCard().getName());
+
+        // cast and untapped: the Hawk bounces it once more
+        game.getAction().moveToPlay(back, null, forge.game.ability.AbilityKey.newMap());
+        hawk.untap();
+        final java.util.List<SpellAbility> third = new ArrayList<>(abilitiesOf(hawk));
+        final SpellAbility again = LoopRunner.next(ai, third, s -> true);
+        AssertJUnit.assertNotNull("untapped again: bounce, and round it goes", again);
+        AssertJUnit.assertEquals(hawk, again.getHostCard());
+        AssertJUnit.assertNotNull(ascendancy);
+    }
+
+    @Test(timeOut = 120000)
+    public void aBounceThatOnlyReturnsLandsIsNotAnAscendancyLoop() {
+        elfDeckWith(0);
+        addCardToZone("Jeskai Ascendancy", ai, ZoneType.Battlefield);
+        final Card hawk = addCardToZone("Suntail Hawk", ai, ZoneType.Battlefield);
+        hawk.setSickness(false);
+        hawk.addSpellAbility(forge.game.ability.AbilityFactory.getAbility("AB$ ChangeZone | Cost$ T | ValidTgts$ Land"
+                + " | TgtPrompt$ Select target land | Origin$ Battlefield | Destination$ Hand", hawk));
+        final Card crypt = addCardToZone("Tormod's Crypt", ai, ZoneType.Hand);
+        game.getAction().checkStateEffects(true);
+        opp.setLife(30, null);
+        final java.util.List<SpellAbility> all = new ArrayList<>(abilitiesOf(hawk));
+        final SpellAbility cast = crypt.getFirstSpellAbility();
+        cast.setActivatingPlayer(ai);
+        all.add(cast);
+        AssertJUnit.assertNull("the Hawk can only return lands: casting the Crypt for the Ascendancy leads nowhere",
+                LoopRunner.next(ai, all, s -> true));
+    }
+
+    @Test(timeOut = 120000)
+    public void aBounceThatCanNotTargetTheArtifactIsNotAnAscendancyLoop() {
+        elfDeckWith(0);
+        addCardToZone("Jeskai Ascendancy", ai, ZoneType.Battlefield);
+        final Card crypt = addCardToZone("Tormod's Crypt", ai, ZoneType.Battlefield);
+        crypt.addIntrinsicKeyword("Shroud");
+        final Card hawk = addCardToZone("Suntail Hawk", ai, ZoneType.Battlefield);
+        hawk.setSickness(false);
+        hawk.addSpellAbility(forge.game.ability.AbilityFactory.getAbility("AB$ ChangeZone | Cost$ T | ValidTgts$ Permanent.nonLand"
+                + " | TgtPrompt$ Select target nonland permanent | Origin$ Battlefield | Destination$ Hand", hawk));
+        game.getAction().checkStateEffects(true);
+        opp.setLife(30, null);
+        AssertJUnit.assertNull("the Crypt has shroud: the Hawk can not return it, so there is no loop",
+                LoopRunner.next(ai, abilitiesOf(hawk), s -> true));
+    }
+
+    @Test(timeOut = 120000)
+    public void aTappedHawkThatIsBigEnoughStillCastsTheArtifactToUntap() {
+        elfDeckWith(0);
+        addCardToZone("Jeskai Ascendancy", ai, ZoneType.Battlefield);
+        final Card hawk = addCardToZone("Suntail Hawk", ai, ZoneType.Battlefield);
+        hawk.setSickness(false);
+        hawk.addSpellAbility(forge.game.ability.AbilityFactory.getAbility("AB$ ChangeZone | Cost$ T | ValidTgts$ Permanent.nonLand"
+                + " | TgtPrompt$ Select target nonland permanent | Origin$ Battlefield | Destination$ Hand", hawk));
+        final Card crypt = addCardToZone("Tormod's Crypt", ai, ZoneType.Hand);
+        hawk.tap(null, null);
+        game.getAction().checkStateEffects(true);
+        opp.setLife(1, null); // the Hawk is big enough already, but it is tapped
+        final java.util.List<SpellAbility> all = new ArrayList<>(abilitiesOf(hawk));
+        final SpellAbility cast = crypt.getFirstSpellAbility();
+        cast.setActivatingPlayer(ai);
+        all.add(cast);
+        final SpellAbility step = LoopRunner.next(ai, all, s -> true);
+        AssertJUnit.assertNotNull("the Ascendancy has to untap the Hawk before it can attack", step);
+        AssertJUnit.assertEquals("Tormod's Crypt", step.getHostCard().getName());
+    }
+
+    @Test(timeOut = 120000)
+    public void aBigDefenderDoesNotStopTheAscendancyLoop() {
+        elfDeckWith(0);
+        addCardToZone("Jeskai Ascendancy", ai, ZoneType.Battlefield);
+        final Card wall = addCardToZone("Wall of Razors", ai, ZoneType.Battlefield);
+        wall.setSickness(false);
+        final Card crypt = addCardToZone("Tormod's Crypt", ai, ZoneType.Battlefield);
+        final Card hawk = addCardToZone("Suntail Hawk", ai, ZoneType.Battlefield);
+        hawk.setSickness(false);
+        hawk.addSpellAbility(forge.game.ability.AbilityFactory.getAbility("AB$ ChangeZone | Cost$ T | ValidTgts$ Permanent.nonLand"
+                + " | TgtPrompt$ Select target nonland permanent | Origin$ Battlefield | Destination$ Hand", hawk));
+        game.getAction().checkStateEffects(true);
+        opp.setLife(wall.getNetPower(), null); // the Wall is lethal on paper, but it has defender: the Hawk is the attacker
+        final SpellAbility step = LoopRunner.next(ai, abilitiesOf(hawk), s -> true);
+        AssertJUnit.assertNotNull("the Hawk is too small yet: the loop goes on although the Wall is big enough", step);
+        AssertJUnit.assertEquals(hawk, step.getHostCard());
+        AssertJUnit.assertNotNull(crypt);
+    }
+
+    @Test(timeOut = 120000)
+    public void aCreatureThatCanAttackAsThoughItHadHasteIsTheAscendancyAttacker() {
+        elfDeckWith(0);
+        addCardToZone("Jeskai Ascendancy", ai, ZoneType.Battlefield);
+        addCardToZone("Tormod's Crypt", ai, ZoneType.Battlefield);
+        final Card hawk = addCardToZone("Suntail Hawk", ai, ZoneType.Battlefield);
+        hawk.setSickness(false);
+        hawk.addSpellAbility(forge.game.ability.AbilityFactory.getAbility("AB$ ChangeZone | Cost$ T | ValidTgts$ Permanent.nonLand"
+                + " | TgtPrompt$ Select target nonland permanent | Origin$ Battlefield | Destination$ Hand", hawk));
+        final Card bears = addCardToZone("Grizzly Bears", ai, ZoneType.Battlefield); // just entered: sick
+        final Card aura = addCardToZone("Instill Energy", ai, ZoneType.Battlefield);
+        aura.attachToEntity(bears, null);
+        game.getAction().checkStateEffects(true);
+        opp.setLife(2, null); // the Bears are lethal and can attack through the Aura; the Hawk alone is not
+        AssertJUnit.assertNull("the Bears can attack as though they had haste: big enough, no more looping",
+                LoopRunner.next(ai, abilitiesOf(hawk), s -> true));
+    }
+
+    @Test(timeOut = 120000)
+    public void aPhasedOutCreatureDoesNotStopTheAscendancyLoop() {
+        elfDeckWith(0);
+        addCardToZone("Jeskai Ascendancy", ai, ZoneType.Battlefield);
+        addCardToZone("Tormod's Crypt", ai, ZoneType.Battlefield);
+        final Card hawk = addCardToZone("Suntail Hawk", ai, ZoneType.Battlefield);
+        hawk.setSickness(false);
+        hawk.addSpellAbility(forge.game.ability.AbilityFactory.getAbility("AB$ ChangeZone | Cost$ T | ValidTgts$ Permanent.nonLand"
+                + " | TgtPrompt$ Select target nonland permanent | Origin$ Battlefield | Destination$ Hand", hawk));
+        final Card wurm = addCardToZone("Craw Wurm", ai, ZoneType.Battlefield);
+        wurm.setSickness(false);
+        wurm.phase(false);
+        game.getAction().checkStateEffects(true);
+        opp.setLife(6, null); // the Wurm is lethal on paper, but it is phased out: it can not attack this turn
+        final SpellAbility step = LoopRunner.next(ai, abilitiesOf(hawk), s -> true);
+        AssertJUnit.assertNotNull("the Hawk is the only attacker and too small yet: the loop goes on", step);
+        AssertJUnit.assertEquals(hawk, step.getHostCard());
+    }
+
+    @Test(timeOut = 120000)
+    public void theAscendancyLoopStopsWhenTheLibraryIsShort() {
+        elfDeckWith(0, "Retraction Helix");
+        addCards("Island", 2, ai);
+        addCardToZone("Jeskai Ascendancy", ai, ZoneType.Battlefield);
+        addCardToZone("Tormod's Crypt", ai, ZoneType.Battlefield);
+        final Card hawk = addCardToZone("Suntail Hawk", ai, ZoneType.Battlefield);
+        hawk.setSickness(false);
+        final java.util.List<Card> library = new java.util.ArrayList<>(ai.getCardsIn(ZoneType.Library));
+        for (int i = 3; i < library.size(); i++) {
+            game.getAction().exile(library.get(i), null, null);
+        }
+        game.getAction().checkStateEffects(true);
+        opp.setLife(6, null);
+        final int before = ai.getCardsIn(ZoneType.Library).size();
+        runTurn();
+        AssertJUnit.assertTrue("a library of " + before + " is not looted toward nothing\n" + trace + gameStateToString(game),
+                ai.getCardsIn(ZoneType.Library).size() >= before - 1 && !game.isGameOver());
+    }
+
+    @Test(timeOut = 120000)
+    public void aWholeTurnWithAetherworksMarvelAndThePuzzleknotActivatesTheMarvel() {
+        elfDeckWith(0, "Woodweaver's Puzzleknot");
+        addCards("Forest", 5, ai);
+        addCardToZone("Aetherworks Marvel", ai, ZoneType.Battlefield);
+        runTurn();
+        AssertJUnit.assertTrue("three energy in, three out and one from the Marvel make seven\n" + trace + gameStateToString(game),
+                ai.getCounters(forge.game.card.CounterEnumType.ENERGY) < 6 && ai.getCardsIn(ZoneType.Battlefield).stream().anyMatch(c -> "Aetherworks Marvel".equals(c.getName()) && c.isTapped()));
+    }
+
+    @Test(timeOut = 120000)
+    public void aWholeTurnWithSplinterTwinOnAPestermiteKillsTheOpponent() {
+        elfDeckWith(0);
+        addCards("Island", 2, ai);
+        final Card pest = addCardToZone("Pestermite", ai, ZoneType.Battlefield);
+        pest.setSickness(false);
+        addCardToZone("Splinter Twin", ai, ZoneType.Battlefield).attachToEntity(pest, null);
+        game.getAction().checkStateEffects(true);
+        opp.setLife(8, null);
+        runTurn();
+        AssertJUnit.assertTrue("the copy untaps the Pestermite, which copies itself again\n" + trace + gameStateToString(game),
+                game.isGameOver() || opp.getLife() <= 0);
+    }
+
+    @Test(timeOut = 120000)
+    public void aWholeTurnWithDeadeyeNavigatorGildedLotusAndAnExarchPaysForAFireball() {
+        elfDeckWith(0, "Fireball");
+        addCards("Island", 2, ai);
+        addCards("Mountain", 1, ai);
+        final Card nav = addCardToZone("Deadeye Navigator", ai, ZoneType.Battlefield);
+        final Card exarch = addCardToZone("Deceiver Exarch", ai, ZoneType.Battlefield);
+        addCardToZone("Gilded Lotus", ai, ZoneType.Battlefield);
+        nav.setPairedWith(exarch);
+        exarch.setPairedWith(nav);
+        game.getAction().checkStateEffects(true);
+        opp.setLife(6, null);
+        runTurn();
+        AssertJUnit.assertTrue("{1}{U} to flicker the Exarch, which untaps the Lotus for three\n" + trace + gameStateToString(game),
+                game.isGameOver() || opp.getLife() <= 0);
+    }
+
+    @Test(timeOut = 120000)
+    public void aWholeTurnWithJeskaiAscendancyRetractionHelixAndAFreeArtifactGrowsTheHawkForTheKill() {
+        elfDeckWith(0, "Retraction Helix");
+        addCards("Island", 2, ai);
+        addCardToZone("Jeskai Ascendancy", ai, ZoneType.Battlefield);
+        addCardToZone("Tormod's Crypt", ai, ZoneType.Battlefield);
+        final Card hawk = addCardToZone("Suntail Hawk", ai, ZoneType.Battlefield);
+        hawk.setSickness(false);
+        game.getAction().checkStateEffects(true);
+        opp.setLife(6, null);
+        runTurn();
+        AssertJUnit.assertTrue("{U} for the Helix, then the Hawk bounces the Crypt and the Crypt is cast for nothing, again and again\n"
+                + trace + gameStateToString(game), game.isGameOver() || opp.getLife() <= 0);
+    }
+
+    @Test(timeOut = 120000)
+    public void aWholeTurnWithDeadeyeNavigatorGildedLotusAndZealousConscriptsPaysForAFireball() {
+        elfDeckWith(0, "Fireball");
+        addCards("Island", 2, ai);
+        addCards("Mountain", 1, ai);
+        final Card nav = addCardToZone("Deadeye Navigator", ai, ZoneType.Battlefield);
+        final Card conscripts = addCardToZone("Zealous Conscripts", ai, ZoneType.Battlefield);
+        addCardToZone("Gilded Lotus", ai, ZoneType.Battlefield);
+        nav.setPairedWith(conscripts);
+        conscripts.setPairedWith(nav);
+        game.getAction().checkStateEffects(true);
+        opp.setLife(6, null);
+        runTurn();
+        AssertJUnit.assertTrue("{1}{U} to flicker the Conscripts, which untaps the Lotus for three\n" + trace + gameStateToString(game),
+                game.isGameOver() || opp.getLife() <= 0);
+    }
+
+    @Test(timeOut = 120000)
+    public void aWholeTurnWithGrimMonolithAndPowerArtifactPaysForAFireball() {
+        elfDeckWith(0, "Fireball");
+        addCards("Mountain", 1, ai);
+        final Card monolith = addCardToZone("Grim Monolith", ai, ZoneType.Battlefield);
+        addCardToZone("Power Artifact", ai, ZoneType.Battlefield).attachToEntity(monolith, null);
+        game.getAction().checkStateEffects(true);
+        opp.setLife(6, null);
+        runTurn();
+        AssertJUnit.assertTrue("three for the tap, two for the untap\n" + trace + gameStateToString(game),
+                game.isGameOver() || opp.getLife() <= 0);
+    }
+
+    @Test(timeOut = 120000)
+    public void aWholeTurnWithGalvanicAlchemistAndAxebaneGuardianPaysForAFireball() {
+        elfDeckWith(0, "Fireball");
+        addCards("Island", 1, ai);
+        addCards("Mountain", 1, ai);
+        final Card axebane = addCardToZone("Axebane Guardian", ai, ZoneType.Battlefield);
+        axebane.setSickness(false);
+        final Card alchemist = addCardToZone("Galvanic Alchemist", ai, ZoneType.Battlefield);
+        addCardToZone("Wall of Omens", ai, ZoneType.Battlefield);
+        addCardToZone("Wall of Omens", ai, ZoneType.Battlefield);
+        addCardToZone("Wall of Omens", ai, ZoneType.Battlefield);
+        alchemist.setPairedWith(axebane);
+        axebane.setPairedWith(alchemist);
+        game.getAction().checkStateEffects(true);
+        opp.setLife(6, null);
+        runTurn();
+        AssertJUnit.assertTrue("four defenders: four mana for the tap, three for the untap\n" + trace + gameStateToString(game),
                 game.isGameOver() || opp.getLife() <= 0);
     }
 

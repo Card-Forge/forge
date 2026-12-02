@@ -2945,7 +2945,7 @@ public class CardFactoryUtil {
             final Cost evokedCost = new Cost(k[1], false);
             final SpellAbility sa = card.getFirstSpellAbility();
 
-            final SpellAbility newSA = sa.copyWithDefinedCost(evokedCost);
+            final SpellAbility newSA = sa.copyWithManaCostReplaced(host.getController(), evokedCost);
 
             final StringBuilder desc = new StringBuilder();
             boolean onlyMana = evokedCost.isOnlyManaCost();
