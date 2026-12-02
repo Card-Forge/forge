@@ -211,9 +211,6 @@ public class PlayerPanel extends FContainer {
                 if( ((DeckManager)e.getSource()).getSelectedItem() != null) {
                     btnTinyLeadersRebornDeck.setText(Forge.getLocalizer().getMessage("lblTinyLeadersRebornDeck")
                             + ":" + (Forge.isLandscapeMode() ? " " : "\n") + ((DeckManager) e.getSource()).getSelectedItem().getName());
-                    if (index < 2 && !allowNetworking) {
-                        lstTinyLeadersRebornDecks.saveState();
-                    }
                 }else{
                     btnTinyLeadersRebornDeck.setText(Forge.getLocalizer().getMessage("lblTinyLeadersRebornDeck"));
                 }
