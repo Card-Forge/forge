@@ -28,6 +28,7 @@ import forge.Singletons;
 import forge.deck.CardPool;
 import forge.deck.Deck;
 import forge.deck.DeckBase;
+import forge.deck.DeckFormat;
 import forge.deck.DeckProxy;
 import forge.deck.DeckSection;
 import forge.deck.FormatChoices;
@@ -192,6 +193,11 @@ public enum CDeckEditorUI implements ICDoc {
 
         final CEditorConstructed newEditor = new CEditorConstructed(cDetailPicture, target);
         setEditorController(newEditor);
+        if (target == GameType.TinyLeadersReborn) {
+            snapshot.setDeckFormat(DeckFormat.TinyLeadersReborn);
+        } else if (snapshot.getDeckFormat() == DeckFormat.TinyLeadersReborn) {
+            snapshot.setDeckFormat(null);
+        }
         newEditor.getDeckController().setModel(snapshot);
     }
 
@@ -240,6 +246,7 @@ public enum CDeckEditorUI implements ICDoc {
             case Commander:   return "lblCommanderDeckEditor";
             case Oathbreaker: return "lblOathbreakerDeckEditor";
             case Brawl:       return "lblBrawlDeckEditor";
+            case TinyLeadersReborn: return "lblTinyLeadersReborn";
             case TinyLeaders: return "lblTinyLeadersDeckEditor";
             case DuelCommander: return "lblDuelCommanderDeckEditor";
             default:          return "lblDeckEditorWithSpaces";

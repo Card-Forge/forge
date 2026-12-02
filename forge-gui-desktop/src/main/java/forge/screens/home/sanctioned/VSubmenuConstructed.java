@@ -2,7 +2,9 @@ package forge.screens.home.sanctioned;
 
 import javax.swing.JPanel;
 
+import forge.deck.DeckType;
 import forge.deckchooser.FDeckChooser;
+import forge.game.GameType;
 import forge.gamemodes.match.GameLobby;
 import forge.gamemodes.match.LocalLobby;
 import forge.gui.framework.DragCell;
@@ -124,6 +126,9 @@ public enum VSubmenuConstructed implements IVSubmenu<CSubmenuConstructed> {
 
         for (final FDeckChooser fdc : vLobby.getDeckChoosers()) {
             fdc.populate();
+            if (lobby.hasVariant(GameType.TinyLeadersReborn) && fdc.getSelectedDeckType() == DeckType.CUSTOM_DECK) {
+                fdc.restoreSavedState();
+            }
         }
 
         container.add(vLobby.getConstructedFrame(), "gap 20px 20px 20px 0px, push, grow");

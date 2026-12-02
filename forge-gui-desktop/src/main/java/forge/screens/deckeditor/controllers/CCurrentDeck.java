@@ -13,11 +13,14 @@ import javax.swing.filechooser.FileFilter;
 import forge.Singletons;
 import forge.deck.Deck;
 import forge.deck.DeckBase;
+import forge.deck.DeckFormat;
 import forge.deck.io.DeckSerializer;
 import forge.deck.io.DeckStorage;
+import forge.game.GameType;
 import forge.gui.GuiBase;
 import forge.gui.UiCommand;
 import forge.gui.framework.ICDoc;
+import forge.gui.framework.FScreen;
 import forge.localinstance.properties.ForgeConstants;
 import forge.screens.deckeditor.CDeckEditorUI;
 import forge.screens.deckeditor.DeckImport;
@@ -136,9 +139,12 @@ public enum CCurrentDeck implements ICDoc {
 
         if (file != null) {
             try {
-                CDeckEditorUI.SINGLETON_INSTANCE
-                    .getCurrentEditorController().getDeckController()
-                    .loadDeck(DeckSerializer.fromFile(file));
+                Deck deck = DeckSerializer.fromFile(file);
+                if (deck != null && deck.getDeckFormat() == DeckFormat.TinyLeadersReborn
+                        && Singletons.getControl().getCurrentScreen() == FScreen.DECK_EDITOR_CONSTRUCTED) {
+                    CDeckEditorUI.SINGLETON_INSTANCE.selectFormat(GameType.TinyLeadersReborn);
+                }
+                CDeckEditorUI.SINGLETON_INSTANCE.getCurrentEditorController().getDeckController().loadDeck(deck);
 
             } catch (final Exception ex) {
                 //BugReporter.reportException(ex);

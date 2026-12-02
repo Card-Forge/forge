@@ -101,7 +101,10 @@ public class FDeckChooser extends JPanel implements IDecksComboBoxListener {
         isForCommander = forCommander;
         final UiCommand cmdViewDeck = () -> {
             if (selectedDeckType != DeckType.COLOR_DECK && selectedDeckType != DeckType.THEME_DECK) {
-                FDeckViewer.show(getDeck(), gameType.getDeckFormat() == DeckFormat.Commander);
+                Deck deck = getDeck();
+                if (deck != null) {
+                    FDeckViewer.show(deck, gameType.getDeckFormat().hasCommander());
+                }
             }
         };
         lstDecks.setItemActivateCommand(cmdViewDeck);
@@ -156,6 +159,9 @@ public class FDeckChooser extends JPanel implements IDecksComboBoxListener {
             break;
         case TinyLeaders:
             updateDecks(DeckProxy.getAllTinyLeadersDecks(), ItemManagerConfig.COMMANDER_DECKS);
+            break;
+        case TinyLeadersReborn:
+            updateDecks(DeckProxy.getAllTinyLeadersRebornDecks(), ItemManagerConfig.COMMANDER_DECKS);
             break;
         case DuelCommander:
             updateDecks(DeckProxy.getAllDuelCommanderDecks(), ItemManagerConfig.COMMANDER_DECKS);

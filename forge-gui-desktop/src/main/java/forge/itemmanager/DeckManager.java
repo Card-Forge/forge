@@ -394,7 +394,17 @@ public final class DeckManager extends ItemManager<DeckProxy> implements IHasGam
                 DeckPreferences.setBrawlDeck((deck != null) ? deck.toString() : "");
                 editorCtrl = new CEditorConstructed(getCDetailPicture(), this.gameType);
                 break;
+            case TinyLeadersReborn:
+                screen = FScreen.DECK_EDITOR_CONSTRUCTED;
+                DeckPreferences.setTinyLeadersRebornDeck(deck == null ? "" : deck.toString());
+                editorCtrl = new CEditorConstructed(getCDetailPicture(), GameType.TinyLeadersReborn);
+                break;
             case TinyLeaders:
+                if (deck != null && deck.getDeck().getDeckFormat() == DeckFormat.TinyLeadersReborn) {
+                    screen = FScreen.DECK_EDITOR_CONSTRUCTED;
+                    editorCtrl = new CEditorConstructed(getCDetailPicture(), GameType.TinyLeadersReborn);
+                    break;
+                }
                 screen = FScreen.DECK_EDITOR_CONSTRUCTED;  // re-use "Deck Editor", rather than creating a new top level tab
                 DeckPreferences.setTinyLeadersDeck((deck != null) ? deck.toString() : "");
                 editorCtrl = new CEditorConstructed(getCDetailPicture(), this.gameType);
@@ -464,6 +474,7 @@ public final class DeckManager extends ItemManager<DeckProxy> implements IHasGam
             case Commander:
             case Oathbreaker:
             case TinyLeaders:
+            case TinyLeadersReborn:
             case DuelCommander:
             case Constructed:
             case Draft:

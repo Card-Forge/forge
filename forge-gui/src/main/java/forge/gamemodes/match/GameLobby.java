@@ -159,13 +159,14 @@ public abstract class GameLobby implements IHasGameType {
      * for example an archived format once archived formats are turned off.
      */
     public void restoreSetup() {
-        final List<Object> choices = FormatChoices.get(true);
+        final boolean includeTlr = !isAllowNetworking()
+                && (GuiBase.isAndroid() || GuiBase.getInterface().isRunningOnDesktop());
+        final List<Object> choices = FormatChoices.get(true, includeTlr);
         for (final String field : StringUtils.split(FModel.getPreferences().getPref(FPref.UI_LOBBY_SETUP), SETUP_SEPARATOR)) {
             if (field.startsWith(SETUP_VARIANTS)) {
                 for (final String name : StringUtils.split(field.substring(SETUP_VARIANTS.length()), ',')) {
                     final GameType variant = GameType.smartValueOf(name);
-                    boolean tlrAvailable = variant == GameType.TinyLeadersReborn && GuiBase.isAndroid() && !isAllowNetworking();
-                    if (variant != null && (choices.contains(variant) || tlrAvailable || FormatChoices.VARIANTS.contains(variant))) {
+                    if (variant != null && (choices.contains(variant) || FormatChoices.VARIANTS.contains(variant))) {
                         applyVariant(variant);
                     }
                 }
@@ -269,7 +270,7 @@ public abstract class GameLobby implements IHasGameType {
 
     /** Largest number of slots this lobby may hold. Subclasses may narrow it. */
     public int getSlotLimit() {
-        return MAX_PLAYERS;
+        return hasVariant(GameType.TinyLeadersReborn) ? 2 : MAX_PLAYERS;
     }
     public void addSlot() {
         final int newIndex = getNumberOfSlots();
@@ -407,6 +408,9 @@ public abstract class GameLobby implements IHasGameType {
         case TinyLeadersReborn:
             data.appliedVariants.clear();
             data.appliedVariants.add(GameType.TinyLeadersReborn);
+            for (int i = 0; i < data.slots.size(); i++) {
+                data.slots.get(i).setTeam(i);
+            }
             break;
         case DuelCommander:
             data.appliedVariants.remove(GameType.TinyLeadersReborn);

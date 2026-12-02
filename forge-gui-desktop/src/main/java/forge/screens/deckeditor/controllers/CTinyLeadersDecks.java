@@ -30,7 +30,7 @@ public enum CTinyLeadersDecks implements ICDoc {
     }
 
     public void refresh() {
-        CAllDecks.refreshDeckManager(view.getLstDecks(), DeckProxy.getAllTinyLeadersDecks());
+        CAllDecks.refreshDeckManager(view.getLstDecks(), DeckProxy.getTinyLeadersDecksForEditing());
     }
 
     /* (non-Javadoc)

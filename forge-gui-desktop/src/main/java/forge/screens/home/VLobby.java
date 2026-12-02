@@ -86,8 +86,7 @@ public class VLobby implements ILobbyView {
             FormatChoices.VARIANTS.stream().map(VariantCheckBox::new).toList();
     private final VariantCheckBox vntVanguard = Iterables.find(vntBoxes, vcb -> vcb.variant == GameType.Vanguard);
 
-    private final FComboBoxPanel<Object> cboFormatPanel =
-            new FComboBoxPanel<>(Localizer.getInstance().getMessage("lblFormat") + ":", FormatChoices.get(true));
+    private final FComboBoxPanel<Object> cboFormatPanel;
     private boolean suppressFormatListener = false;
 
     // Player frame elements
@@ -162,6 +161,8 @@ public class VLobby implements ILobbyView {
 
     public VLobby(final GameLobby lobby) {
         this.lobby = lobby;
+        cboFormatPanel = new FComboBoxPanel<>(localizer.getMessage("lblFormat") + ":",
+                FormatChoices.get(true, !lobby.isAllowNetworking()));
         // Create controller first — VLobby.update() and render methods rely on a non-null
         // controller. External callers (e.g. CSubmenuOnlineLobby) pick up the same instance
         // via view.getController().
@@ -282,6 +283,15 @@ public class VLobby implements ILobbyView {
             addConstructedStartControls();
             // Start button event handling
             btnStart.addActionListener(arg0 -> {
+                if (hasVariant(GameType.TinyLeadersReborn)) {
+                    for (int i = 0; i < lobby.getNumberOfSlots(); i++) {
+                        selectMainDeck(getDeckChooser(i), i, true);
+                        if (decks[i] == null) {
+                            FOptionPane.showErrorDialog(localizer.getMessage("lblTinyLeadersRebornGenerationFailed"));
+                            return;
+                        }
+                    }
+                }
                 if (refreshGeneratedDecks) {
                     refreshGeneratedDecks = false;
                     update(true);
@@ -388,7 +398,7 @@ public class VLobby implements ILobbyView {
 
         for (final VariantCheckBox vcb : vntBoxes) {
             vcb.setSelected(hasVariant(vcb.variant));
-            vcb.setEnabled(lobby.hasControl());
+            vcb.setEnabled(lobby.hasControl() && !hasVariant(GameType.TinyLeadersReborn));
         }
 
         // Momir Basic and MoJhoSto write the Avatar section themselves, so Vanguard
@@ -653,7 +663,7 @@ public class VLobby implements ILobbyView {
         final DeckType type = mainChooser.getSelectedDeckType();
         final Deck deck = mainChooser.getDeck();
         // something went wrong, clear selection to prevent error loop
-        if (deck == null) {
+        if (deck == null && !hasVariant(GameType.TinyLeadersReborn)) {
             mainChooser.getLstDecks().setSelectedIndex(0);
         }
         final Collection<DeckProxy> selectedDecks = mainChooser.getLstDecks().getSelectedItems();
@@ -907,6 +917,7 @@ public class VLobby implements ILobbyView {
         case Commander:
         case Oathbreaker:
         case TinyLeaders:
+        case TinyLeadersReborn:
         case DuelCommander:
         case Brawl:
             decksFrame.add(getDeckChooser(playerWithFocus), "grow, push");
@@ -1246,6 +1257,14 @@ public class VLobby implements ILobbyView {
     }
 
     private void applyFormatChoice(final Object choice) {
+        if (choice == GameType.TinyLeadersReborn) {
+            while (lobby.getNumberOfSlots() > 2) {
+                lobby.removeSlot(lobby.getNumberOfSlots() - 1);
+            }
+            while (lobby.getNumberOfSlots() < 2) {
+                lobby.addSlot();
+            }
+        }
         lobby.setFormatChoice(choice);
         lobby.saveSetup();
         update(false);
@@ -1315,6 +1334,11 @@ public class VLobby implements ILobbyView {
                 forCommander = true;
                 deckType = iSlot == 0 ? DeckType.TINY_LEADERS_DECK : DeckType.RANDOM_CARDGEN_COMMANDER_DECK;
                 prefKey = FPref.TINY_LEADER_DECK_STATES[iSlot];
+                break;
+            case TinyLeadersReborn:
+                forCommander = true;
+                deckType = DeckType.RANDOM_DECK;
+                prefKey = iSlot == 0 ? FPref.TLR_P1_DECK_STATE : FPref.TLR_P2_DECK_STATE;
                 break;
             case DuelCommander:
                 forCommander = true;

@@ -496,6 +496,15 @@ public class DeckProxy implements InventoryItem {
     public static Iterable<DeckProxy> getAllTinyLeadersDecks() {
         return getAllTinyLeadersDecks(null);
     }
+    public static Iterable<DeckProxy> getTinyLeadersDecksForEditing() {
+        final List<DeckProxy> result = new ArrayList<>();
+        Predicate<Deck> legal = DeckFormat.TinyLeaders.hasLegalCardsPredicate(
+                FModel.getPreferences().getPrefBoolean(FPref.ENFORCE_DECK_LEGALITY));
+        addDecksRecursivelly("Tiny Leaders", GameType.TinyLeaders, result, "", FModel.getDecks().getTinyLeaders(),
+                deck -> deck.getDeckFormat() == DeckFormat.TinyLeadersReborn || legal.test(deck));
+        return result;
+    }
+
     public static Iterable<DeckProxy> getAllTinyLeadersDecks(Predicate<Deck> filter) {
         final List<DeckProxy> result = new ArrayList<>();
         if (filter == null) {

@@ -45,6 +45,10 @@ public final class FormatChoices {
      * formats are turned on.
      */
     public static List<Object> get(final boolean generatedDecks) {
+        return get(generatedDecks, false);
+    }
+
+    public static List<Object> get(final boolean generatedDecks, final boolean includeTlr) {
         final Localizer localizer = Localizer.getInstance();
         final List<Object> choices = new ArrayList<>();
         choices.add(GameType.Constructed);
@@ -69,7 +73,9 @@ public final class FormatChoices {
         }
         choices.add(new ListHeading(localizer.getMessage("lblCommander")));
         choices.addAll(COMMANDER_GAME_TYPES);
-        choices.remove(GameType.TinyLeadersReborn); // TLR is exposed by the mobile lobby only
+        if (!includeTlr) {
+            choices.remove(GameType.TinyLeadersReborn);
+        }
         if (generatedDecks) {
             choices.add(new ListHeading(localizer.getMessage("lblOther")));
             choices.addAll(GENERATED_GAME_TYPES);

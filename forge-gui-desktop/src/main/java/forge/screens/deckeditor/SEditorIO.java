@@ -66,6 +66,7 @@ public class SEditorIO {
                     CCommanderDecks.SINGLETON_INSTANCE.refresh();
                     VCommanderDecks.SINGLETON_INSTANCE.getLstDecks().setSelectedString(deckStr);
                     break;
+                case TinyLeadersReborn:
                 case TinyLeaders:
                     CTinyLeadersDecks.SINGLETON_INSTANCE.refresh();
                     VTinyLeadersDecks.SINGLETON_INSTANCE.getLstDecks().setSelectedString(deckStr);
