@@ -34,7 +34,7 @@ public class OfflineSealedTest extends WebHubTest {
         made.clear();
     }
 
-    /** Connects the host and opens the Limited page of the given kind ("sealed" or "draft"). */
+    /** Connects the host and opens the Limited page of the given kind ("SEALED" or "BOOSTER_DRAFT"). */
     private TestBrowser host(final String kind) throws InterruptedException {
         final TestBrowser host = connect("host");
         sessions.onMessage(host, TestBrowser.action("claimHost"));
@@ -63,7 +63,7 @@ public class OfflineSealedTest extends WebHubTest {
     // Fails if a pool is overwritten without the player confirming. Desktop asks before replacing a pool
     @Test(timeOut = 120_000)
     public void aTakenNameNeedsConfirming() throws Exception {
-        final TestBrowser host = host("sealed");
+        final TestBrowser host = host("SEALED");
         final String name = name();
         sessions.onMessage(host, full(name, false));
         Assert.assertNotNull(editorOn(host, name));
@@ -88,7 +88,7 @@ public class OfflineSealedTest extends WebHubTest {
         final IStorage<DeckGroup> drafts = FModel.getDecks().getDraft();
         drafts.add(group);
         try {
-            final TestBrowser host = host("draft");
+            final TestBrowser host = host("BOOSTER_DRAFT");
             sessions.onMessage(host, message("poolOpen", "name", name));
             // A game count of 0 is ignored, so the saved games-per-match stays as other tests expect it
             sessions.onMessage(host, message("poolPlay", "name", name, "mode", "several", "opponent", 0, "count", 7, "games", 0));

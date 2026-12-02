@@ -13,6 +13,7 @@ import forge.gamemodes.limited.CustomLimited;
 import forge.gamemodes.limited.LimitedPoolType;
 import forge.gamemodes.limited.SealedCardPoolGenerator;
 import forge.gamemodes.limited.ThemedChaosDraft;
+import forge.gamemodes.net.EventFormat;
 import forge.item.PaperCard;
 import forge.localinstance.properties.ForgeConstants;
 import forge.localinstance.properties.ForgePreferences.FPref;
@@ -23,7 +24,6 @@ import forge.util.storage.IStorage;
 import forge.web.deck.CardCatalog;
 import forge.web.deck.DeckCatalog;
 import forge.web.protocol.FromBrowser.DraftStart;
-import forge.web.protocol.FromBrowser.EventKind;
 import forge.web.protocol.FromBrowser.SealedCreate;
 import forge.web.protocol.ToBrowser.DraftBlockOption;
 import forge.web.protocol.ToBrowser.LimitedEdition;
@@ -56,8 +56,8 @@ public final class OfflinePools {
     }
 
     /** Where pools of a kind are stored: desktop's drafts or its sealed pools. */
-    public static IStorage<DeckGroup> storage(final EventKind kind) {
-        return kind == EventKind.draft ? FModel.getDecks().getDraft() : sealed();
+    public static IStorage<DeckGroup> storage(final EventFormat kind) {
+        return kind == EventFormat.BOOSTER_DRAFT ? FModel.getDecks().getDraft() : sealed();
     }
 
     /** What a limited event can be built from. It is read without prompting, for a frontend that asks for every choice at once. */
@@ -77,8 +77,8 @@ public final class OfflinePools {
     }
 
     /** The pool of a kind that was saved or played most recently, judged by its file times on disk. Null if there is none. */
-    public static String latest(final EventKind kind) {
-        final String dir = kind == EventKind.draft ? ForgeConstants.DECK_DRAFT_DIR : ForgeConstants.DECK_SEALED_DIR;
+    public static String latest(final EventFormat kind) {
+        final String dir = kind == EventFormat.BOOSTER_DRAFT ? ForgeConstants.DECK_DRAFT_DIR : ForgeConstants.DECK_SEALED_DIR;
         String latest = null;
         long newest = Long.MIN_VALUE;
         synchronized (DeckCatalog.DECKS) {
@@ -104,7 +104,7 @@ public final class OfflinePools {
     }
 
     public static LimitedPools pools() {
-        return new LimitedPools(rows(storage(EventKind.sealed), ForgeConstants.DECK_SEALED_DIR), rows(storage(EventKind.draft), ForgeConstants.DECK_DRAFT_DIR));
+        return new LimitedPools(rows(storage(EventFormat.SEALED), ForgeConstants.DECK_SEALED_DIR), rows(storage(EventFormat.BOOSTER_DRAFT), ForgeConstants.DECK_DRAFT_DIR));
     }
 
     private static List<PoolRow> rows(final IStorage<DeckGroup> storage, final String dir) {

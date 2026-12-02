@@ -10,6 +10,7 @@ import forge.gamemodes.limited.BoosterDraft;
 import forge.gamemodes.limited.CommanderDraftUtil;
 import forge.gamemodes.limited.LimitedMatch;
 import forge.gamemodes.match.HostedMatch;
+import forge.gamemodes.net.EventFormat;
 import forge.gamemodes.net.server.FServerManager;
 import forge.gamemodes.net.server.ServerGameLobby;
 import forge.localinstance.properties.ForgePreferences.FPref;
@@ -139,7 +140,7 @@ public final class OfflineLimited implements IHasForgeLog {
 
     /** Opens a sealed pool as desktop's sealed screen does, then opens its deck in the editor. The check for a name already in use comes first. */
     private void createSealed(final BrowserChannel channel, final SealedCreate create) {
-        if (!session.hosting() || !(session.stage() instanceof Event e) || e.kind() != EventKind.sealed) {
+        if (!session.hosting() || !(session.stage() instanceof Event e) || e.kind() != EventFormat.SEALED) {
             return;
         }
         final String name = create.name() == null ? "" : create.name().trim();
@@ -173,7 +174,7 @@ public final class OfflineLimited implements IHasForgeLog {
                 OfflinePools.store(OfflinePools.sealed(), group);
                 final Stage now = session.stage();
                 if (now instanceof Event) {
-                    session.move(now, new Event(EventKind.sealed, name));
+                    session.move(now, new Event(EventFormat.SEALED, name));
                 }
                 session.tell(OfflinePools.pools());
                 decks.openPool(group.getHumanDeck(), OfflinePools.sealed(), GameType.Sealed, null, session.browser());
@@ -187,7 +188,7 @@ public final class OfflineLimited implements IHasForgeLog {
     private void startDraft(final BrowserChannel channel, final DraftStart start) {
         synchronized (session) {
             final Stage now = session.stage();
-            if (!session.hosting() || !(now instanceof Event e) || e.kind() != EventKind.draft) {
+            if (!session.hosting() || !(now instanceof Event e) || e.kind() != EventFormat.BOOSTER_DRAFT) {
                 return;
             }
             if (draft != null) {
@@ -205,7 +206,7 @@ public final class OfflineLimited implements IHasForgeLog {
                 endDraft();
                 session.tell(WebSession.error(problem));
             });
-            session.move(now, new Event(EventKind.draft, null));
+            session.move(now, new Event(EventFormat.BOOSTER_DRAFT, null));
         }
     }
 
@@ -245,7 +246,7 @@ public final class OfflineLimited implements IHasForgeLog {
             channel.send(WebSession.error(problem));
             return;
         }
-        final IStorage<DeckGroup> drafts = OfflinePools.storage(EventKind.draft);
+        final IStorage<DeckGroup> drafts = OfflinePools.storage(EventFormat.BOOSTER_DRAFT);
         if (drafts.contains(name) && !save.replace()) {
             channel.send(new NameTaken(name));
             return;
@@ -260,7 +261,7 @@ public final class OfflineLimited implements IHasForgeLog {
             endDraft();
             final Stage now = session.stage();
             if (now instanceof Event) {
-                session.move(now, new Event(EventKind.draft, name));
+                session.move(now, new Event(EventFormat.BOOSTER_DRAFT, name));
             }
             session.tell(OfflinePools.pools());
             decks.openPool(group.getHumanDeck(), drafts, poolType(GameType.Draft, group.getHumanDeck()), draft.freeCommander(), session.browser());

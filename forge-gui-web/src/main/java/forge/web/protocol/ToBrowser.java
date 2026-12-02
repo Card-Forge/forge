@@ -11,9 +11,9 @@ import forge.game.phase.PhaseType;
 import forge.game.zone.ZoneType;
 import forge.gamemodes.match.LobbySlotType;
 import forge.gamemodes.net.DeltaPacket;
+import forge.gamemodes.net.EventFormat;
 import forge.player.AutoYieldStore.TriggerDecision;
 import forge.web.protocol.FromBrowser.DeckQueryKind;
-import forge.web.protocol.FromBrowser.EventKind;
 import forge.web.protocol.MessageJson.Event;
 import forge.web.protocol.MessageJson.Message;
 import forge.web.protocol.MessageJson.Nullable;
@@ -50,7 +50,7 @@ public final class ToBrowser {
     public record Hello(Screen screen, boolean spectating, boolean host,
             boolean canClaimHost, boolean hostPassword, boolean networked, @Nullable String playerName, List<Integer> avatars, List<Integer> sleeves, int avatarCount,
             int sleeveCount, List<SavedSleeveArt> sleeveArt, @Nullable String eventPool, int sealedPools,
-            @Nullable EventKind eventKind, boolean drafting, int draftPools,
+            @Nullable EventFormat eventKind, boolean drafting, int draftPools,
             @Nullable String version, ServerSettings settings, int session) {
     }
 
@@ -162,13 +162,13 @@ public final class ToBrowser {
     }
 
     /** A Limited table's event. phase is an EventPhase name. */
-    public record LimitedTable(EventKind kind, @Nullable String product, int podSize, @Nullable String pickRule, int timer,
+    public record LimitedTable(EventFormat kind, @Nullable String product, int podSize, @Nullable String pickRule, int timer,
             @Nullable String phase, @Nullable String activeEventId, boolean eventDecksOnly, boolean started,
             List<PastEvent> pastEvents) {
     }
 
     /** An earlier event whose pools the host keeps: its kind, its product, and when it was played (yyyy-MM-dd HH:mm). */
-    public record PastEvent(String id, EventKind kind, String product, String date) {
+    public record PastEvent(String id, EventFormat kind, String product, String date) {
     }
 
     /** Every entry of the lobby's Format menu, in FormatChoices' order. The deck finder and editor offer the same entries. Sent each time a browser connects. */

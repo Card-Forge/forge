@@ -1,5 +1,6 @@
 package forge.web;
 
+import forge.gamemodes.net.EventFormat;
 import forge.localinstance.properties.ForgePreferences.FPref;
 import forge.model.FModel;
 import forge.util.Localizer;
@@ -170,7 +171,7 @@ public final class TableCommands {
     }
 
     /** Switches the table to a kind of event, or back to Constructed when kind is null. */
-    void setLimited(final BrowserChannel channel, final EventKind kind) {
+    void setLimited(final BrowserChannel channel, final EventFormat kind) {
         final String problem = lobby.events().setLimited(kind);
         if (problem != null) {
             channel.send(error(problem));

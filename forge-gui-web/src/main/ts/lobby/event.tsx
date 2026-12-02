@@ -25,7 +25,7 @@ export function EventHead({ model, lobby, actions, preview, start }: {
   const [view, setView] = useState<SetupView>(firstView);
   const [leaving, setLeaving] = useState(false);
   const openSetup = () => { setView(firstView()); setSetting(true); };
-  const draft = lim.kind === 'draft';
+  const draft = lim.kind === 'BOOSTER_DRAFT';
   const unready = lobby.seats.filter(s => s.type !== 'OPEN' && !s.ready);
   const close = () => setSetting(false);
   const stages = [t('lblWebEventStageReady'), draft ? t('lblDraft') : t('lblWebEventStageOpen'), t('lblWebEventStageBuild'), t('lblPlay')];
@@ -131,7 +131,7 @@ function eventStatus(lobby: LobbyTable): string {
     if (unready.length) return t('lblWebEventWaitingForReady', unready.join(', '));
     return lobby.host ? t('lblWebEventEveryoneReady') : t('lblWebEventEveryoneReadyWaitHost');
   }
-  if (!lim.activeEventId) return lim.kind === 'draft' ? t('lblWebEventDraftIsOn') : t('lblWebEventOpeningPacks');
+  if (!lim.activeEventId) return lim.kind === 'BOOSTER_DRAFT' ? t('lblWebEventDraftIsOn') : t('lblWebEventOpeningPacks');
   return t('lblWebEventPoolsOut');
 }
 
@@ -167,8 +167,8 @@ function PastEvents({ events, actions, back }: { events: PastEvent[]; actions: A
       <div class="past-list">
         {events.map(p => (
           <div key={p.id} class="past-row">
-            <span class="past-name"><b>{p.product || (p.kind === 'draft' ? t('lblDraft') : t('lblSealed'))}</b>
-              <span class="muted">{t(p.kind === 'draft' ? 'lblWebEventPlayedDraft' : 'lblWebEventPlayedSealed', playedOn(p.date))}</span></span>
+            <span class="past-name"><b>{p.product || (p.kind === 'BOOSTER_DRAFT' ? t('lblDraft') : t('lblSealed'))}</b>
+              <span class="muted">{t(p.kind === 'BOOSTER_DRAFT' ? 'lblWebEventPlayedDraft' : 'lblWebEventPlayedSealed', playedOn(p.date))}</span></span>
             {deleting === p.id
               ? <>
                   <span class="past-ask">{t('lblWebEventDeleteItsPools')}</span>

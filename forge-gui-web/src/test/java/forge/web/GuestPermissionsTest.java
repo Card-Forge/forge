@@ -37,7 +37,7 @@ public class GuestPermissionsTest extends WebHubTest {
         final TestBrowser guest = connect("guest");
         guest.awaitNewest("hello", "the guest was never greeted");
         sessions.onMessage(guest, message("setDeckGen", "singletons", !Boolean.parseBoolean(singletons), "noArtifacts", !Boolean.parseBoolean(artifacts)));
-        sessions.onMessage(guest, message("limitedOpen", "kind", "sealed"));
+        sessions.onMessage(guest, message("limitedOpen", "kind", "SEALED"));
         sessions.onMessage(guest, message("setSetting", "key", "soundVolume", "value", "37".equals(volume) ? "38" : "37"));
         // The host writes its preferences on its UI thread, so any write a guest caused has happened once that thread is idle
         onUi(() -> { });

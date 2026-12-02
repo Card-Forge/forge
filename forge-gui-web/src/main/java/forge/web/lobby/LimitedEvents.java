@@ -70,7 +70,7 @@ public final class LimitedEvents {
         if (product == null && data.getActiveEventId() != null) {
             product = playedAgain(data.getActiveEventId());
         }
-        return new LimitedTable(draft ? EventKind.draft : EventKind.sealed, product,
+        return new LimitedTable(draft ? EventFormat.BOOSTER_DRAFT : EventFormat.SEALED, product,
                 event == null ? 0 : event.getPodSize(),
                 event == null || event.getDoublePick() == null ? null : event.getDoublePick().name(),
                 event == null ? 0 : event.getPickTimerSeconds(), event == null ? null : event.getPhase().name(),
@@ -98,7 +98,7 @@ public final class LimitedEvents {
     /** A past event, as described by the tags on one of its pools. */
     private static PastEvent pastEvent(final String id, final Deck pool) {
         final boolean draft = EventFormat.BOOSTER_DRAFT.name().equals(DeckProxy.getEventTag(pool, "eventFormat"));
-        return new PastEvent(id, draft ? EventKind.draft : EventKind.sealed, Objects.toString(DeckProxy.getEventTag(pool, "eventProduct"), ""),
+        return new PastEvent(id, draft ? EventFormat.BOOSTER_DRAFT : EventFormat.SEALED, Objects.toString(DeckProxy.getEventTag(pool, "eventProduct"), ""),
                 Objects.toString(DeckProxy.getEventTag(pool, "eventDate"), ""));
     }
 
@@ -142,7 +142,7 @@ public final class LimitedEvents {
         if (Lobby.drafting(lobby)) {
             return Localizer.getInstance().getMessage("lblWebLobbyDraftStillOn");
         }
-        final EventKind kind = lobby.getData().getLimitedType() == GameType.Sealed ? EventKind.sealed : EventKind.draft;
+        final EventFormat kind = lobby.getData().getLimitedType() == GameType.Sealed ? EventFormat.SEALED : EventFormat.BOOSTER_DRAFT;
         lobby.clearCurrentEvent();
         lobby.selectEventForMatch(null, false);
         for (int i = 0; i < lobby.getNumberOfSlots(); i++) {
@@ -172,7 +172,7 @@ public final class LimitedEvents {
     }
 
     /** Switches the table to a kind of event, or to Constructed when kind is null. Returns the reason it cannot, or null. */
-    public String setLimited(final EventKind kind) {
+    public String setLimited(final EventFormat kind) {
         final ServerGameLobby lobby = owner.host();
         if (lobby == null) {
             return null;
@@ -193,10 +193,9 @@ public final class LimitedEvents {
         if (eventStarted()) {
             return Localizer.getInstance().getMessage("lblWebLobbyEventStartedSwitch");
         }
-        final boolean sealed = kind == EventKind.sealed;
         withoutFormat(lobby);
-        lobby.setLimitedType(sealed ? GameType.Sealed : GameType.Draft);
-        lobby.createEvent(sealed ? EventFormat.SEALED : EventFormat.BOOSTER_DRAFT);
+        lobby.setLimitedType(kind == EventFormat.SEALED ? GameType.Sealed : GameType.Draft);
+        lobby.createEvent(kind);
         return null;
     }
 

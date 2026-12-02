@@ -5,6 +5,7 @@ import forge.deck.DeckSection;
 import forge.game.phase.PhaseType;
 import forge.gamemodes.match.DrawOfferMessage;
 import forge.gamemodes.match.NextGameDecision;
+import forge.gamemodes.net.EventFormat;
 import forge.web.protocol.MessageJson.Command;
 import forge.web.protocol.MessageJson.Nullable;
 import forge.web.protocol.MessageJson.Ts;
@@ -25,11 +26,9 @@ public final class FromBrowser {
     public record Bare(Plain t) {
     }
 
-    public enum EventKind { sealed, draft }
-
     /** Opens a table others can join. When limited is not null, the table is set up from the start for a draft or sealed event. */
     @Command("invite")
-    public record Invite(@Nullable EventKind limited) {
+    public record Invite(@Nullable EventFormat limited) {
     }
 
     /** Takes the host's seat. A browser on another machine gives the host password when one is set. */
@@ -335,7 +334,7 @@ public final class FromBrowser {
 
     /** Opens the Limited pages for a kind of event. With resume, it opens the pool saved last directly. */
     @Command("limitedOpen")
-    public record LimitedOpen(EventKind kind, boolean resume) {
+    public record LimitedOpen(EventFormat kind, boolean resume) {
     }
 
     /** Opens a sealed pool. product is a LimitedPoolType name. The fields that product does not need are null. */
@@ -389,7 +388,7 @@ public final class FromBrowser {
 
     /** The table's Limited switch, which only the host sets. It is the kind of event, or null for Constructed. */
     @Command("setLimited")
-    public record SetLimited(@Nullable EventKind kind) {
+    public record SetLimited(@Nullable EventFormat kind) {
     }
 
     /** Sets up the table's event, or sets it up again. timer and grace are in seconds. pickRule is a DoublePick name. */

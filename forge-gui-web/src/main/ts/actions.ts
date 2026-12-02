@@ -2,7 +2,7 @@
 
 import type {
   AutoDecisionAction, CatalogueQuery, DeckOp, DeckQuery, DevAction, DeviceDeckText, EditorEdit, EventSetup, ImportCommit, PhaseType, SealedCreate, DraftStart, Send, SetSeat,
-  EventKind, PoolPlayMode, YieldAction,
+  EventFormat, PoolPlayMode, YieldAction,
 } from './protocol';
 
 /** The seat fields its owner can change. */
@@ -59,7 +59,7 @@ export interface PageActions {
   /** Tries again to take a seat after a join found no free seat. */
   join(): void;
 
-  limitedOpen(kind: EventKind, resume: boolean): void;
+  limitedOpen(kind: EventFormat, resume: boolean): void;
   draftStart(d: Omit<DraftStart, 't'>): void;
   /** Picks the card at index from the pack shown in draft state step. */
   draftPick(step: number, index: number, sideboard: boolean): void;
@@ -79,9 +79,9 @@ export interface PageActions {
   gauntletRestart(): void;
 
   /** Opens a table others can join by link, then makes it a draft or sealed table. */
-  openLimitedTable(kind: EventKind): void;
+  openLimitedTable(kind: EventFormat): void;
   /** Sets the table's Limited mode to a kind of event, or null for Constructed. */
-  setLimited(kind: EventKind | null): void;
+  setLimited(kind: EventFormat | null): void;
   eventSetup(s: Omit<EventSetup, 't'>): void;
   eventStart(): void;
   eventHostAgain(eventId: string): void;

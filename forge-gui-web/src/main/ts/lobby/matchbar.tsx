@@ -10,7 +10,7 @@ import type { Actions } from '../actions';
 import type { Model } from '../model';
 import { Dropdown } from '../dialog';
 import { FormatMenu, groupsOf, isCardPool } from '../formatmenu';
-import type { Address, Format, LobbyTable } from '../protocol';
+import type { Address, EventFormat, Format, LobbyTable } from '../protocol';
 
 /** name is the button's accessible name, for a label with no words. cls replaces the button's classes. */
 function Popup({ label, name, cls, disabled, children, wide, onOpen }: {
@@ -36,11 +36,11 @@ function Field({ name, grow, children }: { name: string; grow?: boolean; childre
 }
 
 /** Draft and Sealed in the same shape the server uses for a format, so the menu's card shows them the same way. */
-function limitedFormats(): (Format & { kind: 'draft' | 'sealed' })[] {
+function limitedFormats(): (Format & { kind: EventFormat })[] {
   return [
-    { id: 'Draft', kind: 'draft', name: t('lblDraft'), group: 'Limited', desc: t('lblWebMatchBarDescDraft'),
+    { id: 'Draft', kind: 'BOOSTER_DRAFT', name: t('lblDraft'), group: 'Limited', desc: t('lblWebMatchBarDescDraft'),
       facts: [t('lblWebMatchBarFactPicks'), t('lblLifeHas', 20)], play: t('lblWebMatchBarPlayDraft'), deckCards: 40, deckAtLeast: false },
-    { id: 'Sealed', kind: 'sealed', name: t('lblSealed'), group: 'Limited', desc: t('lblWebMatchBarDescSealed'),
+    { id: 'Sealed', kind: 'SEALED', name: t('lblSealed'), group: 'Limited', desc: t('lblWebMatchBarDescSealed'),
       facts: [t('lblWebMatchBarFactPool'), t('lblLifeHas', 20)], play: t('lblWebMatchBarPlaySealed'), deckCards: 40, deckAtLeast: false },
   ];
 }

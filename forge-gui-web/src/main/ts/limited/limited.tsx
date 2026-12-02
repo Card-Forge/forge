@@ -19,7 +19,7 @@ const GAMES = [1, 3, 5];
 
 export function Limited({ model, actions }: { model: Model; actions: Actions }) {
   const [creating, setCreating] = useState(false);
-  const draft = model.eventKind === 'draft';
+  const draft = model.eventKind === 'BOOSTER_DRAFT';
   const pools = (draft ? model.limitedPools?.draft : model.limitedPools?.sealed) ?? [];
   const pool = model.eventPool ? pools.find(p => p.name === model.eventPool) : undefined;
   const kind = draft ? t('lblDraft') : t('lblSealed');

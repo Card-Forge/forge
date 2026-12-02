@@ -74,12 +74,12 @@ function Chooser({ who, model, actions, back }: { who: 'play' | 'friends'; model
       <div class="chooser-kinds">
         <Kind id="constructed" name={t('lblConstructed')} onClick={() => actions.openLobby(!computer)}
           blurb={t('lblWebMenuConstructedBlurb')} />
-        <Kind id="draft" name={t('lblDraft')} onClick={() => (computer ? actions.limitedOpen('draft', false) : actions.openLimitedTable('draft'))}
+        <Kind id="draft" name={t('lblDraft')} onClick={() => (computer ? actions.limitedOpen('BOOSTER_DRAFT', false) : actions.openLimitedTable('BOOSTER_DRAFT'))}
           blurb={t('lblWebMenuDraftBlurb')}
-          resume={computer && model.draftPools > 0 ? () => actions.limitedOpen('draft', true) : undefined} />
-        <Kind id="sealed" name={t('lblSealed')} onClick={() => (computer ? actions.limitedOpen('sealed', false) : actions.openLimitedTable('sealed'))}
+          resume={computer && model.draftPools > 0 ? () => actions.limitedOpen('BOOSTER_DRAFT', true) : undefined} />
+        <Kind id="sealed" name={t('lblSealed')} onClick={() => (computer ? actions.limitedOpen('SEALED', false) : actions.openLimitedTable('SEALED'))}
           blurb={t('lblWebMenuSealedBlurb')}
-          resume={computer && model.sealedPools > 0 ? () => actions.limitedOpen('sealed', true) : undefined} />
+          resume={computer && model.sealedPools > 0 ? () => actions.limitedOpen('SEALED', true) : undefined} />
       </div>
     </div>
   );

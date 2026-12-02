@@ -74,7 +74,7 @@ public class OnlineEventTest extends WebHubTest {
     // Fails if an event starts while a seat is not ready, or does not start once every seat is ready
     @Test(timeOut = 180_000)
     public void startWaitsForReady() throws Exception {
-        final TestBrowser host = hostAt("invite", "sealed");
+        final TestBrowser host = hostAt("invite", "SEALED");
         final TestBrowser guest = connect("guest");
         sessions.onMessage(guest, message("setName", "name", "Guest"));
         host.awaitLobby(l -> seatNames(l).contains("Guest"), "the guest never sat down");
@@ -101,7 +101,7 @@ public class OnlineEventTest extends WebHubTest {
     // Fails if no pack reaches a seat, one pick counts twice, a pick from a pack already passed on counts, or the other seat never sees the pick
     @Test(timeOut = 300_000)
     public void aGuestPicksOnlyItsOwnPacks() throws Exception {
-        final TestBrowser[] both = startedEvent("draft", eventSetup(LimitedPoolType.Full.name(), 2));
+        final TestBrowser[] both = startedEvent("BOOSTER_DRAFT", eventSetup(LimitedPoolType.Full.name(), 2));
         final TestBrowser host = both[0];
         final TestBrowser guest = both[1];
         final JsonObject first = guest.awaitMatching("draft", d -> d.getAsJsonArray("cards").size() > 0, "the guest was never shown a pack");
@@ -124,7 +124,7 @@ public class OnlineEventTest extends WebHubTest {
     // Fails if a guest that reloads mid-draft is not put back in the draft with its pack
     @Test(timeOut = 300_000)
     public void aReloadReturnsToTheOnlineDraft() throws Exception {
-        final TestBrowser[] both = startedEvent("draft", eventSetup(LimitedPoolType.Full.name(), 2));
+        final TestBrowser[] both = startedEvent("BOOSTER_DRAFT", eventSetup(LimitedPoolType.Full.name(), 2));
         final TestBrowser guest = both[1];
         final JsonObject shown = guest.awaitMatching("draft", d -> d.getAsJsonArray("cards").size() > 0, "the guest was never shown a pack");
         sessions.disconnected(guest);
@@ -137,7 +137,7 @@ public class OnlineEventTest extends WebHubTest {
     // Fails if closing a table leaves its draft host running. Its packs would then reach the next table's seats
     @Test(timeOut = 180_000)
     public void endMatchStopsTheDraftHost() throws Exception {
-        final TestBrowser host = hostAt("lobby", "draft");
+        final TestBrowser host = hostAt("lobby", "BOOSTER_DRAFT");
         sessions.onMessage(host, eventSetup(LimitedPoolType.Full.name(), 2));
         host.awaitLobby(l -> l.getAsJsonObject("limited").has("product"), "the draft was never set up");
         sessions.onMessage(host, ready(true));

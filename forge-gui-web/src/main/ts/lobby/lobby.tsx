@@ -45,10 +45,10 @@ export function Lobby({ model, actions }: { model: Model; actions: Actions }) {
     changeUi(u => { u.menuChoice = to; });
     actions.leaveLobby();
   } : undefined;
-  const kind = t(lim ? (lim.kind === 'draft' ? 'lblDraft' : 'lblSealed') : 'lblConstructed');
+  const kind = t(lim ? (lim.kind === 'BOOSTER_DRAFT' ? 'lblDraft' : 'lblSealed') : 'lblConstructed');
   const trail = [{ label: t('lblStart'), go: back(null) }, { label: WAY_NAMES[way], go: back(way) }, { label: kind }];
   const title = t(lobby.host ? 'lblWebLobbySetUpGame' : lim?.activeEventId ? 'lblWebLobbyBuildThenPlay'
-    : lim?.started ? (lim.kind === 'draft' ? 'lblWebEventDraftIsOn' : 'lblWebEventOpeningPacks') : 'lblWebLobbyHostSettingUp');
+    : lim?.started ? (lim.kind === 'BOOSTER_DRAFT' ? 'lblWebEventDraftIsOn' : 'lblWebEventOpeningPacks') : 'lblWebLobbyHostSettingUp');
   const phoneBack = isPortrait() ? backStep(trail) : undefined;
   return (
     <>
