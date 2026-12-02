@@ -37,14 +37,14 @@ public class GameRules {
     }
 
     public boolean hasManaBurn() {
-        return manaBurn;
+        return manaBurn && !hasAppliedVariant(GameType.TinyLeadersReborn);
     }
     public void setManaBurn(final boolean manaBurn) {
         this.manaBurn = manaBurn;
     }
 
     public boolean hasOrderCombatants() {
-        return orderCombatants;
+        return orderCombatants && !hasAppliedVariant(GameType.TinyLeadersReborn);
     }
     public void setOrderCombatants(final boolean ordered) {
         this.orderCombatants = ordered;
@@ -66,7 +66,7 @@ public class GameRules {
     }
 
     public boolean useAnte() {
-        return playForAnte;
+        return playForAnte && !hasAppliedVariant(GameType.TinyLeadersReborn);
     }
     public void setPlayForAnte(final boolean useAnte) {
         this.playForAnte = useAnte;
@@ -101,7 +101,7 @@ public class GameRules {
     }
 
     public boolean isAllowCheatShuffle() {
-        return allowCheatShuffle;
+        return allowCheatShuffle && !hasAppliedVariant(GameType.TinyLeadersReborn);
     }
     public void setAllowCheatShuffle(boolean allowCheatShuffle) {
         this.allowCheatShuffle = allowCheatShuffle;

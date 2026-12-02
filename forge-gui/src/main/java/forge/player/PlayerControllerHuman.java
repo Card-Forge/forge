@@ -256,7 +256,9 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
         final int sbSize = sideboard.countAll();
         final int combinedDeckSize = mainSize + sbSize;
 
-        final int deckMinSize = Math.min(mainSize, gameType.getDeckFormat().getMainRange().getMinimum());
+        final boolean tlr = gameType == GameType.TinyLeadersReborn;
+        final int deckMinSize = tlr ? 50 - deck.getCommanders().size()
+                : Math.min(mainSize, gameType.getDeckFormat().getMainRange().getMinimum());
         final Range<Integer> sbRange = gameType.getDeckFormat().getSideRange();
         // Limited doesn't have a sideboard max, so let the Main min take care of things.
         final int sbMax = sbRange == null ? combinedDeckSize : sbRange.getMaximum();
@@ -269,12 +271,14 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
         }
 
         // conformance should not be checked here
-        final boolean conform = FModel.getPreferences().getPrefBoolean(FPref.ENFORCE_DECK_LEGALITY);
+        final boolean conform = tlr || FModel.getPreferences().getPrefBoolean(FPref.ENFORCE_DECK_LEGALITY);
         do {
             if (newMain != null) {
                 String errMsg;
                 if (newMain.size() < deckMinSize) {
                     errMsg = TextUtil.concatNoSpace(localizer.getMessage("lblTooFewCardsMainDeck", deckMinSize));
+                } else if (tlr && newMain.size() > deckMinSize) {
+                    errMsg = localizer.getMessage("lblTlrSideboardMainSize", deckMinSize);
                 } else {
                     errMsg = TextUtil.concatNoSpace(localizer.getMessage("lblTooManyCardsSideboard", sbMax));
                 }
@@ -285,7 +289,8 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
             // No longer need 1:1 sideboarding in non-limited formats
             List<PaperCard> resp = getGui().sideboard(sideboard, main, message);
             newMain = Objects.requireNonNullElse(resp, main.toFlatList());
-        } while (conform && (newMain.size() < deckMinSize || combinedDeckSize - newMain.size() > sbMax));
+        } while (conform && (newMain.size() < deckMinSize || (tlr && newMain.size() != deckMinSize)
+                || combinedDeckSize - newMain.size() > sbMax));
 
         return newMain;
     }

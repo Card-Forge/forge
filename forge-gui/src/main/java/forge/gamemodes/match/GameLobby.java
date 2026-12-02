@@ -762,7 +762,8 @@ public abstract class GameLobby implements IHasGameType {
         }
 
         //if above checks succeed, return runnable that can be used to finish starting game
-        final GameType baseGameType = data.isLimitedMode() ? GameType.Draft : GameType.Constructed;
+        final GameType baseGameType = isTinyLeadersRebornMatch ? GameType.TinyLeadersReborn
+                : data.isLimitedMode() ? GameType.Draft : GameType.Constructed;
         return () -> {
             hostedMatch = GuiBase.getInterface().hostMatch();
             hostedMatch.setOnMatchOver(this::onMatchOver);

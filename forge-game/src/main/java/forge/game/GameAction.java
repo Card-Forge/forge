@@ -2383,7 +2383,8 @@ public class GameAction {
             game.setAge(GameStage.Mulligan);
             for (final Player p1 : game.getPlayers()) {
                 // Choose starting hand for each player with multiple hands
-                if (StaticData.instance().getFilteredHandsEnabled() ) {
+                if (StaticData.instance().getFilteredHandsEnabled()
+                        && !game.getRules().hasAppliedVariant(GameType.TinyLeadersReborn)) {
                     drawStartingHand(p1);
                 } else {
                     p1.drawCards(p1.getStartingHandSize());

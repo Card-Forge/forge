@@ -1,5 +1,5 @@
 [format]
-Name:Tiny Leaders: Reborn
+Name:Tiny Leaders: Reborn (TLR)
 Type:Casual
 Subtype:Commander
 Order:144
