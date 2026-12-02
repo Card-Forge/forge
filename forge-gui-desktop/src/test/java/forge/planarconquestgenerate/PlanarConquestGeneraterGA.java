@@ -70,7 +70,7 @@ public class PlanarConquestGeneraterGA extends AbstractGeneticAlgorithm<Deck> {
 
         PlanarConquestGeneraterGA ga = new PlanarConquestGeneraterGA(new GameRules(GameType.Constructed),
                 new GameFormat("conquest",sets,null),
-                DeckFormat.PlanarConquest,
+                DeckFormat.named(DeckFormat.PLANAR_CONQUEST),
                 40,
                 4,
                 10);

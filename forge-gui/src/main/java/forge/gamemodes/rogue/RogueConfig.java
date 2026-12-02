@@ -354,7 +354,7 @@ public class RogueConfig {
     }
 
     private static boolean passesOrdinaryCardRestrictions(PaperCard card) {
-        return passesRogueCardExclusions(card) && DeckFormat.RogueCommander.isLegalCard(card);
+        return passesRogueCardExclusions(card) && DeckFormat.named(DeckFormat.ROGUE_COMMANDER).isLegalCard(card);
     }
 
     /** Exclusions that cannot change with a different printing. */
@@ -480,7 +480,7 @@ public class RogueConfig {
     public static CarryCardType getBazaarCarryCardType(PaperCard card) {
         if (card == null || !PaperCardPredicates.IS_RARE_OR_MYTHIC.test(card)
             || card.hasFlavorName() || card.getRules().getSplitType() != CardSplitType.None
-            || !DeckFormat.RogueCommander.isLegalCard(card)) {
+            || !DeckFormat.named(DeckFormat.ROGUE_COMMANDER).isLegalCard(card)) {
             return null;
         }
 

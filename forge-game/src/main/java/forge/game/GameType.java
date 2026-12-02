@@ -17,35 +17,35 @@ import forge.util.Localizer;
 
 public enum GameType {
 
-    Sealed              (DeckFormat.Limited, true, true, true, "lblSealed", ""),
-    Draft               (DeckFormat.Limited, true, true, true, "lblDraft", ""),
-    CommanderDraft      (DeckFormat.CommanderDraft, true, true, true, "lblCommanderDraft", "lblCommanderDraftDesc"),
-    Winston             (DeckFormat.Limited, true, true, true, "lblWinston", ""),
-    Gauntlet            (DeckFormat.Constructed, false, true, true, "lblGauntlet", ""),
-    Tournament          (DeckFormat.Constructed, false, true, true, "lblTournament", ""),
-    CommanderGauntlet   (DeckFormat.Commander, false, false, false, "lblCommanderGauntlet", "lblCommanderDesc"),
-    RogueCommander      (DeckFormat.RogueCommander, true, false, false, "lblRogueCommander", "lblRogueCommanderDesc"),
-    Quest               (DeckFormat.QuestDeck, true, true, false, "lblQuest", ""),
-    QuestCommander      (DeckFormat.Commander, true, true, false, "lblQuestCommander", ""),
-    QuestDraft          (DeckFormat.Limited, true, true, true, "lblQuestDraft", ""),
-    PlanarConquest      (DeckFormat.PlanarConquest, true, false, false, "lblPlanarConquest", ""),
-    Adventure           (DeckFormat.Adventure, true, false, false, "lblAdventure", ""),
-    AdventureEvent      (DeckFormat.Limited, true, true, true, "lblAdventure", ""),
-    Puzzle              (DeckFormat.Puzzle, false, false, false, "lblPuzzle", "lblPuzzleDesc"),
-    Constructed         (DeckFormat.Constructed, false, true, true, "lblConstructed", ""),
-    DeckManager         (DeckFormat.Constructed, false, true, true, "lblDeckManager", ""),
-    Vanguard            (DeckFormat.Vanguard, true, true, true, "lblVanguard", "lblVanguardDesc"),
-    Commander           (DeckFormat.Commander, false, false, false, "lblCommander", "lblCommanderDesc"),
-    Oathbreaker         (DeckFormat.Oathbreaker, false, false, false, "lblOathbreaker", "lblOathbreakerDesc"),
-    TinyLeaders         (DeckFormat.TinyLeaders, false, false, false, "lblTinyLeaders", "lblTinyLeadersDesc"),
-    Brawl               (DeckFormat.Brawl, false, false, false, "lblBrawl", "lblBrawlDesc"),
-    DuelCommander       (DeckFormat.DuelCommander, false, false, false, "lblDuelCommander", "lblDuelCommanderDesc"),
-    Planeswalker        (DeckFormat.PlanarConquest, false, false, true, "lblPlaneswalker", "lblPlaneswalkerDesc"),
-    Planechase          (DeckFormat.Planechase, false, false, true, "lblPlanechase", "lblPlanechaseDesc"),
-    Archenemy           (DeckFormat.Archenemy, false, false, true, "lblArchenemy", "lblArchenemyDesc"),
-    ArchenemyRumble     (DeckFormat.Archenemy, false, false, true, "lblArchenemyRumble", "lblArchenemyRumbleDesc"),
-    TwoHeadedGiant      (DeckFormat.Constructed, false, true, true, "lblTwoHeadedGiant", "lblTwoHeadedGiantDesc"),
-    MomirBasic          (DeckFormat.Constructed, false, false, false, "lblMomirBasic", "lblMomirBasicDesc", player -> {
+    Sealed              (DeckFormat.LIMITED, true, true, true, "lblSealed", ""),
+    Draft               (DeckFormat.LIMITED, true, true, true, "lblDraft", ""),
+    CommanderDraft      (DeckFormat.COMMANDER_DRAFT, true, true, true, "lblCommanderDraft", "lblCommanderDraftDesc"),
+    Winston             (DeckFormat.LIMITED, true, true, true, "lblWinston", ""),
+    Gauntlet            (DeckFormat.CONSTRUCTED, false, true, true, "lblGauntlet", ""),
+    Tournament          (DeckFormat.CONSTRUCTED, false, true, true, "lblTournament", ""),
+    CommanderGauntlet   (DeckFormat.COMMANDER, false, false, false, "lblCommanderGauntlet", "lblCommanderDesc"),
+    RogueCommander      (DeckFormat.ROGUE_COMMANDER, true, false, false, "lblRogueCommander", "lblRogueCommanderDesc"),
+    Quest               (DeckFormat.QUEST_DECK, true, true, false, "lblQuest", ""),
+    QuestCommander      (DeckFormat.COMMANDER, true, true, false, "lblQuestCommander", ""),
+    QuestDraft          (DeckFormat.LIMITED, true, true, true, "lblQuestDraft", ""),
+    PlanarConquest      (DeckFormat.PLANAR_CONQUEST, true, false, false, "lblPlanarConquest", ""),
+    Adventure           (DeckFormat.ADVENTURE, true, false, false, "lblAdventure", ""),
+    AdventureEvent      (DeckFormat.LIMITED, true, true, true, "lblAdventure", ""),
+    Puzzle              (DeckFormat.PUZZLE, false, false, false, "lblPuzzle", "lblPuzzleDesc"),
+    Constructed         (DeckFormat.CONSTRUCTED, false, true, true, "lblConstructed", ""),
+    DeckManager         (DeckFormat.CONSTRUCTED, false, true, true, "lblDeckManager", ""),
+    Vanguard            (DeckFormat.VANGUARD, true, true, true, "lblVanguard", "lblVanguardDesc"),
+    Commander           (DeckFormat.COMMANDER, false, false, false, "lblCommander", "lblCommanderDesc"),
+    Oathbreaker         (DeckFormat.OATHBREAKER, false, false, false, "lblOathbreaker", "lblOathbreakerDesc"),
+    TinyLeaders         (DeckFormat.TINY_LEADERS, false, false, false, "lblTinyLeaders", "lblTinyLeadersDesc"),
+    Brawl               (DeckFormat.BRAWL, false, false, false, "lblBrawl", "lblBrawlDesc"),
+    DuelCommander       (DeckFormat.DUEL_COMMANDER, false, false, false, "lblDuelCommander", "lblDuelCommanderDesc"),
+    Planeswalker        (DeckFormat.PLANAR_CONQUEST, false, false, true, "lblPlaneswalker", "lblPlaneswalkerDesc"),
+    Planechase          (DeckFormat.PLANECHASE, false, false, true, "lblPlanechase", "lblPlanechaseDesc"),
+    Archenemy           (DeckFormat.ARCHENEMY, false, false, true, "lblArchenemy", "lblArchenemyDesc"),
+    ArchenemyRumble     (DeckFormat.ARCHENEMY, false, false, true, "lblArchenemyRumble", "lblArchenemyRumbleDesc"),
+    TwoHeadedGiant      (DeckFormat.CONSTRUCTED, false, true, true, "lblTwoHeadedGiant", "lblTwoHeadedGiantDesc"),
+    MomirBasic          (DeckFormat.CONSTRUCTED, false, false, false, "lblMomirBasic", "lblMomirBasicDesc", player -> {
         Deck deck = new Deck();
         CardPool mainDeck = deck.getMain();
         mainDeck.add(Aggregates.random(StaticData.instance().getCommonCards().getAllCards("Plains"), 12));
@@ -57,7 +57,7 @@ public enum GameType {
                 .getCard("Momir Vig, Simic Visionary Avatar"), 1);
         return deck;
     }),
-    MoJhoSto      (DeckFormat.Constructed, false, false, false, "lblMoJhoSto", "lblMoJhoStoDesc", player -> {
+    MoJhoSto      (DeckFormat.CONSTRUCTED, false, false, false, "lblMoJhoSto", "lblMoJhoStoDesc", player -> {
         Deck deck = new Deck();
         CardPool mainDeck = deck.getMain();
         mainDeck.add(Aggregates.random(StaticData.instance().getCommonCards().getAllCards("Plains"), 12));
@@ -76,17 +76,17 @@ public enum GameType {
 
     private static final EnumSet<GameType> DRAFT_FORMATS = EnumSet.of(Draft, CommanderDraft, QuestDraft, AdventureEvent);
 
-    private final DeckFormat deckFormat;
+    private final String deckFormatName;
     private final boolean isCardPoolLimited, canSideboard, addWonCardsMidGame;
     private final String name, englishName, description;
     private final Function<RegisteredPlayer, Deck> deckAutoGenerator;
 
-    GameType(DeckFormat deckFormat0, boolean isCardPoolLimited0, boolean canSideboard0, boolean addWonCardsMidgame0, String name0, String description0) {
-        this(deckFormat0, isCardPoolLimited0, canSideboard0, addWonCardsMidgame0, name0, description0, null);
+    GameType(String deckFormatName0, boolean isCardPoolLimited0, boolean canSideboard0, boolean addWonCardsMidgame0, String name0, String description0) {
+        this(deckFormatName0, isCardPoolLimited0, canSideboard0, addWonCardsMidgame0, name0, description0, null);
     }
-    GameType(DeckFormat deckFormat0, boolean isCardPoolLimited0, boolean canSideboard0, boolean addWonCardsMidgame0, String name0, String description0, Function<RegisteredPlayer, Deck> deckAutoGenerator0) {
+    GameType(String deckFormatName0, boolean isCardPoolLimited0, boolean canSideboard0, boolean addWonCardsMidgame0, String name0, String description0, Function<RegisteredPlayer, Deck> deckAutoGenerator0) {
         final Localizer localizer = forge.util.Localizer.getInstance();
-        deckFormat = deckFormat0;
+        deckFormatName = deckFormatName0;
         isCardPoolLimited = isCardPoolLimited0;
         canSideboard = canSideboard0;
         addWonCardsMidGame = addWonCardsMidgame0;
@@ -103,7 +103,7 @@ public enum GameType {
      * @return the decksFormat
      */
     public DeckFormat getDeckFormat() {
-        return deckFormat;
+        return DeckFormat.named(deckFormatName);
     }
 
     public boolean isAutoGenerated() {
@@ -151,16 +151,16 @@ public enum GameType {
      * @return the deck sections used by most decks in this game type.
      */
     public EnumSet<DeckSection> getPrimaryDeckSections() {
-        return deckFormat.getPrimaryDeckSections();
+        return getDeckFormat().getPrimaryDeckSections();
     }
 
     /**
      * @return the set of variant card sections that decks for this game type can include.
      */
     public EnumSet<DeckSection> getSupplimentalDeckSections() {
-        if(!deckFormat.getPrimaryDeckSections().contains(DeckSection.Main))
+        if(!getDeckFormat().getPrimaryDeckSections().contains(DeckSection.Main))
             return EnumSet.noneOf(DeckSection.class); //Already an extra deck, like a dedicated Scheme or Planar deck.
-        if(deckFormat == DeckFormat.Limited)
+        if(getDeckFormat().hasDraftedExtraSections())
             return EnumSet.of(DeckSection.Conspiracy, DeckSection.Contraptions, DeckSection.Attractions,
                     DeckSection.Stickers);
         if(this == Constructed || this == Commander)

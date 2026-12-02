@@ -42,7 +42,7 @@ public class RogueCustomDeckGeneratorTest extends CardMockTestCase {
         previousRandom = MyRandom.getRandom();
         MyRandom.setRandom(new Random(0));
         previousMatrix = CardRelationMatrixGenerator.cardPools.put(
-            DeckFormat.Commander.toString(), new HashMap<>());
+            DeckFormat.COMMANDER, new HashMap<>());
     }
 
     @AfterMethod(alwaysRun = true)
@@ -52,9 +52,9 @@ public class RogueCustomDeckGeneratorTest extends CardMockTestCase {
         }
         MyRandom.setRandom(previousRandom);
         if (previousMatrix == null) {
-            CardRelationMatrixGenerator.cardPools.remove(DeckFormat.Commander.toString());
+            CardRelationMatrixGenerator.cardPools.remove(DeckFormat.COMMANDER);
         } else {
-            CardRelationMatrixGenerator.cardPools.put(DeckFormat.Commander.toString(), previousMatrix);
+            CardRelationMatrixGenerator.cardPools.put(DeckFormat.COMMANDER, previousMatrix);
         }
     }
 
@@ -133,7 +133,7 @@ public class RogueCustomDeckGeneratorTest extends CardMockTestCase {
             config.when(() -> RogueConfig.getBasicLandPrint("Plains", plains.getEdition()))
                 .thenReturn(plains);
             deckgen.when(() -> DeckgenUtil.generateRandomCommanderDeck(Mockito.eq(commander),
-                Mockito.eq(DeckFormat.Commander), Mockito.eq(false), Mockito.eq(false), Mockito.anyInt()))
+                Mockito.eq(DeckFormat.named(DeckFormat.COMMANDER)), Mockito.eq(false), Mockito.eq(false), Mockito.anyInt()))
                 .thenReturn(normal);
 
             return RogueCustomDeckGenerator.generateStartingDeck(selected);

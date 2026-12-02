@@ -21,7 +21,7 @@ public class Generate3ColorDeckTest {
     @Test(timeOut = 1000, enabled = false)
     public void generate3ColorDeckTest1() {
         CardDb cardDb = FModel.getMagicDb().getCommonCards();
-        final DeckGenerator3Color gen = new DeckGenerator3Color(cardDb, DeckFormat.Constructed, "white", "blue", "black");
+        final DeckGenerator3Color gen = new DeckGenerator3Color(cardDb, DeckFormat.named(DeckFormat.CONSTRUCTED), "white", "blue", "black");
         final CardPool cardList = gen.getDeck(60, false);
         Assert.assertNotNull(cardList);
     }

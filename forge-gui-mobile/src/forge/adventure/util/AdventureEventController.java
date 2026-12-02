@@ -48,7 +48,7 @@ public class AdventureEventController implements Serializable {
         }
 
         public DeckFormat getDeckFormat() {
-            return DeckFormat.Limited;
+            return DeckFormat.named(DeckFormat.LIMITED);
         }
     }
 

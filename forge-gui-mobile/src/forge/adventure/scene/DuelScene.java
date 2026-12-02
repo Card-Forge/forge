@@ -783,8 +783,8 @@ public class DuelScene extends ForgeScene {
 
         int mainSize = mainSection.countAll();
 
-        int maxDeckSize = format == DeckFormat.Adventure ? Integer.MAX_VALUE : format.getMainRange().getMaximum();
-        int minDeckSize = format == DeckFormat.Adventure ? Config.instance().getConfigData().minDeckSize : format.getMainRange().getMinimum();
+        int maxDeckSize = DeckFormat.ADVENTURE.equals(format.getName()) ? Integer.MAX_VALUE : format.getMainRange().getMaximum();
+        int minDeckSize = DeckFormat.ADVENTURE.equals(format.getName()) ? Config.instance().getConfigData().minDeckSize : format.getMainRange().getMinimum();
 
         if(format.hasCommander() && playerDeck.has(DeckSection.Commander)) {
             //If they have a partner commander, it counts toward the 99.

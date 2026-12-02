@@ -46,7 +46,7 @@ public final class LDAModelGenerator {
         formatStrings.add(FModel.getFormats().getPauper().getName());
         formatStrings.add("Legacy");
         formatStrings.add("Vintage");
-        formatStrings.add(DeckFormat.Commander.toString());
+        formatStrings.add(DeckFormat.COMMANDER);
 
         for (String formatString : formatStrings){
             if(!initializeFormat(formatString)){
@@ -71,7 +71,7 @@ public final class LDAModelGenerator {
                             lda = initializeFormat(FModel.getFormats().getModern());
                         } else if (format.equals(FModel.getFormats().getPauper().getName())) {
                             lda = initializeFormat(FModel.getFormats().getPauper());
-                        } else if (format != DeckFormat.Commander.toString()) {
+                        } else if (!format.equals(DeckFormat.COMMANDER)) {
                             lda = initializeFormat(FModel.getFormats().get(format));
                         }
                         CardThemedLDAIO.saveRawLDA(format, lda);
@@ -85,7 +85,7 @@ public final class LDAModelGenerator {
                     formatMap = CardArchetypeLDAGenerator.loadFormat(lda);
                 } else if (format.equals(FModel.getFormats().getPauper().getName())) {
                     formatMap = CardArchetypeLDAGenerator.loadFormat(lda);
-                } else if (format != DeckFormat.Commander.toString()) {
+                } else if (!format.equals(DeckFormat.COMMANDER)) {
                     formatMap = CardArchetypeLDAGenerator.loadFormat(lda);
                 }
                 CardThemedLDAIO.saveLDA(format, formatMap);

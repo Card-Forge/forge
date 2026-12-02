@@ -1236,15 +1236,15 @@ public class RewardActor extends Actor implements Disposable, ImageFetcher.Callb
 
                 if (pc != null) {
                     DeckFormat deckFormat = AdventurePlayer.current().isCommanderMode() 
-                        ? DeckFormat.Commander
-                        : DeckFormat.Adventure;
+                        ? DeckFormat.named(DeckFormat.COMMANDER)
+                        : DeckFormat.named(DeckFormat.ADVENTURE);
                     int maxCopies = deckFormat.getMaxCardCopies(pc);
                     boolean autoSellVariantCommanderMode = FModel.getPreferences().getPrefBoolean(FPref.ADV_COMMANDER_AUTOSELL_VARIANT);
                     boolean isPresentAutoSell = AdventurePlayer.current().getAutoSellCards().contains(pc);
 
                     if (isPresentAutoSell) {
                         setAutoSell(true);
-                    } else if (deckFormat.equals(DeckFormat.Commander) && autoSellVariantCommanderMode) {
+                    } else if (deckFormat.hasCommander() && autoSellVariantCommanderMode) {
                         setAutoSell(maxCopies == 1 && inCollectionLike(pc));
                     } else {
                         int ownedCount = AdventurePlayer.current().getCollectionCards(true).count(pc);

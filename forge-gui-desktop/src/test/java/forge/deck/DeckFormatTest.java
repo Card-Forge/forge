@@ -41,8 +41,8 @@ public class DeckFormatTest extends AITest {
     @Test
     public void monocoloredLegendsPartnerOnlyInCommanderMastersDraft() {
         // Neither legend has partner, so only the Commander Masters rule lets them lead together
-        assertNull(DeckFormat.CommanderDraft.getCommanderConformanceProblem(draftedFrom("CMM")));
-        assertEquals(DeckFormat.CommanderDraft.getCommanderConformanceProblem(draftedFrom("CMR")),
+        assertNull(DeckFormat.named(DeckFormat.COMMANDER_DRAFT).getCommanderConformanceProblem(draftedFrom("CMM")));
+        assertEquals(DeckFormat.named(DeckFormat.COMMANDER_DRAFT).getCommanderConformanceProblem(draftedFrom("CMR")),
                 "has an illegal commander partnership");
     }
 

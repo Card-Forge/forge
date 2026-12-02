@@ -52,7 +52,7 @@ public enum CAllDecks implements ICDoc {
     }
 
     public static void updateDeckManager(DeckManager dm){
-        final ItemManagerConfig config = dm.getGameType().getDeckFormat() == DeckFormat.Commander
+        final ItemManagerConfig config = DeckFormat.COMMANDER.equals(dm.getGameType().getDeckFormat().getName())
                 ? ItemManagerConfig.COMMANDER_DECKS
                 : ItemManagerConfig.CONSTRUCTED_DECKS;
         dm.setup(config);

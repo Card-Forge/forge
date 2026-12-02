@@ -43,7 +43,7 @@ public class PlanarConquestTribalGeneraterGA extends PlanarConquestGeneraterGA {
 
         PlanarConquestTribalGeneraterGA ga = new PlanarConquestTribalGeneraterGA(new GameRules(GameType.Constructed),
                 new GameFormat("conquest",sets,null),
-                DeckFormat.PlanarConquest,
+                DeckFormat.named(DeckFormat.PLANAR_CONQUEST),
                 12,
                 4,
                 10);

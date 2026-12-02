@@ -92,10 +92,10 @@ public enum CDeckgen implements ICDoc {
         final CardDb cardDb = FModel.getMagicDb().getCommonCards();
         DeckGeneratorBase gen = null;
         switch (colorCount0) {
-        case 1: gen = new DeckGeneratorMonoColor(cardDb, DeckFormat.Constructed, null);             break;
-        case 2: gen = new DeckGenerator2Color(cardDb, DeckFormat.Constructed, null, null);          break;
-        case 3: gen = new DeckGenerator3Color(cardDb, DeckFormat.Constructed, null, null, null);    break;
-        case 5: gen = new DeckGenerator5Color(cardDb, DeckFormat.Constructed);                      break;
+        case 1: gen = new DeckGeneratorMonoColor(cardDb, DeckFormat.named(DeckFormat.CONSTRUCTED), null);             break;
+        case 2: gen = new DeckGenerator2Color(cardDb, DeckFormat.named(DeckFormat.CONSTRUCTED), null, null);          break;
+        case 3: gen = new DeckGenerator3Color(cardDb, DeckFormat.named(DeckFormat.CONSTRUCTED), null, null, null);    break;
+        case 5: gen = new DeckGenerator5Color(cardDb, DeckFormat.named(DeckFormat.CONSTRUCTED));                      break;
         }
 
         if( null != gen ) {

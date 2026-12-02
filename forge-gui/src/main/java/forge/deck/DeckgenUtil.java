@@ -333,27 +333,27 @@ public class DeckgenUtil {
             CardDb cardDb = FModel.getMagicDb().getCommonCards();
             if (formatFilter == null){
                 if (selection.size() == 1) {
-                    gen = new DeckGeneratorMonoColor(cardDb, DeckFormat.Constructed, selection.get(0));
+                    gen = new DeckGeneratorMonoColor(cardDb, DeckFormat.named(DeckFormat.CONSTRUCTED), selection.get(0));
                 }
                 else if (selection.size() == 2) {
-                    gen = new DeckGenerator2Color(cardDb, DeckFormat.Constructed,selection.get(0), selection.get(1));
+                    gen = new DeckGenerator2Color(cardDb, DeckFormat.named(DeckFormat.CONSTRUCTED),selection.get(0), selection.get(1));
                 }
                 else if (selection.size() == 3) {
-                    gen = new DeckGenerator3Color(cardDb, DeckFormat.Constructed,selection.get(0), selection.get(1), selection.get(2));
+                    gen = new DeckGenerator3Color(cardDb, DeckFormat.named(DeckFormat.CONSTRUCTED),selection.get(0), selection.get(1), selection.get(2));
                 }
                 else {
-                    gen = new DeckGenerator5Color(cardDb, DeckFormat.Constructed);
+                    gen = new DeckGenerator5Color(cardDb, DeckFormat.named(DeckFormat.CONSTRUCTED));
                     deckName = "5 colors";
                 }
             }else {
                 if (selection.size() == 1) {
-                    gen = new DeckGeneratorMonoColor(cardDb, DeckFormat.Constructed, formatFilter, selection.get(0));
+                    gen = new DeckGeneratorMonoColor(cardDb, DeckFormat.named(DeckFormat.CONSTRUCTED), formatFilter, selection.get(0));
                 } else if (selection.size() == 2) {
-                    gen = new DeckGenerator2Color(cardDb, DeckFormat.Constructed, formatFilter, selection.get(0), selection.get(1));
+                    gen = new DeckGenerator2Color(cardDb, DeckFormat.named(DeckFormat.CONSTRUCTED), formatFilter, selection.get(0), selection.get(1));
                 } else if (selection.size() == 3) {
-                    gen = new DeckGenerator3Color(cardDb, DeckFormat.Constructed, formatFilter, selection.get(0), selection.get(1), selection.get(2));
+                    gen = new DeckGenerator3Color(cardDb, DeckFormat.named(DeckFormat.CONSTRUCTED), formatFilter, selection.get(0), selection.get(1), selection.get(2));
                 } else {
-                    gen = new DeckGenerator5Color(cardDb, DeckFormat.Constructed, formatFilter);
+                    gen = new DeckGenerator5Color(cardDb, DeckFormat.named(DeckFormat.CONSTRUCTED), formatFilter);
                     deckName = "5 colors";
                 }
             }
@@ -665,7 +665,7 @@ public class DeckgenUtil {
         PaperCard selectedPartner = null;
         List<PaperCard> preSelectedCards = new ArrayList<>();
         if(isCardGen){
-            if(format.equals(DeckFormat.Brawl)){//TODO: replace with actual Brawl based data
+            if(format.getName().equals(DeckFormat.BRAWL)){//TODO: replace with actual Brawl based data
                 Set<String> uniqueCards = new HashSet<>();
                 List<List<Pair<String, Double>>> cardArchetypes = CardArchetypeLDAGenerator.ldaPools.get(FModel.getFormats().getHistoric().getName()).get(commander.getName());
                 for(List<Pair<String, Double>> archetype:cardArchetypes){
@@ -681,7 +681,7 @@ public class DeckgenUtil {
                     }
                 }
             } else {
-                String matrixKey = (format.equals(DeckFormat.TinyLeaders) || format.equals(DeckFormat.DuelCommander) ? DeckFormat.Commander : format).toString(); //use Commander for Tiny Leaders and Duel Commander
+                String matrixKey = format.getName().equals(DeckFormat.TINY_LEADERS) || format.getName().equals(DeckFormat.DUEL_COMMANDER) ? DeckFormat.COMMANDER : format.getName(); //use Commander for Tiny Leaders and Duel Commander
                 List<Map.Entry<PaperCard, Integer>> potentialCards = new ArrayList<>(CardRelationMatrixGenerator.cardPools.get(matrixKey).get(commander.getName()));
                 prepareWeightedRandomizedCardPool(potentialCards);
                 for(Map.Entry<PaperCard,Integer> pair:potentialCards){
@@ -692,7 +692,7 @@ public class DeckgenUtil {
             }
 
             preSelectedCards = limitCardsToCommanderBracket(preSelectedCards, commander, null, maxBracket);
-            if (format.equals(DeckFormat.Oathbreaker)) {
+            if (format.hasSignatureSpell()) {
                 //pass signature spell as partner for simplicity
                 selectedPartner = getRandomSignatureSpell(preSelectedCards);
             }
@@ -731,7 +731,7 @@ public class DeckgenUtil {
                     format.isLegalCardPredicate().and(PaperCardPredicates.fromRules(
                             new CardThemedDeckBuilder.MatchColorIdentity(commander.getRules().getColorIdentity())
                                     .or(DeckGeneratorBase.COLORLESS_CARDS))));
-            if (format == DeckFormat.Brawl) {
+            if (format.getName().equals(DeckFormat.BRAWL)) {
                 // add additional filterprinted rule to remove old reprints for a consistent look
                 colorList = IterableUtil.filter(colorList,FModel.getFormats().get("Brawl").getFilterPrinted());
             }
@@ -741,16 +741,11 @@ public class DeckgenUtil {
             int shortlistlength = Math.min(400, cardList.size());
             preSelectedCards = cardList.subList(0, shortlistlength);
             preSelectedCards = limitCardsToCommanderBracket(preSelectedCards, commander, null, maxBracket);
-            switch (format) {
-            case Oathbreaker:
+            if (format.hasSignatureSpell()) {
                 //pass signature spell as partner for simplicity
                 selectedPartner = getRandomSignatureSpell(preSelectedCards);
-                break;
-            default:
-                if (commander.getRules().canBePartnerCommander()) {
-                    selectedPartner = getRandomPartnerCommander(preSelectedCards, commander, format);
-                }
-                break;
+            } else if (commander.getRules().canBePartnerCommander()) {
+                selectedPartner = getRandomPartnerCommander(preSelectedCards, commander, format);
             }
             if (selectedPartner != null) {
                 preSelectedCards.removeAll(StaticData.instance().getCommonCards().getAllCards(selectedPartner));

@@ -39,72 +39,96 @@ import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-/**
- * GameType is an enum to determine the type of current game. :)
- */
-public enum DeckFormat {
-    //               Main board: allowed size         SB: restriction  Max distinct non-basic cards
-    Constructed    ( Range.of(60, Integer.MAX_VALUE), Range.of(0, 15), 4),
-    QuestDeck      ( Range.of(40, Integer.MAX_VALUE), Range.of(0, 15), 4),
-    Limited        ( Range.of(40, Integer.MAX_VALUE), null, Integer.MAX_VALUE) {
-        @Override
-        public String getAttractionDeckConformanceProblem(Deck deck) {
-            //Limited attraction decks have a minimum size of 3 and no singleton restriction.
-            if (deck.get(DeckSection.Attractions).countAll() < 3)
-                return "must contain at least 3 attractions, or none at all";
-            return null;
-        }
+public final class DeckFormat {
+    public static final String CONSTRUCTED = "Constructed";
+    public static final String QUEST_DECK = "QuestDeck";
+    public static final String LIMITED = "Limited";
+    public static final String COMMANDER = "Commander";
+    public static final String ROGUE_COMMANDER = "RogueCommander";
+    public static final String COMMANDER_DRAFT = "CommanderDraft";
+    public static final String OATHBREAKER = "Oathbreaker";
+    public static final String BRAWL = "Brawl";
+    public static final String TINY_LEADERS = "TinyLeaders";
+    public static final String DUEL_COMMANDER = "DuelCommander";
+    public static final String PLANAR_CONQUEST = "PlanarConquest";
+    public static final String ADVENTURE = "Adventure";
+    public static final String VANGUARD = "Vanguard";
+    public static final String PLANECHASE = "Planechase";
+    public static final String ARCHENEMY = "Archenemy";
+    public static final String PUZZLE = "Puzzle";
 
-        @Override
-        public String getContraptionDeckConformanceProblem(Deck deck) {
-            //Limited contraption decks have no restrictions.
-            return null;
-        }
+    // CR 123.2a
+    public static final int CHOSEN_STICKER_SHEETS = 3;
 
-        @Override
-        public String getStickerSheetConformanceProblem(Deck deck) {
-            //CR 123.2b
-            if (deck.get(DeckSection.Stickers).countAll() > CHOSEN_STICKER_SHEETS)
-                return TextUtil.concatWithSpace("must contain no more than",
-                        String.valueOf(CHOSEN_STICKER_SHEETS), "sticker sheets");
-            return null;
-        }
+    private final static String ADVPROCLAMATION = "Advantageous Proclamation";
+    // private final static String SOVREALM = "Sovereign's Realm";
 
-        @Override
-        public int getExtraSectionMaxCopies(DeckSection section) {
-            if(section == DeckSection.Attractions || section == DeckSection.Contraptions)
-                return Integer.MAX_VALUE;
-            return super.getExtraSectionMaxCopies(section);
-        }
-    },
-    Commander      ( Range.is(99),                         Range.of(0, 10), 1, null,
-            card -> StaticData.instance().getCommanderPredicate().test(card)
-    ),
-    RogueCommander ( Range.of(40, 45),                    Range.of(0, 10), 1, null,
-            card -> StaticData.instance().getCommanderPredicate().test(card)
-    ) {
-        @Override
-        public boolean hasCommander() {
-            return true;
-        }
-    },
-    CommanderDraft ( Range.of(59, 99),                     null, Integer.MAX_VALUE),
-    Oathbreaker      ( Range.is(58),                         Range.of(0, 10), 1, null,
-            card -> StaticData.instance().getOathbreakerPredicate().test(card)
-    ),
-    Pauper      ( Range.is(60),                         Range.of(0, 10), 1),
-    Brawl      ( Range.is(99), Range.of(0, 15), 1, null,
-            card -> StaticData.instance().getBrawlPredicate().test(card)
-    ),
-    TinyLeaders    ( Range.is(49),                         Range.of(0, 10), 1, new Predicate<>() {
-        private final Set<String> bannedCards = ImmutableSet.of(
+    private static final Map<String, DeckFormat> FORMATS = new HashMap<>();
+    static {
+        register(new DeckFormat(CONSTRUCTED, Range.of(60, Integer.MAX_VALUE), Range.of(0, 15), 4));
+        register(new DeckFormat(QUEST_DECK, Range.of(40, Integer.MAX_VALUE), Range.of(0, 15), 4));
+        DeckFormat limited = new DeckFormat(LIMITED, Range.of(40, Integer.MAX_VALUE), null, Integer.MAX_VALUE);
+        limited.draftedExtraSections = true;
+        register(limited);
+        DeckFormat commander = new DeckFormat(COMMANDER, Range.is(99), Range.of(0, 10), 1);
+        commander.commandZone = true;
+        commander.paperCardPoolFilter = card -> StaticData.instance().getCommanderPredicate().test(card);
+        register(commander);
+        DeckFormat rogueCommander = new DeckFormat(ROGUE_COMMANDER, Range.of(40, 45), Range.of(0, 10), 1);
+        rogueCommander.commandZone = true;
+        rogueCommander.paperCardPoolFilter = card -> StaticData.instance().getCommanderPredicate().test(card);
+        register(rogueCommander);
+        DeckFormat commanderDraft = new DeckFormat(COMMANDER_DRAFT, Range.of(59, 99), null, Integer.MAX_VALUE);
+        commanderDraft.commandZone = true;
+        commanderDraft.draftedCommanders = true;
+        register(commanderDraft);
+        DeckFormat oathbreaker = new DeckFormat(OATHBREAKER, Range.is(58), Range.of(0, 10), 1);
+        oathbreaker.commandZone = true;
+        oathbreaker.signatureSpell = true;
+        oathbreaker.paperCardPoolFilter = card -> StaticData.instance().getOathbreakerPredicate().test(card);
+        register(oathbreaker);
+        DeckFormat brawl = new DeckFormat(BRAWL, Range.is(99), Range.of(0, 15), 1);
+        brawl.commandZone = true;
+        brawl.planeswalkerCommanders = true;
+        brawl.paperCardPoolFilter = card -> StaticData.instance().getBrawlPredicate().test(card);
+        register(brawl);
+        register(tinyLeaders());
+        // Duel Commander (duelcommander.org): no sideboard (302.1), but a companion lives there in Forge (302.2).
+        DeckFormat duelCommander = new DeckFormat(DUEL_COMMANDER, Range.is(99), Range.of(0, 1), 1);
+        duelCommander.commandZone = true;
+        duelCommander.sideboardCompanionOnly = true;
+        duelCommander.paperCardPoolFilter = card -> StaticData.instance().getDuelCommanderPredicate().test(card);
+        // 304.2: some cards are legal in the 99 but banned as commander
+        duelCommander.commanderFilter = rules -> StaticData.instance().getDuelCommanderCommanderPredicate().test(rules);
+        duelCommander.companionFilter = rules -> StaticData.instance().getDuelCommanderCompanionPredicate().test(rules);
+        register(duelCommander);
+        register(new DeckFormat(PLANAR_CONQUEST, Range.of(40, Integer.MAX_VALUE), Range.is(0), 1));
+        DeckFormat adventure = new DeckFormat(ADVENTURE, Range.of(40, Integer.MAX_VALUE), Range.of(0, Integer.MAX_VALUE), 4);
+        adventure.allowCustomCards = true;
+        register(adventure);
+        DeckFormat vanguard = new DeckFormat(VANGUARD, Range.of(60, Integer.MAX_VALUE), Range.is(0), 4);
+        vanguard.sections = EnumSet.of(DeckSection.Avatar);
+        register(vanguard);
+        DeckFormat planechase = new DeckFormat(PLANECHASE, Range.of(60, Integer.MAX_VALUE), Range.is(0), 4);
+        planechase.sections = EnumSet.of(DeckSection.Planes);
+        register(planechase);
+        DeckFormat archenemy = new DeckFormat(ARCHENEMY, Range.of(60, Integer.MAX_VALUE), Range.is(0), 4);
+        archenemy.sections = EnumSet.of(DeckSection.Schemes);
+        register(archenemy);
+        register(new DeckFormat(PUZZLE, Range.of(0, Integer.MAX_VALUE), Range.is(0), 4));
+    }
+
+    private static DeckFormat tinyLeaders() {
+        DeckFormat tinyLeaders = new DeckFormat(TINY_LEADERS, Range.is(49), Range.of(0, 10), 1);
+        tinyLeaders.commandZone = true;
+        tinyLeaders.planeswalkerCommanders = true;
+        tinyLeaders.maxManaValue = 3;
+        final Set<String> bannedCards = ImmutableSet.of(
                 "Ancestral Recall", "Balance", "Black Lotus", "Black Vise", "Channel", "Chaos Orb", "Contract From Below", "Counterbalance", "Darkpact", "Demonic Attorney", "Demonic Tutor", "Earthcraft", "Edric, Spymaster of Trest", "Falling Star",
                 "Fastbond", "Flash", "Goblin Recruiter", "Grindstone", "Hermit Druid", "Imperial Seal", "Jeweled Bird", "Karakas", "Library of Alexandria", "Mana Crypt", "Mana Drain", "Mana Vault", "Metalworker", "Mind Twist", "Mishra's Workshop",
                 "Mox Emerald", "Mox Jet", "Mox Pearl", "Mox Ruby", "Mox Sapphire", "Najeela, the Blade Blossom", "Necropotence", "Shahrazad", "Skullclamp", "Sol Ring", "Strip Mine", "Survival of the Fittest", "Sword of Body and Mind", "Time Vault", "Time Walk", "Timetwister",
                 "Timmerian Fiends", "Tolarian Academy", "Umezawa's Jitte", "Vampiric Tutor", "Wheel of Fortune", "Yawgmoth's Will");
-
-        @Override
-        public boolean test(CardRules rules) {
+        tinyLeaders.cardPoolFilter = rules -> {
             // Check for split cards explicitly, as using rules.getManaCost().getCMC()
             // will return the sum of the costs, which is not what we want.
             if (rules.getMainPart().getManaCost().getCMC() > 3) {
@@ -115,130 +139,82 @@ public enum DeckFormat {
                 return false; // Only cards with CMC less than 3 are allowed
             }
             return !bannedCards.contains(rules.getName());
-        }
-    }) {
-        private final Set<String> bannedCommanders = ImmutableSet.of("Derevi, Empyrial Tactician", "Erayo, Soratami Ascendant", "Rofellos, Llanowar Emissary");
+        };
+        final Set<String> bannedCommanders = ImmutableSet.of("Derevi, Empyrial Tactician", "Erayo, Soratami Ascendant", "Rofellos, Llanowar Emissary");
+        tinyLeaders.commanderFilter = rules -> !bannedCommanders.contains(rules.getName());
+        return tinyLeaders;
+    }
 
-        @Override
-        public boolean isLegalCommander(CardRules rules) {
-            return super.isLegalCommander(rules) && !bannedCommanders.contains(rules.getName());
-        }
+    private static void register(DeckFormat format) {
+        FORMATS.put(normalizeName(format.name), format);
+    }
 
-        @Override
-        public void adjustCMCLevels(List<ImmutablePair<FilterCMC, Integer>> cmcLevels) {
-            cmcLevels.clear();
-            cmcLevels.add(ImmutablePair.of(new FilterCMC(0, 1), 3));
-            cmcLevels.add(ImmutablePair.of(new FilterCMC(2, 2), 3));
-            cmcLevels.add(ImmutablePair.of(new FilterCMC(3, 3), 3));
-        }
-    },
-    // Duel Commander (duelcommander.org): no sideboard (302.1), but a companion lives there in Forge (302.2).
-    DuelCommander  ( Range.is(99),                         Range.of(0, 1), 1, null,
-            card -> StaticData.instance().getDuelCommanderPredicate().test(card)
-    ) {
-        @Override
-        public boolean isLegalCommander(CardRules rules) {
-            // 304.2: some cards are legal in the 99 but banned as commander
-            return super.isLegalCommander(rules) && StaticData.instance().getDuelCommanderCommanderPredicate().test(rules);
-        }
+    private static String normalizeName(String name) {
+        return name.replace(" ", "").toLowerCase(Locale.ROOT);
+    }
 
-        @Override
-        public String getDeckConformanceProblem(Deck deck) {
-            String problem = super.getDeckConformanceProblem(deck);
-            if (problem != null) {
-                return problem;
-            }
-            CardPool sideboard = deck.get(DeckSection.Sideboard);
-            if (sideboard != null) {
-                for (final Entry<PaperCard, Integer> cp : sideboard) {
-                    CardRules rules = cp.getKey().getRules();
-                    if (!rules.hasStartOfKeyword("Companion")) {
-                        return Localizer.getInstance().getMessage("lblDuelCommanderOnlyCompanion", cp.getKey().getName());
-                    }
-                    if (!StaticData.instance().getDuelCommanderCompanionPredicate().test(rules)) {
-                        return Localizer.getInstance().getMessage("lblDuelCommanderBannedAsCompanion", cp.getKey().getName());
-                    }
-                }
-            }
-            return null;
+    /** Matches case-insensitively and ignoring spaces. */
+    public static DeckFormat named(String name) {
+        DeckFormat format = FORMATS.get(normalizeName(name));
+        if (format == null) {
+            throw new IllegalArgumentException("No deck format named " + name);
         }
-    },
-    PlanarConquest ( Range.of(40, Integer.MAX_VALUE), Range.is(0), 1),
-    Adventure      ( Range.of(40, Integer.MAX_VALUE), Range.of(0, Integer.MAX_VALUE), 4) {
-        @Override
-        public boolean allowCustomCards() {
-            //If the player has them, may as well allow them.
-            return true;
-        }
-    },
-    Vanguard       ( Range.of(60, Integer.MAX_VALUE), Range.is(0), 4),
-    Planechase     ( Range.of(60, Integer.MAX_VALUE), Range.is(0), 4),
-    Archenemy      ( Range.of(60, Integer.MAX_VALUE), Range.is(0), 4),
-    Puzzle         ( Range.of(0, Integer.MAX_VALUE), Range.is(0), 4);
+        return format;
+    }
 
-    // CR 123.2a
-    public static final int CHOSEN_STICKER_SHEETS = 3;
-
+    private final String name;
     private final Range<Integer> mainRange;
     private final Range<Integer> sideRange; // null => no check
     private final int maxCardCopies;
-    private final Predicate<CardRules> cardPoolFilter;
-    private final Predicate<PaperCard> paperCardPoolFilter;
-    private final static String ADVPROCLAMATION = "Advantageous Proclamation";
-    // private final static String SOVREALM = "Sovereign's Realm";
+    private boolean commandZone;
+    private boolean signatureSpell;
+    private boolean planeswalkerCommanders;
+    private boolean sideboardCompanionOnly;
+    private boolean draftedExtraSections;
+    private boolean draftedCommanders;
+    private boolean allowCustomCards;
+    private EnumSet<DeckSection> sections; // null => derived from the other rules
+    private Integer maxManaValue;
+    private Predicate<CardRules> cardPoolFilter;
+    private Predicate<PaperCard> paperCardPoolFilter;
+    private Predicate<CardRules> commanderFilter;
+    private Predicate<CardRules> companionFilter;
 
-    DeckFormat(Range<Integer> mainRange0, Range<Integer> sideRange0, int maxCardCopies0, Predicate<CardRules> cardPoolFilter0, Predicate<PaperCard> paperCardPoolFilter0) {
+    private DeckFormat(String name0, Range<Integer> mainRange0, Range<Integer> sideRange0, int maxCardCopies0) {
+        name = name0;
         mainRange = mainRange0;
         sideRange = sideRange0;
         maxCardCopies = maxCardCopies0;
-        cardPoolFilter = cardPoolFilter0;
-        paperCardPoolFilter = paperCardPoolFilter0;
     }
 
-    DeckFormat(Range<Integer> mainRange0, Range<Integer> sideRange0, int maxCardCopies0, Predicate<CardRules> cardPoolFilter0) {
-        mainRange = mainRange0;
-        sideRange = sideRange0;
-        maxCardCopies = maxCardCopies0;
-        paperCardPoolFilter = null;
-        cardPoolFilter = cardPoolFilter0;
+    public String getName() {
+        return name;
     }
 
-    DeckFormat(Range<Integer> mainRange0, Range<Integer> sideRange0, int maxCardCopies0) {
-        mainRange = mainRange0;
-        sideRange = sideRange0;
-        maxCardCopies = maxCardCopies0;
-        paperCardPoolFilter = null;
-        cardPoolFilter = null;
+    @Override
+    public String toString() {
+        return name;
     }
 
     public boolean hasCommander() {
-        return this == Commander || this == CommanderDraft || this == Oathbreaker || this == TinyLeaders || this == Brawl || this == DuelCommander;
+        return commandZone;
     }
 
     public boolean hasSignatureSpell() {
-        return this == Oathbreaker;
+        return signatureSpell;
     }
 
-    /**
-     * Smart value of.
-     *
-     * @param value the value
-     * @param defaultValue the default value
-     * @return the game type
-     */
-    public static DeckFormat smartValueOf(final String value, DeckFormat defaultValue) {
-        if (value == null) {
-            return defaultValue;
-        }
+    public boolean hasDraftedExtraSections() {
+        return draftedExtraSections;
+    }
 
-        final String valToCompate = value.trim();
-        for (final DeckFormat v : DeckFormat.values()) {
-            if (v.name().compareToIgnoreCase(valToCompate) == 0) {
-                return v;
-            }
-        }
+    public boolean hasDraftedCommanders() {
+        return draftedCommanders;
+    }
 
-        throw new IllegalArgumentException("No element named " + value + " in enum GameType");
+    /** True if the format allows custom cards whatever the preference says. */
+    public boolean allowsCustomCards() {
+        return allowCustomCards;
     }
 
     /**
@@ -280,6 +256,8 @@ public enum DeckFormat {
     }
 
     public int getExtraSectionMaxCopies(DeckSection section) {
+        if (draftedExtraSections && (section == DeckSection.Attractions || section == DeckSection.Contraptions))
+            return Integer.MAX_VALUE;
         return switch (section) {
             case Avatar, Commander, Planes, Dungeon, Attractions, Contraptions, Stickers -> 1;
             case Schemes -> 2;
@@ -292,12 +270,8 @@ public enum DeckFormat {
      * @return the deck sections used by most decks in this format.
      */
     public EnumSet<DeckSection> getPrimaryDeckSections() {
-        if(this == Planechase)
-            return EnumSet.of(DeckSection.Planes);
-        if(this == Archenemy)
-            return EnumSet.of(DeckSection.Schemes);
-        if(this == Vanguard)
-            return EnumSet.of(DeckSection.Avatar);
+        if(sections != null)
+            return EnumSet.copyOf(sections);
         EnumSet<DeckSection> out = EnumSet.of(DeckSection.Main);
         if(sideRange == null || sideRange.getMaximum() > 0)
             out.add(DeckSection.Sideboard);
@@ -355,7 +329,7 @@ public enum DeckFormat {
             if (commanderProblem != null) {
                 return commanderProblem;
             }
-            if (!equals(DeckFormat.Oathbreaker) && deck.getCommanders().size() == 2) {
+            if (!signatureSpell && deck.getCommanders().size() == 2) {
                 // Two commander = 98 cards
                 min--;
                 max--;
@@ -416,7 +390,7 @@ public enum DeckFormat {
         // Should group all cards by name, so that different editions of same card are really counted as the same card
         for (final Entry<String, Integer> cp : Aggregates.groupSumBy(allCards, pc -> StaticData.instance().getCommonCards().getNormalizedName(pc.getName()))) {
             IPaperCard simpleCard = StaticData.instance().getCommonCards().getCard(cp.getKey());
-            if (simpleCard != null && simpleCard.getRules().isCustom() && !allowCustomCards())
+            if (simpleCard != null && simpleCard.getRules().isCustom() && !allowCustomCards && !StaticData.instance().allowCustomCardsInDecksConformance())
                 return TextUtil.concatWithSpace("contains a Custom Card:", cp.getKey(), "\nPlease Enable Custom Cards in Forge Preferences to use this deck.");
             // Might cause issues since it ignores "Special" Cards
             if (simpleCard == null) {
@@ -449,6 +423,18 @@ public enum DeckFormat {
                 : TextUtil.concatWithSpace("must have a sideboard of", String.valueOf(sbRange.getMinimum()), "to", String.valueOf(sbRange.getMaximum()), "cards or no sideboard at all");
         }
 
+        if (sideboardCompanionOnly && deck.has(DeckSection.Sideboard)) {
+            for (final Entry<PaperCard, Integer> cp : deck.get(DeckSection.Sideboard)) {
+                CardRules rules = cp.getKey().getRules();
+                if (!rules.hasStartOfKeyword("Companion")) {
+                    return Localizer.getInstance().getMessage("lblDuelCommanderOnlyCompanion", cp.getKey().getName());
+                }
+                if (companionFilter != null && !companionFilter.test(rules)) {
+                    return Localizer.getInstance().getMessage("lblDuelCommanderBannedAsCompanion", cp.getKey().getName());
+                }
+            }
+        }
+
         return null;
     }
 
@@ -477,7 +463,7 @@ public enum DeckFormat {
     private String getCommanderConformanceProblem(final Deck deck, final List<DeckRuleColorIdentity> commanderCIRules) {
         byte cmdCI = 0;
         int wildColors = 0;
-        if (equals(DeckFormat.Oathbreaker)) { // 1 Oathbreaker and 1 Signature Spell
+        if (signatureSpell) { // 1 Oathbreaker and 1 Signature Spell
             PaperCard oathbreaker = deck.getOathbreaker();
             if (oathbreaker == null) {
                 return "is missing an oathbreaker";
@@ -547,7 +533,7 @@ public enum DeckFormat {
             }
         }
         // A commander draft sideboard holds the rest of the drafted pool
-        if (deck.has(DeckSection.Sideboard) && this != CommanderDraft) {
+        if (deck.has(DeckSection.Sideboard) && !draftedCommanders) {
             for (final Entry<PaperCard, Integer> cp : deck.get(DeckSection.Sideboard)) {
                 if (allowsOffColorIdentity(commanderCIRules, cp.getKey().getRules())) {
                     continue;
@@ -594,6 +580,12 @@ public enum DeckFormat {
     }
 
     public String getAttractionDeckConformanceProblem(Deck deck) {
+        if (draftedExtraSections) {
+            //Limited attraction decks have a minimum size of 3 and no singleton restriction.
+            if (deck.get(DeckSection.Attractions).countAll() < 3)
+                return "must contain at least 3 attractions, or none at all";
+            return null;
+        }
         CardPool attractionDeck = deck.get(DeckSection.Attractions);
         if (attractionDeck.countAll() < 10)
             return "must contain at least 10 attractions, or none at all";
@@ -606,6 +598,13 @@ public enum DeckFormat {
     }
 
     public String getStickerSheetConformanceProblem(Deck deck) {
+        if (draftedExtraSections) {
+            //CR 123.2b
+            if (deck.get(DeckSection.Stickers).countAll() > CHOSEN_STICKER_SHEETS)
+                return TextUtil.concatWithSpace("must contain no more than",
+                        String.valueOf(CHOSEN_STICKER_SHEETS), "sticker sheets");
+            return null;
+        }
         CardPool stickerSheets = deck.get(DeckSection.Stickers);
         //CR 123.2a
         if (stickerSheets.countAll() < 10)
@@ -619,6 +618,9 @@ public enum DeckFormat {
     }
 
     public String getContraptionDeckConformanceProblem(Deck deck) {
+        //Limited contraption decks have no restrictions.
+        if (draftedExtraSections)
+            return null;
         CardPool contraptionDeck = deck.get(DeckSection.Contraptions);
         if (contraptionDeck.countAll() < 15)
             return "must contain at least 15 contraptions, or none at all";
@@ -698,11 +700,14 @@ public enum DeckFormat {
     }
 
     public void adjustCMCLevels(List<ImmutablePair<FilterCMC, Integer>> cmcLevels) {
-        // Not needed by default
-    }
-
-    public boolean allowCustomCards() {
-        return StaticData.instance().allowCustomCardsInDecksConformance();
+        if (maxManaValue == null) {
+            return;
+        }
+        cmcLevels.clear();
+        cmcLevels.add(ImmutablePair.of(new FilterCMC(0, 1), 3));
+        for (int cmc = 2; cmc <= maxManaValue; cmc++) {
+            cmcLevels.add(ImmutablePair.of(new FilterCMC(cmc, cmc), 3));
+        }
     }
 
     public boolean isLegalCard(PaperCard pc) {
@@ -719,16 +724,15 @@ public enum DeckFormat {
         if (cardPoolFilter != null && !cardPoolFilter.test(rules)) {
             return false;
         }
-        if (this == DeckFormat.Oathbreaker) {
-            return rules.canBeOathbreaker();
+        boolean eligible;
+        if (signatureSpell) {
+            eligible = rules.canBeOathbreaker();
+        } else if (planeswalkerCommanders) {
+            eligible = rules.canBeBrawlCommander();
+        } else {
+            eligible = rules.canBeCommander();
         }
-        if (this == DeckFormat.Brawl) {
-            return rules.canBeBrawlCommander();
-        }
-        if (this == DeckFormat.TinyLeaders) {
-            return rules.canBeTinyLeadersCommander();
-        }
-        return rules.canBeCommander();
+        return eligible && (commanderFilter == null || commanderFilter.test(rules));
     }
 
     /** Without legality checks any creature or planeswalker may command, except in signature spell formats. */
@@ -779,7 +783,7 @@ public enum DeckFormat {
     }
 
     private boolean canPartner(Deck deck, CardRules a, CardRules b) {
-        return a.canBePartnerCommanders(b, this == CommanderDraft
+        return a.canBePartnerCommanders(b, draftedCommanders
                 && hasImpliedPartnership(deck.getAllCardsInASinglePool(false, false).toFlatList()));
     }
 

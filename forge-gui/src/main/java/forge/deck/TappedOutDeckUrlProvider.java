@@ -26,7 +26,7 @@ final class TappedOutDeckUrlProvider implements DeckUrlProvider {
 
         return new RemoteDeck(
                 DeckUrlLoader.getDeckName(deckName, deckSlug, normalizedUrl, savedDecks),
-                isCommanderPage(html) ? DeckFormat.Commander : DeckFormat.Constructed,
+                isCommanderPage(html) ? DeckFormat.COMMANDER : DeckFormat.CONSTRUCTED,
                 normalizedUrl,
                 toImportText(html),
                 PROVIDER_NAME);

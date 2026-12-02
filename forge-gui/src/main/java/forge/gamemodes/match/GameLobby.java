@@ -603,7 +603,7 @@ public abstract class GameLobby implements IHasGameType {
         //Auto-generated decks don't need to be checked here
         //Commander deck replaces regular deck and is checked later
         if (checkLegality && autoGenerateVariant == null && !isCommanderMatch) {
-            final DeckFormat deckFormat = data.isLimitedMode() ? DeckFormat.Limited : GameType.Constructed.getDeckFormat();
+            final DeckFormat deckFormat = data.isLimitedMode() ? DeckFormat.named(DeckFormat.LIMITED) : GameType.Constructed.getDeckFormat();
             for (final LobbySlot slot : activeSlots) {
                 final String name = slot.getName();
                 final String errMsg = deckFormat.getDeckConformanceProblem(slot.getDeck());

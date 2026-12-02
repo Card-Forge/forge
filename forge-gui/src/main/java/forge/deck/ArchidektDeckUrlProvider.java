@@ -1,5 +1,6 @@
 package forge.deck;
 
+import forge.model.FModel;
 import forge.util.Localizer;
 
 import java.io.IOException;
@@ -124,16 +125,16 @@ final class ArchidektDeckUrlProvider implements DeckUrlProvider {
         return cardName;
     }
 
-    private static DeckFormat getDeckFormat(final Object formatValue) {
+    private static String getDeckFormat(final Object formatValue) {
         if (!(formatValue instanceof Number number)) {
-            return DeckFormat.Constructed;
+            return DeckFormat.CONSTRUCTED;
         }
         return switch (number.intValue()) {
-            case 3, 11, 12 -> DeckFormat.Commander;
-            case 6 -> DeckFormat.Pauper;
+            case 3, 11, 12 -> DeckFormat.COMMANDER;
+            case 6 -> FModel.getFormats().getPauper().getName();
             // 13 is the old 60-card Brawl, 20 Historic Brawl and 26 Arena's Competitive Brawl
-            case 13, 20, 26 -> DeckFormat.Brawl;
-            default -> DeckFormat.Constructed;
+            case 13, 20, 26 -> DeckFormat.BRAWL;
+            default -> DeckFormat.CONSTRUCTED;
         };
     }
 }

@@ -22,7 +22,7 @@ public class Generate2ColorDeckTest {
     @Test(enabled = false)
     public void generate2ColorDeckTest1() {
         CardDb cardDb = FModel.getMagicDb().getCommonCards();
-        final DeckGenerator2Color gen = new DeckGenerator2Color(cardDb, DeckFormat.Constructed, "white", "blue");
+        final DeckGenerator2Color gen = new DeckGenerator2Color(cardDb, DeckFormat.named(DeckFormat.CONSTRUCTED), "white", "blue");
         final ItemPool<PaperCard> cardList = gen.getDeck(60, false);
         Assert.assertNotNull(cardList);
     }

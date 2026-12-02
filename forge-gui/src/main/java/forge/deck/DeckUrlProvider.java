@@ -11,6 +11,6 @@ interface DeckUrlProvider {
         }
     }
 
-    record RemoteDeck(String name, DeckFormat format, String sourceUrl, String importText, String providerName) {
+    record RemoteDeck(String name, String format, String sourceUrl, String importText, String providerName) {
     }
 }
