@@ -1,0 +1,29 @@
+name: Publish TLR Android test APK
+
+on:
+  push:
+    branches: [tiny-leaders-reborn-android]
+    paths: [.github/workflows/tlr-android-release.yml]
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish:
+    if: github.repository == 'Vitigoose/forge'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      APK_REVISION: bcf489e66260062c2da913b7d9f4b243e4b49f96
+      RELEASE_TAG: tlr-android-test-bcf489e
+    steps:
+      - name: Publish the verified Android build
+        run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/46794547773" --jq '.head_sha + ":" + .conclusion')" = "$APK_REVISION:success"
+          gh run download 46794547773 --repo "$GITHUB_REPOSITORY" --name Forge-TLR-Android --dir "$RUNNER_TEMP/tlr"
+          apk="$RUNNER_TEMP/tlr/Forge-TLR-Android.apk"
+          test -s "$apk"
+          gh release create "$RELEASE_TAG" "$apk" --repo "$GITHUB_REPOSITORY" --target "$APK_REVISION" --prerelease \
+            --title "Forge TLR Android test build" \
+            --notes "Signed Android test APK from the verified TLR build. Application ID: forge.app.tlr."
