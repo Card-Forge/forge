@@ -215,42 +215,6 @@ public enum NPCEffect implements RogueEffect {
     },
 
     // Narset effects
-    NARSET_LANDS_OF_LEGENDS("npc_narset_lands_of_legends", "Lands Of Legends",
-        "Choose up to 3 out of 20 legendary lands to add to your deck.", NPC.NARSET,
-        EffectType.ONESHOT, null) {
-        @Override
-        public Predicate<PaperCard> getDBCardsFilter() {
-            return PaperCardPredicates.fromRules(rules -> rules.getType().isLand()
-                && rules.getType().isLegendary()
-                && rules.getSplitType() == CardSplitType.None);
-        }
-
-        @Override
-        public void applyEffect(RogueRun run, EffectResultContext ctx) {
-            List<PaperCard> candidateCards = run.getAllCardsForActiveCommander(getDBCardsFilter()).stream()
-                .map(RogueConfig::getRulesNamePrint)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toList());
-            candidateCards = run.filterDuplicateCards(candidateCards);
-            if (candidateCards.isEmpty()) {
-                return;
-            }
-
-            List<CardReference> landsOfLegendsPrintOverrides = ImmutableList.of(
-                new CardReference("Gemstone Caverns", "PLST", 1),
-                new CardReference("Inventors' Fair", "KLD", 1),
-                new CardReference("Urborg, Tomb of Yawgmoth", "UMA", 1),
-                new CardReference("Miren, the Moaning Well", "SOK", 1),
-                new CardReference("Eye of Ugin", "MM2", 1),
-                new CardReference("Boseiju, Who Shelters All", "CHK", 1),
-                new CardReference("Urborg, Tomb of Yawgmoth", "UMA", 1)
-            );
-            candidateCards = applyCardPrintOverrides(candidateCards, landsOfLegendsPrintOverrides);
-            Collections.shuffle(candidateCards, MyRandom.getRandom());
-            candidateCards = new ArrayList<>(candidateCards.subList(0, Math.min(20, candidateCards.size())));
-            selectCardsForDeck(ctx, candidateCards, 0, 3);
-        }
-    },
     NARSET_UTENSILS("npc_narset_utensils", "Narset's Utensils",
         "Gain the {{Item}}s [[Fractured Powerstone|MOC|1]] and [[Ichor Elixir|MOC|1]].", NPC.NARSET,
         EffectType.ONESHOT, null) {
