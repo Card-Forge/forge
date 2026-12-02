@@ -95,6 +95,7 @@ public class CardManager extends ItemManager<PaperCard> {
                 for (Entry<PaperCard, Integer> entry : entries) {
                     PaperCard pc = entry.getKey();
                     if (pc.getEdition().equals(preferredArt.getEdition())
+                            && pc.getArtIndex() == preferredArt.getArtIndex()
                             && pc.getCollectorNumber().equals(preferredArt.getCollectorNumber())) {
                         preferredEntry = entry;
                         break;
