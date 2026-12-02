@@ -301,7 +301,7 @@ public class RogueDeckEditor extends FDeckEditor {
 
         @Override
         public String getDeckDisplayName() {
-            return run.getCurrentCommanderName();
+            return run.getStartingCommanderName();
         }
 
         @Override

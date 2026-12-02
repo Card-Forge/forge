@@ -13,6 +13,7 @@ import forge.gamemodes.rogue.RogueIO;
 import forge.gamemodes.rogue.RoguePlanebound;
 import forge.gamemodes.rogue.RogueRun;
 import forge.gamemodes.rogue.RogueRun.CarryCard;
+import forge.gamemodes.rogue.RogueRun.CommanderDisplay;
 import forge.gamemodes.rogue.effect.*;
 import forge.gamemodes.rogue.flow.RogueDecisions.RogueMatch;
 import forge.gamemodes.rogue.path.NodePlanebound;
@@ -82,8 +83,9 @@ class NodePlaneboundHelper {
                 humanLobbyPlayer.setAvatarIndex(avatar);
                 humanLobbyPlayer.setSleeveIndex(sleeve);
             };
-            humanLobbyPlayer.setName(currentRun.getCurrentCommanderName());
-            humanLobbyPlayer.setAvatarIndex(availableAvatar(currentRun.getSelectedRogueDeck().getAvatarIndex()));
+            CommanderDisplay commander = currentRun.getCommanderDisplay();
+            humanLobbyPlayer.setName(commander.name());
+            humanLobbyPlayer.setAvatarIndex(availableAvatar(commander.avatarIndex()));
             humanLobbyPlayer.setSleeveIndex(currentRun.getSelectedRogueDeck().getSleeveIndex());
             human.setPlayer(humanLobbyPlayer);
 

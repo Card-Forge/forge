@@ -20,6 +20,7 @@ package forge.ai;
 import com.google.common.collect.Iterables;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
+import forge.ai.ability.ChangeZoneAi;
 import org.apache.commons.lang3.StringUtils;
 import forge.ai.ability.AnimateAi;
 import forge.game.GameEntity;
@@ -121,7 +122,7 @@ public class AiAttackController {
         this.blockers = getPossibleBlockers(oppList, this.attackers, this.nextTurn);
     } // overloaded constructor to evaluate single specified attacker
 
-    private void refreshCombatants(GameEntity defender) {
+    void refreshCombatants(GameEntity defender) {
         if (defender instanceof Card card && card.isBattle()) {
             this.oppList = getOpponentCreatures(card.getProtectingPlayer());
         } else {
@@ -399,6 +400,82 @@ public class AiAttackController {
             }
         }
         return false;
+    }
+
+    /** Trigger params that decide whether it fires: those of CardTraitBase, Trigger and TriggerAttacks. */
+    private static final java.util.Set<String> CONDITION_KEYS = java.util.Set.of(
+            "Condition", "CheckDefinedPlayer", "CheckSVar", "CheckSecondSVar", "IsPresent", "IsPresent2",
+            "Metalcraft", "Delirium", "Threshold", "Hellbent", "Bloodthirst", "FatefulHour", "Monarch", "Revolt", "Blessing",
+            "EnduringStory", "DayTime", "Adamant", "LifeTotal", "ManaSpent", "ManaNotSpent", "ClassLevel",
+            "WerewolfTransformCondition", "WerewolfUntransformCondition",
+            "APlayerHasMoreLifeThanEachOther", "APlayerHasMostCardsInHand",
+            "ResolvedLimit", "ActivationLimit", "GameActivationLimit",
+            "Phase", "PhaseCount", "PlayerTurn", "NotPlayerTurn", "OpponentTurn", "FirstCombat", "TurnCount",
+            "Attacked", "Alone", "FirstAttack", "DefendingPlayerPoisoned", "AttackDifferentPlayers");
+
+    /** Whether a trigger param decides if it fires (see CONDITION_KEYS). */
+    static boolean isConditionKey(final String key) {
+        return CONDITION_KEYS.contains(key);
+    }
+
+    /**
+     * An intervening-if on the trigger, or a condition or "unless" cost on the effect or any ability above it in the chain:
+     * whether it removes anything is not known beforehand.
+     */
+    private static boolean isConditional(final Trigger trigger, final SpellAbility sa) {
+        if (trigger.getMapParams().keySet().stream().anyMatch(CONDITION_KEYS::contains)) {
+            return true;
+        }
+        for (SpellAbility link = sa; link != null; link = link.getParent()) {
+            if (link.getMapParams().keySet().stream()
+                    .anyMatch(key -> key.startsWith("Condition") || "UnlessCost".equals(key))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * "Whenever ~ attacks, exile (or return to hand) up to N target creatures/permanents": the blockers that trigger takes out
+     * of the way. Only those the AI's targeting really picks, since it may prefer another permanent (its own to blink, a
+     * planeswalker or other non-creature), and nothing from a trigger with a condition.
+     */
+    static CardCollection blockersRemovedByAttackTrigger(final Card attacker, final CardCollectionView blockers,
+            final Player defendingPlayer) {
+        final CardCollection removed = new CardCollection();
+        final Player ai = attacker.getController();
+        for (final Trigger trigger : attacker.getTriggers()) {
+            if (!TriggerType.Attacks.equals(trigger.getMode()) || !trigger.hasParam("ValidCard")
+                    || !trigger.matchesValidParam("ValidCard", attacker)) {
+                continue;
+            }
+            for (SpellAbility sa = trigger.ensureAbility(); sa != null; sa = sa.getSubAbility()) {
+                final String dest = sa.getParam("Destination");
+                if (!ApiType.ChangeZone.equals(sa.getApi()) || !"Battlefield".equals(sa.getParam("Origin"))
+                        || !("Exile".equals(dest) || "Hand".equals(dest)) || !sa.usesTargeting()
+                        || isConditional(trigger, sa)) {
+                    continue;
+                }
+                sa.setActivatingPlayer(ai);
+                // Which creatures will attack is still open, and that changes what the targeting sees as a blocker. Count only
+                // what it picks both when this creature attacks alone and when everything that can attacks with it.
+                final CardCollection everyAttacker = CardLists.filter(ai.getCreaturesInPlay(),
+                        c -> CombatUtil.canAttack(c, defendingPlayer));
+                if (!everyAttacker.contains(attacker)) {
+                    everyAttacker.add(attacker);
+                }
+                final CardCollection alone = ChangeZoneAi.predictAttackTriggerTargets(ai, sa, new CardCollection(attacker),
+                        defendingPlayer);
+                final CardCollection together = ChangeZoneAi.predictAttackTriggerTargets(ai, sa, everyAttacker,
+                        defendingPlayer);
+                for (final Card target : alone) {
+                    if (together.contains(target) && blockers.contains(target) && !removed.contains(target)) {
+                        removed.add(target);
+                    }
+                }
+            }
+        }
+        return removed;
     }
 
     /**
@@ -1587,6 +1664,10 @@ public class AiAttackController {
 
             // contains only the defender's blockers that can actually block the attacker
             CardCollection validBlockers = CardLists.filter(defenders, defender1 -> CombatUtil.canBlock(attacker, defender1));
+            // an attack trigger that exiles/bounces a creature (Phelia, #13090) takes the best blocker out of the way
+            if (!validBlockers.isEmpty()) {
+                validBlockers.removeAll(blockersRemovedByAttackTrigger(attacker, validBlockers, defendingOpponent));
+            }
 
             canTrampleOverDefenders = attacker.hasKeyword(Keyword.TRAMPLE) && attacker.getNetCombatDamage() > Aggregates.sum(validBlockers, Card::getNetToughness);
 
@@ -1684,34 +1765,23 @@ public class AiAttackController {
                                        final boolean exaltedStrategy) {
         AITimeoutTracker.check();
         // Is it a creature that has a more valuable ability with a tap cost than what it can do by attacking?
-        if (attacker.hasSVar("NonCombatPriority") && !attacker.hasKeyword(Keyword.VIGILANCE)) {
-            // For each level of priority, enemy has to have life as much as the creature's power
-            // so a priority of 4 means the creature will not attack unless it can defeat that player in 4 successful attacks.
-            // the lower the priroity, the less willing the AI is to use the creature for attacking.
-            // TODO Somehow subtract expected damage of other attacking creatures from enemy life total (how? other attackers not yet declared? Can the AI guesstimate which of their creatures will not get blocked?)
-            if (Math.max(0, attacker.getNetCombatDamage()) * Integer.parseInt(attacker.getSVar("NonCombatPriority")) < ai.getOpponentsSmallestLifeTotal()) {
-                // Check if the card actually has an ability the AI can and wants to play, if not, attacking is fine!
-                for (SpellAbility sa : attacker.getSpellAbilities()) {
-                    // Do not attack if we can afford using the ability.
-                    if (sa.isActivatedAbility() && sa.getPayCosts().hasTapCost()) {
-                        if (ComputerUtilCost.canPayCost(sa, ai, false)) {
-                            return false;
-                        }
-                        // TODO Eventually The Ai will need to learn to predict if they have any use for the ability before next untap or not.
-                        // TODO abilities that tap enemy creatures should probably only be saved if the enemy has nonzero creatures? Haste can be a threat though...
-                    }
-                }
-            }
+        if (holdsBackForTapAbility(attacker)) {
+            return false;
         }
 
         if (!isEffectiveAttacker(ai, attacker, combat, defender)) {
             return false;
         }
 
+        // a creature that pays off every upkeep (Nut Collector) is not traded away unless the attack can win
+        if (isUpkeepEngine(attacker) && canBeKilledByABlocker(attacker, defenders, combat) && !isAttackLethal(attacker, combat, defender)) {
+            return false;
+        }
+
         // a creature that is sacrificed for attacking (decayed, "sacrifice it at end of combat") is not "free damage" while
         // nothing can block it, so it goes in only when that sacrifice buys something (otherwise the Monte Carlo
         // refinement would call the attack back)
-        if (isLostByAttacking(attacker) && !lostAttackerIsWorthIt(attacker, defender)) {
+        if (isLostByAttacking(attacker) && !lostAttackerIsWorthIt(attacker, combat, defender)) {
             return false;
         }
 
@@ -2031,6 +2101,130 @@ public class AiAttackController {
         return false;
     }
 
+    /**
+     * A creature that has a more valuable ability with a tap cost than what it can do by attacking stays home: for each
+     * level of NonCombatPriority the enemy has to have life as much as the creature's power, and the ability has to be
+     * one the AI can pay for.
+     */
+    private boolean holdsBackForTapAbility(final Card attacker) {
+        if (attacker.hasSVar("NonCombatPriority") && !attacker.hasKeyword(Keyword.VIGILANCE)) {
+            // the lower the priority, the less willing the AI is to use the creature for attacking.
+            // TODO Somehow subtract expected damage of other attacking creatures from enemy life total
+            if (Math.max(0, attacker.getNetCombatDamage()) * Integer.parseInt(attacker.getSVar("NonCombatPriority")) < ai.getOpponentsSmallestLifeTotal()) {
+                // Check if the card actually has an ability the AI can and wants to play, if not, attacking is fine!
+                for (SpellAbility sa : attacker.getSpellAbilities()) {
+                    // Do not attack if we can afford using the ability.
+                    if (sa.isActivatedAbility() && sa.getPayCosts().hasTapCost()) {
+                        if (ComputerUtilCost.canPayCost(sa, ai, false)) {
+                            return true;
+                        }
+                        // TODO Eventually The Ai will need to learn to predict if they have any use for the ability before next untap or not.
+                        // TODO abilities that tap enemy creatures should probably only be saved if the enemy has nonzero creatures? Haste can be a threat though...
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    /** Makes a token or draws a card at each of its controller's upkeeps, and gets nothing out of attacking. */
+    static boolean isUpkeepEngine(final Card c) {
+        if (c.hasSVar("SacMe") || c.hasSVar("HasAttackEffect") || c.hasSVar("HasCombatEffect")) {
+            return false;
+        }
+        for (final Trigger t : c.getTriggers()) {
+            if (TriggerType.Phase.equals(t.getMode()) && "Upkeep".equals(t.getParam("Phase"))
+                    && "You".equals(t.getParam("ValidPlayer"))) {
+                final SpellAbility effect = t.ensureAbility();
+                if (effect == null || (effect.getApi() != ApiType.Token && effect.getApi() != ApiType.Draw)) {
+                    continue;
+                }
+                // The trigger is useful only when the tokens or cards go to this creature's controller.
+                final String definedParam = effect.getApi() == ApiType.Token ? "TokenOwner" : "Defined";
+                final String defined = effect.usesTargeting() && !effect.hasParam(definedParam)
+                        ? "TargetedPlayer" : effect.getParamOrDefault(definedParam, "You");
+                final PlayerCollection recipients = AbilityUtils.getDefinedPlayers(c, defined, effect);
+                final Player controller = c.getController();
+                if (!recipients.isEmpty() && recipients.stream().allMatch(controller::equals)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** Whether a blocker kills the attacker alone, or all the creatures that can block it kill it together in a gang block. */
+    private boolean canBeKilledByABlocker(final Card attacker, final List<Card> defenders, final Combat combat) {
+        final List<Card> canBlock = new ArrayList<>();
+        for (final Card blocker : defenders) {
+            if (!CombatUtil.canBlock(attacker, blocker)) {
+                continue;
+            }
+            if (ComputerUtilCombat.canDestroyAttacker(ai, attacker, blocker, combat, false)) {
+                return true;
+            }
+            canBlock.add(blocker);
+        }
+        if (canBlock.size() < 2 || attacker.hasKeyword(Keyword.INDESTRUCTIBLE)) {
+            return false;
+        }
+        final int damage = gangDamage(attacker, canBlock);
+        return damage > 0 && damage >= ComputerUtilCombat.getDamageToKill(attacker, true);
+    }
+
+    /**
+     * What a gang block deals to the attacker over both combat damage steps. Every blocker is its own damage source: what
+     * it deals is already reduced by what the attacker prevents from that very source (protection, damage prevention), so
+     * the amounts can just be added up. (Deathtouch and wither are single-source kills, which the check before covers.)
+     * An attacker that strikes first (or twice) uses its first damage to kill the blockers that do not strike first,
+     * most dangerous for the damage needed first, and what survives that deals its damage in the regular step.
+     */
+    static int gangDamage(final Card attacker, final List<Card> blockers) {
+        // what a blocker deals, in the step where it strikes first and in the regular one (a double striker in both)
+        final Set<Card> killedFirst = new HashSet<>();
+        if (attacker.hasFirstStrike() || attacker.hasDoubleStrike()) {
+            int power = Math.max(0, attacker.getNetCombatDamage());
+            // killing a blocker in the first strike step only takes damage away from it when it has some left to deal:
+            // a creature that is not a first striker deals nothing (all of it is lost), a double striker only its second hit,
+            // and a plain first striker deals its damage at the same time as the attacker anyway
+            final List<Card> order = new ArrayList<>();
+            for (final Card b : blockers) {
+                if (!b.hasFirstStrike() || b.hasDoubleStrike()) {
+                    order.add(b);
+                }
+            }
+            order.sort((x, y) -> Double.compare(
+                    (double) lostIfKilledFirst(attacker, y) / killNeeded(attacker, y),
+                    (double) lostIfKilledFirst(attacker, x) / killNeeded(attacker, x)));
+            for (final Card b : order) {
+                final int needed = killNeeded(attacker, b);
+                if (power >= needed && ComputerUtilCombat.predictDamageTo(b, power, attacker, true) >= needed) {
+                    killedFirst.add(b);
+                    power -= needed;
+                }
+            }
+        }
+        int damage = 0;
+        for (final Card b : blockers) {
+            damage += Math.max(0, ComputerUtilCombat.dealsDamageAsBlocker(attacker, b));
+            if (killedFirst.contains(b)) {
+                damage -= lostIfKilledFirst(attacker, b);
+            }
+        }
+        return damage;
+    }
+
+    /** What a blocker no longer deals to the attacker when it is killed in the first strike step: all of it, or only the second hit of a double striker. */
+    private static int lostIfKilledFirst(final Card attacker, final Card blocker) {
+        final int total = Math.max(0, ComputerUtilCombat.dealsDamageAsBlocker(attacker, blocker));
+        return blocker.hasDoubleStrike() ? total / 2 : total;
+    }
+
+    /** The damage the attacker has to assign to kill the blocker. */
+    private static int killNeeded(final Card attacker, final Card blocker) {
+        return attacker.hasKeyword(Keyword.DEATHTOUCH) ? 1 : Math.max(1, ComputerUtilCombat.getDamageToKill(blocker, true));
+    }
+
     /** Whether some creature of an opponent of {@code attacker}'s controller could block it. */
     static boolean canBeBlockedByAnyOpponent(final Card attacker) {
         for (final Player opp : attacker.getController().getOpponents()) {
@@ -2082,7 +2276,7 @@ public class AiAttackController {
      * Whether giving up an attacker that its attack costs pays: it wants to die (SacMe) or has an attack effect, or the
      * attackers that the blockers cannot all stop are lethal on the defending player.
      */
-    private boolean lostAttackerIsWorthIt(final Card attacker, final GameEntity defender) {
+    private boolean lostAttackerIsWorthIt(final Card attacker, final Combat combat, final GameEntity defender) {
         // not aggression 5: "attack at all costs" is a war of attrition, which a creature that is gone after one attack
         // cannot wage (an empty opposing board is enough to set it)
         if (attacker.hasSVar("SacMe") || attacker.hasSVar("HasAttackEffect")) {
@@ -2092,17 +2286,193 @@ public class AiAttackController {
         if (aiAggression >= 4 && attacker.isToken() && !canBeBlockedByAnyOpponent(attacker)) {
             return true;
         }
-        if (!(defender instanceof Player)) {
+        return isAttackLethal(attacker, combat, defender);
+    }
+
+    /**
+     * The hard reasons {@link #shouldAttack} turns a creature down, without the ones that need the lethal calculation (that
+     * would be recursive): it stays home for a tap ability, it gains nothing by attacking, it would just be a gift to a
+     * blocker (animated land), or it is lost by attacking. The last one is only a reason when {@code lostCounts} is false:
+     * such a creature only goes when the attack wins anyway, so {@link #isAttackLethal} asks without them first and then
+     * once more with them, and a lethal answer for the whole group is then also the reason for each of them to go.
+     */
+    private boolean canJoinAttackGroup(final Card c, final Combat combat, final GameEntity defender, final boolean lostCounts) {
+        return !holdsBackForTapAbility(c) && isEffectiveAttacker(ai, c, combat, defender)
+                && (lostCounts || !isLostByAttacking(c)) && !shouldDeclineLandGift(ai, c, combat, defender, false);
+    }
+
+    /**
+     * The attackers that will really go for the defender together with the attacker that is being judged: not the ones
+     * already sent at another defender, not the ones that stay home for a tap ability, and not the ones that gain
+     * nothing by attacking.
+     */
+    private List<Card> attackGroup(final Card attacker, final Combat combat, final GameEntity defender, final boolean lostCounts) {
+        final List<Card> group = new ArrayList<>();
+        for (final Card c : this.attackers) {
+            if (c.equals(attacker)) {
+                continue;
+            }
+            if (combat != null && combat.isAttacking(c) && !defender.equals(combat.getDefenderByAttacker(c))) {
+                continue;
+            }
+            if (!canJoinAttackGroup(c, combat, defender, lostCounts)) {
+                continue;
+            }
+            group.add(c);
+        }
+        group.add(attacker);
+        return group;
+    }
+
+    /**
+     * Whether the attackers that go for the defender together with {@code attacker} (see {@link #attackGroup}) are
+     * lethal on it (a player's life or poison, a planeswalker's loyalty or a battle's defense) however the defending
+     * player blocks (as the AI's blocking code would block).
+     */
+    boolean isAttackLethal(final Card attacker, final Combat combat, final GameEntity defender) {
+        final int toSurvive;
+        if (defender instanceof Player) {
+            toSurvive = ((Player) defender).getLife();
+        } else if (defender instanceof Card && ((Card) defender).isPlaneswalker()) {
+            toSurvive = ((Card) defender).getCurrentLoyalty();
+        } else if (defender instanceof Card && ((Card) defender).isBattle()) {
+            toSurvive = ((Card) defender).getCounters(CounterEnumType.DEFENSE);
+        } else {
             return false;
         }
-        final List<Card> byPower = new ArrayList<>(this.attackers);
-        CardLists.sortByPowerDesc(byPower);
-        int damage = 0;
-        // the strongest ones are the ones that get blocked
-        for (int i = this.blockers.size(); i < byPower.size(); i++) {
-            damage += ComputerUtilCombat.damageIfUnblocked(byPower.get(i), defender, null, false);
+        // the creatures that are lost by attacking only count when the attack is lethal with them: ask both ways
+        final List<Card> group = attackGroup(attacker, combat, defender, false);
+        if (isLethalAfterBlocks(group, defender, toSurvive)) {
+            return true;
         }
-        return damage >= ((Player) defender).getLife();
+        final List<Card> withLost = attackGroup(attacker, combat, defender, true);
+        return withLost.size() > group.size() && isLethalAfterBlocks(withLost, defender, toSurvive);
+    }
+
+    /** The player who blocks for the defender: the player, the protector of a battle, or the controller of a planeswalker. */
+    static Player defendingPlayerOf(final GameEntity defender) {
+        if (defender instanceof Player) {
+            return (Player) defender;
+        }
+        if (defender instanceof Card) {
+            final Card card = (Card) defender;
+            return card.isBattle() ? card.getProtectingPlayer() : card.getController();
+        }
+        return null;
+    }
+
+    /**
+     * Whether the group is lethal on the defender once the defending player has blocked. The blocks are the ones the AI's
+     * own blocking code makes in a mock combat, and the outcome is read from it, so that everything combat knows about is
+     * included (trample, infect and poison, menace and other minimum numbers of blockers, who can block whom, first
+     * strike) instead of being estimated again here. {@code toSurvive} is the loyalty or defense of a permanent.
+     */
+    private boolean isLethalAfterBlocks(final List<Card> group, final GameEntity defender, final int toSurvive) {
+        final Combat mock = new Combat(ai);
+        for (final Card a : group) {
+            a.setCombatLKI(null); // avoid removing the original attacker, like ComputerUtilCard.canBeBlockedProfitably
+            if (canAttackWrapper(a, defender)) {
+                mock.addAttacker(a, defender);
+            }
+        }
+        // the blockers are the ones of the player who protects a battle (not necessarily its controller)
+        final Player defendingPlayer = defendingPlayerOf(defender);
+        if (defendingPlayer == null) {
+            return false;
+        }
+        new AiBlockController(defendingPlayer, true).assignBlockersForCombat(mock);
+
+        if (defender instanceof Player) {
+            final Player p = (Player) defender;
+            return ComputerUtilCombat.lifeThatWouldRemain(p, mock) <= 0
+                    || ComputerUtilCombat.resultingPoison(p, mock) >= ai.getGame().getRules().getPoisonCountersToLose();
+        }
+        // a planeswalker or a battle: damage by every attacker, infect included (it is damage to a permanent)
+        int damage = 0;
+        for (final Card a : mock.getAttackers()) {
+            final List<Card> blockers = mock.getBlockers(a);
+            if (blockers.isEmpty()) {
+                damage += damageToPermanent(a, defender, mock);
+            } else if (a.hasKeyword(Keyword.TRAMPLE)) {
+                damage += blockedTramplerDamage(a, blockers, mock);
+            }
+        }
+        return damage >= toSurvive;
+    }
+
+    /**
+     * What a blocked attacker with trample deals to the permanent it attacks (a planeswalker or a battle).
+     * getAttack() is the damage of every strike (a double striker's power twice) and the blockers soak up their lethal
+     * damage once, as damage stays marked on them between the two steps: (P - s) in the first strike step and P in the
+     * regular one once the blocker is gone is 2P - s, as is P - s' with what is left over after a blocker that survived
+     * the first step. That holds as long as the attacker lives to strike twice: a blocker that kills it in the first strike
+     * step (first strike or double strike with enough damage, or deathtouch) leaves the double striker only the damage of
+     * the first step, and an attacker without first strike no damage at all.
+     */
+    static int blockedTramplerDamage(final Card attacker, final List<Card> blockers, final Combat combat) {
+        final int shield = lethalDamageToBlockers(attacker, blockers);
+        for (final Card blocker : blockers) {
+            // destroyed by a trigger before any damage is dealt
+            if (ComputerUtilCombat.canDestroyAttackerBeforeFirstStrike(attacker, blocker, combat, false)) {
+                return 0;
+            }
+        }
+        if (diesInFirstStrikeStep(attacker, blockers, combat)) {
+            if (attacker.hasDoubleStrike()) {
+                return Math.max(0, attacker.getNetCombatDamage() - shield);
+            }
+            if (!attacker.hasFirstStrike()) {
+                return 0;
+            }
+            // a first striker deals its (only) damage at the same time as the blockers that strike first
+        }
+        return Math.max(0, ComputerUtilCombat.getAttack(attacker) - shield);
+    }
+
+    /**
+     * The damage the attacker has to assign to the blockers before the rest can trample over: the lethal damage of each of
+     * them, and no more than 1 for each when the attacker has deathtouch (any damage is lethal then, indestructible or not).
+     */
+    private static int lethalDamageToBlockers(final Card attacker, final List<Card> blockers) {
+        final boolean deathtouch = attacker.hasKeyword(Keyword.DEATHTOUCH);
+        int total = 0;
+        for (final Card blocker : blockers) {
+            final int lethal = ComputerUtilCombat.shieldDamage(attacker, blocker);
+            total += deathtouch ? Math.min(1, lethal) : lethal;
+        }
+        return total;
+    }
+
+    /** Whether the blockers that deal first strike damage (or double strike) destroy the attacker in the first strike step. */
+    static boolean diesInFirstStrikeStep(final Card attacker, final List<Card> blockers, final Combat combat) {
+        // only a creature that stays in combat after the damage is not "killed" here: an indestructible one, or one with a
+        // shield counter. One that regenerates is tapped and removed from combat, so it deals no regular damage either
+        // (combatantCantBeDestroyed also says yes to regeneration, which is why it is not used)
+        if (attacker.hasKeyword(Keyword.INDESTRUCTIBLE) || attacker.getCounters(CounterEnumType.SHIELD) > 0) {
+            return false;
+        }
+        int damage = 0;
+        for (final Card blocker : blockers) {
+            if (!ComputerUtilCombat.dealsFirstStrikeDamage(blocker, false, combat)) {
+                continue;
+            }
+            final int total = Math.max(0, ComputerUtilCombat.dealsDamageAsBlocker(attacker, blocker));
+            final int hit = blocker.hasDoubleStrike() ? total / 2 : total; // dealsDamageAsBlocker has both hits of a double striker
+            if (hit > 0 && (ComputerUtilCombat.hasKeyword(blocker, "Deathtouch", false, combat) || attacker.hasSVar("DestroyWhenDamaged"))) {
+                return true;
+            }
+            damage += hit;
+        }
+        return damage > 0 && damage >= ComputerUtilCombat.getDamageToKill(attacker, false);
+    }
+
+    private static int damageToPermanent(final Card attacker, final GameEntity defender, final Combat combat) {
+        if (!attacker.hasKeyword(Keyword.INFECT)) {
+            return ComputerUtilCombat.damageIfUnblocked(attacker, defender, combat, false);
+        }
+        final int dmg = attacker.getNetCombatDamage() + ComputerUtilCombat.attackerDamageBonus(attacker, combat, false);
+        final int predicted = ComputerUtilCombat.predictDamageTo(defender, dmg, attacker, true);
+        return attacker.hasDoubleStrike() ? predicted * 2 : predicted;
     }
 
     public static List<Card> exertAttackers(final List<Card> attackers, int aggression) {

@@ -751,12 +751,12 @@ public class ImageCache {
             final boolean preserveOriginalQuality = androidCardTexture
                     && FModel.getPreferences().getPrefBoolean(ForgePreferences.FPref.UI_ANDROID_ORIGINAL_TEXTURE_QUALITY);
             p.textureData = new CardTextureData(fileName, false, !preserveOriginalQuality,
-                    androidCardTexture && !preserveOriginalQuality);
+                    androidCardTexture && !preserveOriginalQuality, androidCardTexture);
             p.minFilter = Texture.TextureFilter.Linear;
             p.magFilter = Texture.TextureFilter.Linear;
         } else {
             TextureParameter shared = Forge.getAssets().getTextureFilter();
-            p.textureData = new CardTextureData(fileName, shared.genMipMaps, false, false);
+            p.textureData = new CardTextureData(fileName, shared.genMipMaps, false, false, false);
             p.minFilter = shared.minFilter;
             p.magFilter = shared.magFilter;
         }

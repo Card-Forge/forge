@@ -185,6 +185,19 @@ public interface IGuiGame {
     }
     boolean confirm(CardView c, String question, boolean defaultIsYes, List<String> options);
 
+    /** Blocking confirmation showing the host card together with every affected card. */
+    default boolean confirmWithCards(CardView host, List<CardView> affected, String question, boolean defaultIsYes, List<String> options) {
+        return confirm(host, question, defaultIsYes, options);
+    }
+
+    /**
+     * Opens a view of the affected cards for a confirmation that is answered with the prompt buttons.
+     * Calling it again while the view is open must not undo the player hiding it.
+     */
+    default void showAffectedCards(PlayerView owner, CardView host, List<CardView> affected, String question) { }
+
+    default void hideAffectedCards() { }
+
     // returned Object will never be null
     default <T> List<T> getChoices(final String message, final int min, final int max, final List<T> choices) {
         return getChoices(message, min, max, choices, null, null);
