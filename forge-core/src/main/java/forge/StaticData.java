@@ -5,6 +5,7 @@ import forge.card.CardEdition;
 import forge.card.CardRarity;
 import forge.card.CardRules;
 import forge.card.PrintSheet;
+import forge.game.GameFormat;
 import forge.item.*;
 import forge.item.generation.BoosterGenerator;
 import forge.token.TokenDb;
@@ -47,15 +48,7 @@ public class StaticData {
     private int lazyLoadDepth = 0;
     private volatile boolean allCardsLoaded = false;
 
-    private Predicate<PaperCard> standardPredicate;
-    private Predicate<PaperCard> brawlPredicate;
-    private Predicate<PaperCard> duelCommanderPredicate;
-    private Predicate<CardRules> duelCommanderCommanderPredicate;
-    private Predicate<CardRules> duelCommanderCompanionPredicate;
-    private Predicate<PaperCard> pioneerPredicate;
-    private Predicate<PaperCard> modernPredicate;
-    private Predicate<PaperCard> commanderPredicate;
-    private Predicate<PaperCard> oathbreakerPredicate;
+    private GameFormat.Collection formats;
 
     private boolean filteredHandsEnabled = false;
 
@@ -580,43 +573,9 @@ public class StaticData {
         return this.allowCustomCardsInDecksConformance;
     }
 
-    public void setStandardPredicate(Predicate<PaperCard> standardPredicate) { this.standardPredicate = standardPredicate; }
+    public void setFormats(GameFormat.Collection formats) { this.formats = formats; }
 
-    public void setPioneerPredicate(Predicate<PaperCard> pioneerPredicate) { this.pioneerPredicate = pioneerPredicate; }
-
-    public void setModernPredicate(Predicate<PaperCard> modernPredicate) { this.modernPredicate = modernPredicate; }
-
-    public void setCommanderPredicate(Predicate<PaperCard> commanderPredicate) { this.commanderPredicate = commanderPredicate; }
-
-    public void setOathbreakerPredicate(Predicate<PaperCard> oathbreakerPredicate) { this.oathbreakerPredicate = oathbreakerPredicate; }
-
-    public void setBrawlPredicate(Predicate<PaperCard> brawlPredicate) { this.brawlPredicate = brawlPredicate; }
-
-    public void setDuelCommanderPredicate(Predicate<PaperCard> duelCommanderPredicate) { this.duelCommanderPredicate = duelCommanderPredicate; }
-
-    public void setDuelCommanderCommanderPredicate(Predicate<CardRules> duelCommanderCommanderPredicate) { this.duelCommanderCommanderPredicate = duelCommanderCommanderPredicate; }
-
-    public void setDuelCommanderCompanionPredicate(Predicate<CardRules> duelCommanderCompanionPredicate) { this.duelCommanderCompanionPredicate = duelCommanderCompanionPredicate; }
-
-    public Predicate<PaperCard> getStandardPredicate() { return standardPredicate; }
-
-    public Predicate<PaperCard> getPioneerPredicate() { return pioneerPredicate; }
-
-    public Predicate<PaperCard> getModernPredicate() { return modernPredicate; }
-
-    public Predicate<PaperCard> getCommanderPredicate() { return commanderPredicate; }
-
-    public Predicate<PaperCard> getOathbreakerPredicate() { return oathbreakerPredicate; }
-
-    public Predicate<PaperCard> getBrawlPredicate() { return brawlPredicate; }
-
-    public Predicate<PaperCard> getDuelCommanderPredicate() { return duelCommanderPredicate; }
-
-    /** Whether a card that is legal in a Duel Commander deck may also be its commander. */
-    public Predicate<CardRules> getDuelCommanderCommanderPredicate() { return duelCommanderCommanderPredicate; }
-
-    /** Whether a card that is legal in a Duel Commander deck may also be its companion. */
-    public Predicate<CardRules> getDuelCommanderCompanionPredicate() { return duelCommanderCompanionPredicate; }
+    public GameFormat.Collection getFormats() { return formats; }
 
     /**
      * Get an alternative card print for the given card wrt. the input setReleaseDate.

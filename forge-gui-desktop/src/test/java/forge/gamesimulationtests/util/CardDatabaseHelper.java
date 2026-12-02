@@ -2,8 +2,11 @@ package forge.gamesimulationtests.util;
 
 import forge.CardStorageReader;
 import forge.StaticData;
+import forge.game.GameFormat;
 import forge.item.PaperCard;
 import forge.localinstance.properties.ForgeConstants;
+
+import java.io.File;
 
 public class CardDatabaseHelper {
     private static StaticData staticData;
@@ -68,11 +71,13 @@ public class CardDatabaseHelper {
         // one of these is built dies on a null TokenDb.
         final CardStorageReader tokenReader = new CardStorageReader(ForgeConstants.TOKEN_DATA_DIR,
                 null, false);
-        return new StaticData(reader, tokenReader, customReader, null, ForgeConstants.EDITIONS_DIR,
+        final StaticData data = new StaticData(reader, tokenReader, customReader, null, ForgeConstants.EDITIONS_DIR,
                 ForgeConstants.USER_CUSTOM_EDITIONS_DIR, ForgeConstants.BLOCK_DATA_DIR, "",
                 "Latest Art All Editions",
                 true,
                 false, false);
+        data.setFormats(new GameFormat.Collection(new GameFormat.Reader(new File(ForgeConstants.FORMATS_DATA_DIR), null, false)));
+        return data;
     }
 
     private static boolean hasBeenInitialized() {

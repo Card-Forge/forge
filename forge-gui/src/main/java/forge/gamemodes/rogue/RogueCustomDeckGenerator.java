@@ -54,12 +54,11 @@ public final class RogueCustomDeckGenerator {
         Set<String> commanderPoolNames = new HashSet<>();
         FModel.getCommanderPool().forEach(entry -> commanderPoolNames.add(entry.getKey().getName()));
         Map<String, PaperCard> commanders = new LinkedHashMap<>();
-        final DeckFormat commanderFormat = DeckFormat.named(DeckFormat.COMMANDER);
+        final Predicate<PaperCard> legalCommander = DeckFormat.named(DeckFormat.COMMANDER).isLegalCommanderPredicate();
         for (PaperCard card : RogueConfig.getAllCards(candidate ->
             commanderPoolNames.contains(candidate.getName())
                 && !candidate.getRules().canBeBackground()
-                && commanderFormat.isLegalCard(candidate)
-                && commanderFormat.isLegalCommander(candidate.getRules())
+                && legalCommander.test(candidate)
                 && !candidate.getName().startsWith("A-"))) {
             PaperCard preferredPrint = RogueConfig.findPreferredPrint(card, RogueConfig::isEligibleRogueCard, null)
                 .orElse(card);
@@ -72,10 +71,9 @@ public final class RogueCustomDeckGenerator {
         if (commander == null || !commander.getRules().canBePartnerCommander()) {
             return Collections.emptyList();
         }
-        final DeckFormat commanderFormat = DeckFormat.named(DeckFormat.COMMANDER);
+        final Predicate<PaperCard> legalCommander = DeckFormat.named(DeckFormat.COMMANDER).isLegalCommanderPredicate();
         return RogueConfig.getAllCards(candidate ->
-            commanderFormat.isLegalCard(candidate)
-                && commanderFormat.isLegalCommander(candidate.getRules())
+            legalCommander.test(candidate)
                 && !candidate.getName().startsWith("A-")
                 && !candidate.getName().equals(commander.getName())
                 && commander.getRules().canBePartnerCommanders(candidate.getRules())).stream()

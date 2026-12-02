@@ -64,7 +64,7 @@ public class AdventureDeckEditor extends FDeckEditor {
 
         @Override
         public DeckFormat getDeckFormat() {
-            return AdventurePlayer.current().isCommanderMode() ? DeckFormat.named(DeckFormat.COMMANDER) : DeckFormat.named(DeckFormat.ADVENTURE);
+            return AdventurePlayer.current().isCommanderMode() ? DeckFormat.named(DeckFormat.ADVENTURE_COMMANDER) : DeckFormat.named(DeckFormat.ADVENTURE);
         }
 
         @Override

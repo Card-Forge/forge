@@ -1,12 +1,15 @@
 package forge.deck;
 
 import forge.ai.AITest;
+import forge.deck.io.DeckSerializer;
 import forge.game.GameFormat;
 import forge.item.PaperCard;
 import forge.model.FModel;
+import forge.util.FileUtil;
 import org.apache.commons.lang3.Range;
 import org.testng.annotations.Test;
 
+import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -174,6 +177,106 @@ public class DeckFormatTest extends AITest {
         assertEquals(rules.sideboard(), Range.of(0, Integer.MAX_VALUE));
         assertEquals(rules.maxCopies(), Integer.valueOf(Integer.MAX_VALUE));
         assertEquals(rules.sections(), EnumSet.of(DeckSection.Planes, DeckSection.Schemes));
+    }
+
+    private static PaperCard card(final String name) {
+        final PaperCard card = FModel.getMagicDb().getCommonCards().getCard(name);
+        assertNotNull(card, name);
+        return card;
+    }
+
+    private static DeckFormat userFormat(final String fileText) throws IOException {
+        final Path user = Files.createTempDirectory("custom-formats");
+        Files.writeString(user.resolve("Homebrew.txt"), "[format]\nName:Homebrew\nType:Custom\n" + fileText);
+        final Path builtIn = Files.createTempDirectory("formats");
+        return new GameFormat.Collection(new GameFormat.Reader(builtIn.toFile(), user.toFile(), false))
+                .get("Homebrew").getDeckFormat();
+    }
+
+    @Test
+    public void aFormatFilesDeckSizeSideboardAndCopiesAreEnforced() throws IOException {
+        final DeckFormat format = userFormat("DeckSize:42-44\nSideboard:0-3\nMaxCopies:2\n");
+        final Deck deck = new Deck("Homebrew test");
+        deck.getMain().add(card("Forest"), 40);
+        deck.getMain().add(card("Grizzly Bears"), 2);
+        assertNull(format.getDeckConformanceProblem(deck));
+
+        deck.getMain().add(card("Grizzly Bears"));
+        assertEquals(format.getDeckConformanceProblem(deck), "must not contain more than 2 copies of the card Grizzly Bears");
+
+        deck.getMain().remove(card("Grizzly Bears"), 2);
+        assertEquals(format.getDeckConformanceProblem(deck), "should have at least 42 cards");
+
+        deck.getMain().add(card("Forest"));
+        deck.getOrCreate(DeckSection.Sideboard).add(card("Forest"), 4);
+        assertEquals(format.getDeckConformanceProblem(deck), "must have a sideboard of 0 to 3 cards or no sideboard at all");
+    }
+
+    @Test
+    public void aCommandZoneFormatChecksItsOwnPoolAndCommanderBans() throws IOException {
+        final DeckFormat format = userFormat("CommandZone:true\nDeckSize:2\nBannedAsCommander:Krenko, Mob Boss\n");
+        // Dockside Extortionist is banned in Commander, not here
+        final Deck deck = new Deck("Homebrew commander test");
+        deck.getOrCreate(DeckSection.Commander).add(card("Zada, Hedron Grinder"));
+        deck.getMain().add(card("Dockside Extortionist"));
+        deck.getMain().add(card("Krenko, Mob Boss"));
+        assertNull(format.getDeckConformanceProblem(deck));
+
+        final Deck krenkoLeads = new Deck("Homebrew commander test");
+        krenkoLeads.getOrCreate(DeckSection.Commander).add(card("Krenko, Mob Boss"));
+        krenkoLeads.getMain().add(card("Dockside Extortionist"));
+        krenkoLeads.getMain().add(card("Zada, Hedron Grinder"));
+        assertFalse(format.isLegalCommander(card("Krenko, Mob Boss").getRules()));
+        assertEquals(format.getDeckConformanceProblem(krenkoLeads), "has an illegal commander");
+    }
+
+    @Test
+    public void canadianHighlanderChecksSingletonAndSizeAsDeckRules() {
+        final DeckFormat highlander = DeckFormat.named("Canadian Highlander");
+        final Deck deck = new Deck("Highlander test");
+        deck.getMain().add(card("Mountain"), 98);
+        deck.getMain().add(card("Lightning Bolt"), 2);
+        assertNotNull(highlander.getDeckConformanceProblem(deck));
+
+        deck.getMain().remove(card("Lightning Bolt"), 1);
+        // 99 cards, one short of the 100 the file's MinDeckSize asks for
+        assertNotNull(highlander.getDeckConformanceProblem(deck));
+
+        deck.getMain().add(card("Shock"));
+        assertNull(highlander.getDeckConformanceProblem(deck));
+        assertTrue(highlander.getGameFormat().isDeckLegal(deck));
+
+        final Deck legacy = new Deck("Legacy test");
+        legacy.getMain().add(card("Mountain"), 56);
+        legacy.getMain().add(card("Lightning Bolt"), 4);
+        assertTrue(FModel.getFormats().getLegacy().isDeckLegal(legacy));
+        assertFalse(highlander.getGameFormat().isDeckLegal(legacy));
+    }
+
+    @Test
+    public void commanderRejectsACardFromItsBanList() {
+        final Deck deck = new Deck("Commander ban test");
+        deck.getOrCreate(DeckSection.Commander).add(card("Zada, Hedron Grinder"));
+        deck.getMain().add(card("Mountain"), 98);
+        deck.getMain().add(card("Dockside Extortionist"));
+
+        final String problem = DeckFormat.named(DeckFormat.COMMANDER).getDeckConformanceProblem(deck);
+        assertNotNull(problem);
+        assertTrue(problem.contains("Dockside Extortionist"), problem);
+    }
+
+    @Test
+    public void aDeckKeepsAnUnknownFormatNameFromItsHeader() throws IOException {
+        final Path dir = Files.createTempDirectory("decks");
+        final File source = dir.resolve("source.dck").toFile();
+        Files.writeString(source.toPath(), "[metadata]\nName=Header test\nDeck Type=Homebrew Variant\n[Main]\n1 Forest\n");
+
+        final Deck deck = DeckSerializer.fromFile(source);
+        assertEquals(deck.getDeckFormat(), "Homebrew Variant");
+
+        final File saved = dir.resolve("saved.dck").toFile();
+        DeckSerializer.writeDeck(deck, saved);
+        assertTrue(FileUtil.readFile(saved).contains("Deck Type=Homebrew Variant"));
     }
 
     @Test

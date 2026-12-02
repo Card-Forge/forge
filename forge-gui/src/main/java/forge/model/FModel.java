@@ -75,6 +75,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.BiPredicate;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 /**
@@ -292,10 +293,10 @@ public final class FModel {
     private static final CardPoolCache allCards = new CardPoolCache(() -> ItemPool.createFrom(getMagicDb().getCommonCards().getAllCards(), PaperCard.class));
     private static final CardPoolCache planechaseCards = new CardPoolCache(() -> ItemPool.createFrom(getMagicDb().getVariantCards().getAllCards(PaperCardPredicates.fromRules(CardRulesPredicates.IS_PLANE_OR_PHENOMENON)), PaperCard.class));
     private static final CardPoolCache archenemyCards = new CardPoolCache(() -> ItemPool.createFrom(getMagicDb().getVariantCards().getAllCards(PaperCardPredicates.fromRules(CardRulesPredicates.IS_SCHEME)), PaperCard.class));
-    private static final CardPoolCache brawlCommander = new CardPoolCache(() -> ItemPool.createFrom(getMagicDb().getCommonCards().getAllCards(getFormats().get("Brawl").getFilterPrinted().and(PaperCardPredicates.fromRules(CardRulesPredicates.CAN_BE_BRAWL_COMMANDER))), PaperCard.class));
-    private static final CardPoolCache oathbreakerCommander = new CardPoolCache(() -> ItemPool.createFrom(getMagicDb().getCommonCards().getAllCards(PaperCardPredicates.fromRules(CardRulesPredicates.CAN_BE_OATHBREAKER.or(CardRulesPredicates.CAN_BE_SIGNATURE_SPELL))), PaperCard.class));
-    private static final CardPoolCache tinyLeadersCommander = new CardPoolCache(() -> ItemPool.createFrom(getMagicDb().getCommonCards().getAllCards(PaperCardPredicates.fromRules(CardRulesPredicates.CAN_BE_BRAWL_COMMANDER)), PaperCard.class));
-    private static final CardPoolCache duelCommanderCommander = new CardPoolCache(() -> ItemPool.createFrom(getMagicDb().getCommonCards().getAllCards(DeckFormat.named(DeckFormat.DUEL_COMMANDER).isLegalCommanderPredicate()), PaperCard.class));
+    private static final CardPoolCache brawlCommander = new CardPoolCache(() -> getCommanderCatalogue(DeckFormat.BRAWL));
+    private static final CardPoolCache oathbreakerCommander = new CardPoolCache(() -> getCommanderCatalogue(DeckFormat.OATHBREAKER));
+    private static final CardPoolCache tinyLeadersCommander = new CardPoolCache(() -> getCommanderCatalogue(DeckFormat.TINY_LEADERS));
+    private static final CardPoolCache duelCommanderCommander = new CardPoolCache(() -> getCommanderCatalogue(DeckFormat.DUEL_COMMANDER));
     private static final CardPoolCache commanderPool = new CardPoolCache(() -> ItemPool.createFrom(getMagicDb().getCommonCards().getAllCards(PaperCardPredicates.CAN_BE_COMMANDER), PaperCard.class));
     private static final CardPoolCache avatarPool = new CardPoolCache(() -> ItemPool.createFrom(getMagicDb().getVariantCards().getAllCards(PaperCardPredicates.fromRules(CardRulesPredicates.IS_VANGUARD)), PaperCard.class));
     private static final CardPoolCache conspiracyPool = new CardPoolCache(() -> ItemPool.createFrom(getMagicDb().getVariantCards().getAllCards(PaperCardPredicates.fromRules(CardRulesPredicates.IS_CONSPIRACY)), PaperCard.class));
@@ -410,18 +411,7 @@ public final class FModel {
 
         ForgePreferences.DEV_MODE = getPreferences().getPrefBoolean(FPref.DEV_MODE_ENABLED);
 
-        getMagicDb().setStandardPredicate(getFormats().getStandard().getFilterRules());
-        getMagicDb().setPioneerPredicate(getFormats().getPioneer().getFilterRules());
-        getMagicDb().setModernPredicate(getFormats().getModern().getFilterRules());
-        getMagicDb().setCommanderPredicate(getFormats().get("Commander").getFilterRules());
-        getMagicDb().setOathbreakerPredicate(getFormats().get("Oathbreaker").getFilterRules());
-        getMagicDb().setBrawlPredicate(getFormats().get("Brawl").getFilterRules());
-        GameFormat duelCommander = getFormats().get("Duel Commander");
-        getMagicDb().setDuelCommanderPredicate(duelCommander.getFilterRules());
-        // isLegalCommander never sees the paper-card filter, so a commander is checked against both lists here
-        getMagicDb().setDuelCommanderCommanderPredicate(rules -> !duelCommander.getBannedCardNames().contains(rules.getName())
-                && !duelCommander.getBannedAsCommanderCardNames().contains(rules.getName()));
-        getMagicDb().setDuelCommanderCompanionPredicate(rules -> !duelCommander.getBannedAsCompanionCardNames().contains(rules.getName()));
+        getMagicDb().setFormats(getFormats());
 
         getMagicDb().setFilteredHandsEnabled(getPreferences().getPrefBoolean(FPref.FILTERED_HANDS));
         try {
@@ -499,6 +489,20 @@ public final class FModel {
 
     public static ItemPool<PaperCard> getPlanechaseCards() {
         return planechaseCards.get();
+    }
+
+    /** The commanders a format allows, with signature spells for a signature-spell format, from its printings when it lists sets. */
+    private static ItemPool<PaperCard> getCommanderCatalogue(String formatName) {
+        final DeckFormat deckFormat = DeckFormat.named(formatName);
+        final GameFormat format = deckFormat.getGameFormat();
+        Predicate<PaperCard> commanders = deckFormat.isLegalCommanderPredicate();
+        if (deckFormat.hasSignatureSpell()) {
+            commanders = commanders.or(deckFormat.isLegalCardPredicate().and(PaperCardPredicates.fromRules(CardRulesPredicates.CAN_BE_SIGNATURE_SPELL)));
+        }
+        if (!format.getAllowedSetCodes().isEmpty()) {
+            commanders = commanders.and(format.getFilterPrinted());
+        }
+        return ItemPool.createFrom(getMagicDb().getCommonCards().getAllCards(commanders), PaperCard.class);
     }
 
     public static ItemPool<PaperCard> getBrawlCommander() {

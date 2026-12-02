@@ -814,11 +814,12 @@ public class DeckgenUtil {
     }
     private static PaperCard getRandomPartnerCommander(final Iterable<PaperCard> cards, final PaperCard commander, final DeckFormat format) {
         final List<PaperCard> partners = new ArrayList<>();
+        final Predicate<PaperCard> legalCommander = format.isLegalCommanderPredicate();
         for (final PaperCard card : cards) {
             // a card legal in the deck may still be banned as a commander (Duel Commander)
             if (!card.getName().equals(commander.getName())
                     && card.getRules().canBePartnerCommanders(commander.getRules())
-                    && format.isLegalCommander(card.getRules())) {
+                    && legalCommander.test(card)) {
                 partners.add(card);
             }
         }

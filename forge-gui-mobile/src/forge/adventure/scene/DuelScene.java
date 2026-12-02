@@ -499,6 +499,8 @@ public class DuelScene extends ForgeScene {
         } else {
             mainGameType = GameType.Adventure;
         }
+        // An adventure deck is built from the player's collection, so commander mode leaves out Commander's card pool
+        final DeckFormat deckFormat = mainGameType == GameType.Commander ? DeckFormat.named(DeckFormat.ADVENTURE_COMMANDER) : mainGameType.getDeckFormat();
         Set<GameType> appliedVariants = EnumSet.of(mainGameType);
 
         AdventurePlayer advPlayer = Current.player();
@@ -548,7 +550,7 @@ public class DuelScene extends ForgeScene {
         if (eventData == null || eventData.eventRules.allowsBlessings)
             addEffect(oppEffects, playerEffects, enemy.effect);
 
-        applyAdventureDeckRules(mainGameType.getDeckFormat(), allowsIllegalCommander(playerEffects));
+        applyAdventureDeckRules(deckFormat, allowsIllegalCommander(playerEffects));
         humanPlayer = RegisteredPlayer.forVariants(playerCount, appliedVariants, playerDeck, null, false, null, null);
         LobbyPlayer playerObject = GamePlayerUtil.getGuiPlayer();
         FSkin.getAvatars().put(playerAvatarKey, advPlayer.avatar());
@@ -611,8 +613,8 @@ public class DuelScene extends ForgeScene {
                 deck = this.eventData == null && canUseGeneticAI ? Aggregates.random(DeckProxy.getAllGeneticAIDecks()).getDeck() : this.playerDeck;
             }
             //A copy of the player's deck keeps the player's commander, already checked by applyAdventureDeckRules.
-            if (deck != this.playerDeck && mainGameType.getDeckFormat().hasCommander() && !allowsIllegalCommander(oppEffects))
-                deck = withoutIllegalCommanders(deck, mainGameType.getDeckFormat());
+            if (deck != this.playerDeck && deckFormat.hasCommander() && !allowsIllegalCommander(oppEffects))
+                deck = withoutIllegalCommanders(deck, deckFormat);
             RegisteredPlayer aiPlayer = RegisteredPlayer.forVariants(playerCount, appliedVariants, deck, null, false, null, null);
 
             LobbyPlayer enemyPlayer = GamePlayerUtil.createAiPlayer(currentEnemy.getName(), selectAI(currentEnemy.ai, bossBattle && eventData == null));
@@ -750,7 +752,7 @@ public class DuelScene extends ForgeScene {
     private static Deck withoutIllegalCommanders(Deck deck, DeckFormat format) {
         List<PaperCard> illegal = new ArrayList<>();
         for (PaperCard commander : deck.getCommanders()) {
-            if (!format.isLegalCommander(commander.getRules()))
+            if (!format.isLegalCommanderPredicate().test(commander))
                 illegal.add(commander);
         }
         if (illegal.isEmpty())
