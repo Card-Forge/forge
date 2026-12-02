@@ -1,0 +1,7 @@
+[format]
+Name:Limited
+Type:Internal
+DeckSize:40+
+Sideboard:0+
+MaxCopies:any
+DraftedExtraSections:true

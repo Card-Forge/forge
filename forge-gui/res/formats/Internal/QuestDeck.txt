@@ -1,0 +1,4 @@
+[format]
+Name:QuestDeck
+Type:Internal
+DeckSize:40+

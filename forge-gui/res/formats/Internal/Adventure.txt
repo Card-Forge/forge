@@ -1,0 +1,6 @@
+[format]
+Name:Adventure
+Type:Internal
+DeckSize:40+
+Sideboard:0+
+AllowCustomCards:true

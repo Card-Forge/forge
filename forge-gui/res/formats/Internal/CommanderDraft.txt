@@ -1,0 +1,8 @@
+[format]
+Name:CommanderDraft
+Type:Internal
+CommandZone:true
+DeckSize:59-99
+Sideboard:0+
+MaxCopies:any
+DraftedCommanders:true

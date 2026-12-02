@@ -1,0 +1,6 @@
+[format]
+Name:Constructed
+Type:Internal
+DeckSize:60+
+Sideboard:0-15
+MaxCopies:4
