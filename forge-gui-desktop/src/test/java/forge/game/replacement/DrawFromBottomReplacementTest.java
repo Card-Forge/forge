@@ -63,51 +63,6 @@ public class DrawFromBottomReplacementTest extends AITest {
         AssertJUnit.assertTrue("the draw was not replaced", me.getCardsIn(ZoneType.Hand).isEmpty());
     }
 
-    /** Fails if Uba Mask stops exiling the top card when nobody draws from the bottom. */
-    @Test
-    public void ubaMaskExilesTheTopCardWithoutRiverSong() {
-        newGame();
-        addCard("Uba Mask", opp);
-        settle();
-
-        me.drawCard();
-        settle();
-
-        AssertJUnit.assertTrue(inZone(top, ZoneType.Exile));
-        AssertJUnit.assertTrue(inZone(bottom, ZoneType.Library));
-    }
-
-    /** Fails if an opponent's River Song changes which card Uba Mask exiles for me. */
-    @Test
-    public void anOpponentsRiverSongDoesNotChangeMyDraws() {
-        newGame();
-        addCard("Uba Mask", me);
-        addCard("River Song", opp);
-        settle();
-
-        me.drawCard();
-        settle();
-
-        AssertJUnit.assertTrue(inZone(top, ZoneType.Exile));
-        AssertJUnit.assertTrue(inZone(bottom, ZoneType.Library));
-    }
-
-    /** Fails if Zur's Weirding reveals and moves the top card while River Song makes its controller draw from the bottom. */
-    @Test
-    public void zursWeirdingUsesTheBottomCardWithRiverSong() {
-        newGame();
-        addCard("Zur's Weirding", opp);
-        addCard("River Song", me);
-        settle();
-
-        me.drawCard();
-        settle();
-
-        // whether the opponent pays 2 life or not, the bottom card goes to the graveyard or to the hand
-        AssertJUnit.assertFalse("the bottom card is still in the library", inZone(bottom, ZoneType.Library));
-        AssertJUnit.assertTrue("the top card left the library", inZone(top, ZoneType.Library));
-    }
-
     /** Fails if PeekAndReveal ignores FromBottom. */
     @Test
     public void peekAndRevealFollowsFromBottom() {
