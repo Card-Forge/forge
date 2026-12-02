@@ -45,7 +45,7 @@ public enum VSubmenuRogueMap implements IVSubmenu<CSubmenuRogueMap> {
   SINGLETON_INSTANCE;
 
   private static final int CARRY_CARDS_PER_ROW = 5;
-  private static final String LIFE_TOTAL_KEY = "lblRogueLifeTotal";
+  private static final String LIFE_TOTAL_KEY = "lblRogueMapLifeTotal";
   private static final String GOLD_TOTAL_KEY = "lblRogueGoldTotal";
   private static final String REMOVAL_CREDITS_KEY = "lblRogueRemovalCredits";
 
@@ -64,6 +64,8 @@ public enum VSubmenuRogueMap implements IVSubmenu<CSubmenuRogueMap> {
 
   private final FLabel lblLife = new FLabel.Builder()
       .text(localizer.getMessage(LIFE_TOTAL_KEY, 20, 20))
+      .icon(FSkin.getImage(FSkinProp.ICO_QUEST_LIFE).resize(15, 15))
+      .iconScaleAuto(false)
       .fontSize(14)
       .fontStyle(Font.BOLD)
       .build();
