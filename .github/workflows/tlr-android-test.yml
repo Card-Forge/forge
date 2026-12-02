@@ -39,9 +39,27 @@ jobs:
           done
       - name: Bundle TLR resources
         run: bash forge-gui-android/tools/bundle-tlr-resources.sh
+      - name: Select a reachable Maven Central endpoint
+        run: |
+          artifact=org/apache/maven/wagon/wagon-ftp/3.5.3/wagon-ftp-3.5.3.pom
+          if ! curl -fsS --max-time 15 -o /dev/null "https://repo.maven.apache.org/maven2/$artifact"; then
+            curl -fsS --retry 2 --max-time 20 -o /dev/null "https://maven-central.storage-download.googleapis.com/maven2/$artifact"
+            mkdir -p "$HOME/.m2"
+            cat > "$HOME/.m2/settings.xml" <<'XML'
+          <settings>
+            <mirrors>
+              <mirror>
+                <id>central-google-mirror</id>
+                <mirrorOf>central</mirrorOf>
+                <url>https://maven-central.storage-download.googleapis.com/maven2/</url>
+              </mirror>
+            </mirrors>
+          </settings>
+          XML
+          fi
       - name: Build and verify the signed development APK
         run: |
-          mvn -B -pl forge-gui-android -am -P android-dev-build -Dapp.id.dev=forge.app.tlr '-Dapp.label.dev=Forge TLR' -Dandroid.sdk.path="$ANDROID_SDK_ROOT" -Dandroid.buildToolsVersion=35.0.0 -Dmaven.test.skip=true verify
+          mvn -B -e -U -pl forge-gui-android -am -P android-dev-build -Dapp.id.dev=forge.app.tlr '-Dapp.label.dev=Forge TLR' -Dandroid.sdk.path="$ANDROID_SDK_ROOT" -Dandroid.buildToolsVersion=35.0.0 -Dmaven.test.skip=true verify
           mkdir downloads
           cp forge-gui-android/target/*-aligned-debugSigned.apk downloads/Forge-TLR-Android.apk
           "$ANDROID_SDK_ROOT/build-tools/35.0.0/apksigner" verify --print-certs downloads/Forge-TLR-Android.apk
