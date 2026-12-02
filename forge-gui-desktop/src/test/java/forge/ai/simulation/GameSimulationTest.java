@@ -2303,6 +2303,34 @@ public class GameSimulationTest extends SimulationTest {
     }
 
     @Test
+    public void testAdventureExiledUnderLeylineOfTheVoid() {
+        Game game = initAndCreateGame();
+        Player opp = game.getPlayers().get(0);
+        Player p = game.getPlayers().get(1);
+        addCard("Leyline of the Void", opp);
+        Card bears = addCard("Grizzly Bears", opp);
+        addCards("Island", 2, p);
+        Card borrower = addCardToZone("Brazen Borrower", p, ZoneType.Hand);
+
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN1, p);
+        game.getAction().checkStateEffects(true);
+
+        SpellAbility pettyTheft = borrower.getAllPossibleAbilities(p, true).stream()
+                .filter(SpellAbility::isAdventure).findFirst().orElseThrow();
+        pettyTheft.setActivatingPlayer(p);
+        pettyTheft.getTargets().add(bears);
+
+        GameSimulator sim = createSimulator(p);
+        sim.simulateSpellAbility(pettyTheft);
+        Game simGame = sim.getSimulatedGameState();
+        Card simBorrower = simGame.findById(borrower.getId());
+
+        // CR 715.3d: the Adventure is exiled as it resolves, it's never put into a graveyard
+        AssertJUnit.assertTrue(simBorrower.isInZone(ZoneType.Exile));
+        AssertJUnit.assertFalse(simBorrower.mayPlay(simGame.getPlayer(p.getId())).isEmpty());
+    }
+
+    @Test
     public void testAlphaBrawl() {
         Game game = initAndCreateGame();
         Player p1 = game.getPlayers().get(0);

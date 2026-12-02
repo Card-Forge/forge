@@ -4080,7 +4080,7 @@ public class CardFactoryUtil {
     public static ReplacementEffect setupAdventureAbility(CardState card) {
         StringBuilder sb = new StringBuilder();
         sb.append("Event$ Moved | ValidCard$ Card.Self | Origin$ Stack | ExcludeDestination$ Exile ");
-        sb.append("| ValidStackSa$ Spell.Adventure | Fizzle$ False | Secondary$ True | Description$ Adventure");
+        sb.append("| ValidStackSa$ Spell.Adventure | Fizzle$ False | Secondary$ True | Layer$ Rules | Description$ Adventure");
 
         String repeffstr = sb.toString();
 
@@ -4107,7 +4107,7 @@ public class CardFactoryUtil {
     public static ReplacementEffect setupOmenAbility(CardState card) {
         StringBuilder sb = new StringBuilder();
         sb.append("Event$ Moved | ValidCard$ Card.Self | Origin$ Stack ");
-        sb.append("| ValidStackSa$ Spell.Omen | Fizzle$ False | Secondary$ True | Description$ Omen");
+        sb.append("| ValidStackSa$ Spell.Omen | Fizzle$ False | Secondary$ True | Layer$ Rules | Description$ Omen");
 
         String repeffstr = sb.toString();
 

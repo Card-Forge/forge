@@ -7,6 +7,7 @@ package forge.game.replacement;
  */
 public enum ReplacementLayer {
     CantHappen, // 614.17
+    Rules, // rules that aren't replacement effects, e.g. CR 715.3d and 720.3d
     Control, // 616.1b
     Copy, // 616.1c
     Transform, // 616.1d
