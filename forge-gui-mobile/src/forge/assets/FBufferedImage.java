@@ -110,16 +110,22 @@ public abstract class FBufferedImage extends FImageComplex {
                     }
                     batch.end();
                 } finally {
-                    frameBuffer.end();
-                    if (wasDrawing) {
-                        g.setProjectionMatrix(savedProjection);
-                        g.setBounds(savedBounds);
-                        g.setVisibleBounds(savedVisibleBounds);
-                        g.setRegionHeight(savedRegionHeight);
-                        batch.begin();
+                    try {
+                        //draw() may have thrown before the batch was ended above; never begin() a batch that is still drawing
+                        if (batch.isDrawing()) batch.end();
+                        frameBuffer.end();
+                        if (wasDrawing) {
+                            g.setProjectionMatrix(savedProjection);
+                            g.setBounds(savedBounds);
+                            g.setVisibleBounds(savedVisibleBounds);
+                            g.setRegionHeight(savedRegionHeight);
+                            batch.begin();
+                        }
+                    } finally {
+                        //whatever happened above, give the shared state back as it was found
+                        if (wasScissorEnabled) Gdx.gl.glEnable(GL20.GL_SCISSOR_TEST);
+                        batch.setPackedColor(savedColor);
                     }
-                    if (wasScissorEnabled) Gdx.gl.glEnable(GL20.GL_SCISSOR_TEST);
-                    batch.setPackedColor(savedColor);
                 }
             }
         } catch (Exception e) {
