@@ -3,8 +3,6 @@ name: TLR Android test APK
 on:
   push:
     branches: [tiny-leaders-reborn-android]
-    paths:
-      - .github/workflows/tlr-android-test.yml
   workflow_dispatch:
 
 permissions:
@@ -39,13 +37,17 @@ jobs:
           for extension in jar pom; do
             curl -fsSL "https://github.com/Card-Forge/android-maven-plugin/releases/download/4.6.2/android-maven-plugin-4.6.2.$extension" -o "$plugin/android-maven-plugin-4.6.2.$extension"
           done
+      - name: Bundle TLR resources
+        run: bash forge-gui-android/tools/bundle-tlr-resources.sh
       - name: Build and verify the signed development APK
         run: |
-          mvn -B -pl forge-gui-android -am -P android-dev-build -Dandroid.sdk.path="$ANDROID_SDK_ROOT" -Dandroid.buildToolsVersion=35.0.0 -Dmaven.test.skip=true verify
+          mvn -B -pl forge-gui-android -am -P android-dev-build -Dapp.id.dev=forge.app.tlr '-Dapp.label.dev=Forge TLR' -Dandroid.sdk.path="$ANDROID_SDK_ROOT" -Dandroid.buildToolsVersion=35.0.0 -Dmaven.test.skip=true verify
           mkdir downloads
           cp forge-gui-android/target/*-aligned-debugSigned.apk downloads/Forge-TLR-Android.apk
           "$ANDROID_SDK_ROOT/build-tools/35.0.0/apksigner" verify --print-certs downloads/Forge-TLR-Android.apk
-          "$ANDROID_SDK_ROOT/build-tools/35.0.0/aapt" dump badging downloads/Forge-TLR-Android.apk | grep -F "package: name='forge.app.dev'"
+          "$ANDROID_SDK_ROOT/build-tools/35.0.0/aapt" dump badging downloads/Forge-TLR-Android.apk | grep -F "package: name='forge.app.tlr'"
+          unzip -p downloads/Forge-TLR-Android.apk assets/forge-tlr-resources.zip > "$RUNNER_TEMP/tlr-resources.zip"
+          unzip -tq "$RUNNER_TEMP/tlr-resources.zip" res/formats/Casual/TinyLeadersReborn.txt res/languages/en-US.properties res/languages/es-ES.properties res/cardsfolder/cardsfolder.zip
       - uses: actions/upload-artifact@v4
         with:
           name: Forge-TLR-Android

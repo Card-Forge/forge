@@ -20,6 +20,7 @@ import forge.gui.FThreads;
 import forge.gui.download.GuiDownloadZipService;
 import forge.gui.util.SOptionPane;
 import forge.util.FileUtil;
+import forge.util.ZipUtil;
 
 import static forge.localinstance.properties.ForgeConstants.ADV_TEXTURE_BG_FILE;
 import static forge.localinstance.properties.ForgeConstants.ASSETS_DIR;
@@ -38,6 +39,10 @@ public class AssetsDownloader {
     public static void checkForUpdates(boolean exited, Runnable runnable) {
         if (exited)
             return;
+        if (GuiBase.isAndroid() && Gdx.files.internal("forge-tlr-resources.zip").exists()) {
+            loadBundledTlrResources(runnable);
+            return;
+        }
         final String versionString = Forge.getDeviceAdapter().getVersionString();
         Forge.getSplashScreen().getProgressBar().setDescription("Checking for updates...");
         if (versionString.contains("GIT")) {
@@ -303,6 +308,34 @@ public class AssetsDownloader {
         // auto restart after update
         Forge.isMobileAdventureMode = Forge.advStartup;
         Forge.exitAnimation(true);
+    }
+
+    private static void loadBundledTlrResources(Runnable runnable) {
+        FileHandle archive = Gdx.files.internal("forge-tlr-resources.zip");
+        FileHandle marker = Gdx.files.absolute(ASSETS_DIR).child("forge-tlr-build.txt");
+        FileHandle format = Gdx.files.absolute(RES_DIR).child("formats/Casual/TinyLeadersReborn.txt");
+        try {
+            String buildId = Gdx.files.internal("forge-tlr-build.txt").readString();
+            if (!marker.exists() || !buildId.equals(marker.readString()) || !format.exists()) {
+                Forge.getSplashScreen().getProgressBar().setDescription("Installing bundled resources...");
+                ZipUtil.unzip(archive.read(), Gdx.files.absolute(ASSETS_DIR).file());
+                FSkinFont.deleteCachedFiles();
+                FThreads.invokeInEdtAndWait(() -> {
+                    FSkinFont.updateAll();
+                    FSkin.loadLight(FSkin.getName(), Forge.getSplashScreen());
+                });
+                marker.writeString(buildId, false);
+            }
+        } catch (IOException | RuntimeException e) {
+            e.printStackTrace();
+            Forge.getSplashScreen().prepareForDialogs();
+            SOptionPane.showOptionDialog("Could not install the bundled Forge resources.", "Forge TLR",
+                    null, ImmutableList.of("Exit"));
+            Forge.isMobileAdventureMode = Forge.advStartup;
+            Forge.exitAnimation(false);
+            return;
+        }
+        run(runnable);
     }
 
     private static void run(Runnable toRun) {

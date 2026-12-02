@@ -39,7 +39,7 @@
         android:largeHeap="true"
         android:resizeableActivity="false">
         <activity
-            android:name=".Launcher"
+            android:name="forge.app.Launcher"
             android:configChanges="density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|mcc|mnc|navigation|orientation|screenLayout|screenSize|smallestScreenSize|touchscreen|uiMode"
             android:theme="@style/Theme.Transparent"
             android:exported="true">
@@ -54,7 +54,7 @@
                 </intent-filter>
         </activity>
         <activity
-            android:name=".Main"
+            android:name="forge.app.Main"
             android:label="@string/app_name"
             android:configChanges="density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|mcc|mnc|navigation|orientation|screenLayout|screenSize|smallestScreenSize|touchscreen|uiMode"
             android:launchMode="singleInstance"

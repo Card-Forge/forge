@@ -4,6 +4,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.text.SimpleDateFormat;
 import java.util.Date;
@@ -93,42 +94,44 @@ public class ZipUtil {
     }
 
     public static String unzip(File fileZip, File destDir) throws IOException {
-        isClassic = backupClsFile.equalsIgnoreCase(fileZip.getName());
-        StringBuilder val = new StringBuilder();
-        byte[] buffer = new byte[1024];
-        ZipInputStream zis = new ZipInputStream(Files.newInputStream(fileZip.toPath()));
-        ZipEntry zipEntry = zis.getNextEntry();
-        while (zipEntry != null) {
-            File newFile = newFile(destDir, zipEntry);
-            if (zipEntry.isDirectory()) {
-                if (!newFile.isDirectory() && !newFile.mkdirs()) {
-                    throw new IOException("Failed to create directory " + newFile);
-                }
-                if (isClassic && "Forge".equalsIgnoreCase(newFile.getParentFile().getName()))
-                    val.append(" * "). append(newFile.getName()).append("\n");
-            } else {
-                // fix for Windows-created archives
-                File parent = newFile.getParentFile();
-                if (!parent.isDirectory() && !parent.mkdirs()) {
-                    throw new IOException("Failed to create directory " + parent);
-                }
+        boolean classicBackup = backupClsFile.equalsIgnoreCase(fileZip.getName());
+        return unzip(Files.newInputStream(fileZip.toPath()), destDir, true, classicBackup);
+    }
 
-                if (!isClassic)
-                    val.append(" * ").append(newFile.getParentFile().getName()).append("\\").append(newFile.getName()).append("\n");
-                // write file content
-                try(FileOutputStream fos = new FileOutputStream(newFile)) {
-                    int len;
-                    while ((len = zis.read(buffer)) > 0) {
-                        fos.write(buffer, 0, len);
+    public static void unzip(InputStream source, File destDir) throws IOException {
+        unzip(source, destDir, false, false);
+    }
+
+    private static String unzip(InputStream source, File destDir, boolean listFiles, boolean classicBackup) throws IOException {
+        StringBuilder listing = new StringBuilder();
+        byte[] buffer = new byte[8192];
+        try (ZipInputStream zip = new ZipInputStream(source)) {
+            ZipEntry entry;
+            while ((entry = zip.getNextEntry()) != null) {
+                File file = newFile(destDir, entry);
+                File directory = entry.isDirectory() ? file : file.getParentFile();
+                if (!directory.isDirectory() && !directory.mkdirs()) {
+                    throw new IOException("Failed to create directory " + directory);
+                }
+                if (entry.isDirectory()) {
+                    if (listFiles && classicBackup && "Forge".equalsIgnoreCase(file.getParentFile().getName())) {
+                        listing.append(" * ").append(file.getName()).append("\n");
+                    }
+                } else {
+                    if (listFiles && !classicBackup) {
+                        listing.append(" * ").append(directory.getName()).append("\\").append(file.getName()).append("\n");
+                    }
+                    try (FileOutputStream out = new FileOutputStream(file)) {
+                        int bytesRead;
+                        while ((bytesRead = zip.read(buffer)) != -1) {
+                            out.write(buffer, 0, bytesRead);
+                        }
                     }
                 }
+                zip.closeEntry();
             }
-            zipEntry = zis.getNextEntry();
         }
-
-        zis.closeEntry();
-        zis.close();
-        return val.toString();
+        return listing.toString();
     }
 
     private static File newFile(File destinationDir, ZipEntry zipEntry) throws IOException {

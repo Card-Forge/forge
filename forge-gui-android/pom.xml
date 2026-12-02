@@ -712,6 +712,7 @@
             <id>android-dev-build</id>
             <properties>
                 <app.id.dev>forge.app.dev</app.id.dev>
+                <app.label.dev>Forge (dev)</app.label.dev>
                 <packaging.type>apk</packaging.type>
             </properties>
             <build>
@@ -825,7 +826,7 @@
                                 </goals>
                                 <configuration>
                                     <versionCodeUpdateFromVersion>false</versionCodeUpdateFromVersion>
-                                    <manifestApplicationLabel>Forge (dev)</manifestApplicationLabel>
+                                    <manifestApplicationLabel>${app.label.dev}</manifestApplicationLabel>
                                     <manifestProviderAuthorities>
                                         <io.sentry.android.core.SentryInitProvider>${app.id.dev}.SentryInitProvider</io.sentry.android.core.SentryInitProvider>
                                         <io.sentry.android.core.SentryPerformanceProvider>${app.id.dev}.SentryPerformanceProvider</io.sentry.android.core.SentryPerformanceProvider>
