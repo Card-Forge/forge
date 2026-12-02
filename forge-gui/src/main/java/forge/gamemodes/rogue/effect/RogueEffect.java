@@ -264,6 +264,9 @@ public interface RogueEffect {
     /** Fired for both card reward and bazaar selections. */
     default void onCardSelection(CardSelectionContext ctx, RogueRun run) {}
 
+    /** Fired after a card reward or bazaar reroll is accepted, with the Gold cost of that reroll. */
+    default void onCardOfferReroll(int goldCost, RogueRun run) {}
+
     /** Fired before run-start NPC boon choices are shown. Modify ctx to enable reroll actions. */
     default void onBeforeNpcBoons(ChoiceRerollContext ctx, RogueRun run) {}
 

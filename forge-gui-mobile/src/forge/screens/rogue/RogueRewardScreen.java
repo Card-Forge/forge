@@ -34,7 +34,7 @@ public class RogueRewardScreen extends RogueScreen {
 
     /** rerollLabel is null when there is no reroll. */
     public RogueRewardScreen(RogueRun run, String title, List<PaperCard> cards, int maxSelections, String rerollLabel,
-                             boolean rerollEnabled, RogueQuestion<List<PaperCard>> question) {
+                             int rerollCost, boolean rerollEnabled, RogueQuestion<List<PaperCard>> question) {
         super(run == null ? null : () -> run);
         this.title = title;
         this.cards = cards;
@@ -48,7 +48,8 @@ public class RogueRewardScreen extends RogueScreen {
                 }
             }));
         reroll = rerollLabel == null ? null : add(new RogueButton(rerollLabel, "Refresh",
-            rerollEnabled ? RogueButton.State.NORMAL : RogueButton.State.DISABLED, () -> question.answer(null)).after(FSkinImage.QUEST_COIN));
+            rerollEnabled ? RogueButton.State.NORMAL : RogueButton.State.DISABLED,
+            () -> question.answer(null)).after(rerollCost > 0 ? FSkinImage.QUEST_COIN : null));
         ok = add(new RogueButton(localizer.getMessage("lblOK"), null, RogueButton.State.MAIN, () -> confirm(question)));
     }
 

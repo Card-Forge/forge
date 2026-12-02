@@ -6,5 +6,6 @@ package forge.gamemodes.rogue.effect;
  */
 public class CardSelectionContext {
     public int extraMythics;
-    public int freeRerolls;
+    public String rerollLabel; // null when rerolling is unavailable
+    public int rerollCost;
 }
