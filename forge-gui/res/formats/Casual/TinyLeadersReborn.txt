@@ -1,0 +1,8 @@
+[format]
+Name:Tiny Leaders: Reborn
+Type:Casual
+Subtype:Commander
+Order:144
+Banned:Ancestral Recall; Black Lotus; Balance; Channel; Chaos Orb; Chrome Mox; Counterbalance; Court of Cunning; Deflecting Swat; Demonic Tutor; Earthcraft; Falling Star; Fastbond; Fierce Guardianship; Flawless Maneuver; Forth Eorlingas!; Gaea's Cradle; Grindstone; Hermit Druid; High Tide; Imperial Seal; Jeweled Lotus; Karakas; Library of Alexandria; Lion's Eye Diamond; Maddening Hex; Mana Crypt; Mana Vault; Mind Twist; Mishra's Workshop; Mox Amber; Mox Diamond; Mox Emerald; Mox Jet; Mox Opal; Mox Pearl; Mox Ruby; Mox Sapphire; Mystical Tutor; Necropotence; Oko, Thief of Crowns; Price of Progress; Shahrazad; Skullclamp; Sol Ring; Strip Mine; Survival of the Fittest; Tasha's Hideous Laughter; Teferi, Time Raveler; Thassa's Oracle; The Fantasticar; The Tabernacle at Pendrell Vale; Time Vault; Time Walk; Timetwister; Tolarian Academy; True-Name Nemesis; Vampiric Tutor; Wheel of Fortune; White Plume Adventurer; Yawgmoth's Will; Amulet of Quoz; Bronze Tablet; Cleanse; Contract from Below; Crusade; Darkpact; Demonic Attorney; Imprison; Invoke Prejudice; Jeweled Bird; Jihad; Pradesh Gypsies; Rebirth; Stone-Throwing Devils; Tempest Efreet; Timmerian Fiends
+BannedAsCommander:Ajani, Nacatl Pariah; Ashiok, Dream Render; Derevi, Empyrial Tactician; Erayo, Soratami Ascendant; Jeska, Thrice Reborn; Ketramose, the New Dawn; Light-Paws, Emperor's Voice; Nadu, Winged Wisdom; Rograkh, Son of Rohgahh; Rofellos, Llanowar Emissary; Uro, Titan of Nature's Wrath; Wrenn and Six
+BannedAsCompanion:Lutri, the Spellchaser

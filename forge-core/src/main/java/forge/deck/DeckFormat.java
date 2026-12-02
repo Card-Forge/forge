@@ -132,8 +132,59 @@ public enum DeckFormat {
             cmcLevels.add(ImmutablePair.of(new FilterCMC(3, 3), 3));
         }
     },
-    // TLR 906: 50 cards including commander(s); full card legality follows in phase 2.
-    TinyLeadersReborn (Range.is(49), Range.of(0, 10), 1),
+    // TLR 906.4-5: cost identity, 50 cards including commander(s), and up to ten sideboard cards.
+    TinyLeadersReborn (Range.is(49), Range.of(0, 10), 1,
+            rules -> isTinyLeadersRebornCostLegal(rules)) {
+        @Override
+        public boolean isLegalCard(PaperCard card) {
+            return super.isLegalCard(card) && StaticData.instance().getTinyLeadersRebornPredicate().test(card);
+        }
+
+        @Override
+        public boolean isLegalCommander(CardRules rules) {
+            return isTinyLeadersRebornCostLegal(rules)
+                    && (rules.canBeCommander() || rules.canBeTinyLeadersCommander())
+                    && StaticData.instance().getTinyLeadersRebornCommanderPredicate().test(rules);
+        }
+
+        @Override
+        public String getDeckConformanceProblem(Deck deck) {
+            String problem = super.getDeckConformanceProblem(deck);
+            if (problem != null) {
+                return problem;
+            }
+            if (deck.getMain().countAll() + deck.getCommanders().size() != 50) {
+                return "must contain exactly 50 cards including commanders";
+            }
+            for (final Entry<PaperCard, Integer> entry : deck.getAllCardsInASinglePool()) {
+                if (!isLegalCard(entry.getKey())) {
+                    return "contains an illegal TLR card: " + entry.getKey().getName();
+                }
+            }
+            for (DeckSection section : DeckSection.NONTRADITIONAL_SECTIONS) {
+                if (deck.has(section) && deck.get(section).countAll() > 0) {
+                    return "contains an unsupported TLR deck section: " + section;
+                }
+            }
+            return null;
+        }
+
+        @Override
+        public IDeckGenPool getCardPool(IDeckGenPool basePool) {
+            DeckGenPool pool = new DeckGenPool();
+            for (PaperCard card : basePool.getAllCards()) {
+                if (isLegalCard(card)) {
+                    pool.add(card);
+                }
+            }
+            return pool;
+        }
+
+        @Override
+        public void adjustCMCLevels(List<ImmutablePair<FilterCMC, Integer>> cmcLevels) {
+            TinyLeaders.adjustCMCLevels(cmcLevels);
+        }
+    },
     // Duel Commander (duelcommander.org): no sideboard (302.1), but a companion lives there in Forge (302.2).
     DuelCommander  ( Range.is(99),                         Range.of(0, 1), 1, null,
             card -> StaticData.instance().getDuelCommanderPredicate().test(card)
@@ -211,6 +262,31 @@ public enum DeckFormat {
         maxCardCopies = maxCardCopies0;
         paperCardPoolFilter = null;
         cardPoolFilter = null;
+    }
+
+    public static boolean isTinyLeadersRebornCostLegal(CardRules rules) {
+        if (rules.isVariant() || rules.isCustom() || rules.isUnsupported()) {
+            return false;
+        }
+        for (ICardFace face : rules.getAllFaces()) {
+            if (face.getManaCost().getCMC() > 3) {
+                return false;
+            }
+            String oracle = face.getOracleText().toLowerCase(java.util.Locale.ROOT);
+            if (oracle.contains("playing for ante") || oracle.contains("open an attraction")
+                    || oracle.contains("open attractions") || oracle.contains("sticker")) {
+                return false;
+            }
+            for (String keyword : face.getKeywords()) {
+                if (keyword.startsWith("Prototype:")) {
+                    String cost = keyword.split(":", -1)[1];
+                    if (new forge.card.mana.ManaCost(new forge.card.mana.ManaCostParser(cost)).getCMC() > 3) {
+                        return false;
+                    }
+                }
+            }
+        }
+        return true;
     }
 
     public boolean hasCommander() {

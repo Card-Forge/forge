@@ -3263,6 +3263,10 @@ public class Player extends GameEntity implements Comparable<Player> {
         game.getAction().checkStaticAbilities(false);
 
         for (final Card c : getCardsIn(ZoneType.Sideboard)) {
+            if (game.getRules().hasAppliedVariant(GameType.TinyLeadersReborn)
+                    && !forge.StaticData.instance().getTinyLeadersRebornCompanionPredicate().test(c.getPaperCard().getRules())) {
+                continue;
+            }
             for (KeywordInterface inst : c.getKeywords(Keyword.COMPANION)) {
                 if (!(inst instanceof Companion kwInstance)) {
                     continue;

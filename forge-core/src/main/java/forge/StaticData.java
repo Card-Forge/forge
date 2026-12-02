@@ -49,6 +49,15 @@ public class StaticData {
 
     private Predicate<PaperCard> standardPredicate;
     private Predicate<PaperCard> brawlPredicate;
+    private Predicate<PaperCard> tinyLeadersRebornPredicate;
+    private Predicate<CardRules> tinyLeadersRebornCommanderPredicate;
+    private Predicate<CardRules> tinyLeadersRebornCompanionPredicate;
+    public void setTinyLeadersRebornPredicate(Predicate<PaperCard> p) { tinyLeadersRebornPredicate = p; }
+    public void setTinyLeadersRebornCommanderPredicate(Predicate<CardRules> p) { tinyLeadersRebornCommanderPredicate = p; }
+    public void setTinyLeadersRebornCompanionPredicate(Predicate<CardRules> p) { tinyLeadersRebornCompanionPredicate = p; }
+    public Predicate<PaperCard> getTinyLeadersRebornPredicate() { return tinyLeadersRebornPredicate; }
+    public Predicate<CardRules> getTinyLeadersRebornCommanderPredicate() { return tinyLeadersRebornCommanderPredicate; }
+    public Predicate<CardRules> getTinyLeadersRebornCompanionPredicate() { return tinyLeadersRebornCompanionPredicate; }
     private Predicate<PaperCard> duelCommanderPredicate;
     private Predicate<CardRules> duelCommanderCommanderPredicate;
     private Predicate<CardRules> duelCommanderCompanionPredicate;
