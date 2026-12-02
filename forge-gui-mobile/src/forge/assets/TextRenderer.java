@@ -15,6 +15,7 @@ import forge.localinstance.properties.ForgePreferences;
 import forge.localinstance.properties.ForgePreferences.FPref;
 import forge.model.FModel;
 import forge.util.TextBounds;
+import forge.util.Utils;
 
 //Encodes text for drawing with symbols and reminder text
 public class TextRenderer {
@@ -27,9 +28,10 @@ public class TextRenderer {
     }
 
     private final boolean parseReminderText;
+    private final boolean italicReminderText; //draws reminder text, parentheses included, in the italic of the font
     private String fullText = "";
     private float width, height, totalHeight;
-    private FSkinFont baseFont, font;
+    private FSkinFont baseFont, font, reminderFont;
     private boolean wrap, needClip;
     private List<Piece> pieces = new ArrayList<>();
     private List<Float> lineWidths = new ArrayList<>();
@@ -51,7 +53,16 @@ public class TextRenderer {
         this(false);
     }
     public TextRenderer(boolean parseReminderText0) {
+        this(parseReminderText0, false);
+    }
+    public TextRenderer(boolean parseReminderText0, boolean italicReminderText0) {
         parseReminderText = parseReminderText0;
+        italicReminderText = italicReminderText0;
+    }
+
+    //text is measured and drawn with the same font, or the width of a piece would not match its drawing
+    private FSkinFont fontFor(boolean inReminderText) {
+        return inReminderText ? reminderFont : font;
     }
 
     /**
@@ -89,6 +100,7 @@ public class TextRenderer {
         pieces.clear();
         lineWidths.clear();
         font = font0;
+        reminderFont = italicReminderText ? font.italic() : font;
         needClip = false;
         if (fullText == null || fullText.isEmpty()) { return; }
 
@@ -365,7 +377,7 @@ public class TextRenderer {
             }
             text.append(ch);
             if (inSymbolCount == 0 && inKeywordCount == 0) {
-                pieceWidth = font.getBounds(text).width;
+                pieceWidth = fontFor(inReminderTextCount > 0 || atReminderTextEnd).getBounds(text).width;
                 if (x + pieceWidth > width) { //wrap or shrink if needed
                     if (wrap && (lastSpaceIdx >= 0 || consecutiveSymbols > 0)) {
                         if (lastSpaceIdx < 0) {
@@ -388,7 +400,7 @@ public class TextRenderer {
                             }
                             String currentLineText = text.substring(0, endIdx);
                             if (!currentLineText.isEmpty()) {
-                                pieceWidth = font.getBounds(currentLineText).width;
+                                pieceWidth = fontFor(inReminderTextCount > 0 || atReminderTextEnd).getBounds(currentLineText).width;
                                 addPiece(new TextPiece(currentLineText, colorOverride,inReminderTextCount > 0 || atReminderTextEnd), lineNum, x, y, pieceWidth, lineHeight);
                                 consecutiveSymbols = 0;
                             }
@@ -400,7 +412,7 @@ public class TextRenderer {
                             x = 0;
                         }
                         lastSpaceIdx = -1;
-                        pieceWidth = text.length() == 0 ? 0 : font.getBounds(text).width;
+                        pieceWidth = text.length() == 0 ? 0 : fontFor(inReminderTextCount > 0 || atReminderTextEnd).getBounds(text).width;
                         y += lineHeight;
                         totalHeight += lineHeight;
                         lineNum++;
@@ -428,20 +440,20 @@ public class TextRenderer {
                                 if (index != -1) {
                                     if (index == 0) {
                                         textPiece.text = textPiece.text.substring(1);
-                                        textPiece.w = font.getBounds(textPiece.text).width;
+                                        textPiece.w = fontFor(textPiece.inReminderText).getBounds(textPiece.text).width;
                                         lastPieceIdx--;
                                     }
                                     else if (index == textPiece.text.length() - 1) {
                                         textPiece.text = textPiece.text.substring(0, textPiece.text.length() - 1);
-                                        textPiece.w = font.getBounds(textPiece.text).width;
+                                        textPiece.w = fontFor(textPiece.inReminderText).getBounds(textPiece.text).width;
                                     }
                                     else {
                                         TextPiece splitPiece = new TextPiece(textPiece.text.substring(index + 1), textPiece.colorOverride, textPiece.inReminderText);
                                         textPiece.text = textPiece.text.substring(0, index);
-                                        textPiece.w = font.getBounds(textPiece.text).width;
+                                        textPiece.w = fontFor(textPiece.inReminderText).getBounds(textPiece.text).width;
                                         splitPiece.x = textPiece.x + textPiece.w;
                                         splitPiece.y = textPiece.y;
-                                        splitPiece.w = font.getBounds(splitPiece.text).width;
+                                        splitPiece.w = fontFor(splitPiece.inReminderText).getBounds(splitPiece.text).width;
                                         splitPiece.h = textPiece.h;
                                     }
                                     break;
@@ -574,6 +586,21 @@ public class TextRenderer {
         return textBounds;
     }
 
+    private static final Color SHADOW_COLOR = new Color(150 / 255f, 150 / 255f, 150 / 255f, 0.6f); //libGDX colours are 0..1, 50f overflows into the other channels
+    private boolean shadow; //draws a thin dark outline behind the text, for text over translucent backgrounds
+    private int shadowLimit; //only the first this many characters get the outline
+    private boolean shadowNow; //the piece being drawn is inside that limit
+
+    public void drawTextShadowed(Graphics g, String text, int shadowChars, FSkinFont skinFont, Color color, float x, float y, float w, float h, float visibleStartY, float visibleHeight, boolean wrap0, int horzAlignment, boolean centerVertically) {
+        shadow = true;
+        shadowLimit = shadowChars;
+        try {
+            drawText(g, text, skinFont, color, x, y, w, h, visibleStartY, visibleHeight, wrap0, horzAlignment, centerVertically);
+        } finally {
+            shadow = false;
+        }
+    }
+
     public void drawText(Graphics g, String text, FSkinFont skinFont, FSkinColor skinColor, float x, float y, float w, float h, float visibleStartY, float visibleHeight, boolean wrap0, int horzAlignment, boolean centerVertically) {
         drawText(g, text, skinFont, skinColor.getColor(), x, y, w, h, visibleStartY, visibleHeight, wrap0, horzAlignment, centerVertically);
     }
@@ -605,13 +632,19 @@ public class TextRenderer {
             visibleStartY -= y; //subtract y to make calculation quicker
             float visibleEndY = visibleStartY + visibleHeight;
 
+            int consumed = 0;
             for (Piece piece : pieces) {
+                final int start = consumed;
+                if (piece instanceof TextPiece) {
+                    consumed += ((TextPiece) piece).text.length();
+                }
                 if (piece.y + piece.h < visibleStartY) {
                     continue;
                 }
                 if (piece.y >= visibleEndY) {
                     break;
                 }
+                shadowNow = shadow && start < shadowLimit;
                 piece.draw(g, color, x + alignmentOffsets[piece.lineNum], y);
             }
         } catch (Exception e) {
@@ -654,7 +687,14 @@ public class TextRenderer {
             else if (inReminderText) {
                 color = FSkinColor.alphaColor(color, ALPHA_COMPOSITE);
             }
-            g.drawText(text, font, color, x + offsetX, y + offsetY, w, h, false, Align.left, false);
+            final FSkinFont pieceFont = fontFor(inReminderText);
+            if (shadowNow) {
+                final float d = Math.max(1f, Utils.scale(0.75f));
+                g.drawText(text, pieceFont, SHADOW_COLOR, x + offsetX + d, y + offsetY + d, w, h, false, Align.left, false);
+                g.drawText(text, pieceFont, SHADOW_COLOR, x + offsetX - d, y + offsetY + d, w, h, false, Align.left, false);
+                g.drawText(text, pieceFont, SHADOW_COLOR, x + offsetX, y + offsetY - d, w, h, false, Align.left, false);
+            }
+            g.drawText(text, pieceFont, color, x + offsetX, y + offsetY, w, h, false, Align.left, false);
         }
     }
 

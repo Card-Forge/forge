@@ -507,6 +507,21 @@ public class DeckProxy implements InventoryItem {
         return result;
     }
 
+    public static Iterable<DeckProxy> getAllDuelCommanderDecks() {
+        return getAllDuelCommanderDecks(null);
+    }
+    /** The Commander decks whose cards Duel Commander allows: its decks are kept with the Commander decks. */
+    public static Iterable<DeckProxy> getAllDuelCommanderDecks(Predicate<Deck> filter) {
+        final List<DeckProxy> result = new ArrayList<>();
+        if (filter == null) {
+            filter = DeckFormat.DuelCommander.hasLegalCardsPredicate(FModel.getPreferences().getPrefBoolean(FPref.ENFORCE_DECK_LEGALITY));
+        } else {
+            filter = filter.and(DeckFormat.DuelCommander.hasLegalCardsPredicate(FModel.getPreferences().getPrefBoolean(FPref.ENFORCE_DECK_LEGALITY)));
+        }
+        addDecksRecursivelly("Commander", GameType.DuelCommander, result, "", FModel.getDecks().getCommander(), filter);
+        return result;
+    }
+
     public static Iterable<DeckProxy> getAllBrawlDecks() {
         return getAllBrawlDecks(null);
     }
@@ -602,6 +617,7 @@ public class DeckProxy implements InventoryItem {
             final Deck deck = new Deck();
             final StringBuilder errorBuilder = new StringBuilder();
             deck.getMain().addAll(gen.getThemeDeck(this.getName(), 60, errorBuilder));
+            deck.optimiseCardArt(null); // follow the Card Art Preference, coherent era and border
             if (errorBuilder.length() > 0) {
                 throw new RuntimeException(errorBuilder.toString());
             }
@@ -747,6 +763,14 @@ public class DeckProxy implements InventoryItem {
         final List<DeckProxy> decks = new ArrayList<>();
         if (category != null) {
             addDecksRecursivelly("Constructed", GameType.Constructed, decks, "", category, null);
+        }
+        return decks;
+    }
+
+    public static List<DeckProxy> getNetArchiveCommanderDecks(final NetDeckArchiveCommander category) {
+        final List<DeckProxy> decks = new ArrayList<>();
+        if (category != null) {
+            addDecksRecursivelly("Commander", GameType.Commander, decks, "", category, null);
         }
         return decks;
     }

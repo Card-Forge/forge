@@ -44,6 +44,10 @@ public class CardCopyService {
         Card out;
         if (copyFrom.isRealToken() || copyFrom.getCopiedPermanent() != null || copyFrom.getPaperCard() == null) {
             out = copyStats(copyFrom, owner, assignNewId);
+            // own traits belong to the new object, like when the card is rebuilt from its paper card
+            for (final CardStateName state : out.getStates()) {
+                out.getState(state).resetOriginalHost(copyFrom);
+            }
             out.setEffectSource(copyFrom.getEffectSource());
             out.setBoon(copyFrom.isBoon());
             out.dangerouslySetGame(toGame);
@@ -419,8 +423,6 @@ public class CardCopyService {
         }
 
         newCopy.getGoadMap().putAll(copyFrom.getGoadMap());
-
-        newCopy.setMayPlay(copyFrom.getMayPlay());
 
         return newCopy;
     }

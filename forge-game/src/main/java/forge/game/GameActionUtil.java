@@ -177,7 +177,7 @@ public final class GameActionUtil {
                         // "if you also return a creature you control to its owner's hand" is an
                         // additional cost, so with nothing to return the spell is simply not castable
                         beamSA.getPayCosts().add(new Cost(
-                                "Return<1/Creature.YouCtrl+canBeBeamedUp/creature you control>", false));
+                                "Return<1/Creature.YouCtrl+canBeBeamedUp/creature>", false));
 
                         alternatives.add(beamSA);
                     } else if (keyword.startsWith("Flashback")) {
@@ -346,6 +346,10 @@ public final class GameActionUtil {
             // non basic are only allowed if PayManaCost is yes
             if ((!sa.isBasicSpell() || (sa.costHasManaX() && sa.getPayCosts().getCostMana() != null
                     && sa.getPayCosts().getCostMana().getXMin() > 0)) && o.getPayManaCost() == PayManaCost.NO) {
+                continue;
+            }
+            // CR 118.9a: only one alternative cost
+            if (o.getAltManaCost() != null && sa.getAlternativeCost() != null) {
                 continue;
             }
             // Timeline Culler overrides zone restriction
@@ -950,7 +954,12 @@ public final class GameActionUtil {
         return completeList;
     }
 
-    public static void rollbackAbility(SpellAbility ability, final Zone fromZone, final int zonePosition, CostPayment payment, Card oldCard) {
+    /**
+     * Undoes a cast or activation that couldn't be completed.
+     * @param waitingMark the waiting trigger count before the cast began: only the triggers since then are cleared
+     */
+    public static void rollbackAbility(SpellAbility ability, final Zone fromZone, final int zonePosition, CostPayment payment, Card oldCard,
+            final int waitingMark) {
         // cancel ability during target choosing
         final Game game = ability.getActivatingPlayer().getGame();
 
@@ -1020,8 +1029,8 @@ public final class GameActionUtil {
         ability.resetOnceResolved();
         payment.refundPayment();
 
-        game.getStack().clearFrozen();
-        game.getTriggerHandler().clearWaitingTriggers();
+        game.getStack().setFrozen(false);
+        game.getTriggerHandler().clearWaitingTriggersFrom(waitingMark);
     }
 
 }

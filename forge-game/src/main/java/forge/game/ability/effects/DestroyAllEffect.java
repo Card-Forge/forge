@@ -1,5 +1,6 @@
 package forge.game.ability.effects;
 
+import forge.game.player.PlayerController;
 import java.util.Map;
 
 import forge.game.Game;
@@ -15,6 +16,7 @@ import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
 import forge.game.zone.ZoneType;
 import forge.util.Localizer;
+import forge.util.Lang;
 import forge.util.TextUtil;
 
 public class DestroyAllEffect extends SpellAbilityEffect {
@@ -27,10 +29,16 @@ public class DestroyAllEffect extends SpellAbilityEffect {
 
         final StringBuilder sb = new StringBuilder();
         final boolean noRegen = sa.hasParam("NoRegen");
-        sb.append(sa.getHostCard().getDisplayName()).append(" - Destroy permanents.");
+        String what = sa.getParamOrDefault("ValidDescription", "");
+        if (what.isEmpty()) {
+            final String valid = sa.getParamOrDefault("ValidCards", "Permanent");
+            what = Lang.joinHomogenous(java.util.Arrays.stream(valid.split(","))
+                    .map(v -> Lang.getInstance().formatValidDesc(v, true, false)).collect(java.util.stream.Collectors.toList()), null, "and");
+        }
+        sb.append("Destroy all ").append(what.replaceFirst("(?i)^all ", "")).append(".");
 
         if (noRegen) {
-            sb.append(" They can't be regenerated");
+            sb.append(" They can't be regenerated.");
         }
 
         return sb.toString();
@@ -77,8 +85,14 @@ public class DestroyAllEffect extends SpellAbilityEffect {
         if (list.isEmpty() && isOptional) {
             return;
         }
-        if (isOptional && !sa.getActivatingPlayer().getController().confirmAction(sa, null, Localizer.getInstance().getMessage("lblWouldYouLikeDestroy", desc), null)) {
-            return;
+        if (isOptional) {
+            final CardCollectionView destroyable = CardLists.filter(list, Card::canBeDestroyed);
+            final Card cardToShow = destroyable.size() == 1 ? destroyable.get(0) : null;
+            if (!sa.getActivatingPlayer().getController().confirmAction(sa, null,
+                    Localizer.getInstance().getMessage("lblWouldYouLikeDestroy", desc), cardToShow,
+                    PlayerController.affectedCardsParams(destroyable))) {
+                return;
+            }
         }
         // exclude cards that can't be destroyed at this moment
         list = CardLists.filter(list, Card::canBeDestroyed);

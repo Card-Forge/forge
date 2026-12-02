@@ -24,6 +24,7 @@ import forge.game.GameType;
 import forge.game.player.RegisteredPlayer;
 import forge.gamemodes.gauntlet.GauntletData;
 import forge.gamemodes.gauntlet.GauntletUtil;
+import forge.gamemodes.limited.CommanderDraftUtil;
 import forge.gamemodes.match.HostedMatch;
 import forge.gamemodes.quest.QuestController;
 import forge.gamemodes.quest.QuestEvent;
@@ -70,6 +71,7 @@ public class FDeckChooser extends FScreen {
     private NetDeckArchiveLegacy NetDeckArchiveLegacy;
     private NetDeckArchiveVintage NetDeckArchiveVintage;
     private NetDeckArchiveBlock NetDeckArchiveBlock;
+    private NetDeckArchiveCommander NetDeckArchiveCommander;
     private boolean refreshingDeckType;
     private boolean firstActivation = true;
 
@@ -208,6 +210,7 @@ public class FDeckChooser extends FScreen {
             break;
         case Oathbreaker:
         case TinyLeaders:
+        case DuelCommander:
         case Brawl:
         case Gauntlet:
             initialize(null, DeckType.CUSTOM_DECK);
@@ -261,6 +264,7 @@ public class FDeckChooser extends FScreen {
             refreshDecksList(selectedDeckType, true, null);
             switch (lstDecks.getGameType()) {
                 case Commander:
+                case DuelCommander:
                     lstDecks.setSelectedString(DeckPreferences.getCommanderDeck());
                     break;
                 case Oathbreaker:
@@ -432,6 +436,7 @@ public class FDeckChooser extends FScreen {
 
                             switch(lstDecks.getGameType()) {
                                 case Commander:
+                                case DuelCommander:
                                     storage = FModel.getDecks().getCommander();
                                     break;
                                 case Brawl:
@@ -461,6 +466,7 @@ public class FDeckChooser extends FScreen {
         case DeckManager:
             switch (selectedDeckType) {
             case COMMANDER_DECK:
+            case NET_ARCHIVE_COMMANDER_DECK:
                 return FDeckEditor.EditorConfigCommander;
             case OATHBREAKER_DECK:
                 return FDeckEditor.EditorConfigOathbreaker;
@@ -485,6 +491,8 @@ public class FDeckChooser extends FScreen {
             return FDeckEditor.EditorConfigOathbreaker;
         case TinyLeaders:
             return FDeckEditor.EditorConfigTinyLeaders;
+        case DuelCommander:
+            return FDeckEditor.EditorConfigDuelCommander;
         case Brawl:
             return FDeckEditor.EditorConfigBrawl;
         case Archenemy:
@@ -498,8 +506,12 @@ public class FDeckChooser extends FScreen {
 
     private void editDeck(DeckProxy deck) {
         FDeckEditor.DeckEditorConfig editorConfig = getEditorConfig();
+        if (editorConfig == FDeckEditor.EditorConfigDraft && CommanderDraftUtil.isCommanderDraftDeck(deck.getDeck())) {
+            editorConfig = FDeckEditor.EditorConfigCommanderDraft;
+        }
         switch (editorConfig.getGameType()) {
             case Commander:
+            case DuelCommander:
                 DeckPreferences.setCommanderDeck(deck.getName());
                 break;
             case Oathbreaker:
@@ -515,6 +527,7 @@ public class FDeckChooser extends FScreen {
                 DeckPreferences.setPlanarDeck(deck.getName());
                 break;
             case Draft:
+            case CommanderDraft:
                 DeckPreferences.setDraftDeck(deck.getName());
                 break;
             case Sealed:
@@ -579,6 +592,7 @@ public class FDeckChooser extends FScreen {
             case Commander:
             case Oathbreaker:
             case TinyLeaders:
+            case DuelCommander:
             case Brawl:
                 cmbDeckTypes.addItem(DeckType.CUSTOM_DECK);
                 cmbDeckTypes.addItem(DeckType.PRECON_COMMANDER_DECK);
@@ -588,6 +602,9 @@ public class FDeckChooser extends FScreen {
                 }
                 cmbDeckTypes.addItem(DeckType.RANDOM_COMMANDER_DECK);
                 cmbDeckTypes.addItem(DeckType.NET_DECK);
+                if (lstDecks.getGameType() == GameType.Commander) {
+                    cmbDeckTypes.addItem(DeckType.NET_ARCHIVE_COMMANDER_DECK);
+                }
                 break;
             case DeckManager:
                 cmbDeckTypes.addItem(DeckType.CONSTRUCTED_DECK);
@@ -612,6 +629,7 @@ public class FDeckChooser extends FScreen {
                 cmbDeckTypes.addItem(DeckType.NET_ARCHIVE_LEGACY_DECK);
                 cmbDeckTypes.addItem(DeckType.NET_ARCHIVE_VINTAGE_DECK);
                 cmbDeckTypes.addItem(DeckType.NET_ARCHIVE_BLOCK_DECK);
+                cmbDeckTypes.addItem(DeckType.NET_ARCHIVE_COMMANDER_DECK);
                 break;
             default:
                 cmbDeckTypes.addItem(DeckType.CUSTOM_DECK);
@@ -816,6 +834,30 @@ public class FDeckChooser extends FScreen {
                     });
                     return;
                 }
+                if (!refreshingDeckType&&(deckType == DeckType.NET_ARCHIVE_COMMANDER_DECK)) {
+                    //needed for loading net decks
+                    FThreads.invokeInBackgroundThread(() -> {
+                        GameType gameType = lstDecks.getGameType();
+                        if (gameType == GameType.DeckManager) {
+                            gameType = GameType.Commander;
+                        }
+                        final NetDeckArchiveCommander category = NetDeckArchiveCommander.selectAndLoad(gameType);
+
+                        FThreads.invokeInEdtLater(() -> {
+                            if (category == null) {
+                                cmbDeckTypes.setSelectedItem(selectedDeckType); //restore old selection if user cancels
+                                if (selectedDeckType == deckType && NetDeckArchiveCommander != null) {
+                                    cmbDeckTypes.setText(NetDeckArchiveCommander.getDeckType());
+                                }
+                                return;
+                            }
+
+                            NetDeckArchiveCommander = category;
+                            refreshDecksList(deckType, true, event);
+                        });
+                    });
+                    return;
+                }
 
 
 
@@ -872,6 +914,10 @@ public class FDeckChooser extends FScreen {
                 break;
             case TinyLeaders:
                 pool = DeckProxy.getAllTinyLeadersDecks();
+                config = ItemManagerConfig.COMMANDER_DECKS;
+                break;
+            case DuelCommander:
+                pool = DeckProxy.getAllDuelCommanderDecks();
                 config = ItemManagerConfig.COMMANDER_DECKS;
                 break;
             case Brawl:
@@ -1062,6 +1108,13 @@ public class FDeckChooser extends FScreen {
                 }
                 pool = DeckProxy.getNetArchiveBlockDecks(NetDeckArchiveBlock);
                 config = ItemManagerConfig.NET_ARCHIVE_BLOCK_DECKS;
+                break;
+            case NET_ARCHIVE_COMMANDER_DECK:
+                if (NetDeckArchiveCommander != null) {
+                    cmbDeckTypes.setText(NetDeckArchiveCommander.getDeckType());
+                }
+                pool = DeckProxy.getNetArchiveCommanderDecks(NetDeckArchiveCommander);
+                config = ItemManagerConfig.NET_ARCHIVE_COMMANDER_DECKS;
                 break;
         case NET_EVENT_DECK:
             pool = DeckProxy.getAllNetworkEventDecks();
@@ -1365,6 +1418,10 @@ public class FDeckChooser extends FScreen {
                     NetDeckArchiveBlock = NetDeckArchiveBlock.selectAndLoad(lstDecks.getGameType(), deckType.substring(NetDeckArchiveBlock.PREFIX.length()));
                     return DeckType.NET_ARCHIVE_BLOCK_DECK;
                 }
+                if (deckType.startsWith(NetDeckArchiveCommander.PREFIX)) {
+                    NetDeckArchiveCommander = NetDeckArchiveCommander.selectAndLoad(lstDecks.getGameType(), deckType.substring(NetDeckArchiveCommander.PREFIX.length()));
+                    return DeckType.NET_ARCHIVE_COMMANDER_DECK;
+                }
                 return DeckType.valueOf(deckType);
             }
         }
@@ -1399,7 +1456,8 @@ public class FDeckChooser extends FScreen {
         final Deck userDeck = deckProxy.getDeck();
         if (userDeck == null) { return; }
 
-        if (selectedDeckType == DeckType.COMMANDER_DECK || selectedDeckType == DeckType.NET_COMMANDER_DECK) {
+        if (selectedDeckType == DeckType.COMMANDER_DECK || selectedDeckType == DeckType.NET_COMMANDER_DECK
+                || selectedDeckType == DeckType.NET_ARCHIVE_COMMANDER_DECK) {
             //cannot create gauntlet for commander decks, so just start single match
             testVariantDeck(userDeck, GameType.Commander);
             return;
