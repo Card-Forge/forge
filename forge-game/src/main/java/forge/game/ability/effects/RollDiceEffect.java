@@ -518,6 +518,9 @@ public class RollDiceEffect extends SpellAbilityEffect {
         if (sa.hasParam("StoreResults")) {
             host.addStoredRolls(rolls);
         }
+        if (sa.hasParam("ReplaceStoredResult")) {
+            host.replaceStoredRoll(rolls);
+        }
         if (sa.hasParam("ResultSVar")) {
             sa.setSVar(sa.getParam("ResultSVar"), Integer.toString(total));
         }

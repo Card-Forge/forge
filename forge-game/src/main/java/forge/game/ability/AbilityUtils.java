@@ -2775,6 +2775,14 @@ public class AbilityUtils implements IHasForgeParams {
             return doXMath(max, expr, c, ctb);
         }
 
+        if (sq[0].equals("StoredRollsSum")) {
+            List<Integer> storedRolls = c.getStoredRolls();
+            if (storedRolls == null)
+                return 0;
+            int sum = storedRolls.stream().reduce(Integer::sum).get();
+            return doXMath(sum, expr, c, ctb);
+        }
+
         //Count$Random.<Min>.<Max>
         if (sq[0].equals("Random")) {
             int min = calculateAmount(c, sq[1], ctb);

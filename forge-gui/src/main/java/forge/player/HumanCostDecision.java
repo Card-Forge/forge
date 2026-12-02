@@ -658,6 +658,17 @@ public class HumanCostDecision extends CostDecisionMakerBase {
     }
 
     @Override
+    public PaymentDecision visit(final CostRerollDice cost) {
+        int c = cost.getAbilityAmount(ability);
+
+        if (!controller.confirmPayment(cost, Localizer.getInstance().getMessage("lblDoYouWantRollNDiceAction", c, "d" + 6), ability)) {
+            return null;
+        }
+
+        return PaymentDecision.number(c);
+    }
+
+    @Override
     public PaymentDecision visit(final CostGainControl cost) {
         int c = cost.getAbilityAmount(ability);
 

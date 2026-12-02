@@ -3,4 +3,7 @@ ManaCost:no cost
 Colors:green
 Types:Creature Die
 PT:*/*
+S:Mode$ Continuous | CharacteristicDefining$ True | SetPower$ X | SetToughness$ X
+A:ST$ RollDice | Cost$ RerollDice | ReplaceStoredResult$ True | Activator$ Player
+SVar:X:Count$StoredRollsSum
 Oracle:

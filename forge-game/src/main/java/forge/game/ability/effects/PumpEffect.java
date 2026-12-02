@@ -488,6 +488,13 @@ public class PumpEffect extends SpellAbilityEffect {
             host.removeImprintedCards(AbilityUtils.getDefinedCards(host, sa.getParam("ForgetImprinted"), sa));
         }
 
+        if (sa.hasParam("StoreDieResult")) {
+            int result = AbilityUtils.calculateAmount(host, sa.getParam("StoreDieResult"), sa);
+            for (Card c: tgtCards) {
+                c.addStoredRolls(List.of(result));
+            }
+        }
+
         List<ZoneType> pumpZones = sa.hasParam("PumpZone") ? ZoneType.listValueOf(sa.getParam("PumpZone"))
                 : ZoneType.listValueOf("Battlefield");
 

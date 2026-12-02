@@ -411,6 +411,10 @@ public class Cost implements Serializable {
             return new CostRollDice(splitStr[0], splitStr[1], splitStr[2], description);
         }
 
+        if (parse.startsWith("RerollDice<")) {
+            return new CostRerollDice();
+        }
+
         if (parse.startsWith("Discard<")) {
             // Discard<NumCards/Type>
             final String[] splitStr = abCostParse(parse, 3);
