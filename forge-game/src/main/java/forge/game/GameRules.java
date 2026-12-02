@@ -125,7 +125,8 @@ public class GameRules {
         return appliedVariants.contains(GameType.Commander)
                 || appliedVariants.contains(GameType.Oathbreaker)
                 || appliedVariants.contains(GameType.TinyLeaders)
-                || appliedVariants.contains(GameType.Brawl);
+                || appliedVariants.contains(GameType.Brawl)
+                || appliedVariants.contains(GameType.DuelCommander);
     }
 
     /** Teams take turns and hold priority together (CR 805), as in Two-Headed Giant. */

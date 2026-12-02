@@ -241,6 +241,7 @@ public enum CDeckEditorUI implements ICDoc {
             case Oathbreaker: return "lblOathbreakerDeckEditor";
             case Brawl:       return "lblBrawlDeckEditor";
             case TinyLeaders: return "lblTinyLeadersDeckEditor";
+            case DuelCommander: return "lblDuelCommanderDeckEditor";
             default:          return "lblDeckEditorWithSpaces";
         }
     }
