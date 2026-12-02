@@ -603,23 +603,14 @@ public abstract class GameLobby implements IHasGameType {
         //Auto-generated decks don't need to be checked here
         //Commander deck replaces regular deck and is checked later
         if (checkLegality && autoGenerateVariant == null && !isCommanderMatch) {
-            final DeckFormat deckFormat = data.isLimitedMode() ? DeckFormat.named(DeckFormat.LIMITED) : GameType.Constructed.getDeckFormat();
+            final GameFormat format = data.isLimitedMode() ? null : getFormat();
+            final DeckFormat deckFormat = data.isLimitedMode() ? DeckFormat.named(DeckFormat.LIMITED)
+                    : format != null ? format.getDeckFormat() : GameType.Constructed.getDeckFormat();
             for (final LobbySlot slot : activeSlots) {
-                final String name = slot.getName();
                 final String errMsg = deckFormat.getDeckConformanceProblem(slot.getDeck());
                 if (null != errMsg) {
-                    legalityProblems.add(legalityProblemEntry(name, errMsg));
-                }
-            }
-        }
-
-        final GameFormat format = getFormat();
-        if (checkLegality && format != null && autoGenerateVariant == null && !data.isLimitedMode()) {
-            for (final LobbySlot slot : activeSlots) {
-                final String errMsg = format.getDeckConformanceProblem(slot.getDeck());
-                if (errMsg != null) {
-                    legalityProblems.add(legalityProblemEntry(slot.getName(),
-                            Localizer.getInstance().getMessage("lblNotLegalInFormat", format.getName(), errMsg)));
+                    legalityProblems.add(legalityProblemEntry(slot.getName(), format == null ? errMsg
+                            : Localizer.getInstance().getMessage("lblNotLegalInFormat", format.getName(), errMsg)));
                 }
             }
         }
