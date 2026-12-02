@@ -20,7 +20,7 @@ public class CostRerollDice extends CostPart {
         Card hostCard = ability.getHostCard();
         Player controller = hostCard.getController();
         List<RollDiceEffect.DieRollResult> storedRolls = RollDiceEffect.getResultsList(hostCard.getStoredRolls(), controller);
-        return StaticAbilityRollDiceMod.getDiceRerollAbilities(controller, payer, 6, storedRolls).isEmpty();
+        return !StaticAbilityRollDiceMod.getDiceRerollAbilities(controller, payer, 6, storedRolls).isEmpty();
     }
 
     @Override
@@ -39,6 +39,9 @@ public class CostRerollDice extends CostPart {
         Player controller = hostCard.getController();
         List<RollDiceEffect.DieRollResult> storedRolls = RollDiceEffect.getResultsList(hostCard.getStoredRolls(), controller);
         List<StaticAbility> rerollAbilities = StaticAbilityRollDiceMod.getDiceRerollAbilities(controller, payer, 6, storedRolls);
+        if (rerollAbilities.isEmpty()) {
+            return false;
+        }
         String message = Localizer.getInstance().getMessage("lblChooseRerollCard");
         StaticAbility st = payer.getController().chooseAbilityToModifyWith(rerollAbilities, message);
         if (st == null) {
