@@ -516,7 +516,7 @@ public class WebGuiGame extends NetworkGuiGame {
                 end++;
             }
             if (end > at + name.length()) {
-                out.add(new MatchScore(Ref.player(p.getId()), Integer.parseInt(summary.substring(at + name.length(), end))));
+                out.add(new MatchScore(p, Integer.parseInt(summary.substring(at + name.length(), end))));
             }
         }
         return out;
@@ -672,12 +672,12 @@ public class WebGuiGame extends NetworkGuiGame {
 
     // Cards the engine says the player can act on now. Cards at strength two or more are the ones the Auto button would tap
     private void sendPlayable(final List<CardView> cards) {
-        final List<Ref> playable = new ArrayList<>();
-        final List<Ref> autoTap = new ArrayList<>();
+        final List<CardView> playable = new ArrayList<>();
+        final List<CardView> autoTap = new ArrayList<>();
         for (final CardView c : Sets.newHashSet(cards)) {
-            playable.add(PromptState.cardRef(c));
+            playable.add(c);
             if (getActionableStrength(c) >= 2) {
-                autoTap.add(PromptState.cardRef(c));
+                autoTap.add(c);
             }
         }
         this.playable = new Playable(playable, autoTap);
@@ -758,19 +758,19 @@ public class WebGuiGame extends NetworkGuiGame {
             if (item instanceof CardView card) {
                 // Temporary views (pile splits, getCardForUi copies, LKI) have no mirror entry to refer to
                 out.add(isInMirror(card)
-                        ? new RequestOption(label, PromptState.cardRef(card), null, null, null, null, null, false)
+                        ? new RequestOption(label, card, null, null, null, null, null, false)
                         : new RequestOption(label, null, card.getName(),
                                 card.getCurrentState() == null ? null : Foil.key(card, card.getCurrentState()), null, null, null,
                                 card.getCurrentState() != null && sideways(card.getCurrentState().getType())));
             } else if (item instanceof PlayerView player) {
-                out.add(new RequestOption(label, null, null, null, Ref.player(player.getId()), null, null, false));
+                out.add(new RequestOption(label, null, null, null, player, null, null, false));
             } else if (item instanceof PaperCard paper) {
                 out.add(new RequestOption(label, null, paper.getName(), Foil.key(paper), null, null, null, sideways(paper.getRules().getType())));
             } else if (item instanceof CardFaceView face) {
                 // Naming a card offers every card in the game, so the names are a list of words and only a hovered one loads its picture
                 out.add(new RequestOption(label, null, null, ImageKeys.CARD_PREFIX + face.getName(), null, null, null, false));
             } else if (item instanceof SpellAbilityView ability && ability.getHostCard() != null && isInMirror(ability.getHostCard())) {
-                out.add(new RequestOption(label, null, null, null, null, PromptState.cardRef(ability.getHostCard()), null, false));
+                out.add(new RequestOption(label, null, null, null, null, ability.getHostCard(), null, false));
             } else {
                 // A colour is offered as a colour value or, by some effects, as its English name
                 final MagicColor.Color colour = item instanceof MagicColor.Color c ? c
@@ -916,7 +916,7 @@ public class WebGuiGame extends NetworkGuiGame {
         final String bottom = loc.getMessage("lblClosestToTop").equals(top) ? loc.getMessage("lblClosestToBottom")
                 : loc.getMessage("lblClosestToBottom").equals(top) ? loc.getMessage("lblClosestToTop") : null;
         final OrderRequest request = new OrderRequest(title, top, bottom, min, max, options(items, null), preselected,
-                showRememberCheckbox, PromptState.cardRef(referenceCard), new OrderAnswer(preselected, false));
+                showRememberCheckbox, referenceCard, new OrderAnswer(preselected, false));
         final Predicate<JsonElement> indicesOk = Answers.indexList(items.size(), min, max);
         final JsonElement reply = ask(request, v -> v.isJsonObject() && v.getAsJsonObject().has("indices") && indicesOk.test(v.getAsJsonObject().get("indices")));
         final JsonObject r = reply.getAsJsonObject();
@@ -934,7 +934,7 @@ public class WebGuiGame extends NetworkGuiGame {
 
     private int askOption(final String title, final String message, final CardView card, final List<String> labels, final int defaultIndex) {
         final int def = Math.max(0, Math.min(defaultIndex, labels.size() - 1));
-        final OptionRequest request = new OptionRequest(title, message, card != null && isInMirror(card) ? PromptState.cardRef(card) : null,
+        final OptionRequest request = new OptionRequest(title, message, card != null && isInMirror(card) ? card : null,
                 new ArrayList<>(labels), def);
         return ask(request, Answers.singleIndex(labels.size())).getAsInt();
     }
@@ -1045,7 +1045,7 @@ public class WebGuiGame extends NetworkGuiGame {
         final boolean mine = offerer != null && isLocalPlayer(offerer);
         final boolean waitingOnMe = open && update.entries().stream()
                 .anyMatch(e -> isLocalPlayer(e.player()) && e.vote() == DrawOffer.Vote.PENDING);
-        drawOffer = new ToBrowser.DrawOffer(offerer == null ? null : Ref.player(offerer.getId()), open, mine, waitingOnMe);
+        drawOffer = new ToBrowser.DrawOffer(offerer, open, mine, waitingOnMe);
         send(drawOffer);
         if (open) {
             return;
@@ -1108,7 +1108,7 @@ public class WebGuiGame extends NetworkGuiGame {
             lethal.add(0);
         }
         final DistributeRequest request = new DistributeRequest(title, damage, 0,
-                options(recipients, null), PromptState.cardRef(attacker), maySkip, Ints.asList(split), lethal);
+                options(recipients, null), attacker, maySkip, Ints.asList(split), lethal);
         final JsonElement reply = ask(request, Answers.amounts(recipients.size(), damage, 0, maySkip));
         if (reply.isJsonNull()) {
             return null;
@@ -1139,7 +1139,7 @@ public class WebGuiGame extends NetworkGuiGame {
         final String title = Localizer.getInstance().getMessage("lbLAssignAmountForEffect", amountLabel,
                 effectSource == null ? "" : effectSource.getName());
         final DistributeRequest request = new DistributeRequest(title, amount, perMin, options(recipients, null),
-                PromptState.cardRef(effectSource), false, Ints.asList(def), null);
+                effectSource, false, Ints.asList(def), null);
         final JsonArray reply = ask(request, Answers.amounts(recipients.size(), amount, perMin, false)).getAsJsonArray();
         final Map<Object, Integer> result = new LinkedHashMap<>();
         for (int i = 0; i < recipients.size(); i++) {

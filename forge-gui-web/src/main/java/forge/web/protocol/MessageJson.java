@@ -8,6 +8,9 @@ import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import com.google.gson.annotations.SerializedName;
+import forge.game.card.CardView;
+import forge.game.player.PlayerView;
+import forge.gamemodes.net.DeltaPacket;
 
 import java.lang.annotation.Annotation;
 import java.lang.annotation.ElementType;
@@ -129,6 +132,12 @@ public final class MessageJson {
         }
         if (value instanceof JsonElement e) {
             return e;
+        }
+        if (value instanceof CardView c) {
+            return PropertyJson.ref(DeltaPacket.TYPE_CARD_VIEW, c.getId());
+        }
+        if (value instanceof PlayerView p) {
+            return PropertyJson.ref(DeltaPacket.TYPE_PLAYER_VIEW, p.getId());
         }
         if (value instanceof Record r) {
             final JsonObject o = new JsonObject();

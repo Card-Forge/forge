@@ -10,7 +10,6 @@ import forge.util.Localizer;
 import forge.web.protocol.ToBrowser.ButtonKind;
 import forge.web.protocol.ToBrowser.Prompt;
 import forge.web.protocol.ToBrowser.PromptButton;
-import forge.web.protocol.ToBrowser.Ref;
 import forge.web.protocol.ToBrowser.Opening;
 import forge.web.protocol.ToBrowser.StarterChoice;
 
@@ -31,15 +30,15 @@ final class PromptState {
     private StarterChoice starterChoice;
     private Opening opening;
     private boolean priority;
-    private Ref card;
+    private CardView card;
     private PromptButton ok = new PromptButton("", false, null);
     private PromptButton cancel = new PromptButton("", false, null);
     private boolean focusOk;
     private boolean paying;
     private boolean endsTurn;
-    private List<Ref> selectable = List.of();
+    private List<CardView> selectable = List.of();
     private int selectableMin;
-    private List<Ref> selectablePlayers = List.of();
+    private List<PlayerView> selectablePlayers = List.of();
     private List<Integer> selectableStack = List.of();
     private List<Integer> highlighted = List.of();
 
@@ -59,7 +58,7 @@ final class PromptState {
         starterChoice = opensWith(trimmed, "lblYouHaveWonTheCoinToss") ? StarterChoice.toss
                 : opensWith(trimmed, "lblYouLostTheLastGame") ? StarterChoice.lastGame : null;
         opening = asksKeep(trimmed) ? Opening.keep : asksBottom(trimmed) ? Opening.bottom : null;
-        card = cardRef(about);
+        card = about;
         changed();
     }
 
@@ -87,13 +86,13 @@ final class PromptState {
 
     /** Sets what the waiting prompt offers and what has been chosen so far. This replaces the marks of the last prompt. */
     synchronized void selection(final Selection selection) {
-        selectable = selection.cards().stream().map(PromptState::cardRef).toList();
+        selectable = List.copyOf(selection.cards());
         selectableMin = selection.min();
-        final List<Ref> players = new ArrayList<>();
+        final List<PlayerView> players = new ArrayList<>();
         final List<Integer> stack = new ArrayList<>();
         for (final TrackableObject target : selection.targets()) {
             if (target instanceof PlayerView p) {
-                players.add(Ref.player(p.getId()));
+                players.add(p);
             } else if (target instanceof StackItemView item) {
                 stack.add(DeltaPacket.makeDeltaKey(item));
             }
@@ -105,7 +104,7 @@ final class PromptState {
     }
 
     synchronized void card(final CardView about) {
-        card = cardRef(about);
+        card = about;
         changed();
     }
 
@@ -137,10 +136,6 @@ final class PromptState {
     private static boolean firstLineFits(final String message, final String[] around) {
         final String first = message.split("\n", 2)[0];
         return around.length == 2 && first.startsWith(around[0]) && first.endsWith(around[1]);
-    }
-
-    static Ref cardRef(final CardView card) {
-        return card == null ? null : Ref.card(card.getId());
     }
 
     // Drops the lines of the priority prompt that the phase pill and the stack pile already show

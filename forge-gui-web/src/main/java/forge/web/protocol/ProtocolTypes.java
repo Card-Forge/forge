@@ -6,6 +6,7 @@ import forge.card.CardRarity;
 import forge.card.GamePieceType;
 import forge.game.Direction;
 import forge.game.EvenOdd;
+import forge.game.GameEntityView;
 import forge.game.GameType;
 import forge.game.phase.PhaseType;
 import forge.game.zone.ZoneType;
@@ -163,6 +164,10 @@ public final class ProtocolTypes {
         }
         if (JsonElement.class.isAssignableFrom(c)) {
             return "unknown";
+        }
+        // MessageJson writes a card or player as a ref
+        if (GameEntityView.class.isAssignableFrom(c)) {
+            return named(ToBrowser.Ref.class);
         }
         if (c.isEnum() || c.isRecord()) {
             return named(c);

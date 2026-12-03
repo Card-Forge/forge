@@ -3,7 +3,6 @@ package forge.web.match;
 import forge.game.player.PlayerView;
 import forge.game.zone.ZoneType;
 import forge.player.PlayerZoneUpdate;
-import forge.web.protocol.ToBrowser.Ref;
 import forge.web.protocol.ToBrowser.ShownZone;
 import forge.web.protocol.ToBrowser.Zones;
 
@@ -82,7 +81,7 @@ final class ShownZones {
                 }
                 final String key = zoneKey(update.getPlayer(), zone);
                 if (!shown.containsKey(key)) {
-                    shown.put(key, new ShownZone(Ref.player(update.getPlayer().getId()), zone));
+                    shown.put(key, new ShownZone(update.getPlayer(), zone));
                     opened.add(new PlayerZoneUpdate(update.getPlayer(), zone));
                 }
             }

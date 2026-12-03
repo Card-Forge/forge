@@ -5,7 +5,6 @@ import forge.game.GameLogEntry;
 import forge.game.GameLogEntryType;
 import forge.game.GameLogVerbosity;
 import forge.game.card.CardView;
-import forge.gamemodes.net.DeltaPacket;
 import forge.localinstance.properties.ForgePreferences.FPref;
 import forge.model.FModel;
 import forge.web.PlayerSettings;
@@ -67,7 +66,7 @@ final class WebGameLog {
         final CardView card = entry.sourceCard();
         if (card != null && card.getCurrentState() != null && mayView.test(card)) {
             return new LogEntry(entry.type(), entry.message(),
-                    DeltaPacket.makeDeltaKey(card), Foil.key(card, card.getCurrentState()));
+                    card, Foil.key(card, card.getCurrentState()));
         }
         return new LogEntry(entry.type(), entry.message(), null, null);
     }

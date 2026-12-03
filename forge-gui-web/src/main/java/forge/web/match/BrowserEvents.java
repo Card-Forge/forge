@@ -39,7 +39,6 @@ import forge.web.protocol.ToBrowser.LifeChanged;
 import forge.web.protocol.ToBrowser.Place;
 import forge.web.protocol.ToBrowser.PlayerCounters;
 import forge.web.protocol.ToBrowser.PlayerDamaged;
-import forge.web.protocol.ToBrowser.Ref;
 import forge.web.protocol.ToBrowser.Shuffled;
 import forge.web.protocol.ToBrowser.StackAdded;
 import forge.web.protocol.ToBrowser.StackResolved;
@@ -63,22 +62,22 @@ final class BrowserEvents {
                 final CardView tracked = caster == null && tracker != null ? tracker.getObj(TrackableTypes.CardViewType, e.card().getId()) : null;
                 caster = tracked == null ? caster : tracked.getController();
             }
-            return new CardMoved(Ref.card(e.card().getId()), place(e.from()), place(e.to()),
-                    caster == null ? null : Ref.player(caster.getId()));
+            return new CardMoved(e.card(), place(e.from()), place(e.to()),
+                    caster);
         }
         if (event instanceof GameEventCardDamaged e && e.card() != null) {
-            return new CardDamaged(Ref.card(e.card().getId()), e.source() == null ? null : Ref.card(e.source().getId()), e.amount());
+            return new CardDamaged(e.card(), e.source(), e.amount());
         }
         if (event instanceof GameEventPlayerDamaged e && e.target() != null) {
-            return new PlayerDamaged(Ref.player(e.target().getId()), e.source() == null ? null : Ref.card(e.source().getId()),
+            return new PlayerDamaged(e.target(), e.source(),
                     e.amount(), e.combat());
         }
         if (event instanceof GameEventAttackersDeclared e && e.player() != null) {
             final List<Attack> attacks = new ArrayList<>();
             for (final Map.Entry<GameEntityView, CardView> attack : e.attackersMap().entries()) {
-                attacks.add(new Attack(Ref.card(attack.getValue().getId()), entity(attack.getKey())));
+                attacks.add(new Attack(attack.getValue(), attack.getKey()));
             }
-            return new AttackersDeclared(Ref.player(e.player().getId()), attacks);
+            return new AttackersDeclared(e.player(), attacks);
         }
         if (event instanceof GameEventBlockersDeclared e && e.defendingPlayer() != null) {
             final List<Block> blocks = new ArrayList<>();
@@ -86,58 +85,50 @@ final class BrowserEvents {
                 for (final Map.Entry<CardView, CardView> block : blockersByAttacker.entries()) {
                     // The engine lists an unblocked attacker as blocked by itself
                     if (!block.getKey().equals(block.getValue())) {
-                        blocks.add(new Block(Ref.card(block.getValue().getId()), Ref.card(block.getKey().getId())));
+                        blocks.add(new Block(block.getValue(), block.getKey()));
                     }
                 }
             }
-            return new BlockersDeclared(Ref.player(e.defendingPlayer().getId()), blocks);
+            return new BlockersDeclared(e.defendingPlayer(), blocks);
         }
         if (event instanceof GameEventSpellAbilityCast e && e.si() != null) {
-            return new StackAdded(player(e.si().getActivatingPlayer()));
+            return new StackAdded(e.si().getActivatingPlayer());
         }
         if (event instanceof GameEventSpellResolved e && e.spell() != null) {
             final CardView host = e.spell().getHostCard();
-            return new StackResolved(host == null ? null : player(host.getController()),
-                    host == null ? null : Ref.card(host.getId()), e.hasFizzled());
+            return new StackResolved(host == null ? null : host.getController(),
+                    host, e.hasFizzled());
         }
         if (event instanceof GameEventPlayerLivesChanged e && e.player() != null) {
-            return new LifeChanged(Ref.player(e.player().getId()), e.oldLives(), e.newLives());
+            return new LifeChanged(e.player(), e.oldLives(), e.newLives());
         }
         // The engine also fires this with no counter type when it only clears a player's counters. That case is skipped
         if (event instanceof GameEventPlayerCounters e && e.receiver() != null && e.type() != null) {
-            return new PlayerCounters(Ref.player(e.receiver().getId()));
+            return new PlayerCounters(e.receiver());
         }
         if (event instanceof GameEventCardCounters e && e.card() != null) {
-            return new CardCounters(Ref.card(e.card().getId()));
+            return new CardCounters(e.card());
         }
         if (event instanceof GameEventCardAttachment e && e.equipment() != null) {
-            return new CardAttached(Ref.card(e.equipment().getId()), entity(e.newTarget()));
+            return new CardAttached(e.equipment(), e.newTarget());
         }
         if (event instanceof GameEventShuffle e && e.player() != null) {
-            return new Shuffled(Ref.player(e.player().getId()));
+            return new Shuffled(e.player());
         }
         if (event instanceof GameEventGameStarted e && e.firstTurn() != null) {
-            return new GameStarted(Ref.player(e.firstTurn().getId()));
+            return new GameStarted(e.firstTurn());
         }
         if (event instanceof GameEventFlipCoin e && e.startingToss() && e.flipper() != null) {
-            return new CoinTossed(Ref.player(e.flipper().getId()));
+            return new CoinTossed(e.flipper());
         }
         if (event instanceof GameEventMulligan e && e.player() != null) {
-            return new Mulliganed(Ref.player(e.player().getId()));
+            return new Mulliganed(e.player());
         }
         return null;
     }
 
-    private static Ref player(final PlayerView player) {
-        return player == null ? null : Ref.player(player.getId());
-    }
-
-    private static Ref entity(final GameEntityView entity) {
-        return entity instanceof CardView c ? Ref.card(c.getId()) : entity instanceof PlayerView p ? Ref.player(p.getId()) : null;
-    }
-
     static Place place(final ZoneView zone) {
         return zone == null || zone.zoneType() == null ? null
-                : new Place(zone.zoneType(), zone.player() == null ? null : Ref.player(zone.player().getId()));
+                : new Place(zone.zoneType(), zone.player());
     }
 }

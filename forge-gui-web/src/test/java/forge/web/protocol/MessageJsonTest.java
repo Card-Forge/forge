@@ -1,5 +1,11 @@
 package forge.web.protocol;
 
+import com.google.gson.JsonObject;
+import forge.game.card.CardView;
+import forge.game.player.PlayerView;
+import forge.gamemodes.net.DeltaPacket;
+import forge.trackable.Tracker;
+import forge.web.protocol.ToBrowser.Attack;
 import forge.web.protocol.ToBrowser.ErrorMessage;
 import org.testng.Assert;
 import org.testng.annotations.Test;
@@ -11,5 +17,14 @@ public class MessageJsonTest {
     @Test
     public void aNullInAFieldNotMarkedNullableIsCaught() {
         Assert.expectThrows(AssertionError.class, () -> MessageJson.encode(new ErrorMessage(null)));
+    }
+
+    // Fails if a card or player in a record is not written as a ref to its key in the browser's table
+    @Test
+    public void aViewIsWrittenAsARef() {
+        final Tracker tracker = new Tracker();
+        final JsonObject attack = MessageJson.encode(new Attack(new CardView(51, tracker, "Grizzly Bears"), new PlayerView(7, tracker)));
+        Assert.assertEquals(attack.getAsJsonObject("attacker").get("ref").getAsInt(), DeltaPacket.makeDeltaKey(DeltaPacket.TYPE_CARD_VIEW, 51));
+        Assert.assertEquals(attack.getAsJsonObject("defender").get("ref").getAsInt(), DeltaPacket.makeDeltaKey(DeltaPacket.TYPE_PLAYER_VIEW, 7));
     }
 }

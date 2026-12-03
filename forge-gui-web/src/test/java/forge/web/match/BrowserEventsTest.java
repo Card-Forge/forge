@@ -15,7 +15,6 @@ import forge.trackable.Tracker;
 import forge.web.protocol.ToBrowser.Block;
 import forge.web.protocol.ToBrowser.BlockersDeclared;
 import forge.web.protocol.ToBrowser.CardMoved;
-import forge.web.protocol.ToBrowser.Ref;
 import org.testng.Assert;
 import org.testng.annotations.Test;
 
@@ -36,7 +35,7 @@ public class BrowserEventsTest {
         final Object moved = BrowserEvents.forwarded(new GameEventCardChangeZone(snapshot,
                 new ZoneView(caster, ZoneType.Hand), new ZoneView(null, ZoneType.Stack)), tracker);
 
-        Assert.assertEquals(((CardMoved) moved).caster(), Ref.player(7));
+        Assert.assertEquals(((CardMoved) moved).caster(), caster);
     }
 
     // Fails if an unblocked attacker, which the engine lists as blocked by itself, is sent as a block
@@ -53,6 +52,6 @@ public class BrowserEventsTest {
 
         final Object declared = BrowserEvents.forwarded(new GameEventBlockersDeclared(defender, Map.<GameEntityView, Multimap<CardView, CardView>>of(defender, blockers)), tracker);
 
-        Assert.assertEquals(((BlockersDeclared) declared).blocks(), List.of(new Block(Ref.card(53), Ref.card(51))));
+        Assert.assertEquals(((BlockersDeclared) declared).blocks(), List.of(new Block(blocker, blocked)));
     }
 }

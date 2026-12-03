@@ -5,12 +5,14 @@ import com.google.gson.annotations.SerializedName;
 import forge.card.CardRarity;
 import forge.deck.CommanderOptions;
 import forge.deck.DeckSection;
+import forge.game.GameEntityView;
 import forge.game.GameLogEntryType;
 import forge.game.GameLogVerbosity;
+import forge.game.card.CardView;
 import forge.game.phase.PhaseType;
+import forge.game.player.PlayerView;
 import forge.game.zone.ZoneType;
 import forge.gamemodes.match.LobbySlotType;
-import forge.gamemodes.net.DeltaPacket;
 import forge.gamemodes.net.EventFormat;
 import forge.player.AutoYieldStore.TriggerDecision;
 import forge.web.protocol.FromBrowser.DeckQueryKind;
@@ -28,15 +30,8 @@ public final class ToBrowser {
     private ToBrowser() {
     }
 
-    /** A pointer to an object in the game's table, by its delta key. */
+    /** A pointer to an object in the game's table, by its delta key. MessageJson writes a CardView or PlayerView in this form. */
     public record Ref(int ref) {
-        public static Ref card(final int id) {
-            return new Ref(DeltaPacket.makeDeltaKey(DeltaPacket.TYPE_CARD_VIEW, id));
-        }
-
-        public static Ref player(final int id) {
-            return new Ref(DeltaPacket.makeDeltaKey(DeltaPacket.TYPE_PLAYER_VIEW, id));
-        }
     }
 
     /** The page the browser shows: the start page, a seat being taken, match setup, the Limited pages, or a match. */
@@ -89,7 +84,7 @@ public final class ToBrowser {
 
     /** A draw offer: who made it, whether it is still open, and whether this player still has to answer. The browser clears its offer when it closes. */
     @Message("drawOffer")
-    public record DrawOffer(@Nullable Ref offerer, boolean open, boolean mine, boolean waitingOnMe) {
+    public record DrawOffer(@Nullable PlayerView offerer, boolean open, boolean mine, boolean waitingOnMe) {
     }
 
     @Message("decks")
@@ -371,82 +366,82 @@ public final class ToBrowser {
     // Game events describe what happened, never how to show it
 
     /** A zone that belongs to one player, or to nobody (the stack). */
-    public record Place(ZoneType zone, @Nullable Ref player) {
+    public record Place(ZoneType zone, @Nullable PlayerView player) {
     }
 
     /** A null from means the card was created there. caster is set for a card put on the stack, because the browser does not have that card yet. */
     @Event("cardMoved")
-    public record CardMoved(Ref card, @Nullable Place from, @Nullable Place to, @Nullable Ref caster) {
+    public record CardMoved(CardView card, @Nullable Place from, @Nullable Place to, @Nullable PlayerView caster) {
     }
 
     @Event("cardDamaged")
-    public record CardDamaged(Ref card, @Nullable Ref source, int amount) {
+    public record CardDamaged(CardView card, @Nullable CardView source, int amount) {
     }
 
     @Event("playerDamaged")
-    public record PlayerDamaged(Ref player, @Nullable Ref source, int amount, boolean combat) {
+    public record PlayerDamaged(PlayerView player, @Nullable CardView source, int amount, boolean combat) {
     }
 
-    public record Attack(Ref attacker, @Nullable Ref defender) {
+    public record Attack(CardView attacker, @Nullable GameEntityView defender) {
     }
 
     @Event("attackersDeclared")
-    public record AttackersDeclared(Ref player, List<Attack> attacks) {
+    public record AttackersDeclared(PlayerView player, List<Attack> attacks) {
     }
 
-    public record Block(Ref blocker, Ref attacker) {
+    public record Block(CardView blocker, CardView attacker) {
     }
 
     /** The blocks one defending player made. It is empty when that player blocked no attacker. */
     @Event("blockersDeclared")
-    public record BlockersDeclared(Ref player, List<Block> blocks) {
+    public record BlockersDeclared(PlayerView player, List<Block> blocks) {
     }
 
     /** A spell or an ability went onto the stack. */
     @Event("stackAdded")
-    public record StackAdded(@Nullable Ref player) {
+    public record StackAdded(@Nullable PlayerView player) {
     }
 
     /** The card a spell or an ability came from, and whether it did nothing because its targets were gone. */
     @Event("stackResolved")
-    public record StackResolved(@Nullable Ref player, @Nullable Ref source, boolean fizzled) {
+    public record StackResolved(@Nullable PlayerView player, @Nullable CardView source, boolean fizzled) {
     }
 
     /** Life gained or lost in any way, damage included. */
     @Event("lifeChanged")
-    public record LifeChanged(Ref player, int from, int to) {
+    public record LifeChanged(PlayerView player, int from, int to) {
     }
 
     @Event("playerCounters")
-    public record PlayerCounters(Ref player) {
+    public record PlayerCounters(PlayerView player) {
     }
 
     @Event("cardCounters")
-    public record CardCounters(Ref card) {
+    public record CardCounters(CardView card) {
     }
 
     /** A null to means the card was removed from what it was attached to. */
     @Event("cardAttached")
-    public record CardAttached(Ref card, @Nullable Ref to) {
+    public record CardAttached(CardView card, @Nullable GameEntityView to) {
     }
 
     @Event("shuffled")
-    public record Shuffled(Ref player) {
+    public record Shuffled(PlayerView player) {
     }
 
     /** A game began. The first player is decided before anyone looks at a hand, so it is sent here. */
     @Event("gameStarted")
-    public record GameStarted(Ref first) {
+    public record GameStarted(PlayerView first) {
     }
 
     /** The coin toss before a match's first game. winner is the player who won it. */
     @Event("coinTossed")
-    public record CoinTossed(Ref winner) {
+    public record CoinTossed(PlayerView winner) {
     }
 
     /** A player took a mulligan before the game's first turn. */
     @Event("mulliganed")
-    public record Mulliganed(Ref player) {
+    public record Mulliganed(PlayerView player) {
     }
 
     static final List<Class<? extends Record>> EVENTS = MessageJson.marked(Event.class);
@@ -459,8 +454,8 @@ public final class ToBrowser {
 
     /** endsTurn is true when the cancel button ends the turn, as the end turn shortcut does, and not when it undoes or declines. */
     @Message("prompt")
-    public record Prompt(String message, boolean priority, @Nullable Ref card, PromptButton ok, PromptButton cancel,
-            boolean focusOk, boolean paying, boolean endsTurn, List<Ref> selectable, int selectableMin, List<Ref> selectablePlayers,
+    public record Prompt(String message, boolean priority, @Nullable CardView card, PromptButton ok, PromptButton cancel,
+            boolean focusOk, boolean paying, boolean endsTurn, List<CardView> selectable, int selectableMin, List<PlayerView> selectablePlayers,
             List<Integer> selectableStack, List<Integer> highlighted, @Nullable StarterChoice starterChoice, @Nullable Opening opening) {
     }
 
@@ -471,14 +466,14 @@ public final class ToBrowser {
     }
 
     @Message("playable")
-    public record Playable(List<Ref> cards, List<Ref> autoTap) {
+    public record Playable(List<CardView> cards, List<CardView> autoTap) {
     }
 
     @Message("zones")
     public record Zones(List<ShownZone> show) {
     }
 
-    public record ShownZone(Ref player, ZoneType zone) {
+    public record ShownZone(PlayerView player, ZoneType zone) {
     }
 
     /** The values of dev mode's two switches for the host's seat. */
@@ -518,7 +513,7 @@ public final class ToBrowser {
     public record LogMessage(boolean full, List<LogEntry> entries) {
     }
 
-    public record LogEntry(GameLogEntryType type, String message, @Nullable Integer card, @Nullable String imageKey) {
+    public record LogEntry(GameLogEntryType type, String message, @Nullable CardView card, @Nullable String imageKey) {
     }
 
     @Message("detail")
@@ -557,7 +552,7 @@ public final class ToBrowser {
     public record GameOver(List<MatchScore> score) {
     }
 
-    public record MatchScore(Ref player, int won) {
+    public record MatchScore(PlayerView player, int won) {
     }
 
     /**
@@ -565,8 +560,8 @@ public final class ToBrowser {
      * A card name to name has only its imageKey, for its preview. An ability gives the card it comes from as its source. A colour gives its mana symbol's letter.
      * sideways says a card that is not on the table is a plane or phenomenon, which is printed sideways.
      */
-    public record RequestOption(String label, @Nullable Ref card, @Nullable String name, @Nullable String imageKey,
-            @Nullable Ref player, @Nullable Ref source, @Nullable String symbol, boolean sideways) {
+    public record RequestOption(String label, @Nullable CardView card, @Nullable String name, @Nullable String imageKey,
+            @Nullable PlayerView player, @Nullable CardView source, @Nullable String symbol, boolean sideways) {
     }
 
     /** costs asks for a spell's optional costs, which have no way to decline. */
@@ -587,7 +582,7 @@ public final class ToBrowser {
     /** bottom is the label of the other end, for an order with a top and a bottom such as a library. */
     @Request("order")
     public record OrderRequest(@Nullable String title, @Nullable String top, @Nullable String bottom, int min, int max, List<RequestOption> options,
-            List<Integer> selected, boolean remember, @Nullable Ref card, @SerializedName("default") OrderAnswer defaultAnswer) {
+            List<Integer> selected, boolean remember, @Nullable CardView card, @SerializedName("default") OrderAnswer defaultAnswer) {
     }
 
     /** Scry and similar effects: the whole library, with only the top cards movable. */
@@ -598,7 +593,7 @@ public final class ToBrowser {
 
     /** A row of buttons. The answer is the index of the button pressed. */
     @Request("option")
-    public record OptionRequest(@Nullable String title, @Nullable String message, @Nullable Ref card, List<String> labels,
+    public record OptionRequest(@Nullable String title, @Nullable String message, @Nullable CardView card, List<String> labels,
             @SerializedName("default") int defaultAnswer) {
     }
 
@@ -615,7 +610,7 @@ public final class ToBrowser {
 
     /** Divide an amount among the options. When maySkip allows it, null skips. For combat damage, lethal is the damage that destroys each option. */
     @Request("distribute")
-    public record DistributeRequest(@Nullable String message, int amount, int perMin, List<RequestOption> options, @Nullable Ref card,
+    public record DistributeRequest(@Nullable String message, int amount, int perMin, List<RequestOption> options, @Nullable CardView card,
             boolean maySkip, @SerializedName("default") List<Integer> defaultAnswer, @Nullable List<Integer> lethal) {
     }
 

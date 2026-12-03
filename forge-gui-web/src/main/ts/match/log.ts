@@ -76,7 +76,7 @@ export function appendLog(msg: LogMessage, tints: readonly { name: string; colou
       const thumb = make('img', 'thumb');
       thumb.alt = '';
       thumb.src = imageUrl(entry.imageKey);
-      thumb.dataset.key = String(entry.card);
+      thumb.dataset.key = String(entry.card?.ref);
       thumb.dataset.zoom = thumb.src;
       thumb.addEventListener('error', () => thumb.remove());
       // A thumbnail that loads after the entry makes the log taller. Without this the newest line would be off screen
