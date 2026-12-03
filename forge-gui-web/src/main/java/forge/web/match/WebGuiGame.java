@@ -67,7 +67,6 @@ import forge.web.protocol.MessageJson;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -1014,12 +1013,11 @@ public class WebGuiGame extends NetworkGuiGame {
             case disableTriggers -> controller.setDisableAutoTriggers(command.on());
             case list -> { }
         }
-        final List<ToBrowser.AutoDecision> entries = new ArrayList<>();
-        yields.getAutoYields().forEach(key -> entries.add(new ToBrowser.AutoDecision(key, ToBrowser.AutoDecisionKind.yield)));
-        yields.getAutoTriggers().forEach(e -> entries.add(new ToBrowser.AutoDecision(e.getKey(),
-                e.getValue() == TriggerDecision.ACCEPT ? ToBrowser.AutoDecisionKind.accept : ToBrowser.AutoDecisionKind.decline)));
-        entries.sort(Comparator.comparing(ToBrowser.AutoDecision::key, String.CASE_INSENSITIVE_ORDER));
-        send(new ToBrowser.AutoDecisions(entries, yields.getDisableAutoYields(), yields.getDisableAutoTriggers()));
+        final List<String> yielded = new ArrayList<>();
+        yields.getAutoYields().forEach(yielded::add);
+        final Map<String, TriggerDecision> triggers = new LinkedHashMap<>();
+        yields.getAutoTriggers().forEach(e -> triggers.put(e.getKey(), e.getValue()));
+        send(new ToBrowser.AutoDecisions(yielded, triggers, yields.getDisableAutoYields(), yields.getDisableAutoTriggers()));
     }
 
     private static void forget(final IGameController controller, final YieldController yields, final String key,

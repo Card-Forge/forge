@@ -6,7 +6,7 @@ import { OnOff, OptionsDialog, PlaymatChoice, Row, SectionHeading } from '../opt
 import { SETTINGS, setting, type SettingDef } from '../settings';
 import { DevItems } from './devmenu';
 import type { Actions } from '../actions';
-import type { AutoDecision } from '../protocol';
+import type { TriggerDecision } from '../protocol';
 import { deref, me, type Model } from '../model';
 import { t, tSentence, type TextKey } from '../text';
 import { useClosing } from '../closing';
@@ -179,8 +179,10 @@ export function AutoPassStops({ close }: { close: () => void }) {
 
 const YIELD_MODE = SETTINGS.find(def => def.key === 'autoYieldMode') as SettingDef;
 
-const KIND_LABEL: Record<AutoDecision['kind'], TextKey> = {
-  yield: 'lblWebGameMenuAlwaysYield', accept: 'lblWebGameMenuAlwaysAccept', decline: 'lblWebGameMenuAlwaysDecline',
+type DecisionKind = 'yield' | Exclude<TriggerDecision, 'ASK'>;
+
+const KIND_LABEL: Record<DecisionKind, TextKey> = {
+  yield: 'lblWebGameMenuAlwaysYield', ACCEPT: 'lblWebGameMenuAlwaysAccept', DECLINE: 'lblWebGameMenuAlwaysDecline',
 };
 
 /** The auto-yields and trigger answers set during play, as desktop's dialog lists them. Each one can be removed. */
@@ -188,7 +190,11 @@ export function AutoDecisionsDialog({ model, actions, close }: { model: Model; a
   const [forgetting, forgetAll] = useTwoPress();
   const [ordersReset, setOrdersReset] = useState(false);
   const all = model.autoDecisions;
-  const entries = all?.entries ?? [];
+  // One list in name order, as desktop's dialog shows the yields and the trigger answers together
+  const entries = !all ? [] : [
+    ...all.yields.map(key => ({ key, kind: 'yield' as DecisionKind })),
+    ...Object.entries(all.triggers).map(([key, kind]) => ({ key, kind: kind as DecisionKind })),
+  ].sort((a, b) => a.key.localeCompare(b.key, undefined, { sensitivity: 'base' }));
   // The list is requested on opening, from either the game menu or the options
   useEffect(() => { actions.autoDecisions('list'); }, []);
   return (
@@ -202,7 +208,7 @@ export function AutoDecisionsDialog({ model, actions, close }: { model: Model; a
         : !entries.length ? <p class="hint">{t('lblWebGameMenuNoneSet')}</p>
           : entries.map(e => (
             <div key={`${e.kind} ${e.key}`} class="decision">
-              <span class={`decision-kind ${e.kind}`}>{t(KIND_LABEL[e.kind])}</span>
+              <span class={`decision-kind ${e.kind.toLowerCase()}`}>{t(KIND_LABEL[e.kind])}</span>
               <span class="decision-key" title={e.key}>{e.key}</span>
               <button class="decision-forget" title={t('lblWebGameMenuForgetThis')} aria-label={t('lblWebGameMenuForgetX', e.key)}
                 onClick={() => actions.autoDecisions('remove', e.key)}>

@@ -73,14 +73,9 @@ public final class ToBrowser {
 
     /** The auto-yields and trigger answers the player has set, and whether either kind is switched off. */
     @Message("autoDecisions")
-    public record AutoDecisions(List<AutoDecision> entries, boolean yieldsOff, boolean triggersOff) {
+    /** The remembered decisions, as YieldController keeps them: the abilities always yielded to, and each trigger's answer. */
+    public record AutoDecisions(List<String> yields, Map<String, TriggerDecision> triggers, boolean yieldsOff, boolean triggersOff) {
     }
-
-    /** One remembered decision: always yield to it, or always accept or decline the trigger. */
-    public record AutoDecision(String key, AutoDecisionKind kind) {
-    }
-
-    public enum AutoDecisionKind { yield, accept, decline }
 
     /** A draw offer: who made it, whether it is still open, and whether this player still has to answer. The browser clears its offer when it closes. */
     @Message("drawOffer")
