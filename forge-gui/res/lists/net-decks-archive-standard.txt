@@ -5061,9 +5061,52 @@
 2026-11-05 11129 Standard League (10 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/standard/2026-11-05-11129-standard-league.zip
 2026-11-05 12857664 Standard Challenge 16 (31 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/standard/2026-11-05-12857664-standard-challenge-16.zip
 2026-11-05 12857666 Standard Challenge 16 (31 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/standard/2026-11-05-12857666-standard-challenge-16.zip
+2026-11-05 12858925 Standard Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/standard/2026-11-05-12858925-standard-challenge-32.zip
 2026-11-06 11129 Standard League (6 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/standard/2026-11-06-11129-standard-league.zip
 2026-11-06 12857674 Standard Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/standard/2026-11-06-12857674-standard-challenge-32.zip
 2026-11-06 12857679 Standard Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/standard/2026-11-06-12857679-standard-challenge-32.zip
 2026-11-07 11129 Standard League (8 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/standard/2026-11-07-11129-standard-league.zip
 2026-11-07 12857686 Standard Challenge 16 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/standard/2026-11-07-12857686-standard-challenge-16.zip
+2026-11-07 12858912 Standard Showcase Challenge (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/standard/2026-11-07-12858912-standard-showcase-challenge.zip
 2026-11-08 12857702 Standard Challenge 16 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/standard/2026-11-08-12857702-standard-challenge-16.zip
+2026-11-09 11129 Standard League (6 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/standard/2026-11-09-11129-standard-league.zip
+2026-11-09 12857709 Standard Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/standard/2026-11-09-12857709-standard-challenge-32.zip
+2026-11-10 11129 Standard League (10 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/standard/2026-11-10-11129-standard-league.zip
+2026-11-10 12858076 Standard Challenge 16 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/standard/2026-11-10-12858076-standard-challenge-16.zip
+2026-11-10 12858953 Standard Challenge 16 (30 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/standard/2026-11-10-12858953-standard-challenge-16.zip
+2026-11-11 11361 Standard League (7 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/standard/2026-11-11-11361-standard-league.zip
+2026-11-11 12858080 Standard Challenge 16 (27 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/standard/2026-11-11-12858080-standard-challenge-16.zip
+2026-11-12 11361 Standard League (13 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/standard/2026-11-12-11361-standard-league.zip
+2026-11-12 12858085 Standard Challenge 16 (24 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/standard/2026-11-12-12858085-standard-challenge-16.zip
+2026-11-12 12858087 Standard Challenge 16 (31 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/standard/2026-11-12-12858087-standard-challenge-16.zip
+2026-11-13 11361 Standard League (11 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/standard/2026-11-13-11361-standard-league.zip
+2026-11-13 12858100 Standard Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/standard/2026-11-13-12858100-standard-challenge-32.zip
+2026-11-14 12858074 Standard Rc Qualifier (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/standard/2026-11-14-12858074-standard-rc-qualifier.zip
+2026-11-14 12858107 Standard Challenge 16 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/standard/2026-11-14-12858107-standard-challenge-16.zip
+2026-11-15 11361 Standard League (6 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/standard/2026-11-15-11361-standard-league.zip
+2026-11-15 12858075 Standard Rc Super Qualifier (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/standard/2026-11-15-12858075-standard-rc-super-qualifier.zip
+2026-11-15 12858123 Standard Challenge 16 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/standard/2026-11-15-12858123-standard-challenge-16.zip
+2026-11-16 11361 Standard League (6 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/standard/2026-11-16-11361-standard-league.zip
+2026-11-16 12858130 Standard Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/standard/2026-11-16-12858130-standard-challenge-32.zip
+2026-11-17 11361 Standard League (7 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/standard/2026-11-17-11361-standard-league.zip
+2026-11-19 11361 Standard League (11 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/standard/2026-11-19-11361-standard-league.zip
+2026-11-19 12858915 Standard Challenge 16 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/standard/2026-11-19-12858915-standard-challenge-16.zip
+2026-11-19 12858917 Standard Challenge 16 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/standard/2026-11-19-12858917-standard-challenge-16.zip
+2026-11-20 11361 Standard League (13 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/standard/2026-11-20-11361-standard-league.zip
+2026-11-20 12858930 Standard Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/standard/2026-11-20-12858930-standard-challenge-32.zip
+2026-11-21 11361 Standard League (10 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/standard/2026-11-21-11361-standard-league.zip
+2026-11-22 11361 Standard League (9 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/standard/2026-11-22-11361-standard-league.zip
+2026-11-23 11361 Standard League (15 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/standard/2026-11-23-11361-standard-league.zip
+2026-11-23 12858960 Standard Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/standard/2026-11-23-12858960-standard-challenge-32.zip
+2026-11-24 11361 Standard League (10 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/standard/2026-11-24-11361-standard-league.zip
+2026-11-24 12858969 Standard Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/standard/2026-11-24-12858969-standard-challenge-32.zip
+2026-11-25 11361 Standard League (10 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/standard/2026-11-25-11361-standard-league.zip
+2026-11-25 12858973 Standard Challenge 16 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/standard/2026-11-25-12858973-standard-challenge-16.zip
+2026-11-26 11361 Standard League (6 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/standard/2026-11-26-11361-standard-league.zip
+2026-11-26 12859848 Standard Challenge 16 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/standard/2026-11-26-12859848-standard-challenge-16.zip
+2026-11-26 12859850 Standard Challenge 16 (30 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/standard/2026-11-26-12859850-standard-challenge-16.zip
+2026-11-27 11361 Standard League (8 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/standard/2026-11-27-11361-standard-league.zip
+2026-11-27 12859858 Standard Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/standard/2026-11-27-12859858-standard-challenge-32.zip
+2026-11-27 12859863 Standard Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/standard/2026-11-27-12859863-standard-challenge-32.zip
+2026-11-28 11361 Standard League (10 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/standard/2026-11-28-11361-standard-league.zip
+2026-11-28 12859870 Standard Challenge 16 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/standard/2026-11-28-12859870-standard-challenge-16.zip
