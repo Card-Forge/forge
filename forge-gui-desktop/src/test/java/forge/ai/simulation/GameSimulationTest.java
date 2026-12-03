@@ -14,6 +14,7 @@ import forge.game.keyword.Keyword;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
 import forge.game.replacement.ReplacementEffect;
+import forge.game.spellability.OptionalCost;
 import forge.game.spellability.SpellAbility;
 import forge.game.zone.ZoneType;
 import forge.util.StreamUtil;
@@ -3110,23 +3111,79 @@ public class GameSimulationTest extends SimulationTest {
         Player p0 = game.getPlayers().get(0);
         Player p1 = game.getPlayers().get(1);
         addCard("Grizzly Bears", p1).setCommander(true);
-        addCards("Swamp", 3, p1);
-        Card grasp = addCardToZone("Praetor's Grasp", p1, ZoneType.Hand);
-        Card fg = addCardToZone("Fierce Guardianship", p0, ZoneType.Library);
+        Card fierce = graspOpponentsCard(game, p1, p0, "Fierce Guardianship");
+
+        // p1 casts it, so "If you control a commander" is checked for p1, not its owner
+        AssertJUnit.assertEquals(1, countSelfAltCosts(fierce, p1));
+    }
+
+    @Test
+    public void testAltCostNotGrantedByOwnerOfOpponentsCard() {
+        Game game = initAndCreateGame();
+        Player p0 = game.getPlayers().get(0);
+        Player p1 = game.getPlayers().get(1);
+        addCard("Grizzly Bears", p0).setCommander(true);
+        Card fierce = graspOpponentsCard(game, p1, p0, "Fierce Guardianship");
+
+        // only the owner controls a commander
+        AssertJUnit.assertEquals(0, countSelfAltCosts(fierce, p1));
+    }
+
+    @Test
+    public void testAltCostTurnConditionCheckedForCasterOfOpponentsCard() {
+        Game game = initAndCreateGame();
+        Player p0 = game.getPlayers().get(0);
+        Player p1 = game.getPlayers().get(1);
+        addCardToZone("Counterspell", p1, ZoneType.Hand);
+        Card force = graspOpponentsCard(game, p1, p0, "Force of Negation");
+        Game simGame = force.getGame();
+
+        // "If it's not your turn": it's p1's turn and p1 casts it
+        AssertJUnit.assertEquals(0, countSelfAltCosts(force, p1));
+
+        simGame.getPhaseHandler().devModeSet(PhaseType.MAIN2, simGame.getPlayer(p0.getId()));
+        AssertJUnit.assertEquals(1, countSelfAltCosts(force, p1));
+    }
+
+    @Test
+    public void testAltCostConditionsForOwnerUnchanged() {
+        Game game = initAndCreateGame();
+        Player p0 = game.getPlayers().get(0);
+        Player p1 = game.getPlayers().get(1);
+        addCard("Grizzly Bears", p0).setCommander(true);
+        addCardToZone("Counterspell", p0, ZoneType.Hand);
+        Card fierce = addCardToZone("Fierce Guardianship", p0, ZoneType.Hand);
+        Card force = addCardToZone("Force of Negation", p0, ZoneType.Hand);
         game.getPhaseHandler().devModeSet(PhaseType.MAIN2, p1);
         game.getAction().checkStateEffects(true);
 
-        GameSimulator sim = createSimulator(p1);
-        SpellAbility graspSa = grasp.getFirstSpellAbility();
-        graspSa.getTargets().add(p0);
-        sim.simulateSpellAbility(graspSa);
-        Game simGame = sim.getSimulatedGameState();
-        Card fierce = simGame.findById(fg.getId());
-        AssertJUnit.assertTrue(fierce.isInZone(ZoneType.Exile));
+        AssertJUnit.assertEquals(1, countSelfAltCosts(fierce, p0));
+        AssertJUnit.assertEquals(1, countSelfAltCosts(force, p0));
 
-        // p1 casts it, so "If you control a commander" is checked for p1, not its owner
-        Player simP1 = simGame.getPlayer(p1.getId());
-        AssertJUnit.assertEquals(1, fierce.getAllPossibleAbilities(simP1, true).stream()
-                .filter(sa -> sa.getPayCosts().getTotalMana().isZero()).count());
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN2, p0);
+        AssertJUnit.assertEquals(0, countSelfAltCosts(force, p0));
+    }
+
+    // caster exiles the named card from owner's library with Praetor's Grasp, returns it in the simulated game
+    private Card graspOpponentsCard(Game game, Player caster, Player owner, String name) {
+        addCards("Swamp", 3, caster);
+        Card grasp = addCardToZone("Praetor's Grasp", caster, ZoneType.Hand);
+        Card card = addCardToZone(name, owner, ZoneType.Library);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN2, caster);
+        game.getAction().checkStateEffects(true);
+
+        GameSimulator sim = createSimulator(caster);
+        SpellAbility graspSa = grasp.getFirstSpellAbility();
+        graspSa.getTargets().add(owner);
+        sim.simulateSpellAbility(graspSa);
+        Card exiled = sim.getSimulatedGameState().findById(card.getId());
+        AssertJUnit.assertTrue(exiled.isInZone(ZoneType.Exile));
+        return exiled;
+    }
+
+    private long countSelfAltCosts(Card card, Player player) {
+        Player p = card.getGame().getPlayer(player.getId());
+        return card.getAllPossibleAbilities(p, true).stream()
+                .filter(sa -> sa.isOptionalCostPaid(OptionalCost.AltCost)).count();
     }
 }

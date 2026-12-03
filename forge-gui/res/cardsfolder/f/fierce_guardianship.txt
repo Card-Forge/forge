@@ -1,6 +1,6 @@
 Name:Fierce Guardianship
 ManaCost:2 U
 Types:Instant
-S:Mode$ AlternativeCost | ValidSA$ Spell | ValidCard$ Card.Self | ValidPlayer$ Player.controlsCard.IsCommander | Cost$ 0 | EffectZone$ All | Description$ If you control a commander, you may cast this spell without paying its mana cost.
+S:Mode$ AlternativeCost | ValidSA$ Spell | ValidCard$ Card.Self | Cost$ 0 | EffectZone$ All | IsPresent$ Card.IsCommander+YouCtrl | Description$ If you control a commander, you may cast this spell without paying its mana cost.
 A:SP$ Counter | TargetType$ Spell | TgtPrompt$ Select target noncreature spell | ValidTgts$ Card.nonCreature | SpellDescription$ Counter target noncreature spell.
 Oracle:If you control a commander, you may cast this spell without paying its mana cost.\nCounter target noncreature spell.
