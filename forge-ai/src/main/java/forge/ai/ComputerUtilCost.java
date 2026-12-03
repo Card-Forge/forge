@@ -492,6 +492,11 @@ public class ComputerUtilCost {
                     if (ComputerUtil.sacrificePunished(ai, source)) {
                         return false; // the sacrifice is punished (Bloodroot Apothecary's poison)
                     }
+                    // Mistcaller: giving up the source is the point when it answers an opponent's creature entering without being cast
+                    if (sourceAbility != null && "NonCastCreature".equals(sourceAbility.getParam("AILogic"))
+                            && forge.ai.ability.EffectAi.opponentPutsCreatureOntoBattlefield(ai)) {
+                        continue;
+                    }
                     if (!important) {
                         return false;
                     }
