@@ -878,11 +878,40 @@ public class EffectAi extends SpellAbilityAi {
             final boolean changeZone = node.getApi() == ApiType.ChangeZone || node.getApi() == ApiType.ChangeZoneAll;
             final boolean toBattlefield = "Battlefield".equals(node.getParam("Destination"));
             final boolean reanimator = "true".equalsIgnoreCase(node.getSVar("IsReanimatorCard"));
-            if (changeZone && (toBattlefield || reanimator)
-                    && (node.getParamOrDefault("ChangeType", "").contains("Creature")
-                    || node.getParamOrDefault("Defined", "").contains("Creature")
-                    || node.getParamOrDefault("ConditionPresent", "").contains("Creature"))) {
+            if (changeZone && (toBattlefield || reanimator) && movesCreature(node)) {
                 return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Whether the card a ChangeZone moves is a creature: what it picks (ChangeType), what it defines, or what it targets
+     * (Reanimate, Karmic Guide: ValidTgts$ Creature). A ConditionPresent counts only when its ConditionDefined is the
+     * card that is moved: Eladamri, Korvecdal moves the chosen card if it is a creature, but Takklemaggot returns itself
+     * (an Aura) depending on the creature it chose, and nothing creature-like enters.
+     */
+    private static boolean movesCreature(final SpellAbility node) {
+        if (isCreatureRestriction(node.getParamOrDefault("ChangeType", ""))
+                || isCreatureRestriction(node.getParamOrDefault("Defined", ""))) {
+            return true;
+        }
+        if (node.usesTargeting() && !node.hasParam("ChangeType") && !node.hasParam("Defined")
+                && isCreatureRestriction(node.getParamOrDefault("ValidTgts", ""))) {
+            return true;
+        }
+        final String defined = node.getParam("Defined");
+        return defined != null && defined.equals(node.getParam("ConditionDefined"))
+                && isCreatureRestriction(node.getParamOrDefault("ConditionPresent", ""));
+    }
+
+    /** "Creature", "Creature.YouCtrl", "Card.Creature+Other": a Creature term, not "nonCreature" or a mere substring. */
+    private static boolean isCreatureRestriction(final String restriction) {
+        for (final String alternative : restriction.split(",")) {
+            for (final String term : alternative.split("[.+]")) {
+                if (term.equals("Creature")) {
+                    return true;
+                }
             }
         }
         return false;
