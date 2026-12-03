@@ -59,11 +59,11 @@ public class LoopbackGameTest {
             // The client builds its log from forwarded game events
             final long turnEntries = browser.all("log").stream()
                     .flatMap(m -> m.getAsJsonArray("entries").asList().stream())
-                    .filter(e -> "TURN".equals(e.getAsJsonObject().get("type").getAsString())).count();
+                    .filter(e -> "TURN".equals(e.getAsJsonObject().getAsJsonObject("entry").get("type").getAsString())).count();
             Assert.assertTrue(turnEntries >= turns - 1, turnEntries + " turn log entries for " + turns + " turns");
             // Land plays name their card, so the log can show it
             Assert.assertTrue(browser.all("log").stream().flatMap(m -> m.getAsJsonArray("entries").asList().stream())
-                    .anyMatch(e -> "LAND".equals(e.getAsJsonObject().get("type").getAsString()) && e.getAsJsonObject().has("imageKey")),
+                    .anyMatch(e -> "LAND".equals(e.getAsJsonObject().getAsJsonObject("entry").get("type").getAsString()) && e.getAsJsonObject().has("imageKey")),
                     "no land entry carried its card");
             Assert.assertTrue(browser.all("sound").stream().anyMatch(m -> m.get("name").getAsString().endsWith("_land")),
                     "no land made its sound");

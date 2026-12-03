@@ -68,15 +68,15 @@ export function appendLog(msg: LogMessage, tints: readonly { name: string; colou
     root.replaceChildren();
     stick = true;
   }
-  for (const entry of msg.entries) {
+  for (const { entry, imageKey } of msg.entries) {
     // The type's class is prefixed because a bare class (mana, turn) would match the board's CSS rule of the same name
     const el = make('div', `log-entry log-${entry.type.toLowerCase()}`);
     // Entries about a card show it, as the desktop log does
-    if (entry.imageKey) {
+    if (imageKey) {
       const thumb = make('img', 'thumb');
       thumb.alt = '';
-      thumb.src = imageUrl(entry.imageKey);
-      thumb.dataset.key = String(entry.card?.ref);
+      thumb.src = imageUrl(imageKey);
+      thumb.dataset.key = String(entry.sourceCard?.ref);
       thumb.dataset.zoom = thumb.src;
       thumb.addEventListener('error', () => thumb.remove());
       // A thumbnail that loads after the entry makes the log taller. Without this the newest line would be off screen

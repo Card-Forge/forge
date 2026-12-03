@@ -6,7 +6,7 @@ import forge.card.CardRarity;
 import forge.deck.CommanderOptions;
 import forge.deck.DeckSection;
 import forge.game.GameEntityView;
-import forge.game.GameLogEntryType;
+import forge.game.GameLogEntry;
 import forge.game.GameLogVerbosity;
 import forge.game.card.CardView;
 import forge.game.phase.PhaseType;
@@ -513,7 +513,8 @@ public final class ToBrowser {
     public record LogMessage(boolean full, List<LogEntry> entries) {
     }
 
-    public record LogEntry(GameLogEntryType type, String message, @Nullable CardView card, @Nullable String imageKey) {
+    /** An engine log entry and its thumbnail. The browser gets an entry before the card it names, so the thumbnail is worked out here. */
+    public record LogEntry(GameLogEntry entry, @Nullable String imageKey) {
     }
 
     @Message("detail")

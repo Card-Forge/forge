@@ -64,11 +64,14 @@ final class WebGameLog {
 
     private LogEntry entry(final GameLogEntry entry) {
         final CardView card = entry.sourceCard();
-        if (card != null && card.getCurrentState() != null && mayView.test(card)) {
-            return new LogEntry(entry.type(), entry.message(),
-                    card, Foil.key(card, card.getCurrentState()));
+        if (card == null) {
+            return new LogEntry(entry, null);
         }
-        return new LogEntry(entry.type(), entry.message(), null, null);
+        if (card.getCurrentState() != null && mayView.test(card)) {
+            return new LogEntry(entry, Foil.key(card, card.getCurrentState()));
+        }
+        // A card this seat may not see is left out of the entry
+        return new LogEntry(new GameLogEntry(entry.type(), entry.message(), null), null);
     }
 
     // A custom list of entry types is set on desktop, so it comes from the host's preferences. The web offers only the named levels

@@ -92,7 +92,7 @@ public final class ProtocolTypes {
         declared.put(type, type.getSimpleName());
         out.append("export interface ").append(type.getSimpleName()).append(" {\n").append(head);
         for (final RecordComponent c : MessageJson.components(type)) {
-            final boolean optional = c.isAnnotationPresent(MessageJson.Nullable.class);
+            final boolean optional = MessageJson.mayBeNull(c);
             final MessageJson.Ts override = c.getAnnotation(MessageJson.Ts.class);
             final boolean discriminant = c.getName().equals("t") || c.getName().equals("kind");
             final String ts = override != null ? override.value()

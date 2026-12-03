@@ -8,6 +8,7 @@ import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import com.google.gson.annotations.SerializedName;
+import forge.game.GameEntityView;
 import forge.game.card.CardView;
 import forge.game.player.PlayerView;
 import forge.gamemodes.net.DeltaPacket;
@@ -118,12 +119,19 @@ public final class MessageJson {
         for (final RecordComponent c : components(record.getClass())) {
             final Object value = read(c, record);
             if (value == null) {
-                assert c.isAnnotationPresent(Nullable.class)
+                assert mayBeNull(c)
                         : record.getClass().getSimpleName() + "." + c.getName() + " is null but not @Nullable";
                 continue;
             }
             out.add(nameOf(c), toJson(value));
         }
+    }
+
+    /** Whether a component may be null. An engine record such as GameLogEntry cannot carry the mark, so the card or player it names may be null. */
+    static boolean mayBeNull(final RecordComponent c) {
+        final Class<?> holder = c.getDeclaringRecord().getEnclosingClass();
+        return c.isAnnotationPresent(Nullable.class)
+                || (holder == null || !HOLDERS.contains(holder)) && GameEntityView.class.isAssignableFrom(c.getType());
     }
 
     static JsonElement toJson(final Object value) {
