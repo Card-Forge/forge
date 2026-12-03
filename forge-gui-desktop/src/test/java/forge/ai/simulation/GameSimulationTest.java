@@ -3084,6 +3084,35 @@ public class GameSimulationTest extends SimulationTest {
         AssertJUnit.assertEquals(cost, expected, new Cost(cost, true).movesCardToOrFromLibrary());
     }
 
+    @Test
+    public void testTappingForTriggeredManaColor() {
+        // Utopia Sprawl's extra mana counts when choosing a land to tap for a colored shard
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(1);
+        Player opp = game.getPlayers().get(0);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN1, opp);
+        Card forest = addCard("Forest", p);
+        Card plainForest = addCard("Forest", p);
+        Card sprawl = addCard("Utopia Sprawl", p);
+        sprawl.setChosenColors(Lists.newArrayList("red"));
+        sprawl.attachToEntity(forest, null);
+        addCard("Wild Growth", p).attachToEntity(forest, null);
+        game.getAction().checkStateEffects(true);
+
+        // the paid-for spell is controlled by the opponent, as with Chain Lightning's copy cost
+        SpellAbility chain = addCardToZone("Chain Lightning", opp, ZoneType.Hand).getFirstSpellAbility();
+        chain.setActivatingPlayer(opp);
+
+        SpellAbility ma = forest.getManaAbilities().get(0);
+        ma.setActivatingPlayer(p);
+        AssertJUnit.assertTrue(ma.isManaAbilityFor(chain, MagicColor.RED));
+        AssertJUnit.assertFalse(ma.isManaAbilityFor(chain, MagicColor.BLUE));
+
+        SpellAbility plainMa = plainForest.getManaAbilities().get(0);
+        plainMa.setActivatingPlayer(p);
+        AssertJUnit.assertFalse(plainMa.isManaAbilityFor(chain, MagicColor.RED));
+    }
+
     private Card manaAbilityTestCard(String cardName) {
         Game game = initAndCreateGame();
         Player p = game.getPlayers().get(1);
