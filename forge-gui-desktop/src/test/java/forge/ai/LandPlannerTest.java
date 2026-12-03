@@ -348,6 +348,16 @@ public class LandPlannerTest extends FlatMcTestBase {
     }
 
     @Test
+    public void aCurseAuraIsNotPlannedForAnOpposingHexproofCreature() {
+        setUpGame();
+        put("Pacifism", ai, ZoneType.Hand);
+        put("Gladecover Scout", opp, ZoneType.Battlefield); // hexproof: matches ValidTgts, but Pacifism cannot target it
+        assertTrue(LandPlanner.spellsWanted(ai).isEmpty(), "Pacifism cannot target the hexproof Scout");
+        put("Grizzly Bears", opp, ZoneType.Battlefield);
+        assertEquals(LandPlanner.spellsWanted(ai).size(), 1, "the opposing Bears are a legal target");
+    }
+
+    @Test
     public void colourHybridPipAcceptsEitherColour() {
         setUpGame();
         put("Kitchen Finks", ai, ZoneType.Hand); // {1}{G/W}{G/W}

@@ -827,23 +827,32 @@ public class AttachAi extends SpellAbilityAi {
     }
 
     /**
-     * Whether the Aura spell has a permanent on the battlefield that it may enchant <em>and</em> that the AI would
-     * enchant: one that matches its ValidTgts and is controlled by the player {@link #preferredAttachController} names.
-     * Rancor can enchant any creature, but the AI puts it only on its own; Pacifism only on an opponent's.
+     * Whether the Aura spell has a permanent that it may legally target and enchant <em>and</em> that the AI would
+     * enchant. The candidates are filtered the way {@link #attachToCardAIPreferences} filters them before it chooses:
+     * {@link CardUtil#getValidCardsToTarget} (ValidTgts plus {@link SpellAbility#canTarget}, so hexproof, shroud and
+     * protection count), {@link CardPredicates#canBeAttached} (enchant restrictions, "can't be enchanted") and
+     * {@link ComputerUtil#filterAITgts} (AITgts, strict), and then by the player {@link #preferredAttachController}
+     * names. Rancor can enchant any creature, but the AI puts it only on its own; Pacifism only on an opponent's, and
+     * not on one with hexproof.
      */
     public static boolean hasPreferredTarget(final Player ai, final SpellAbility auraSpell) {
-        final String valid = auraSpell.getParam("ValidTgts");
-        if (valid == null) {
-            return true;
+        if (!auraSpell.usesTargeting()) {
+            return true; // nothing to choose: the spell's script names what it attaches to
         }
-        final Player preferred = preferredAttachController(ai, auraSpell.getParam("AILogic"));
-        for (final Card c : CardLists.getValidCards(ai.getGame().getCardsIn(ZoneType.Battlefield), valid, ai,
-                auraSpell.getHostCard(), auraSpell)) {
-            if (preferred == null || c.getController().equals(preferred)) {
-                return true;
-            }
+        final Card attachSource = auraSpell.getHostCard();
+        // the spell in hand may not have been activated yet, and canTarget (hexproof...) asks who is casting it
+        final Player oldActivator = auraSpell.getActivatingPlayer();
+        auraSpell.setActivatingPlayer(ai);
+        try {
+            CardCollection candidates = CardLists.filter(CardUtil.getValidCardsToTarget(auraSpell),
+                    CardPredicates.canBeAttached(attachSource, auraSpell));
+            candidates = ComputerUtil.filterAITgts(auraSpell, ai, candidates, true);
+            final Player preferred = preferredAttachController(ai, auraSpell.getParam("AILogic"));
+            return preferred == null ? !candidates.isEmpty()
+                    : candidates.anyMatch(CardPredicates.isController(preferred));
+        } finally {
+            auraSpell.setActivatingPlayer(oldActivator);
         }
-        return false;
     }
 
     /**
