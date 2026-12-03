@@ -15,7 +15,7 @@ import { isPlanar } from './planareditor';
 import { addCard, choosesPrintings, preferredPrinting, showPrintings } from './preferred';
 import { CARD_TYPES } from './decklist';
 import { t, type TextKey } from '../text';
-import { GROUP_NAMES, groupsOf, isCardPool } from '../formatmenu';
+import { groupsOf, isCardPool } from '../formatmenu';
 import { Select } from '../select';
 
 const TYPES: [string, TextKey][] = [['any', 'lblWebCatalogueAnyType'], ...CARD_TYPES.map(([type, , heading]): [string, TextKey] => [type.toLowerCase(), heading])];
@@ -261,7 +261,7 @@ function catalogueKinds(state: EditorState, model: Model, actions: Actions): Fil
       panel: (f, set, done) => (
         <div class="fopts" role="radiogroup">
           {groupsOf(model.formats.filter(isCardPool)).flatMap(([group, formats]) => [
-            <span key={group} class="mhead">{t(GROUP_NAMES[group])}</span>,
+            <span key={group} class="mhead">{group}</span>,
             ...formats.map(({ id: name }) => (
               <button key={name} role="radio" aria-checked={f.format === name} class={f.format === name ? 'fopt on' : 'fopt'}
                 onClick={() => { set({ ...f, format: name }); done(); }}><i class="dot" />{name}</button>

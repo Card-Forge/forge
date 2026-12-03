@@ -38,9 +38,9 @@ function Field({ name, grow, children }: { name: string; grow?: boolean; childre
 /** Draft and Sealed in the same shape the server uses for a format, so the menu's card shows them the same way. */
 function limitedFormats(): (Format & { kind: EventFormat })[] {
   return [
-    { id: 'Draft', kind: 'BOOSTER_DRAFT', name: t('lblDraft'), group: 'Limited', desc: t('lblWebMatchBarDescDraft'),
+    { id: 'Draft', kind: 'BOOSTER_DRAFT', name: t('lblDraft'), heading: t('lblLimited'), commander: false, desc: t('lblWebMatchBarDescDraft'),
       facts: [t('lblWebMatchBarFactPicks'), t('lblLifeHas', 20)], play: t('lblWebMatchBarPlayDraft'), deckCards: 40, deckAtLeast: false },
-    { id: 'Sealed', kind: 'SEALED', name: t('lblSealed'), group: 'Limited', desc: t('lblWebMatchBarDescSealed'),
+    { id: 'Sealed', kind: 'SEALED', name: t('lblSealed'), heading: t('lblLimited'), commander: false, desc: t('lblWebMatchBarDescSealed'),
       facts: [t('lblWebMatchBarFactPool'), t('lblLifeHas', 20)], play: t('lblWebMatchBarPlaySealed'), deckCards: 40, deckAtLeast: false },
   ];
 }
@@ -71,7 +71,7 @@ export function GameMenu({ lobby, formats, actions }: { lobby: LobbyTable; forma
     }
   };
   const blocked = (f: Format) => (LIMITED.some(l => l.id === f.id) ? !!lim?.started : drafting);
-  const groups: [string, Format[]][] = [...groupsOf(formats), ...(limitedOffered ? [['Limited', LIMITED] as [string, Format[]]] : [])];
+  const groups: [string, Format[]][] = [...groupsOf(formats), ...(limitedOffered ? [[t('lblLimited'), LIMITED] as [string, Format[]]] : [])];
   return (
     <Popup label={chosen?.name ?? lobby.format} disabled={!lobby.host} wide>
       {close => <FormatMenu groups={groups} chosen={chosen} blocked={blocked} explain pick={f => { pick(f); close(); }} />}
@@ -81,8 +81,8 @@ export function GameMenu({ lobby, formats, actions }: { lobby: LobbyTable; forma
 
 /** Why a casual variant cannot be switched on, or null. Momir Basic and MoJhoSto bring their own avatars. */
 function variantBlocked(lobby: LobbyTable, formats: Format[], id: string): string | null {
-  const group = formats.find(f => f.id === lobby.format)?.group;
-  return id === 'Vanguard' && group === 'Other' ? t('lblWebMatchBarVanguardOff') : null;
+  const format = formats.find(f => f.id === lobby.format);
+  return id === 'Vanguard' && format && format.deckCards == null ? t('lblWebMatchBarVanguardOff') : null;
 }
 
 function VariantsMenu({ lobby, formats, actions }: { lobby: LobbyTable; formats: Format[]; actions: Actions }) {

@@ -6,6 +6,7 @@ import forge.card.CardRarity;
 import forge.deck.CommanderOptions;
 import forge.deck.DeckSection;
 import forge.game.GameEntityView;
+import forge.game.GameFormat.FormatType;
 import forge.game.GameLogEntry;
 import forge.game.GameLogVerbosity;
 import forge.game.card.CardView;
@@ -172,16 +173,11 @@ public final class ToBrowser {
     }
 
     /**
-     * Constructed, its legality formats by type, the Commander family, the rest, and the casual variants.
-     * Limited is the page's own group for Draft and Sealed.
-     */
-    public enum FormatGroup { Constructed, Sanctioned, Casual, Custom, Commander, Other, Variant, Limited }
-
-    /**
-     * A format as the lobby offers it: its group, a description, short facts about its deck and life, and what changes in a match.
+     * A format as the lobby offers it: the heading it is listed under, a description, short facts about its deck and life, and what changes in a match.
+     * heading is FormatChoices' heading, as desktop's Format menu shows it. pool is set for a legality format, which is played as Constructed with that card pool.
      * deckCards is the deck size a player builds to, or null when every deck is dealt. deckAtLeast means the deck may be larger.
      */
-    public record Format(String id, String name, FormatGroup group, String desc, List<String> facts, String play, @Nullable Integer deckCards,
+    public record Format(String id, String name, String heading, @Nullable FormatType pool, boolean commander, String desc, List<String> facts, String play, @Nullable Integer deckCards,
             boolean deckAtLeast) {
     }
 

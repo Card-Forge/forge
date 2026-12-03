@@ -9,9 +9,9 @@ import forge.deck.FormatChoices;
 import forge.game.GameFormat;
 import forge.game.GameType;
 import forge.game.player.RegisteredPlayer;
+import forge.gui.util.ListHeading;
 import forge.util.Localizer;
 import forge.web.protocol.ToBrowser.Format;
-import forge.web.protocol.ToBrowser.FormatGroup;
 import org.apache.commons.lang3.Range;
 
 import java.util.ArrayList;
@@ -25,17 +25,14 @@ public final class LobbyFormats {
     static final List<GameType> FORMATS = Stream.concat(Stream.of(GameType.Constructed), FormatChoices.FORMAT_GAME_TYPES.stream()).toList();
 
     /** The description uses the web's own wording, because the engine's older text still calls a commander a "General". */
-    static Format explained(final GameType type) {
+    static Format explained(final GameType type, final String heading) {
         final Localizer text = Localizer.getInstance();
-        // Grouped the way Wizards groups formats: Constructed formats, the Commander family, and the rest
-        final FormatGroup group = type == GameType.Constructed ? FormatGroup.Constructed
-                : type.getDeckFormat().hasCommander() ? FormatGroup.Commander : FormatGroup.Other;
         final Integer cards = deckCards(type);
         final boolean atLeast = cards != null && (type.getDeckFormat().getMainRange().getMaximum() == Integer.MAX_VALUE
                 || type.getDeckFormat().getMaxCardCopies() != 1);
         final String deckFact = cards == null ? text.getMessage("lblWebFactDeckNone")
                 : text.getMessage(atLeast ? "lblWebFactDeckAtLeast" : "lblWebFactDeckSingleton", cards);
-        return new Format(type.name(), type.toString(), group, text.getMessage("lblWebDesc" + type.name()),
+        return new Format(type.name(), type.toString(), heading, null, type.getDeckFormat().hasCommander(), text.getMessage("lblWebDesc" + type.name()),
                 List.of(deckFact, lifeFact(type)), text.getMessage("lblWebPlay" + type.name()), cards, atLeast);
     }
 
@@ -80,7 +77,7 @@ public final class LobbyFormats {
             default -> List.of();
         };
         // A variant the web has no wording for yet uses the engine's description
-        return new Format(type.name(), type.toString(), FormatGroup.Variant,
+        return new Format(type.name(), type.toString(), text.getMessage("lblVariants"), null, false,
                 text.getMessageorUseDefault("lblWebDesc" + type.name(), type.getDescription()), facts,
                 text.getMessageorUseDefault("lblWebPlay" + type.name(), ""), null, false);
     }
@@ -88,18 +85,22 @@ public final class LobbyFormats {
     /** Every entry of the lobby's Format menu, in FormatChoices' order: the game types and the legality formats together. */
     public static List<Format> choices() {
         final List<Format> out = new ArrayList<>();
+        // Constructed comes before the first heading
+        String heading = Localizer.getInstance().getMessage("lblConstructed");
         for (final Object choice : FormatChoices.get(true)) {
-            if (choice instanceof GameType type) {
-                out.add(explained(type));
+            if (choice instanceof ListHeading h) {
+                heading = h.label();
+            } else if (choice instanceof GameType type) {
+                out.add(explained(type, heading));
             } else if (choice instanceof GameFormat format) {
-                out.add(explained(format));
+                out.add(explained(format, heading));
             }
         }
         return out;
     }
 
     /** A legality format in the same shape as a game type. It is played as Constructed, so its life and match text are Constructed's. */
-    static Format explained(final GameFormat format) {
+    static Format explained(final GameFormat format, final String heading) {
         final Localizer text = Localizer.getInstance();
         final GameFormat.DeckRules rules = format.getDeckRules();
         final int cards = rules.minMainDeckSize() > 0 ? rules.minMainDeckSize() : deckCards(GameType.Constructed);
@@ -118,17 +119,8 @@ public final class LobbyFormats {
             facts.add(text.getMessage("lblWebFactRestricted", format.getRestrictedCards().size()));
         }
         facts.add(lifeFact(GameType.Constructed));
-        return new Format(format.getName(), format.getName(), kind(format), lineOf(format), facts,
+        return new Format(format.getName(), format.getName(), heading, format.getFormatType(), false, lineOf(format), facts,
                 text.getMessage("lblWebPlayConstructed"), cards, true);
-    }
-
-    /** FormatChoices lists no archived formats. Digital formats are grouped with the custom ones. */
-    private static FormatGroup kind(final GameFormat format) {
-        return switch (format.getFormatType()) {
-            case SANCTIONED -> FormatGroup.Sanctioned;
-            case CASUAL -> FormatGroup.Casual;
-            default -> FormatGroup.Custom;
-        };
     }
 
     /** Where a format's cards come from, in a few words. */

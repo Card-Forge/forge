@@ -414,7 +414,7 @@ function finderKinds(model: Model, decks: readonly DeckSummary[], actions: Actio
   const fromTable = t('lblWebFilterTable');
   const tableFormat = atSeat || !!model.deckCardPool;
   // Momir Basic and MoJhoSto deal their own decks, so they have none to list
-  const finderFormats = groupsOf(model.formats.filter(x => x.group !== 'Other'));
+  const finderFormats = groupsOf(model.formats.filter(x => x.deckCards != null));
   const familyOf = (id: string) => model.formats.find(x => x.id === id)?.name ?? id;
   const browse = (next: string) => {
     if (next === format) return;

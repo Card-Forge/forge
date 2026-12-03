@@ -2,7 +2,7 @@
 
 import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
-import { t, type TextKey } from './text';
+import { t } from './text';
 import type { Format } from './protocol';
 
 /** A game's deck size in a few words: "60+ cards", "100 cards", or "no deck" when the deck is dealt. */
@@ -12,31 +12,32 @@ function deckMark(format: Format): string {
 
 const CONSTRUCTED_ICON = <svg viewBox="0 0 16 16"><rect x="3" y="2" width="9" height="12" rx="1.5" /><path d="M5 4.5v10.5h8V5" opacity=".6" /></svg>;
 
-const GROUP_ICONS: Record<string, ComponentChildren> = {
-  Constructed: CONSTRUCTED_ICON, Sanctioned: CONSTRUCTED_ICON, Casual: CONSTRUCTED_ICON, Custom: CONSTRUCTED_ICON,
-  Commander: <svg viewBox="0 0 16 16"><path d="M2 12 L3 5 L6 8 L8 3 L10 8 L13 5 L14 12 Z" /></svg>,
-  Other: <svg viewBox="0 0 16 16"><rect x="2.5" y="2.5" width="11" height="11" rx="2.5" /><circle cx="5.7" cy="5.7" r="1.3" fill="currentColor" stroke="none" />
+const ICONS: Record<'constructed' | 'commander' | 'dealt' | 'limited', ComponentChildren> = {
+  constructed: CONSTRUCTED_ICON,
+  commander: <svg viewBox="0 0 16 16"><path d="M2 12 L3 5 L6 8 L8 3 L10 8 L13 5 L14 12 Z" /></svg>,
+  dealt: <svg viewBox="0 0 16 16"><rect x="2.5" y="2.5" width="11" height="11" rx="2.5" /><circle cx="5.7" cy="5.7" r="1.3" fill="currentColor" stroke="none" />
     <circle cx="8" cy="8" r="1.3" fill="currentColor" stroke="none" /><circle cx="10.3" cy="10.3" r="1.3" fill="currentColor" stroke="none" /></svg>,
-  Limited: <svg viewBox="0 0 16 16"><path d="M4 2h8l1 3v9H3V5z" /><path d="M3 5h10" /></svg>,
+  limited: <svg viewBox="0 0 16 16"><path d="M4 2h8l1 3v9H3V5z" /><path d="M3 5h10" /></svg>,
 };
 
 const NONE_ICON = <svg viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8" /></svg>;
 
-/** The name of each family of games. The server names a format's family with these keys. */
-export const GROUP_NAMES: Record<string, TextKey> = {
-  Constructed: 'lblConstructed', Sanctioned: 'lblSanctioned', Casual: 'lblCasual', Custom: 'lblCustom',
-  Commander: 'lblCommander', Other: 'lblOther', Limited: 'lblLimited',
-};
-
 /** A legality format, which the server plays as Constructed with that format as its card pool. */
 export function isCardPool(f: Format): boolean {
-  return f.group === 'Sanctioned' || f.group === 'Casual' || f.group === 'Custom';
+  return f.pool != null;
 }
 
-/** Formats under their group, in the order the server lists them. */
+/** Draft and Sealed carry their kind of event. A game with no deck size deals its decks, as Momir Basic does */
+function iconOf(f: Format): ComponentChildren {
+  if ('kind' in f) return ICONS.limited;
+  if (f.deckCards == null) return ICONS.dealt;
+  return f.commander ? ICONS.commander : ICONS.constructed;
+}
+
+/** Formats under their heading, in the order the server lists them. */
 export function groupsOf(formats: readonly Format[]): [string, Format[]][] {
   const groups = new Map<string, Format[]>();
-  for (const f of formats) groups.set(f.group, [...(groups.get(f.group) ?? []), f]);
+  for (const f of formats) groups.set(f.heading, [...(groups.get(f.heading) ?? []), f]);
   return [...groups];
 }
 
@@ -51,12 +52,12 @@ export function FormatMenu({ groups, chosen, pick, blocked, explain, none }: {
     <div class="game-choices">
       {groups.map(([group, formats]) => (
         <div key={group} class="game-group">
-          <span class="game-group-name">{GROUP_NAMES[group] ? t(GROUP_NAMES[group]) : group}</span>
+          <span class="game-group-name">{group}</span>
           {formats.map(f => (
             <button key={f.id} class="game-choice" aria-pressed={f === chosen} disabled={blocked?.(f)}
               onPointerEnter={e => { if (explain && e.pointerType === 'mouse') setPointed(f); }} onFocus={() => explain && setPointed(f)}
               onClick={() => { setPointed(null); pick(f); }}>
-              <i class="game-icon" aria-hidden="true">{GROUP_ICONS[f.group]}</i>
+              <i class="game-icon" aria-hidden="true">{iconOf(f)}</i>
               <span class="game-name">{f.name}</span><span class="game-size">{deckMark(f)}</span>
             </button>
           ))}
