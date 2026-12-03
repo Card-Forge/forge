@@ -310,6 +310,24 @@ public class LandPlannerTest extends FlatMcTestBase {
     }
 
     @Test
+    public void anAuraWithNothingToEnchantIsNotPlanned() {
+        setUpGame();
+        put("Daybreak Coronet", ai, ZoneType.Hand); // {W}: enchants only a creature that already has another Aura
+        assertTrue(LandPlanner.spellsWanted(ai).isEmpty(), "no creature in play");
+        put("Grizzly Bears", ai, ZoneType.Battlefield);
+        assertTrue(LandPlanner.spellsWanted(ai).isEmpty(), "a creature without another Aura is no target for the Coronet");
+    }
+
+    @Test
+    public void anAuraWithATargetIsPlanned() {
+        setUpGame();
+        put("Rancor", ai, ZoneType.Hand);
+        assertTrue(LandPlanner.spellsWanted(ai).isEmpty(), "no creature in play");
+        put("Grizzly Bears", ai, ZoneType.Battlefield);
+        assertEquals(LandPlanner.spellsWanted(ai).size(), 1, "Rancor can enchant the Bears");
+    }
+
+    @Test
     public void colourHybridPipAcceptsEitherColour() {
         setUpGame();
         put("Kitchen Finks", ai, ZoneType.Hand); // {1}{G/W}{G/W}
@@ -771,8 +789,10 @@ public class LandPlannerTest extends FlatMcTestBase {
         final Card arbor = put("Dryad Arbor", ai, ZoneType.Hand);
         final Card garden = put("Temple Garden", ai, ZoneType.Hand);
         put("Silhana Ledgewalker", 2, ai, ZoneType.Hand);
-        assertNull(LandPlanner.choose(ai, collection(arbor, garden), c -> c == garden),
-                "tapped either way, the order makes no difference");
+        // tapped either way the two lands tie on mana: the Garden is not chosen on a payment the plan refuses, and the summoning
+        // sick Arbor goes first (#13104)
+        assertEquals(LandPlanner.choose(ai, collection(arbor, garden), c -> c == garden), arbor,
+                "tapped either way, the sick Arbor goes first");
     }
 
     @Test
@@ -783,7 +803,8 @@ public class LandPlannerTest extends FlatMcTestBase {
         final Card arbor = put("Dryad Arbor", ai, ZoneType.Hand);
         final Card garden = put("Temple Garden", ai, ZoneType.Hand);
         put("Silhana Ledgewalker", 2, ai, ZoneType.Hand);
-        assertNull(LandPlanner.choose(ai, collection(arbor, garden), c -> c == garden));
+        assertEquals(LandPlanner.choose(ai, collection(arbor, garden), c -> c == garden), arbor,
+                "the Garden is not planned as paid, so it ties with the sick Arbor, which goes first");
     }
 
     @Test
