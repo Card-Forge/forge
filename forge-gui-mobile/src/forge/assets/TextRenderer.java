@@ -234,7 +234,9 @@ public class TextRenderer {
                                     needClip = true;
                                 }
                             }
-                            addPiece(new SymbolPiece(symbol, inReminderTextCount > 0), lineNum, x, y - lineHeight / 4, pieceWidth, pieceWidth);
+                            //The text is drawn with y at the top of its capitals, so the symbol is centered on them.
+                            //(a fixed fraction of the line height is too high for fonts with a lot of room below the baseline)
+                            addPiece(new SymbolPiece(symbol, inReminderTextCount > 0), lineNum, x, y + (font.getCapHeight() - pieceWidth) / 2, pieceWidth, pieceWidth);
                             x += pieceWidth;
                             pieceWidth = 0;
                             text.setLength(0);
