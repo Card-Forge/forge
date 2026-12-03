@@ -2040,11 +2040,14 @@ public class FDeckEditor extends TabPageScreen<FDeckEditor> {
                         }
                         GuiChoose.oneOrNone(Forge.getLocalizer().getMessage("lblSelectPreferredArt") + " " + card.getDisplayName(), sortedOptions, result -> {
                             if (result != null) {
-                                if (result != card) {
-                                    cardManager.replaceAll(card, result);
-                                }
                                 prefs.setPreferredArt(result.getEdition(), result.getArtIndex());
                                 CardPreferences.save();
+                                if (!result.equals(card)) {
+                                    //The catalog pool holds every print of the card, so don't swap prints in it
+                                    //(that removed the shown print and exposed the next one instead of the chosen one).
+                                    //Rebuild the view instead, which applies the new preferred art.
+                                    cardManager.updateView(false, Collections.singletonList(result));
+                                }
                             }
                         });
                     }));

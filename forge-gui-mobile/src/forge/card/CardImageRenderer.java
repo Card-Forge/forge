@@ -303,13 +303,13 @@ public class CardImageRenderer {
         MANA_SYMBOL_SIZE = 20 * ratio;
         PT_BOX_WIDTH = 56 * ratio;
         HEADER_PADDING = 5 * ratio;
-        NAME_FONT = FSkinFont.forHeight(MANA_SYMBOL_SIZE);
-        TYPE_FONT = FSkinFont.forHeight(MANA_SYMBOL_SIZE * 0.9f);
-        TEXT_FONT = FSkinFont.forHeight(MANA_SYMBOL_SIZE * 0.95f);
+        NAME_FONT = FSkinFont.forCardHeight(MANA_SYMBOL_SIZE);
+        TYPE_FONT = FSkinFont.forCardHeight(MANA_SYMBOL_SIZE * 0.9f);
+        TEXT_FONT = FSkinFont.forHeight(MANA_SYMBOL_SIZE * 0.95f); //the text box and the artist use the UI font, the other texts of a card the card font
         PT_FONT = NAME_FONT.bold(); //like the name and the type line, P/T are bold on the card frame
-        ADV_NAME_FONT = FSkinFont.forHeight(MANA_SYMBOL_SIZE * 0.8f); //the desktop shrinks the fonts of the adventure bars
-        ADV_TYPE_FONT = FSkinFont.forHeight(MANA_SYMBOL_SIZE * 0.72f);
-        LEVEL_FONT = FSkinFont.forHeight(MANA_SYMBOL_SIZE * 0.5f);
+        ADV_NAME_FONT = FSkinFont.forCardHeight(MANA_SYMBOL_SIZE * 0.8f); //the desktop shrinks the fonts of the adventure bars
+        ADV_TYPE_FONT = FSkinFont.forCardHeight(MANA_SYMBOL_SIZE * 0.72f);
+        LEVEL_FONT = FSkinFont.forHeight(MANA_SYMBOL_SIZE * 0.5f); //part of the text box
         BORDER_THICKNESS = Math.max(1.5f * ratio, 1f); //don't let border go below 1
 
         prevImageWidth = splitHalf != null ? -1 : w; //the sizes of a split half are not the sizes of the next card
@@ -553,7 +553,7 @@ public class CardImageRenderer {
         if (showArtist) {
             //the artist goes into the black space below the halves
             final float space = below + border;
-            final FSkinFont font = FSkinFont.forHeight(Math.max(8f, space * 0.7f));
+            final FSkinFont font = FSkinFont.forHeight(Math.max(8f, space * 0.7f)); //the artist, in the UI font
             g.drawOutlinedText(getArtist(card.getCurrentState().getImageKey()), font, Color.WHITE, Color.DARK_GRAY, ix + border, iy + ih - below, iw - 2 * border, space, false, Align.left, true);
         }
     }
