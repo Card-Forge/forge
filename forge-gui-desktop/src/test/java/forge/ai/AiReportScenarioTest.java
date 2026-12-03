@@ -150,6 +150,16 @@ public class AiReportScenarioTest extends AITest {
         void lib(final String name, final int n, final Player p) { for (int i = 0; i < n; i++) { lib(name, p); } }
         Card exile(final String name, final Player p) { return addCardToZone(name, p, ZoneType.Exile); }
 
+        /** The opponent's Eladamri, Korvecdal with its ability on the stack: a ChooseCard whose sub-ability puts the chosen creature onto the battlefield. */
+        void eladamriActivated() {
+            final Card eladamri = bf("Eladamri, Korvecdal", opp);
+            final SpellAbility sa = eladamri.getSpellAbilities().stream()
+                    .filter(a -> a.isActivatedAbility() && !a.isManaAbility()).findFirst().get();
+            sa.setActivatingPlayer(opp);
+            game.getStack().add(sa);
+            if (game.getStack().isEmpty()) { throw new IllegalStateException("the opponent's ability did not reach the stack"); }
+        }
+
         /** Plenty of mana of every colour for the AI. */
         void richMana() { for (final String l : new String[] { "Plains", "Island", "Swamp", "Mountain", "Forest" }) { bf(l, 3, ai); } }
         void counters(final Card c, final CounterEnumType t, final int n) { c.setCounters(t, n); }
@@ -2589,6 +2599,14 @@ public class AiReportScenarioTest extends AITest {
                 c -> { c.bf("Island", 3, c.ai); c.hand("Tishana's Tidebinder", c.ai); final Card m = c.bf("Mother of Runes", c.opp); /* getSpellAbilities().get(0) is the creature spell: the tap ability is the one that goes on the stack */
                     final SpellAbility sa = m.getSpellAbilities().stream().filter(SpellAbility::isActivatedAbility).findFirst().get(); sa.setActivatingPlayer(c.opp); sa.getTargets().add(m); c.game.getStack().add(sa);
                     if (c.game.getStack().isEmpty()) { throw new IllegalStateException("the opponent's ability did not reach the stack"); } }));
+        l.add(play("eladamri", "Hallowed Moonlight against Eladamri, Korvecdal putting a creature onto the battlefield", Fid.EXACT, M1, false, "Hallowed Moonlight",
+                c -> { c.bf("Plains", 4, c.ai); c.hand("Hallowed Moonlight", c.ai); c.eladamriActivated(); }));
+        l.add(play("eladamri", "Containment Priest (flash) against Eladamri, Korvecdal putting a creature onto the battlefield", Fid.EXACT, M1, false, "Containment Priest",
+                c -> { c.bf("Plains", 4, c.ai); c.hand("Containment Priest", c.ai); c.eladamriActivated(); }));
+        l.add(play("eladamri", "Mistcaller's sacrifice against Eladamri, Korvecdal putting a creature onto the battlefield", Fid.EXACT, M1, false, "Mistcaller",
+                c -> { c.bf("Plains", 4, c.ai); c.bf("Mistcaller", c.ai); c.eladamriActivated(); }));
+        l.add(noPlay("eladamri", "Hallowed Moonlight with no creature entering (empty stack)", Fid.EXACT, M1, false, "Hallowed Moonlight",
+                c -> { c.bf("Plains", 4, c.ai); c.hand("Hallowed Moonlight", c.ai); c.bf("Eladamri, Korvecdal", c.opp); }));
         l.add(new Scenario("4054", "burn into Unsettled Mariner with exactly one mana (cannot pay the tax)", Fid.EXACT, M1, true,
                 c -> { c.bf("Mountain", c.ai); c.hand("Lightning Bolt", c.ai); c.bf("Unsettled Mariner", c.opp); },
                 c -> { final Card t = c.target(c.playOf("Lightning Bolt")); return t != null && t.getName().equals("Unsettled Mariner") ? "targeted the Mariner" : null; }));

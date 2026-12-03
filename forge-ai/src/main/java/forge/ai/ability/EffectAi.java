@@ -296,18 +296,8 @@ public class EffectAi extends SpellAbilityAi {
                 return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
             } else if (logic.equals("NonCastCreature")) {
                 // TODO: add support for more cases with more convoluted API setups
-                if (!game.getStack().isEmpty()) {
-                    SpellAbility topStack = game.getStack().peekAbility();
-                    final Player activator = topStack.getActivatingPlayer();
-                    if (activator.isOpponentOf(ai)) {
-                        boolean changeZone = topStack.getApi() == ApiType.ChangeZone || topStack.getApi() == ApiType.ChangeZoneAll;
-                        boolean toBattlefield = "Battlefield".equals(topStack.getParam("Destination"));
-                        boolean reanimator = "true".equalsIgnoreCase(topStack.getSVar("IsReanimatorCard"));
-                        if (changeZone && (toBattlefield || reanimator)) {
-                            if ("Creature".equals(topStack.getParam("ChangeType")) || topStack.getParamOrDefault("Defined", "").contains("Creature"))
-                                return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
-                        }
-                    }
+                if (opponentPutsCreatureOntoBattlefield(ai)) {
+                    return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
                 }
                 return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
             } else if (logic.equals("Fight")) {
@@ -867,5 +857,34 @@ public class EffectAi extends SpellAbilityAi {
             }
         }
         return super.willPayUnlessCost(payer, sa, cost, alreadyPaid, payers);
+    }
+
+    /**
+     * Whether the opponent's ability on top of the stack puts a creature onto the battlefield without casting it, which
+     * "exile it instead" effects (Hallowed Moonlight, Mistcaller, Containment Priest) answer. The ChangeZone is looked for
+     * in the whole chain: Eladamri, Korvecdal's ability is a ChooseCard whose sub-ability puts the chosen creature in.
+     */
+    public static boolean opponentPutsCreatureOntoBattlefield(final Player ai) {
+        final Game game = ai.getGame();
+        if (game.getStack().isEmpty()) {
+            return false;
+        }
+        final SpellAbility top = game.getStack().peekAbility();
+        final Player activator = top.getActivatingPlayer();
+        if (activator == null || !activator.isOpponentOf(ai)) {
+            return false;
+        }
+        for (SpellAbility node = top; node != null; node = node.getSubAbility()) {
+            final boolean changeZone = node.getApi() == ApiType.ChangeZone || node.getApi() == ApiType.ChangeZoneAll;
+            final boolean toBattlefield = "Battlefield".equals(node.getParam("Destination"));
+            final boolean reanimator = "true".equalsIgnoreCase(node.getSVar("IsReanimatorCard"));
+            if (changeZone && (toBattlefield || reanimator)
+                    && (node.getParamOrDefault("ChangeType", "").contains("Creature")
+                    || node.getParamOrDefault("Defined", "").contains("Creature")
+                    || node.getParamOrDefault("ConditionPresent", "").contains("Creature"))) {
+                return true;
+            }
+        }
+        return false;
     }
 }
