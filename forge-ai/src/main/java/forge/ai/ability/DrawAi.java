@@ -44,9 +44,11 @@ public class DrawAi extends SpellAbilityAi {
     /**
      * Asmodeus the Archfiend: the draws exile the top cards face down instead, and returning them costs as much life.
      * Drawing is refused when the library would run low or the cards already exiled with it, plus these, would cost more
-     * than the life the AI can spare.
+     * than the life the AI can spare. The AI keeps {@link LifeDrawGuard#LIFE_FLOOR} (eight) life in reserve on top of that:
+     * the same floor Griselbrand's life payment uses, so that the AI is not left in burn or attack range once the cards come
+     * back, and the library keeps three cards beyond the draw so that it is not decked by the draw.
      */
-    private static boolean drawsIntoExile(final Player ai, final SpellAbility sa) {
+    public static boolean drawsIntoExile(final Player ai, final SpellAbility sa) {
         if (sa.usesTargeting() || !"You".equals(sa.getParamOrDefault("Defined", "You"))) {
             return false;
         }
@@ -62,7 +64,7 @@ public class DrawAi extends SpellAbilityAi {
                 final int cards = AbilityUtils.calculateAmount(sa.getHostCard(), sa.getParamOrDefault("NumCards", "1"), sa);
                 final int exiled = forge.game.card.CardLists.filter(ai.getCardsIn(ZoneType.Exile),
                         forge.game.card.CardPredicates.isExiledWith(c)).size();
-                if (ai.getCardsIn(ZoneType.Library).size() < cards + 3 || ai.getLife() <= exiled + cards + 8) {
+                if (ai.getCardsIn(ZoneType.Library).size() < cards + 3 || ai.getLife() <= exiled + cards + LifeDrawGuard.LIFE_FLOOR) {
                     return true;
                 }
             }

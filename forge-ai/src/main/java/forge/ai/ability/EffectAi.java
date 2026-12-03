@@ -905,10 +905,14 @@ public class EffectAi extends SpellAbilityAi {
                 && isCreatureRestriction(node.getParamOrDefault("ConditionPresent", ""));
     }
 
-    /** "Creature", "Creature.YouCtrl", "Card.Creature+Other": a Creature term, not "nonCreature" or a mere substring. */
+    /**
+     * "Creature", "Creature.YouCtrl", "Card.Creature+Other", "ValidGraveyard Creature.ThisTurnEnteredFrom_Battlefield" (Thrilling
+     * Encore, Pyrrhic Revival: the restriction follows a word that names the zone): a Creature term, not "nonCreature" or a
+     * mere substring.
+     */
     private static boolean isCreatureRestriction(final String restriction) {
         for (final String alternative : restriction.split(",")) {
-            for (final String term : alternative.split("[.+]")) {
+            for (final String term : alternative.split("[.+\\s]")) {
                 if (term.equals("Creature")) {
                     return true;
                 }

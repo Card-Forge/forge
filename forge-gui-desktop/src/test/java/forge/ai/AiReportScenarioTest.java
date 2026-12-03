@@ -184,6 +184,39 @@ public class AiReportScenarioTest extends AITest {
             if (game.getStack().isEmpty()) { throw new IllegalStateException("the opponent's ability did not reach the stack"); }
         }
 
+        /** An opponent's ability, written as the script of an activated ability, on the stack (host: a vanilla creature). */
+        void opponentStacksAbility(final String abilityScript) {
+            final Card card = bf("Grizzly Bears", opp);
+            final SpellAbility sa = forge.game.ability.AbilityFactory.getAbility(abilityScript, card);
+            sa.setActivatingPlayer(opp);
+            game.getStack().add(sa);
+            if (game.getStack().isEmpty()) { throw new IllegalStateException("the opponent's ability did not reach the stack"); }
+        }
+
+        /** Asmodeus the Archfiend with mana for both abilities, a full library, cards exiled with it and cards exiled by something else. */
+        void asmodeusSetup(final int life, final int exiledWithIt, final int exiledByOthers) {
+            ai.setLife(life, null);
+            bf("Swamp", 4, ai);
+            lib("Grizzly Bears", 20, ai);
+            final Card asmodeus = bf("Asmodeus the Archfiend", ai);
+            for (int i = 0; i < exiledWithIt; i++) {
+                // as the game does it: the card knows what exiled it and the exiler knows its cards ("ExiledWithSource" needs both)
+                final Card exiled = exile("Grizzly Bears", ai);
+                exiled.setExiledWith(asmodeus);
+                asmodeus.addExiledCard(exiled);
+            }
+            for (int i = 0; i < exiledByOthers; i++) { exile("Grizzly Bears", ai); }
+        }
+
+        /** Whether the AI's guard for one of Asmodeus's abilities (the draw of seven, the return that costs life) refuses it. */
+        boolean asmodeusRefuses(final ApiType api) {
+            final Card asmodeus = ai.getCardsIn(ZoneType.Battlefield).stream().filter(k -> k.getName().equals("Asmodeus the Archfiend")).findFirst().get();
+            final SpellAbility sa = asmodeus.getSpellAbilities().stream().filter(a -> a.getApi() == api).findFirst().get();
+            return api == ApiType.Draw
+                    ? forge.ai.ability.DrawAi.drawsIntoExile(ai, sa)
+                    : forge.ai.ability.ChangeZoneAllAi.losesLifePerReturnedCard(ai, sa, asmodeus, ZoneType.Exile);
+        }
+
         /** Plenty of mana of every colour for the AI. */
         void richMana() { for (final String l : new String[] { "Plains", "Island", "Swamp", "Mountain", "Forest" }) { bf(l, 3, ai); } }
         void counters(final Card c, final CounterEnumType t, final int n) { c.setCounters(t, n); }
@@ -2637,8 +2670,31 @@ public class AiReportScenarioTest extends AITest {
                 c -> { c.bf("Plains", 4, c.ai); c.hand("Hallowed Moonlight", c.ai); c.opponentReanimates(); }));
         l.add(play("eladamri", "Mistcaller's sacrifice against Reanimate", Fid.EXACT, M1, false, "Mistcaller",
                 c -> { c.bf("Plains", 4, c.ai); c.bf("Mistcaller", c.ai); c.opponentReanimates(); }));
+        l.add(play("eladamri", "Hallowed Moonlight against Thrilling Encore (Defined$ ValidGraveyard Creature...)", Fid.EXACT, M1, false, "Hallowed Moonlight",
+                c -> { c.bf("Plains", 4, c.ai); c.hand("Hallowed Moonlight", c.ai); c.opponentStacksAbility("AB$ ChangeZone | Cost$ 0 | Origin$ Graveyard | Destination$ Battlefield | Defined$ ValidGraveyard Creature.ThisTurnEnteredFrom_Battlefield | GainControl$ True"); }));
+        l.add(play("eladamri", "Mistcaller's sacrifice against Thrilling Encore", Fid.EXACT, M1, false, "Mistcaller",
+                c -> { c.bf("Plains", 4, c.ai); c.bf("Mistcaller", c.ai); c.opponentStacksAbility("AB$ ChangeZone | Cost$ 0 | Origin$ Graveyard | Destination$ Battlefield | Defined$ ValidGraveyard Creature.ThisTurnEnteredFrom_Battlefield | GainControl$ True"); }));
+        l.add(noPlay("eladamri", "Hallowed Moonlight against a return of nonCreature cards (ValidGraveyard Card.nonCreature)", Fid.EXACT, M1, false, "Hallowed Moonlight",
+                c -> { c.bf("Plains", 4, c.ai); c.hand("Hallowed Moonlight", c.ai); c.opponentStacksAbility("AB$ ChangeZone | Cost$ 0 | Origin$ Graveyard | Destination$ Battlefield | Defined$ ValidGraveyard Card.nonCreature | GainControl$ True"); }));
         l.add(noPlay("eladamri", "Hallowed Moonlight with no creature entering (empty stack)", Fid.EXACT, M1, false, "Hallowed Moonlight",
                 c -> { c.bf("Plains", 4, c.ai); c.hand("Hallowed Moonlight", c.ai); c.bf("Eladamri, Korvecdal", c.opp); }));
+        // Asmodeus the Archfiend: the guards are asked directly (the AI's own choice to return the cards is partly a dice roll). The draw
+        // is refused when the life cannot cover what is exiled with it, the new cards and the eight-life reserve: 20 life covers 4
+        // exiled cards (4 + 7 + 8 = 19 < 20) and not 5 (5 + 7 + 8 = 20); the return when the life loss would leave the AI at 0 or less
+        l.add(new Scenario("asmodeus", "draw seven with 5 cards already exiled at 20 life is refused", Fid.EXACT, "MAIN2", true,
+                c -> c.asmodeusSetup(20, 5, 0), c -> c.asmodeusRefuses(ApiType.Draw) ? null : "the draw was not refused"));
+        l.add(new Scenario("asmodeus", "draw seven with 4 cards already exiled at 20 life is allowed", Fid.EXACT, "MAIN2", true,
+                c -> c.asmodeusSetup(20, 4, 0), c -> c.asmodeusRefuses(ApiType.Draw) ? "the draw was refused" : null));
+        l.add(new Scenario("asmodeus", "draw seven with plenty of life and nothing exiled is allowed", Fid.EXACT, "MAIN2", true,
+                c -> c.asmodeusSetup(40, 0, 0), c -> c.asmodeusRefuses(ApiType.Draw) ? "the draw was refused" : null));
+        l.add(new Scenario("asmodeus", "cards exiled by something else do not count against the draw", Fid.EXACT, "MAIN2", true,
+                c -> c.asmodeusSetup(20, 0, 10), c -> c.asmodeusRefuses(ApiType.Draw) ? "the draw was refused" : null));
+        l.add(new Scenario("asmodeus", "return 5 exiled cards at 5 life (lethal) is refused", Fid.EXACT, "MAIN2", true,
+                c -> c.asmodeusSetup(5, 5, 0), c -> c.asmodeusRefuses(ApiType.ChangeZoneAll) && !c.plays("Asmodeus the Archfiend") ? null : "the lethal return was not refused"));
+        l.add(new Scenario("asmodeus", "return 5 exiled cards at 6 life (leaves 1) is not refused", Fid.EXACT, "MAIN2", true,
+                c -> c.asmodeusSetup(6, 5, 0), c -> c.asmodeusRefuses(ApiType.ChangeZoneAll) ? "the affordable return was refused" : null));
+        l.add(new Scenario("asmodeus", "cards exiled by something else do not count against the return", Fid.EXACT, "MAIN2", true,
+                c -> c.asmodeusSetup(5, 2, 10), c -> c.asmodeusRefuses(ApiType.ChangeZoneAll) ? "the return was refused" : null));
         l.add(new Scenario("4054", "burn into Unsettled Mariner with exactly one mana (cannot pay the tax)", Fid.EXACT, M1, true,
                 c -> { c.bf("Mountain", c.ai); c.hand("Lightning Bolt", c.ai); c.bf("Unsettled Mariner", c.opp); },
                 c -> { final Card t = c.target(c.playOf("Lightning Bolt")); return t != null && t.getName().equals("Unsettled Mariner") ? "targeted the Mariner" : null; }));

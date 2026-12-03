@@ -23,7 +23,7 @@ public class ChangeZoneAllAi extends SpellAbilityAi {
     /** The AI would lose as much life as the number of cards it returns (or more) and would be left at or below this. */
     private static final int LIFE_LOSS_FLOOR = 1;
 
-    private static boolean losesLifePerReturnedCard(final Player ai, final SpellAbility sa, final Card source, final ZoneType origin) {
+    public static boolean losesLifePerReturnedCard(final Player ai, final SpellAbility sa, final Card source, final ZoneType origin) {
         boolean losesLife = false;
         for (SpellAbility sub = sa.getSubAbility(); sub != null; sub = sub.getSubAbility()) {
             if (sub.getApi() == forge.game.ability.ApiType.LoseLife && "You".equals(sub.getParam("Defined"))) {
