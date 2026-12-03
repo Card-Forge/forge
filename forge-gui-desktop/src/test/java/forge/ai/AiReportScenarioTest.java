@@ -22,6 +22,7 @@ import org.testng.annotations.Test;
 import forge.ai.simulation.ActivationGuard;
 import forge.ai.simulation.DeckPlan;
 import forge.ai.simulation.OpeningHand;
+import forge.ai.simulation.PossibleTargetSelector;
 import forge.ai.simulation.SpellAbilityPicker;
 import forge.game.Game;
 import forge.game.GameObject;
@@ -3860,6 +3861,72 @@ public class AiReportScenarioTest extends AITest {
         AssertJUnit.assertNotNull("Negan's trigger has no player as its target", aimed);
         AssertJUnit.assertEquals("Negan's trigger went at " + aimed + ", the player with nothing but lands, instead of the one with creatures",
                 rival, aimed);
+    }
+
+    /** Every target the Flat Monte Carlo target selector offers for the ability, one after the other. */
+    private static List<Card> targetsOffered(final SpellAbility sa) {
+        final PossibleTargetSelector selector = new PossibleTargetSelector(sa, sa, 0);
+        final List<Card> offered = new ArrayList<>();
+        while (selector.selectNextTargets()) {
+            offered.add(sa.getTargets().getFirstTargetedCard());
+        }
+        return offered;
+    }
+
+    private static SpellAbility firstActivatedAbility(final Card card, final Player activator) {
+        for (final SpellAbility sa : card.getSpellAbilities()) {
+            if (sa.isActivatedAbility() && !sa.isManaAbility()) {
+                sa.setActivatingPlayer(activator);
+                return sa;
+            }
+        }
+        throw new IllegalStateException("no activated ability on " + card);
+    }
+
+    /**
+     * Report: the AI (Experimental profile) sacrificed Armor Thrull to put a counter on the sacrificed Armor Thrull, which
+     * fizzled. It had three Thrulls: the similar-target skipper keeps the first Thrull and drops the others, so when the first
+     * one was the host the only Thrull offered was the one being sacrificed.
+     */
+    @Test
+    public void armorThrullNeverTargetsItselfWhenItIsSacrificed() {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        final Card host = addCard("Armor Thrull", ai);
+        addCard("Armor Thrull", ai);
+        addCard("Armor Thrull", ai);
+        final Card bears = addCard("Grizzly Bears", ai);
+        final List<Card> offered = targetsOffered(firstActivatedAbility(host, ai));
+        AssertJUnit.assertFalse("the sacrificed Armor Thrull is offered as its own target: " + offered, offered.contains(host));
+        AssertJUnit.assertTrue("Grizzly Bears is not offered as a target: " + offered, offered.contains(bears));
+    }
+
+    @Test
+    public void armorThrullStillTargetsAnotherThrull() {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        final Card host = addCard("Armor Thrull", ai);
+        final Card other = addCard("Armor Thrull", ai);
+        final List<Card> offered = targetsOffered(firstActivatedAbility(host, ai));
+        AssertJUnit.assertEquals("only the other Thrull is a target: " + offered, 1, offered.size());
+        AssertJUnit.assertSame(other, offered.get(0));
+    }
+
+    @Test
+    public void loneArmorThrullHasNothingToTarget() {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        final Card host = addCard("Armor Thrull", ai);
+        AssertJUnit.assertTrue("a lone Thrull only has itself to target", targetsOffered(firstActivatedAbility(host, ai)).isEmpty());
+    }
+
+    @Test
+    public void abilityWithoutSacrificeCostMayTargetItsHost() {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        final Card host = addCard("Master Decoy", ai); // {W},{T}: tap target creature
+        AssertJUnit.assertTrue("an ability that does not sacrifice its host may still target it",
+                targetsOffered(firstActivatedAbility(host, ai)).contains(host));
     }
 
     @AfterClass
