@@ -160,6 +160,30 @@ public class AiReportScenarioTest extends AITest {
             if (game.getStack().isEmpty()) { throw new IllegalStateException("the opponent's ability did not reach the stack"); }
         }
 
+        /** An opponent's ability from the card's SVar on the stack (a trigger's effect, the way it resolves). */
+        void opponentStacks(final String name, final String svar) {
+            final Card card = bf(name, opp);
+            final SpellAbility sa = forge.game.ability.AbilityFactory.getAbility(card, svar);
+            sa.setActivatingPlayer(opp);
+            game.getStack().add(sa);
+            if (game.getStack().isEmpty()) { throw new IllegalStateException("the opponent's ability did not reach the stack"); }
+        }
+
+        /**
+         * Reanimate's effect on the stack as an activated ability of the card: a spell cannot be put on the stack from here
+         * (it is not moved to the stack zone), and the ability, not the card, is what the AI looks at.
+         */
+        void opponentReanimates() {
+            final Card card = bf("Reanimate", opp);
+            final SpellAbility sa = forge.game.ability.AbilityFactory.getAbility(
+                    "AB$ ChangeZone | Cost$ 0 | Origin$ Graveyard | Destination$ Battlefield | GainControl$ True | ValidTgts$ Creature | ChangeNum$ 1", card);
+            // an ability with no legal target is not put on the stack
+            sa.getTargets().add(addCardToZone("Grizzly Bears", opp, ZoneType.Graveyard));
+            sa.setActivatingPlayer(opp);
+            game.getStack().add(sa);
+            if (game.getStack().isEmpty()) { throw new IllegalStateException("the opponent's ability did not reach the stack"); }
+        }
+
         /** Plenty of mana of every colour for the AI. */
         void richMana() { for (final String l : new String[] { "Plains", "Island", "Swamp", "Mountain", "Forest" }) { bf(l, 3, ai); } }
         void counters(final Card c, final CounterEnumType t, final int n) { c.setCounters(t, n); }
@@ -2605,6 +2629,14 @@ public class AiReportScenarioTest extends AITest {
                 c -> { c.bf("Plains", 4, c.ai); c.hand("Containment Priest", c.ai); c.eladamriActivated(); }));
         l.add(play("eladamri", "Mistcaller's sacrifice against Eladamri, Korvecdal putting a creature onto the battlefield", Fid.EXACT, M1, false, "Mistcaller",
                 c -> { c.bf("Plains", 4, c.ai); c.bf("Mistcaller", c.ai); c.eladamriActivated(); }));
+        l.add(noPlay("eladamri", "Mistcaller is kept when Takklemaggot returns itself (an Aura, not a creature)", Fid.EXACT, M1, false, "Mistcaller",
+                c -> { c.bf("Plains", 4, c.ai); c.bf("Mistcaller", c.ai); c.opponentStacks("Takklemaggot", "TrigChoose"); }));
+        l.add(noPlay("eladamri", "Hallowed Moonlight against Takklemaggot returning itself (not a creature)", Fid.EXACT, M1, false, "Hallowed Moonlight",
+                c -> { c.bf("Plains", 4, c.ai); c.hand("Hallowed Moonlight", c.ai); c.opponentStacks("Takklemaggot", "TrigChoose"); }));
+        l.add(play("eladamri", "Hallowed Moonlight against Reanimate (ValidTgts$ Creature)", Fid.EXACT, M1, false, "Hallowed Moonlight",
+                c -> { c.bf("Plains", 4, c.ai); c.hand("Hallowed Moonlight", c.ai); c.opponentReanimates(); }));
+        l.add(play("eladamri", "Mistcaller's sacrifice against Reanimate", Fid.EXACT, M1, false, "Mistcaller",
+                c -> { c.bf("Plains", 4, c.ai); c.bf("Mistcaller", c.ai); c.opponentReanimates(); }));
         l.add(noPlay("eladamri", "Hallowed Moonlight with no creature entering (empty stack)", Fid.EXACT, M1, false, "Hallowed Moonlight",
                 c -> { c.bf("Plains", 4, c.ai); c.hand("Hallowed Moonlight", c.ai); c.bf("Eladamri, Korvecdal", c.opp); }));
         l.add(new Scenario("4054", "burn into Unsettled Mariner with exactly one mana (cannot pay the tax)", Fid.EXACT, M1, true,
