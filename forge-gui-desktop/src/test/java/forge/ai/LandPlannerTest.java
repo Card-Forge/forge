@@ -328,6 +328,26 @@ public class LandPlannerTest extends FlatMcTestBase {
     }
 
     @Test
+    public void aBuffAuraIsPlannedOnlyForTheAisOwnCreature() {
+        setUpGame();
+        put("Rancor", ai, ZoneType.Hand); // AttachAILogic Pump: the AI puts it on its own creature only
+        put("Grizzly Bears", opp, ZoneType.Battlefield);
+        assertTrue(LandPlanner.spellsWanted(ai).isEmpty(), "Rancor can enchant the opposing Bears, but the AI will not");
+        put("Grizzly Bears", ai, ZoneType.Battlefield);
+        assertEquals(LandPlanner.spellsWanted(ai).size(), 1, "its own Bears are a target");
+    }
+
+    @Test
+    public void aCurseAuraIsPlannedOnlyForTheOpponentsCreature() {
+        setUpGame();
+        put("Pacifism", ai, ZoneType.Hand); // AttachAILogic Curse, and no IsCurse parameter on the spell
+        put("Grizzly Bears", ai, ZoneType.Battlefield);
+        assertTrue(LandPlanner.spellsWanted(ai).isEmpty(), "the AI does not Pacify its own creature");
+        put("Grizzly Bears", opp, ZoneType.Battlefield);
+        assertEquals(LandPlanner.spellsWanted(ai).size(), 1, "the opposing Bears are a target");
+    }
+
+    @Test
     public void colourHybridPipAcceptsEitherColour() {
         setUpGame();
         put("Kitchen Finks", ai, ZoneType.Hand); // {1}{G/W}{G/W}

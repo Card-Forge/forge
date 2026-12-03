@@ -808,6 +808,45 @@ public class AttachAi extends SpellAbilityAi {
     }
 
     /**
+     * The player whose permanents an attachment with this AI logic goes on: the AI itself for a buff (Pump, Animate,
+     * Curiosity, Move*) and the preferred opponent for everything else (Curse, GainControl, ...). Null when the logic
+     * has no preference (Reanimate, SpecificCard). {@link #attachGeneralAI} filters its candidates with it, and what
+     * the AI plans around an Aura (TapAi, LandPlanner) asks it too, so they cannot disagree with the real choice.
+     *
+     * @param logic the AttachAILogic of the card, which is the AILogic of its Aura spell
+     */
+    public static Player preferredAttachController(final Player ai, final String logic) {
+        if ("Reanimate".equals(logic) || "SpecificCard".equals(logic)) {
+            return null;
+        }
+        if ("Pump".equals(logic) || "Animate".equals(logic) || "Curiosity".equals(logic) || "MoveTgtAura".equals(logic)
+                || "MoveAllAuras".equals(logic)) {
+            return ai;
+        }
+        return AiAttackController.choosePreferredDefenderPlayer(ai);
+    }
+
+    /**
+     * Whether the Aura spell has a permanent on the battlefield that it may enchant <em>and</em> that the AI would
+     * enchant: one that matches its ValidTgts and is controlled by the player {@link #preferredAttachController} names.
+     * Rancor can enchant any creature, but the AI puts it only on its own; Pacifism only on an opponent's.
+     */
+    public static boolean hasPreferredTarget(final Player ai, final SpellAbility auraSpell) {
+        final String valid = auraSpell.getParam("ValidTgts");
+        if (valid == null) {
+            return true;
+        }
+        final Player preferred = preferredAttachController(ai, auraSpell.getParam("AILogic"));
+        for (final Card c : CardLists.getValidCards(ai.getGame().getCardsIn(ZoneType.Battlefield), valid, ai,
+                auraSpell.getHostCard(), auraSpell)) {
+            if (preferred == null || c.getController().equals(preferred)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * Attach ai highest evaluated preference.
      *
      * @param list          the initial valid list
@@ -1518,14 +1557,8 @@ public class AttachAi extends SpellAbilityAi {
 
         // Some ChangeType cards are beneficial, and PrefPlayer should be changed to represent that
         List<Card> prefList = list;
-        if (!"Reanimate".equals(logic) && !"SpecificCard".equals(logic)) {
-            Player prefPlayer;
-            if ("Pump".equals(logic) || "Animate".equals(logic) || "Curiosity".equals(logic) || "MoveTgtAura".equals(logic)
-                    || "MoveAllAuras".equals(logic)) {
-                prefPlayer = ai;
-            } else {
-                prefPlayer = AiAttackController.choosePreferredDefenderPlayer(ai);
-            }
+        final Player prefPlayer = preferredAttachController(ai, logic);
+        if (prefPlayer != null) {
             prefList = CardLists.filterControlledBy(list, prefPlayer);
         }
 

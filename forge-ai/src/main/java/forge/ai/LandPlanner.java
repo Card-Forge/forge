@@ -3,6 +3,7 @@ package forge.ai;
 import java.util.*;
 import java.util.function.Predicate;
 
+import forge.ai.ability.AttachAi;
 import forge.ai.ability.TapAi;
 import forge.ai.simulation.OpeningHand;
 import forge.card.mana.ManaAtom;
@@ -573,7 +574,8 @@ public final class LandPlanner {
      * Whether an Aura has something on the battlefield it may enchant. The schedule pays every spell with mana alone, so an
      * Aura with nothing to enchant (Daybreak Coronet enchants only a creature that already has another Aura; any Aura
      * before a creature is in play) would be "cast" on turn 0 and make the land that pays for it look better than it is:
-     * Horizon Canopy beat the creature land that would give the Aura a target (#13104).
+     * Horizon Canopy beat the creature land that would give the Aura a target (#13104). The target must be one the AI
+     * would enchant ({@link AttachAi#hasPreferredTarget}): Rancor is not cast on an opposing creature.
      */
     private static boolean auraHasATarget(final Player ai, final Card aura) {
         boolean restricted = false;
@@ -586,7 +588,7 @@ public final class LandPlanner {
                 continue;
             }
             restricted = true;
-            if (!CardLists.getValidCards(ai.getGame().getCardsIn(ZoneType.Battlefield), valid, ai, aura, spell).isEmpty()) {
+            if (AttachAi.hasPreferredTarget(ai, spell)) {
                 return true;
             }
         }

@@ -241,11 +241,8 @@ public class TapAi extends TapAiBase {
                 continue;
             }
             restricted = true;
-            final boolean curse = spell.isCurse();
-            for (final Card target : CardLists.getValidCards(payer.getGame().getCardsIn(ZoneType.Battlefield), valid, payer, aura, spell)) {
-                if (curse != target.getController().equals(payer)) {
-                    return true;
-                }
+            if (AttachAi.hasPreferredTarget(payer, spell)) { // the side AttachAi puts this Aura on, by its AttachAILogic
+                return true;
             }
         }
         return restricted ? false : creatureInPlay;
