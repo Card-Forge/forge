@@ -149,6 +149,13 @@ public class AiReportScenarioTest extends AITest {
         Card lib(final String name, final Player p) { return addCardToZone(name, p, ZoneType.Library); }
         void lib(final String name, final int n, final Player p) { for (int i = 0; i < n; i++) { lib(name, p); } }
         Card exile(final String name, final Player p) { return addCardToZone(name, p, ZoneType.Exile); }
+        /** The card on top of the player's library (the Flat Monte Carlo runs fill libraries with creatures, so a scenario that depends on the top card sets it). */
+        Card libraryTop(final String name, final Player p) {
+            final Card card = lib(name, p);
+            p.getZone(ZoneType.Library).remove(card);
+            p.getZone(ZoneType.Library).add(card, 0);
+            return card;
+        }
 
         /** The opponent's Eladamri, Korvecdal with its ability on the stack: a ChooseCard whose sub-ability puts the chosen creature onto the battlefield. */
         void eladamriActivated() {
@@ -182,6 +189,11 @@ public class AiReportScenarioTest extends AITest {
             sa.setActivatingPlayer(opp);
             game.getStack().add(sa);
             if (game.getStack().isEmpty()) { throw new IllegalStateException("the opponent's ability did not reach the stack"); }
+        }
+
+        /** A creature of the player that died this turn (it entered the graveyard from the battlefield, as Thrilling Encore wants). */
+        void creatureDiesThisTurn(final Player p) {
+            game.getAction().moveToGraveyard(bf("Grizzly Bears", p), null);
         }
 
         /** An opponent's ability, written as the script of an activated ability, on the stack (host: a vanilla creature). */
@@ -2657,11 +2669,20 @@ public class AiReportScenarioTest extends AITest {
                     final SpellAbility sa = m.getSpellAbilities().stream().filter(SpellAbility::isActivatedAbility).findFirst().get(); sa.setActivatingPlayer(c.opp); sa.getTargets().add(m); c.game.getStack().add(sa);
                     if (c.game.getStack().isEmpty()) { throw new IllegalStateException("the opponent's ability did not reach the stack"); } }));
         l.add(play("eladamri", "Hallowed Moonlight against Eladamri, Korvecdal putting a creature onto the battlefield", Fid.EXACT, M1, false, "Hallowed Moonlight",
-                c -> { c.bf("Plains", 4, c.ai); c.hand("Hallowed Moonlight", c.ai); c.eladamriActivated(); }));
+                c -> { c.bf("Plains", 4, c.ai); c.hand("Hallowed Moonlight", c.ai); c.hand("Grizzly Bears", c.opp); c.eladamriActivated(); }));
         l.add(play("eladamri", "Containment Priest (flash) against Eladamri, Korvecdal putting a creature onto the battlefield", Fid.EXACT, M1, false, "Containment Priest",
-                c -> { c.bf("Plains", 4, c.ai); c.hand("Containment Priest", c.ai); c.eladamriActivated(); }));
+                c -> { c.bf("Plains", 4, c.ai); c.hand("Containment Priest", c.ai); c.hand("Grizzly Bears", c.opp); c.eladamriActivated(); }));
         l.add(play("eladamri", "Mistcaller's sacrifice against Eladamri, Korvecdal putting a creature onto the battlefield", Fid.EXACT, M1, false, "Mistcaller",
-                c -> { c.bf("Plains", 4, c.ai); c.bf("Mistcaller", c.ai); c.eladamriActivated(); }));
+                c -> { c.bf("Plains", 4, c.ai); c.bf("Mistcaller", c.ai); c.hand("Grizzly Bears", c.opp); c.eladamriActivated(); }));
+        l.add(play("eladamri", "Hallowed Moonlight against Eladamri, Korvecdal with a creature on top of the library (only a land in hand)", Fid.EXACT, M1, false, "Hallowed Moonlight",
+                c -> { c.bf("Plains", 4, c.ai); c.hand("Hallowed Moonlight", c.ai); c.hand("Island", c.opp); c.libraryTop("Grizzly Bears", c.opp); c.eladamriActivated(); }));
+        // nothing to put onto the battlefield: only a land in hand and a land on top of the library
+        l.add(noPlay("eladamri", "Hallowed Moonlight against Eladamri, Korvecdal with no creature in hand or on top of the library", Fid.EXACT, M1, false, "Hallowed Moonlight",
+                c -> { c.bf("Plains", 4, c.ai); c.hand("Hallowed Moonlight", c.ai); c.hand("Island", c.opp); c.libraryTop("Island", c.opp); c.eladamriActivated(); }));
+        l.add(noPlay("eladamri", "Containment Priest against Eladamri, Korvecdal with no creature in hand or on top of the library", Fid.EXACT, M1, false, "Containment Priest",
+                c -> { c.bf("Plains", 4, c.ai); c.hand("Containment Priest", c.ai); c.hand("Island", c.opp); c.libraryTop("Island", c.opp); c.eladamriActivated(); }));
+        l.add(noPlay("eladamri", "Mistcaller is kept against Eladamri, Korvecdal with no creature in hand or on top of the library", Fid.EXACT, M1, false, "Mistcaller",
+                c -> { c.bf("Plains", 4, c.ai); c.bf("Mistcaller", c.ai); c.hand("Island", c.opp); c.libraryTop("Island", c.opp); c.eladamriActivated(); }));
         l.add(noPlay("eladamri", "Mistcaller is kept when Takklemaggot returns itself (an Aura, not a creature)", Fid.EXACT, M1, false, "Mistcaller",
                 c -> { c.bf("Plains", 4, c.ai); c.bf("Mistcaller", c.ai); c.opponentStacks("Takklemaggot", "TrigChoose"); }));
         l.add(noPlay("eladamri", "Hallowed Moonlight against Takklemaggot returning itself (not a creature)", Fid.EXACT, M1, false, "Hallowed Moonlight",
@@ -2671,8 +2692,13 @@ public class AiReportScenarioTest extends AITest {
         l.add(play("eladamri", "Mistcaller's sacrifice against Reanimate", Fid.EXACT, M1, false, "Mistcaller",
                 c -> { c.bf("Plains", 4, c.ai); c.bf("Mistcaller", c.ai); c.opponentReanimates(); }));
         l.add(play("eladamri", "Hallowed Moonlight against Thrilling Encore (Defined$ ValidGraveyard Creature...)", Fid.EXACT, M1, false, "Hallowed Moonlight",
-                c -> { c.bf("Plains", 4, c.ai); c.hand("Hallowed Moonlight", c.ai); c.opponentStacksAbility("AB$ ChangeZone | Cost$ 0 | Origin$ Graveyard | Destination$ Battlefield | Defined$ ValidGraveyard Creature.ThisTurnEnteredFrom_Battlefield | GainControl$ True"); }));
+                c -> { c.bf("Plains", 4, c.ai); c.hand("Hallowed Moonlight", c.ai); c.creatureDiesThisTurn(c.opp); c.opponentStacksAbility("AB$ ChangeZone | Cost$ 0 | Origin$ Graveyard | Destination$ Battlefield | Defined$ ValidGraveyard Creature.ThisTurnEnteredFrom_Battlefield | GainControl$ True"); }));
         l.add(play("eladamri", "Mistcaller's sacrifice against Thrilling Encore", Fid.EXACT, M1, false, "Mistcaller",
+                c -> { c.bf("Plains", 4, c.ai); c.bf("Mistcaller", c.ai); c.creatureDiesThisTurn(c.opp); c.opponentStacksAbility("AB$ ChangeZone | Cost$ 0 | Origin$ Graveyard | Destination$ Battlefield | Defined$ ValidGraveyard Creature.ThisTurnEnteredFrom_Battlefield | GainControl$ True"); }));
+        // no creature died this turn: nothing for the Encore to return
+        l.add(noPlay("eladamri", "Hallowed Moonlight against Thrilling Encore with no creature that died this turn", Fid.EXACT, M1, false, "Hallowed Moonlight",
+                c -> { c.bf("Plains", 4, c.ai); c.hand("Hallowed Moonlight", c.ai); c.opponentStacksAbility("AB$ ChangeZone | Cost$ 0 | Origin$ Graveyard | Destination$ Battlefield | Defined$ ValidGraveyard Creature.ThisTurnEnteredFrom_Battlefield | GainControl$ True"); }));
+        l.add(noPlay("eladamri", "Mistcaller is kept against Thrilling Encore with no creature that died this turn", Fid.EXACT, M1, false, "Mistcaller",
                 c -> { c.bf("Plains", 4, c.ai); c.bf("Mistcaller", c.ai); c.opponentStacksAbility("AB$ ChangeZone | Cost$ 0 | Origin$ Graveyard | Destination$ Battlefield | Defined$ ValidGraveyard Creature.ThisTurnEnteredFrom_Battlefield | GainControl$ True"); }));
         l.add(noPlay("eladamri", "Hallowed Moonlight against a return of nonCreature cards (ValidGraveyard Card.nonCreature)", Fid.EXACT, M1, false, "Hallowed Moonlight",
                 c -> { c.bf("Plains", 4, c.ai); c.hand("Hallowed Moonlight", c.ai); c.opponentStacksAbility("AB$ ChangeZone | Cost$ 0 | Origin$ Graveyard | Destination$ Battlefield | Defined$ ValidGraveyard Card.nonCreature | GainControl$ True"); }));

@@ -874,11 +874,71 @@ public class EffectAi extends SpellAbilityAi {
         if (activator == null || !activator.isOpponentOf(ai)) {
             return false;
         }
+        SpellAbility chooser = null;
         for (SpellAbility node = top; node != null; node = node.getSubAbility()) {
+            if (node.getApi() == ApiType.ChooseCard) {
+                chooser = node; // Eladamri, Korvecdal: the ChangeZone below moves the card this one chooses
+            }
             final boolean changeZone = node.getApi() == ApiType.ChangeZone || node.getApi() == ApiType.ChangeZoneAll;
             final boolean toBattlefield = "Battlefield".equals(node.getParam("Destination"));
             final boolean reanimator = "true".equalsIgnoreCase(node.getSVar("IsReanimatorCard"));
-            if (changeZone && (toBattlefield || reanimator) && movesCreature(node)) {
+            if (changeZone && (toBattlefield || reanimator) && movesCreature(node)
+                    && creatureAvailable(node, chooser, activator)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Whether there is a creature card the ability can move: a ChangeZoneAll resolves with nothing to move, and the AI must
+     * not answer it (Mistcaller is sacrificed for nothing). The cards looked at are the ones the ability itself would take:
+     * its targets, the cards its ChooseCard can choose from, the cards it defines, or the ChangeType cards of the origin
+     * zones of the players it takes them from.
+     */
+    private static boolean creatureAvailable(final SpellAbility node, final SpellAbility chooser, final Player activator) {
+        final Card host = node.getHostCard();
+        final Game game = activator.getGame();
+        if (node.usesTargeting() && !node.getTargets().getTargetCards().isEmpty()) {
+            return anyCreature(node.getTargets().getTargetCards());
+        }
+        final String defined = node.getParam("Defined");
+        if ("ChosenCard".equals(defined)) {
+            if (chooser == null) {
+                return false; // nothing is chosen from, so nothing is moved
+            }
+            final List<ZoneType> zones = ZoneType.listValueOf(chooser.getParamOrDefault("ChoiceZone", "Battlefield"));
+            return anyCreature(CardLists.getValidCards(game.getCardsIn(zones),
+                    chooser.getParamOrDefault("Choices", "Card"), activator, chooser.getHostCard(), chooser));
+        }
+        if (defined != null) {
+            return anyCreature(AbilityUtils.getDefinedCards(host, defined, node));
+        }
+        if (!node.hasParam("ChangeType")) {
+            return false;
+        }
+        final String origin = node.getParamOrDefault("Origin", "All");
+        final List<ZoneType> zones = origin.equals("All")
+                ? List.of(ZoneType.Hand, ZoneType.Library, ZoneType.Graveyard, ZoneType.Exile)
+                : ZoneType.listValueOf(origin);
+        final Iterable<Player> players;
+        if (node.getApi() == ApiType.ChangeZoneAll) {
+            players = game.getPlayers();
+        } else if (node.hasParam("DefinedPlayer")) {
+            players = AbilityUtils.getDefinedPlayers(host, node.getParam("DefinedPlayer"), node);
+        } else {
+            players = List.of(activator);
+        }
+        final CardCollection cards = new CardCollection();
+        for (final Player p : players) {
+            cards.addAll(p.getCardsIn(zones));
+        }
+        return anyCreature(CardLists.getValidCards(cards, node.getParam("ChangeType"), activator, host, node));
+    }
+
+    private static boolean anyCreature(final Iterable<Card> cards) {
+        for (final Card c : cards) {
+            if (c.isCreature()) {
                 return true;
             }
         }
