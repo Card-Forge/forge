@@ -36,6 +36,7 @@ import forge.card.mana.ManaCost;
 import forge.game.card.CardView;
 import forge.game.card.CardView.CardStateView;
 import forge.gui.GuiBase;
+import forge.gui.GuiUtils;
 import forge.gui.card.CardDetailUtil;
 import forge.gui.card.CardDetailUtil.DetailColors;
 import forge.gui.card.CardTextRows;
@@ -93,8 +94,16 @@ public class FCardImageRenderer {
                 REMINDER_FONT = new Font(Font.SERIF, Font.ITALIC, 24);
             }
         }
-        PT_FONT = NAME_FONT;
         ARTIST_FONT = new Font(Font.SERIF, Font.BOLD, 20);
+        final Font chosen = GuiUtils.getPreferredFont(FPref.UI_CARD_IMAGE_RENDER_FONT_FAMILY);
+        if (chosen != null) {
+            NAME_FONT = chosen.deriveFont(NAME_FONT.getStyle(), NAME_FONT.getSize());
+            TYPE_FONT = chosen.deriveFont(TYPE_FONT.getStyle(), TYPE_FONT.getSize());
+            TEXT_FONT = chosen.deriveFont(TEXT_FONT.getStyle(), TEXT_FONT.getSize());
+            REMINDER_FONT = chosen.deriveFont(REMINDER_FONT.getStyle(), REMINDER_FONT.getSize());
+            ARTIST_FONT = chosen.deriveFont(ARTIST_FONT.getStyle(), ARTIST_FONT.getSize());
+        }
+        PT_FONT = NAME_FONT;
 
         float screenScale = GuiBase.getInterface().getScreenScale();
         int arrayMultiplier = Math.round(2 * screenScale);
@@ -1169,15 +1178,22 @@ public class FCardImageRenderer {
         }
         else { return; }
 
-        Font font = getFontBySize(PT_FONT, PT_SIZE);
-        FontMetrics metrics = g.getFontMetrics(font);
-        int padding = PT_SIZE / 4;
-        int totalPieceWidth = -padding;
+        int size = PT_SIZE;
+        int totalPieceWidth;
         int[] pieceWidths = new int[pieces.size()];
-        for (int i = 0; i < pieces.size(); i++) {
-            int pieceWidth = metrics.stringWidth(pieces.get(i)) + padding;
-            pieceWidths[i] = pieceWidth;
-            totalPieceWidth += pieceWidth;
+        while (true) {
+            FontMetrics metrics = g.getFontMetrics(getFontBySize(PT_FONT, size));
+            int padding = size / 4;
+            totalPieceWidth = -padding;
+            for (int i = 0; i < pieces.size(); i++) {
+                int pieceWidth = metrics.stringWidth(pieces.get(i)) + padding;
+                pieceWidths[i] = pieceWidth;
+                totalPieceWidth += pieceWidth;
+            }
+            if (totalPieceWidth <= PT_BOX_WIDTH || size <= 8) {
+                break;
+            }
+            size--;
         }
         x += w - PT_BOX_WIDTH;
         w = PT_BOX_WIDTH;
@@ -1190,7 +1206,7 @@ public class FCardImageRenderer {
 
         x += (PT_BOX_WIDTH - totalPieceWidth) / 2;
         for (int i = 0; i < pieces.size(); i++) {
-            drawVerticallyCenteredString(g, pieces.get(i), new Rectangle(x, y - 2, w, h), PT_FONT, PT_SIZE);
+            drawVerticallyCenteredString(g, pieces.get(i), new Rectangle(x, y - 2, w, h), PT_FONT, size);
             x += pieceWidths[i];
         }
         TEXT_COLOR = Color.BLACK;

@@ -20,8 +20,10 @@ package forge.gui;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.FontFormatException;
+import java.awt.GraphicsEnvironment;
 import java.io.File;
 import java.io.IOException;
+import java.util.Arrays;
 
 import javax.swing.JLabel;
 import javax.swing.JMenu;
@@ -77,6 +79,21 @@ public final class GuiUtils {
         }
 
         return ttf;
+    }
+
+    public static String[] getInstalledFontFamilies() {
+        return GraphicsEnvironment.getLocalGraphicsEnvironment().getAvailableFontFamilyNames();
+    }
+
+    /** The installed font family chosen in a preference, or null when none is chosen or it can't show the UI language. */
+    public static Font getPreferredFont(final FPref pref) {
+        final String family = FModel.getPreferences().getPref(pref);
+        if (family.isEmpty() || !Arrays.asList(getInstalledFontFamilies()).contains(family)) {
+            return null;
+        }
+        final Font font = new Font(family, Font.PLAIN, 1);
+        final Lang lang = Lang.initInstance(FModel.getPreferences().getPref(FPref.UI_LANGUAGE));
+        return font.canDisplay(lang.canDisplayCheck()) ? font : null;
     }
 
     private static final int minItemWidth = 100;

@@ -9,6 +9,7 @@ import forge.download.AutoUpdater;
 import forge.game.GameLogVerbosity;
 import forge.gamemodes.net.server.FServerManager;
 import forge.gui.GuiBase;
+import forge.gui.GuiUtils;
 import forge.gui.UiCommand;
 import forge.gui.download.CdnUuidCache;
 import forge.gui.framework.FScreen;
@@ -211,6 +212,8 @@ public enum CSubmenuPreferences implements ICDoc {
         initializeGameLogVerbosityComboBox();
         initializeCloseActionComboBox();
         initializeDefaultFontSizeComboBox();
+        initializeFontFamilyComboBox(view.getCbpFontFamilyComboBoxPanel(), FPref.UI_FONT_FAMILY);
+        initializeFontFamilyComboBox(view.getCbpCardTextFontFamilyComboBoxPanel(), FPref.UI_CARD_IMAGE_RENDER_FONT_FAMILY);
         initializeCardArtFormatComboBox();
         initializeCardArtPreference();
         initializeCardDownloadLanguageComboBox();
@@ -511,6 +514,18 @@ public enum CSubmenuPreferences implements ICDoc {
         final FComboBox<String> comboBox = createComboBox(choices, userSetting);
         final String selectedItem = this.prefs.getPref(userSetting);
         panel.setComboBox(comboBox, selectedItem);
+    }
+
+    private void initializeFontFamilyComboBox(final FComboBoxPanel<String> panel, final FPref userSetting) {
+        final String defaultLabel = localizer.getMessage("lblDefault");
+        final Map<String, String> mapping = new LinkedHashMap<>();
+        mapping.put(defaultLabel, "");
+        for (final String family : GuiUtils.getInstalledFontFamilies()) {
+            mapping.put(family, family);
+        }
+        final FComboBox<String> comboBox = createLocalizedComboBox(mapping.keySet().toArray(new String[0]), userSetting, mapping);
+        final String saved = this.prefs.getPref(userSetting);
+        panel.setComboBox(comboBox, mapping.containsKey(saved) ? saved : defaultLabel);
     }
 
     private void initializeCardArtFormatComboBox() {
