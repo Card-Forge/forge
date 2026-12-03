@@ -846,8 +846,6 @@ public class ComputerUtilMana {
         Multimap<ManaCostShard, SpellAbility> sourcesForShards = getSourcesForShards(cost, sa, ai, test, checkPlayable, hasConverge);
 
         final CardCollection hand = otherCardsInHand(ai, sa);
-        final int[] keep = sourcesForShards == null ? new int[MagicColor.WUBRG.length]
-                : keepSources(hand, affordableAfterPaying(hand, ai, sourcesForShards, cost));
 
         int testEnergyPool = ai.getCounters(CounterEnumType.ENERGY);
         int testLifeSpent = 0;
@@ -912,7 +910,7 @@ public class ComputerUtilMana {
 
             final boolean ordinaryOrder = !hasConverge && !sa.hasParam("AIManaPref") && !sa.getHostCard().hasSVar("AIManaPref");
             if (ordinaryOrder) {
-                saList = sparingSourcesFirst(saList, sourcesForShards, keep, ai);
+                saList = sparingSourcesFirst(saList, sourcesForShards, hand, cost, ai);
                 if (toPay == ManaCostShard.GENERIC) {
                     saList = requiredSourcesFirst(saList, cost, sa);
                 }
@@ -1186,15 +1184,18 @@ public class ComputerUtilMana {
      * This never changes how many sources get tapped, only which.
      * Keeping enough sources of a colour for a card in hand (see keepSources) outranks the source scores,
      * so a held spell stays castable; leaving a colour untapped just to hide information only reorders
-     * equally scored sources.
+     * equally scored sources. Which cards are affordable is decided here, for each shard, so the sources
+     * already used count with the mana they really made rather than an estimate.
      * A source that uses itself up (a spirit guide, a Treasure) or sacrifices another permanent (Ashnod's Altar)
      * keeps its scored place and does not count as keeping a colour available.
      */
     private static Collection<SpellAbility> sparingSourcesFirst(final Collection<SpellAbility> candidates,
-            final Multimap<ManaCostShard, SpellAbility> sourcesForShards, final int[] keepSources, final Player ai) {
+            final Multimap<ManaCostShard, SpellAbility> sourcesForShards, final CardCollectionView hand,
+            final ManaCostBeingPaid cost, final Player ai) {
         if (candidates.size() < 2) {
             return candidates;
         }
+        final int[] keepSources = keepSources(hand, affordableAfterPaying(hand, ai, sourcesForShards, cost));
 
         // untapped sources per colour; a card counts once for every colour it can make
         final Map<Card, Integer> colorsOf = new HashMap<>();
