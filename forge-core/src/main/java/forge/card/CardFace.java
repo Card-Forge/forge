@@ -50,8 +50,8 @@ final class CardFace implements ICardFace, Cloneable {
 
     private Map<String, CardFace> functionalVariants = null;
 
-    /** the card this face belongs to, set once its rules are built */
-    private CardRules rules = null;
+    /** front face of a transformed back face */
+    private CardFace frontFace = null;
 
 
 
@@ -68,14 +68,8 @@ final class CardFace implements ICardFace, Cloneable {
     @Override public CardType getType()             { return this.type; }
     @Override public ManaCost getManaCost()         { return this.manaCost; }
     @Override public int getManaValue() {
-        boolean backFace = rules != null && rules.getOtherPart() != null && rules.getOtherPart().getName().equals(name);
-        if (backFace && rules.getSplitType() == CardSplitType.Transform) {
-            return rules.getMainPart().getManaCost().getCMC();
-        }
-        if (backFace && rules.getSplitType() == CardSplitType.Meld) {
-            return rules.getMeldedManaValue();
-        }
-        return manaCost == null ? 0 : manaCost.getCMC();
+        ManaCost cost = frontFace != null ? frontFace.manaCost : manaCost;
+        return cost == null ? 0 : cost.getCMC();
     }
     @Override public ColorSet getColor()            { return this.color; }
         
@@ -106,10 +100,10 @@ final class CardFace implements ICardFace, Cloneable {
     void setFlavorName(String name)          { this.flavorName = name; }
     void setType(CardType type0)             { this.type = type0; }
     void setManaCost(ManaCost manaCost0)     { this.manaCost = manaCost0; }
-    void setRules(CardRules rules0) {
-        this.rules = rules0;
-        if (this.functionalVariants != null) {
-            this.functionalVariants.values().forEach(v -> v.setRules(rules0));
+    void setFrontFace(CardFace face) {
+        this.frontFace = face;
+        if (functionalVariants != null) {
+            functionalVariants.values().forEach(v -> v.frontFace = face);
         }
     }
     void setColor(ColorSet color0)           { this.color = color0; }
@@ -180,8 +174,7 @@ final class CardFace implements ICardFace, Cloneable {
         }
         if (!this.functionalVariants.containsKey(variant)) {
             CardFace variantFace = new CardFace(this.name);
-            // flavor name variants are added after the rules are built
-            variantFace.rules = this.rules;
+            variantFace.frontFace = this.frontFace;
             this.functionalVariants.put(variant, variantFace);
         }
         return this.functionalVariants.get(variant);
