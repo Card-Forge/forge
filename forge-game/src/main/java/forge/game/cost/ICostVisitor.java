@@ -19,7 +19,7 @@ public interface ICostVisitor<T> {
     T visit(CostFlipCoin cost);
     T visit(CostForage cost);
     T visit(CostRollDice cost);
-    T visit(CostRerollDice cost);
+    T visit(CostRemoveStoredRoll cost);
     T visit(CostMill cost);
     T visit(CostAddMana cost);
     T visit(CostPayLife cost);
@@ -114,7 +114,7 @@ public interface ICostVisitor<T> {
         public T visit(CostRollDice cost) {
             return null;
         }
-        public T visit(CostRerollDice cost) {
+        public T visit(CostRemoveStoredRoll cost) {
             return null;
         }
         @Override

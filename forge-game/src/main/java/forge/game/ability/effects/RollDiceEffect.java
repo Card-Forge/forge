@@ -278,18 +278,23 @@ public class RollDiceEffect extends SpellAbilityEffect {
                     paid = p.getController().payCostDuringRoll(cost, fakeSA);
                 }
                 if (paid) {
-                    boolean isPositive = true;
-                    int byAmount =  AbilityUtils.calculateAmount(c, st.getParamOrDefault("ByAmount", "1"), st);
-                    if (!st.hasParam("CantDecrement")) {
-                        message = Localizer.getInstance().getMessage("lblChooseRollIncrement", rollToModify, byAmount);
-                        isPositive = p.getController().chooseBinary(sa, message, PlayerController.BinaryChoiceType.IncreaseOrDecrease);
+                    if (st.hasParam("ReplaceWith")) {
+                        int replaceWith =  AbilityUtils.calculateAmount(c, st.getParamOrDefault("ReplaceWith", "1"), st);
+                        rollToModify.setModifiedValue(replaceWith);
+                    } else {
+                        boolean isPositive = true;
+                        int byAmount = AbilityUtils.calculateAmount(c, st.getParamOrDefault("ByAmount", "1"), st);
+                        if (!st.hasParam("CantDecrement")) {
+                            message = Localizer.getInstance().getMessage("lblChooseRollIncrement", rollToModify, byAmount);
+                            isPositive = p.getController().chooseBinary(sa, message, PlayerController.BinaryChoiceType.IncreaseOrDecrease);
+                        }
+                        int increment = isPositive ? byAmount : -byAmount;
+                        rollToModify.setModifiedValue(rollToModify.getModifiedValue() + increment);
+                        if (st.hasParam("ModsLimit")) {
+                            st.incMayPlayTurn();
+                        }
                     }
-                    int increment = isPositive ? byAmount : -byAmount;
                     hasBeenModified = true;
-                    rollToModify.setModifiedValue(rollToModify.getModifiedValue() + increment);
-                    if (st.hasParam("ModsLimit")) {
-                        st.incMayPlayTurn();
-                    }
                 }
                 canIncrementDice = StaticAbilityRollDiceMod.getDiceIncrementAbilities(player, p, sides, resultsList);
             }
@@ -517,9 +522,6 @@ public class RollDiceEffect extends SpellAbilityEffect {
 
         if (sa.hasParam("StoreResults")) {
             host.addStoredRolls(rolls);
-        }
-        if (sa.hasParam("ReplaceStoredResult")) {
-            host.replaceStoredRoll(rolls);
         }
         if (sa.hasParam("ResultSVar")) {
             sa.setSVar(sa.getParam("ResultSVar"), Integer.toString(total));

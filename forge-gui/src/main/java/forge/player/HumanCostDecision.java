@@ -10,6 +10,7 @@ import forge.card.ColorSet;
 import forge.card.MagicColor;
 import forge.game.*;
 import forge.game.ability.AbilityUtils;
+import forge.game.ability.effects.RollDiceEffect;
 import forge.game.card.*;
 import forge.game.cost.*;
 import forge.game.player.*;
@@ -658,14 +659,37 @@ public class HumanCostDecision extends CostDecisionMakerBase {
     }
 
     @Override
-    public PaymentDecision visit(final CostRerollDice cost) {
-        int c = cost.getAbilityAmount(ability);
-
-        if (!controller.confirmPayment(cost, Localizer.getInstance().getMessage("lblDoYouWantRollNDiceAction", c, "d" + 6), ability)) {
+    public PaymentDecision visit(final CostRemoveStoredRoll cost) {
+        if (!cost.canPay(ability, player, isEffect())) {
+            return null;
+        }
+        if (cost.getAmount().equals("All")) {
+            return PaymentDecision.number(1);
+        }
+        Card hostCard = ability.getHostCard();
+        Player controller = hostCard.getController();
+        List<Integer> storedRolls = hostCard.getStoredRolls();
+        if (storedRolls == null || storedRolls.isEmpty()) {
+            return null;
+        }
+        if (cost.getValidResult() != null) {
+            int valid = Integer.parseInt(cost.getValidResult());
+            if (storedRolls.contains(valid)) {
+                return PaymentDecision.number(valid);
+            } else {
+                return null;
+            }
+        }
+        if (storedRolls.size() == 1) {
+            PaymentDecision.number(storedRolls.get(0));
+        }
+        List<RollDiceEffect.DieRollResult> storedResults = RollDiceEffect.getResultsList(storedRolls, controller);
+        RollDiceEffect.DieRollResult toReroll = player.getController().chooseRollToModify(storedResults);
+        if (toReroll == null) {
             return null;
         }
 
-        return PaymentDecision.number(c);
+        return PaymentDecision.number(toReroll.getModifiedValue());
     }
 
     @Override

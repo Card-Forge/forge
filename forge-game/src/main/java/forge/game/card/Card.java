@@ -1599,6 +1599,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         view.updateStoredRolls(this);
     }
     public final void replaceStoredRoll(final List<Integer> replacement) {
+        if (storedRolls == null) {
+            storedRolls = Lists.newArrayList();
+        }
         storedRolls.clear();
         storedRolls.addAll(replacement);
         storedRolls.sort(null);

@@ -332,7 +332,7 @@ public class AiCostDecision extends CostDecisionMakerBase {
     }
 
     @Override
-    public PaymentDecision visit(CostRerollDice cost) {
+    public PaymentDecision visit(CostRemoveStoredRoll cost) {
         return null;
     }
 

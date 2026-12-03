@@ -4,6 +4,6 @@ Colors:green
 Types:Creature Die
 PT:*/*
 S:Mode$ Continuous | CharacteristicDefining$ True | SetPower$ X | SetToughness$ X
-A:ST$ RollDice | Cost$ RerollDice | ReplaceStoredResult$ True | Activator$ Player
+A:ST$ Pump | Cost$ RemoveStoredRoll<Replace/6/Result> | StoreDieResult$ Result | Activator$ Player
 SVar:X:Count$StoredRollsSum
 Oracle:

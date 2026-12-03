@@ -411,8 +411,13 @@ public class Cost implements Serializable {
             return new CostRollDice(splitStr[0], splitStr[1], splitStr[2], description);
         }
 
-        if (parse.startsWith("RerollDice")) {
-            return new CostRerollDice();
+        if (parse.startsWith("RemoveStoredRoll<")) {
+            // RemoveStoredRoll<Mode/Sides/ResultSVar/Amount/ValidResult>
+            final String[] splitStr = abCostParse(parse, 5);
+            final String amount = splitStr.length > 3 ? splitStr[3] : "1";
+            final String validResult = splitStr.length > 4 ? splitStr[4] : null;
+            final String description = splitStr.length > 5 ? splitStr[5] : null;
+            return new CostRemoveStoredRoll(splitStr[0], splitStr[1], splitStr[2], amount, validResult, description);
         }
 
         if (parse.startsWith("Discard<")) {
