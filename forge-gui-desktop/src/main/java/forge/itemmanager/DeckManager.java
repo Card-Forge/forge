@@ -27,6 +27,7 @@ import forge.deck.io.DeckPreferences;
 import forge.game.GameFormat;
 import forge.game.GameType;
 import forge.game.IHasGameType;
+import forge.gamemodes.limited.CommanderDraftUtil;
 import forge.gamemodes.quest.QuestWorld;
 import forge.gui.GuiUtils;
 import forge.gui.UiCommand;
@@ -40,7 +41,6 @@ import forge.localinstance.skin.FSkinProp;
 import forge.model.FModel;
 import forge.screens.deckeditor.CDeckEditorUI;
 import forge.screens.deckeditor.SEditorIO;
-import forge.deck.DeckSection;
 import forge.screens.deckeditor.controllers.ACEditorBase;
 import forge.screens.deckeditor.controllers.CEditorCommanderDraftLimited;
 import forge.screens.deckeditor.controllers.CEditorConstructed;
@@ -399,16 +399,20 @@ public final class DeckManager extends ItemManager<DeckProxy> implements IHasGam
                 DeckPreferences.setTinyLeadersDeck((deck != null) ? deck.toString() : "");
                 editorCtrl = new CEditorConstructed(getCDetailPicture(), this.gameType);
                 break;
+            case DuelCommander:
+                screen = FScreen.DECK_EDITOR_CONSTRUCTED;  // re-use "Deck Editor", rather than creating a new top level tab
+                DeckPreferences.setCommanderDeck((deck != null) ? deck.toString() : "");
+                editorCtrl = new CEditorConstructed(getCDetailPicture(), this.gameType);
+                break;
             case Sealed:
                 screen = FScreen.DECK_EDITOR_SEALED;
                 editorCtrl = new CEditorLimited<>(FModel.getDecks().getSealed(), DeckGroup::new, screen, getCDetailPicture());
                 break;
             case Draft:
                 screen = FScreen.DECK_EDITOR_DRAFT;
-                if (deck != null && (deck.getDeck().getTags().contains("CommanderDraft")
-                        || deck.getDeck().has(DeckSection.Commander))) {
+                if (deck != null && CommanderDraftUtil.isCommanderDraftDeck(deck.getDeck())) {
                     editorCtrl = new CEditorCommanderDraftLimited(FModel.getDecks().getDraft(),
-                            screen, getCDetailPicture(), null);
+                            screen, getCDetailPicture());
                 } else {
                     editorCtrl = new CEditorLimited<>(FModel.getDecks().getDraft(), DeckGroup::new, screen, getCDetailPicture());
                 }
@@ -460,6 +464,7 @@ public final class DeckManager extends ItemManager<DeckProxy> implements IHasGam
             case Commander:
             case Oathbreaker:
             case TinyLeaders:
+            case DuelCommander:
             case Constructed:
             case Draft:
             case Sealed:

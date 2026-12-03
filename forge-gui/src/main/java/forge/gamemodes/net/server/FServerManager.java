@@ -3,10 +3,6 @@ package forge.gamemodes.net.server;
 import forge.ai.LobbyPlayerAi;
 import forge.ai.PlayerControllerAi;
 import forge.game.Game;
-import forge.game.GameLogEntry;
-import forge.game.GameView;
-import forge.game.event.GameEvent;
-import forge.game.event.GameEventAddLog;
 import forge.game.player.Player;
 import forge.game.player.PlayerView;
 import forge.gamemodes.match.HostedMatch;
@@ -265,13 +261,17 @@ public final class FServerManager implements IHasForgeLog, HostingServer.Server 
 
             // Bind and start to accept incoming connections.
             final ChannelFuture ch = b.bind(port).sync().channel().closeFuture();
+            final EventLoopGroup boss = bossGroup;
             new Thread(() -> {
                 try {
                     ch.sync();
                 } catch (final InterruptedException e) {
                     netLog.error(e, "Server channel error");
                 } finally {
-                    stopServer();
+                    // A shutting-down group means stopServer closed the channel, and the server may since have restarted
+                    if (!boss.isShuttingDown()) {
+                        stopServer();
+                    }
                 }
             }).start();
             if (startUPnP) {
@@ -326,8 +326,9 @@ public final class FServerManager implements IHasForgeLog, HostingServer.Server 
 
         try {
             if (bossGroup != null) {
-                bossGroup.shutdownGracefully().sync();
-                workerGroup.shutdownGracefully().sync();
+                // Netty's default 2 s quiet period per group made every stop take about 4 s
+                bossGroup.shutdownGracefully(0, 15, TimeUnit.SECONDS).sync();
+                workerGroup.shutdownGracefully(0, 15, TimeUnit.SECONDS).sync();
             }
         } catch (final InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -520,31 +521,6 @@ public final class FServerManager implements IHasForgeLog, HostingServer.Server 
 
     public void updateSlot(final int index, final UpdateLobbyPlayerEvent event) {
         localLobby.applyToSlot(index, event);
-
-        if (event.getReady() != null) {
-            broadcastReadyState(localLobby.getSlot(index).getName(), event.getReady());
-        }
-    }
-
-    private void broadcastReadyState(String playerName, boolean isReady) {
-        int readyCount = 0;
-        int totalPlayers = 0;
-        for (int i = 0; i < localLobby.getNumberOfSlots(); i++) {
-            LobbySlot slot = localLobby.getSlot(i);
-            if (slot.getType() == LobbySlotType.LOCAL || slot.getType() == LobbySlotType.REMOTE) {
-                totalPlayers++;
-                if (slot.isReady()) {
-                    readyCount++;
-                }
-            }
-        }
-        if (isReady) {
-            broadcast(new MessageEvent(String.format("%s is ready (%d/%d players ready)",
-                playerName, readyCount, totalPlayers)));
-        } else {
-            broadcast(new MessageEvent(String.format("%s is not ready (%d/%d players ready)",
-                playerName, readyCount, totalPlayers)));
-        }
     }
 
     public IGuiGame getGui(final int index) {
@@ -935,26 +911,11 @@ public final class FServerManager implements IHasForgeLog, HostingServer.Server 
         netGui.resume();
 
         // Reset delta sync state — reconnecting client has no prior baseline
-        netGui.resetForReconnect();
+        netGui.resetSync();
         netLog.info("[Reconnect] Delta sync state reset for slot {}", slotIndex);
 
-        // Send game state via setGameView protocol (client needs gameView set before openView)
-        netGui.updateGameView();
         netGui.openView(new forge.trackable.TrackableCollection<>(netGui.getLocalPlayers()));
-        netLog.info("[Reconnect] Sent game state and openView to slot {}", slotIndex);
-
-        // Replay the host's log entries to rebuild the client's log on re-connect
-        final GameView gameView = netGui.getGameView();
-        if (gameView != null && gameView.getGameLog() != null) {
-            final List<GameEvent> logEvents = new ArrayList<>();
-            for (final GameLogEntry entry : gameView.getGameLog().getAllEntries()) {
-                logEvents.add(new GameEventAddLog(entry.type(), entry.message(), entry.sourceCard()));
-            }
-            if (!logEvents.isEmpty()) {
-                netGui.replayEvents(logEvents);
-                netLog.info("[Reconnect] Replayed {} game log entries for slot {} ({})", logEvents.size(), slotIndex, client.getUsername());
-            }
-        }
+        netLog.info("[Reconnect] Sent game state, openView and the game log to slot {}", slotIndex);
 
         // Replay current prompt
         final PlayerControllerHuman pch = findRemoteController(slotIndex);
@@ -1192,7 +1153,7 @@ public final class FServerManager implements IHasForgeLog, HostingServer.Server 
                 }
                 // Clean the name before it reaches the slot, not just before it
                 // reaches our own record of the client: the slot name is what
-                // every peer renders and what broadcastReadyState echoes.
+                // every peer renders.
                 final String newName = LogSafe.forDisplay(event.getName(), maxNameLength());
                 event.setName(newName);
                 localLobby.applyToSlot(client.getIndex(), event);
@@ -1202,9 +1163,6 @@ public final class FServerManager implements IHasForgeLog, HostingServer.Server 
                         client.setUsername(newName);
                         broadcast(new MessageEvent(String.format("%s changed their name to %s", oldName, newName)));
                     }
-                }
-                if (event.getReady() != null) {
-                    broadcastReadyState(client.getUsername(), event.getReady());
                 }
                 return;
             } else if (msg instanceof DraftPickEvent pickEvent) {

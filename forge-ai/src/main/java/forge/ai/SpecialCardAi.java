@@ -83,7 +83,7 @@ public class SpecialCardAi {
             final Game game = ai.getGame();
 
             // TODO This is basically removal, so we may want to play this at other times
-            if (!game.getPhaseHandler().is(PhaseType.END_OF_TURN) || game.getPhaseHandler().getNextTurn() != ai) {
+            if (!game.getPhaseHandler().is(PhaseType.END_OF_TURN) || !game.getPhaseHandler().isPlayerNextTurn(ai)) {
                 return new AiAbilityDecision(0, AiPlayDecision.WaitForEndOfTurn);
             }
 
@@ -231,6 +231,12 @@ public class SpecialCardAi {
     // Chain of Smog
     public static class ChainOfSmog {
         public static AiAbilityDecision consider(final Player ai, final SpellAbility sa) {
+            if (forge.ai.simulation.StackLoops.chainLoop(ai)) {
+                // Witherbloom Apprentice: aimed at itself, with nothing to discard, every copy of the Chain is a drain
+                sa.getParent().resetTargets();
+                sa.getParent().getTargets().add(ai);
+                return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+            }
             if (ai.getCardsIn(ZoneType.Hand).isEmpty()) {
                 // to avoid failure to add to stack, provide a legal target opponent first (choosing random at this point)
                 // TODO: this makes the AI target opponents with 0 cards in hand, but bailing from here causes a
@@ -263,7 +269,7 @@ public class SpecialCardAi {
             if (sa.getHostCard().canReceiveCounters(CounterEnumType.P1P1)) {
                 animated.addCounterInternal(CounterEnumType.P1P1, 2, ai, false, null, null);
             }
-            boolean isOppEOT = ph.is(PhaseType.END_OF_TURN) && ph.getNextTurn() == ai;
+            boolean isOppEOT = ph.is(PhaseType.END_OF_TURN) && ph.isPlayerNextTurn(ai);
             boolean isValuableAttacker = ph.is(PhaseType.MAIN1, ai) && ComputerUtilCard.doesSpecifiedCreatureAttackAI(ai, animated);
             boolean isValuableBlocker = combat != null && combat.getDefendingPlayers().contains(ai) && ComputerUtilCard.doesSpecifiedCreatureBlock(ai, animated);
 
@@ -300,8 +306,27 @@ public class SpecialCardAi {
         }
     }
 
+    /**
+     * The names the other copies of the card have already chosen (Meddling Mage, Pithing Needle ...): a second copy that
+     * names the same card adds nothing (#12801, #5896).
+     */
+    public static Set<String> namesTakenByOtherCopies(final Player ai, final SpellAbility sa) {
+        final Set<String> taken = new HashSet<>();
+        final Card host = sa.getHostCard();
+        if (host == null) {
+            return taken;
+        }
+        for (final Card c : ai.getCardsIn(ZoneType.Battlefield)) {
+            if (c != host && c.getName().equals(host.getName())) {
+                taken.addAll(c.getNamedCards());
+            }
+        }
+        taken.remove("");
+        return taken;
+    }
+
     public static class PithingNeedle {
-        // TODO Build out exclusion list based off cards in my deck and cards that other needles have chosen
+        // TODO Build out exclusion list based off cards in my deck
         public static String chooseCard(final Player ai, final SpellAbility sa) {
             String keyCardChoice = chooseCardViaKeyCard(ai, sa);
             if (keyCardChoice != null) {
@@ -398,13 +423,17 @@ public class SpecialCardAi {
 
             String bestKeyCard = null;
             int bestScore = Integer.MIN_VALUE;
+            final Set<String> taken = namesTakenByOtherCopies(ai, sa);
 
             for (Player opp : ai.getOpponents()) {
+                if (opp.getRegisteredPlayer() == null || opp.getRegisteredPlayer().getDeck() == null) {
+                    continue;
+                }
                 List<String> keyCards = opp.getRegisteredPlayer().getDeck().getKeyCards();
 
                 for (Card c : opp.getAllCards()) {
                     String name = c.getName();
-                    if (!keyCards.contains(name)) {
+                    if (!keyCards.contains(name) || taken.contains(name)) {
                         continue;
                     }
 
@@ -505,6 +534,7 @@ public class SpecialCardAi {
                 }
             }
 
+            namesTakenByOtherCopies(ai, sa).forEach(nameToScore::remove);
             if (nameToScore.isEmpty()) {
                 return null;
             }
@@ -1171,7 +1201,7 @@ public class SpecialCardAi {
             PhaseHandler ph = ai.getGame().getPhaseHandler();
             CardCollection availableGates = CardLists.filter(ai.getCardsIn(ZoneType.Library), CardPredicates.isType("Gate"));
 
-            if (ph.is(PhaseType.END_OF_TURN) && ph.getNextTurn() == ai && !availableGates.isEmpty()) {
+            if (ph.is(PhaseType.END_OF_TURN) && ph.isPlayerNextTurn(ai) && !availableGates.isEmpty()) {
                 return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
             }
 
@@ -1350,10 +1380,10 @@ public class SpecialCardAi {
             // TODO: Any other bad effects like that?
             boolean blackViseOTB = game.getCardsIn(ZoneType.Battlefield).anyMatch(CardPredicates.nameEquals("Black Vise"));
 
-            if (ph.getNextTurn().equals(ai) && ph.is(PhaseType.MAIN2)
+            if (ph.isPlayerNextTurn(ai) && ph.is(PhaseType.MAIN2)
                     && ai.getSpellsCastLastTurn() == 0
                     && ai.getSpellsCastThisTurn() == 0
-                    && ai.getLandsPlayedLastTurn() == 0) {
+                    && ai.getLandsPlayedMyLastTurn() == 0) {
                 // We're in a situation when we have nothing castable in hand, something needs to be done
                 if (!blackViseOTB) {
                     // exile-loot +1 card when at max hand size, hoping to get a workable spell or land
@@ -1474,25 +1504,45 @@ public class SpecialCardAi {
 
     // Phyrexian Dreadnought
     public static class PhyrexianDreadnought {
-        public static CardCollection reviseCreatureSacList(final Player ai, final SpellAbility sa, final CardCollection choices) {
-            choices.sort(ComputerUtilCard.getCachedCreatureComparator());
+        /** The power the trigger needs: "total power 12 or greater". */
+        static final int NEEDED = 12;
+
+        /**
+         * The creatures to sacrifice: from the full legal candidate pool (not only the generic chooser's preliminary
+         * selections), the cheapest ones that add up to 12 power, and no more than needed. When the legal candidates
+         * cannot reach 12, nothing is chosen: the Dreadnought dies either way and the creatures stay.
+         */
+        public static CardCollection reviseCreatureSacList(final Player ai, final SpellAbility sa, final CardCollection eligibleChoices) {
+            final String source = ComputerUtilAbility.getAbilitySourceName(sa);
+            final CardCollection pool = CardLists.filter(eligibleChoices,
+                    c -> !c.getName().equals(source) // not worth it sac'ing another Dreadnaught
+                    && c.getNetPower() >= 1); // others contribute nothing to the requirement
+            pool.sort(ComputerUtilCard.getCachedCreatureComparator()); // worst first
+            int available = 0;
+            for (final Card c : pool) {
+                available += c.getNetPower();
+            }
+            if (available < NEEDED) {
+                return new CardCollection();
+            }
+            final List<Card> toSac = Lists.newArrayList();
             int power = 0;
-            List<Card> toKeep = Lists.newArrayList();
-            for (Card c : choices) {
-                if (c.getName().equals(ComputerUtilAbility.getAbilitySourceName(sa))) {
-                    continue; // not worth it sac'ing another Dreadnaught
-                }
-                if (c.getNetPower() < 1) {
-                    continue; // contributes nothing to Dreadnought requirements
-                }
-                if (power >= 12) {
+            for (final Card c : pool) {
+                if (power >= NEEDED) {
                     break;
                 }
-                toKeep.add(c);
+                toSac.add(c);
                 power += c.getNetPower();
             }
-
-            return new CardCollection(toKeep);
+            // the last one added may have made an earlier, better one unnecessary: give those back, best first
+            for (int i = toSac.size() - 1; i >= 0; i--) {
+                final Card c = toSac.get(i);
+                if (power - c.getNetPower() >= NEEDED) {
+                    toSac.remove(i);
+                    power -= c.getNetPower();
+                }
+            }
+            return new CardCollection(toSac);
         }
     }
 
@@ -2063,10 +2113,10 @@ public class SpecialCardAi {
             // TODO: Consider effects like "whenever a player draws a card, he loses N life" (e.g. Nekusar, the Mindraiser),
             //       and effects that draw an additional card whenever a card is drawn.
 
-            if (ph.getNextTurn().equals(ai) && ph.is(PhaseType.END_OF_TURN)
+            if (ph.isPlayerNextTurn(ai) && ph.is(PhaseType.END_OF_TURN)
                     && ai.getSpellsCastLastTurn() == 0
                     && ai.getSpellsCastThisTurn() == 0
-                    && ai.getLandsPlayedLastTurn() == 0) {
+                    && ai.getLandsPlayedMyLastTurn() == 0) {
                 // We're in a situation when we have nothing castable in hand, something needs to be done
                 if (!blackViseOTB) {
                     // draw +1 card when at max hand size, hoping to draw a workable spell or land
@@ -2096,7 +2146,7 @@ public class SpecialCardAi {
             CardCollectionView cardsInGY = ai.getCardsIn(ZoneType.Graveyard);
             if (cardsInGY.size() == 0) {
                 return false;
-            } else if (ai.getGame().getPhaseHandler().getPlayerTurn() != ai) {
+            } else if (!ai.getGame().getPhaseHandler().isPlayerTurn(ai)) {
                 // The AI is not very good at deciding for what to viably do during the opp's turn when this
                 // comes from an instant speed effect (e.g. Magus of the Will)
                 return false;

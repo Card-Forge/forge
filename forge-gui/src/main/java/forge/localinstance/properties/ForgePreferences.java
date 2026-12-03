@@ -17,13 +17,18 @@
  */
 package forge.localinstance.properties;
 
+import java.util.Collection;
 import java.util.EnumSet;
 import java.util.Set;
 import java.util.StringJoiner;
+import java.util.TreeSet;
 
 import forge.MulliganDefs;
+import forge.card.CardEdition;
+import forge.card.SetExclusions;
 import forge.game.GameLogEntryType;
 import forge.game.GameLogVerbosity;
+import forge.util.FileUtil;
 
 public class ForgePreferences extends AbstractPreferences<ForgePreferences.FPref> {
 
@@ -43,6 +48,7 @@ public class ForgePreferences extends AbstractPreferences<ForgePreferences.FPref
         // Mobile only
         UI_LANDSCAPE_MODE ("false"),
         UI_FULLSCREEN_MODE ("false"),
+        UI_BORDERLESS_FULLSCREEN ("false"),
         UI_KEEP_MOUSE_IN_FULLSCREEN ("false"),
         UI_VIDEO_MODE ("720p"),
         UI_SELECTOR_MODE ("Default"),
@@ -56,6 +62,7 @@ public class ForgePreferences extends AbstractPreferences<ForgePreferences.FPref
         UI_SHOW_FPS("false"),
         UI_ENABLE_DISPOSE_TEXTURES("false"),
         UI_AUTO_CACHE_SIZE("false"),
+        UI_ANDROID_ORIGINAL_TEXTURE_QUALITY("false"),
         UI_ARROW_OPTION("Default"),
         UI_LOAD_UNKNOWN_CARDS("true"),
         UI_SINGLE_CARD_ZOOM("false"),
@@ -63,7 +70,7 @@ public class ForgePreferences extends AbstractPreferences<ForgePreferences.FPref
         MATCH_HOT_SEAT_MODE("false"),
 
         UI_MATCHES_PER_GAME("3"),
-        UI_APPLIED_VARIANTS(""),
+        UI_LOBBY_SETUP(""),
         UI_RANDOM_FOIL ("false"),
         UI_AVATARS ("0,1"),
         UI_SLEEVES ("0,1"),
@@ -77,10 +84,12 @@ public class ForgePreferences extends AbstractPreferences<ForgePreferences.FPref
         UI_OVERLAY_ABILITY_ICONS("true"),
         UI_OVERLAY_DRAFT_RANKING("true"),
         UI_ENABLE_ONLINE_IMAGE_FETCHER ("true"),
+        UI_CACHE_CARD_FRAMES ("true"),
         UI_CARD_DOWNLOAD_LANG ("en"),
         UI_PREFER_LANG_FOR_UNIQUE_CARDS ("false"),
         UI_PREFERRED_ART("LATEST_ART_ALL_EDITIONS"),
         UI_SMART_CARD_ART("true"),
+        UI_EXCLUDED_SETS(""), // entries read by SetExclusions
         UI_AUTO_AIDECK_SELECTION("true"),
         UI_DISABLE_CARD_IMAGES ("false"),
         UI_REVERSE_PROMPT_BUTTON ("false"),
@@ -157,7 +166,6 @@ public class ForgePreferences extends AbstractPreferences<ForgePreferences.FPref
         UI_REMIND_ON_PRIORITY ("false"),
         UI_CARD_COUNTER_DISPLAY_TYPE(ForgeConstants.CounterDisplayType.TEXT.getName()),
         UI_CARD_COUNTER_DISPLAY_LOCATION(ForgeConstants.CounterDisplayLocation.TOP.getName()),
-        UI_LOAD_NONLEGAL_CARDS("true"),
         ALLOW_CUSTOM_CARDS_IN_DECKS_CONFORMANCE("false"),
         UI_ALLOW_ORDER_GRAVEYARD_WHEN_NEEDED ("Never"),
         UI_UNDO_MODE (ForgeConstants.UNDO_MODE_FREE),
@@ -205,13 +213,14 @@ public class ForgePreferences extends AbstractPreferences<ForgePreferences.FPref
         SUBMENU_SANCTIONED ("true"),
         SUBMENU_ONLINE ("false"),
         SUBMENU_GAUNTLET ("false"),
+        SUBMENU_ROGUE ("true"),
         SUBMENU_QUEST ("false"),
         SUBMENU_PUZZLE("false"),
         SUBMENU_SETTINGS ("false"),
         SUBMENU_UTILITIES ("false"),
 
         UI_CURRENT_AI_PROFILE ("Default"),
-        MATCH_AI_SIDEBOARDING_MODE("Human For AI"),
+        MATCH_AI_SIDEBOARDING_MODE("AI"),
         MATCH_AI_TIMEOUT("5"),
         MATCH_AI_FLAT_MONTE_CARLO("true"),
         UI_ENABLE_AI_CHEATS ("false"),
@@ -362,7 +371,9 @@ public class ForgePreferences extends AbstractPreferences<ForgePreferences.FPref
 
         LAST_IMPORTED_CUBE_ID(""),
 
-        ADV_DISPLAY_PRICE_IN_REWARD_SCREEN("true");
+        ADV_DISPLAY_PRICE_IN_REWARD_SCREEN("true"),
+
+        WELCOME_SHOWN("true");
 
         private final String strDefaultVal;
 
@@ -432,6 +443,12 @@ public class ForgePreferences extends AbstractPreferences<ForgePreferences.FPref
     /** Instantiates a ForgePreferences object. */
     public ForgePreferences() {
         super(ForgeConstants.MAIN_PREFS_FILE, FPref.class);
+        // the removed Un-card setting became an exclusion of the Funny tag; saving drops the old line
+        if (FileUtil.readFile(ForgeConstants.MAIN_PREFS_FILE).contains("UI_LOAD_NONLEGAL_CARDS=false")) {
+            Set<String> excluded = getPrefSet(FPref.UI_EXCLUDED_SETS);
+            excluded.add(SetExclusions.tagEntry(CardEdition.FUNNY_TAG));
+            setPrefSet(FPref.UI_EXCLUDED_SETS, excluded);
+        }
     }
 
     /** Parse the custom log types preference into a Set. */
@@ -458,6 +475,21 @@ public class ForgePreferences extends AbstractPreferences<ForgePreferences.FPref
             }
         }
         setPref(FPref.DEV_LOG_CUSTOM_TYPES, sj.toString());
+        save();
+    }
+
+    public Set<String> getPrefSet(final FPref pref) {
+        final Set<String> entries = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        for (String entry : getPref(pref).split(",")) {
+            if (!entry.isBlank()) {
+                entries.add(entry.trim());
+            }
+        }
+        return entries;
+    }
+
+    public void setPrefSet(final FPref pref, final Collection<String> entries) {
+        setPref(pref, String.join(",", entries));
         save();
     }
 

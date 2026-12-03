@@ -6,7 +6,7 @@ import forge.Forge;
 import forge.Graphics;
 import forge.MulliganDefs;
 import forge.StaticData;
-import forge.adventure.util.Config;
+import forge.adventure.util.WindowMode;
 import forge.ai.AiProfileUtil;
 import forge.assets.*;
 import forge.game.GameLogEntryType;
@@ -144,15 +144,21 @@ public class SettingsPage extends TabPage<SettingsScreen> {
                 Forge.getLocalizer().getMessage("lblMinimizeScreenLock"),
                 Forge.getLocalizer().getMessage("nlMinimizeScreenLock")), 0);*/
         } else {
-            //fullscreen
-            lstSettings.addItem(new BooleanSetting(FPref.UI_FULLSCREEN_MODE,
-                Forge.getLocalizer().getMessage("lblFullScreenMode"),
-                Forge.getLocalizer().getMessage("nlFullScreenMode")) {
+            //windowed, fullscreen or borderless fullscreen, stored as two settings, see WindowMode
+            lstSettings.addItem(new CustomSelectSetting(FPref.UI_FULLSCREEN_MODE,
+                Forge.getLocalizer().getMessage("lblDisplayMode"),
+                Forge.getLocalizer().getMessage("nlDisplayMode"),
+                WindowMode.getAvailableLabels()) {
                     @Override
-                    public void select() {
-                        super.select();
-                        Config.instance().getSettingData().fullScreen = FModel.getPreferences().getPrefBoolean(FPref.UI_FULLSCREEN_MODE);
-                        Config.instance().saveSettings();
+                    protected String getCurrentValue() {
+                        return WindowMode.getCurrent().getLabel();
+                    }
+                    @Override
+                    public void valueChanged(String newValue) {
+                        WindowMode mode = WindowMode.fromLabel(newValue);
+                        if (mode != null) {
+                            mode.apply();
+                        }
                     }
                 }, 0);
             lstSettings.addItem(new BooleanSetting(FPref.UI_KEEP_MOUSE_IN_FULLSCREEN,
@@ -560,24 +566,6 @@ public class SettingsPage extends TabPage<SettingsScreen> {
                         );
                 }
             }, 3);
-        lstSettings.addItem(new BooleanSetting(FPref.UI_LOAD_NONLEGAL_CARDS,
-            Forge.getLocalizer().getMessage("lblEnableNonLegalCards"),
-            Forge.getLocalizer().getMessage("nlEnableNonLegalCards")) {
-                @Override
-                public void select() {
-                    super.select();
-                    FOptionPane.showConfirmDialog(
-                        Forge.getLocalizer().getMessage("lblRestartForgeDescription"),
-                        Forge.getLocalizer().getMessage("lblRestartForge"),
-                        Forge.getLocalizer().getMessage("lblRestart"),
-                        Forge.getLocalizer().getMessage("lblLater"), result -> {
-                            if (result) {
-                                Forge.restart(true);
-                            }
-                        }
-                    );
-                }
-            }, 3);
         lstSettings.addItem(new BooleanSetting(FPref.ALLOW_CUSTOM_CARDS_IN_DECKS_CONFORMANCE,
             Forge.getLocalizer().getMessage("lblAllowCustomCardsInDecks"),
             Forge.getLocalizer().getMessage("nlAllowCustomCardsInDecks")) {
@@ -639,6 +627,27 @@ public class SettingsPage extends TabPage<SettingsScreen> {
         lstSettings.addItem(new BooleanSetting(FPref.UI_ENABLE_ONLINE_IMAGE_FETCHER,
             Forge.getLocalizer().getMessage("cbImageFetcher"),
             Forge.getLocalizer().getMessage("nlImageFetcher")), 4);
+        if (GuiBase.isAndroid()) {
+            lstSettings.addItem(new BooleanSetting(FPref.UI_ANDROID_ORIGINAL_TEXTURE_QUALITY,
+                Forge.getLocalizer().getMessage("cbOriginalTextureQuality"),
+                Forge.getLocalizer().getMessage("nlOriginalTextureQuality")) {
+                    @Override
+                    public void select() {
+                        super.select();
+                        // Reload card textures using the newly selected decode settings.
+                        ImageCache.getInstance().disposeTextures();
+                    }
+                }, 4);
+        }
+        lstSettings.addItem(new BooleanSetting(FPref.UI_CACHE_CARD_FRAMES,
+            Forge.getLocalizer().getMessage("cbCacheCardFrames"),
+            Forge.getLocalizer().getMessage("nlCacheCardFrames")) {
+                @Override
+                public void select() {
+                    super.select();
+                    forge.card.CardImageRenderer.setFrameCacheEnabled(FModel.getPreferences().getPrefBoolean(FPref.UI_CACHE_CARD_FRAMES));
+                }
+            }, 4);
         final Map<String, String> cardLangMapping = ForgeConstants.getScryfallCardLanguageMapping();
         lstSettings.addItem(new CustomSelectSetting(FPref.UI_CARD_DOWNLOAD_LANG, "Card art language",
                 "Preferred language for downloaded card images",
@@ -678,6 +687,21 @@ public class SettingsPage extends TabPage<SettingsScreen> {
                     super.select();
                     FModel.getMagicDb().setEnableSmartCardArtSelection(
                         FModel.getPreferences().getPrefBoolean(FPref.UI_SMART_CARD_ART));
+                }
+            }, 4);
+        lstSettings.addItem(new Setting(FPref.UI_EXCLUDED_SETS,
+            Forge.getLocalizer().getMessage("lblExcludedSets"),
+            Forge.getLocalizer().getMessage("nlExcludedSets")) {
+                private String count = String.valueOf(FModel.getExcludedEditionCodes().size());
+
+                @Override
+                public void select() {
+                    Forge.openScreen(new ExcludedSetsScreen(() -> count = String.valueOf(FModel.getExcludedEditionCodes().size())));
+                }
+                @Override
+                public void drawPrefValue(Graphics g, FSkinFont font, FSkinColor color,
+                                          float x, float y, float w, float h) {
+                    g.drawText(count, font, color, x, y, w, h, false, Align.right, false);
                 }
             }, 4);
         lstSettings.addItem(new BooleanSetting(FPref.UI_OVERLAY_FOIL_EFFECT,
@@ -1017,19 +1041,23 @@ public class SettingsPage extends TabPage<SettingsScreen> {
             Forge.openScreen(new CustomSelectScreen());
         }
 
+        //the option shown as selected; override when the value isn't stored in this one preference
+        protected String getCurrentValue() {
+            if(pref instanceof FPref) {
+                return FModel.getPreferences().getPref((FPref) pref);
+            } else if(pref instanceof ForgeNetPreferences.FNetPref) {
+                return FModel.getNetPreferences().getPref((ForgeNetPreferences.FNetPref) pref);
+            }
+            return null;
+        }
+
         private class CustomSelectScreen extends FScreen {
             private final FList<String> lstOptions;
             private final String currentValue;
 
             private CustomSelectScreen() {
                 super("Select " + label.substring(0, label.length() - 1));
-                if(pref instanceof FPref) {
-                    currentValue = FModel.getPreferences().getPref((FPref) pref);
-                } else if(pref instanceof ForgeNetPreferences.FNetPref) {
-                    currentValue = FModel.getNetPreferences().getPref((ForgeNetPreferences.FNetPref) pref);
-                } else {
-                    currentValue = null;
-                }
+                currentValue = getCurrentValue();
                 lstOptions = add(new FList<>(options));
                 lstOptions.setListItemRenderer(new FList.DefaultListItemRenderer<String>() {
                     @Override
@@ -1078,15 +1106,8 @@ public class SettingsPage extends TabPage<SettingsScreen> {
 
         @Override
         public void drawPrefValue(Graphics g, FSkinFont font, FSkinColor color, float x, float y, float w, float h) {
-            String value;
-            if(pref instanceof FPref) {
-                value = FModel.getPreferences().getPref((FPref)pref);
-            } else if(pref instanceof ForgeNetPreferences.FNetPref) {
-                value = FModel.getNetPreferences().getPref((ForgeNetPreferences.FNetPref)pref);
-            } else {
-                value = "";
-            }
-            g.drawText(value, font, color, x, y, w, h, false, Align.right, false);
+            String value = getCurrentValue();
+            g.drawText(value == null ? "" : value, font, color, x, y, w, h, false, Align.right, false);
         }
     }
 

@@ -5,8 +5,11 @@ import forge.game.GameEntity;
 import forge.game.ability.AbilityKey;
 import forge.game.ability.SpellAbilityEffect;
 import forge.game.card.Card;
+import java.util.Collections;
+import java.util.List;
 import forge.game.event.GameEventCombatChanged;
 import forge.game.player.Player;
+import forge.game.player.PlayerController;
 import forge.game.spellability.SpellAbility;
 import forge.game.spellability.SpellAbilityStackInstance;
 import forge.util.Lang;
@@ -20,7 +23,8 @@ public class ChangeCombatantsEffect extends SpellAbilityEffect {
 
         // should update when adding effects for defined blocker
         sb.append("Reselect the defender of ");
-        sb.append(Lang.joinHomogenous(getTargetCards(sa)));
+        final List<Card> targets = getTargetCards(sa);
+        sb.append(targets.isEmpty() ? "target creature" : Lang.joinHomogenous(targets)).append(".");
 
         return sb.toString();
     }
@@ -36,7 +40,8 @@ public class ChangeCombatantsEffect extends SpellAbilityEffect {
         for (final Card c : getTargetCards(sa)) {
             String cardString = c.getTranslatedName() + " (" + c.getId() + ")";
             if (isOptional && !activator.getController().confirmAction(sa, null,
-                    Localizer.getInstance().getMessage("lblChangeCombatantOption", cardString), null)) {
+                    Localizer.getInstance().getMessage("lblChangeCombatantOption", cardString), c,
+                    PlayerController.affectedCardsParams(Collections.singletonList(c)))) {
                 continue;
             }
 
