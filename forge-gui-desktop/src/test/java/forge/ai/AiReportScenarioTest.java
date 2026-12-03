@@ -191,6 +191,16 @@ public class AiReportScenarioTest extends AITest {
             if (game.getStack().isEmpty()) { throw new IllegalStateException("the opponent's ability did not reach the stack"); }
         }
 
+        /** An opponent's ability, written as a script, on the stack with a player already chosen as its target. */
+        void opponentStacksAbilityTargeting(final String abilityScript, final Player target) {
+            final Card card = bf("Grizzly Bears", opp);
+            final SpellAbility sa = forge.game.ability.AbilityFactory.getAbility(abilityScript, card);
+            sa.getTargets().add(target);
+            sa.setActivatingPlayer(opp);
+            game.getStack().add(sa);
+            if (game.getStack().isEmpty()) { throw new IllegalStateException("the opponent's ability did not reach the stack"); }
+        }
+
         /** A creature of the player that died this turn (it entered the graveyard from the battlefield, as Thrilling Encore wants). */
         void creatureDiesThisTurn(final Player p) {
             game.getAction().moveToGraveyard(bf("Grizzly Bears", p), null);
@@ -2701,14 +2711,27 @@ public class AiReportScenarioTest extends AITest {
         l.add(noPlay("eladamri", "Mistcaller is kept against Thrilling Encore with no creature that died this turn", Fid.EXACT, M1, false, "Mistcaller",
                 c -> { c.bf("Plains", 4, c.ai); c.bf("Mistcaller", c.ai); c.opponentStacksAbility("AB$ ChangeZone | Cost$ 0 | Origin$ Graveyard | Destination$ Battlefield | Defined$ ValidGraveyard Creature.ThisTurnEnteredFrom_Battlefield | GainControl$ True"); }));
         l.add(noPlay("eladamri", "Hallowed Moonlight against a return of nonCreature cards (ValidGraveyard Card.nonCreature)", Fid.EXACT, M1, false, "Hallowed Moonlight",
-                c -> { c.bf("Plains", 4, c.ai); c.hand("Hallowed Moonlight", c.ai); c.opponentStacksAbility("AB$ ChangeZone | Cost$ 0 | Origin$ Graveyard | Destination$ Battlefield | Defined$ ValidGraveyard Card.nonCreature | GainControl$ True"); }));
+                c -> { c.bf("Plains", 4, c.ai); c.hand("Hallowed Moonlight", c.ai); c.gy("Lightning Bolt", c.opp); c.opponentStacksAbility("AB$ ChangeZone | Cost$ 0 | Origin$ Graveyard | Destination$ Battlefield | Defined$ ValidGraveyard Card.nonCreature | GainControl$ True"); }));
+        // a ChangeZoneAll that targets a player moves only that player's cards: creatures in another graveyard do not count
+        l.add(noPlay("eladamri", "Hallowed Moonlight against a player-targeted ChangeZoneAll aimed at the AI, whose graveyard has no creature (the opponent's has)", Fid.EXACT, M1, false, "Hallowed Moonlight",
+                c -> { c.bf("Plains", 4, c.ai); c.hand("Hallowed Moonlight", c.ai); c.gy("Grizzly Bears", c.opp); c.opponentStacksAbilityTargeting("AB$ ChangeZoneAll | Cost$ 0 | ValidTgts$ Player | Origin$ Graveyard | Destination$ Battlefield | ChangeType$ Creature", c.ai); }));
+        l.add(noPlay("eladamri", "Mistcaller is kept against a player-targeted ChangeZoneAll aimed at the AI, whose graveyard has no creature (the opponent's has)", Fid.EXACT, M1, false, "Mistcaller",
+                c -> { c.bf("Plains", 4, c.ai); c.bf("Mistcaller", c.ai); c.gy("Grizzly Bears", c.opp); c.opponentStacksAbilityTargeting("AB$ ChangeZoneAll | Cost$ 0 | ValidTgts$ Player | Origin$ Graveyard | Destination$ Battlefield | ChangeType$ Creature", c.ai); }));
+        l.add(play("eladamri", "Hallowed Moonlight against a player-targeted ChangeZoneAll aimed at the AI, whose graveyard has a creature", Fid.EXACT, M1, false, "Hallowed Moonlight",
+                c -> { c.bf("Plains", 4, c.ai); c.hand("Hallowed Moonlight", c.ai); c.gy("Grizzly Bears", c.ai); c.opponentStacksAbilityTargeting("AB$ ChangeZoneAll | Cost$ 0 | ValidTgts$ Player | Origin$ Graveyard | Destination$ Battlefield | ChangeType$ Creature", c.ai); }));
+        l.add(play("eladamri", "Mistcaller's sacrifice against a player-targeted ChangeZoneAll aimed at the AI, whose graveyard has a creature", Fid.EXACT, M1, false, "Mistcaller",
+                c -> { c.bf("Plains", 4, c.ai); c.bf("Mistcaller", c.ai); c.gy("Grizzly Bears", c.ai); c.opponentStacksAbilityTargeting("AB$ ChangeZoneAll | Cost$ 0 | ValidTgts$ Player | Origin$ Graveyard | Destination$ Battlefield | ChangeType$ Creature", c.ai); }));
+        l.add(play("eladamri", "Hallowed Moonlight against an untargeted ChangeZoneAll (every graveyard) with a creature only in the opponent's", Fid.EXACT, M1, false, "Hallowed Moonlight",
+                c -> { c.bf("Plains", 4, c.ai); c.hand("Hallowed Moonlight", c.ai); c.gy("Grizzly Bears", c.opp); c.opponentStacksAbility("AB$ ChangeZoneAll | Cost$ 0 | Origin$ Graveyard | Destination$ Battlefield | ChangeType$ Creature"); }));
         l.add(noPlay("eladamri", "Hallowed Moonlight with no creature entering (empty stack)", Fid.EXACT, M1, false, "Hallowed Moonlight",
                 c -> { c.bf("Plains", 4, c.ai); c.hand("Hallowed Moonlight", c.ai); c.bf("Eladamri, Korvecdal", c.opp); }));
         // Asmodeus the Archfiend: the guards are asked directly (the AI's own choice to return the cards is partly a dice roll). The draw
-        // is refused when the life cannot cover what is exiled with it, the new cards and the eight-life reserve: 20 life covers 4
-        // exiled cards (4 + 7 + 8 = 19 < 20) and not 5 (5 + 7 + 8 = 20); the return when the life loss would leave the AI at 0 or less
-        l.add(new Scenario("asmodeus", "draw seven with 5 cards already exiled at 20 life is refused", Fid.EXACT, "MAIN2", true,
-                c -> c.asmodeusSetup(20, 5, 0), c -> c.asmodeusRefuses(ApiType.Draw) ? null : "the draw was not refused"));
+        // is refused when the life cannot cover what is exiled with it, the new cards and the eight-life reserve: 20 life covers 5
+        // exiled cards (5 + 7 = 12, leaving exactly the eight-life floor) and not 6 (6 + 7 = 13, leaving 7); the return when the life loss would leave the AI at 0 or less
+        l.add(new Scenario("asmodeus", "draw seven with 6 cards already exiled at 20 life (leaves 7, under the floor) is refused", Fid.EXACT, "MAIN2", true,
+                c -> c.asmodeusSetup(20, 6, 0), c -> c.asmodeusRefuses(ApiType.Draw) ? null : "the draw was not refused"));
+        l.add(new Scenario("asmodeus", "draw seven with 5 cards already exiled at 20 life (leaves exactly the floor of 8) is allowed", Fid.EXACT, "MAIN2", true,
+                c -> c.asmodeusSetup(20, 5, 0), c -> c.asmodeusRefuses(ApiType.Draw) ? "the draw was refused at exactly the life floor" : null));
         l.add(new Scenario("asmodeus", "draw seven with 4 cards already exiled at 20 life is allowed", Fid.EXACT, "MAIN2", true,
                 c -> c.asmodeusSetup(20, 4, 0), c -> c.asmodeusRefuses(ApiType.Draw) ? "the draw was refused" : null));
         l.add(new Scenario("asmodeus", "draw seven with plenty of life and nothing exiled is allowed", Fid.EXACT, "MAIN2", true,

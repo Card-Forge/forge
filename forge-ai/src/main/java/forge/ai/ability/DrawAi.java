@@ -64,7 +64,7 @@ public class DrawAi extends SpellAbilityAi {
                 final int cards = AbilityUtils.calculateAmount(sa.getHostCard(), sa.getParamOrDefault("NumCards", "1"), sa);
                 final int exiled = forge.game.card.CardLists.filter(ai.getCardsIn(ZoneType.Exile),
                         forge.game.card.CardPredicates.isExiledWith(c)).size();
-                if (ai.getCardsIn(ZoneType.Library).size() < cards + 3 || ai.getLife() <= exiled + cards + LifeDrawGuard.LIFE_FLOOR) {
+                if (ai.getCardsIn(ZoneType.Library).size() < cards + 3 || ai.getLife() < exiled + cards + LifeDrawGuard.LIFE_FLOOR) {
                     return true;
                 }
             }

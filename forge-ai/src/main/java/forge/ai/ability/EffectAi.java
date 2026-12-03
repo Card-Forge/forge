@@ -899,6 +899,9 @@ public class EffectAi extends SpellAbilityAi {
     private static boolean creatureAvailable(final SpellAbility node, final SpellAbility chooser, final Player activator) {
         final Card host = node.getHostCard();
         final Game game = activator.getGame();
+        if (node.getApi() == ApiType.ChangeZoneAll) {
+            return creatureInChangeZoneAll(node, activator);
+        }
         if (node.usesTargeting() && !node.getTargets().getTargetCards().isEmpty()) {
             return anyCreature(node.getTargets().getTargetCards());
         }
@@ -922,9 +925,7 @@ public class EffectAi extends SpellAbilityAi {
                 ? List.of(ZoneType.Hand, ZoneType.Library, ZoneType.Graveyard, ZoneType.Exile)
                 : ZoneType.listValueOf(origin);
         final Iterable<Player> players;
-        if (node.getApi() == ApiType.ChangeZoneAll) {
-            players = game.getPlayers();
-        } else if (node.hasParam("DefinedPlayer")) {
+        if (node.hasParam("DefinedPlayer")) {
             players = AbilityUtils.getDefinedPlayers(host, node.getParam("DefinedPlayer"), node);
         } else {
             players = List.of(activator);
@@ -932,6 +933,35 @@ public class EffectAi extends SpellAbilityAi {
         final CardCollection cards = new CardCollection();
         for (final Player p : players) {
             cards.addAll(p.getCardsIn(zones));
+        }
+        return anyCreature(CardLists.getValidCards(cards, node.getParam("ChangeType"), activator, host, node));
+    }
+
+    /**
+     * The cards a ChangeZoneAll takes, the way ChangeZoneAllEffect picks them: the origin zones of every player, unless
+     * the ability targets players or defines them ("Defined$ You", "ValidTgts$ Player"): then only theirs. The creatures
+     * of a player it does not touch do not count.
+     */
+    private static boolean creatureInChangeZoneAll(final SpellAbility node, final Player activator) {
+        if (!node.hasParam("ChangeType")) {
+            return false;
+        }
+        final Card host = node.getHostCard();
+        final Game game = activator.getGame();
+        final String origin = node.getParamOrDefault("Origin", "All");
+        final List<ZoneType> zones = origin.equals("All")
+                ? List.of(ZoneType.Hand, ZoneType.Library, ZoneType.Graveyard, ZoneType.Exile)
+                : ZoneType.listValueOf(origin);
+        final CardCollection cards = new CardCollection();
+        if ((!node.usesTargeting() && !node.hasParam("Defined")) || node.hasParam("UseAllOriginZones")) {
+            cards.addAll(game.getCardsIn(zones));
+        } else {
+            final Iterable<Player> players = node.hasParam("Defined")
+                    ? AbilityUtils.getDefinedPlayers(host, node.getParam("Defined"), node)
+                    : node.getTargets().getTargetPlayers();
+            for (final Player p : players) {
+                cards.addAll(p.getCardsIn(zones));
+            }
         }
         return anyCreature(CardLists.getValidCards(cards, node.getParam("ChangeType"), activator, host, node));
     }
