@@ -57,7 +57,7 @@ public class CardImageRenderer {
     private static final float BASE_IMAGE_HEIGHT = 504;
     private static float MANA_SYMBOL_SIZE, PT_BOX_WIDTH, HEADER_PADDING, BORDER_THICKNESS;
     private static FSkinFont ADV_NAME_FONT, ADV_TYPE_FONT; //smaller fonts for the bars of an adventure or prepared spell
-    private static FSkinFont NAME_FONT, TYPE_FONT, TEXT_FONT, PT_FONT, LEVEL_FONT; //LEVEL_FONT: the small "LEVEL" label of a Leveler level
+    private static FSkinFont NAME_FONT, TYPE_FONT, TEXT_FONT, ARTIST_FONT, PT_FONT, LEVEL_FONT; //LEVEL_FONT: the small "LEVEL" label of a Leveler level
     private static float prevImageWidth, prevImageHeight;
     private static final float BLACK_BORDER_THICKNESS_RATIO = 0.021f;
     public static final Color[] VEHICLE_PTBOX_COLOR = new Color[] { Color.valueOf("#A36C42") };
@@ -255,6 +255,11 @@ public class CardImageRenderer {
         return fSkinFont.getCapHeight();
     }
 
+    /** Uses the same sizing rule for the artist line on regular and split cards. */
+    private static FSkinFont getArtistFont(float availableHeight) {
+        return FSkinFont.forHeight(Math.max(8f, availableHeight * 0.7f));
+    }
+
     private static float getAscent(FSkinFont fSkinFont) {
         if (fSkinFont == null)
             return 0f;
@@ -305,8 +310,13 @@ public class CardImageRenderer {
         HEADER_PADDING = 5 * ratio;
         NAME_FONT = FSkinFont.forCardHeight(MANA_SYMBOL_SIZE);
         TYPE_FONT = FSkinFont.forCardHeight(MANA_SYMBOL_SIZE * 0.9f);
-        TEXT_FONT = FSkinFont.forHeight(MANA_SYMBOL_SIZE * 0.95f); //the text box and the artist use the UI font, the other texts of a card the card font
+        TEXT_FONT = FSkinFont.forHeight(MANA_SYMBOL_SIZE * 0.95f); //the text box uses the UI font, the other texts of a card the card font
         PT_FONT = NAME_FONT.bold(); //like the name and the type line, P/T are bold on the card frame
+        //Match the artist strip used by split cards: half a mana-symbol row plus the bottom frame inset and border.
+        final float artistSpace = MODERN_FRAME
+                ? MANA_SYMBOL_SIZE / 2f + 1.6f * w * BLACK_BORDER_THICKNESS_RATIO
+                : 2 * getCapHeight(PT_FONT);
+        ARTIST_FONT = getArtistFont(artistSpace);
         ADV_NAME_FONT = FSkinFont.forCardHeight(MANA_SYMBOL_SIZE * 0.8f); //the desktop shrinks the fonts of the adventure bars
         ADV_TYPE_FONT = FSkinFont.forCardHeight(MANA_SYMBOL_SIZE * 0.72f);
         LEVEL_FONT = FSkinFont.forHeight(MANA_SYMBOL_SIZE * 0.5f); //part of the text box
@@ -553,7 +563,7 @@ public class CardImageRenderer {
         if (showArtist) {
             //the artist goes into the black space below the halves
             final float space = below + border;
-            final FSkinFont font = FSkinFont.forHeight(Math.max(8f, space * 0.7f)); //the artist, in the UI font
+            final FSkinFont font = getArtistFont(space); //the artist, in the UI font
             g.drawOutlinedText(getArtist(card.getCurrentState().getImageKey()), font, Color.WHITE, Color.DARK_GRAY, ix + border, iy + ih - below, iw - 2 * border, space, false, Align.left, true);
         }
     }
@@ -886,7 +896,7 @@ public class CardImageRenderer {
         }
         //draw artist
         if (showArtist)
-            g.drawOutlinedText(artist, TEXT_FONT, Color.WHITE, Color.DARK_GRAY, x + (getCapHeight(TYPE_FONT) / 2), y + (getCapHeight(TYPE_FONT) / 2), w, h, false, Align.left, false);
+            g.drawOutlinedText(artist, ARTIST_FONT, Color.WHITE, Color.DARK_GRAY, x + (getCapHeight(TYPE_FONT) / 2), y + (getCapHeight(TYPE_FONT) / 2), w, h, false, Align.left, false);
     }
     // drawCardImage() ran a carddb search for every card on every frame just to find the artist's name, so cache it
     private static final ConcurrentHashMap<String, String> artistByImageKey = new ConcurrentHashMap<>();
