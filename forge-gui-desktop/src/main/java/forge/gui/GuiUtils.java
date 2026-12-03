@@ -24,6 +24,8 @@ import java.awt.GraphicsEnvironment;
 import java.io.File;
 import java.io.IOException;
 import java.util.Arrays;
+import java.util.List;
+import java.util.stream.Collectors;
 
 import javax.swing.JLabel;
 import javax.swing.JMenu;
@@ -81,19 +83,21 @@ public final class GuiUtils {
         return ttf;
     }
 
-    public static String[] getInstalledFontFamilies() {
-        return GraphicsEnvironment.getLocalGraphicsEnvironment().getAvailableFontFamilyNames();
+    /** The installed font families that can show the UI language. */
+    public static List<String> getInstalledFontFamilies() {
+        final char langCheck = Lang.initInstance(FModel.getPreferences().getPref(FPref.UI_LANGUAGE)).canDisplayCheck();
+        return Arrays.stream(GraphicsEnvironment.getLocalGraphicsEnvironment().getAvailableFontFamilyNames())
+                .filter(family -> new Font(family, Font.PLAIN, 1).canDisplay(langCheck))
+                .collect(Collectors.toList());
     }
 
     /** The installed font family chosen in a preference, or null when none is chosen or it can't show the UI language. */
     public static Font getPreferredFont(final FPref pref) {
         final String family = FModel.getPreferences().getPref(pref);
-        if (family.isEmpty() || !Arrays.asList(getInstalledFontFamilies()).contains(family)) {
+        if (family.isEmpty() || !getInstalledFontFamilies().contains(family)) {
             return null;
         }
-        final Font font = new Font(family, Font.PLAIN, 1);
-        final Lang lang = Lang.initInstance(FModel.getPreferences().getPref(FPref.UI_LANGUAGE));
-        return font.canDisplay(lang.canDisplayCheck()) ? font : null;
+        return new Font(family, Font.PLAIN, 1);
     }
 
     private static final int minItemWidth = 100;
