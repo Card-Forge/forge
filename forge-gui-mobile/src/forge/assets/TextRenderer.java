@@ -4,6 +4,7 @@ import java.text.BreakIterator;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.regex.Matcher;
 
 import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.utils.Align;
@@ -11,6 +12,7 @@ import com.badlogic.gdx.utils.Align;
 import forge.Forge;
 import forge.Graphics;
 import forge.card.CardFaceSymbols;
+import forge.gui.card.CardDetailUtil;
 import forge.localinstance.properties.ForgePreferences;
 import forge.localinstance.properties.ForgePreferences.FPref;
 import forge.model.FModel;
@@ -136,9 +138,26 @@ public class TextRenderer {
         boolean atReminderTextEnd = false;
         int inReminderTextCount = 0;
         Color colorOverride = null;
+        Matcher abilityWord = italicReminderText ? CardDetailUtil.ABILITY_WORD.matcher(fullText) : null;
+        int abilityWordEnd = -1;
 
         for (int i = 0; i < fullText.length(); i++) {
             atReminderTextEnd = false;
+            if (abilityWord != null && (i == 0 || fullText.charAt(i - 1) == '\n')
+                    && abilityWord.region(i, fullText.length()).lookingAt()) {
+                abilityWordEnd = abilityWord.end();
+            }
+            if (i == abilityWordEnd && text.length() > 0) {
+                pieceWidth = reminderFont.getBounds(text).width;
+                TextPiece abilityWordPiece = new TextPiece(text.toString(), colorOverride, false);
+                abilityWordPiece.italic = true;
+                addPiece(abilityWordPiece, lineNum, x, y, pieceWidth, lineHeight);
+                x += pieceWidth;
+                pieceWidth = 0;
+                text.setLength(0);
+                lastSpaceIdx = -1;
+                consecutiveSymbols = 0;
+            }
             if (i == nextSpaceIdx) {
                 lastSpaceIdx = text.length();
                 nextSpaceIdx = boundary != null ? boundary.next() : findNextSpace(fullText, i + 1);
@@ -442,20 +461,21 @@ public class TextRenderer {
                                 if (index != -1) {
                                     if (index == 0) {
                                         textPiece.text = textPiece.text.substring(1);
-                                        textPiece.w = fontFor(textPiece.inReminderText).getBounds(textPiece.text).width;
+                                        textPiece.w = textPiece.font().getBounds(textPiece.text).width;
                                         lastPieceIdx--;
                                     }
                                     else if (index == textPiece.text.length() - 1) {
                                         textPiece.text = textPiece.text.substring(0, textPiece.text.length() - 1);
-                                        textPiece.w = fontFor(textPiece.inReminderText).getBounds(textPiece.text).width;
+                                        textPiece.w = textPiece.font().getBounds(textPiece.text).width;
                                     }
                                     else {
                                         TextPiece splitPiece = new TextPiece(textPiece.text.substring(index + 1), textPiece.colorOverride, textPiece.inReminderText);
+                                        splitPiece.italic = textPiece.italic;
                                         textPiece.text = textPiece.text.substring(0, index);
-                                        textPiece.w = fontFor(textPiece.inReminderText).getBounds(textPiece.text).width;
+                                        textPiece.w = textPiece.font().getBounds(textPiece.text).width;
                                         splitPiece.x = textPiece.x + textPiece.w;
                                         splitPiece.y = textPiece.y;
-                                        splitPiece.w = fontFor(splitPiece.inReminderText).getBounds(splitPiece.text).width;
+                                        splitPiece.w = splitPiece.font().getBounds(splitPiece.text).width;
                                         splitPiece.h = textPiece.h;
                                     }
                                     break;
@@ -674,11 +694,16 @@ public class TextRenderer {
     private class TextPiece extends Piece {
         private String text;
         private Color colorOverride;
+        private boolean italic; //an ability word, in the italic of reminder text but not faded like it
 
         private TextPiece(String text0, Color colorOverride0, boolean inReminderText0) {
             super(inReminderText0);
             text = text0;
             colorOverride = colorOverride0;
+        }
+
+        private FSkinFont font() {
+            return fontFor(inReminderText || italic);
         }
 
         @Override
@@ -689,7 +714,7 @@ public class TextRenderer {
             else if (inReminderText) {
                 color = FSkinColor.alphaColor(color, ALPHA_COMPOSITE);
             }
-            final FSkinFont pieceFont = fontFor(inReminderText);
+            final FSkinFont pieceFont = font();
             if (shadowNow) {
                 final float d = Math.max(1f, Utils.scale(0.75f));
                 g.drawText(text, pieceFont, SHADOW_COLOR, x + offsetX + d, y + offsetY + d, w, h, false, Align.left, false);

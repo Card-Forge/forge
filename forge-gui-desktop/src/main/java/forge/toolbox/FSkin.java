@@ -105,6 +105,7 @@ import javax.swing.text.JTextComponent;
 import forge.Singletons;
 import forge.gui.FThreads;
 import forge.gui.GuiUtils;
+import forge.gui.card.CardDetailUtil;
 import forge.gui.framework.ILocalRepaint;
 import forge.localinstance.properties.ForgeConstants;
 import forge.localinstance.properties.ForgePreferences;
@@ -1096,6 +1097,7 @@ public class FSkin {
             replacement = FModel.getPreferences().getPrefBoolean(FPref.UI_HIDE_REMINDER_TEXT) ?
                     "" : " <i>\\($1\\)</i>";
             str = str.replaceAll(pattern, replacement);
+            str = CardDetailUtil.ABILITY_WORD.matcher(str).replaceAll("<i>$0</i>");
         }
         // Just return the string unencoded if we're optimizing for screen readers.
         if (FModel.getPreferences().getPrefBoolean(FPref.UI_SCREENREADER_OPTIMIZE)) {

@@ -1321,6 +1321,11 @@ public class FCardImageRenderer {
             pieces = new ArrayList<>();
             Matcher rmMatcher = reminderPattern.matcher(text);
             int parsed = 0;
+            Matcher awMatcher = CardDetailUtil.ABILITY_WORD.matcher(text);
+            if (awMatcher.lookingAt()) {
+                parseSymbols(awMatcher.group(), true); //ability words share the italic font of reminder text
+                parsed = awMatcher.end();
+            }
             while (rmMatcher.find()) {
                 // Non-reminder text
                 if (rmMatcher.start() > parsed) {
