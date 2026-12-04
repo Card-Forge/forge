@@ -86,13 +86,15 @@ public enum VAllDecks implements IVDoc<CAllDecks> {
         JPanel parentBody = parentCell.getBody();
         parentBody.setLayout(new MigLayout("insets 5, gap 0, wrap, hidemode 3"));
         parentBody.add(new ItemManagerContainer(lstDecks), "push, grow");
-        // Skip on other screens (e.g. DRAFTING_PROCESS) — editing would switch screens back here
-        if (Singletons.getControl().getCurrentScreen() == FScreen.DECK_EDITOR_CONSTRUCTED) {
-            editPreferredDeck(lstDecks, preferredDeck);
-        }
+        editPreferredDeck(lstDecks, preferredDeck);
     }
 
     public static void editPreferredDeck(DeckManager lstDecks, String preferredDeck) {
+        // Restoring deck-list panels in another editor must not switch to the regular editor.
+        if (Singletons.getControl().getCurrentScreen() != FScreen.DECK_EDITOR_CONSTRUCTED) {
+            return;
+        }
+
         DeckProxy deckProxy = lstDecks.stringToItem(preferredDeck);
         lstDecks.editDeck(deckProxy);
         if (deckProxy != null)

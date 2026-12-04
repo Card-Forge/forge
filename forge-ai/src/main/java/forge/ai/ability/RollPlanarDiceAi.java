@@ -41,6 +41,7 @@ public class RollPlanarDiceAi extends SpellAbilityAi {
     boolean willRollOnPlane(Player ai, SpellAbility sa, Card plane) {
         boolean decideToRoll = false;
         boolean rollInMain1 = false;
+        boolean strictMaxRolls = false;
         // Rogue Commander can override the normal hints for a plane.
         final String hintSVar = ai.getGame().getRules().getGameType() == GameType.RogueCommander
                 && plane.hasSVar("AIRollPlanarDieParamsRogueCommander")
@@ -82,6 +83,11 @@ public class RollPlanarDiceAi extends SpellAbilityAi {
                         if (paramValue.equals("true")) {
                             rollInMain1 = true;
                         }
+                        break;
+                    case "strictmaxrolls":
+                        // the plane opts out of the extra Main 2 rolls beyond MaxRollsPerTurn, for planes where
+                        // rolling refunds the mana it costs (Llanowar: chaos untaps creatures that tap for mana)
+                        strictMaxRolls = paramValue.equals("true");
                         break;
                     case "lowpriority":
                         // this is handled in ComputerUtilAbility.SortKey
@@ -217,7 +223,7 @@ public class RollPlanarDiceAi extends SpellAbilityAi {
 
         final int rollsThisTurn = ai.getGame().getPhaseHandler().getPlanarDiceSpecialActionThisTurn();
         if (decideToRoll && rollsThisTurn >= maxActivations) {
-            boolean extraRollWindow = sa.hasParam("SpecialAction")
+            boolean extraRollWindow = !strictMaxRolls && sa.hasParam("SpecialAction")
                     && (ai.getGame().getPhaseHandler().is(PhaseType.MAIN2, ai)
                     || (rollInMain1 && ai.getGame().getPhaseHandler().is(PhaseType.MAIN1, ai)));
             if (!extraRollWindow) {

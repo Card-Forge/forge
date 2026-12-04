@@ -328,11 +328,14 @@ public class FCardImageRenderer {
 
         // Adjust layout for Saga, Class, Case and Dungeon cards
         boolean isSaga = state.getType().hasSubtype("Saga");
+        boolean sagaCreatureLayout = isSaga && state.isCreature();
         boolean isClass = state.getType().hasSubtype("Class") || state.getType().hasSubtype("Case");
         boolean isDungeon = state.getType().isDungeon();
+        StringBuilder sagaFooterText = null;
         if (isSaga || isClass || isDungeon) {
-            // Move type line to the bottom
-            typeY = ptY - Math.round(typeBoxHeight * 1.2f);
+            // Move type line to the bottom. A creature Saga also reserves the lower rules section,
+            // but ptY itself stays unchanged so the P/T badge keeps its original anchor.
+            typeY = ptY - Math.round(typeBoxHeight * 1.2f) - (sagaCreatureLayout ? ptBoxHeight : 0);
             if (!isDungeon)
                 artWidth = artWidth / 2;
             artHeight = typeY - artY;
@@ -440,15 +443,21 @@ public class FCardImageRenderer {
             Color[] textBoxColors = tintColors(Color.WHITE, colors, TEXT_BOX_TINT);
             int textX = x + ART_INSET + (isClass ? artWidth : 0);
             // Station levels, loyalty abilities, Saga chapters and Class levels get a badge on the left of their text
-            List<CardTextRows.Row> rows = isDungeon ? Collections.<CardTextRows.Row>emptyList() : CardTextRows.parse(state, text);
+            sagaFooterText = sagaCreatureLayout ? new StringBuilder() : null;
+            List<CardTextRows.Row> rows = isDungeon ? Collections.<CardTextRows.Row>emptyList()
+                    : sagaCreatureLayout ? CardTextRows.parseSagaCreatureRows(state, text, sagaFooterText)
+                    : CardTextRows.parse(state, text);
             if (rows.isEmpty()) {
-                drawTextBox(g, state, text, textBoxColors, textX, textY, artWidth, textBoxHeight, ptBoxHeight > 0 ? 1 : 0);
+                drawTextBox(g, state, text, textBoxColors, textX, textY, artWidth, textBoxHeight,
+                        ptBoxHeight > 0 && !sagaCreatureLayout ? 1 : 0);
             } else {
-                drawTextBoxRows(g, state, rows, textBoxColors, colors, textX, textY, artWidth, textBoxHeight, ptBoxHeight > 0);
+                drawTextBoxRows(g, state, rows, textBoxColors, colors, textX, textY, artWidth, textBoxHeight,
+                        ptBoxHeight > 0 && !sagaCreatureLayout);
             }
 
-            //draw P/T box
-            if (ptBoxHeight > 0) {
+            // The creature-Saga P/T box is drawn after the type line and footer below, at the same
+            // ptY coordinate it would have used in the original layout.
+            if (ptBoxHeight > 0 && !sagaCreatureLayout) {
                 Color[] ptColors = tintColors(Color.WHITE, colors, PT_BOX_TINT);
                 ptY -= ptBoxHeight / 2;
                 drawPTBox(g, state, null, ptColors, x, ptY, w, ptBoxHeight);
@@ -461,6 +470,21 @@ public class FCardImageRenderer {
 
         //draw type line
         drawTypeLine(g, state, headerColors, x, typeY, w, typeBoxHeight, 0, showSetSymbol, true);
+
+        if (sagaCreatureLayout) {
+            // This is the printed full-width rectangular footer below the type line. It remains
+            // present when the card has no non-chapter abilities, just as on the physical card.
+            final int footerX = x + ART_INSET;
+            final int footerY = typeY + typeBoxHeight;
+            final int footerWidth = w - 2 * ART_INSET;
+            final int footerHeight = Math.max(ptY - footerY, 1);
+            final Color[] footerColors = tintColors(Color.WHITE, colors, TEXT_BOX_TINT);
+            drawTextBox(g, state, sagaFooterText == null ? "" : sagaFooterText.toString(),
+                    footerColors, footerX, footerY, footerWidth, footerHeight, 0);
+
+            final Color[] ptColors = tintColors(Color.WHITE, colors, PT_BOX_TINT);
+            drawPTBox(g, state, null, ptColors, x, ptY - ptBoxHeight / 2, w, ptBoxHeight);
+        }
     }
 
     private static void drawFlipCardImage(Graphics2D g, CardStateView state, String text, CardStateView flipState, String flipText, int w, int h, BufferedImage art) {

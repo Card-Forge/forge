@@ -3733,6 +3733,7 @@
 2026-10-31 12857397 Pioneer Challenge 16 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pioneer/2026-10-31-12857397-pioneer-challenge-16.zip
 2026-11-01 12857407 Pioneer Challenge 16 (25 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pioneer/2026-11-01-12857407-pioneer-challenge-16.zip
 2026-11-01 12857433 Pioneer Showcase Challenge (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pioneer/2026-11-01-12857433-pioneer-showcase-challenge.zip
+2026-11-02 12858131 Pioneer Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pioneer/2026-11-02-12858131-pioneer-challenge-32.zip
 2026-11-03 11137 Pioneer League (7 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pioneer/2026-11-03-11137-pioneer-league.zip
 2026-11-03 12857417 Pioneer Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pioneer/2026-11-03-12857417-pioneer-challenge-32.zip
 2026-11-04 11137 Pioneer League (5 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pioneer/2026-11-04-11137-pioneer-league.zip
@@ -3741,3 +3742,20 @@
 2026-11-06 11137 Pioneer League (5 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pioneer/2026-11-06-11137-pioneer-league.zip
 2026-11-07 12857690 Pioneer Challenge 16 (31 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pioneer/2026-11-07-12857690-pioneer-challenge-16.zip
 2026-11-08 12857700 Pioneer Challenge 16 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pioneer/2026-11-08-12857700-pioneer-challenge-16.zip
+2026-11-10 11137 Pioneer League (9 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pioneer/2026-11-10-11137-pioneer-league.zip
+2026-11-10 12857710 Pioneer Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pioneer/2026-11-10-12857710-pioneer-challenge-32.zip
+2026-11-12 12858391 Pioneer Challenge 16 (26 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pioneer/2026-11-12-12858391-pioneer-challenge-16.zip
+2026-11-14 12858111 Pioneer Challenge 16 (28 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pioneer/2026-11-14-12858111-pioneer-challenge-16.zip
+2026-11-15 12858121 Pioneer Challenge 16 (28 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pioneer/2026-11-15-12858121-pioneer-challenge-16.zip
+2026-11-16 11353 Pioneer League (5 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pioneer/2026-11-16-11353-pioneer-league.zip
+2026-11-19 12858923 Pioneer Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pioneer/2026-11-19-12858923-pioneer-challenge-32.zip
+2026-11-20 11353 Pioneer League (6 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pioneer/2026-11-20-11353-pioneer-league.zip
+2026-11-21 11353 Pioneer League (8 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pioneer/2026-11-21-11353-pioneer-league.zip
+2026-11-21 12858941 Pioneer Challenge 16 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pioneer/2026-11-21-12858941-pioneer-challenge-16.zip
+2026-11-22 11353 Pioneer League (6 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pioneer/2026-11-22-11353-pioneer-league.zip
+2026-11-22 12858951 Pioneer Challenge 16 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pioneer/2026-11-22-12858951-pioneer-challenge-16.zip
+2026-11-24 12858961 Pioneer Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pioneer/2026-11-24-12858961-pioneer-challenge-32.zip
+2026-11-25 11353 Pioneer League (8 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pioneer/2026-11-25-11353-pioneer-league.zip
+2026-11-26 12859856 Pioneer Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pioneer/2026-11-26-12859856-pioneer-challenge-32.zip
+2026-11-28 11353 Pioneer League (9 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pioneer/2026-11-28-11353-pioneer-league.zip
+2026-11-28 12859874 Pioneer Challenge 16 (31 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pioneer/2026-11-28-12859874-pioneer-challenge-16.zip

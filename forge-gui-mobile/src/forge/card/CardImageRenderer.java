@@ -57,7 +57,7 @@ public class CardImageRenderer {
     private static final float BASE_IMAGE_HEIGHT = 504;
     private static float MANA_SYMBOL_SIZE, PT_BOX_WIDTH, HEADER_PADDING, BORDER_THICKNESS;
     private static FSkinFont ADV_NAME_FONT, ADV_TYPE_FONT; //smaller fonts for the bars of an adventure or prepared spell
-    private static FSkinFont NAME_FONT, TYPE_FONT, TEXT_FONT, PT_FONT, LEVEL_FONT; //LEVEL_FONT: the small "LEVEL" label of a Leveler level
+    private static FSkinFont NAME_FONT, TYPE_FONT, TEXT_FONT, ARTIST_FONT, PT_FONT, LEVEL_FONT; //LEVEL_FONT: the small "LEVEL" label of a Leveler level
     private static float prevImageWidth, prevImageHeight;
     private static final float BLACK_BORDER_THICKNESS_RATIO = 0.021f;
     public static final Color[] VEHICLE_PTBOX_COLOR = new Color[] { Color.valueOf("#A36C42") };
@@ -100,8 +100,7 @@ public class CardImageRenderer {
         final DetailColors first = borderColors.get(0);
         final Color bar;
         if (state.isLand() && first != DetailColors.FACE_DOWN) {
-            bar = borderColors.size() > 1 || first == DetailColors.MULTICOLOR || first == DetailColors.LAND
-                    ? BAR_LAND : getBarColor(first);
+            bar = getLandBarColor(state, borderColors);
         } else if (borderColors.size() == 2 && isHybridCost(state.getManaCost())) {
             bar = BAR_HYBRID;
         } else if (borderColors.size() > 1) {
@@ -111,6 +110,27 @@ public class CardImageRenderer {
         }
         return bar != null ? new Color[] { bar }
                 : FSkinColor.tintColors(Color.WHITE, frameColors, CardRenderer.NAME_BOX_TINT);
+    }
+
+    /**
+     * A printed land is framed by the mana it can produce: one color has the bars of that color, two colors keep the
+     * neutral land bars (the text box shows both colors), three or more colors or any color have gold bars.
+     */
+    private static Color getLandBarColor(CardStateView state, List<DetailColors> borderColors) {
+        final ColorSet produced = state.origProduceMana();
+        final int count = produced == null ? 0 : produced.countColors();
+        if (state.origProduceAnyMana() || count > 2) {
+            return BAR_GOLD;
+        }
+        if (count == 2) {
+            return BAR_LAND;
+        }
+        if (count == 1) {
+            return getBarColor(CardDetailUtil.getColor(produced.iterator().next()));
+        }
+        //no colored mana: a colored land such as a land creature keeps its own color
+        return borderColors.size() > 1 || borderColors.get(0) == DetailColors.MULTICOLOR
+                ? BAR_LAND : getBarColor(borderColors.get(0));
     }
 
     /** @return null for a frame without a printed counterpart, such as a face down card */
@@ -235,6 +255,11 @@ public class CardImageRenderer {
         return fSkinFont.getCapHeight();
     }
 
+    /** Uses the same sizing rule for the artist line on regular and split cards. */
+    private static FSkinFont getArtistFont(float availableHeight) {
+        return FSkinFont.forHeight(Math.max(8f, availableHeight * 0.7f));
+    }
+
     private static float getAscent(FSkinFont fSkinFont) {
         if (fSkinFont == null)
             return 0f;
@@ -283,13 +308,18 @@ public class CardImageRenderer {
         MANA_SYMBOL_SIZE = 20 * ratio;
         PT_BOX_WIDTH = 56 * ratio;
         HEADER_PADDING = 5 * ratio;
-        NAME_FONT = FSkinFont.forHeight(MANA_SYMBOL_SIZE);
-        TYPE_FONT = FSkinFont.forHeight(MANA_SYMBOL_SIZE * 0.9f);
-        TEXT_FONT = FSkinFont.forHeight(MANA_SYMBOL_SIZE * 0.95f);
-        PT_FONT = NAME_FONT;
-        ADV_NAME_FONT = FSkinFont.forHeight(MANA_SYMBOL_SIZE * 0.8f); //the desktop shrinks the fonts of the adventure bars
-        ADV_TYPE_FONT = FSkinFont.forHeight(MANA_SYMBOL_SIZE * 0.72f);
-        LEVEL_FONT = FSkinFont.forHeight(MANA_SYMBOL_SIZE * 0.5f);
+        NAME_FONT = FSkinFont.forCardHeight(MANA_SYMBOL_SIZE);
+        TYPE_FONT = FSkinFont.forCardHeight(MANA_SYMBOL_SIZE * 0.9f);
+        TEXT_FONT = FSkinFont.forHeight(MANA_SYMBOL_SIZE * 0.95f); //the text box uses the UI font, the other texts of a card the card font
+        PT_FONT = NAME_FONT.bold(); //like the name and the type line, P/T are bold on the card frame
+        //Match the artist strip used by split cards: half a mana-symbol row plus the bottom frame inset and border.
+        final float artistSpace = MODERN_FRAME
+                ? MANA_SYMBOL_SIZE / 2f + 1.6f * w * BLACK_BORDER_THICKNESS_RATIO
+                : 2 * getCapHeight(PT_FONT);
+        ARTIST_FONT = getArtistFont(artistSpace);
+        ADV_NAME_FONT = FSkinFont.forCardHeight(MANA_SYMBOL_SIZE * 0.8f); //the desktop shrinks the fonts of the adventure bars
+        ADV_TYPE_FONT = FSkinFont.forCardHeight(MANA_SYMBOL_SIZE * 0.72f);
+        LEVEL_FONT = FSkinFont.forHeight(MANA_SYMBOL_SIZE * 0.5f); //part of the text box
         BORDER_THICKNESS = Math.max(1.5f * ratio, 1f); //don't let border go below 1
 
         prevImageWidth = splitHalf != null ? -1 : w; //the sizes of a split half are not the sizes of the next card
@@ -533,7 +563,7 @@ public class CardImageRenderer {
         if (showArtist) {
             //the artist goes into the black space below the halves
             final float space = below + border;
-            final FSkinFont font = FSkinFont.forHeight(Math.max(8f, space * 0.7f));
+            final FSkinFont font = getArtistFont(space); //the artist, in the UI font
             g.drawOutlinedText(getArtist(card.getCurrentState().getImageKey()), font, Color.WHITE, Color.DARK_GRAY, ix + border, iy + ih - below, iw - 2 * border, space, false, Align.left, true);
         }
     }
@@ -557,8 +587,8 @@ public class CardImageRenderer {
     public static final class FrameCache {
         private static final int SIZE = 48;
         // The frames are GL textures (4 bytes a pixel), outside the Java heap but still memory of the device. A frame at
-        // the reference size is about 0.18M pixels, one at twice that 0.73M, so this is room for about 16 of those
-        // (~48 MB) or all 48 of the others. The frames of a card-shaped display are the first kind, see refScale.
+        // the reference size is about 0.18M pixels, one at twice that 0.73M and one at three times that 1.63M, so this is
+        // room for about 16 of the middle kind (~48 MB) or all 48 of the first. See CardFrameScale for which is used.
         private static final long MAX_PIXELS = 12_000_000L;
         static final Map<String, FBufferedImage> MAP = new LinkedHashMap<>(64, 0.75f, true) {
             @Override
@@ -633,12 +663,13 @@ public class CardImageRenderer {
             drawCardImageLive(g, card, altState, x, y, w, h, pos, useCardBGTexture, noText, isChoiceList, showArtist, showArtBox, useEditionLabel);
             return;
         }
-        // A frame of the card shape is laid out at the reference size (twice that for a really big display) and the picture
-        // is scaled, so the text does not wrap and jump to another font size while the card is resized, like in a
-        // scrolling carousel. Other shapes are laid out at the size asked for.
+        // A frame of the card shape is laid out at the reference size, or at 2 or 3 times that when the card is shown bigger so
+        // the picture is never stretched (see CardFrameScale), and the picture is scaled, so the text does not wrap and jump
+        // to another font size while the card is resized, like in a scrolling carousel. Other shapes are laid out at the
+        // size asked for.
         final float baseAspect = BASE_IMAGE_WIDTH / BASE_IMAGE_HEIGHT;
         final boolean cardShaped = Math.abs(w / h - baseAspect) < 0.02f * baseAspect;
-        final float refScale = fixedLayout || Math.min(w / BASE_IMAGE_WIDTH, h / BASE_IMAGE_HEIGHT) <= 1.5f ? 1f : 2f;
+        final float refScale = fixedLayout ? 1f : CardFrameScale.refScale(Math.min(w / BASE_IMAGE_WIDTH, h / BASE_IMAGE_HEIGHT));
         final int cw = fixedLayout || cardShaped ? (int) (BASE_IMAGE_WIDTH * refScale) : (int) Math.ceil(w / 8f) * 8;
         final int ch = fixedLayout || cardShaped ? (int) (BASE_IMAGE_HEIGHT * refScale) : (int) Math.ceil(h / 8f) * 8;
         final Object art = CardRenderer.getCardArt(card); //the art can arrive later, then the picture changes
@@ -705,6 +736,7 @@ public class CardImageRenderer {
         if (isFaceDown && altState && card.isSplitCard())
             state = card.getLeftSplitState();
         boolean isSaga = state.getType().hasSubtype("Saga");
+        final boolean sagaCreatureLayout = MODERN_FRAME && showArtBox && isSaga && state.isCreature();
         boolean isClass = state.getType().hasSubtype("Class") || state.getType().hasSubtype("Case");
         boolean isDungeon = state.getType().isDungeon();
         boolean drawDungeon = isDungeon && CardRenderer.getCardArt(card) != null;
@@ -763,8 +795,10 @@ public class CardImageRenderer {
         if (state.isCreature() || state.isPlaneswalker() || state.hasPrintedPT() || state.isBattle()) {
             ptBoxHeight = MODERN_FRAME ? headerHeight : 2 * getCapHeight(PT_FONT);
         }
+        final float sagaFooterBoxHeight = sagaCreatureLayout ? ptBoxHeight + 0.2f * typeBoxHeight : 0f;
         //space for artist (the desktop only keeps half a P/T box free)
         textBoxHeight -= MODERN_FRAME ? MANA_SYMBOL_SIZE / 2f : 2 * getCapHeight(PT_FONT);
+        textBoxHeight -= sagaFooterBoxHeight;
         // the artist is only needed (and only looked up in the card database) when it is actually shown
         String artist = showArtist ? getArtist(state.getImageKey()) : "WOTC";
         float minTextBoxHeight = 2 * headerHeight;
@@ -809,16 +843,35 @@ public class CardImageRenderer {
             if (isSaga) {
                 //draw text box
                 Color[] textBoxColors = FSkinColor.tintColors(Color.WHITE, colors, CardRenderer.TEXT_BOX_TINT);
-                drawTextBox(g, card, state, textBoxColors, x + artInset, y - artHeight, (w - 2 * artInset) / 2, textBoxHeight + artHeight, onTop, useCardBGTexture, noText, altState, isFaceDown, canShow, isChoiceList, artHeight > 0);
+                // The Saga text panel is on the left; the card's P/T box is outside this panel.
+                StringBuilder sagaFooterText = null;
+                if (sagaCreatureLayout) {
+                    sagaFooterText = new StringBuilder();
+                    drawSagaCreatureTextPanel(g, card, state, textBoxColors, x + artInset, y - artHeight,
+                            (w - 2 * artInset) / 2, textBoxHeight + artHeight, onTop, useCardBGTexture,
+                            noText, altState, isFaceDown, artHeight > 0, sagaFooterText);
+                } else {
+                    drawTextBox(g, card, state, textBoxColors, x + artInset, y - artHeight, (w - 2 * artInset) / 2, textBoxHeight + artHeight, onTop, useCardBGTexture, noText, altState, isFaceDown, canShow, isChoiceList, artHeight > 0, false);
+                }
                 y += textBoxHeight;
 
                 //draw type line
                 drawTypeLine(g, state, canShow, headerColors, x, y, w, typeBoxHeight, noText, false, false, useEditionLabel || !showArtBox);
                 y += typeBoxHeight;
+                if (sagaCreatureLayout) {
+                    // The printed footer is a full-width rectangular band. Leave the P/T badge
+                    // to the normal draw below so its original bottom-right anchor is unchanged.
+                    final float footerX = x + artInset;
+                    final float footerWidth = Math.max(w - 2 * artInset, 1f);
+                    drawSagaCreatureFooterBox(g, state, textBoxColors,
+                            sagaFooterText == null ? "" : sagaFooterText.toString(),
+                            footerX, y, footerWidth, sagaFooterBoxHeight, onTop && !noText);
+                    y += sagaFooterBoxHeight;
+                }
             } else if (isClass) {
                 //draw text box
                 Color[] textBoxColors = FSkinColor.tintColors(Color.WHITE, colors, CardRenderer.TEXT_BOX_TINT);
-                drawTextBox(g, card, state, textBoxColors, x + artInset + (artWidth / 2), y - artHeight, (w - 2 * artInset) / 2, textBoxHeight + artHeight, onTop, useCardBGTexture, noText, altState, isFaceDown, canShow, isChoiceList, artHeight > 0);
+                drawTextBox(g, card, state, textBoxColors, x + artInset + (artWidth / 2), y - artHeight, (w - 2 * artInset) / 2, textBoxHeight + artHeight, onTop, useCardBGTexture, noText, altState, isFaceDown, canShow, isChoiceList, artHeight > 0, true);
                 y += textBoxHeight;
 
                 //draw type line
@@ -828,7 +881,7 @@ public class CardImageRenderer {
                 if (!drawDungeon) {
                     //draw textbox
                     Color[] textBoxColors = FSkinColor.tintColors(Color.WHITE, colors, CardRenderer.TEXT_BOX_TINT);
-                    drawTextBox(g, card, state, textBoxColors, x + artInset, y - artHeight, (w - 2 * artInset), textBoxHeight + artHeight, onTop, useCardBGTexture, noText, altState, isFaceDown, canShow, isChoiceList, artHeight > 0);
+                    drawTextBox(g, card, state, textBoxColors, x + artInset, y - artHeight, (w - 2 * artInset), textBoxHeight + artHeight, onTop, useCardBGTexture, noText, altState, isFaceDown, canShow, isChoiceList, artHeight > 0, true);
                     y += textBoxHeight;
                 }
                 drawTypeLine(g, state, canShow, headerColors, x, y, w, typeBoxHeight, noText, false, false, useEditionLabel || !showArtBox);
@@ -840,7 +893,7 @@ public class CardImageRenderer {
 
                 //draw text box
                 Color[] textBoxColors = FSkinColor.tintColors(Color.WHITE, colors, CardRenderer.TEXT_BOX_TINT);
-                drawTextBox(g, card, state, textBoxColors, x + artInset, y, w - 2 * artInset, textBoxHeight, onTop, useCardBGTexture, noText, altState, isFaceDown, canShow, isChoiceList, artHeight > 0);
+                drawTextBox(g, card, state, textBoxColors, x + artInset, y, w - 2 * artInset, textBoxHeight, onTop, useCardBGTexture, noText, altState, isFaceDown, canShow, isChoiceList, artHeight > 0, true);
                 y += textBoxHeight;
             }
         } else {
@@ -850,7 +903,7 @@ public class CardImageRenderer {
 
             //draw text box
             Color[] textBoxColors = FSkinColor.tintColors(Color.WHITE, colors, CardRenderer.TEXT_BOX_TINT);
-            drawTextBox(g, card, state, textBoxColors, x + artInset, y, w - 2 * artInset, textBoxHeight, onTop, useCardBGTexture, noText, altState, isFaceDown, canShow, isChoiceList, artHeight > 0);
+            drawTextBox(g, card, state, textBoxColors, x + artInset, y, w - 2 * artInset, textBoxHeight, onTop, useCardBGTexture, noText, altState, isFaceDown, canShow, isChoiceList, artHeight > 0, true);
             y += textBoxHeight;
         }
 
@@ -865,7 +918,7 @@ public class CardImageRenderer {
         }
         //draw artist
         if (showArtist)
-            g.drawOutlinedText(artist, TEXT_FONT, Color.WHITE, Color.DARK_GRAY, x + (getCapHeight(TYPE_FONT) / 2), y + (getCapHeight(TYPE_FONT) / 2), w, h, false, Align.left, false);
+            g.drawOutlinedText(artist, ARTIST_FONT, Color.WHITE, Color.DARK_GRAY, x + (getCapHeight(TYPE_FONT) / 2), y + (getCapHeight(TYPE_FONT) / 2), w, h, false, Align.left, false);
     }
     // drawCardImage() ran a carddb search for every card on every frame just to find the artist's name, so cache it
     private static final ConcurrentHashMap<String, String> artistByImageKey = new ConcurrentHashMap<>();
@@ -928,7 +981,7 @@ public class CardImageRenderer {
     private static void drawHeader(Graphics g, CardView card, CardStateView state, Color[] colors, float x, float y, float w, float h, boolean noText, boolean isAdventure) {
         //like on the desktop the bars of an adventure are plain gray bands with white text inside of the frame of the box
         final boolean band = MODERN_FRAME && isAdventure;
-        final FSkinFont nameFont = band ? ADV_NAME_FONT : NAME_FONT;
+        final FSkinFont nameFont = (band ? ADV_NAME_FONT : NAME_FONT).bold();
         final Color textColor = band ? Color.WHITE : Color.BLACK;
         if (band) {
             fillColorBackground(g, colors, x, y, w, h);
@@ -1243,7 +1296,7 @@ public class CardImageRenderer {
 
     private static void drawTypeLine(Graphics g, CardStateView state, boolean canShow, Color[] colors, float x, float y, float w, float h, boolean noText, boolean noRarity, boolean isAdventure, boolean useEditionLabel) {
         final boolean band = MODERN_FRAME && isAdventure;
-        final FSkinFont typeFont = band ? ADV_TYPE_FONT : TYPE_FONT;
+        final FSkinFont typeFont = (band ? ADV_TYPE_FONT : TYPE_FONT).bold();
         final Color textColor = band ? Color.WHITE : Color.BLACK;
         if (band) {
             fillColorBackground(g, colors, x, y, w, h);
@@ -1316,12 +1369,15 @@ public class CardImageRenderer {
     }
 
     //use text renderer to handle mana symbols and reminder text
-    private static final TextRenderer cardTextRenderer = new TextRenderer(true);
+    //the reminder text of the card frame is italic, like on a printed card
+    private static final TextRenderer cardTextRenderer = new TextRenderer(true, true);
+    //the details panel keeps its regular reminder text and has its own renderer, so the two never re-break each other's text
+    private static final TextRenderer detailsTextRenderer = new TextRenderer(true);
 
-    private static void drawTextBox(Graphics g, CardView card, CardStateView state, Color[] colors, float x, float y, float w, float h, boolean onTop, boolean useCardBGTexture, boolean noText, boolean altstate, boolean isFacedown, boolean canShow, boolean isChoiceList, boolean isArtVisible) {
+    private static void drawTextBox(Graphics g, CardView card, CardStateView state, Color[] colors, float x, float y, float w, float h, boolean onTop, boolean useCardBGTexture, boolean noText, boolean altstate, boolean isFacedown, boolean canShow, boolean isChoiceList, boolean isArtVisible, boolean ptBoxOverlapsTextBox) {
         if (card.hasSecondaryState() || card.hasPreparedSpell()) {
             if ((isFacedown && !altstate) || card.getZone() == ZoneType.Stack && !card.hasPreparedSpell() || isChoiceList || altstate) {
-                setTextBox(g, card, state, colors, x, y, w, h, onTop, useCardBGTexture, noText, 0f, 0f, false, altstate, isFacedown, isArtVisible);
+                setTextBox(g, card, state, colors, x, y, w, h, onTop, useCardBGTexture, noText, 0f, 0f, false, altstate, isFacedown, isArtVisible, ptBoxOverlapsTextBox);
             } else if (MODERN_FRAME) {
                 //like the desktop: one box around the adventure with a gray header and a dark gray type band on top of it
                 final Color[] baseColors = toColors(CardDetailUtil.getBorderColors(card.getState(true), canShow));
@@ -1339,9 +1395,9 @@ public class CardImageRenderer {
                 //the bands first, the frame of the box is drawn over their edges
                 drawHeader(g, card, leftState, headerColors, leftX, y, width, headerHeight, noText, true);
                 drawTypeLine(g, leftState, canShow, typeColors, leftX, y + headerHeight, width, typeHeight, noText, true, true, false);
-                setTextBox(g, card, leftState, boxColors, leftX, y + headerHeight + typeHeight, width, h - headerHeight - typeHeight, onTop, useCardBGTexture, noText, headerHeight, typeHeight, true, altstate, isFacedown, isArtVisible);
+                setTextBox(g, card, leftState, boxColors, leftX, y + headerHeight + typeHeight, width, h - headerHeight - typeHeight, onTop, useCardBGTexture, noText, headerHeight, typeHeight, true, altstate, isFacedown, isArtVisible, card.hasPreparedSpell() && ptBoxOverlapsTextBox);
                 //right
-                setTextBox(g, card, rightState, colors, rightX, y, width, h, onTop, useCardBGTexture, noText, 0f, 0f, false, altstate, isFacedown, isArtVisible);
+                setTextBox(g, card, rightState, colors, rightX, y, width, h, onTop, useCardBGTexture, noText, 0f, 0f, false, altstate, isFacedown, isArtVisible, !card.hasPreparedSpell() && ptBoxOverlapsTextBox);
             } else {
                 Color[] altcolors = FSkinColor.tintColors(Color.WHITE, fillColorBackground(g, CardDetailUtil.getBorderColors(card.getState(true), canShow) , x, y, w, h), CardRenderer.NAME_BOX_TINT);
                 float leftX = x, rightX = x + w / 2, width = w - (w / 2);
@@ -1356,16 +1412,69 @@ public class CardImageRenderer {
                 drawHeader(g, card, leftState, altcolors, leftX, y, width, typeBoxHeight, noText, true);
                 drawTypeLine(g, leftState, canShow, altcolors, leftX, y + typeBoxHeight, width, typeBoxHeight, noText, true, true, false);
                 float mod = (typeBoxHeight + typeBoxHeight);
-                setTextBox(g, card, leftState, altcolors, leftX, y + mod, width, h - mod, onTop, useCardBGTexture, noText, typeBoxHeight, typeBoxHeight, true, altstate, isFacedown, isArtVisible);
+                setTextBox(g, card, leftState, altcolors, leftX, y + mod, width, h - mod, onTop, useCardBGTexture, noText, typeBoxHeight, typeBoxHeight, true, altstate, isFacedown, isArtVisible, card.hasPreparedSpell() && ptBoxOverlapsTextBox);
                 //right
-                setTextBox(g, card, rightState, colors, rightX, y, width, h, onTop, useCardBGTexture, noText, 0f, 0f, false, altstate, isFacedown, isArtVisible);
+                setTextBox(g, card, rightState, colors, rightX, y, width, h, onTop, useCardBGTexture, noText, 0f, 0f, false, altstate, isFacedown, isArtVisible, !card.hasPreparedSpell() && ptBoxOverlapsTextBox);
             }
         } else {
-            setTextBox(g, card, state, colors, x, y, w, h, onTop, useCardBGTexture, noText, 0f, 0f, false, altstate, isFacedown, isArtVisible);
+            setTextBox(g, card, state, colors, x, y, w, h, onTop, useCardBGTexture, noText, 0f, 0f, false, altstate, isFacedown, isArtVisible, ptBoxOverlapsTextBox);
         }
     }
 
-    private static void setTextBox(Graphics g, CardView card, CardStateView state, Color[] colors, float x, float y, float w, float h, boolean onTop, boolean useCardBGTexture, boolean noText, float adventureHeaderHeight, float adventureTypeHeight, boolean drawAdventure, boolean altstate, boolean isFaceDown, boolean isArtVisible) {
+    /** Draws the chapter section of a creature Saga; non-chapter text is returned for the lower box. */
+    private static void drawSagaCreatureTextPanel(Graphics g, CardView card, CardStateView state, Color[] colors,
+                                                   float x, float y, float w, float h, boolean onTop,
+                                                   boolean useCardBGTexture, boolean noText, boolean altstate,
+                                                   boolean isFaceDown, boolean isArtVisible, StringBuilder footerText) {
+        // Draw the same panel background and border as the normal textbox, but do not let it reserve
+        // the P/T box: that box is in the separate lower section, outside this chapter panel.
+        setTextBox(g, card, state, colors, x, y, w, h, onTop, useCardBGTexture, true,
+                0f, 0f, false, altstate, isFaceDown, isArtVisible, false);
+        if (!onTop || noText || state == null) {
+            return;
+        }
+
+        boolean needTranslation = true;
+        if (card.isToken() && card.getCloneOrigin() == null) {
+            needTranslation = false;
+        }
+        final String text = card.getText(state, needTranslation ? CardTranslation.getTranslationTexts(state) : null);
+        if (StringUtils.isEmpty(text)) {
+            return;
+        }
+
+        final List<CardTextRows.Row> rows = CardTextRows.parseSagaCreatureRows(state, text, footerText);
+        if (!rows.isEmpty()) {
+            drawTextRows(g, state, rows, x, y, w, h, false);
+        } else if (footerText.length() == 0) {
+            final float padding = getCapHeight(TEXT_FONT) * 0.75f;
+            cardTextRenderer.drawText(g, text, TEXT_FONT, Color.BLACK, x + padding, y + padding,
+                    w - 2 * padding, h - 2 * padding, y + padding, h - 2 * padding,
+                    true, Align.left, true);
+        }
+    }
+
+    /** Draws the square-cornered, full-width non-chapter section of a creature Saga. */
+    private static void drawSagaCreatureFooterBox(Graphics g, CardStateView state, Color[] colors, String text,
+                                                   float x, float y, float w, float h, boolean showText) {
+        fillColorBackground(g, colors, x, y, w, h);
+        final float line = Math.max(BORDER_THICKNESS, 1f);
+        g.drawLine(line, Color.BLACK, x, y, x + w, y);
+        g.drawLine(line, Color.BLACK, x, y + h, x + w, y + h);
+        g.drawLine(line, Color.BLACK, x, y, x, y + h);
+        g.drawLine(line, Color.BLACK, x + w, y, x + w, y + h);
+
+        if (!showText || StringUtils.isEmpty(text)) {
+            return;
+        }
+        final float padding = Math.max(getCapHeight(TEXT_FONT) * 0.35f, BORDER_THICKNESS * 2);
+        final float textHeight = Math.max(h - 2 * padding, 1f);
+        cardTextRenderer.drawText(g, text, TEXT_FONT, Color.BLACK,
+                x + padding, y + padding, Math.max(w - 2 * padding, 1f), textHeight,
+                y + padding, textHeight, true, Align.center, true);
+    }
+
+    private static void setTextBox(Graphics g, CardView card, CardStateView state, Color[] colors, float x, float y, float w, float h, boolean onTop, boolean useCardBGTexture, boolean noText, float adventureHeaderHeight, float adventureTypeHeight, boolean drawAdventure, boolean altstate, boolean isFaceDown, boolean isArtVisible, boolean ptBoxOverlapsTextBox) {
         //the frame goes first, the fills below are inset to sit inside of it
         final ColorSet frameColors = state != null ? state.getColors() : null;
         final float fillX = x, fillY = y, fillW = w, fillH = h; //a plain rectangle like on the desktop, its line goes on top
@@ -1526,11 +1635,16 @@ public class CardImageRenderer {
                 return;
             }
 
+            // A prepared spell's P/T box belongs to the card's current creature face, even when this
+            // text panel is rendering the alternate prepared-spell face.
+            final CardStateView ptBoxState = card.hasPreparedSpell() && !altstate ? card.getCurrentState() : state;
+
             // Station levels, loyalty abilities, Saga chapters, Class levels and Leveler ranges get a badge on the left of their text
-            if (!drawAdventure && state != null) {
+            if (state != null && (!drawAdventure || ptBoxOverlapsTextBox)) {
                 List<CardTextRows.Row> rows = CardTextRows.parse(state, text);
                 if (!rows.isEmpty()) {
-                    boolean hasBottomPtBox = state.isCreature() || state.isPlaneswalker() || state.hasPrintedPT() || state.isBattle();
+                    boolean hasBottomPtBox = ptBoxOverlapsTextBox && ptBoxState != null
+                            && (ptBoxState.isCreature() || ptBoxState.isPlaneswalker() || ptBoxState.hasPrintedPT() || ptBoxState.isBattle());
                     drawTextRows(g, state, rows, x, y, w, h, hasBottomPtBox);
                     return;
                 }
@@ -1541,7 +1655,20 @@ public class CardImageRenderer {
             y += padding;
             w -= 2 * padding;
             h -= 2 * padding;
-            cardTextRenderer.drawText(g, text, TEXT_FONT, Color.BLACK, x, y, w, h, y, h, true, Align.left, true);
+            // A prepared card puts its creature text in the left column, while its P/T box
+            // remains at the bottom-right edge of the whole card. It cannot overlap that text,
+            // so do not reserve bottom-right line space in this column.
+            if (ptBoxOverlapsTextBox && MODERN_FRAME && ptBoxState != null
+                    && (ptBoxState.isCreature() || ptBoxState.isPlaneswalker() || ptBoxState.hasPrintedPT() || ptBoxState.isBattle())) {
+                // Keep the full text area and only reduce the width of lines that actually touch the bottom P/T box.
+                // This avoids shrinking every line just because the badge overlaps the bottom-right corner.
+                final float ptBoxWidth = getPtBoxWidth(ptBoxState);
+                final float ptOverlapHeight = Math.max(getHeaderHeight() / 2f - padding, 0f);
+                cardTextRenderer.drawTextWithBottomRightInset(g, text, TEXT_FONT, Color.BLACK,
+                        x, y, w, h, y, h, true, Align.left, true, ptBoxWidth, ptOverlapHeight);
+            } else {
+                cardTextRenderer.drawText(g, text, TEXT_FONT, Color.BLACK, x, y, w, h, y, h, true, Align.left, true);
+            }
         }
     }
 
@@ -1551,7 +1678,7 @@ public class CardImageRenderer {
 
     private static TextRenderer getRowTextRenderer(int index) {
         while (rowTextRenderers.size() <= index) {
-            rowTextRenderers.add(new TextRenderer(true));
+            rowTextRenderers.add(new TextRenderer(true, true));
         }
         return rowTextRenderers.get(index);
     }
@@ -1569,7 +1696,7 @@ public class CardImageRenderer {
         }
         if (desktopSize) { //loyalty abilities, like the desktop: as wide as the text needs, not wider
             if (row.kind == CardTextRows.Kind.SAGA) {
-                return Math.round(boxHeight * 0.7f);
+                return Math.round(boxHeight * 0.9f); // give chapter numerals enough room at the card-text font size
             }
             if (row.isRoundBadge()) {
                 return Math.round(boxHeight * 1.15f);
@@ -1955,9 +2082,9 @@ public class CardImageRenderer {
         g.drawText(text, PT_FONT, textColor, x, y, w, h, false, Align.center, true);
     }
 
-    private static void drawPtBox(Graphics g, CardStateView state, Color[] colors, float x, float y, float w, float h, boolean noText) {
+    /** Returns the width of the P/T, loyalty or defense box and prepares its text pieces for drawing. */
+    private static float getPtBoxWidth(CardStateView state) {
         ptPieces.clear();
-
         if (state.isCreature()) {
             ptPieces.add(String.valueOf(state.getPower()));
             ptPieces.add("/");
@@ -1973,6 +2100,22 @@ public class CardImageRenderer {
         } else if (state.isBattle()) {
             ptPieces.add(String.valueOf(state.getDefense()));
         } else {
+            return 0f;
+        }
+
+        final float padding = Math.round(getCapHeight(PT_FONT) / 4);
+        float totalPieceWidth = -padding;
+        for (int i = 0; i < ptPieces.size(); i++) {
+            final float pieceWidth = getBoundsWidth(ptPieces.get(i), PT_FONT) + padding;
+            ptWidths[i] = pieceWidth;
+            totalPieceWidth += pieceWidth;
+        }
+        return Math.max(PT_BOX_WIDTH, totalPieceWidth + 2 * padding);
+    }
+
+    private static void drawPtBox(Graphics g, CardStateView state, Color[] colors, float x, float y, float w, float h, boolean noText) {
+        final float boxWidth = getPtBoxWidth(state);
+        if (boxWidth <= 0f) {
             return;
         }
 
@@ -1981,13 +2124,10 @@ public class CardImageRenderer {
 
         int piecesSize = ptPieces.size();
         for (int i = 0; i < piecesSize; i++) {
-            float pieceWidth = getBoundsWidth(ptPieces.get(i), PT_FONT) + padding;
-            ptWidths[i] = pieceWidth;
-            totalPieceWidth += pieceWidth;
+            totalPieceWidth += ptWidths[i];
         }
         float boxHeight = MODERN_FRAME ? getHeaderHeight() : getCapHeight(PT_FONT) + getAscent(PT_FONT) + 3 * padding;
 
-        float boxWidth = Math.max(PT_BOX_WIDTH, totalPieceWidth + 2 * padding);
         x += w - boxWidth;
         y += h - boxHeight;
         w = boxWidth;
@@ -2444,7 +2584,7 @@ public class CardImageRenderer {
         y += padY;
         w -= 2 * padX;
         h -= 2 * padY;
-        cardTextRenderer.drawText(g, CardDetailUtil.composeCardText(state, gameView, canShow), TEXT_FONT, Color.BLACK, x, y, w, h, y, h, true, Align.left, false);
+        detailsTextRenderer.drawText(g, CardDetailUtil.composeCardText(state, gameView, canShow), TEXT_FONT, Color.BLACK, x, y, w, h, y, h, true, Align.left, false);
     }
 
     private static void drawDetailsIdAndPtBox(Graphics g, CardStateView state, boolean canShow, Color idForeColor, Color[] colors, float x, float y, float w, float h) {
@@ -2460,7 +2600,7 @@ public class CardImageRenderer {
             return;
         }
 
-        TextBounds bounds = cardTextRenderer.getBounds(ptText, PT_FONT);
+        TextBounds bounds = detailsTextRenderer.getBounds(ptText, NAME_FONT);
         float padding = getCapHeight(PT_FONT) / 2;
         float boxWidth = Math.min(bounds.width + 2 * padding,
                 w - idWidth - padding); //prevent box overlapping ID
@@ -2469,6 +2609,6 @@ public class CardImageRenderer {
 
         fillColorBackground(g, state.isVehicle() ? VEHICLE_PTBOX_COLOR : state.isSpaceCraft() ? SPACECRAFT_PTBOX_COLOR : colors, x, y, w, h);
         g.drawRect(BORDER_THICKNESS, Color.BLACK, x, y, w, h);
-        cardTextRenderer.drawText(g, ptText, PT_FONT, state.isVehicle() || state.isSpaceCraft() ? Color.WHITE : Color.BLACK, x, y, w, h, y, h, false, Align.center, true);
+        detailsTextRenderer.drawText(g, ptText, NAME_FONT, state.isVehicle() || state.isSpaceCraft() ? Color.WHITE : Color.BLACK, x, y, w, h, y, h, false, Align.center, true);
     }
 }
