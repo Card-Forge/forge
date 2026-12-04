@@ -1,11 +1,14 @@
 package forge.ai.simulation;
 
 import forge.ai.RunawayLoop;
+import forge.game.ability.AbilityFactory;
 import forge.game.ability.ApiType;
 import forge.game.card.Card;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
+import forge.game.keyword.Keyword;
 import forge.game.spellability.SpellAbility;
+import forge.game.staticability.StaticAbility;
 import forge.game.trigger.Trigger;
 import forge.game.zone.ZoneType;
 
@@ -188,10 +191,34 @@ public final class FlickerLoopPlan {
     /** The big mana source that the trigger of a creature that has just flickered should untap, or null. */
     public static Card untapTarget(final Player ai, final SpellAbility sa) {
         final Card host = sa == null ? null : sa.getHostCard();
-        if (host == null || untapsMana(host) <= 0 || !lotusLoop(ai)) {
+        if (host == null || untapsMana(host) <= 0 || !(lotusLoop(ai) || pairsAgain(ai, host))) {
             return null;
         }
         return lotus(ai);
+    }
+
+    /**
+     * Whether the creature, which has just come back and is not paired yet, can be paired again with a creature that gives both
+     * a flicker cheaper than what the untap gets back. Its enters trigger is aimed, and may resolve, before the soulbond one.
+     */
+    private static boolean pairsAgain(final Player ai, final Card host) {
+        if (!host.isInPlay() || host.isPaired()) {
+            return false;
+        }
+        for (final Card c : ai.getCreaturesInPlay()) {
+            if (c.equals(host) || c.isPaired() || !c.hasKeyword(Keyword.SOULBOND)) {
+                continue;
+            }
+            for (final StaticAbility st : c.getStaticAbilities()) {
+                final String name = st.getParam("AddAbility");
+                final String sv = name == null ? "" : c.getSVar(name);
+                if (sv.startsWith("AB$ ChangeZone") && sv.contains("Defined$ Self") && sv.contains("Destination$ Exile")
+                        && cmc(AbilityFactory.getAbility(sv, c)) < untapsMana(host)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static int cmc(final SpellAbility sa) {
