@@ -8,6 +8,7 @@ import forge.game.GameObject;
 import forge.game.ability.AbilityUtils;
 import forge.game.ability.ApiType;
 import forge.game.card.Card;
+import forge.game.card.CounterEnumType;
 import forge.game.card.CardLists;
 import forge.game.keyword.Keyword;
 import forge.game.phase.PhaseHandler;
@@ -1741,12 +1742,23 @@ public final class FlatMonteCarloPicker {
      */
     public static Card unspentManaTarget(final Player player, final SpellAbility sa) {
         for (final Card c : player.getOpponents().getCardsIn(ZoneType.Battlefield)) {
+            if (sa.getApi() == ApiType.Destroy && !worthDestroying(player, sa, c)) {
+                continue;
+            }
             if (applyTarget(sa, c) && sa.metConditions()) {
                 return c;
             }
         }
         sa.resetTargets();
         return null;
+    }
+
+    /** Whether "destroy" would really remove the permanent: not indestructible, and no shield or regeneration to save it. */
+    private static boolean worthDestroying(final Player player, final SpellAbility sa, final Card c) {
+        if (!c.canBeDestroyed() || c.getCounters(CounterEnumType.SHIELD) > 0) {
+            return false;
+        }
+        return sa.hasParam("NoRegen") || c.getShieldCount() == 0 && !ComputerUtil.canRegenerate(player, c);
     }
 
     /** Holding is only an option if there is something to hold mana up for, and it will not force a discard. */

@@ -4171,6 +4171,24 @@ public class AiReportScenarioTest extends AITest {
         AssertJUnit.assertSame(mox, destroy.getTargets().getFirstTargetedCard());
     }
 
+    /** Darksteel Relic matches an empty pool but is indestructible: nothing would happen, so Glissa stays untapped. */
+    @Test
+    public void glissaSunseekerIsNotDiscoveredForAnIndestructibleArtifact() {
+        final Game game = initAndCreateGame();
+        final Player opp = game.getPlayers().get(0);
+        final Player ai = game.getPlayers().get(1);
+        final Card glissa = addCard("Glissa Sunseeker", ai);
+        glissa.setSickness(false);
+        addCard("Darksteel Relic", opp);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN1, ai);
+        game.getAction().checkStateEffects(true);
+
+        final SpellAbility destroy = firstActivatedAbility(glissa, ai);
+        final AiController controller = ((PlayerControllerAi) ai.getController()).getAi();
+        AssertJUnit.assertFalse("an indestructible artifact cannot be destroyed",
+                controller.isLegalDiscovery(destroy, AiPlayDecision.ConditionsNotMet));
+    }
+
     /** The same report, through the AI's own choice of what to play. */
     @Test
     public void glissaSunseekerIsNotActivatedWithoutMatchingUnspentMana() {
