@@ -1,0 +1,7 @@
+Name:Narset Trait - Wrath of Chaos
+ManaCost:no cost
+Types:Trait
+R:Event$ PlanarDiceResult | ActiveZones$ Command | ValidPlayer$ You | ValidRoll$ Chaos | Optional$ True | OptionalDecider$ You | SuppressChaos$ True | ReplaceWith$ RESuppressChaos | Description$ If chaos would ensue as a result of you rolling the planar die, instead you may destroy all creatures. They can't be regenerated. If you do, chaos doesn't ensue.
+SVar:RESuppressChaos:DB$ ReplaceEffect | VarName$ SuppressChaos | VarValue$ 1 | SubAbility$ REWrath
+SVar:REWrath:DB$ DestroyAll | ValidCards$ Creature | NoRegen$ True
+Oracle:If chaos would ensue as a result of you rolling the planar die, instead you may destroy all creatures. They can't be regenerated. If you do, chaos doesn't ensue.
