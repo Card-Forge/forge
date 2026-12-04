@@ -160,27 +160,28 @@ public final class OfflineLimited implements IHasForgeLog {
         }
         // Opening can wait for an answer from the player, so the results go to whichever browser is attached when it finishes
         ui.runBackgroundTask("Sealed", () -> {
+            final DeckGroup group;
+            // Freed once the pool is stored, before the browser hears of it, so a replace sent on seeing the editor is not refused
             try {
-                final DeckGroup group;
-                try {
-                    group = OfflinePools.create(create, name);
-                } catch (final IllegalArgumentException ex) {
-                    session.tell(WebSession.error(ex.getMessage()));
-                    return;
+                group = OfflinePools.create(create, name);
+                if (group != null) {
+                    OfflinePools.store(OfflinePools.sealed(), group);
                 }
-                if (group == null) {
-                    return;
-                }
-                OfflinePools.store(OfflinePools.sealed(), group);
-                final Stage now = session.stage();
-                if (now instanceof Event) {
-                    session.move(now, new Event(EventFormat.SEALED, name));
-                }
-                session.tell(OfflinePools.pools());
-                decks.openPool(group.getHumanDeck(), OfflinePools.sealed(), GameType.Sealed, null, session.browser());
+            } catch (final IllegalArgumentException ex) {
+                session.tell(WebSession.error(ex.getMessage()));
+                return;
             } finally {
                 openingPacks.set(false);
             }
+            if (group == null) {
+                return;
+            }
+            final Stage now = session.stage();
+            if (now instanceof Event) {
+                session.move(now, new Event(EventFormat.SEALED, name));
+            }
+            session.tell(OfflinePools.pools());
+            decks.openPool(group.getHumanDeck(), OfflinePools.sealed(), GameType.Sealed, null, session.browser());
         });
     }
 
