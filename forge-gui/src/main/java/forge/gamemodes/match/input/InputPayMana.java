@@ -317,8 +317,10 @@ public abstract class InputPayMana extends InputSyncronizedBase {
             }
 
             if (abilitiesMap.size() > 1 && choice) {
-                final SpellAbility remembered = getController().macros().rememberedManaAbility(new ArrayList<>(abilitiesMap.values()));
-                chosen = remembered != null ? remembered : chooseManaAbility(card, abilitiesMap, triggerEvent);
+                final List<SpellAbility> offered = new ArrayList<>(abilitiesMap.values());
+                // a recorded macro replays its choice; otherwise the floating menu at the click on desktop, list dialog on mobile
+                final SpellAbility remembered = getController().macros().rememberedManaAbility(offered);
+                chosen = remembered != null ? remembered : getController().getAbilityToPlay(card, offered, triggerEvent);
                 if (chosen == null) { // player dismissed the prompt
                     return true;
                 }
@@ -374,20 +376,6 @@ public abstract class InputPayMana extends InputSyncronizedBase {
         });
 
         return true;
-    }
-
-    /**
-     * Asks the player which of the remaining mana abilities to use: the floating menu at the click on
-     * desktop, a list dialog on mobile. Which abilities are offered is decided by the caller, the same way
-     * for both clients.
-     */
-    private SpellAbility chooseManaAbility(final Card card, final Map<SpellAbilityView, SpellAbility> abilitiesMap,
-            final ITriggerEvent triggerEvent) {
-        if (getController().getGui().isLibgdxPort()) {
-            final List<SpellAbilityView> choices = new ArrayList<>(abilitiesMap.keySet());
-            return abilitiesMap.get(getController().getGui().one(Localizer.getInstance().getMessage("lblChooseManaAbility"), choices));
-        }
-        return getController().getAbilityToPlay(card, new ArrayList<>(abilitiesMap.values()), triggerEvent);
     }
 
     @Override
