@@ -1257,7 +1257,7 @@ public class PlayerControllerAi extends PlayerController {
     @Override
     public List<AbilitySub> chooseModeForAbility(SpellAbility sa, List<AbilitySub> possible, int min, int num, boolean allowRepeat) {
         AbilitySub untapMode = null;
-        if (forge.ai.simulation.FlickerLoopPlan.untapsMana(sa.getHostCard()) > 0 && forge.ai.simulation.FlickerLoopPlan.lotusLoop(player)) {
+        if (forge.ai.simulation.FlickerLoopPlan.untapGoal(player, sa.getHostCard()) != null) {
             for (final AbilitySub mode : possible) {
                 if (mode.getApi() == ApiType.Untap) {
                     untapMode = mode; // untap the Gilded Lotus
@@ -1656,9 +1656,10 @@ public class PlayerControllerAi extends PlayerController {
             if (!CharmEffect.makeChoices(sa)) {
                 return false;
             }
-            if (forge.ai.simulation.FlickerLoopPlan.untapsMana(host) > 0 && forge.ai.simulation.FlickerLoopPlan.lotusLoop(player)) {
-                // the flicker loop: the chosen Untap mode is aimed at the big mana source right here
-                final Card lotus = forge.ai.simulation.FlickerLoopPlan.lotus(player);
+            final Card untapGoal = forge.ai.simulation.FlickerLoopPlan.untapGoal(player, host);
+            if (untapGoal != null) {
+                // the flicker and copy loops: the chosen Untap mode is aimed at the big mana source or the copy engine right here
+                final Card lotus = untapGoal;
                 for (SpellAbility sub = sa.getSubAbility(); sub != null; sub = sub.getSubAbility()) {
                     if (sub.getApi() == ApiType.Untap && sub.usesTargeting()) {
                         sub.resetTargets();

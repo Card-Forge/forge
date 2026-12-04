@@ -2365,6 +2365,48 @@ public class FlatMonteCarloLoopRunnerTest extends AITest {
     }
 
     @Test(timeOut = 120000)
+    public void aWholeTurnWithSplinterTwinOnABreachingHippocampKillsTheOpponent() {
+        elfDeckWith(0);
+        addCards("Island", 2, ai);
+        final Card horse = addCardToZone("Breaching Hippocamp", ai, ZoneType.Battlefield);
+        horse.setSickness(false);
+        addCardToZone("Splinter Twin", ai, ZoneType.Battlefield).attachToEntity(horse, null);
+        game.getAction().checkStateEffects(true);
+        opp.setLife(8, null);
+        runTurn();
+        AssertJUnit.assertTrue("the copy untaps the creature that has the Twin, which copies itself again\n" + trace + gameStateToString(game),
+                game.isGameOver() || opp.getLife() <= 0);
+    }
+
+    @Test(timeOut = 120000)
+    public void aWholeTurnWithSplinterTwinOnAGlamermiteKillsTheOpponent() {
+        elfDeckWith(0);
+        addCards("Island", 2, ai);
+        final Card mite = addCardToZone("Glamermite", ai, ZoneType.Battlefield);
+        mite.setSickness(false);
+        addCardToZone("Splinter Twin", ai, ZoneType.Battlefield).attachToEntity(mite, null);
+        game.getAction().checkStateEffects(true);
+        opp.setLife(8, null);
+        runTurn();
+        AssertJUnit.assertTrue("the Charm's untap mode goes to the creature with the Twin\n" + trace + gameStateToString(game),
+                game.isGameOver() || opp.getLife() <= 0);
+    }
+
+    @Test
+    public void copyEnginesAndTargetsAreRecognisedByWhatTheyDo() {
+        setUp();
+        for (final String name : new String[] {"Kiki-Jiki, Mirror Breaker", "Splinter Twin"}) {
+            AssertJUnit.assertTrue(name + " makes hasty copies", forge.ai.simulation.FlickerLoopPlan.hastyCopier(addCardToZone(name, ai, ZoneType.Hand)));
+        }
+        for (final String name : new String[] {"Breaching Hippocamp", "Glamermite", "Pestermite", "Wispweaver Angel", "Icewind Stalwart"}) {
+            final Card c = addCardToZone(name, ai, ZoneType.Hand);
+            AssertJUnit.assertTrue(name + " untaps or flickers another creature as it enters",
+                    forge.ai.simulation.FlickerLoopPlan.untapsAPermanent(c) || forge.ai.simulation.FlickerLoopPlan.flickersAnother(c));
+        }
+        AssertJUnit.assertFalse("Grizzly Bears does neither", forge.ai.simulation.FlickerLoopPlan.hastyCopier(addCardToZone("Grizzly Bears", ai, ZoneType.Hand)));
+    }
+
+    @Test(timeOut = 120000)
     public void aWholeTurnWithDeadeyeNavigatorGildedLotusAndAnExarchPaysForAFireball() {
         elfDeckWith(0, "Fireball");
         addCards("Island", 2, ai);

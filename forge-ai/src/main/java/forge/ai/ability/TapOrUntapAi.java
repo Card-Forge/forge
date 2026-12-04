@@ -3,7 +3,6 @@ package forge.ai.ability;
 import forge.ai.AiAbilityDecision;
 import forge.ai.AiPlayDecision;
 import forge.game.ability.AbilityUtils;
-import forge.game.ability.ApiType;
 import forge.game.card.Card;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
@@ -78,18 +77,8 @@ public class TapOrUntapAi extends TapAiBase {
     }
 
     /** A "{T}: create a hasty copy" ability: Splinter Twin on a creature (it grants one), Kiki-Jiki, Zealous Conscripts' like. */
-    private static boolean isCopyEngine(final Card c) {
-        if ("True".equals(c.getSVar("UntapMe"))) {
-            return true;
-        }
-        for (final SpellAbility a : c.getSpellAbilities()) {
-            if (a.getApi() == ApiType.CopyPermanent && a.hasParam("AtEOT")
-                    && a.getParamOrDefault("AddKeywords", "").contains("Haste")
-                    && a.getPayCosts() != null && a.getPayCosts().hasTapCost()) {
-                return true;
-            }
-        }
-        return false;
+    public static boolean isCopyEngine(final Card c) {
+        return "True".equals(c.getSVar("UntapMe")) || forge.ai.simulation.FlickerLoopPlan.hastyCopier(c);
     }
 
     /**
