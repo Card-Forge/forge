@@ -1480,7 +1480,6 @@ public class GameAction {
             CardCollection sacrificeList = new CardCollection();
             PlayerCollection spaceSculptors = new PlayerCollection();
             for (final Card c : game.getCardsIn(ZoneType.Battlefield)) {
-                boolean checkAgainCard = false;
                 if (c.hasKeyword(Keyword.SPACE_SCULPTOR)) {
                     spaceSculptors.add(c.getController());
                 }
@@ -1488,7 +1487,7 @@ public class GameAction {
                     // Rule 704.5f - Put into grave (no regeneration) for toughness <= 0
                     if (c.getNetToughness() <= 0) {
                         noRegCreats.add(c);
-                        checkAgainCard = true;
+                        checkAgain = true;
                     } else if (c.hasKeyword(Keyword.INDESTRUCTIBLE)) {
                         //702.12b. A permanent with indestructible can't be destroyed.
                         // Such permanents aren't destroyed by lethal damage, and they
@@ -1500,7 +1499,7 @@ public class GameAction {
                             }
                             desCreats.add(c);
                             c.setHasBeenDealtDeathtouchDamage(false);
-                            checkAgainCard = true;
+                            checkAgain = true;
                         }
                     }
                     // Rule 704.5g - Destroy due to lethal damage
@@ -1511,19 +1510,19 @@ public class GameAction {
                         }
                         desCreats.add(c);
                         c.setHasBeenDealtDeathtouchDamage(false);
-                        checkAgainCard = true;
+                        checkAgain = true;
                     }
                 }
 
-                checkAgainCard |= stateBasedAction_Saga(c, sacrificeList);
-                checkAgainCard |= stateBasedAction_Battle(c, noRegCreats);
-                checkAgainCard |= stateBasedAction_Role(c, unAttachList);
-                checkAgainCard |= stateBasedAction704_attach(c, unAttachList);
-                checkAgainCard |= stateBasedAction_Contraption(c, noRegCreats);
+                checkAgain |= stateBasedAction_Saga(c, sacrificeList);
+                checkAgain |= stateBasedAction_Battle(c, noRegCreats);
+                checkAgain |= stateBasedAction_Role(c, unAttachList);
+                checkAgain |= stateBasedAction704_attach(c, unAttachList);
+                checkAgain |= stateBasedAction_Contraption(c, noRegCreats);
 
-                checkAgainCard |= stateBasedAction704_5q(c); // annihilate +1/+1 counters with -1/-1 ones
+                checkAgain |= stateBasedAction704_5q(c);
 
-                checkAgainCard |= stateBasedAction704_5r(c);
+                checkAgain |= stateBasedAction704_5r(c);
 
                 if (c.hasKeyword("The number of loyalty counters on CARDNAME is equal to the number of Beebles you control.")) {
                     int beeble = CardLists.getValidCardCount(game.getCardsIn(ZoneType.Battlefield), "Beeble.YouCtrl", c.getController(), c, null);
@@ -1537,16 +1536,15 @@ public class GameAction {
                     }
                     // Only check again if counters actually changed
                     if (c.getCounters(CounterEnumType.LOYALTY) != loyal) {
-                        checkAgainCard = true;
+                        checkAgain = true;
                     }
                 }
 
                 // cleanup aura
                 if (c.isAura() && c.isInPlay() && !c.isEnchanting()) {
                     noRegCreats.add(c);
-                    checkAgainCard = true;
+                    checkAgain = true;
                 }
-                checkAgain |= checkAgainCard;
             }
             for (Card u : unAttachList) {
                 u.unattachFromEntity(u.getEntityAttachedTo());

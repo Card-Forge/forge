@@ -11,6 +11,7 @@ import forge.game.spellability.SpellAbility;
 import java.util.Map;
 
 public class ShuffleAi extends SpellAbilityAi {
+
     @Override
     protected AiAbilityDecision canPlay(Player aiPlayer, SpellAbility sa) {
         // TODO Does the AI know what's on top of the deck and is it something useful?
@@ -19,13 +20,13 @@ public class ShuffleAi extends SpellAbilityAi {
         if (logic.equals("Always")) {
             // We may want to play this for the subability, e.g. Mind's Desire
             return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
-        } else if (logic.equals("OwnMain2")) {
+        }
+        if (logic.equals("OwnMain2")) {
             if (aiPlayer.getGame().getPhaseHandler().is(PhaseType.MAIN2, aiPlayer)) {
                 // We may want to play this for the subability, e.g. Mind's Desire
                 return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
-            } else {
-                return new AiAbilityDecision(0, AiPlayDecision.WaitForMain2);
             }
+            return new AiAbilityDecision(0, AiPlayDecision.WaitForMain2);
         }
 
         // not really sure when the compy would use this; maybe only after a human
@@ -45,13 +46,15 @@ public class ShuffleAi extends SpellAbilityAi {
          */
         if (sa.getParent() != null) {
             return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
-        } else {
-            return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
         }
-    } // shuffleTargetAI()
+        return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
+    }
 
     @Override
     protected AiAbilityDecision doTriggerNoCost(Player aiPlayer, SpellAbility sa, boolean mandatory) {
+        if (mandatory) {
+            return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+        }
         return shuffleTargetAI(sa);
     }  
 
