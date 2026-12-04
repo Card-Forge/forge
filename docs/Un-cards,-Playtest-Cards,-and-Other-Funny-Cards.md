@@ -627,17 +627,16 @@ Cards prefixed with (P) are playtest cards. Cards prefixed with (Uk) were exclus
 1. (Uk) Ham Sandwich
 1. (Uk) Alena, Frontline Rush
 1. (Uk) Halana, Covering Fire
-1. (Uk) Ashiok, Genderfear
-1. (Uk) Felothar, Rights and Wrongs 13
+1. (Uk) Felothar, Rights and Wrongs
 1. (Uk) King Kynaios of Meletis
 1. (Uk) King Tiro of Meletis
 1. (Uk) Niko, Spark of Victory
-1. (Uk) Rocco, Snack Supplier
 1. (Uk) Segante, Doing Crimes
 1. (Uk) Xantcha, Contains Multitudes - Assuming that you can only choose creature names.
 1. (Uk) Yahenni, Slayer
 1. (Uk) Yuma, Plant Parent
 1. (Uk) Zinnia, Born for the Stage
+1. Auspicious Aquarium
 
 #### Black Lotus Lounge Planes
 (Not mechanically distinct, but a huge number of these have landed in tier 1. They aren't all on Scryfall.)
@@ -664,7 +663,6 @@ Cards prefixed with (P) are playtest cards. Cards prefixed with (Uk) were exclus
 1. (Uk) Showdown of the Supers - (Plane)
 1. (Uk) Ultimate Team-Up - (Plane)
 1. (Uk) Your Turn at the Merch Booth - (Phenomenon) Pawprint like cost
-1. (Uk) Clash Me Outside - (Plane)
 1. (Uk) Forbidden Peach Orchard - (Plane)
 1. (Uk) Fractured Realities - (Phenomenon)
 1. (Uk) Jace's Bloomburrow - (Plane)
@@ -811,11 +809,8 @@ Cards prefixed with (P) are playtest cards. Cards prefixed with (Uk) were exclus
 1. (Uk) Niv-Mizzet's Diary - Cast a spell but it can't cause you to take extra turns.
 1. (UK) I'm Going On An Adventure! - Exile creature and treat it as being on a Adventure.
 1. (Uk) Proud Parent - Grants offspring and tokens created this way aren't legendary.
-1. (Uk) The Charitable Kids - Permantly grant ownership of a card from your sideboard to the opponent. (You lose the card forever). Remove from match, almost gets there.
-1. (Uk) The Rhystic Friends - Triggers when a optional cost of exactly {1} is not paid.
 1. (Uk) The Tale of Jimothy - The token its creates is treated as your commander. Unsure if commander damage caries over if you make a new one.
-1. (Uk) The Kinnan Hirer - activate a specific ability of each specific named card on the battlefield.
-1. (Uk) Multiversal Field Trip (Phenomenon) - Planeswalk to a Plane you have never Planeswalked to.
+1. (Uk) Rocco, Snack Supplier
 
 #### Unique but Simple Keywords
 (These have custom keywords or named mechanics that could probably be reproduced within a card script. See "Keyword or Mechanic Recreated via Card Script", Tier 0.5)
@@ -922,7 +917,6 @@ Cards prefixed with (P) are playtest cards. Cards prefixed with (Uk) were exclus
 1. The Majestic Duo
 1. (HTR) The Secret Lair - [Supposedly](https://mtg.wiki/page/Heroes_of_the_Realm#Trivia), the secret word is "word".
 1. (Uk) Game Knights Live - (Plane)
-1. (Uk) National Museum - (Plane)
 1. (See also: "Magic Word", tier 3)
 
 #### Compliments, Insults, Apologies
@@ -1156,7 +1150,6 @@ Cards prefixed with (P) are playtest cards. Cards prefixed with (Uk) were exclus
 **Possible to implement, but needs whole new features and/or substantial engine changes.**
 
 1. The Ultimate Nightmare of Wizards of the Coast® Customer Service - Y and Z costs. Comet Storm is functionally the same 99% of the time, but why implement this at all if you're not accounting for the other 1%?
-1. Collector Protector - Giving away a card. Could work similar to Ante. Only really meaningful in limited and adventure-like formats.
 1. Gleemax - Control all targets.
 1. Magic Word - Choose arbitrary word, whisper it as cost. Could make it another zero cost but loses spirit of card.
 1. The Grand Calcutron - Hands are all public, ordered, have to be played in order, and cards added to hand are put at a position chosen by the player.
@@ -1178,7 +1171,6 @@ Cards prefixed with (P) are playtest cards. Cards prefixed with (Uk) were exclus
 1. (P) Heart of a Duelist - Could show the library zone face down and let player pick the card to be drawn?
 1. (P) Plant a Sapling // Fully-Grown Treefolk - Transform while in library.
 1. (P) Snap Judgment - Winning the game wins the match.
-1. (P) Tax Taker - Whenever an opponent pays a cost imposed or increased by one of your cards.
 1. (P) Two by Four - "Base power 4 counter" and "Base toughness 4 counter".
 1. (P) Zone of Flame - Enchant any zone, shared or individual.
 1. (Uk) Sort of ____ and ____ - Assemble a combat trigger from two chosen modes.
@@ -1225,8 +1217,8 @@ Cards prefixed with (P) are playtest cards. Cards prefixed with (Uk) were exclus
 1. (Uk) A Container of Booster Packs - Player chooses 3+ different booster packs, one is selected at random to open and take a card from. See also: Card Packs, tier 1.
 1. (Uk) Welcome to Australia - Turn libraries upside down. Playing with top card revealed works well enough but reversing the order only while a static ability is active is a bit weird.
 1. (Uk) Team-Up! - (Phenomenon) State trigger where players win if both their adjacent players are eliminated. Can apply to multiple players concurrently.
-
-
+1. (Uk) Clash Me Outside - (Plane) - Clash with each opponent. Needs a way to remember the cards revealed
+1. (Uk) The Kinnan Hirer - activate a specific ability of each specific named card on the battlefield. ActivateAbility would need to be fleshed out more.
 
 #### Cast Cards as Other Cards
 (Form of the Mulldrifter rules that the Evoke cost may be paid. Others do not rule Alternative Costs either way.)
@@ -1374,6 +1366,15 @@ Cards prefixed with (P) are playtest cards. Cards prefixed with (Uk) were exclus
 #### Change Behavior of Counters
 1. (Uk) Takesies // Backsies - "Treat all counters as -1/-1 counters".
 1. (Uk) Uh, Squen & Crag Made a Card - Flips the behavior of +1/+1 and -1/-1 counters.
+
+#### Triggers when a optional Cost is/isn't payed
+1. (P) Tax Taker - Whenever an opponent pays a cost imposed or increased by one of your cards.
+1. (Uk) The Rhystic Friends - Cost of exactly {1} is not paid.
+
+#### Permanently Change Ownership Outside of Ante
+(Giving away a card. Only really meaningful in limited and adventure-like formats.)
+1. Collector Protector
+1. (Uk) The Charitable Kids
 
 
 #### Augment
@@ -1578,6 +1579,7 @@ Cards prefixed with (P) are playtest cards. Cards prefixed with (Uk) were exclus
 1. (Uk) The Snapstone Wielder - Each turn, lets you spend an amount of any-colored mana equal to the amount of counters you have. Also affects starting hand size, and casts spells with random targets (and it's unclear what to do with spells which have variable numbers of targets)
 1. (Uk) The Octopus Official - Unclear what zone the tournament piles are in, or if casting a spell 4 times means to cast once and copy 3 times.
 1. (Uk) Mysterious Hero - Put it into the same sleeve than another card during deckbuilding and remove the other card during the game.
+1. (Uk) Ashiok, Genderfear - "by spending loyalty from planeswalkers you control as though it were mana of any color."
 
 #### Rerolling Dice (using the stack)
 (Would probably be best to approximate these as static abilities)
@@ -1772,7 +1774,8 @@ Cards prefixed with (P) are playtest cards. Cards prefixed with (Uk) were exclus
 #### Arbitrary Words
 (Cards where to apply the rules, we'd need to maintain a list of all words in the player's language, because the AI doesn't know to complain if a player chooses "qwxbzrkl")
 1. Goblin Cruciverbalist
-1. Hangman - Guessing letters of a word is the easy part. Getting the AI to play along is harder. 
+1. Hangman - Guessing letters of a word is the easy part. Getting the AI to play along is harder.
+1. Bicycle Elemental - also rules/type/name text matters
 
 #### Time Limits
 (Interacting with the Forge UI under time pressure will not be a fun experience for anyone. The AI being able to do it instantly just throws salt in the wound.)
@@ -1883,6 +1886,7 @@ Cards prefixed with (P) are playtest cards. Cards prefixed with (Uk) were exclus
 1. D00-DL, Caricaturist
 1. (Uk) Sharp Eraser
 1. (Uk) The Convention Enthusiast
+1. (Uk) Multiversal Field Trip (Phenomenon) - Planeswalk to a Plane you have never Planeswalked to.
 
 #### Surrounding Room
 1. Sex Appeal
@@ -1924,6 +1928,7 @@ Cards prefixed with (P) are playtest cards. Cards prefixed with (Uk) were exclus
 1. Seasonal Sequels
 1. (Uk) High Noon At Thunder Junction - (Plane)
 1. (P) In Residence
+1. (Uk) National Museum - (Plane)
 
 #### Gotcha Cycle
 1. Cardpecker
