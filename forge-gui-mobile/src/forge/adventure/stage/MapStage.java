@@ -130,6 +130,13 @@ public class MapStage extends GameStage {
     public PointOfInterestChanges getChanges() {
         return TileMapScene.instance().getPointOfInterestChanges();
     }
+
+    //The same on every visit: the town's seed, then the map (submaps share the town's seed and repeat object ids)
+    private static long shopSeed(String map, int objectId) {
+        long townSeed = WorldSave.getCurrentSave().getWorld().getSeed() + TileMapScene.instance().rootPoint.getSeedOffset();
+        return new Random((townSeed * 31 + String.valueOf(map).hashCode()) * 31 + objectId).nextLong();
+    }
+
     private boolean freezeAllEnemyBehaviors = false;
 
     protected MapStage() {
@@ -768,9 +775,8 @@ public class MapStage extends GameStage {
                             data = allowed.get(WorldSave.getCurrentSave().getWorld().getRandom().nextInt(allowed.size));
                         }
                         shopsAlreadyPresent.add(data.name);
-                        //Make sure the seed exists now (it is created from the world random the first time), but don't
-                        //generate the shop's cards until the player actually opens it. See ShopActor.getRewardData.
-                        changes.getShopSeed(id);
+                        //Not from the world random: the first visit would draw more from it than later ones
+                        changes.initShopSeed(id, shopSeed(currentMap, id));
                         ShopActor actor = new ShopActor(this, id, data, changes);
                         addMapActor(obj, actor);
                         if (prop.containsKey("hasSign") && (boolean) prop.get("hasSign") && prop.containsKey("signYOffset") && prop.containsKey("signXOffset")) {
