@@ -979,7 +979,7 @@ Cards prefixed with (P) are playtest cards. Cards prefixed with (Uk) were exclus
 1. (P) All-Star Kicker - Via "Pass the Ball". Also Assist Kicker.
 1. (Uk) Trash Panda - Also "Opponent dredge".
 1. (Uk) X, Mystery Racer
-2. (UK) Wheel of Not Ideal
+1. (UK) Wheel of Not Ideal
 
 #### Other Un-Games
 (It would be fun to include concurrent games running in other tabs. Aside from that, seeing only the current game misses the spirit of the card but technically works fine, and these would otherwise be in Tier 6 or 7.)
@@ -1255,7 +1255,7 @@ Cards prefixed with (P) are playtest cards. Cards prefixed with (Uk) were exclus
 1. Grusilda, Monster Masher - Merges two dead creatures into one living one.
 1. It Came from Planet Glurg - Becomes a copy of X different creatures.
 1. (Uk) Monster Mash-Up - Grusilda as a sorcery.
-1. (Uk) The Meld Hound - Grusilda merges are creature while it's still on the stack, possibly more than 2 if you have multiple triggers. Also arbitrary names
+1. (Uk) The Meld Hound - Grusilda-merges a creature while it's still on the stack, possibly more than 2 if you have multiple triggers. Also arbitrary names
 
 #### Multi-Split Cards
 (Most split card logic currently assumes only two parts)
@@ -1663,7 +1663,7 @@ Cards prefixed with (P) are playtest cards. Cards prefixed with (Uk) were exclus
 1. (P) Madlands - Land with Madness. Played as a land drop when madness cost is paid.
 1. (Uk) Blustering Barnyard - "Storm (Pretend it works on a land)". Also pawprint charm on an ability. May work fine?
 1. (P) Barry's Land - Art includes the text "Domain +1", meaning the card's existence introduces "Cloud" into the game's basic land types.
-1. (Uk) The Bird Poo - Land with mana cost thats also a creature.
+1. (Uk) The Bird Pool - Land with mana cost thats also a creature.
 
 #### Share attachment effects
 (Could possibly get 90% there with a static ability meddling with EquippedBy or AttachedBy, but plenty of edge cases out there.)
@@ -1695,7 +1695,7 @@ Cards prefixed with (P) are playtest cards. Cards prefixed with (Uk) were exclus
 1. (Uk) The Mox Painter - Tournament legal moxen. Reminder text gives a fixed list, but not future proof. Also depends on a card in this tier (See: "Mox Lotus").
 1. (Uk) Advanced Tactics - Puts all creatures onto a 5x5 grid and lets their controllers move them around. Unclear what happens when there's more than 25 creatures in play. Biggest hurdle would be the UI overhaul needed to actually display the grid.
 1. (Uk) Welcome to Valley - (Plane) "Animal" batch that specifies that the animal must exist in real life. Can't be determined from type line; e.g. Leonin are typed as Cats but wouldn't count.
-1. (Uk) The Flavormancer - Cares about cards that are flavorfully Heroes or Villains which is objective. Also adds creature types to planeswalkers.
+1. (Uk) The Flavormancer - Cares about cards that are flavorfully Heroes or Villains which is subjective. Also adds creature types to planeswalkers.
 
 #### Noninteger Numbers
 1. Bosom Buddy
