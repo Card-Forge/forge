@@ -1137,7 +1137,21 @@ public class SettingsPage extends TabPage<SettingsScreen> {
 
         @Override
         public void valueChanged(String newValue) {
-            super.valueChanged(fonts.contains(newValue) ? newValue : "");
+            final String family = fonts.contains(newValue) ? newValue : "";
+            final String warning = family.isEmpty() ? null : FSkinFont.getMissingCharactersWarning(Forge.getDeviceAdapter().getSystemFonts().get(family));
+            if (warning == null) {
+                apply(family);
+                return;
+            }
+            FOptionPane.showConfirmDialog(warning, family, Forge.getLocalizer().getMessage("lblApplyAnyway"), Forge.getLocalizer().getMessage("lblCancel"), result -> {
+                if (result) {
+                    apply(family);
+                }
+            });
+        }
+
+        private void apply(String family) {
+            super.valueChanged(family);
             FOptionPane.showConfirmDialog(Forge.getLocalizer().getMessage("lblRestartForgeDescription"), Forge.getLocalizer().getMessage("lblRestartForge"),
                 Forge.getLocalizer().getMessage("lblRestart"), Forge.getLocalizer().getMessage("lblLater"), result -> {
                     if (result) {
