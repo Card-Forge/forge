@@ -2406,6 +2406,18 @@ public class FlatMonteCarloLoopRunnerTest extends AITest {
         AssertJUnit.assertFalse("Grizzly Bears does neither", forge.ai.simulation.FlickerLoopPlan.hastyCopier(addCardToZone("Grizzly Bears", ai, ZoneType.Hand)));
     }
 
+    @Test
+    public void turnaboutIsAimedAtTheAiItselfWhenNoOneAimedIt() {
+        setUp();
+        final Card turnabout = addCardToZone("Turnabout", ai, ZoneType.Hand);
+        final SpellAbility sa = turnabout.getSpellAbilities().get(0);
+        sa.setActivatingPlayer(ai);
+        forge.ai.simulation.TargetTopUp.apply(ai, sa);
+        final SpellAbility sub = sa.getSubAbility();
+        AssertJUnit.assertNotNull("Turnabout has the tap-or-untap behind the choosing", sub);
+        AssertJUnit.assertTrue("the AI's own lands are what it untaps", sub.getTargets().contains(ai));
+    }
+
     @Test(timeOut = 120000)
     public void aWholeTurnWithDeadeyeNavigatorGildedLotusAndAnExarchPaysForAFireball() {
         elfDeckWith(0, "Fireball");
