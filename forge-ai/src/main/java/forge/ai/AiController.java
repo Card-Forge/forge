@@ -3276,10 +3276,8 @@ public class AiController {
             VetoLog.refused(player, sa, problem, "discovery");
             return false; // nothing to act on: a discovered tap or mana for no effect (Oran-Rief with no new green creature)
         }
-        if (comparesWithUnspentMana(sa)) {
-            // Glissa Sunseeker: with the wrong amount in the pool the ability resolves and does nothing, and nothing here
-            // floats the right amount. The heuristics' "conditions not met" is final.
-            return false;
+        if (FlatMonteCarloPicker.comparesWithUnspentMana(sa) && FlatMonteCarloPicker.unspentManaTarget(player, sa) == null) {
+            return false; // Glissa Sunseeker: no opposing target matches the pool, so the ability would do nothing
         }
         final Card host = sa.getHostCard();
         final ComboPlan combos = deckPlan(player).combos;
@@ -3304,13 +3302,6 @@ public class AiController {
         } catch (final RuntimeException e) {
             return false;
         }
-    }
-
-    /** Whether the ability only works if some value equals, or compares with, the unspent mana of its controller. */
-    private static boolean comparesWithUnspentMana(final SpellAbility sa) {
-        final String compare = sa.getParam("ConditionSVarCompare");
-        return compare != null && compare.length() > 2
-                && sa.getHostCard().getSVar(compare.substring(2)).startsWith("Count$ManaPool");
     }
 
     boolean isStillCastable(final SpellAbility sa) {

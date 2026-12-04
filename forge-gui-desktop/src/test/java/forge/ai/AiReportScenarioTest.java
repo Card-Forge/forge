@@ -4151,6 +4151,26 @@ public class AiReportScenarioTest extends AITest {
                 controller.isLegalDiscovery(destroy, AiPlayDecision.ConditionsNotMet));
     }
 
+    /** An empty pool matches mana value 0: the Mox is a legal discovery, and the aim is the Mox, not the Icy Manipulator. */
+    @Test
+    public void glissaSunseekerIsDiscoveredWhenUnspentManaMatches() {
+        final Game game = initAndCreateGame();
+        final Player opp = game.getPlayers().get(0);
+        final Player ai = game.getPlayers().get(1);
+        final Card glissa = addCard("Glissa Sunseeker", ai);
+        glissa.setSickness(false);
+        addCard("Icy Manipulator", opp);
+        final Card mox = addCard("Mox Pearl", opp);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN1, ai);
+        game.getAction().checkStateEffects(true);
+
+        final SpellAbility destroy = firstActivatedAbility(glissa, ai);
+        final AiController controller = ((PlayerControllerAi) ai.getController()).getAi();
+        AssertJUnit.assertTrue("an empty pool destroys a permanent of mana value 0",
+                controller.isLegalDiscovery(destroy, AiPlayDecision.ConditionsNotMet));
+        AssertJUnit.assertSame(mox, destroy.getTargets().getFirstTargetedCard());
+    }
+
     /** The same report, through the AI's own choice of what to play. */
     @Test
     public void glissaSunseekerIsNotActivatedWithoutMatchingUnspentMana() {
