@@ -70,6 +70,8 @@ public class DualListBox<T> extends FDialog {
 
     private boolean sideboardingMode = false;
     private boolean showCard = true;
+    // Ordering dialogs that only need the first item chosen (e.g. replacement effects) still offer Auto
+    private boolean autoAllowedWithRemaining = false;
 
     private final CMatchUI matchUI;
 
@@ -265,6 +267,12 @@ public class DualListBox<T> extends FDialog {
 
     public void setRememberDecisionVisible(final boolean visible) {
         rememberDecisionCheckBox.setVisible(visible);
+        // These are the "order these effects" prompts: let Auto (and Space) accept the listed order
+        autoAllowedWithRemaining = visible;
+        _setButtonState();
+        if (autoButton.isEnabled()) {
+            SwingUtilities.invokeLater(autoButton::requestFocusInWindow);
+        }
     }
 
     public boolean isRememberDecisionSelected() {
@@ -486,7 +494,9 @@ public class DualListBox<T> extends FDialog {
         boolean canRemove = destListModel.getSize() != 0;
         boolean targetReached = anySize || targetRemainingSourcesMin <= sourceListModel.getSize() && targetRemainingSourcesMax >= sourceListModel.getSize();
 
-        autoButton.setEnabled(targetRemainingSourcesMax == 0 && !targetReached && !sideboardingMode);
+        boolean autoAllowed = targetRemainingSourcesMax == 0
+                || (autoAllowedWithRemaining && targetRemainingSourcesMin <= 0);
+        autoButton.setEnabled(autoAllowed && !targetReached && !sideboardingMode);
 
         addButton.setEnabled(canAdd);
         addAllButton.setEnabled(canAdd);
