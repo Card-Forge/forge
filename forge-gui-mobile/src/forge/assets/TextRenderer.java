@@ -33,6 +33,8 @@ public class TextRenderer {
     private float width, height, totalHeight;
     private FSkinFont baseFont, font, reminderFont;
     private boolean wrap, needClip;
+    private float bottomRightInsetWidth, bottomRightInsetHeight, layoutVerticalOffset;
+    private boolean centerVertically, insetLayoutInProgress;
     private List<Piece> pieces = new ArrayList<>();
     private List<Float> lineWidths = new ArrayList<>();
     private static final TextBounds bounds = new TextBounds();
@@ -97,6 +99,55 @@ public class TextRenderer {
 
     //break text in pieces
     private void updatePieces(FSkinFont font0) {
+        if (insetLayoutInProgress) {
+            updatePiecesInternal(font0);
+            return;
+        }
+        if (bottomRightInsetWidth <= 0f || bottomRightInsetHeight <= 0f || fullText == null || fullText.isEmpty()) {
+            layoutVerticalOffset = 0f;
+            updatePiecesInternal(font0);
+            return;
+        }
+
+        // First lay out normally to find the centered text block's actual vertical position. Then reflow only the
+        // lines that intersect the badge. A second pass accounts for any extra line introduced by that reflow.
+        final float insetWidth = bottomRightInsetWidth;
+        final float insetHeight = bottomRightInsetHeight;
+        insetLayoutInProgress = true;
+        try {
+            bottomRightInsetWidth = 0f;
+            bottomRightInsetHeight = 0f;
+            layoutVerticalOffset = 0f;
+            updatePiecesInternal(font0);
+
+            bottomRightInsetWidth = insetWidth;
+            bottomRightInsetHeight = insetHeight;
+            float verticalOffset = centerVertically && height > totalHeight ? (height - totalHeight) / 2f : 0f;
+            for (int pass = 0; pass < 2; pass++) {
+                layoutVerticalOffset = verticalOffset;
+                updatePiecesInternal(font0);
+                final float nextOffset = centerVertically && height > totalHeight ? (height - totalHeight) / 2f : 0f;
+                if (Math.abs(nextOffset - verticalOffset) < 0.5f) {
+                    break;
+                }
+                verticalOffset = nextOffset;
+            }
+        } finally {
+            bottomRightInsetWidth = insetWidth;
+            bottomRightInsetHeight = insetHeight;
+            insetLayoutInProgress = false;
+        }
+    }
+
+    private float getAvailableLineWidth(float lineY, float lineHeight) {
+        if (bottomRightInsetWidth <= 0f || bottomRightInsetHeight <= 0f
+                || lineY + layoutVerticalOffset + lineHeight <= height - bottomRightInsetHeight) {
+            return width;
+        }
+        return Math.max(1f, width - bottomRightInsetWidth);
+    }
+
+    private void updatePiecesInternal(FSkinFont font0) {
         pieces.clear();
         lineWidths.clear();
         font = font0;
@@ -195,7 +246,8 @@ public class TextRenderer {
                         FSkinImageInterface symbol = Forge.getAssets().symbolLookup().get(text.toString().replace("/", ""));
                         if (symbol != null) {
                             pieceWidth = lineHeight * CardFaceSymbols.FONT_SIZE_FACTOR;
-                            if (x + pieceWidth > width) {
+                            final float lineWidth = getAvailableLineWidth(y, lineHeight);
+                            if (x + pieceWidth > lineWidth) {
                                 if (wrap) {
                                     y += lineHeight;
                                     totalHeight += lineHeight;
@@ -234,7 +286,9 @@ public class TextRenderer {
                                     needClip = true;
                                 }
                             }
-                            addPiece(new SymbolPiece(symbol, inReminderTextCount > 0), lineNum, x, y - lineHeight / 4, pieceWidth, pieceWidth);
+                            //The text is drawn with y at the top of its capitals, so the symbol is centered on them.
+                            //(a fixed fraction of the line height is too high for fonts with a lot of room below the baseline)
+                            addPiece(new SymbolPiece(symbol, inReminderTextCount > 0), lineNum, x, y + (font.getCapHeight() - pieceWidth) / 2, pieceWidth, pieceWidth);
                             x += pieceWidth;
                             pieceWidth = 0;
                             text.setLength(0);
@@ -378,7 +432,8 @@ public class TextRenderer {
             text.append(ch);
             if (inSymbolCount == 0 && inKeywordCount == 0) {
                 pieceWidth = fontFor(inReminderTextCount > 0 || atReminderTextEnd).getBounds(text).width;
-                if (x + pieceWidth > width) { //wrap or shrink if needed
+                final float lineWidth = getAvailableLineWidth(y, lineHeight);
+                if (x + pieceWidth > lineWidth) { //wrap or shrink if needed
                     if (wrap && (lastSpaceIdx >= 0 || consecutiveSymbols > 0)) {
                         if (lastSpaceIdx < 0) {
                             //no space between symbols and end of line, wrap those symbols along with text
@@ -425,7 +480,7 @@ public class TextRenderer {
                             needClip = true;
                         }
                     }
-                    else if (x > 0 && pieceWidth <= width) {
+                    else if (x > 0 && pieceWidth <= lineWidth) {
                         //if current piece starting past beginning of line and no spaces found,
                         //wrap current piece being built up along with part of previous pieces as needed
                         int lastPieceIdx;
@@ -533,6 +588,11 @@ public class TextRenderer {
     }
 
     private void setProps(String text, FSkinFont skinFont, float w, float h, boolean wrap0) {
+        setProps(text, skinFont, w, h, wrap0, 0f, 0f, false);
+    }
+
+    private void setProps(String text, FSkinFont skinFont, float w, float h, boolean wrap0,
+                          float bottomRightInsetWidth0, float bottomRightInsetHeight0, boolean centerVertically0) {
         boolean needUpdate = false;
         if (fullText == null) {
             fullText = text;
@@ -555,6 +615,18 @@ public class TextRenderer {
         }
         if (wrap != wrap0) {
             wrap = wrap0;
+            needUpdate = true;
+        }
+        if (bottomRightInsetWidth != bottomRightInsetWidth0) {
+            bottomRightInsetWidth = bottomRightInsetWidth0;
+            needUpdate = true;
+        }
+        if (bottomRightInsetHeight != bottomRightInsetHeight0) {
+            bottomRightInsetHeight = bottomRightInsetHeight0;
+            needUpdate = true;
+        }
+        if (centerVertically != centerVertically0) {
+            centerVertically = centerVertically0;
             needUpdate = true;
         }
         if (needUpdate) {
@@ -605,7 +677,21 @@ public class TextRenderer {
         drawText(g, text, skinFont, skinColor.getColor(), x, y, w, h, visibleStartY, visibleHeight, wrap0, horzAlignment, centerVertically);
     }
     public void drawText(Graphics g, String text, FSkinFont skinFont, Color color, float x, float y, float w, float h, float visibleStartY, float visibleHeight, boolean wrap0, int horzAlignment, boolean centerVertically) {
-        setProps(text, skinFont, w, h, wrap0);
+        drawText(g, text, skinFont, color, x, y, w, h, visibleStartY, visibleHeight, wrap0, horzAlignment, centerVertically, 0f, 0f);
+    }
+
+    public void drawTextWithBottomRightInset(Graphics g, String text, FSkinFont skinFont, Color color,
+                                             float x, float y, float w, float h, float visibleStartY, float visibleHeight,
+                                             boolean wrap0, int horzAlignment, boolean centerVertically,
+                                             float insetWidth, float insetHeight) {
+        drawText(g, text, skinFont, color, x, y, w, h, visibleStartY, visibleHeight,
+                wrap0, horzAlignment, centerVertically, insetWidth, insetHeight);
+    }
+
+    private void drawText(Graphics g, String text, FSkinFont skinFont, Color color, float x, float y, float w, float h,
+                          float visibleStartY, float visibleHeight, boolean wrap0, int horzAlignment, boolean centerVertically,
+                          float insetWidth, float insetHeight) {
+        setProps(text, skinFont, w, h, wrap0, insetWidth, insetHeight, centerVertically);
         if (needClip) { //prevent text flowing outside region if couldn't shrink it to fit
             g.startClip(x, y, w, h);
         }
