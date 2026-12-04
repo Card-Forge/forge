@@ -78,6 +78,9 @@ public final class FlickerLoopPlan {
                 if (sa.getApi() == ApiType.Untap && untapsNonLand(sa.getParam("UntapType"), sa.getParam("ValidTgts"))) {
                     return true;
                 }
+                if (sa.getApi() == ApiType.TapOrUntap && untapsNonLand(null, sa.getParam("ValidTgts"))) {
+                    return true; // Pestermite: tap or untap target permanent
+                }
                 if (sa.getApi() == ApiType.GainControl && sa.hasParam("Untap") && untapsNonLand(null, sa.getParam("ValidTgts"))) {
                     return true; // Zealous Conscripts: untap target permanent and gain control of it
                 }

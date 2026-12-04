@@ -15,7 +15,7 @@ import java.util.List;
 import java.util.function.Predicate;
 
 /**
- * A creature that taps for mana, with an Aura or Equipment on it that untaps it for mana (Pemmin's Aura, Crab Umbra): the creature
+ * A creature that taps for mana, with an Aura or Equipment on it (Sword of the Paruns' tap-or-untap too: the controller's own creature is untapped) that untaps it for mana (Pemmin's Aura, Crab Umbra): the creature
  * makes more than the untap costs, so tap and untap, round and round, make mana for the hand. The cost is what the game charges,
  * reductions in, and a coloured cost is only paid by a creature that can make that colour. One step at a time, like the other mana
  * loops, and only with something to spend the mana on ({@link ManaLoopPlan#goal}).
@@ -98,7 +98,7 @@ public final class AuraUntapLoopPlan {
 
     /** An activated ability that untaps what it is attached to and costs mana only. */
     private static boolean untapsOnlyTheHost(final SpellAbility sa) {
-        return sa.isActivatedAbility() && sa.getApi() == ApiType.Untap && !sa.usesTargeting()
+        return sa.isActivatedAbility() && (sa.getApi() == ApiType.Untap || sa.getApi() == ApiType.TapOrUntap) && !sa.usesTargeting()
                 && ("Enchanted".equals(sa.getParam("Defined")) || "Equipped".equals(sa.getParam("Defined")))
                 && sa.getPayCosts() != null && sa.getPayCosts().getCostParts().stream().allMatch(p -> p instanceof CostPartMana);
     }
@@ -148,15 +148,24 @@ public final class AuraUntapLoopPlan {
         return 0;
     }
 
-    /** An Aura in hand with such an untap, cast on a creature that makes more than the untap costs. */
+    /**
+     * The set-up: an Aura in hand with such an untap is cast on a creature that makes more than the untap costs; an Equipment with
+     * one (Sword of the Paruns) is cast from hand, and equipped to such a creature from play.
+     */
     private static SpellAbility setUp(final Player ai, final List<SpellAbility> candidates, final Predicate<SpellAbility> approve) {
         for (final SpellAbility cast : candidates) {
-            final Card aura = cast == null ? null : cast.getHostCard();
-            if (aura == null || !cast.isSpell() || !aura.isAura() || !aura.isInZone(ZoneType.Hand) || !ai.equals(aura.getController())) {
+            final Card card = cast == null ? null : cast.getHostCard();
+            if (card == null || !ai.equals(card.getController())) {
+                continue;
+            }
+            final boolean auraInHand = cast.isSpell() && card.isAura() && card.isInZone(ZoneType.Hand);
+            final boolean equipmentInHand = cast.isSpell() && card.isEquipment() && card.isInZone(ZoneType.Hand);
+            final boolean equip = cast.isEquip() && card.isEquipment() && card.isInZone(ZoneType.Battlefield);
+            if (!auraInHand && !equipmentInHand && !equip) {
                 continue;
             }
             SpellAbility untap = null;
-            for (final SpellAbility sa : aura.getSpellAbilities()) {
+            for (final SpellAbility sa : card.getSpellAbilities()) {
                 if (untapsOnlyTheHost(sa)) {
                     untap = sa;
                 }
@@ -166,10 +175,20 @@ public final class AuraUntapLoopPlan {
             }
             for (final Card host : ai.getCreaturesInPlay()) {
                 final SpellAbility tap = tapForMana(host);
-                if (tap != null && positive(ai, host, tap, untap) && attachedUntap(host, candidates) == null) {
+                if (tap == null || !positive(ai, host, tap, untap) || attachedUntap(host, candidates) != null) {
+                    continue;
+                }
+                if (equipmentInHand) {
+                    cast.setActivatingPlayer(ai);
+                    cast.resetTargets();
+                    if (!RunawayLoop.exceeded(cast, LIMIT) && approve.test(cast)) {
+                        VetoLog.note(ai, "aura-untap-loop | " + card.getName() + " cast for " + host.getName());
+                        return cast;
+                    }
+                } else {
                     final SpellAbility step = LoopRunner.aimed(ai, cast, host, approve, LIMIT);
                     if (step != null) {
-                        VetoLog.note(ai, "aura-untap-loop | " + aura.getName() + " on " + host.getName());
+                        VetoLog.note(ai, "aura-untap-loop | " + card.getName() + " on " + host.getName());
                         return step;
                     }
                 }

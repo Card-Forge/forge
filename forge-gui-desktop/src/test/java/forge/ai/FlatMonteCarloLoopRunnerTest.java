@@ -2447,6 +2447,63 @@ public class FlatMonteCarloLoopRunnerTest extends AITest {
     }
 
     @Test(timeOut = 120000)
+    public void aWholeTurnWithDeadeyeNavigatorGildedLotusAndPestermitePaysForAFireball() {
+        elfDeckWith(0, "Fireball");
+        addCards("Island", 2, ai);
+        final Card nav = addCardToZone("Deadeye Navigator", ai, ZoneType.Battlefield);
+        final Card mite = addCardToZone("Pestermite", ai, ZoneType.Battlefield);
+        addCardToZone("Gilded Lotus", ai, ZoneType.Battlefield);
+        nav.setPairedWith(mite);
+        mite.setPairedWith(nav);
+        game.getAction().checkStateEffects(true);
+        opp.setLife(6, null);
+        runTurn();
+        AssertJUnit.assertTrue("the Pestermite's tap-or-untap untaps the Lotus\n" + trace + gameStateToString(game),
+                game.isGameOver() || opp.getLife() <= 0);
+    }
+
+    @Test(timeOut = 120000)
+    public void aWholeTurnWithSwordOfTheParunsOnAxebaneGuardianPaysForAFireball() {
+        elfDeckWith(0, "Fireball");
+        addCards("Mountain", 1, ai);
+        final Card axebane = addCardToZone("Axebane Guardian", ai, ZoneType.Battlefield);
+        axebane.setSickness(false);
+        final Card sword = addCardToZone("Sword of the Paruns", ai, ZoneType.Battlefield);
+        sword.attachToEntity(axebane, null);
+        for (int i = 0; i < 4; i++) {
+            addCardToZone("Wall of Omens", ai, ZoneType.Battlefield); // five defenders: five for the tap, three for the untap
+        }
+        game.getAction().checkStateEffects(true);
+        opp.setLife(6, null);
+        runTurn();
+        AssertJUnit.assertTrue("the Sword's {3} untaps the Guardian, which makes five\n" + trace + gameStateToString(game),
+                game.isGameOver() || opp.getLife() <= 0);
+    }
+
+    @Test(timeOut = 120000)
+    public void aSwordOfTheParunsThatIsNotEquippedYetIsEquippedToTheGuardian() {
+        elfDeckWith(0, "Fireball");
+        addCards("Mountain", 4, ai);
+        final Card axebane = addCardToZone("Axebane Guardian", ai, ZoneType.Battlefield);
+        axebane.setSickness(false);
+        final Card sword = addCardToZone("Sword of the Paruns", ai, ZoneType.Battlefield);
+        for (int i = 0; i < 4; i++) {
+            addCardToZone("Wall of Omens", ai, ZoneType.Battlefield);
+        }
+        game.getAction().checkStateEffects(true);
+        opp.setLife(6, null);
+        final java.util.List<SpellAbility> all = new ArrayList<>();
+        for (final SpellAbility sa : sword.getSpellAbilities()) {
+            sa.setActivatingPlayer(ai);
+            all.add(sa);
+        }
+        all.addAll(abilitiesOf(axebane));
+        final SpellAbility step = LoopRunner.next(ai, all, s -> true);
+        AssertJUnit.assertNotNull("the Sword is in play and the Guardian makes more than the untap costs: equip it", step);
+        AssertJUnit.assertEquals("Sword of the Paruns", step.getHostCard().getName());
+    }
+
+    @Test(timeOut = 120000)
     public void aWholeTurnWithPemminsAuraOnAxebaneGuardianPaysForAFireball() {
         elfDeckWith(0, "Fireball");
         addCards("Mountain", 1, ai);

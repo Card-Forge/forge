@@ -98,6 +98,10 @@ public class TapOrUntapAi extends TapAiBase {
      * there is none (the effect then taps what an opponent needs).
      */
     public static Card untapEngine(final Player ai, final SpellAbility sa) {
+        final Card bigMana = forge.ai.simulation.FlickerLoopPlan.untapTarget(ai, sa);
+        if (bigMana != null && sa.canTarget(bigMana)) {
+            return bigMana; // the flicker loop: the Pestermite that came back untaps the big mana source
+        }
         for (final Card c : ai.getCardsIn(ZoneType.Battlefield)) {
             if (c.isTapped() && isCopyEngine(c) && sa.canTarget(c)) {
                 return c;
