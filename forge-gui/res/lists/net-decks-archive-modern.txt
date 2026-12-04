@@ -7264,6 +7264,8 @@
 2026-11-02 11161 Modern League (24 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/modern/2026-11-02-11161-modern-league.zip
 2026-11-02 12857411 Modern Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/modern/2026-11-02-12857411-modern-challenge-32.zip
 2026-11-02 12857413 Modern Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/modern/2026-11-02-12857413-modern-challenge-32.zip
+2026-11-02 12858125 Modern Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/modern/2026-11-02-12858125-modern-challenge-32.zip
+2026-11-02 12858127 Modern Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/modern/2026-11-02-12858127-modern-challenge-32.zip
 2026-11-03 11161 Modern League (20 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/modern/2026-11-03-11161-modern-league.zip
 2026-11-03 12857419 Modern Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/modern/2026-11-03-12857419-modern-challenge-32.zip
 2026-11-03 12857420 Modern Challenge 16 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/modern/2026-11-03-12857420-modern-challenge-16.zip
@@ -7275,6 +7277,7 @@
 2026-11-05 12857667 Modern Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/modern/2026-11-05-12857667-modern-challenge-32.zip
 2026-11-06 11161 Modern League (23 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/modern/2026-11-06-11161-modern-league.zip
 2026-11-06 12857677 Modern Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/modern/2026-11-06-12857677-modern-challenge-32.zip
+2026-11-06 12858933 Modern Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/modern/2026-11-06-12858933-modern-challenge-32.zip
 2026-11-07 11161 Modern League (26 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/modern/2026-11-07-11161-modern-league.zip
 2026-11-07 12857682 Modern Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/modern/2026-11-07-12857682-modern-challenge-32.zip
 2026-11-07 12857683 Modern Challenge 16 (29 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/modern/2026-11-07-12857683-modern-challenge-16.zip
@@ -7282,3 +7285,55 @@
 2026-11-08 11161 Modern League (18 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/modern/2026-11-08-11161-modern-league.zip
 2026-11-08 12857691 Modern Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/modern/2026-11-08-12857691-modern-challenge-32.zip
 2026-11-08 12857696 Modern Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/modern/2026-11-08-12857696-modern-challenge-32.zip
+2026-11-08 12858947 Modern Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/modern/2026-11-08-12858947-modern-challenge-32.zip
+2026-11-09 11161 Modern League (25 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/modern/2026-11-09-11161-modern-league.zip
+2026-11-09 12857704 Modern Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/modern/2026-11-09-12857704-modern-challenge-32.zip
+2026-11-09 12857706 Modern Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/modern/2026-11-09-12857706-modern-challenge-32.zip
+2026-11-10 11161 Modern League (24 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/modern/2026-11-10-11161-modern-league.zip
+2026-11-10 12857712 Modern Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/modern/2026-11-10-12857712-modern-challenge-32.zip
+2026-11-10 12857713 Modern Challenge 16 (26 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/modern/2026-11-10-12857713-modern-challenge-16.zip
+2026-11-10 12858077 Modern Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/modern/2026-11-10-12858077-modern-challenge-32.zip
+2026-11-11 11337 Modern League (29 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/modern/2026-11-11-11337-modern-league.zip
+2026-11-11 12858079 Modern Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/modern/2026-11-11-12858079-modern-challenge-32.zip
+2026-11-11 12858082 Modern Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/modern/2026-11-11-12858082-modern-challenge-32.zip
+2026-11-12 11337 Modern League (29 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/modern/2026-11-12-11337-modern-league.zip
+2026-11-12 12858088 Modern Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/modern/2026-11-12-12858088-modern-challenge-32.zip
+2026-11-13 11337 Modern League (27 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/modern/2026-11-13-11337-modern-league.zip
+2026-11-13 12858098 Modern Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/modern/2026-11-13-12858098-modern-challenge-32.zip
+2026-11-14 11337 Modern League (13 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/modern/2026-11-14-11337-modern-league.zip
+2026-11-14 12858103 Modern Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/modern/2026-11-14-12858103-modern-challenge-32.zip
+2026-11-14 12858104 Modern Challenge 16 (25 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/modern/2026-11-14-12858104-modern-challenge-16.zip
+2026-11-14 12858108 Modern Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/modern/2026-11-14-12858108-modern-challenge-32.zip
+2026-11-15 12858112 Modern Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/modern/2026-11-15-12858112-modern-challenge-32.zip
+2026-11-16 11337 Modern League (25 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/modern/2026-11-16-11337-modern-league.zip
+2026-11-17 11337 Modern League (25 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/modern/2026-11-17-11337-modern-league.zip
+2026-11-17 12858133 Modern Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/modern/2026-11-17-12858133-modern-challenge-32.zip
+2026-11-17 12858134 Modern Challenge 16 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/modern/2026-11-17-12858134-modern-challenge-16.zip
+2026-11-19 11337 Modern League (34 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/modern/2026-11-19-11337-modern-league.zip
+2026-11-19 12858918 Modern Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/modern/2026-11-19-12858918-modern-challenge-32.zip
+2026-11-19 12858988 Modern Challenge 16 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/modern/2026-11-19-12858988-modern-challenge-16.zip
+2026-11-20 11337 Modern League (29 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/modern/2026-11-20-11337-modern-league.zip
+2026-11-20 12858928 Modern Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/modern/2026-11-20-12858928-modern-challenge-32.zip
+2026-11-21 11337 Modern League (27 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/modern/2026-11-21-11337-modern-league.zip
+2026-11-21 12858934 Modern Challenge 16 (25 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/modern/2026-11-21-12858934-modern-challenge-16.zip
+2026-11-21 12858938 Modern Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/modern/2026-11-21-12858938-modern-challenge-32.zip
+2026-11-22 11337 Modern League (28 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/modern/2026-11-22-11337-modern-league.zip
+2026-11-22 12858942 Modern Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/modern/2026-11-22-12858942-modern-challenge-32.zip
+2026-11-23 11337 Modern League (27 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/modern/2026-11-23-11337-modern-league.zip
+2026-11-23 12858955 Modern Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/modern/2026-11-23-12858955-modern-challenge-32.zip
+2026-11-23 12858957 Modern Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/modern/2026-11-23-12858957-modern-challenge-32.zip
+2026-11-24 11337 Modern League (28 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/modern/2026-11-24-11337-modern-league.zip
+2026-11-24 12858963 Modern Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/modern/2026-11-24-12858963-modern-challenge-32.zip
+2026-11-24 12858964 Modern Challenge 16 (31 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/modern/2026-11-24-12858964-modern-challenge-16.zip
+2026-11-24 12858970 Modern Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/modern/2026-11-24-12858970-modern-challenge-32.zip
+2026-11-25 11337 Modern League (27 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/modern/2026-11-25-11337-modern-league.zip
+2026-11-25 12858972 Modern Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/modern/2026-11-25-12858972-modern-challenge-32.zip
+2026-11-25 12858975 Modern Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/modern/2026-11-25-12858975-modern-challenge-32.zip
+2026-11-26 11337 Modern League (31 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/modern/2026-11-26-11337-modern-league.zip
+2026-11-26 12860062 Modern Rc Qualifier (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/modern/2026-11-26-12860062-modern-rc-qualifier.zip
+2026-11-27 11337 Modern League (23 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/modern/2026-11-27-11337-modern-league.zip
+2026-11-27 12859861 Modern Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/modern/2026-11-27-12859861-modern-challenge-32.zip
+2026-11-28 11337 Modern League (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/modern/2026-11-28-11337-modern-league.zip
+2026-11-28 12859866 Modern Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/modern/2026-11-28-12859866-modern-challenge-32.zip
+2026-11-28 12859867 Modern Challenge 16 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/modern/2026-11-28-12859867-modern-challenge-16.zip
+2026-11-28 12860158 Modern Showcase Challenge (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/modern/2026-11-28-12860158-modern-showcase-challenge.zip

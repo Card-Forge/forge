@@ -456,7 +456,7 @@ public class CountersPutAi extends CountersAi {
                 // don't put the counter on the dead creature
                 if (sacSelf && c.equals(source)) {
                     return false;
-                } else if (hasSacCost && !sacSelf && !ComputerUtil.shouldSacrificeThreatenedCard(ai, c, sa)) { // the threatened card is the one sacrificed: a self-sacrifice does not threaten the target (#12058)
+                } else if (hasSacCost && !sacSelf && !sa.isCurse() && !ComputerUtil.shouldSacrificeThreatenedCard(ai, c, sa)) { // the threatened card is the one sacrificed: a self-sacrifice does not threaten the target (#12058). A curse puts its counters on a creature of the opponent, which is never the sacrificed one (Ifnir Deadlands, #13046)
                     return false;
                 }
                 if ("NoCounterOfType".equals(sa.getParam("AILogic"))) {
@@ -582,6 +582,8 @@ public class CountersPutAi extends CountersAi {
 
                 list.remove(choice);
                 sa.getTargets().add(choice);
+                // e.g. TargetsForEachPlayer
+                list = CardLists.filter(list, c -> sa.canTarget(c));
                 if (divided) {
                     sa.addDividedAllocation(choice, amount);
                     break;
@@ -727,6 +729,8 @@ public class CountersPutAi extends CountersAi {
                 }
                 list.remove(choice);
                 sa.getTargets().add(choice);
+                // e.g. TargetsForEachPlayer
+                list = CardLists.filter(list, c -> sa.canTarget(c));
                 if (divided) {
                     sa.addDividedAllocation(choice, amount);
                     break;
@@ -891,6 +895,8 @@ public class CountersPutAi extends CountersAi {
                 if (choice != null) {
                     sa.getTargets().add(choice);
                     list.remove(choice);
+                    // e.g. TargetsForEachPlayer
+                    list = CardLists.filter(list, c -> sa.canTarget(c));
                 } else {
                     // Didn't want to choose anything?
                     list.clear();

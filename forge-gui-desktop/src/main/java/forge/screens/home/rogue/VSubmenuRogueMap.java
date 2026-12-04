@@ -3,6 +3,7 @@ package forge.screens.home.rogue;
 import forge.gamemodes.rogue.RogueMetaProgress;
 import forge.gamemodes.rogue.RogueRun;
 import forge.gamemodes.rogue.RogueRun.CarryCard;
+import forge.gamemodes.rogue.RogueRun.CommanderDisplay;
 import forge.gamemodes.rogue.effect.DescensionLevel;
 import forge.gamemodes.rogue.effect.EndlessMode;
 import forge.gamemodes.rogue.effect.RogueEffect;
@@ -169,8 +170,9 @@ public enum VSubmenuRogueMap implements IVSubmenu<CSubmenuRogueMap> {
     lblEchoes.setText(localizer.getMessage("lblRogueEchoTotal", totalEchoes));
 
     if (run != null) {
-      lblCommanderName.setText(run.getCurrentCommanderName());
-      lblCommanderAvatar.setIcon(FSkin.getAvatars().get(RogueUIHelper.getAvailableAvatarIndex(run.getSelectedRogueDeck().getAvatarIndex())));
+      CommanderDisplay commander = run.getCommanderDisplay();
+      lblCommanderName.setText(commander.name());
+      lblCommanderAvatar.setIcon(FSkin.getAvatars().get(RogueUIHelper.getAvailableAvatarIndex(commander.avatarIndex())));
       lblLife.setText(localizer.getMessage(LIFE_TOTAL_KEY, run.getCurrentLife(), run.getMaxLife()));
       lblGold.setText(localizer.getMessage(GOLD_TOTAL_KEY, run.getCurrentGold()));
       lblRemovalCredits.setText(localizer.getMessage(REMOVAL_CREDITS_KEY, run.getRemovalCredits()));
@@ -179,7 +181,7 @@ public enum VSubmenuRogueMap implements IVSubmenu<CSubmenuRogueMap> {
       lblEndless.setVisible(endlessLevel > 0);
       lblEndless.setText(endlessLevel > 0 ? localizer.getMessage("lblRogueEndlessLevel", endlessLevel) : "");
       lblEndless.setToolTipText(endlessLevel > 0
-          ? EndlessMode.getModifiersDescription(endlessLevel) : null);
+          ? RogueUIHelper.html(EndlessMode.getModifiersDescription(endlessLevel), false) : null);
 
       // Populate active effects (Aetherworks, descension, event traits, chest traits, wounds...)
       List<RogueEffect> allEffects = RogueEffectComposite.getAllEffects(run);
@@ -391,11 +393,7 @@ public enum VSubmenuRogueMap implements IVSubmenu<CSubmenuRogueMap> {
   }
 
   private String buildCarryCardTooltip(CarryCard carryCard, PaperCard paperCard) {
-    return paperCard.getName() + " (" + switch (carryCard.type()) {
-      case ITEM -> localizer.getMessage("lblRogueCarryItem");
-      case FELLOW -> localizer.getMessage("lblRogueCarryFellow");
-      case SCROLL -> localizer.getMessage("lblRogueCarryScroll");
-    } + ")";
+    return paperCard.getName() + " (" + carryCard.type().label() + ")";
   }
 
   private JPanel createInfoRow() {

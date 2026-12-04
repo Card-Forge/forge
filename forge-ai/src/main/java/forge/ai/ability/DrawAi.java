@@ -24,6 +24,7 @@ import forge.ai.*;
 import forge.ai.simulation.AiCardLists;
 import forge.ai.simulation.AlurenPlan;
 import forge.ai.simulation.DoomsdayPile;
+import forge.ai.simulation.LifeDrawGuard;
 import forge.game.Game;
 import forge.game.ability.AbilityUtils;
 import forge.game.ability.ApiType;
@@ -39,6 +40,37 @@ import forge.util.MyRandom;
 import forge.util.collect.FCollectionView;
 
 public class DrawAi extends SpellAbilityAi {
+
+    /**
+     * Asmodeus the Archfiend: the draws exile the top cards face down instead, and returning them costs as much life.
+     * Drawing is refused when the library would run low or the cards already exiled with it, plus these, would cost more
+     * than the life the AI can spare. The AI keeps {@link LifeDrawGuard#LIFE_FLOOR} (eight) life in reserve on top of that:
+     * the same floor Griselbrand's life payment uses, so that the AI is not left in burn or attack range once the cards come
+     * back, and the library keeps three cards beyond the draw so that it is not decked by the draw.
+     */
+    public static boolean drawsIntoExile(final Player ai, final SpellAbility sa) {
+        if (sa.usesTargeting() || !"You".equals(sa.getParamOrDefault("Defined", "You"))) {
+            return false;
+        }
+        for (final Card c : ai.getCardsIn(ZoneType.Battlefield)) {
+            for (final forge.game.replacement.ReplacementEffect re : c.getReplacementEffects()) {
+                if (re.getMode() != forge.game.replacement.ReplacementType.Draw || !re.hasParam("ReplaceWith")) {
+                    continue;
+                }
+                final String svar = c.getSVar(re.getParam("ReplaceWith"));
+                if (!svar.contains("Destination$ Exile")) {
+                    continue;
+                }
+                final int cards = AbilityUtils.calculateAmount(sa.getHostCard(), sa.getParamOrDefault("NumCards", "1"), sa);
+                final int exiled = forge.game.card.CardLists.filter(ai.getCardsIn(ZoneType.Exile),
+                        forge.game.card.CardPredicates.isExiledWith(c)).size();
+                if (ai.getCardsIn(ZoneType.Library).size() < cards + 3 || ai.getLife() < exiled + cards + LifeDrawGuard.LIFE_FLOOR) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
 
     /* (non-Javadoc)
      * @see forge.ai.SpellAbilityAi#checkApiLogic(forge.game.player.Player, forge.game.spellability.SpellAbility)
@@ -58,6 +90,10 @@ public class DrawAi extends SpellAbilityAi {
             if (player != null && player.isOpponentOf(ai) && !killsOpponent(ai, player, sa)) {
                 return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
             }
+        }
+
+        if (drawsIntoExile(ai, sa)) {
+            return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
         }
 
         if (ComputerUtil.playImmediately(ai, sa)) {
@@ -128,6 +164,11 @@ public class DrawAi extends SpellAbilityAi {
         }
 
         if (!ComputerUtilCost.checkLifeCost(payer, cost, source, 4, sa)) {
+            return false;
+        }
+
+        // Griselbrand: life for cards, only while the life, the library and the hand can take them
+        if (payer.isAI() && LifeDrawGuard.reckless(payer, sa, null)) {
             return false;
         }
 
