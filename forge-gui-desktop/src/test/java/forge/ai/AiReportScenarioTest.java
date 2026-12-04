@@ -4129,6 +4129,48 @@ public class AiReportScenarioTest extends AITest {
                 targetsOffered(firstActivatedAbility(host, ai)).contains(host));
     }
 
+    /**
+     * Report: the AI repeatedly tapped Glissa Sunseeker to destroy artifacts with a non-zero mana value without any mana in
+     * its pool, so nothing happened. The script is AI:RemoveDeck:All, which left the play to Flat Monte Carlo's discovery.
+     */
+    @Test
+    public void glissaSunseekerIsNotDiscoveredWithoutMatchingUnspentMana() {
+        final Game game = initAndCreateGame();
+        final Player opp = game.getPlayers().get(0);
+        final Player ai = game.getPlayers().get(1);
+        final Card glissa = addCard("Glissa Sunseeker", ai);
+        glissa.setSickness(false);
+        final Card icy = addCard("Icy Manipulator", opp);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN1, ai);
+        game.getAction().checkStateEffects(true);
+
+        final SpellAbility destroy = firstActivatedAbility(glissa, ai);
+        destroy.getTargets().add(icy);
+        final AiController controller = ((PlayerControllerAi) ai.getController()).getAi();
+        AssertJUnit.assertFalse("an empty pool cannot destroy a permanent of mana value 4",
+                controller.isLegalDiscovery(destroy, AiPlayDecision.ConditionsNotMet));
+    }
+
+    /** The same report, through the AI's own choice of what to play. */
+    @Test
+    public void glissaSunseekerIsNotActivatedWithoutMatchingUnspentMana() {
+        final Game game = initAndCreateGame();
+        game.AI_FLAT_MONTE_CARLO = true;
+        final Player opp = game.getPlayers().get(0);
+        final Player ai = game.getPlayers().get(1);
+        final Card glissa = addCard("Glissa Sunseeker", ai);
+        glissa.setSickness(false);
+        addCard("Icy Manipulator", opp);
+        fillLibrary(ai, 20); // rollouts must not deck anyone
+        fillLibrary(opp, 20);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN1, ai);
+        game.getAction().checkStateEffects(true);
+
+        final List<SpellAbility> plays = ((PlayerControllerAi) ai.getController()).getAi().chooseSpellAbilityToPlay();
+        AssertJUnit.assertTrue("Glissa Sunseeker is tapped for nothing: " + plays,
+                plays == null || plays.stream().noneMatch(sa -> glissa.equals(sa.getHostCard())));
+    }
+
     @AfterClass
     public void printSummary() {
         System.out.println("===== AI report scenarios (profile: " + (PROFILE.isEmpty() ? "default" : PROFILE) + ", FlatMC: " + FLAT_MC + ") =====");
