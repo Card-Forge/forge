@@ -1122,7 +1122,7 @@ public class CardView extends GameEntityView {
                 alternateStateView.updateName(alternateState);
                 alternateStateView.updatePower(c); //ensure power, toughness, and loyalty updated when current state changes
                 alternateStateView.updateToughness(c);
-                alternateStateView.updateLoyalty(c);
+                alternateStateView.updateLoyalty(alternateState);
                 alternateStateView.updateDefense(c);
 
                 // update the color only while in Game
