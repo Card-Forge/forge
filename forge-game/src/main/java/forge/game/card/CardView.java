@@ -1486,7 +1486,8 @@ public class CardView extends GameEntityView {
                     return;
                 }
             }
-            set(TrackableProperty.Loyalty, "0"); //alternates don't need loyalty
+            final String loyalty = c.getBaseLoyalty();
+            updateLoyalty(loyalty == null || loyalty.isEmpty() ? "0" : loyalty);
         }
 
         public String getDefense() {

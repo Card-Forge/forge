@@ -1575,7 +1575,17 @@ public class CardImageRenderer {
             y += padding;
             w -= 2 * padding;
             h -= 2 * padding;
-            cardTextRenderer.drawText(g, text, TEXT_FONT, Color.BLACK, x, y, w, h, y, h, true, Align.left, true);
+            if (!drawAdventure && MODERN_FRAME && state != null
+                    && (state.isCreature() || state.isPlaneswalker() || state.hasPrintedPT() || state.isBattle())) {
+                // Keep the full text area and only reduce the width of lines that actually touch the bottom P/T box.
+                // This avoids shrinking every line just because the badge overlaps the bottom-right corner.
+                final float ptBoxWidth = getPtBoxWidth(state);
+                final float ptOverlapHeight = Math.max(getHeaderHeight() / 2f - padding, 0f);
+                cardTextRenderer.drawTextWithBottomRightInset(g, text, TEXT_FONT, Color.BLACK,
+                        x, y, w, h, y, h, true, Align.left, true, ptBoxWidth, ptOverlapHeight);
+            } else {
+                cardTextRenderer.drawText(g, text, TEXT_FONT, Color.BLACK, x, y, w, h, y, h, true, Align.left, true);
+            }
         }
     }
 
@@ -1603,7 +1613,7 @@ public class CardImageRenderer {
         }
         if (desktopSize) { //loyalty abilities, like the desktop: as wide as the text needs, not wider
             if (row.kind == CardTextRows.Kind.SAGA) {
-                return Math.round(boxHeight * 0.7f);
+                return Math.round(boxHeight * 0.9f); // give chapter numerals enough room at the card-text font size
             }
             if (row.isRoundBadge()) {
                 return Math.round(boxHeight * 1.15f);
@@ -1989,9 +1999,9 @@ public class CardImageRenderer {
         g.drawText(text, PT_FONT, textColor, x, y, w, h, false, Align.center, true);
     }
 
-    private static void drawPtBox(Graphics g, CardStateView state, Color[] colors, float x, float y, float w, float h, boolean noText) {
+    /** Returns the width of the P/T, loyalty or defense box and prepares its text pieces for drawing. */
+    private static float getPtBoxWidth(CardStateView state) {
         ptPieces.clear();
-
         if (state.isCreature()) {
             ptPieces.add(String.valueOf(state.getPower()));
             ptPieces.add("/");
@@ -2007,6 +2017,22 @@ public class CardImageRenderer {
         } else if (state.isBattle()) {
             ptPieces.add(String.valueOf(state.getDefense()));
         } else {
+            return 0f;
+        }
+
+        final float padding = Math.round(getCapHeight(PT_FONT) / 4);
+        float totalPieceWidth = -padding;
+        for (int i = 0; i < ptPieces.size(); i++) {
+            final float pieceWidth = getBoundsWidth(ptPieces.get(i), PT_FONT) + padding;
+            ptWidths[i] = pieceWidth;
+            totalPieceWidth += pieceWidth;
+        }
+        return Math.max(PT_BOX_WIDTH, totalPieceWidth + 2 * padding);
+    }
+
+    private static void drawPtBox(Graphics g, CardStateView state, Color[] colors, float x, float y, float w, float h, boolean noText) {
+        final float boxWidth = getPtBoxWidth(state);
+        if (boxWidth <= 0f) {
             return;
         }
 
@@ -2015,13 +2041,10 @@ public class CardImageRenderer {
 
         int piecesSize = ptPieces.size();
         for (int i = 0; i < piecesSize; i++) {
-            float pieceWidth = getBoundsWidth(ptPieces.get(i), PT_FONT) + padding;
-            ptWidths[i] = pieceWidth;
-            totalPieceWidth += pieceWidth;
+            totalPieceWidth += ptWidths[i];
         }
         float boxHeight = MODERN_FRAME ? getHeaderHeight() : getCapHeight(PT_FONT) + getAscent(PT_FONT) + 3 * padding;
 
-        float boxWidth = Math.max(PT_BOX_WIDTH, totalPieceWidth + 2 * padding);
         x += w - boxWidth;
         y += h - boxHeight;
         w = boxWidth;
