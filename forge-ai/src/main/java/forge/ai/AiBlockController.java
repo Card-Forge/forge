@@ -154,7 +154,7 @@ public class AiBlockController {
         return filters;
     }
 
-    private Map<Card, Integer> buildBlockerClasses(final Combat combat, final List<Card> possibleBlockers) {
+    Map<Card, Integer> buildBlockerClasses(final Combat combat, final List<Card> possibleBlockers) {
         final CardCollectionView combatants = combat.getAttackers();
         final List<Predicate<Card>> filters = collectBlockerFilters(combatants);
         final Map<String, Integer> ids = new HashMap<>();
