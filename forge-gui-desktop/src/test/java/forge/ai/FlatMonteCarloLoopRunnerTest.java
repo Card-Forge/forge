@@ -2447,6 +2447,52 @@ public class FlatMonteCarloLoopRunnerTest extends AITest {
     }
 
     @Test(timeOut = 120000)
+    public void aWholeTurnWithPemminsAuraOnAxebaneGuardianPaysForAFireball() {
+        elfDeckWith(0, "Fireball");
+        addCards("Mountain", 1, ai);
+        final Card axebane = addCardToZone("Axebane Guardian", ai, ZoneType.Battlefield);
+        axebane.setSickness(false);
+        final Card aura = addCardToZone("Pemmin's Aura", ai, ZoneType.Battlefield);
+        aura.attachToEntity(axebane, null);
+        addCardToZone("Wall of Omens", ai, ZoneType.Battlefield);
+        addCardToZone("Wall of Omens", ai, ZoneType.Battlefield);
+        game.getAction().checkStateEffects(true);
+        opp.setLife(6, null);
+        runTurn();
+        AssertJUnit.assertTrue("three defenders: three mana for the tap, {U} for the untap\n" + trace + gameStateToString(game),
+                game.isGameOver() || opp.getLife() <= 0);
+    }
+
+    @Test(timeOut = 120000)
+    public void aWholeTurnWithPemminsAuraInHandAndAxebaneGuardianCastsTheAuraFirst() {
+        elfDeckWith(0, "Fireball", "Pemmin's Aura");
+        addCards("Island", 3, ai);
+        addCards("Mountain", 1, ai);
+        final Card axebane = addCardToZone("Axebane Guardian", ai, ZoneType.Battlefield);
+        axebane.setSickness(false);
+        addCardToZone("Wall of Omens", ai, ZoneType.Battlefield);
+        addCardToZone("Wall of Omens", ai, ZoneType.Battlefield);
+        game.getAction().checkStateEffects(true);
+        opp.setLife(6, null);
+        runTurn();
+        AssertJUnit.assertTrue("the Aura goes on the Guardian, then tap, untap and a Fireball\n" + trace + gameStateToString(game),
+                game.isGameOver() || opp.getLife() <= 0);
+    }
+
+    @Test(timeOut = 120000)
+    public void anAuraUntapThatCostsAsMuchAsTheCreatureMakesIsLeftAlone() {
+        elfDeckWith(0, "Fireball");
+        addCards("Mountain", 1, ai);
+        final Card axebane = addCardToZone("Axebane Guardian", ai, ZoneType.Battlefield);
+        axebane.setSickness(false);
+        final Card aura = addCardToZone("Crab Umbra", ai, ZoneType.Battlefield); // {2}{U} to untap, the Guardian makes one
+        aura.attachToEntity(axebane, null);
+        game.getAction().checkStateEffects(true);
+        opp.setLife(6, null);
+        AssertJUnit.assertNull("one mana for three: no loop", LoopRunner.next(ai, abilitiesOf(axebane, aura), s -> true));
+    }
+
+    @Test(timeOut = 120000)
     public void aWholeTurnWithThopterFoundrySwordOfTheMeekAndTimeSieveTakesAnExtraTurn() {
         elfDeckWith(0);
         addCards("Island", 3, ai);

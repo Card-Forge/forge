@@ -1309,6 +1309,10 @@ public class PlayerControllerAi extends PlayerController {
         // You may switch on sa.getApi() here and use sa.getParam("AILogic")
         CardCollectionView hand = player.getCardsIn(ZoneType.Hand);
         if (sa.getApi() == ApiType.Mana) {
+            final byte wantedColor = forge.ai.simulation.AuraUntapLoopPlan.wantedColor(player, sa);
+            if (wantedColor != 0 && (colors.getColor() & wantedColor) != 0) {
+                return wantedColor; // the colour that the untap of an Aura on this creature asks for
+            }
             final byte flickerColor = forge.ai.simulation.FlickerLoopPlan.flickerColor(player);
             // a coloured shard (the {R} of a Fireball) is paid with its own colour; only a generic one takes the flicker's colour
             if (flickerColor != 0 && (shardBeingPaid == null || shardBeingPaid.isGeneric()) && sa.getHostCard() != null && sa.getHostCard().equals(forge.ai.simulation.FlickerLoopPlan.lotus(player))

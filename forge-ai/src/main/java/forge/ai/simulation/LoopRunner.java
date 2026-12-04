@@ -143,6 +143,10 @@ public final class LoopRunner {
         if (rings != null) {
             return rings;
         }
+        final SpellAbility auraUntap = AuraUntapLoopPlan.next(ai, candidates, approve);
+        if (auraUntap != null) {
+            return auraUntap;
+        }
         final SpellAbility manaLoop = ManaLoopPlan.next(ai, candidates, approve);
         if (manaLoop != null) {
             return manaLoop;
