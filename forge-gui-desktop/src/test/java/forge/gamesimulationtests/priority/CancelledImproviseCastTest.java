@@ -12,12 +12,17 @@ import java.util.Map;
 
 import org.testng.annotations.Test;
 
+import forge.ai.AiCostDecision;
 import forge.ai.ComputerUtilMana;
 import forge.card.mana.ManaCost;
 import forge.card.mana.ManaCostShard;
 import forge.game.card.Card;
 import forge.game.card.CardCollectionView;
+import forge.game.cost.CostDecisionMakerBase;
+import forge.game.cost.CostExile;
 import forge.game.cost.CostPartMana;
+import forge.game.cost.CostSacrifice;
+import forge.game.cost.PaymentDecision;
 import forge.game.mana.ManaConversionMatrix;
 import forge.game.mana.ManaCostBeingPaid;
 import forge.game.player.PlaySpellAbility;
@@ -26,8 +31,9 @@ import forge.game.spellability.SpellAbility;
 import forge.game.zone.ZoneType;
 
 /**
- * A human who cancels a cast after tapping artifacts for improvise gets them back untapped: the cast is taken back to
- * the undo checkpoint of the priority prompt it was started from.
+ * A human who cancels a cast or activation gets back what was already paid for it, e.g. artifacts tapped for improvise
+ * or a source already sacrificed or exiled: it is taken back to the undo checkpoint of the priority prompt it was
+ * started from.
  */
 public class CancelledImproviseCastTest extends PriorityTestBase {
 
@@ -39,6 +45,8 @@ public class CancelledImproviseCastTest extends PriorityTestBase {
         int attempts;
         /** After the first cast, prompt the way a running macro does: without a checkpoint. */
         boolean macroAfterFirstCast;
+        /** Cancels the choice of the cards to exile or sacrifice that don't come from the source. */
+        boolean cancelOtherCards;
 
         HumanLikeController(final Player p) {
             super(p);
@@ -71,6 +79,22 @@ public class CancelledImproviseCastTest extends PriorityTestBase {
         public boolean applyManaToCost(final ManaCostBeingPaid toPay, final SpellAbility ability, final String prompt,
                 final ManaConversionMatrix matrix, final boolean effect) {
             return !cancelThisCast && ComputerUtilMana.payManaCost(toPay, ability, player, effect);
+        }
+
+        @Override
+        public CostDecisionMakerBase getCostDecisionMaker(final Player p, final SpellAbility ability, final boolean effect,
+                final String prompt) {
+            return new AiCostDecision(p, ability, effect) {
+                @Override
+                public PaymentDecision visit(final CostExile cost) {
+                    return cancelOtherCards && !cost.payCostFromSource() ? null : super.visit(cost);
+                }
+
+                @Override
+                public PaymentDecision visit(final CostSacrifice cost) {
+                    return cancelOtherCards && !cost.payCostFromSource() ? null : super.visit(cost);
+                }
+            };
         }
 
         /** Taps as many untapped artifacts as there is generic mana to pay. */
@@ -150,5 +174,45 @@ public class CancelledImproviseCastTest extends PriorityTestBase {
         assertEquals(count("Bastion Inventor", ZoneType.Hand), 1, "only the cancelled one is back in hand\n" + log);
         assertEquals(count("Bastion Inventor", ZoneType.Stack) + count("Bastion Inventor", ZoneType.Battlefield), 1,
                 "the first cast is not taken back\n" + log);
+    }
+
+    /** Asserts that {@code source} is back on the battlefield untapped and that no card left it or the hand. */
+    private void assertNothingPaid(final Card source, final Card other) {
+        assertTrue(game.getCardState(source).isInZone(ZoneType.Battlefield), "the source is back\n" + log);
+        assertFalse(game.getCardState(source).isTapped(), "the source is untapped\n" + log);
+        assertTrue(game.getCardState(other).isInZone(ZoneType.Battlefield), "the other card stays\n" + log);
+        assertTrue(a.getCardsIn(ZoneType.Exile).isEmpty(), "nothing is exiled\n" + log);
+        assertTrue(a.getCardsIn(ZoneType.Graveyard).isEmpty(), "nothing is in the graveyard\n" + log);
+        assertTrue(game.getStack().isEmpty());
+    }
+
+    @Test(timeOut = 60000)
+    public void cancelledCraftKeepsTheSourceOnTheBattlefield() {
+        final HumanLikeController human = setUpHuman();
+        human.cancelOtherCards = true;
+        final Card blade = addCard("Tithing Blade", a);
+        final Card bears = addCard("Grizzly Bears", a);
+        lands("Swamp", a, 5);
+        human.actions.add(blade.getSpellAbilities().stream().filter(SpellAbility::isCraft).findFirst().orElseThrow());
+
+        runUntil(() -> human.attempts == 1, "the craft activation");
+
+        assertNothingPaid(blade, bears);
+    }
+
+    @Test(timeOut = 60000)
+    public void cancelledSecondSacrificeKeepsTheSourceOnTheBattlefield() {
+        final HumanLikeController human = setUpHuman();
+        human.cancelOtherCards = true;
+        final Card doom = addCard("Mount Doom", a);
+        final Card mox = addCard("Mox Amber", a);
+        lands("Swamp", a, 6);
+        addCard("Mountain", a);
+        human.actions.add(doom.getSpellAbilities().stream()
+                .filter(sa -> sa.getPayCosts().hasSpecificCostType(CostSacrifice.class)).findFirst().orElseThrow());
+
+        runUntil(() -> human.attempts == 1, "the Mount Doom activation");
+
+        assertNothingPaid(doom, mox);
     }
 }
