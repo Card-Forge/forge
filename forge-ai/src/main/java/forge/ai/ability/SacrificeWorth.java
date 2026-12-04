@@ -124,11 +124,8 @@ public final class SacrificeWorth {
         return best;
     }
 
-    /**
-     * A step after the sacrifice makes the AI lose at least all the life it has (Pillar Tombs of Aku, Fandaniel):
-     * the same test the chooser makes for a sacrifice that an opponent's card asks for.
-     */
-    static boolean diesWithoutSacrificing(final Player ai, final SpellAbility sa) {
+    /** Whether declining the sacrifice would cause lethal life loss to the deciding player. */
+    public static boolean diesWithoutSacrificing(final Player ai, final SpellAbility sa) {
         if (!ai.canLoseLife() || ai.cantLoseForZeroOrLessLife()) {
             return false;
         }
@@ -137,8 +134,12 @@ public final class SacrificeWorth {
                 continue;
             }
             final String defined = sub.getParamOrDefault("Defined", "");
-            if ((defined.contains("OppNon") || defined.contains("Opponent") || defined.contains("TriggeredPlayer"))
-                    && amount(sub, "LifeAmount") >= ai.getLife()) {
+            // During payoff prediction, RepeatEach has not yet remembered the player asked to sacrifice.
+            final boolean sameRememberedPlayer = "Player.IsRemembered".equals(defined)
+                    && defined.equals(sa.getParam("Defined"));
+            if ((sameRememberedPlayer || defined.contains("OppNon") || defined.contains("Opponent")
+                    || defined.contains("TriggeredPlayer"))
+                    && AbilityUtils.calculateAmount(sub.getHostCard(), sub.getParam("LifeAmount"), sub) >= ai.getLife()) {
                 return true;
             }
         }
