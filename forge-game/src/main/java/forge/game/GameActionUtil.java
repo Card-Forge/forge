@@ -356,6 +356,10 @@ public final class GameActionUtil {
                     && sa.getPayCosts().getCostMana().getXMin() > 0)) && o.getPayManaCost() == PayManaCost.NO) {
                 continue;
             }
+            // CR 118.9a: only one alternative cost
+            if (o.getAltManaCost() != null && sa.getAlternativeCost() != null) {
+                continue;
+            }
             // Timeline Culler overrides zone restriction
             if (sa.isKeyword(Keyword.WARP) && !sa.getHostCard().equals(o.getHost())) {
                 continue;
@@ -958,7 +962,12 @@ public final class GameActionUtil {
         return completeList;
     }
 
-    public static void rollbackAbility(SpellAbility ability, final Zone fromZone, final int zonePosition, CostPayment payment, Card oldCard) {
+    /**
+     * Undoes a cast or activation that couldn't be completed.
+     * @param waitingMark the waiting trigger count before the cast began: only the triggers since then are cleared
+     */
+    public static void rollbackAbility(SpellAbility ability, final Zone fromZone, final int zonePosition, CostPayment payment, Card oldCard,
+            final int waitingMark) {
         // cancel ability during target choosing
         final Game game = ability.getActivatingPlayer().getGame();
 
@@ -1028,8 +1037,8 @@ public final class GameActionUtil {
         ability.resetOnceResolved();
         payment.refundPayment();
 
-        game.getStack().clearFrozen();
-        game.getTriggerHandler().clearWaitingTriggers();
+        game.getStack().setFrozen(false);
+        game.getTriggerHandler().clearWaitingTriggersFrom(waitingMark);
     }
 
 }

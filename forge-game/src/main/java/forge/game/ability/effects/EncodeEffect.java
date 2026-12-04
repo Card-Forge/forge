@@ -46,8 +46,9 @@ public class EncodeEffect extends SpellAbilityEffect {
             return;
         }
 
+        // the creature to encode onto is chosen after this question, so no affected cards are shown yet
         // Handle choice of whether or not to encoded
-        if (!activator.getController().confirmAction(sa, null, Localizer.getInstance().getMessage("lblDoYouWantExileCardAndEncodeOntoYouCreature", host.getTranslatedName()), null)) {
+        if (!activator.getController().confirmAction(sa, null, Localizer.getInstance().getMessage("lblDoYouWantExileCardAndEncodeOntoYouCreature", host.getTranslatedName()), host, null)) {
             return;
         }
 

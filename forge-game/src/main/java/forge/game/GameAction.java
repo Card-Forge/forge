@@ -120,6 +120,11 @@ public class GameAction {
         boolean fromGraveyard = zoneFrom != null && zoneFrom.is(ZoneType.Graveyard);
         boolean wasFacedown = c.isFaceDown();
 
+        // CR 800.4a objects owned by a player who left the game stay out of it
+        if (c.getOwner() != null && !c.getOwner().isInGame()) {
+            return c;
+        }
+
         // Rule 111.8: A token that has left the battlefield can't move to another zone
         if (!c.isSpell() && c.isToken() && !fromBattlefield && zoneFrom != null && !zoneFrom.is(ZoneType.Stack)
                 && (cause == null || !(cause instanceof SpellPermanent || cause.isCastFaceDown()) || !cause.isCastFromPlayEffect())) {
@@ -1486,9 +1491,13 @@ public class GameAction {
 
         for (int q = 0; q < 9; q++) {
             boolean checkAgain = false;
-            CardCollection cardsToUpdateLKI = new CardCollection();
 
             checkStaticAbilities(false, affectedCards, CardCollection.EMPTY);
+
+            if (performedSBA) {
+                // CR 704.3 each check is a new event, look back to the result of the previous one
+                game.copyLastState();
+            }
 
             CardZoneTable table = new CardZoneTable(game.getLastStateBattlefield(), game.getLastStateGraveyard());
             Map<AbilityKey, Object> mapParams = AbilityKey.newMap();
@@ -1583,10 +1592,7 @@ public class GameAction {
                     noRegCreats.add(c);
                     checkAgainCard = true;
                 }
-                if (checkAgainCard) {
-                    cardsToUpdateLKI.add(c);
-                    checkAgain = true;
-                }
+                checkAgain |= checkAgainCard;
             }
             for (Card u : unAttachList) {
                 u.unattachFromEntity(u.getEntityAttachedTo());
@@ -1606,6 +1612,7 @@ public class GameAction {
 
                 if ((game.getRules().hasAppliedVariant(GameType.Commander)
                         || game.getRules().hasAppliedVariant(GameType.Brawl)
+                        || game.getRules().hasAppliedVariant(GameType.DuelCommander)
                         || game.getRules().hasAppliedVariant(GameType.Planeswalker)) && !checkAgain) {
                     for (final Card c : p.getCardsIn(ZoneType.Graveyard).threadSafeIterable()) {
                         checkAgain |= stateBasedAction_Commander(c, mapParams);
@@ -1673,10 +1680,6 @@ public class GameAction {
 
             if (game.getCombat() != null) {
                 game.getCombat().removeAbsentCombatants();
-            }
-
-            for (final Card c : cardsToUpdateLKI) {
-                game.updateLastStateForCard(c);
             }
 
             if (checkAgain) {
@@ -1996,7 +1999,8 @@ public class GameAction {
             // then the rest have lost!
             reason = GameEndReason.WinsGameSpellEffect;
             for (Player pl : allPlayers) {
-                if (pl.equals(p)) {
+                // CR 810.8a: the winner's teammates win with them
+                if (p.getSharedTeam().contains(pl)) {
                     continue;
                 }
 
@@ -2019,6 +2023,24 @@ public class GameAction {
                         losers = Lists.newArrayListWithCapacity(3);
                     }
                     losers.add(p);
+                }
+            }
+        }
+
+        // CR 810.8a: a player who loses takes their team out with them
+        if (losers != null) {
+            for (Player p : Lists.newArrayList(losers)) {
+                for (Player mate : p.getSharedTeam()) {
+                    if (losers.contains(mate) || mate.hasLost()) {
+                        continue;
+                    }
+                    // CR 810.8b: a concession takes the team out at once
+                    if (p.conceded()) {
+                        mate.concede();
+                        losers.add(mate);
+                    } else if (mate.loseConditionMet(p.getOutcome().lossState, p.getOutcome().loseConditionSpell)) {
+                        losers.add(mate);
+                    }
                 }
             }
         }
@@ -2227,6 +2249,12 @@ public class GameAction {
         if (params != null) {
             runParams.putAll(params);
         }
+        // triggers are tested after the card has moved
+        Card destroyedLKI = null;
+        if (params != null && params.get(AbilityKey.LastStateBattlefield) instanceof CardCollectionView lastState) {
+            destroyedLKI = lastState.get(c);
+        }
+        runParams.put(AbilityKey.CardLKI, destroyedLKI != null ? destroyedLKI : CardCopyService.getLKICopy(c));
         game.getTriggerHandler().runTrigger(TriggerType.Destroyed, runParams, false);
 
         final Card sacrificed = sacrificeDestroy(c, sa, params);
@@ -2284,7 +2312,7 @@ public class GameAction {
         reveal(cards, cardOwner, dontRevealToOwner, messagePrefix, true);
     }
     public void reveal(CardCollectionView cards, Player cardOwner, boolean dontRevealToOwner, String messagePrefix, boolean msgAddSuffix) {
-        Card firstCard = Iterables.getFirst(cards, null);
+        Card firstCard = cards.getFirst();
         if (firstCard == null) {
             return;
         }
@@ -2416,6 +2444,11 @@ public class GameAction {
                 new MulliganService(first).perform();
             }
             if (game.isGameOver()) { break; } // conceded during "mulligan" prompt
+
+            // after the mulligans, which shuffle the hand away and redraw up to the maximum hand size
+            for (final Player p1 : game.getPlayers()) {
+                p1.runStartGameScripts();
+            }
 
             game.setAge(GameStage.Play);
 

@@ -30,9 +30,10 @@ public class ChooseCardEffect extends SpellAbilityEffect {
         final int numCards = sa.hasParam("Amount") ?
                 AbilityUtils.calculateAmount(sa.getHostCard(), sa.getParam("Amount"), sa) : 1;
 
-        sb.append(Lang.joinHomogenous(getTargetPlayers(sa))).append(" ");
+        final boolean noPlayer = getTargetPlayers(sa).isEmpty();
+        sb.append(noPlayer ? "You" : Lang.joinHomogenous(getTargetPlayers(sa))).append(" ");
         if (sa.hasParam("Mandatory")) {
-            sb.append(getTargetPlayers(sa).size() == 1 ? "chooses " : "choose ");
+            sb.append(!noPlayer && getTargetPlayers(sa).size() == 1 ? "chooses " : "choose ");
         } else {
             sb.append("may choose ");
         }
@@ -68,9 +69,6 @@ public class ChooseCardEffect extends SpellAbilityEffect {
         if (sa.hasParam("Choices")) {
             choices = CardLists.getValidCards(choices, sa.getParam("Choices"), activator, host, sa);
         }
-        if (sa.hasParam("TargetControls")) {
-            choices = CardLists.filterControlledBy(choices, tgtPlayers);
-        }
         if (sa.hasParam("DefinedCards")) {
             choices = AbilityUtils.getDefinedCards(host, sa.getParam("DefinedCards"), sa);
         }
@@ -92,6 +90,9 @@ public class ChooseCardEffect extends SpellAbilityEffect {
         final int minAmount = sa.hasParam("MinAmount") ? Integer.parseInt(sa.getParam("MinAmount")) : validAmount;
 
         if (validAmount <= 0) {
+            // there could be some linked ability that depends on the last choice while it's impossible to choose another
+            // but for now this is a safeguard for scripts that forget to cleanup
+            host.setChosenCards(allChosen);
             return;
         }
 

@@ -25,6 +25,7 @@ import java.util.*;
 import java.util.List;
 import java.util.Map.Entry;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 import javax.swing.JCheckBoxMenuItem;
 import javax.swing.JMenu;
 import javax.swing.JOptionPane;
@@ -353,6 +354,40 @@ public final class CMatchUI
     }
     public TargetingOverlay getTargetingOverlay() {
         return targetingOverlay;
+    }
+
+    // ---- "How to Play" tutorial: note and outline, drawn over the match screen ----
+    private TutorialOverlayPanel tutorialOverlay;
+
+    private TutorialOverlayPanel getTutorialOverlay() {
+        if (tutorialOverlay == null) {
+            tutorialOverlay = new TutorialOverlayPanel(this);
+        }
+        return tutorialOverlay;
+    }
+
+    /** One of the match screen's docked panels, or null when this match has none with that id. */
+    IVDoc<? extends ICDoc> getTutorialDoc(final EDocID id) {
+        return myDocs.get(id);
+    }
+
+    /** Shows a tutorial note over the board. Call on the UI thread. */
+    public void showTutorialCoach(final String title, final String text, final String nextLabel, final Runnable onNext) {
+        getTutorialOverlay().showCoach(title, text, nextLabel, onNext);
+    }
+
+    /** Removes the tutorial note. Call on the UI thread. */
+    public void hideTutorialCoach() {
+        if (tutorialOverlay != null) {
+            tutorialOverlay.hideCoach();
+        }
+    }
+
+    /** Outlines parts of the match screen for the tutorial; an empty set clears it. Call on the UI thread. */
+    public void highlightTutorial(final java.util.EnumSet<forge.gamemodes.tutorial.TutorialTarget> targets) {
+        if (tutorialOverlay != null || !targets.isEmpty()) {
+            getTutorialOverlay().highlight(targets);
+        }
     }
 
     /**
@@ -921,20 +956,22 @@ public final class CMatchUI
 
     @Override
     public void updatePhase(boolean saveState) {
-        final PlayerView p = getGameView().getPlayerTurn();
         final PhaseType ph = getGameView().getPhase();
-        // this should never happen, but I've seen it periodically... so, need to get to the bottom of it
-        PhaseLabel lbl = null;
-        if (ph != null) {
-            lbl = p == null ? null : getFieldViewFor(p).getPhaseIndicator().getLabelFor(ph);
-        } else {
-            // not sure what debugging information would help here, log for now
+        if (ph == null) {
+            // this should never happen, but I've seen it periodically... so, need to get to the bottom of it
             System.err.println("getGameView().getPhase() returned 'null'");
         }
 
         resetAllPhaseButtons();
-        if (lbl != null) {
-            lbl.setActive(true);
+        if (ph != null) {
+            // a team that shares its turns shows the phase on each of its players
+            final PlayerView turnPlayer = getGameView().getPlayerTurn();
+            for (final PlayerView p : getGameView().getPlayers()) {
+                final PhaseLabel lbl = p.sharesTeamWith(turnPlayer) ? getFieldViewFor(p).getPhaseIndicator().getLabelFor(ph) : null;
+                if (lbl != null) {
+                    lbl.setActive(true);
+                }
+            }
         }
 
         if (openAbilityMenu != null) { //ensure ability menu can't remain open between phases
@@ -976,6 +1013,7 @@ public final class CMatchUI
 
     @Override
     public void finishGame() {
+        hideAffectedCards();
         FloatingZone.closeAll(); //ensure floating card areas cleared and closed after the game
         selectionZonesShown.clear();
         revealZonesShown.clear();
@@ -1297,7 +1335,11 @@ public final class CMatchUI
     @Override
     public void afterGameEnd() {
         super.afterGameEnd();
+        hideAffectedCards();
         Singletons.getView().getLpnDocument().remove(targetingOverlay.getPanel());
+        if (tutorialOverlay != null) {
+            tutorialOverlay.detach();
+        }
         FThreads.invokeInEdtNowOrLater(() -> {
             if (isReplay()) {
                 SOverlayUtils.hideOverlay(); // the end-of-game screen would otherwise stay over the whole window
@@ -1357,8 +1399,8 @@ public final class CMatchUI
     }
 
     @Override
-    public List<CardView> manipulateCardList(final String title, final Iterable<CardView> cards, final Iterable<CardView> manipulable, final boolean toTop, final boolean toBottom, final boolean toAnywhere) {
-        return GuiChoose.manipulateCardList(this, title, cards, manipulable, toTop, toBottom, toAnywhere);
+    public List<CardView> manipulateCardList(final String title, final Iterable<CardView> cards, final Iterable<CardView> manipulable, final ZoneType secondPile) {
+        return GuiChoose.manipulateCardList(this, title, cards, manipulable, secondPile);
     }
 
     @Override
@@ -1455,6 +1497,52 @@ public final class CMatchUI
     @Override
     public boolean confirm(final CardView c, final String question, final boolean defaultIsYes, final List<String> options) {
         return GuiDialog.confirm(c, question, defaultIsYes, options, this);
+    }
+
+    // Set while a confirmation has affected cards. The view is only built once the player asks for it.
+    private Supplier<AffectedCardsDialog> affectedCardsView;
+    private AffectedCardsDialog affectedCardsDialog;
+
+    @Override
+    public void showAffectedCards(final PlayerView owner, final CardView host, final List<CardView> affected, final String question) {
+        FThreads.invokeInEdtNowOrLater(() -> {
+            // the input re-shows its message at times; leave an open or hidden view as the player left it
+            if (affectedCardsView != null) {
+                return;
+            }
+            final String yesText = cPrompt.getView().getBtnOK().getText();
+            final String noText = cPrompt.getView().getBtnCancel().getText();
+            affectedCardsView = () -> new AffectedCardsDialog(this, host, affected, question, yesText, noText,
+                    () -> getGameController(owner).selectButtonOk(),
+                    () -> getGameController(owner).selectButtonCancel());
+            // nothing pops up by itself: the prompt panel gets a button which opens the view
+            cPrompt.getView().setAffectedCardsAction(this::openAffectedCards);
+        });
+    }
+
+    private void openAffectedCards() {
+        if (affectedCardsView == null) {
+            return;
+        }
+        if (affectedCardsDialog == null) {
+            affectedCardsDialog = affectedCardsView.get();
+        }
+        affectedCardsDialog.setVisible(true);
+        affectedCardsDialog.toFront();
+    }
+
+    @Override
+    public void hideAffectedCards() {
+        FThreads.invokeInEdtNowOrLater(() -> {
+            if (affectedCardsDialog != null) {
+                affectedCardsDialog.dispose();
+                affectedCardsDialog = null;
+            }
+            if (affectedCardsView != null) {
+                affectedCardsView = null;
+                cPrompt.getView().setAffectedCardsAction(null);
+            }
+        });
     }
 
     @Override

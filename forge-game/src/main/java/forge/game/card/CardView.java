@@ -9,6 +9,7 @@ import forge.StaticData;
 import forge.card.*;
 import forge.card.mana.ManaCost;
 import forge.game.*;
+import forge.game.ability.ApiType;
 import forge.game.combat.Combat;
 import forge.game.keyword.Keyword;
 import forge.game.keyword.KeywordCollectionView;
@@ -16,6 +17,7 @@ import forge.game.player.Player;
 import forge.game.player.PlayerView;
 import forge.game.spellability.AbilityManaPart;
 import forge.game.spellability.SpellAbility;
+import forge.game.staticability.StaticAbility;
 import forge.game.zone.ZoneType;
 import forge.item.IPaperCard;
 import forge.trackable.TrackableCollection;
@@ -334,9 +336,18 @@ public class CardView extends GameEntityView {
                 set(TrackableProperty.CommanderAltType, "Commander");
             }
         }
+        // Duel Commander 404: worked out on the host from the real commander, since a merged permanent has no cast count of its own
+        final Card real = isCommander ? c.getRealCommander() : null;
+        set(TrackableProperty.LockedInCommandZone, real != null && c.getGame().getRules().hasAppliedVariant(GameType.DuelCommander)
+                && real.getOwner().isCommanderLockedInCommandZone(real));
     }
     public String getCommanderType() {
         return get(TrackableProperty.CommanderAltType);
+    }
+
+    /** Duel Commander 404: another of its owner's commanders was cast from the command zone first. */
+    public boolean isLockedInCommandZone() {
+        return get(TrackableProperty.LockedInCommandZone);
     }
 
     public boolean hasSamePT(CardView otherCard) {
@@ -650,7 +661,8 @@ public class CardView extends GameEntityView {
             }
             break;
         case Hand:
-            if (controller.equals(viewer)) {
+            // CR 810.5: Two-Headed Giant teammates may review each other's hands
+            if (controller.sharesTeamWith(viewer)) {
                 return true;
             }
             break;
@@ -1020,7 +1032,10 @@ public class CardView extends GameEntityView {
         set(TrackableProperty.FacedownImageKey, c.getFacedownImageKey());
 
         final Card cloner = c.getCloner();
-        set(TrackableProperty.Cloner, cloner == null ? null : cloner.getName() + " (" + cloner.getId() + ")");
+        // Use the cloner's printed name; for self-clones (e.g. Sculpting Steel) its current
+        // name is the copied card's name, which would be misleading here.
+        set(TrackableProperty.Cloner, cloner == null ? null
+                : cloner.getOriginalState(CardStateName.Original).getName() + " (" + cloner.getId() + ")");
 
         CardCollection mergedCollection = new CardCollection();
         if (c.hasMergedCard()) {
@@ -1083,6 +1098,7 @@ public class CardView extends GameEntityView {
 
         currentStateView.updateAttractionLights(currentState);
         currentStateView.updateHasPrintedPT((currentStateView.isVehicle() || currentStateView.isSpaceCraft()) && currentState.hasPrintedPT());
+        currentStateView.updateStationLevels(currentState);
 
         CardState alternateState = isSplitCard && isFaceDown() ? c.getState(CardStateName.RightSplit) : c.getAlternateState();
 
@@ -1106,7 +1122,7 @@ public class CardView extends GameEntityView {
                 alternateStateView.updateName(alternateState);
                 alternateStateView.updatePower(c); //ensure power, toughness, and loyalty updated when current state changes
                 alternateStateView.updateToughness(c);
-                alternateStateView.updateLoyalty(c);
+                alternateStateView.updateLoyalty(alternateState);
                 alternateStateView.updateDefense(c);
 
                 // update the color only while in Game
@@ -1470,7 +1486,8 @@ public class CardView extends GameEntityView {
                     return;
                 }
             }
-            set(TrackableProperty.Loyalty, "0"); //alternates don't need loyalty
+            final String loyalty = c.getBaseLoyalty();
+            updateLoyalty(loyalty == null || loyalty.isEmpty() ? "0" : loyalty);
         }
 
         public String getDefense() {
@@ -1514,6 +1531,66 @@ public class CardView extends GameEntityView {
         }
         void updateHasPrintedPT(boolean v) {
             set(TrackableProperty.HasPrintedPT, v);
+        }
+
+        /**
+         * The Station levels of a Spacecraft or Planet as "threshold:power:toughness" entries separated by ';',
+         * sorted by threshold. Power and toughness are empty for a level without a P/T box,
+         * e.g. "3::;8:3:3". Empty if the card has no Station levels.
+         */
+        public String getStationLevels() {
+            return get(TrackableProperty.StationLevels);
+        }
+        void updateStationLevels(CardState c) {
+            final TreeMap<Integer, String> levels = new TreeMap<>();
+            for (final StaticAbility st : c.getStaticAbilities()) {
+                if (!st.isIntrinsic() || !st.hasParam("Station")) {
+                    continue;
+                }
+                putStationLevel(levels, st.getParam("Station"), st.getParamOrDefault("SetPower", ""), st.getParamOrDefault("SetToughness", ""));
+            }
+            if (levels.isEmpty()) {
+                // UI cards (deck editor, id -1) get no StaticAbility objects from CardFactory: read the script lines instead
+                final forge.card.CardRules rules = c.getCard() == null ? null : c.getCard().getRules();
+                final forge.card.ICardFace face = rules == null ? null
+                        : c.getStateName() == CardStateName.Original ? rules.getMainPart() : rules.getOtherPart();
+                if (face != null && face.getStaticAbilities() != null) {
+                    for (final String script : face.getStaticAbilities()) {
+                        final Map<String, String> params = parseScriptParams(script);
+                        if (params.containsKey("Station")) {
+                            putStationLevel(levels, params.get("Station"), params.getOrDefault("SetPower", ""), params.getOrDefault("SetToughness", ""));
+                        }
+                    }
+                }
+            }
+            final StringBuilder sb = new StringBuilder();
+            for (final Map.Entry<Integer, String> e : levels.entrySet()) {
+                if (sb.length() > 0) {
+                    sb.append(';');
+                }
+                sb.append(e.getKey()).append(':').append(e.getValue());
+            }
+            set(TrackableProperty.StationLevels, sb.toString());
+        }
+
+        private void putStationLevel(TreeMap<Integer, String> levels, String station, String power, String toughness) {
+            try {
+                levels.put(Integer.parseInt(station.trim()), power + ":" + toughness);
+            } catch (NumberFormatException e) {
+                // not a numeric threshold, nothing to show
+            }
+        }
+
+        /** The "Key$ Value" parameters of a script line such as "Mode$ Continuous | Station$ 12 | SetPower$ 7". */
+        private Map<String, String> parseScriptParams(String script) {
+            final Map<String, String> params = new java.util.HashMap<>();
+            for (final String part : script.split("\\|")) {
+                final int i = part.indexOf('$');
+                if (i > 0) {
+                    params.put(part.substring(0, i).trim(), part.substring(i + 1).trim());
+                }
+            }
+            return params;
         }
 
         public String getSetCode() {
@@ -1597,47 +1674,95 @@ public class CardView extends GameEntityView {
                     "you choose among defending player and/or any number of creatures they control."));
         }
         void updateManaColorBG(CardState state) {
-            boolean anyMana = false;
-            boolean cMana = false;
-            byte colors = 0;
+            final ManaScan scan = new ManaScan();
             for (SpellAbility sa : state.getManaAbilities()) {
                 if (sa == null)
                     continue;
+                //Command Tower or Exotic Orchard have the frame of an any color land,
+                //whatever they can produce right now
+                if (sa.getApi() == ApiType.ManaReflected) {
+                    scan.any = true;
+                }
                 for (AbilityManaPart mp : sa.getAllManaParts()) {
-                    if (mp.isAnyMana()) {
-                        anyMana = true;
-                        continue;
+                    scan.add(mp.getOrigProduced());
+                }
+            }
+            //A card made only to be shown (negative id) doesn't get the abilities of its script
+            //(see CardFactory.readCardFace), so read the produced mana from the script itself
+            final ICardFace face = getScriptFace(state);
+            if (face != null) {
+                if (state.getCard().getId() < 0 && face.getAbilities() != null) {
+                    for (final String ability : face.getAbilities()) {
+                        scan.addAbility(ability);
                     }
-
-                    String[] colorsProduced = mp.mana(sa).split(" ");
-
-                    //todo improve this
-                    for (final String s : colorsProduced) {
-                        switch (s.toUpperCase()) {
-                            case "R":
-                                colors |= MagicColor.RED;
-                                break;
-                            case "G":
-                                colors |= MagicColor.GREEN;
-                                break;
-                            case "B":
-                                colors |= MagicColor.BLACK;
-                                break;
-                            case "U":
-                                colors |= MagicColor.BLUE;
-                                break;
-                            case "W":
-                                colors |= MagicColor.WHITE;
-                                break;
-                            case "C":
-                                cMana = true;
-                                break;
+                }
+                //a land that is given its mana ability later, like Jace's Saga, is framed by it from the start
+                if (state.getType().isLand() && face.getVariables() != null) {
+                    for (final Map.Entry<String, String> variable : face.getVariables()) {
+                        if (variable.getValue().startsWith("AB$ Mana")) {
+                            scan.addAbility(variable.getValue());
                         }
                     }
                 }
             }
-            set(TrackableProperty.OrigProduceMana, colors > 0 ? ColorSet.fromMask(colors) : cMana ? ColorSet.C : null);
-            set(TrackableProperty.OrigProduceAnyMana, anyMana);
+            //a color that is chosen, like Valgavoth's Lair has, can be any color
+            final boolean any = scan.any || (scan.chosen && scan.colors == 0 && !scan.colorless);
+            set(TrackableProperty.OrigProduceMana, scan.colors > 0 ? ColorSet.fromMask(scan.colors) : scan.colorless ? ColorSet.C : null);
+            set(TrackableProperty.OrigProduceAnyMana, any);
+        }
+
+        /** The kinds of mana the abilities of a card are printed to produce. */
+        private static final class ManaScan {
+            byte colors;
+            boolean colorless, any, chosen;
+
+            void addAbility(final String ability) {
+                final Map<String, String> params = FileSection.parseToMap(ability, FileSection.DOLLAR_SIGN_KV_SEPARATOR);
+                final String api = params.get("AB");
+                if ("ManaReflected".equals(api)) {
+                    any = true;
+                } else if ("Mana".equals(api)) {
+                    add(params.getOrDefault("Produced", ""));
+                }
+            }
+
+            void add(final String produced) {
+                for (final String s : produced.split(" ")) {
+                    if (s.startsWith("Any") || s.equals("ColorIdentity")) {
+                        any = true;
+                    } else if (s.startsWith("Chosen") || s.equals("Special") || s.equals("ColorID") || s.equals("NotedColors")) {
+                        chosen = true;
+                    }
+                    colors |= producedColor(s);
+                    colorless |= "C".equalsIgnoreCase(s);
+                }
+            }
+        }
+
+        private static byte producedColor(final String symbol) {
+            return switch (symbol.toUpperCase()) {
+                case "W" -> MagicColor.WHITE;
+                case "U" -> MagicColor.BLUE;
+                case "B" -> MagicColor.BLACK;
+                case "R" -> MagicColor.RED;
+                case "G" -> MagicColor.GREEN;
+                default -> 0;
+            };
+        }
+
+        /** @return the script face this state was read from, or null if there is none */
+        private static ICardFace getScriptFace(final CardState state) {
+            final CardRules rules = state.getCard().getRules();
+            if (rules == null) {
+                return null;
+            }
+            return switch (state.getStateName()) {
+                case Original, LeftSplit -> rules.getMainPart();
+                case FaceDown -> null;
+                case SpecializeW, SpecializeU, SpecializeB, SpecializeR, SpecializeG ->
+                        rules.getSpecializeParts().get(state.getStateName());
+                default -> rules.getOtherPart();
+            };
         }
 
         public boolean isBasicLand() {

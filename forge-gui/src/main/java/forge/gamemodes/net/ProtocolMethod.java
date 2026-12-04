@@ -9,6 +9,7 @@ import forge.game.player.DelayedReveal;
 import forge.game.player.PlayerView;
 import forge.game.spellability.SpellAbilityView;
 import forge.game.spellability.StackItemView;
+import forge.game.zone.ZoneType;
 import forge.gamemodes.match.DrawOfferMessage;
 import forge.gamemodes.match.NextGameDecision;
 import forge.gamemodes.match.Selection;
@@ -57,12 +58,15 @@ public enum ProtocolMethod implements IHasForgeLog {
     showOptionDialog    (Mode.SERVER, Integer.TYPE, String.class, String.class, FSkinProp.class, List/*String*/.class, Integer.TYPE),
     showInputDialog     (Mode.SERVER, String.class, String.class, String.class, FSkinProp.class, String.class, List/*String*/.class, Boolean.TYPE),
     confirm             (Mode.SERVER, Boolean.TYPE, CardView.class, String.class, Boolean.TYPE, List/*String*/.class),
+    confirmWithCards    (Mode.SERVER, Boolean.TYPE, CardView.class, List/*CardView*/.class, String.class, Boolean.TYPE, List/*String*/.class),
+    showAffectedCards   (Mode.SERVER, Void.TYPE, PlayerView.class, CardView.class, List/*CardView*/.class, String.class),
+    hideAffectedCards   (Mode.SERVER, Void.TYPE),
     getChoices          (Mode.SERVER, List.class, String.class, Integer.TYPE, Integer.TYPE, List.class, List.class, FSerializableFunction.class),
     order               (Mode.SERVER, OrderResult.class, String.class, String.class, Integer.TYPE, Integer.TYPE, List.class, List.class, CardView.class, Boolean.TYPE, Boolean.TYPE),
     sideboard           (Mode.SERVER, List.class, CardPool.class, CardPool.class, String.class),
     chooseSingleEntityForEffect(Mode.SERVER, GameEntityView.class, String.class, List.class, DelayedReveal.class, Boolean.TYPE),
     chooseEntitiesForEffect(Mode.SERVER, List.class, String.class, List.class, Integer.TYPE, Integer.TYPE, DelayedReveal.class),
-    manipulateCardList   (Mode.SERVER, List.class, String.class, Iterable.class, Iterable.class, Boolean.TYPE, Boolean.TYPE, Boolean.TYPE),
+    manipulateCardList   (Mode.SERVER, List.class, String.class, Iterable.class, Iterable.class, ZoneType.class),
     setCard             (Mode.SERVER, Void.TYPE, CardView.class),
     setSelection        (Mode.SERVER, Void.TYPE, Selection.class),
     showRevealedCards   (Mode.SERVER, Void.TYPE, Iterable/*CardView*/.class),

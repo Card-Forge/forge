@@ -39,6 +39,10 @@ import java.util.Map;
 import java.util.function.Predicate;
 
 public class AttachAi extends SpellAbilityAi {
+    public static final String[] OPTIONAL_PARAMS = {
+        "AITgts", "AITgtsStrict",
+    };
+    public static final String[] INTERNAL_PARAMS = {"AIValid"};
 
     /* (non-Javadoc)
      * @see forge.card.abilityfactory.SpellAiLogic#canPlayAI(forge.game.player.Player, java.util.Map, forge.card.spellability.SpellAbility)
@@ -59,6 +63,10 @@ public class AttachAi extends SpellAbilityAi {
             // TODO: Add some extra checks for where the AI may want to cast a replacement aura
             // on another creature and keep it when the original enchanted creature is useless
             return new AiAbilityDecision(0, AiPlayDecision.WouldDestroyLegend);
+        }
+
+        if (opponentMayRedirect(ai, sa)) {
+            return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
         }
 
         // Attach spells always have a target
@@ -184,7 +192,7 @@ public class AttachAi extends SpellAbilityAi {
         boolean willRespondToStack = canRespondToStack && MyRandom.percentTrue(chanceToRespondToStack);
         boolean willCastEarly = MyRandom.percentTrue(chanceToCastEarly);
         boolean willCastAtEOT = game.getPhaseHandler().is(PhaseType.END_OF_TURN)
-                && game.getPhaseHandler().getNextTurn().equals(ai) && MyRandom.percentTrue(chanceToCastAtEOT);
+                && game.getPhaseHandler().isPlayerNextTurn(ai) && MyRandom.percentTrue(chanceToCastAtEOT);
 
         boolean alternativeConsiderations = hasFloatMana || willDiscardNow || willDieNow || willRespondToStack || willCastAtEOT || willCastEarly;
 
@@ -752,15 +760,99 @@ public class AttachAi extends SpellAbilityAi {
             // Enchantments and Artifacts are probably "not good enough"
         }
 
-        final Card c = ComputerUtilCard.getBestAI(list);
+        // a permanent that names one of the AI's own cards (Pithing Needle) would turn against the AI once it controls it (#4300)
+        final Player controller = sa.getActivatingPlayer();
+        final List<Card> usable = new ArrayList<>(list);
+        if (controller != null) {
+            usable.removeIf(k -> namesOneOfCardsOf(k, controller));
+        }
+        final Card c = ComputerUtilCard.getBestAI(usable);
 
         // If Mandatory (brought directly into play without casting) gotta
         // choose something
         if (c == null) {
-            return chooseLessPreferred(mandatory, list);
+            return chooseLessPreferred(mandatory, usable);
         }
 
         return acceptableChoice(c, mandatory);
+    }
+
+    private static boolean namesOneOfCardsOf(final Card namer, final Player p) {
+        if (namer.getNamedCards().isEmpty()) {
+            return false;
+        }
+        for (final ZoneType z : new ZoneType[] { ZoneType.Battlefield, ZoneType.Hand }) {
+            for (final Card k : p.getCardsIn(z)) {
+                if (namer.getNamedCards().contains(k.getName())) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** An opposing Spellskite-like permanent answers the aura with a new target: the buff would end up on it (#12766). */
+    private static boolean opponentMayRedirect(final Player ai, final SpellAbility sa) {
+        final String logic = sa.getHostCard().getSVar("AttachAILogic");
+        if (!isAuraSpell(sa) || "Curse".equals(logic) || "GainControl".equals(logic)) {
+            return false;
+        }
+        for (final Card c : ai.getOpponents().getCardsIn(ZoneType.Battlefield)) {
+            for (final SpellAbility ab : c.getSpellAbilities()) {
+                if (ab.getApi() == ApiType.ChangeTargets && ab.isActivatedAbility() && sa.canTarget(c)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The player whose permanents an attachment with this AI logic goes on: the AI itself for a buff (Pump, Animate,
+     * Curiosity, Move*) and the preferred opponent for everything else (Curse, GainControl, ...). Null when the logic
+     * has no preference (Reanimate, SpecificCard). {@link #attachGeneralAI} filters its candidates with it, and what
+     * the AI plans around an Aura (TapAi, LandPlanner) asks it too, so they cannot disagree with the real choice.
+     *
+     * @param logic the AttachAILogic of the card, which is the AILogic of its Aura spell
+     */
+    public static Player preferredAttachController(final Player ai, final String logic) {
+        if ("Reanimate".equals(logic) || "SpecificCard".equals(logic)) {
+            return null;
+        }
+        if ("Pump".equals(logic) || "Animate".equals(logic) || "Curiosity".equals(logic) || "MoveTgtAura".equals(logic)
+                || "MoveAllAuras".equals(logic)) {
+            return ai;
+        }
+        return AiAttackController.choosePreferredDefenderPlayer(ai);
+    }
+
+    /**
+     * Whether the Aura spell has a permanent that it may legally target and enchant <em>and</em> that the AI would
+     * enchant. The candidates are filtered the way {@link #attachToCardAIPreferences} filters them before it chooses:
+     * {@link CardUtil#getValidCardsToTarget} (ValidTgts plus {@link SpellAbility#canTarget}, so hexproof, shroud and
+     * protection count), {@link CardPredicates#canBeAttached} (enchant restrictions, "can't be enchanted") and
+     * {@link ComputerUtil#filterAITgts} (AITgts, strict), and then by the player {@link #preferredAttachController}
+     * names. Rancor can enchant any creature, but the AI puts it only on its own; Pacifism only on an opponent's, and
+     * not on one with hexproof.
+     */
+    public static boolean hasPreferredTarget(final Player ai, final SpellAbility auraSpell) {
+        if (!auraSpell.usesTargeting()) {
+            return true; // nothing to choose: the spell's script names what it attaches to
+        }
+        final Card attachSource = auraSpell.getHostCard();
+        // the spell in hand may not have been activated yet, and canTarget (hexproof...) asks who is casting it
+        final Player oldActivator = auraSpell.getActivatingPlayer();
+        auraSpell.setActivatingPlayer(ai);
+        try {
+            CardCollection candidates = CardLists.filter(CardUtil.getValidCardsToTarget(auraSpell),
+                    CardPredicates.canBeAttached(attachSource, auraSpell));
+            candidates = ComputerUtil.filterAITgts(auraSpell, ai, candidates, true);
+            final Player preferred = preferredAttachController(ai, auraSpell.getParam("AILogic"));
+            return preferred == null ? !candidates.isEmpty()
+                    : candidates.anyMatch(CardPredicates.isController(preferred));
+        } finally {
+            auraSpell.setActivatingPlayer(oldActivator);
+        }
     }
 
     /**
@@ -967,6 +1059,16 @@ public class AttachAi extends SpellAbilityAi {
             && sa.getParent().getApi() == ApiType.Token && sa.getParent().hasParam("RememberTokens")) {
             // Living Weapon or similar
             return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+        } else if ("Remembered".equals(sa.getParam("Defined")) && sa.getParent() != null
+            && sa.getParent().getApi() == ApiType.ChangeZone && sa.getParent().hasParam("RememberChanged")
+            && !sa.usesTargeting()) {
+            // Nim Deathmantle and the like: returns the card, then attaches itself to what came back
+            return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+        } else if ("TriggeredCardLKICopy".equals(sa.getParam("Defined")) && sa.getParent() != null
+            && sa.getParent().getApi() == ApiType.ChangeZone && "Self".equals(sa.getParent().getParam("Defined"))
+            && !sa.usesTargeting()) {
+            // Sword of the Meek: comes back from the graveyard, then attaches itself to the 1/1 that entered
+            return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
         }
         return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
     }
@@ -1050,7 +1152,44 @@ public class AttachAi extends SpellAbilityAi {
         return affected != null && (affected.contains(stCheck) || affected.contains("AttachedBy"));
     }
 
+    /**
+     * Splinter Twin and the other auras that let a creature copy itself: only a creature that gains from a hasty
+     * copy is worth it. One with an enters-the-battlefield trigger is the deck's reason for the aura (Pestermite,
+     * Deceiver Exarch, Zealous Conscripts); without one, a creature that can attack for at least two, doubled. A blocker
+     * or a utility creature (Spellskite) gains nothing, and the aura is not cast on it.
+     */
+    private static Card attachAICopyEnabler(final Player ai, final List<Card> list) {
+        Card best = null;
+        int bestScore = 0;
+        for (final Card c : list) {
+            if (!c.isCreature() || !c.getController().equals(ai) || c.isEnchanted()) {
+                continue;
+            }
+            int score = 0;
+            for (final Trigger t : c.getTriggers()) {
+                if (t.getMode() == TriggerType.ChangesZone && "Battlefield".equals(t.getParam("Destination"))
+                        && t.getParam("ValidCard") != null && t.getParam("ValidCard").startsWith("Card.Self")) {
+                    score += 100;
+                }
+            }
+            if (score == 0 && c.getNetPower() >= 2 && !c.hasKeyword(Keyword.DEFENDER)) {
+                score = 10 * c.getNetPower();
+            }
+            if (score > 0) {
+                score += ComputerUtilCard.evaluateCreature(c) / 100;
+            }
+            if (score > bestScore) {
+                bestScore = score;
+                best = c;
+            }
+        }
+        return best;
+    }
+
     private static Card attachAIPumpPreference(final Player ai, final SpellAbility sa, final List<Card> list, final boolean mandatory, final Card attachSource) {
+        if ("SplinterTwin".equals(attachSource.getSVar("AttachAIPick"))) {
+            return attachAICopyEnabler(ai, list);
+        }
         // AI For choosing a Card to Pump
         Card card = null;
         List<Card> magnetList = null;
@@ -1427,14 +1566,8 @@ public class AttachAi extends SpellAbilityAi {
 
         // Some ChangeType cards are beneficial, and PrefPlayer should be changed to represent that
         List<Card> prefList = list;
-        if (!"Reanimate".equals(logic) && !"SpecificCard".equals(logic)) {
-            Player prefPlayer;
-            if ("Pump".equals(logic) || "Animate".equals(logic) || "Curiosity".equals(logic) || "MoveTgtAura".equals(logic)
-                    || "MoveAllAuras".equals(logic)) {
-                prefPlayer = ai;
-            } else {
-                prefPlayer = AiAttackController.choosePreferredDefenderPlayer(ai);
-            }
+        final Player prefPlayer = preferredAttachController(ai, logic);
+        if (prefPlayer != null) {
             prefList = CardLists.filterControlledBy(list, prefPlayer);
         }
 
