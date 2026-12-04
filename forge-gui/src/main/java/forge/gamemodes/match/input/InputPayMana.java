@@ -97,82 +97,13 @@ public abstract class InputPayMana extends InputSyncronizedBase {
             return activateDelayedCard();
         }
 
-        List<SpellAbility> manaAbilities = getAllManaAbilities(card);
-        // Skip the menu when only one of the card's abilities produces a color the cost still needs
-        SpellAbility obvious = findObviousManaAbility(manaAbilities, manaCost, saPaidFor, player);
-        if (obvious != null) {
-            return activateManaAbility(card, obvious);
-        }
-        // Desktop Forge floating menu functionality
-        if (manaAbilities.size() == 1) {
-            return activateManaAbility(card, manaAbilities.get(0));
-        }
-        SpellAbility spellAbility = getController().getAbilityToPlay(card, manaAbilities, triggerEvent);
-        if (spellAbility != null) {
-            return activateManaAbility(card, spellAbility);
-        }
+        // Desktop: same ability selection as mobile, but any remaining choice is the floating menu at the click
+        activateManaAbility(card, null, triggerEvent);
         return true;
     }
 
     protected List<SpellAbility> getAllManaAbilities(Card card) {
         return getAllManaAbilities(card, player);
-    }
-
-    /**
-     * Returns the single ability among {@code abilities} that is the only sensible way to pay the
-     * remaining cost (e.g. tapping Savannah when {G} is still owed), or null when the player should
-     * be asked. Mirrors the express mana choice in {@link #activateManaAbility(Card, SpellAbility)}:
-     * it never guesses when the spell tracks the mana spent, when only generic mana is left, or when
-     * an ability isn't a plain, undoable tap-for-mana.
-     */
-    static SpellAbility findObviousManaAbility(final List<SpellAbility> abilities, final ManaCostBeingPaid manaCost,
-            final SpellAbility saPaidFor, final Player player) {
-        if (abilities.size() < 2 || saPaidFor.tracksManaSpent()) {
-            return null;
-        }
-
-        byte colorCanUse = 0;
-        byte colorNeeded = 0;
-        for (final byte color : ManaAtom.MANATYPES) {
-            if (manaCost.isAnyPartPayableWith(color, player.getManaPool())) { colorCanUse |= color; }
-            if (manaCost.needsColor(color, player.getManaPool()))           { colorNeeded |= color; }
-        }
-        if (colorNeeded == 0) { // only generic left: any ability works, so the choice is the player's
-            return null;
-        }
-        if (manaCost.isAnyPartPayableWith((byte) ManaAtom.GENERIC, player.getManaPool())) {
-            colorCanUse |= ManaAtom.GENERIC;
-        }
-
-        SpellAbility match = null;
-        int amountOfMana = -1;
-        for (final SpellAbility ma : abilities) {
-            if (!ma.isManaAbilityFor(saPaidFor, colorCanUse)) {
-                continue;
-            }
-            if (!isExpressChoiceSafe(ma, saPaidFor)) {
-                return null;
-            }
-            int maAmount = ma.totalAmountOfManaGenerated(saPaidFor, true);
-            if (amountOfMana == -1) {
-                amountOfMana = maAmount;
-            } else if (amountOfMana != maAmount) {
-                return null;
-            }
-            if (ma.isManaAbilityFor(saPaidFor, colorNeeded)) {
-                if (match != null) {
-                    return null; // more than one ability can produce a needed color
-                }
-                match = ma;
-            }
-        }
-        return match;
-    }
-
-    /** Whether an ability is simple enough that picking it on the player's behalf can't hurt. */
-    private static boolean isExpressChoiceSafe(final SpellAbility ma, final SpellAbility saPaidFor) {
-        return ma.isUndoable() && ma.getPayCosts().isRenewableResource() && ma.getSubAbility() == null
-                && !ma.isManaCannotCounter(saPaidFor);
     }
 
     /**
@@ -279,6 +210,9 @@ public abstract class InputPayMana extends InputSyncronizedBase {
         return activateManaAbility(card, null);
     }
     protected boolean activateManaAbility(final Card card, SpellAbility chosenAbility) {
+        return activateManaAbility(card, chosenAbility, null);
+    }
+    private boolean activateManaAbility(final Card card, SpellAbility chosenAbility, final ITriggerEvent triggerEvent) {
         if (locked) {
             System.err.print("Should wait till previous call to playAbility finishes.");
             return false;
@@ -304,7 +238,7 @@ public abstract class InputPayMana extends InputSyncronizedBase {
         final SpellAbility chosen;
 
         if (chosenAbility == null) {
-            HashMap<SpellAbilityView, SpellAbility> abilitiesMap = new HashMap<>();
+            Map<SpellAbilityView, SpellAbility> abilitiesMap = new LinkedHashMap<>(); // keeps the card's ability order for the prompt
             // you can't remove unneeded abilities inside a for (am:abilities) loop :(
 
             boolean guessAbilityWithRequiredColors = true;
@@ -325,7 +259,8 @@ public abstract class InputPayMana extends InputSyncronizedBase {
                 abilitiesMap.put(ma.getView(), ma);
 
                 // skip express mana if the ability is not undoable or reusable
-                if (!isExpressChoiceSafe(ma, saPaidFor)) {
+                if (!ma.isUndoable() || !ma.getPayCosts().isRenewableResource() || ma.getSubAbility() != null
+                        || ma.isManaCannotCounter(saPaidFor)) {
                     guessAbilityWithRequiredColors = false;
                 }
             }
@@ -360,7 +295,7 @@ public abstract class InputPayMana extends InputSyncronizedBase {
                     //for the sake of "Add one mana of any color" effects
                     colorNeeded = MagicColor.WHITE;
                 } else {
-                    final HashMap<SpellAbilityView, SpellAbility> colorMatches = new HashMap<>();
+                    final Map<SpellAbilityView, SpellAbility> colorMatches = new LinkedHashMap<>();
                     for (SpellAbility sa : abilitiesMap.values()) {
                         if (sa.isManaAbilityFor(saPaidFor, colorNeeded)) {
                             colorMatches.put(sa.getView(), sa);
@@ -379,8 +314,14 @@ public abstract class InputPayMana extends InputSyncronizedBase {
                 }
             }
 
-            ArrayList<SpellAbilityView> choices = new ArrayList<>(abilitiesMap.keySet());
-            chosen = abilitiesMap.size() > 1 && choice ? abilitiesMap.get(getController().getGui().one(Localizer.getInstance().getMessage("lblChooseManaAbility"),  choices)) : abilitiesMap.get(choices.get(0));
+            if (abilitiesMap.size() > 1 && choice) {
+                chosen = chooseManaAbility(card, abilitiesMap, triggerEvent);
+                if (chosen == null) { // player dismissed the prompt
+                    return true;
+                }
+            } else {
+                chosen = abilitiesMap.values().iterator().next();
+            }
         } else {
             chosen = chosenAbility;
         }
@@ -428,6 +369,20 @@ public abstract class InputPayMana extends InputSyncronizedBase {
         });
 
         return true;
+    }
+
+    /**
+     * Asks the player which of the remaining mana abilities to use: the floating menu at the click on
+     * desktop, a list dialog on mobile. Which abilities are offered is decided by the caller, the same way
+     * for both clients.
+     */
+    private SpellAbility chooseManaAbility(final Card card, final Map<SpellAbilityView, SpellAbility> abilitiesMap,
+            final ITriggerEvent triggerEvent) {
+        if (getController().getGui().isLibgdxPort()) {
+            final List<SpellAbilityView> choices = new ArrayList<>(abilitiesMap.keySet());
+            return abilitiesMap.get(getController().getGui().one(Localizer.getInstance().getMessage("lblChooseManaAbility"), choices));
+        }
+        return getController().getAbilityToPlay(card, new ArrayList<>(abilitiesMap.values()), triggerEvent);
     }
 
     @Override
