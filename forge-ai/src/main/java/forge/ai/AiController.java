@@ -3276,6 +3276,9 @@ public class AiController {
             VetoLog.refused(player, sa, problem, "discovery");
             return false; // nothing to act on: a discovered tap or mana for no effect (Oran-Rief with no new green creature)
         }
+        if (FlatMonteCarloPicker.comparesWithUnspentMana(sa) && FlatMonteCarloPicker.unspentManaTarget(player, sa) == null) {
+            return false; // Glissa Sunseeker: no opposing target matches the pool, so the ability would do nothing
+        }
         final Card host = sa.getHostCard();
         final ComboPlan combos = deckPlan(player).combos;
         final PhaseHandler discoveryPhase = game.getPhaseHandler();
