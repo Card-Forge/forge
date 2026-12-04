@@ -736,6 +736,7 @@ public class CardImageRenderer {
         if (isFaceDown && altState && card.isSplitCard())
             state = card.getLeftSplitState();
         boolean isSaga = state.getType().hasSubtype("Saga");
+        final boolean sagaCreatureLayout = MODERN_FRAME && showArtBox && isSaga && state.isCreature();
         boolean isClass = state.getType().hasSubtype("Class") || state.getType().hasSubtype("Case");
         boolean isDungeon = state.getType().isDungeon();
         boolean drawDungeon = isDungeon && CardRenderer.getCardArt(card) != null;
@@ -794,8 +795,10 @@ public class CardImageRenderer {
         if (state.isCreature() || state.isPlaneswalker() || state.hasPrintedPT() || state.isBattle()) {
             ptBoxHeight = MODERN_FRAME ? headerHeight : 2 * getCapHeight(PT_FONT);
         }
+        final float sagaFooterBoxHeight = sagaCreatureLayout ? ptBoxHeight + 0.2f * typeBoxHeight : 0f;
         //space for artist (the desktop only keeps half a P/T box free)
         textBoxHeight -= MODERN_FRAME ? MANA_SYMBOL_SIZE / 2f : 2 * getCapHeight(PT_FONT);
+        textBoxHeight -= sagaFooterBoxHeight;
         // the artist is only needed (and only looked up in the card database) when it is actually shown
         String artist = showArtist ? getArtist(state.getImageKey()) : "WOTC";
         float minTextBoxHeight = 2 * headerHeight;
@@ -840,16 +843,35 @@ public class CardImageRenderer {
             if (isSaga) {
                 //draw text box
                 Color[] textBoxColors = FSkinColor.tintColors(Color.WHITE, colors, CardRenderer.TEXT_BOX_TINT);
-                drawTextBox(g, card, state, textBoxColors, x + artInset, y - artHeight, (w - 2 * artInset) / 2, textBoxHeight + artHeight, onTop, useCardBGTexture, noText, altState, isFaceDown, canShow, isChoiceList, artHeight > 0);
+                // The Saga text panel is on the left; the card's P/T box is outside this panel.
+                StringBuilder sagaFooterText = null;
+                if (sagaCreatureLayout) {
+                    sagaFooterText = new StringBuilder();
+                    drawSagaCreatureTextPanel(g, card, state, textBoxColors, x + artInset, y - artHeight,
+                            (w - 2 * artInset) / 2, textBoxHeight + artHeight, onTop, useCardBGTexture,
+                            noText, altState, isFaceDown, artHeight > 0, sagaFooterText);
+                } else {
+                    drawTextBox(g, card, state, textBoxColors, x + artInset, y - artHeight, (w - 2 * artInset) / 2, textBoxHeight + artHeight, onTop, useCardBGTexture, noText, altState, isFaceDown, canShow, isChoiceList, artHeight > 0, false);
+                }
                 y += textBoxHeight;
 
                 //draw type line
                 drawTypeLine(g, state, canShow, headerColors, x, y, w, typeBoxHeight, noText, false, false, useEditionLabel || !showArtBox);
                 y += typeBoxHeight;
+                if (sagaCreatureLayout) {
+                    // The printed footer is a full-width rectangular band. Leave the P/T badge
+                    // to the normal draw below so its original bottom-right anchor is unchanged.
+                    final float footerX = x + artInset;
+                    final float footerWidth = Math.max(w - 2 * artInset, 1f);
+                    drawSagaCreatureFooterBox(g, state, textBoxColors,
+                            sagaFooterText == null ? "" : sagaFooterText.toString(),
+                            footerX, y, footerWidth, sagaFooterBoxHeight, onTop && !noText);
+                    y += sagaFooterBoxHeight;
+                }
             } else if (isClass) {
                 //draw text box
                 Color[] textBoxColors = FSkinColor.tintColors(Color.WHITE, colors, CardRenderer.TEXT_BOX_TINT);
-                drawTextBox(g, card, state, textBoxColors, x + artInset + (artWidth / 2), y - artHeight, (w - 2 * artInset) / 2, textBoxHeight + artHeight, onTop, useCardBGTexture, noText, altState, isFaceDown, canShow, isChoiceList, artHeight > 0);
+                drawTextBox(g, card, state, textBoxColors, x + artInset + (artWidth / 2), y - artHeight, (w - 2 * artInset) / 2, textBoxHeight + artHeight, onTop, useCardBGTexture, noText, altState, isFaceDown, canShow, isChoiceList, artHeight > 0, true);
                 y += textBoxHeight;
 
                 //draw type line
@@ -859,7 +881,7 @@ public class CardImageRenderer {
                 if (!drawDungeon) {
                     //draw textbox
                     Color[] textBoxColors = FSkinColor.tintColors(Color.WHITE, colors, CardRenderer.TEXT_BOX_TINT);
-                    drawTextBox(g, card, state, textBoxColors, x + artInset, y - artHeight, (w - 2 * artInset), textBoxHeight + artHeight, onTop, useCardBGTexture, noText, altState, isFaceDown, canShow, isChoiceList, artHeight > 0);
+                    drawTextBox(g, card, state, textBoxColors, x + artInset, y - artHeight, (w - 2 * artInset), textBoxHeight + artHeight, onTop, useCardBGTexture, noText, altState, isFaceDown, canShow, isChoiceList, artHeight > 0, true);
                     y += textBoxHeight;
                 }
                 drawTypeLine(g, state, canShow, headerColors, x, y, w, typeBoxHeight, noText, false, false, useEditionLabel || !showArtBox);
@@ -871,7 +893,7 @@ public class CardImageRenderer {
 
                 //draw text box
                 Color[] textBoxColors = FSkinColor.tintColors(Color.WHITE, colors, CardRenderer.TEXT_BOX_TINT);
-                drawTextBox(g, card, state, textBoxColors, x + artInset, y, w - 2 * artInset, textBoxHeight, onTop, useCardBGTexture, noText, altState, isFaceDown, canShow, isChoiceList, artHeight > 0);
+                drawTextBox(g, card, state, textBoxColors, x + artInset, y, w - 2 * artInset, textBoxHeight, onTop, useCardBGTexture, noText, altState, isFaceDown, canShow, isChoiceList, artHeight > 0, true);
                 y += textBoxHeight;
             }
         } else {
@@ -881,7 +903,7 @@ public class CardImageRenderer {
 
             //draw text box
             Color[] textBoxColors = FSkinColor.tintColors(Color.WHITE, colors, CardRenderer.TEXT_BOX_TINT);
-            drawTextBox(g, card, state, textBoxColors, x + artInset, y, w - 2 * artInset, textBoxHeight, onTop, useCardBGTexture, noText, altState, isFaceDown, canShow, isChoiceList, artHeight > 0);
+            drawTextBox(g, card, state, textBoxColors, x + artInset, y, w - 2 * artInset, textBoxHeight, onTop, useCardBGTexture, noText, altState, isFaceDown, canShow, isChoiceList, artHeight > 0, true);
             y += textBoxHeight;
         }
 
@@ -1352,10 +1374,10 @@ public class CardImageRenderer {
     //the details panel keeps its regular reminder text and has its own renderer, so the two never re-break each other's text
     private static final TextRenderer detailsTextRenderer = new TextRenderer(true);
 
-    private static void drawTextBox(Graphics g, CardView card, CardStateView state, Color[] colors, float x, float y, float w, float h, boolean onTop, boolean useCardBGTexture, boolean noText, boolean altstate, boolean isFacedown, boolean canShow, boolean isChoiceList, boolean isArtVisible) {
+    private static void drawTextBox(Graphics g, CardView card, CardStateView state, Color[] colors, float x, float y, float w, float h, boolean onTop, boolean useCardBGTexture, boolean noText, boolean altstate, boolean isFacedown, boolean canShow, boolean isChoiceList, boolean isArtVisible, boolean ptBoxOverlapsTextBox) {
         if (card.hasSecondaryState() || card.hasPreparedSpell()) {
             if ((isFacedown && !altstate) || card.getZone() == ZoneType.Stack && !card.hasPreparedSpell() || isChoiceList || altstate) {
-                setTextBox(g, card, state, colors, x, y, w, h, onTop, useCardBGTexture, noText, 0f, 0f, false, altstate, isFacedown, isArtVisible);
+                setTextBox(g, card, state, colors, x, y, w, h, onTop, useCardBGTexture, noText, 0f, 0f, false, altstate, isFacedown, isArtVisible, ptBoxOverlapsTextBox);
             } else if (MODERN_FRAME) {
                 //like the desktop: one box around the adventure with a gray header and a dark gray type band on top of it
                 final Color[] baseColors = toColors(CardDetailUtil.getBorderColors(card.getState(true), canShow));
@@ -1373,9 +1395,9 @@ public class CardImageRenderer {
                 //the bands first, the frame of the box is drawn over their edges
                 drawHeader(g, card, leftState, headerColors, leftX, y, width, headerHeight, noText, true);
                 drawTypeLine(g, leftState, canShow, typeColors, leftX, y + headerHeight, width, typeHeight, noText, true, true, false);
-                setTextBox(g, card, leftState, boxColors, leftX, y + headerHeight + typeHeight, width, h - headerHeight - typeHeight, onTop, useCardBGTexture, noText, headerHeight, typeHeight, true, altstate, isFacedown, isArtVisible);
+                setTextBox(g, card, leftState, boxColors, leftX, y + headerHeight + typeHeight, width, h - headerHeight - typeHeight, onTop, useCardBGTexture, noText, headerHeight, typeHeight, true, altstate, isFacedown, isArtVisible, card.hasPreparedSpell() && ptBoxOverlapsTextBox);
                 //right
-                setTextBox(g, card, rightState, colors, rightX, y, width, h, onTop, useCardBGTexture, noText, 0f, 0f, false, altstate, isFacedown, isArtVisible);
+                setTextBox(g, card, rightState, colors, rightX, y, width, h, onTop, useCardBGTexture, noText, 0f, 0f, false, altstate, isFacedown, isArtVisible, !card.hasPreparedSpell() && ptBoxOverlapsTextBox);
             } else {
                 Color[] altcolors = FSkinColor.tintColors(Color.WHITE, fillColorBackground(g, CardDetailUtil.getBorderColors(card.getState(true), canShow) , x, y, w, h), CardRenderer.NAME_BOX_TINT);
                 float leftX = x, rightX = x + w / 2, width = w - (w / 2);
@@ -1390,16 +1412,69 @@ public class CardImageRenderer {
                 drawHeader(g, card, leftState, altcolors, leftX, y, width, typeBoxHeight, noText, true);
                 drawTypeLine(g, leftState, canShow, altcolors, leftX, y + typeBoxHeight, width, typeBoxHeight, noText, true, true, false);
                 float mod = (typeBoxHeight + typeBoxHeight);
-                setTextBox(g, card, leftState, altcolors, leftX, y + mod, width, h - mod, onTop, useCardBGTexture, noText, typeBoxHeight, typeBoxHeight, true, altstate, isFacedown, isArtVisible);
+                setTextBox(g, card, leftState, altcolors, leftX, y + mod, width, h - mod, onTop, useCardBGTexture, noText, typeBoxHeight, typeBoxHeight, true, altstate, isFacedown, isArtVisible, card.hasPreparedSpell() && ptBoxOverlapsTextBox);
                 //right
-                setTextBox(g, card, rightState, colors, rightX, y, width, h, onTop, useCardBGTexture, noText, 0f, 0f, false, altstate, isFacedown, isArtVisible);
+                setTextBox(g, card, rightState, colors, rightX, y, width, h, onTop, useCardBGTexture, noText, 0f, 0f, false, altstate, isFacedown, isArtVisible, !card.hasPreparedSpell() && ptBoxOverlapsTextBox);
             }
         } else {
-            setTextBox(g, card, state, colors, x, y, w, h, onTop, useCardBGTexture, noText, 0f, 0f, false, altstate, isFacedown, isArtVisible);
+            setTextBox(g, card, state, colors, x, y, w, h, onTop, useCardBGTexture, noText, 0f, 0f, false, altstate, isFacedown, isArtVisible, ptBoxOverlapsTextBox);
         }
     }
 
-    private static void setTextBox(Graphics g, CardView card, CardStateView state, Color[] colors, float x, float y, float w, float h, boolean onTop, boolean useCardBGTexture, boolean noText, float adventureHeaderHeight, float adventureTypeHeight, boolean drawAdventure, boolean altstate, boolean isFaceDown, boolean isArtVisible) {
+    /** Draws the chapter section of a creature Saga; non-chapter text is returned for the lower box. */
+    private static void drawSagaCreatureTextPanel(Graphics g, CardView card, CardStateView state, Color[] colors,
+                                                   float x, float y, float w, float h, boolean onTop,
+                                                   boolean useCardBGTexture, boolean noText, boolean altstate,
+                                                   boolean isFaceDown, boolean isArtVisible, StringBuilder footerText) {
+        // Draw the same panel background and border as the normal textbox, but do not let it reserve
+        // the P/T box: that box is in the separate lower section, outside this chapter panel.
+        setTextBox(g, card, state, colors, x, y, w, h, onTop, useCardBGTexture, true,
+                0f, 0f, false, altstate, isFaceDown, isArtVisible, false);
+        if (!onTop || noText || state == null) {
+            return;
+        }
+
+        boolean needTranslation = true;
+        if (card.isToken() && card.getCloneOrigin() == null) {
+            needTranslation = false;
+        }
+        final String text = card.getText(state, needTranslation ? CardTranslation.getTranslationTexts(state) : null);
+        if (StringUtils.isEmpty(text)) {
+            return;
+        }
+
+        final List<CardTextRows.Row> rows = CardTextRows.parseSagaCreatureRows(state, text, footerText);
+        if (!rows.isEmpty()) {
+            drawTextRows(g, state, rows, x, y, w, h, false);
+        } else if (footerText.length() == 0) {
+            final float padding = getCapHeight(TEXT_FONT) * 0.75f;
+            cardTextRenderer.drawText(g, text, TEXT_FONT, Color.BLACK, x + padding, y + padding,
+                    w - 2 * padding, h - 2 * padding, y + padding, h - 2 * padding,
+                    true, Align.left, true);
+        }
+    }
+
+    /** Draws the square-cornered, full-width non-chapter section of a creature Saga. */
+    private static void drawSagaCreatureFooterBox(Graphics g, CardStateView state, Color[] colors, String text,
+                                                   float x, float y, float w, float h, boolean showText) {
+        fillColorBackground(g, colors, x, y, w, h);
+        final float line = Math.max(BORDER_THICKNESS, 1f);
+        g.drawLine(line, Color.BLACK, x, y, x + w, y);
+        g.drawLine(line, Color.BLACK, x, y + h, x + w, y + h);
+        g.drawLine(line, Color.BLACK, x, y, x, y + h);
+        g.drawLine(line, Color.BLACK, x + w, y, x + w, y + h);
+
+        if (!showText || StringUtils.isEmpty(text)) {
+            return;
+        }
+        final float padding = Math.max(getCapHeight(TEXT_FONT) * 0.35f, BORDER_THICKNESS * 2);
+        final float textHeight = Math.max(h - 2 * padding, 1f);
+        cardTextRenderer.drawText(g, text, TEXT_FONT, Color.BLACK,
+                x + padding, y + padding, Math.max(w - 2 * padding, 1f), textHeight,
+                y + padding, textHeight, true, Align.center, true);
+    }
+
+    private static void setTextBox(Graphics g, CardView card, CardStateView state, Color[] colors, float x, float y, float w, float h, boolean onTop, boolean useCardBGTexture, boolean noText, float adventureHeaderHeight, float adventureTypeHeight, boolean drawAdventure, boolean altstate, boolean isFaceDown, boolean isArtVisible, boolean ptBoxOverlapsTextBox) {
         //the frame goes first, the fills below are inset to sit inside of it
         final ColorSet frameColors = state != null ? state.getColors() : null;
         final float fillX = x, fillY = y, fillW = w, fillH = h; //a plain rectangle like on the desktop, its line goes on top
@@ -1560,11 +1635,16 @@ public class CardImageRenderer {
                 return;
             }
 
+            // A prepared spell's P/T box belongs to the card's current creature face, even when this
+            // text panel is rendering the alternate prepared-spell face.
+            final CardStateView ptBoxState = card.hasPreparedSpell() && !altstate ? card.getCurrentState() : state;
+
             // Station levels, loyalty abilities, Saga chapters, Class levels and Leveler ranges get a badge on the left of their text
-            if (!drawAdventure && state != null) {
+            if (state != null && (!drawAdventure || ptBoxOverlapsTextBox)) {
                 List<CardTextRows.Row> rows = CardTextRows.parse(state, text);
                 if (!rows.isEmpty()) {
-                    boolean hasBottomPtBox = state.isCreature() || state.isPlaneswalker() || state.hasPrintedPT() || state.isBattle();
+                    boolean hasBottomPtBox = ptBoxOverlapsTextBox && ptBoxState != null
+                            && (ptBoxState.isCreature() || ptBoxState.isPlaneswalker() || ptBoxState.hasPrintedPT() || ptBoxState.isBattle());
                     drawTextRows(g, state, rows, x, y, w, h, hasBottomPtBox);
                     return;
                 }
@@ -1575,11 +1655,14 @@ public class CardImageRenderer {
             y += padding;
             w -= 2 * padding;
             h -= 2 * padding;
-            if (!drawAdventure && MODERN_FRAME && state != null
-                    && (state.isCreature() || state.isPlaneswalker() || state.hasPrintedPT() || state.isBattle())) {
+            // A prepared card puts its creature text in the left column, while its P/T box
+            // remains at the bottom-right edge of the whole card. It cannot overlap that text,
+            // so do not reserve bottom-right line space in this column.
+            if (ptBoxOverlapsTextBox && MODERN_FRAME && ptBoxState != null
+                    && (ptBoxState.isCreature() || ptBoxState.isPlaneswalker() || ptBoxState.hasPrintedPT() || ptBoxState.isBattle())) {
                 // Keep the full text area and only reduce the width of lines that actually touch the bottom P/T box.
                 // This avoids shrinking every line just because the badge overlaps the bottom-right corner.
-                final float ptBoxWidth = getPtBoxWidth(state);
+                final float ptBoxWidth = getPtBoxWidth(ptBoxState);
                 final float ptOverlapHeight = Math.max(getHeaderHeight() / 2f - padding, 0f);
                 cardTextRenderer.drawTextWithBottomRightInset(g, text, TEXT_FONT, Color.BLACK,
                         x, y, w, h, y, h, true, Align.left, true, ptBoxWidth, ptOverlapHeight);
