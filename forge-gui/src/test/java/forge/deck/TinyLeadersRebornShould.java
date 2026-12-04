@@ -2,6 +2,7 @@ package forge.deck;
 
 import forge.CardStorageReader;
 import forge.StaticData;
+import forge.deck.io.DeckSerializer;
 import forge.game.GameFormat;
 import forge.game.GameRules;
 import forge.game.GameType;
@@ -92,6 +93,25 @@ public class TinyLeadersRebornShould {
         assertEquals(registered(GameType.Commander, deck).getStartingLife(), 40);
         assertEquals(registered(GameType.TinyLeaders, deck).getStartingLife(), 25);
         assertEquals(registered(GameType.DuelCommander, deck).getStartingLife(), 20);
+    }
+
+    @Test
+    public void listsLegacyLegalDecksAndUnfinishedSavedTlrDecksForEditing() throws Exception {
+        Deck legacy = deck("Tymna the Weaver", 49);
+        assertTrue(DeckProxy.isTinyLeadersRebornDeck(legacy, true));
+
+        Deck unfinished = new Deck("TLR draft");
+        assertFalse(DeckProxy.isTinyLeadersRebornDeck(unfinished, true));
+        unfinished.setDeckFormat(TLR);
+        var file = Files.createTempFile("forge-tlr-deck", ".dck");
+        try {
+            DeckSerializer.writeDeck(unfinished, file.toFile());
+            Deck saved = DeckSerializer.fromFile(file.toFile());
+            assertTrue(DeckProxy.isTinyLeadersRebornDeck(saved, true));
+            assertFalse(DeckProxy.isTinyLeadersRebornDeck(saved, false));
+        } finally {
+            Files.deleteIfExists(file);
+        }
     }
 
     private static RegisteredPlayer registered(GameType type, Deck deck) {

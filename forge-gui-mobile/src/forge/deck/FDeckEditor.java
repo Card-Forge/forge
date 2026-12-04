@@ -2759,6 +2759,9 @@ public class FDeckEditor extends TabPageScreen<FDeckEditor> {
                 return;
             }
 
+            if (editor.editorConfig.getGameType() == GameType.TinyLeadersReborn && model instanceof Deck tlrDeck) {
+                tlrDeck.setDeckFormat(DeckFormat.TinyLeadersReborn);
+            }
             // copy to new instance before adding to current folder so further changes are auto-saved
             currentFolder.add((T) model.copyTo(model.getName()));
             model.setDirectory(DeckProxy.getDeckDirectory(currentFolder));

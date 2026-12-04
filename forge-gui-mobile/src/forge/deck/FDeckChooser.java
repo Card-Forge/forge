@@ -294,6 +294,9 @@ public class FDeckChooser extends FScreen {
                         case OATHBREAKER_DECK:
                             lstDecks.setSelectedString(DeckPreferences.getOathbreakerDeck());
                             break;
+                        case TINY_LEADERS_REBORN_DECK:
+                            lstDecks.setSelectedString(DeckPreferences.getTinyLeadersRebornDeck());
+                            break;
                         case TINY_LEADERS_DECK:
                             lstDecks.setSelectedString(DeckPreferences.getTinyLeadersDeck());
                             break;
@@ -382,6 +385,7 @@ public class FDeckChooser extends FScreen {
                         case COMMANDER_DECK:
                         case OATHBREAKER_DECK:
                         case TINY_LEADERS_DECK:
+                        case TINY_LEADERS_REBORN_DECK:
                         case BRAWL_DECK:
                         case SCHEME_DECK:
                         case PLANAR_DECK:
@@ -411,6 +415,7 @@ public class FDeckChooser extends FScreen {
         case COMMANDER_DECK:
         case OATHBREAKER_DECK:
         case TINY_LEADERS_DECK:
+        case TINY_LEADERS_REBORN_DECK:
         case BRAWL_DECK:
         case SCHEME_DECK:
         case PLANAR_DECK:
@@ -475,6 +480,8 @@ public class FDeckChooser extends FScreen {
                 return FDeckEditor.EditorConfigCommander;
             case OATHBREAKER_DECK:
                 return FDeckEditor.EditorConfigOathbreaker;
+            case TINY_LEADERS_REBORN_DECK:
+                return FDeckEditor.EditorConfigTinyLeadersReborn;
             case TINY_LEADERS_DECK:
                 return FDeckEditor.EditorConfigTinyLeaders;
             case BRAWL_DECK:
@@ -627,6 +634,9 @@ public class FDeckChooser extends FScreen {
                 cmbDeckTypes.addItem(DeckType.COMMANDER_DECK);
                 cmbDeckTypes.addItem(DeckType.OATHBREAKER_DECK);
                 cmbDeckTypes.addItem(DeckType.TINY_LEADERS_DECK);
+                if (GuiBase.isAndroid()) {
+                    cmbDeckTypes.addItem(DeckType.TINY_LEADERS_REBORN_DECK);
+                }
                 cmbDeckTypes.addItem(DeckType.BRAWL_DECK);
                 cmbDeckTypes.addItem(DeckType.SCHEME_DECK);
                 cmbDeckTypes.addItem(DeckType.PLANAR_DECK);
@@ -972,6 +982,10 @@ public class FDeckChooser extends FScreen {
             break;
         case OATHBREAKER_DECK:
             pool = DeckProxy.getAllOathbreakerDecks();
+            config = ItemManagerConfig.COMMANDER_DECKS;
+            break;
+        case TINY_LEADERS_REBORN_DECK:
+            pool = DeckProxy.getTinyLeadersRebornDecksForEditing();
             config = ItemManagerConfig.COMMANDER_DECKS;
             break;
         case TINY_LEADERS_DECK:
@@ -1490,6 +1504,16 @@ public class FDeckChooser extends FScreen {
             return;
         }
 
+        if (selectedDeckType == DeckType.TINY_LEADERS_REBORN_DECK) {
+            String problem = DeckFormat.TinyLeadersReborn.getDeckConformanceProblem(userDeck);
+            if (problem != null) {
+                FOptionPane.showErrorDialog(problem);
+                return;
+            }
+            testVariantDeck(userDeck, GameType.TinyLeadersReborn);
+            return;
+        }
+
         if (selectedDeckType == DeckType.TINY_LEADERS_DECK) {
             //cannot create gauntlet for tiny leaders decks, so just start single match
             testVariantDeck(userDeck, GameType.TinyLeaders);
@@ -1575,6 +1599,13 @@ public class FDeckChooser extends FScreen {
     private void testVariantDeck(final Deck userDeck, final GameType variant) {
         promptForDeck(Forge.getLocalizer().getMessage("lblSelectOpponentDeck"), variant, true, aiDeck -> {
             if (aiDeck == null) { return; }
+            if (variant == GameType.TinyLeadersReborn) {
+                String problem = DeckFormat.TinyLeadersReborn.getDeckConformanceProblem(aiDeck);
+                if (problem != null) {
+                    FOptionPane.showErrorDialog(problem);
+                    return;
+                }
+            }
 
             LoadingOverlay.show(Forge.getLocalizer().getMessage("lblLoadingNewGame"), true, () -> {
                 Set<GameType> appliedVariants = new HashSet<>();
@@ -1592,7 +1623,7 @@ public class FDeckChooser extends FScreen {
                 guiMap.put(humanPlayer, MatchController.instance);
 
                 final HostedMatch hostedMatch = GuiBase.getInterface().hostMatch();
-                hostedMatch.startMatch(GameType.Constructed, appliedVariants, players, guiMap);
+                hostedMatch.startMatch(variant == GameType.TinyLeadersReborn ? variant : GameType.Constructed, appliedVariants, players, guiMap);
             });
         });
     }

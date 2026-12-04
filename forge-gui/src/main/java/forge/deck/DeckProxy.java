@@ -532,10 +532,24 @@ public class DeckProxy implements InventoryItem {
     }
 
     public static Iterable<DeckProxy> getAllTinyLeadersRebornDecks() {
+        return getTinyLeadersRebornDecks(false);
+    }
+
+    /** Include unfinished decks explicitly saved under TLR, and legal decks saved before format tagging. */
+    public static Iterable<DeckProxy> getTinyLeadersRebornDecksForEditing() {
+        return getTinyLeadersRebornDecks(true);
+    }
+
+    private static Iterable<DeckProxy> getTinyLeadersRebornDecks(boolean includeUnfinished) {
         final List<DeckProxy> result = new ArrayList<>();
         addDecksRecursivelly("Tiny Leaders", GameType.TinyLeadersReborn, result, "", FModel.getDecks().getTinyLeaders(),
-                deck -> DeckFormat.TinyLeadersReborn.getDeckConformanceProblem(deck) == null);
+                deck -> isTinyLeadersRebornDeck(deck, includeUnfinished));
         return result;
+    }
+
+    static boolean isTinyLeadersRebornDeck(Deck deck, boolean includeUnfinished) {
+        return (includeUnfinished && deck.getDeckFormat() == DeckFormat.TinyLeadersReborn)
+                || DeckFormat.TinyLeadersReborn.getDeckConformanceProblem(deck) == null;
     }
 
     public static Iterable<DeckProxy> getAllBrawlDecks() {

@@ -462,6 +462,16 @@ public final class SLayoutIO {
                 }
             }
     
+            // Add the TLR tab to layouts saved before it existed, alongside Tiny Leaders.
+            if (!model.containsValue(EDocID.EDITOR_TINY_LEADERS_REBORN)) {
+                for (Entry<LayoutInfo, Collection<EDocID>> entry : model.asMap().entrySet()) {
+                    if (entry.getValue().contains(EDocID.EDITOR_TINY_LEADERS)) {
+                        model.put(entry.getKey(), EDocID.EDITOR_TINY_LEADERS_REBORN);
+                        break;
+                    }
+                }
+            }
+
             // Apply new layout
             for (Entry<LayoutInfo, Collection<EDocID>> kv : model.asMap().entrySet()) {
                 LayoutInfo layoutInfo = kv.getKey();
