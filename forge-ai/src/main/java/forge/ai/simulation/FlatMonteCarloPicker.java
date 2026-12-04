@@ -8,7 +8,6 @@ import forge.game.GameObject;
 import forge.game.ability.AbilityUtils;
 import forge.game.ability.ApiType;
 import forge.game.card.Card;
-import forge.game.card.CounterEnumType;
 import forge.game.card.CardLists;
 import forge.game.keyword.Keyword;
 import forge.game.phase.PhaseHandler;
@@ -1753,9 +1752,9 @@ public final class FlatMonteCarloPicker {
         return null;
     }
 
-    /** Whether "destroy" would really remove the permanent: not indestructible, and no shield or regeneration to save it. */
+    /** Whether "destroy" would really remove the permanent: {@code DestroyAi}'s safeguards, indestructible and regeneration. */
     private static boolean worthDestroying(final Player player, final SpellAbility sa, final Card c) {
-        if (!c.canBeDestroyed() || c.getCounters(CounterEnumType.SHIELD) > 0) {
+        if (!c.canBeDestroyed() || !forge.ai.ability.DestroyAi.staysToBeDestroyed(c)) {
             return false;
         }
         return sa.hasParam("NoRegen") || c.getShieldCount() == 0 && !ComputerUtil.canRegenerate(player, c);

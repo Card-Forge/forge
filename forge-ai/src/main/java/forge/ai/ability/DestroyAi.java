@@ -21,6 +21,36 @@ import forge.util.collect.FCollectionView;
 public class DestroyAi extends SpellAbilityAi {
     private static final String LOGIC_GHOST_QUARTER = "GhostQuarter";
 
+    /**
+     * Whether destroying the permanent is likely to get rid of it: no shield counter, its controller cannot sacrifice it
+     * in response, it does not want to be sacrificed (SacMe) and undying would not bring it back.
+     */
+    public static boolean staysToBeDestroyed(final Card c) {
+        if (c.getCounters(CounterEnumType.SHIELD) > 0) {
+            return false;
+        }
+        //Check for cards that can be sacrificed in response
+        for (final SpellAbility ability : c.getAllSpellAbilities()) {
+            if (ability.isActivatedAbility()) {
+                final Cost cost = ability.getPayCosts();
+                for (final CostPart part : cost.getCostParts()) {
+                    if (!(part instanceof CostSacrifice)) {
+                        continue;
+                    }
+                    CostSacrifice sacCost = (CostSacrifice) part;
+                    if (sacCost.payCostFromSource() && ComputerUtilCost.canPayCost(ability, c.getController(), false)) {
+                        return false;
+                    }
+                }
+            }
+        }
+        if (c.hasSVar("SacMe")) {
+            return false;
+        }
+        //Check for undying
+        return !c.hasKeyword(Keyword.UNDYING) || c.getCounters(CounterEnumType.P1P1) > 0;
+    }
+
     @Override
     public AiAbilityDecision chkDrawback(Player ai, SpellAbility sa) {
         return checkApiLogic(ai, sa);
@@ -160,31 +190,7 @@ public class DestroyAi extends SpellAbilityAi {
                 list = ComputerUtilCard.prioritizeCreaturesWorthRemovingNow(ai, list, false);
             }
             if (!playReusable(ai, sa)) {
-                Predicate<Card> hasCounter = CardPredicates.hasCounter(CounterEnumType.SHIELD, 1);
-                list = CardLists.filter(list, hasCounter.negate());
-
-                list = CardLists.filter(list, c -> {
-                    //Check for cards that can be sacrificed in response
-                    for (final SpellAbility ability : c.getAllSpellAbilities()) {
-                        if (ability.isActivatedAbility()) {
-                            final Cost cost = ability.getPayCosts();
-                            for (final CostPart part : cost.getCostParts()) {
-                                if (!(part instanceof CostSacrifice)) {
-                                    continue;
-                                }
-                                CostSacrifice sacCost = (CostSacrifice) part;
-                                if (sacCost.payCostFromSource() && ComputerUtilCost.canPayCost(ability, c.getController(), false)) {
-                                    return false;
-                                }
-                            }
-                        }
-                    }
-                    if (c.hasSVar("SacMe")) {
-                        return false;
-                    }
-                    //Check for undying
-                    return !c.hasKeyword(Keyword.UNDYING) || c.getCounters(CounterEnumType.P1P1) > 0;
-                });
+                list = CardLists.filter(list, DestroyAi::staysToBeDestroyed);
             }
 
             // If NoRegen is not set, filter out creatures that have a regeneration shield

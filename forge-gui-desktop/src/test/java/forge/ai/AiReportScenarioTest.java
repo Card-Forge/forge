@@ -4189,6 +4189,24 @@ public class AiReportScenarioTest extends AITest {
                 controller.isLegalDiscovery(destroy, AiPlayDecision.ConditionsNotMet));
     }
 
+    /** Tormod's Crypt matches an empty pool, but its controller can sacrifice it in response, for free. */
+    @Test
+    public void glissaSunseekerIsNotDiscoveredForASacrificableArtifact() {
+        final Game game = initAndCreateGame();
+        final Player opp = game.getPlayers().get(0);
+        final Player ai = game.getPlayers().get(1);
+        final Card glissa = addCard("Glissa Sunseeker", ai);
+        glissa.setSickness(false);
+        addCard("Tormod's Crypt", opp);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN1, ai);
+        game.getAction().checkStateEffects(true);
+
+        final SpellAbility destroy = firstActivatedAbility(glissa, ai);
+        final AiController controller = ((PlayerControllerAi) ai.getController()).getAi();
+        AssertJUnit.assertFalse("the artifact can be sacrificed in response",
+                controller.isLegalDiscovery(destroy, AiPlayDecision.ConditionsNotMet));
+    }
+
     /** The same report, through the AI's own choice of what to play. */
     @Test
     public void glissaSunseekerIsNotActivatedWithoutMatchingUnspentMana() {
