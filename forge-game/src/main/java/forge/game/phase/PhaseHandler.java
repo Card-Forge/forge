@@ -280,7 +280,8 @@ public class PhaseHandler implements IHasForgeLog {
     private void discardToHandSize(final Player player) {
         final int handSize = player.getZone(ZoneType.Hand).size();
         final int max = player.getMaxHandSize();
-        int numDiscard = player.isUnlimitedHandSize() || handSize <= max || handSize == 0 ? 0 : handSize - max;
+        // a negative maximum hand size still only means discarding the whole hand
+        int numDiscard = player.isUnlimitedHandSize() || handSize <= max ? 0 : handSize - Math.max(max, 0);
         if (numDiscard <= 0) {
             return;
         }
