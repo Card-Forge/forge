@@ -10,6 +10,7 @@ import java.awt.Paint;
 import java.awt.Rectangle;
 import java.awt.Shape;
 import java.awt.RenderingHints;
+import java.awt.font.FontRenderContext;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.Ellipse2D;
 import java.awt.image.BufferedImage;
@@ -40,6 +41,7 @@ import forge.gui.GuiUtils;
 import forge.gui.card.CardDetailUtil;
 import forge.gui.card.CardDetailUtil.DetailColors;
 import forge.gui.card.CardTextRows;
+import forge.gui.util.FontCharacters;
 import forge.localinstance.properties.ForgePreferences.FPref;
 import forge.localinstance.skin.FSkinProp;
 import forge.model.FModel;
@@ -64,6 +66,7 @@ public class FCardImageRenderer {
     private static Font NAME_FONT, TYPE_FONT, TEXT_FONT, REMINDER_FONT, PT_FONT, ARTIST_FONT;
     private static int NAME_SIZE, TYPE_SIZE, TEXT_SIZE, REMINDER_SIZE, PT_SIZE, ARTIST_SIZE;
     private static Map<Font, Font[]> cachedFonts;
+    private static float chosenFontScale;
     private static Color TEXT_COLOR;
 
     private static BreakIterator boundary;
@@ -96,14 +99,18 @@ public class FCardImageRenderer {
         }
         ARTIST_FONT = new Font(Font.SERIF, Font.BOLD, 20);
         final Font chosen = GuiUtils.getPreferredFont(FPref.UI_CARD_IMAGE_RENDER_FONT_FAMILY);
+        float scale = 1;
         if (chosen != null) {
+            final Font defaultNameFont = NAME_FONT;
             NAME_FONT = chosen.deriveFont(NAME_FONT.getStyle(), NAME_FONT.getSize());
+            scale = getScaleToMatch(defaultNameFont, NAME_FONT);
             TYPE_FONT = chosen.deriveFont(TYPE_FONT.getStyle(), TYPE_FONT.getSize());
             TEXT_FONT = chosen.deriveFont(TEXT_FONT.getStyle(), TEXT_FONT.getSize());
             REMINDER_FONT = chosen.deriveFont(REMINDER_FONT.getStyle(), REMINDER_FONT.getSize());
             ARTIST_FONT = chosen.deriveFont(ARTIST_FONT.getStyle(), ARTIST_FONT.getSize());
         }
         PT_FONT = NAME_FONT;
+        chosenFontScale = scale;
 
         float screenScale = GuiBase.getInterface().getScreenScale();
         int arrayMultiplier = Math.round(2 * screenScale);
@@ -158,12 +165,26 @@ public class FCardImageRenderer {
         }
     }
 
+    //Smaller for a wider font. Bigger for a narrower one, but only until its capitals are as tall as the default font's,
+    //as the card boxes are sized for the default font.
+    private static float getScaleToMatch(final Font defaultFont, final Font chosenFont) {
+        final FontRenderContext frc = new FontRenderContext(null, true, true);
+        final double widthRatio = defaultFont.getStringBounds(FontCharacters.WIDTH_SAMPLE, frc).getWidth()
+                / chosenFont.getStringBounds(FontCharacters.WIDTH_SAMPLE, frc).getWidth();
+        final double capRatio = getCapHeight(defaultFont, frc) / getCapHeight(chosenFont, frc);
+        return (float) Math.min(widthRatio, Math.max(1, capRatio));
+    }
+
+    private static double getCapHeight(final Font font, final FontRenderContext frc) {
+        return font.createGlyphVector(frc, "H").getVisualBounds().getHeight();
+    }
+
     private static Font getFontBySize(Font orgFont, int newSize) {
-        if (newSize == orgFont.getSize())
+        if (newSize == orgFont.getSize() && chosenFontScale == 1)
             return orgFont;
         Font font = cachedFonts.get(orgFont)[newSize];
         if (font == null) {
-            font = orgFont.deriveFont((float)newSize);
+            font = orgFont.deriveFont(newSize * chosenFontScale);
             cachedFonts.get(orgFont)[newSize] = font;
         }
         return font;

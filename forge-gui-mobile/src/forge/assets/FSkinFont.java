@@ -49,16 +49,14 @@ public class FSkinFont {
     //cached fonts are named after their family, so the two never share (or overwrite) a file
     private static final String UI_FONT_PREFIX = "f";
     private static final String CARD_FONT_PREFIX = "c";
-    //the letters whose widths are compared between an installed card font and the skin's
-    private static final String WIDTH_SAMPLE = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
     //kept next to the cached fonts, holds the fingerprint of the font file they were made from
     private static final String STAMP_SUFFIX = ".stamp";
     //The card font file that is used, null when there is none and the UI font has to be used for cards too.
     //Looked up once, since it asks the file system, and again when the skin, the language or the fonts change.
     private static volatile FileHandle cardTtfFile;
     private static volatile boolean cardTtfFileChecked;
-    //below 1 when an installed card font is wider than the skin's, its sizes are scaled by it so card texts keep their widths
-    private static volatile float cardWidthFactor = 1;
+    //scales the sizes of an installed card font towards the skin font's widths, see getSizeFactor
+    private static volatile float cardSizeFactor = 1;
     //the card font found for a height, so drawing cards does not search the sizes again for every card
     private static final ConcurrentHashMap<Integer, FSkinFont> CARD_HEIGHT_FONTS = new ConcurrentHashMap<>();
     private static final int MAX_CACHED_CARD_HEIGHTS = 256;
@@ -115,7 +113,7 @@ public class FSkinFont {
         if (skinFont != null && skinFont.font != null) {
             return skinFont;
         }
-        final float fitHeight = height * cardWidthFactor;
+        final float fitHeight = height * cardSizeFactor;
         int low = MIN_FONT_SIZE, high = MAX_FONT_SIZE; //the biggest size that is not taller than fitHeight
         while (low < high) {
             final int middle = (low + high + 1) >>> 1;
@@ -158,40 +156,43 @@ public class FSkinFont {
             }
             final FileHandle systemFile = getSystemFontFile(FPref.UI_CARD_IMAGE_RENDER_FONT_FAMILY);
             final boolean useSystemFile = systemFile != null && systemFile.exists();
-            cardWidthFactor = useSystemFile && skinFile != null ? getWidthFactor(skinFile, systemFile) : 1;
+            cardSizeFactor = useSystemFile && skinFile != null ? getSizeFactor(skinFile, systemFile) : 1;
             cardTtfFile = useSystemFile ? systemFile : skinFile;
             cardTtfFileChecked = true;
         }
         return cardTtfFile;
     }
 
-    //how much smaller the installed font is drawn, so its letters are no wider than the skin font's at the same line height
-    private static float getWidthFactor(final FileHandle skinFile, final FileHandle systemFile) {
+    //Smaller for a wider font. Bigger for a narrower one, but only until its capitals are as tall as the skin font's,
+    //as some card boxes are sized from the cap height.
+    private static float getSizeFactor(final FileHandle skinFile, final FileHandle systemFile) {
         try {
-            return Math.min(1f, getWidthPerLineHeight(skinFile) / getWidthPerLineHeight(systemFile));
+            final float[] skin = getWidthAndCapPerLineHeight(skinFile);
+            final float[] system = getWidthAndCapPerLineHeight(systemFile);
+            return Math.min(skin[0] / system[0], Math.max(1f, skin[1] / system[1]));
         } catch (Exception e) {
-            System.err.println("Could not compare the width of " + systemFile.name() + " with the skin font: " + e.getMessage());
+            System.err.println("Could not compare the size of " + systemFile.name() + " with the skin font: " + e.getMessage());
             return 1;
         }
     }
 
-    private static float getWidthPerLineHeight(final FileHandle ttfFile) {
+    private static float[] getWidthAndCapPerLineHeight(final FileHandle ttfFile) {
         final FreeTypeFontGenerator generator = new FreeTypeFontGenerator(ttfFile);
         final PixmapPacker packer = new PixmapPacker(512, 512, Pixmap.Format.RGBA8888, 2, false);
         try {
             final FreeTypeFontParameter parameter = new FreeTypeFontParameter();
-            parameter.characters = WIDTH_SAMPLE;
+            parameter.characters = FontCharacters.WIDTH_SAMPLE;
             parameter.size = 40;
             parameter.packer = packer;
             final BitmapFontData data = generator.generateData(parameter);
             float width = 0;
-            for (int i = 0; i < WIDTH_SAMPLE.length(); i++) {
-                final Glyph glyph = data.getGlyph(WIDTH_SAMPLE.charAt(i));
+            for (int i = 0; i < FontCharacters.WIDTH_SAMPLE.length(); i++) {
+                final Glyph glyph = data.getGlyph(FontCharacters.WIDTH_SAMPLE.charAt(i));
                 if (glyph != null) {
                     width += glyph.xadvance;
                 }
             }
-            return width / data.lineHeight;
+            return new float[] { width / data.lineHeight, data.capHeight / data.lineHeight };
         } finally {
             packer.dispose();
             generator.dispose();

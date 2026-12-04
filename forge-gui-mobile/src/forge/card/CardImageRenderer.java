@@ -1685,7 +1685,7 @@ public class CardImageRenderer {
     private static void drawLevelerRows(Graphics g, CardStateView state, List<CardTextRows.Row> rows, float x, float y, float w, float h, boolean hasBottomPtBox) {
         final float padding = getCapHeight(TEXT_FONT) * 0.75f;
         final float boxPadding = Math.round(getCapHeight(PT_FONT) / 4);
-        final float boxHeight = getCapHeight(PT_FONT) + getAscent(PT_FONT) + 3 * boxPadding;
+        final float boxHeight = MODERN_FRAME ? Math.round(getHeaderHeight() * 0.9f) : getCapHeight(PT_FONT) + getAscent(PT_FONT) + 3 * boxPadding;
         final float columnWidth = PT_BOX_WIDTH * 0.75f;
         final float labelHeight = 2 * getCapHeight(LEVEL_FONT);
         final float rangeHeight = 2 * getCapHeight(TYPE_FONT);
