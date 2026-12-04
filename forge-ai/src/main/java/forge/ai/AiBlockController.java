@@ -1291,7 +1291,7 @@ public class AiBlockController {
         if (attackers.isEmpty()) {
             return;
         }
-        blockerClass = decider.getController() instanceof PlayerControllerAi aic && aic.takesShortcuts()
+        blockerClass = decider.getController() instanceof PlayerControllerAi aic && aic.takesShortcuts(attackers.size() * possibleBlockers.size())
                 ? buildBlockerClasses(combat, possibleBlockers) : null;
 
         clearBlockers(combat, possibleBlockers);
