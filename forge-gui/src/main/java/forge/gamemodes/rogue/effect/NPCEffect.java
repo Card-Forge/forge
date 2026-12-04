@@ -1,9 +1,7 @@
 package forge.gamemodes.rogue.effect;
 
 import com.google.common.collect.ImmutableList;
-import forge.card.CardSplitType;
 import forge.game.player.RegisteredPlayer;
-import forge.gamemodes.rogue.CardReference;
 import forge.gamemodes.rogue.RogueConfig;
 import forge.gamemodes.rogue.RogueRun;
 import forge.gamemodes.rogue.RogueRun.CarryCardType;
@@ -14,8 +12,6 @@ import forge.util.MyRandom;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Objects;
-import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 /**
