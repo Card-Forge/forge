@@ -44,8 +44,10 @@ import forge.game.player.Player;
 import forge.game.replacement.ReplacementEffect;
 import forge.game.replacement.ReplacementType;
 import forge.game.spellability.SpellAbility;
+import forge.game.staticability.StaticAbility;
 import forge.game.staticability.StaticAbilityAssignCombatDamageAsUnblocked;
 import forge.game.staticability.StaticAbilityCantAttackBlock;
+import forge.game.staticability.StaticAbilityMode;
 import forge.game.staticability.StaticAbilityMustBlock;
 import forge.game.trigger.Trigger;
 import forge.game.trigger.TriggerType;
@@ -99,63 +101,66 @@ public class AiBlockController {
     private Map<Card, Integer> blockerClass;
 
     /**
-     * Damage prevention lives on whatever card grants it, not on the creature it protects, so two
-     * otherwise identical blockers can take different damage. Collected once per assignment; the
-     * signature then asks whether a blocker is named by any of it.
+     * Tests that other cards apply to a blocker: attackers' block requirements, damage prevention
+     * and block costs. Blockers in one class must pass the same ones. A filter hosted by the blocker
+     * itself is skipped, because its own abilities are already keyed by name and granted traits.
      */
-    private List<ReplacementEffect> preventionEffects;
-    private Set<Integer> preventionDefined;
-
-    private void collectPrevention() {
-        preventionEffects = null;
-        preventionDefined = null;
-        for (final Card ca : ai.getGame().getCardsIn(ZoneType.STATIC_ABILITIES_SOURCE_ZONES)) {
-            for (final ReplacementEffect re : ca.getReplacementEffects()) {
+    private List<Predicate<Card>> collectBlockerFilters(final CardCollectionView combatants) {
+        final List<Predicate<Card>> filters = new ArrayList<>();
+        for (final Card a : combatants) {
+            for (final KeywordInterface inst : a.getKeywords()) {
+                final String kw = inst.getOriginal();
+                final String valid = kw.startsWith("MustBeBlockedBy ") ? kw.substring("MustBeBlockedBy ".length())
+                        : kw.startsWith("MustBeBlockedByAll") ? kw.split(":")[1] : null;
+                if (valid != null) {
+                    filters.add(c -> c.isValid(valid, null, null, null));
+                }
+            }
+        }
+        for (final Card host : ai.getGame().getCardsIn(ZoneType.STATIC_ABILITIES_SOURCE_ZONES)) {
+            for (final ReplacementEffect re : host.getReplacementEffects()) {
                 if (!ReplacementType.DamageDone.equals(re.getMode())
                         || (!re.hasParam("PreventionEffect") && !re.hasParam("Prevent"))) {
                     continue;
                 }
-                if (preventionEffects == null) {
-                    preventionEffects = new ArrayList<>();
-                }
-                preventionEffects.add(re);
-            }
-        }
-        for (final Card c : ai.getCardsIn(ZoneType.Battlefield)) {
-            for (final SpellAbility sa : c.getSpellAbilities()) {
-                if (sa.getApi() != ApiType.PreventDamage || !sa.hasParam("Defined")) {
-                    continue;
-                }
-                for (final Card named : AbilityUtils.getDefinedCards(sa.getHostCard(), sa.getParam("Defined"), sa)) {
-                    if (preventionDefined == null) {
-                        preventionDefined = new HashSet<>();
+                for (final String param : List.of("ValidTarget", "ValidSource")) {
+                    if (re.hasParam(param)) {
+                        filters.add(c -> c != host && re.matchesValidParam(param, c));
                     }
-                    preventionDefined.add(named.getId());
+                }
+                if (re.hasParam("RelativeToSource")) {
+                    // the blocker may be the damaged card or the source, against each attacker
+                    final String[] relative = re.getParam("RelativeToSource").split(",");
+                    for (final Card a : combatants) {
+                        filters.add(c -> c != host && re.matchesValid(c, relative, a));
+                        filters.add(c -> c != host && re.matchesValid(a, relative, c));
+                    }
+                }
+            }
+            for (final StaticAbility st : host.getStaticAbilities()) {
+                if (st.checkMode(StaticAbilityMode.CantBlockUnless) && st.hasParam("ValidCard")) {
+                    filters.add(c -> c != host && st.matchesValidParam("ValidCard", c));
                 }
             }
         }
-    }
-
-    private boolean namedByPrevention(final Card c) {
-        if (preventionDefined != null && preventionDefined.contains(c.getId())) {
-            return true;
-        }
-        if (preventionEffects != null) {
-            for (final ReplacementEffect re : preventionEffects) {
-                if (re.matchesValidParam("ValidTarget", c)) {
-                    return true;
+        for (final Card host : ai.getCardsIn(ZoneType.Battlefield)) {
+            for (final SpellAbility sa : host.getSpellAbilities()) {
+                if (sa.getApi() == ApiType.PreventDamage && sa.hasParam("Defined")) {
+                    final CardCollection named = AbilityUtils.getDefinedCards(host, sa.getParam("Defined"), sa);
+                    filters.add(c -> c != host && named.contains(c));
                 }
             }
         }
-        return false;
+        return filters;
     }
 
-    private Map<Card, Integer> buildBlockerClasses(final List<Card> possibleBlockers) {
-        collectPrevention();
+    private Map<Card, Integer> buildBlockerClasses(final Combat combat, final List<Card> possibleBlockers) {
+        final CardCollectionView combatants = combat.getAttackers();
+        final List<Predicate<Card>> filters = collectBlockerFilters(combatants);
         final Map<String, Integer> ids = new HashMap<>();
         final Map<Card, Integer> classes = new IdentityHashMap<>();
         for (final Card b : possibleBlockers) {
-            classes.put(b, ids.computeIfAbsent(signature(b), k -> ids.size()));
+            classes.put(b, ids.computeIfAbsent(signature(b, combatants, filters), k -> ids.size()));
         }
         return classes;
     }
@@ -165,9 +170,9 @@ public class AiBlockController {
      * engine's own legality answers cover evasion and restrictions; the rest is state the
      * combat arithmetic reads but no legality answer reflects, such as marked damage.
      */
-    private String signature(final Card c) {
-        // anything carrying its own attachments, hidden identity or damage prevention stands on its own
-        if (!c.getAttachedCards().isEmpty() || c.isFaceDown() || c.hasPerpetual() || namedByPrevention(c)) {
+    private String signature(final Card c, final CardCollectionView combatants, final List<Predicate<Card>> filters) {
+        // anything carrying its own attachments or hidden identity stands on its own
+        if (!c.getAttachedCards().isEmpty() || c.isFaceDown() || c.hasPerpetual()) {
             return "self" + c.getId();
         }
         final StringBuilder sb = new StringBuilder();
@@ -201,8 +206,12 @@ public class AiBlockController {
             }
             sb.append('/');
         }
-        for (final Card a : attackers) {
+        for (final Card a : combatants) {
             sb.append(CombatUtil.canBlock(a, c) ? '1' : '0');
+        }
+        sb.append('|');
+        for (final Predicate<Card> f : filters) {
+            sb.append(f.test(c) ? '1' : '0');
         }
         return sb.toString();
     }
@@ -1283,7 +1292,7 @@ public class AiBlockController {
             return;
         }
         blockerClass = decider.getController() instanceof PlayerControllerAi aic && aic.takesShortcuts()
-                ? buildBlockerClasses(possibleBlockers) : null;
+                ? buildBlockerClasses(combat, possibleBlockers) : null;
 
         clearBlockers(combat, possibleBlockers);
 
