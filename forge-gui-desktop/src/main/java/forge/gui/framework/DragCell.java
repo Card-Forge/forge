@@ -94,7 +94,13 @@ public final class DragCell extends JPanel implements ILocalRepaint {
     public void doCellLayout(final boolean showTabs) {
         this.removeAll();
         final int borderT = SLayoutConstants.BORDER_T;
-        final int headH = ((showTabs || allDocs.size() > 1) ? SLayoutConstants.HEAD_H : 0);
+        int availableDocs = 0;
+        for (final IVDoc<? extends ICDoc> doc : allDocs) {
+            if (!doc.getTabLabel().isHidden()) {
+                availableDocs++;
+            }
+        }
+        final int headH = (availableDocs > 0 && (showTabs || availableDocs > 1) ? SLayoutConstants.HEAD_H : 0);
         this.add(pnlHead,
                 "w 100% - " + borderT + "px!" + ", " + "h " + headH + "px!");
         this.add(pnlBorderRight,
@@ -295,15 +301,25 @@ public final class DragCell extends JPanel implements ILocalRepaint {
      *  - Sets selected as priority 1<br>
      *
      * <br><b>null</b> will reset
-     * (deselect all tabs, and then select the first in the group).
+     * (deselect all tabs, and then select the first available in the group).
      *
-     * <br><br>Unless there are no tab docs in this cell, there
+     * <br><br>Unless there are no available tab docs in this cell, there
      * will always be a selection.
      *
      * @param doc0 &emsp; {@link forge.gui.framework.IVDoc} tab document.
      */
     public void setSelected(final IVDoc<? extends ICDoc> doc0) {
-        if (null != doc0 && docSelected == doc0) {
+        IVDoc<? extends ICDoc> nextSelected = doc0;
+        if (nextSelected == null || nextSelected.getTabLabel().isHidden() || !allDocs.contains(nextSelected)) {
+            nextSelected = null;
+            for (final IVDoc<? extends ICDoc> doc : allDocs) {
+                if (!doc.getTabLabel().isHidden()) {
+                    nextSelected = doc;
+                    break;
+                }
+            }
+        }
+        if (doc0 != null && nextSelected == doc0 && docSelected == nextSelected) {
             // already selected
             return;
         }
@@ -313,8 +329,8 @@ public final class DragCell extends JPanel implements ILocalRepaint {
 
         // Priorities are used to "remember" tab selection history.
         for (final IVDoc<? extends ICDoc> doc : allDocs) {
-            if (doc.equals(doc0)) {
-                docSelected = doc0;
+            if (doc.equals(nextSelected)) {
+                docSelected = doc;
                 doc.getTabLabel().priorityOne();
                 doc.getTabLabel().setSelected(true);
                 doc.populate();
@@ -328,9 +344,6 @@ public final class DragCell extends JPanel implements ILocalRepaint {
 
         pnlBody.revalidate();
         pnlBody.repaint();
-
-        // Reached the end without a selection? Select the first in the group.
-        if (docSelected == null && allDocs.size() > 0) { setSelected(allDocs.get(0)); }
     }
 
     /** Returns currently selected document in this cell.
@@ -343,8 +356,19 @@ public final class DragCell extends JPanel implements ILocalRepaint {
      * Refreshes visual display of head bar.
      */
     public void refresh() {
+        for (final IVDoc<? extends ICDoc> doc : allDocs) {
+            if (doc.getTabLabel().isHidden()) {
+                doc.getTabLabel().setVisible(false);
+            }
+        }
+        if (docSelected == null || docSelected.getTabLabel().isHidden()) {
+            setSelected(null);
+        }
         final int headW = pnlHead.getWidth();
-        if (docSelected == null)    { return; }
+        if (docSelected == null) {
+            lblOverflow.setVisible(false);
+            return;
+        }
         if (headW <= 0)             { return; }
         if (allDocs.isEmpty())      { return; }
 
@@ -391,6 +415,7 @@ public final class DragCell extends JPanel implements ILocalRepaint {
 
         for (final IVDoc<? extends ICDoc> d : allDocs) {
             temp = d.getTabLabel();
+            if (temp.isHidden()) { continue; }
 
             // This line prevents two tabs from having the same priority.
             if (neo != null && temp.getPriority() == lowest) {
