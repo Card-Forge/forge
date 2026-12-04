@@ -2504,6 +2504,51 @@ public class FlatMonteCarloLoopRunnerTest extends AITest {
     }
 
     @Test(timeOut = 120000)
+    public void aWholeTurnWithIntruderAlarmAndKrenkoMakesAnArmyThatIsLethalNextTurn() {
+        elfDeckWith(0);
+        final Card krenko = addCardToZone("Krenko, Mob Boss", ai, ZoneType.Battlefield);
+        krenko.setSickness(false);
+        addCardToZone("Intruder Alarm", ai, ZoneType.Battlefield);
+        game.getAction().checkStateEffects(true);
+        opp.setLife(20, null);
+        runTurn();
+        AssertJUnit.assertTrue("every Goblin that enters untaps Krenko, which makes as many again\n" + trace + gameStateToString(game),
+                ai.getCreaturesInPlay().size() >= 20);
+    }
+
+    @Test(timeOut = 120000)
+    public void theAlarmIsCastWhenAMakerThatTapsAloneIsReady() {
+        elfDeckWith(0);
+        addCards("Island", 3, ai);
+        final Card krenko = addCardToZone("Krenko, Mob Boss", ai, ZoneType.Battlefield);
+        krenko.setSickness(false);
+        final Card alarm = addCardToZone("Intruder Alarm", ai, ZoneType.Hand);
+        game.getAction().checkStateEffects(true);
+        opp.setLife(20, null);
+        final java.util.List<SpellAbility> all = new ArrayList<>();
+        for (final SpellAbility sa : alarm.getSpellAbilities()) {
+            sa.setActivatingPlayer(ai);
+            all.add(sa);
+        }
+        all.addAll(abilitiesOf(krenko));
+        final SpellAbility step = LoopRunner.next(ai, all, s -> true);
+        AssertJUnit.assertNotNull("Krenko is ready: the Alarm goes first", step);
+        AssertJUnit.assertEquals("Intruder Alarm", step.getHostCard().getName());
+    }
+
+    @Test(timeOut = 120000)
+    public void theAlarmLoopStopsWhenTheArmyIsAlreadyLethal() {
+        elfDeckWith(0);
+        final Card krenko = addCardToZone("Krenko, Mob Boss", ai, ZoneType.Battlefield);
+        krenko.setSickness(false);
+        addCardToZone("Intruder Alarm", ai, ZoneType.Battlefield);
+        game.getAction().checkStateEffects(true);
+        opp.setLife(1, null);
+        final SpellAbility step = LoopRunner.next(ai, abilitiesOf(krenko), s -> true);
+        AssertJUnit.assertNull("Krenko alone is lethal next turn: no more tokens", step);
+    }
+
+    @Test(timeOut = 120000)
     public void aWholeTurnWithPemminsAuraOnAxebaneGuardianPaysForAFireball() {
         elfDeckWith(0, "Fireball");
         addCards("Mountain", 1, ai);

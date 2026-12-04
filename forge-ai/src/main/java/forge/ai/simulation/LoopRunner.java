@@ -131,6 +131,10 @@ public final class LoopRunner {
         if (ascendancy != null) {
             return ascendancy;
         }
+        final SpellAbility alarm = AlarmLoopPlan.next(ai, candidates, approve);
+        if (alarm != null) {
+            return alarm;
+        }
         final SpellAbility engines = EngineLoopPlan.next(ai, candidates, approve);
         if (engines != null) {
             return engines;
