@@ -427,10 +427,7 @@ public enum CSubmenuRogueStart implements ICDoc {
     DescensionLevel dl = DescensionLevel.forLevel(selectedDescensionLevel);
     boolean locked = lockText != null;
 
-    String levelName = dl != null
-        ? Localizer.getInstance().getMessage("lblRogueNamedLevel", selectedDescensionLevel, dl.name)
-        : Localizer.getInstance().getMessage("lblRogueLevel", selectedDescensionLevel);
-    view.getLblDescensionLevel().setText(levelName);
+    view.setDescensionLevelText(selectedDescensionLevel, dl);
     view.getLblDescensionLock().setVisible(locked);
     view.getBtnDescensionDown().setVisible(selectedDescensionLevel > 1);
     view.getBtnDescensionUp().setVisible(!locked && selectedDescensionLevel < DescensionLevel.getMaxLevel());
