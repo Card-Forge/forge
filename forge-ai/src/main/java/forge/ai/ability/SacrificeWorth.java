@@ -58,23 +58,27 @@ public final class SacrificeWorth {
                 return false;
             }
             final CardCollection chosen = ComputerUtil.choosePermanentsToSacrifice(ai, valid, 1, sa, false, true);
-            if (chosen == null || chosen.isEmpty()) {
-                return false;
-            }
-            if (usesMatchingSacrificePayoff(ai, sa)) {
-                return true; // The chooser already compared the payoff and the payment.
-            }
-            if (diesWithoutSacrificing(ai, sa)) {
-                return true; // the sacrifice is what keeps the AI alive: whatever the chooser gives up
-            }
-            int cost = 0;
-            for (final Card c : chosen) {
-                cost += cost(ai, c);
-            }
-            return reward(sa) >= cost;
+            return acceptsSacrifice(ai, sa, chosen);
         } catch (final RuntimeException e) {
             return true;
         }
+    }
+
+    private static boolean acceptsSacrifice(final Player ai, final SpellAbility sa, final CardCollectionView chosen) {
+        if (chosen == null || chosen.isEmpty()) {
+            return false;
+        }
+        if (usesMatchingSacrificePayoff(ai, sa)) {
+            return true; // The chooser already compared the payoff and the payment.
+        }
+        if (diesWithoutSacrificing(ai, sa)) {
+            return true; // the sacrifice is what keeps the AI alive: whatever the chooser gives up
+        }
+        int cost = 0;
+        for (final Card c : chosen) {
+            cost += cost(ai, c);
+        }
+        return reward(sa) >= cost;
     }
 
     public static boolean usesMatchingSacrificePayoff(final Player ai, final SpellAbility sa) {
@@ -99,10 +103,17 @@ public final class SacrificeWorth {
             final int ownCost = cost(ai, candidate);
             int net = -ownCost;
             for (final Player opponent : opponents) {
-                final int cheapestMatch = opponent.getCardsIn(ZoneType.Battlefield).stream()
-                        .filter(c -> c.sharesCardTypeWith(candidate) && c.canBeSacrificedBy(response, true))
-                        .mapToInt(c -> cost(opponent, c)).min().orElse(refusalPayoff);
-                net += Math.min(cheapestMatch, refusalPayoff);
+                final CardCollection matches = CardLists.filter(opponent.getCardsIn(ZoneType.Battlefield),
+                        c -> c.sharesCardTypeWith(candidate) && c.canBeSacrificedBy(response, true));
+                if (matches.isEmpty()) {
+                    net += refusalPayoff;
+                } else if (opponent.getController().isAI()) {
+                    final CardCollection payment = ComputerUtil.choosePermanentsToSacrifice(
+                            opponent, matches, 1, response, false, true);
+                    net += acceptsSacrifice(opponent, response, payment) ? cost(opponent, payment.get(0)) : refusalPayoff;
+                } else {
+                    net += matches.stream().mapToInt(c -> cost(opponent, c)).reduce(refusalPayoff, Math::min);
+                }
             }
             if (net > 0 && (net > bestNet || net == bestNet && ownCost < bestCost)) {
                 best = candidate;

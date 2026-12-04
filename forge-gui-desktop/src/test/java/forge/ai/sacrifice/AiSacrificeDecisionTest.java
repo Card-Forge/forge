@@ -175,29 +175,25 @@ public class AiSacrificeDecisionTest extends AITest {
     @DataProvider
     public Object[][] braidsOpponentBoards() {
         return new Object[][] {
-            {"Grizzly Bears", "Glorious Anthem", false, false, true},
-            {"Darksteel Relic", "Glorious Anthem", false, true, true},
-            {"Wall of Wood", "Wall of Wood", true, true, false}
+            {"Grizzly Bears", "Glorious Anthem"},
+            {"Darksteel Relic", "Glorious Anthem"},
+            {"Darksteel Relic", "Darksteel Relic"}
         };
     }
 
     @Test(dataProvider = "braidsOpponentBoards")
-    public void braidsWeighsTheOpponentsMatchingSacrifices(final String firstPermanent, final String secondPermanent,
-            final boolean bothHaveArtifacts, final boolean sacrificeCreature, final boolean guaranteedDraws) {
+    public void braidsAccountsForAiOpponentsDeclining(final String firstPermanentName, final String secondPermanentName) {
         final Game game = initAndCreateThreePlayerGame();
         final Player ai = game.getPlayers().get(1);
         final Player first = game.getPlayers().get(0);
         final Player second = game.getPlayers().get(2);
         ((LobbyPlayerAi) ai.getLobbyPlayer()).setAiProfile("Default");
-        addCard(firstPermanent, first);
-        addCard(secondPermanent, second);
-        if (bothHaveArtifacts) {
-            addCard("Darksteel Relic", first);
-            addCard("Darksteel Relic", second);
-        }
+        final Card firstPermanent = addCard(firstPermanentName, first);
+        final Card secondPermanent = addCard(secondPermanentName, second);
         final Card braids = addCard("Braids, Arisen Nightmare", ai);
-        final Card goat = addToken("w_0_1_goat", ai);
         final Card artifact = addCard("Darksteel Relic", ai);
+        final int landsInPlay = 6;
+        addCards("Swamp", landsInPlay, ai);
         for (int i = 0; i < 2; i++) {
             addCardToZone("Swamp", ai, ZoneType.Library);
         }
@@ -205,25 +201,23 @@ public class AiSacrificeDecisionTest extends AITest {
         sacrifice.setActivatingPlayer(ai);
 
         AssertJUnit.assertTrue(ai.getController().confirmAction(sacrifice, null, "Sacrifice a permanent?", null));
-        final Card expected = sacrificeCreature ? goat : artifact;
-        final Card retained = sacrificeCreature ? artifact : goat;
         final CardCollection chosen = ComputerUtil.choosePermanentsToSacrifice(ai,
                 ai.getCardsIn(ZoneType.Battlefield), 1, sacrifice, false, true);
         AssertJUnit.assertEquals(1, chosen.size());
-        AssertJUnit.assertTrue("choose the best payment across both opponents", chosen.contains(expected));
+        AssertJUnit.assertTrue("AI opponents decline, so Braids uses the cheaper artifact", chosen.contains(artifact));
 
-        if (guaranteedDraws) {
-            final int firstLife = first.getLife();
-            final int secondLife = second.getLife();
-            game.copyLastState();
-            AbilityUtils.resolve(sacrifice);
-            AssertJUnit.assertFalse(ai.getCardsIn(ZoneType.Battlefield).contains(expected));
-            AssertJUnit.assertTrue(ai.getCardsIn(ZoneType.Battlefield).contains(retained));
-            AssertJUnit.assertTrue(ai.getCreaturesInPlay().contains(braids));
-            AssertJUnit.assertEquals(2, ai.getCardsIn(ZoneType.Hand).size());
-            AssertJUnit.assertEquals(firstLife - 2, first.getLife());
-            AssertJUnit.assertEquals(secondLife - 2, second.getLife());
-        }
+        final int firstLife = first.getLife();
+        final int secondLife = second.getLife();
+        game.copyLastState();
+        AbilityUtils.resolve(sacrifice);
+        AssertJUnit.assertTrue(ai.getCardsIn(ZoneType.Graveyard).contains(artifact));
+        AssertJUnit.assertEquals(landsInPlay, ai.getLandsInPlay().size());
+        AssertJUnit.assertTrue(ai.getCreaturesInPlay().contains(braids));
+        AssertJUnit.assertTrue(first.getCardsIn(ZoneType.Battlefield).contains(firstPermanent));
+        AssertJUnit.assertTrue(second.getCardsIn(ZoneType.Battlefield).contains(secondPermanent));
+        AssertJUnit.assertEquals(2, ai.getCardsIn(ZoneType.Hand).size());
+        AssertJUnit.assertEquals(firstLife - 2, first.getLife());
+        AssertJUnit.assertEquals(secondLife - 2, second.getLife());
     }
 
     @DataProvider
