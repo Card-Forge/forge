@@ -112,6 +112,13 @@ public final class CEditorConstructed extends CDeckEditor<Deck> {
 
                 wantUnique = true;
                 break;
+            case TinyLeadersReborn:
+                allSections.add(DeckSection.Commander);
+                DeckFormat tlr = DeckFormat.TinyLeadersReborn;
+                normalPool = FModel.getAllCards().getFilteredPool(tlr.isLegalCardPredicate());
+                commanderPool = normalPool.getFilteredPool(tlr.isLegalCommanderPredicate());
+                wantUnique = true;
+                break;
             case DuelCommander:
                 allSections.add(DeckSection.Commander);
 
@@ -158,6 +165,10 @@ public final class CEditorConstructed extends CDeckEditor<Deck> {
         if(!stickerSheetPool.isEmpty()) //Hide if un-cards are disabled.
             allSections.add(DeckSection.Stickers);
 
+        if (gameType == GameType.TinyLeadersReborn) {
+            allSections.removeAll(List.of(DeckSection.NONTRADITIONAL_SECTIONS));
+        }
+
         catalogManager = new CardManager(getCDetailPicture(), wantUnique, false, false);
         deckManager = new CardManager(getCDetailPicture(), false, false, false);
         deckManager.setAlwaysNonUnique(true);
@@ -169,7 +180,13 @@ public final class CEditorConstructed extends CDeckEditor<Deck> {
         this.setCatalogManager(catalogManager);
         this.setDeckManager(deckManager);
 
-        final Supplier<Deck> newCreator = Deck::new;
+        final Supplier<Deck> newCreator = () -> {
+            Deck deck = new Deck();
+            if (gameType == GameType.TinyLeadersReborn) {
+                deck.setDeckFormat(DeckFormat.TinyLeadersReborn);
+            }
+            return deck;
+        };
 
         switch (this.gameType) {
             case Constructed:
@@ -184,6 +201,7 @@ public final class CEditorConstructed extends CDeckEditor<Deck> {
             case Brawl:
                 this.controller = new DeckController<>(FModel.getDecks().getBrawl(), this, newCreator);
                 break;
+            case TinyLeadersReborn:
             case TinyLeaders:
                 this.controller = new DeckController<>(FModel.getDecks().getTinyLeaders(), this, newCreator);
                 break;
@@ -201,7 +219,7 @@ public final class CEditorConstructed extends CDeckEditor<Deck> {
 
     @Override
     protected CardLimit getCardLimit() {
-        if (sectionMode == DeckSection.Avatar) {
+        if (sectionMode == DeckSection.Avatar || gameType == GameType.TinyLeadersReborn) {
             return CardLimit.Singleton;
         }
         if (FModel.getPreferences().getPrefBoolean(FPref.ENFORCE_DECK_LEGALITY)) {

@@ -222,7 +222,7 @@ public class Main extends AndroidApplication {
         ActivityManager.MemoryInfo memInfo = new ActivityManager.MemoryInfo();
         actManager.getMemoryInfo(memInfo);
 
-        boolean permissiongranted = checkPermission();
+        boolean permissiongranted = isTlrBuild() || checkPermission();
         Gadapter = new AndroidAdapter(getContext());
         String cpu = "";
         String soc = "";
@@ -522,6 +522,10 @@ public class Main extends AndroidApplication {
         }
     }
 
+    private boolean isTlrBuild() {
+        return "forge.app.tlr".equals(getPackageName());
+    }
+
     private void initForge(AndroidAdapter adapter, HWInfo hwInfo, boolean permissiongranted, boolean isTabletDevice) {
         int totalRAM = hwInfo.getTotalRam();
 
@@ -533,13 +537,18 @@ public class Main extends AndroidApplication {
         config.useImmersiveMode = false;
         config.nativeLoader = () -> ReLinker.loadLibrary(getContext(), "gdx");
 
-        if (!Environment.MEDIA_MOUNTED.equals(Environment.getExternalStorageState())) {
+        if (!isTlrBuild() && !Environment.MEDIA_MOUNTED.equals(Environment.getExternalStorageState())) {
             String message = getDeviceName() + "\n" + "Android " + Build.VERSION.RELEASE + "\n" + "RAM " + totalRAM + "MB" + "\n" + "LibGDX " + Version.VERSION + "\n" + "Can't access external storage";
             Main.this.setRequestedOrientation(Main.this.getResources().getConfiguration().orientation);
             loadGame(hwInfo, "", "", false, adapter, permissiongranted, isTabletDevice, config, true, message);
             return;
         }
-        ASSETS_DIR = Build.VERSION.SDK_INT > Build.VERSION_CODES.Q ? getContext().getObbDir() + "/Forge/" : Environment.getExternalStorageDirectory() + "/Forge/";
+        if (isTlrBuild()) {
+            ASSETS_DIR = getFilesDir() + "/Forge/";
+        } else {
+            ASSETS_DIR = Build.VERSION.SDK_INT > Build.VERSION_CODES.Q
+                    ? getContext().getObbDir() + "/Forge/" : Environment.getExternalStorageDirectory() + "/Forge/";
+        }
         if (!FileUtil.ensureDirectoryExists(ASSETS_DIR)) {
             String message = getDeviceName() + "\n" + "Android " + Build.VERSION.RELEASE + "\n" + "RAM " + totalRAM + "MB" + "\n" + "LibGDX " + Version.VERSION + "\n" + "Can't access external storage\nPath: " + ASSETS_DIR;
             Main.this.setRequestedOrientation(Main.this.getResources().getConfiguration().orientation);
@@ -807,7 +816,9 @@ public class Main extends AndroidApplication {
                     return true;
                 } else {
                     Intent intent = new Intent(Intent.ACTION_INSTALL_PACKAGE);
-                    intent.setData(PublicFileProvider.getUriForFile(getContext(), "com.mydomain.publicfileprovider", new File(filename)));
+                    String authority = isTlrBuild()
+                            ? getPackageName() + ".publicfileprovider" : "com.mydomain.publicfileprovider";
+                    intent.setData(PublicFileProvider.getUriForFile(getContext(), authority, new File(filename)));
                     intent.setFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                     startActivity(intent);
                     return true;

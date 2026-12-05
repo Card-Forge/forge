@@ -643,6 +643,15 @@ public class DeckgenUtil {
 
     /** Generate a 2-5-color Commander deck. */
     public static Deck generateCommanderDeck(boolean forAi, GameType gameType) {
+        if (gameType == GameType.TinyLeadersReborn) {
+            List<DeckProxy> candidates = CommanderDeckGenerator.getCommanderDecks(DeckFormat.TinyLeadersReborn, forAi, false);
+            Collections.shuffle(candidates, MyRandom.getRandom());
+            for (int i = 0; i < Math.min(8, candidates.size()); i++) {
+                Deck candidate = candidates.get(i).getDeck();
+                if (candidate != null) { return candidate; }
+            }
+            return null;
+        }
         // Get random multicolor Legendary creature
         final DeckFormat format = gameType.getDeckFormat();
         Predicate<CardRules> canPlay = forAi ? DeckGeneratorBase.AI_CAN_PLAY : CardRulesPredicates.IS_KEPT_IN_RANDOM_DECKS;
@@ -661,6 +670,28 @@ public class DeckgenUtil {
 
     /** Generate a random Commander deck with an optional maximum bracket. */
     public static Deck generateRandomCommanderDeck(PaperCard commander, DeckFormat format, boolean forAi, boolean isCardGen, int maxBracket) {
+        if (format == DeckFormat.TinyLeadersReborn) {
+            return generateValidatedTlrDeck(commander, forAi, isCardGen);
+        }
+        return generateCommanderDeckInternal(commander, format, forAi, isCardGen, maxBracket);
+    }
+
+    private static Deck generateValidatedTlrDeck(PaperCard commander, boolean forAi, boolean isCardGen) {
+        final DeckFormat format = DeckFormat.TinyLeadersReborn;
+        if (commander == null || !format.isLegalCard(commander) || !format.isLegalCommander(commander.getRules())) { return null; }
+        for (int attempt = 0; attempt < 4; attempt++) {
+            try {
+                // The Commander bracket system is not a TLR deck restriction.
+                Deck deck = generateCommanderDeckInternal(commander, format, forAi, isCardGen && attempt == 0, 5);
+                if (format.getDeckConformanceProblem(deck) == null) { return deck; }
+            } catch (RuntimeException ex) {
+                System.err.println("TLR deck generation attempt failed: " + ex.getMessage());
+            }
+        }
+        return null;
+    }
+
+    private static Deck generateCommanderDeckInternal(PaperCard commander, DeckFormat format, boolean forAi, boolean isCardGen, int maxBracket) {
         final Deck deck;
         PaperCard selectedPartner = null;
         List<PaperCard> preSelectedCards = new ArrayList<>();
@@ -681,7 +712,7 @@ public class DeckgenUtil {
                     }
                 }
             } else {
-                String matrixKey = (format.equals(DeckFormat.TinyLeaders) || format.equals(DeckFormat.DuelCommander) ? DeckFormat.Commander : format).toString(); //use Commander for Tiny Leaders and Duel Commander
+                String matrixKey = (format.equals(DeckFormat.TinyLeaders) || format.equals(DeckFormat.TinyLeadersReborn) || format.equals(DeckFormat.DuelCommander) ? DeckFormat.Commander : format).toString(); //use Commander for Tiny Leaders and Duel Commander
                 List<Map.Entry<PaperCard, Integer>> potentialCards = new ArrayList<>(CardRelationMatrixGenerator.cardPools.get(matrixKey).get(commander.getName()));
                 prepareWeightedRandomizedCardPool(potentialCards);
                 for(Map.Entry<PaperCard,Integer> pair:potentialCards){
@@ -737,6 +768,16 @@ public class DeckgenUtil {
             }
             //shuffle first 400 random cards
             List<PaperCard> cardList = Lists.newArrayList(colorList);
+            if (format == DeckFormat.TinyLeadersReborn) {
+                // Avoid filling the shortlist with different printings of the same card.
+                Map<String, PaperCard> unique = new LinkedHashMap<>();
+                for (PaperCard card : cardList) {
+                    if (!forAi || DeckGeneratorBase.AI_CAN_PLAY.test(card.getRules())) {
+                        unique.putIfAbsent(card.getName(), card);
+                    }
+                }
+                cardList = new ArrayList<>(unique.values());
+            }
             Collections.shuffle(cardList, MyRandom.getRandom());
             int shortlistlength = Math.min(400, cardList.size());
             preSelectedCards = cardList.subList(0, shortlistlength);

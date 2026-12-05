@@ -22,6 +22,7 @@ public class MulliganService {
 
     public void perform() {
         initializeMulligans();
+        if (game.isGameOver()) { return; }
         runPlayerMulligans();
         runPostMulligans();
     }
@@ -34,12 +35,14 @@ public class MulliganService {
             whoCanMulligan.add(whoCanMulligan.remove(0));
         }
 
+        final boolean tlr = game.getRules().hasAppliedVariant(GameType.TinyLeadersReborn);
         boolean firstMullFree = game.getPlayers().size() > 2
                 || game.getRules().hasAppliedVariant(GameType.Brawl)
                 || game.getRules().getGameType() == GameType.RogueCommander;
+        if (tlr) { firstMullFree = false; }
 
         for (Player player : whoCanMulligan) {
-            MulliganDefs.MulliganRule rule = StaticData.instance().getMulliganRule();
+            MulliganDefs.MulliganRule rule = tlr ? MulliganDefs.MulliganRule.London : StaticData.instance().getMulliganRule();
             AbstractMulligan mulligan;
             switch (rule) {
                 case Original:
@@ -72,6 +75,13 @@ public class MulliganService {
         do {
             allKept = true;
             for (AbstractMulligan mulligan : mulligans) {
+                if (game.isGameOver()) { return; }
+                if (mulligan instanceof LondonMulligan london
+                        && game.getRules().hasAppliedVariant(GameType.TinyLeadersReborn)
+                        && mulligan.getPlayer().getCommanders().size() > 1) {
+                    london.applyForcedOpeningMulligan();
+                    if (game.isGameOver()) { return; }
+                }
                 if (mulligan.hasKept()) {
                     continue;
                 }

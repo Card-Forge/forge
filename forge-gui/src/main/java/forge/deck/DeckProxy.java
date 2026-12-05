@@ -496,6 +496,15 @@ public class DeckProxy implements InventoryItem {
     public static Iterable<DeckProxy> getAllTinyLeadersDecks() {
         return getAllTinyLeadersDecks(null);
     }
+    public static Iterable<DeckProxy> getTinyLeadersDecksForEditing() {
+        final List<DeckProxy> result = new ArrayList<>();
+        Predicate<Deck> legal = DeckFormat.TinyLeaders.hasLegalCardsPredicate(
+                FModel.getPreferences().getPrefBoolean(FPref.ENFORCE_DECK_LEGALITY));
+        addDecksRecursivelly("Tiny Leaders", GameType.TinyLeaders, result, "", FModel.getDecks().getTinyLeaders(),
+                deck -> deck.getDeckFormat() == DeckFormat.TinyLeadersReborn || legal.test(deck));
+        return result;
+    }
+
     public static Iterable<DeckProxy> getAllTinyLeadersDecks(Predicate<Deck> filter) {
         final List<DeckProxy> result = new ArrayList<>();
         if (filter == null) {
@@ -520,6 +529,27 @@ public class DeckProxy implements InventoryItem {
         }
         addDecksRecursivelly("Commander", GameType.DuelCommander, result, "", FModel.getDecks().getCommander(), filter);
         return result;
+    }
+
+    public static Iterable<DeckProxy> getAllTinyLeadersRebornDecks() {
+        return getTinyLeadersRebornDecks(false);
+    }
+
+    /** Include unfinished decks explicitly saved under TLR, and legal decks saved before format tagging. */
+    public static Iterable<DeckProxy> getTinyLeadersRebornDecksForEditing() {
+        return getTinyLeadersRebornDecks(true);
+    }
+
+    private static Iterable<DeckProxy> getTinyLeadersRebornDecks(boolean includeUnfinished) {
+        final List<DeckProxy> result = new ArrayList<>();
+        addDecksRecursivelly("Tiny Leaders", GameType.TinyLeadersReborn, result, "", FModel.getDecks().getTinyLeaders(),
+                deck -> isTinyLeadersRebornDeck(deck, includeUnfinished));
+        return result;
+    }
+
+    static boolean isTinyLeadersRebornDeck(Deck deck, boolean includeUnfinished) {
+        return (includeUnfinished && deck.getDeckFormat() == DeckFormat.TinyLeadersReborn)
+                || DeckFormat.TinyLeadersReborn.getDeckConformanceProblem(deck) == null;
     }
 
     public static Iterable<DeckProxy> getAllBrawlDecks() {

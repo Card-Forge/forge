@@ -194,6 +194,9 @@ public abstract class LobbyScreen extends LaunchScreen implements ILobbyView {
         cbFormat.setFont(VARIANTS_FONT);
         for (final Object choice : FormatChoices.get(true)) {
             cbFormat.addItem(choice);
+            if (choice == GameType.TinyLeaders && GuiBase.isAndroid() && !lobby.isAllowNetworking()) {
+                cbFormat.addItem(GameType.TinyLeadersReborn);
+            }
         }
         cbFormat.setChangedHandler(event -> {
             if (cbFormat.getSelectedItem() == FormatChoices.ARCHIVED) {
@@ -275,6 +278,9 @@ public abstract class LobbyScreen extends LaunchScreen implements ILobbyView {
 
     private void applyFormatChoice(final Object choice) {
         lobby.setFormatChoice(choice);
+        if (choice == GameType.TinyLeadersReborn) {
+            setNumPlayers(2);
+        }
         if (lobby.isAllowNetworking()) {
             for (int i = 0; i < getNumPlayers(); i++) {
                 if (isPlayerAI(i)) {
@@ -330,6 +336,12 @@ public abstract class LobbyScreen extends LaunchScreen implements ILobbyView {
     }
 
     void updateLayoutForVariants() {
+        boolean tlr = hasVariant(GameType.TinyLeadersReborn);
+        boolean canChangePlayers = lobby.hasControl() && !tlr;
+        cbPlayerCount.setEnabled(canChangePlayers);
+        lblPlayers.setEnabled(canChangePlayers);
+        cbVariants.setEnabled(canChangePlayers);
+        lblVariants.setEnabled(canChangePlayers);
         for (int i = 0; i < getNumPlayers(); i++) {
             playerPanels.get(i).updateVariantControlsVisibility();
         }
@@ -405,6 +417,10 @@ public abstract class LobbyScreen extends LaunchScreen implements ILobbyView {
             if(!lobby.isAllowNetworking()) //on networkplay, update deck will be handled differently
                 updateDeck(i);
 
+            if (hasVariant(GameType.TinyLeadersReborn) && decks[i] == null) {
+                FOptionPane.showErrorDialog(Forge.getLocalizer().getMessage("lblTinyLeadersRebornGenerationFailed"));
+                return;
+            }
             //TODO: Investigate why AI names cannot be overriden?
             updateName(i, getPlayerName(i));
             if(i == 0 && Forge.isMobileAdventureMode) {
@@ -653,6 +669,12 @@ public abstract class LobbyScreen extends LaunchScreen implements ILobbyView {
             default:
                 break;
         }
+        final FDeckChooser tlrChooser = playerPanels.get(slot).getTinyLeadersRebornDeckChooser();
+        if (tlrChooser.getSelectedDeckType() == DeckType.RANDOM_COMMANDER_DECK
+                || tlrChooser.getSelectedDeckType() == DeckType.RANDOM_CARDGEN_COMMANDER_DECK
+                || tlrChooser.getSelectedDeckType() == DeckType.RANDOM_DECK) {
+            tlrChooser.refreshDeckListForAI();
+        }
         final FDeckChooser brawlDeckChooser = playerPanels.get(slot).getBrawlDeckChooser();
         selectedDeckType = brawlDeckChooser.getSelectedDeckType();
         switch (selectedDeckType){
@@ -818,6 +840,14 @@ public abstract class LobbyScreen extends LaunchScreen implements ILobbyView {
                         + playerPanel.getDuelCommanderDeckChooser().getDeck().getName();
             }
         }
+        else if (hasVariant(GameType.TinyLeadersReborn)) {
+            deck = playerPanel.getTinyLeadersRebornDeck();
+            if (deck != null) {
+                playerPanel.getTinyLeadersRebornDeckChooser().saveState();
+                deckName =  Forge.getLocalizer().getMessage("lblTinyLeadersRebornDeck") + ": "
+                        + deck.getName();
+            }
+        }
         else if (hasVariant(GameType.Brawl)) {
             deck = playerPanel.getBrawlDeck();
             if (deck != null) {
@@ -835,6 +865,9 @@ public abstract class LobbyScreen extends LaunchScreen implements ILobbyView {
         }
 
         if (deck == null) {
+            if (hasVariant(GameType.TinyLeadersReborn)) {
+                decks[playerIndex] = null;
+            }
             return;
         }
 

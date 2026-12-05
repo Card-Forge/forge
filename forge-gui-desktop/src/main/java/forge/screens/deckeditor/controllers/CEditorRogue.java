@@ -83,6 +83,7 @@ public final class CEditorRogue extends CDeckEditor<Deck> {
     private DragCell oathbreakerDecksParent;
     private DragCell brawlDecksParent;
     private DragCell tinyLeadersDecksParent;
+    private DragCell tlrDecksParent;
     private DragCell deckGenParent;
     private final Localizer localizer = Localizer.getInstance();
     private final RogueRun rogueRun;
@@ -355,6 +356,10 @@ public final class CEditorRogue extends CDeckEditor<Deck> {
             brawlDecksParent.addDoc(VBrawlDecks.SINGLETON_INSTANCE);
             brawlDecksParent = null;
         }
+        if (tlrDecksParent != null) {
+            tlrDecksParent.addDoc(VTinyLeadersDecks.REBORN);
+            tlrDecksParent = null;
+        }
         if (tinyLeadersDecksParent != null) {
             tinyLeadersDecksParent.addDoc(VTinyLeadersDecks.SINGLETON_INSTANCE);
             tinyLeadersDecksParent = null;
@@ -392,6 +397,7 @@ public final class CEditorRogue extends CDeckEditor<Deck> {
         oathbreakerDecksParent = removeTab(VOathbreakerDecks.SINGLETON_INSTANCE);
         brawlDecksParent = removeTab(VBrawlDecks.SINGLETON_INSTANCE);
         tinyLeadersDecksParent = removeTab(VTinyLeadersDecks.SINGLETON_INSTANCE);
+        tlrDecksParent = removeTab(VTinyLeadersDecks.REBORN);
         deckGenParent = removeTab(VDeckgen.SINGLETON_INSTANCE);
 
         getCbxSection().removeAllItems();

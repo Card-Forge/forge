@@ -10,6 +10,7 @@ public enum DeckType {
     RANDOM_COMMANDER_DECK("lblRandomCommanderDecks"),
     RANDOM_CARDGEN_COMMANDER_DECK("lblRandomCommanderCard-basedDecks"),
     OATHBREAKER_DECK("lblOathbreakerDecks"),
+    TINY_LEADERS_REBORN_DECK("lblTinyLeadersReborn"),
     TINY_LEADERS_DECK("lblTinyLeadersDecks"),
     BRAWL_DECK("lblBrawlDecks"),
     SCHEME_DECK("lblSchemeDecks"),

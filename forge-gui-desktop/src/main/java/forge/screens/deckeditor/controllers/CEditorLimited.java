@@ -70,6 +70,7 @@ public class CEditorLimited<T extends DeckBase> extends CDeckEditor<T> {
     private DragCell oathbreakerDecksParent = null;
     private DragCell brawlDecksParent = null;
     private DragCell tinyLeadersDecksParent = null;
+    private DragCell tlrDecksParent;
     private DragCell deckGenParent = null;
     protected final List<DeckSection> allSections = new ArrayList<>();
 
@@ -259,6 +260,7 @@ public class CEditorLimited<T extends DeckBase> extends CDeckEditor<T> {
         oathbreakerDecksParent = removeTab(VOathbreakerDecks.SINGLETON_INSTANCE);
         brawlDecksParent = removeTab(VBrawlDecks.SINGLETON_INSTANCE);
         tinyLeadersDecksParent = removeTab(VTinyLeadersDecks.SINGLETON_INSTANCE);
+        tlrDecksParent = removeTab(VTinyLeadersDecks.REBORN);
     }
 
     /* (non-Javadoc)
@@ -292,6 +294,10 @@ public class CEditorLimited<T extends DeckBase> extends CDeckEditor<T> {
         }
         if (brawlDecksParent!= null) {
             brawlDecksParent.addDoc(VBrawlDecks.SINGLETON_INSTANCE);
+        }
+        if (tlrDecksParent != null) {
+            tlrDecksParent.addDoc(VTinyLeadersDecks.REBORN);
+            tlrDecksParent = null;
         }
         if (tinyLeadersDecksParent != null) {
             tinyLeadersDecksParent.addDoc(VTinyLeadersDecks.SINGLETON_INSTANCE);

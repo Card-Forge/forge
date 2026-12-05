@@ -1565,6 +1565,7 @@ public class GameAction {
                 if ((game.getRules().hasAppliedVariant(GameType.Commander)
                         || game.getRules().hasAppliedVariant(GameType.Brawl)
                         || game.getRules().hasAppliedVariant(GameType.DuelCommander)
+                        || game.getRules().hasAppliedVariant(GameType.TinyLeadersReborn)
                         || game.getRules().hasAppliedVariant(GameType.Planeswalker)) && !checkAgain) {
                     for (final Card c : p.getCardsIn(ZoneType.Graveyard).threadSafeIterable()) {
                         checkAgain |= stateBasedAction_Commander(c, mapParams);
@@ -2380,7 +2381,8 @@ public class GameAction {
             game.setAge(GameStage.Mulligan);
             for (final Player p1 : game.getPlayers()) {
                 // Choose starting hand for each player with multiple hands
-                if (StaticData.instance().getFilteredHandsEnabled() ) {
+                if (StaticData.instance().getFilteredHandsEnabled()
+                        && !game.getRules().hasAppliedVariant(GameType.TinyLeadersReborn)) {
                     drawStartingHand(p1);
                 } else {
                     p1.drawCards(p1.getStartingHandSize());

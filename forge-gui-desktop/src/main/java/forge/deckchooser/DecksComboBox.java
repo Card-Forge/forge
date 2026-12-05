@@ -32,7 +32,11 @@ public class DecksComboBox extends FComboBoxWrapper<DeckType> {
     }
 
     public void refresh(final DeckType deckType, final boolean isForCommander, final GameType gameType) {
-        if (isForCommander && (gameType == GameType.Commander || gameType == GameType.CommanderGauntlet)) {
+        if (gameType == GameType.TinyLeadersReborn) {
+            setModel(new DefaultComboBoxModel<>(new DeckType[] {
+                    DeckType.CUSTOM_DECK, DeckType.RANDOM_DECK, DeckType.RANDOM_COMMANDER_DECK
+            }));
+        } else if (isForCommander && (gameType == GameType.Commander || gameType == GameType.CommanderGauntlet)) {
             final List<DeckType> options = new ArrayList<>(Arrays.asList(DeckType.CommanderOptions));
             options.add(options.indexOf(DeckType.NET_COMMANDER_DECK) + 1, DeckType.NET_ARCHIVE_COMMANDER_DECK);
             setModel(new DefaultComboBoxModel<>(options.toArray(new DeckType[0])));

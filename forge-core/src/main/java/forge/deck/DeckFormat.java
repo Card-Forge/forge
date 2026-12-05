@@ -132,6 +132,69 @@ public enum DeckFormat {
             cmcLevels.add(ImmutablePair.of(new FilterCMC(3, 3), 3));
         }
     },
+    // TLR 906.4-5: cost identity, 50 cards including commander(s), and up to ten sideboard cards.
+    TinyLeadersReborn (Range.is(49), Range.of(0, 10), 1,
+            rules -> isTinyLeadersRebornCostLegal(rules)) {
+        @Override
+        public boolean isLegalCard(PaperCard card) {
+            return super.isLegalCard(card) && StaticData.instance().getTinyLeadersRebornPredicate().test(card)
+                    && !card.isRebalanced()
+                    && (hasTinyLeadersRebornPaperPrinting(card)
+                        || StaticData.instance().getCommonCards().getAllCards(card).stream()
+                            .anyMatch(DeckFormat::hasTinyLeadersRebornPaperPrinting));
+        }
+
+        @Override
+        public boolean isLegalCommander(CardRules rules) {
+            return isTinyLeadersRebornCostLegal(rules)
+                    && (rules.canBeCommander() || rules.canBeTinyLeadersCommander())
+                    && StaticData.instance().getTinyLeadersRebornCommanderPredicate().test(rules);
+        }
+
+        @Override
+        public String getDeckConformanceProblem(Deck deck) {
+            String problem = super.getDeckConformanceProblem(deck);
+            if (problem != null) {
+                return problem;
+            }
+            if (deck.getMain().countAll() + deck.getCommanders().size() != 50) {
+                return "must contain exactly 50 cards including commanders";
+            }
+            Set<String> names = new HashSet<>();
+            for (final Entry<PaperCard, Integer> entry : deck.getAllCardsInASinglePool()) {
+                PaperCard card = entry.getKey();
+                if (!card.getRules().getType().isBasicLand()
+                        && (entry.getValue() > 1 || !names.add(card.getRules().getNormalizedName()))) {
+                    return "must not contain more than one copy of " + card.getName();
+                }
+                if (!isLegalCard(card)) {
+                    return "contains an illegal TLR card: " + entry.getKey().getName();
+                }
+            }
+            for (DeckSection section : DeckSection.NONTRADITIONAL_SECTIONS) {
+                if (deck.has(section) && deck.get(section).countAll() > 0) {
+                    return "contains an unsupported TLR deck section: " + section;
+                }
+            }
+            return null;
+        }
+
+        @Override
+        public IDeckGenPool getCardPool(IDeckGenPool basePool) {
+            DeckGenPool pool = new DeckGenPool();
+            for (PaperCard card : basePool.getAllCards()) {
+                if (isLegalCard(card)) {
+                    pool.add(card);
+                }
+            }
+            return pool;
+        }
+
+        @Override
+        public void adjustCMCLevels(List<ImmutablePair<FilterCMC, Integer>> cmcLevels) {
+            TinyLeaders.adjustCMCLevels(cmcLevels);
+        }
+    },
     // Duel Commander (duelcommander.org): no sideboard (302.1), but a companion lives there in Forge (302.2).
     DuelCommander  ( Range.is(99),                         Range.of(0, 1), 1, null,
             card -> StaticData.instance().getDuelCommanderPredicate().test(card)
@@ -211,8 +274,46 @@ public enum DeckFormat {
         cardPoolFilter = null;
     }
 
+    private static boolean hasTinyLeadersRebornPaperPrinting(PaperCard card) {
+        CardEdition edition = StaticData.instance().getCardEdition(card.getEdition());
+        return edition != null && edition != CardEdition.UNKNOWN && edition.getType() != CardEdition.Type.ONLINE
+                && edition.getBorderColor() != CardEdition.BorderColor.SILVER
+                && edition.getBorderColor() != CardEdition.BorderColor.GOLD
+                && !(edition.getCode().equals("UNF") && card.getCollectorNumber().startsWith("F"))
+                && edition.isCardObtainable(card.getRules().getName());
+    }
+
+    public static boolean isTinyLeadersRebornCostLegal(CardRules rules) {
+        if (rules.isVariant() || rules.isCustom() || rules.isUnsupported()) {
+            return false;
+        }
+        List<ICardFace> faces = switch (rules.getSplitType()) {
+            case Flip, Meld -> List.of(rules.getMainPart());
+            default -> rules.getAllFaces();
+        };
+        for (ICardFace face : faces) {
+            if (face.getManaCost().getCMC() > 3) {
+                return false;
+            }
+            String oracle = face.getOracleText().toLowerCase(java.util.Locale.ROOT);
+            if (oracle.contains("playing for ante") || oracle.contains("open an attraction")
+                    || oracle.contains("open attractions") || oracle.contains("sticker")) {
+                return false;
+            }
+            for (String keyword : face.getKeywords()) {
+                if (keyword.startsWith("Prototype:")) {
+                    String cost = keyword.split(":", -1)[1];
+                    if (new forge.card.mana.ManaCost(new forge.card.mana.ManaCostParser(cost)).getCMC() > 3) {
+                        return false;
+                    }
+                }
+            }
+        }
+        return true;
+    }
+
     public boolean hasCommander() {
-        return this == Commander || this == CommanderDraft || this == Oathbreaker || this == TinyLeaders || this == Brawl || this == DuelCommander;
+        return this == Commander || this == CommanderDraft || this == Oathbreaker || this == TinyLeaders || this == Brawl || this == DuelCommander || this == TinyLeadersReborn;
     }
 
     public boolean hasSignatureSpell() {
@@ -524,7 +625,7 @@ public enum DeckFormat {
         Set<String> basicLandNames = new HashSet<>();
         for (final Entry<PaperCard, Integer> cp : deck.get(DeckSection.Main)) {
             // If colourless commander allow one type of basic land
-            if (cmdCI == 0 && cp.getKey().getRules().getType().isBasicLand()){
+            if (this != TinyLeadersReborn && cmdCI == 0 && cp.getKey().getRules().getType().isBasicLand()){
                 basicLandNames.add(cp.getKey().getName());
                 if(basicLandNames.size() < 2){
                     continue;

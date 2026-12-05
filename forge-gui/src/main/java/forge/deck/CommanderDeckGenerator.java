@@ -26,7 +26,7 @@ public class CommanderDeckGenerator extends DeckProxy implements Comparable<Comm
         ItemPool<PaperCard> uniqueCards;
         if (isCardGen){
             uniqueCards = new ItemPool<>(PaperCard.class);
-            String matrixKey = (format.equals(DeckFormat.TinyLeaders) || format.equals(DeckFormat.DuelCommander) ? DeckFormat.Commander : format).toString(); //use Commander for Tiny Leaders and Duel Commander
+            String matrixKey = (format.equals(DeckFormat.TinyLeaders) || format.equals(DeckFormat.TinyLeadersReborn) || format.equals(DeckFormat.DuelCommander) ? DeckFormat.Commander : format).toString(); //use Commander for Tiny Leaders and Duel Commander
             HashMap<String, List<Map.Entry<PaperCard, Integer>>> matrixPool = CardRelationMatrixGenerator.cardPools.get(matrixKey);
             if (matrixPool != null) {
                 Iterable<String> legendNames = matrixPool.keySet();
@@ -40,6 +40,8 @@ public class CommanderDeckGenerator extends DeckProxy implements Comparable<Comm
         }
         Predicate<CardRules> canPlay = isForAi ? DeckGeneratorBase.AI_CAN_PLAY : CardRulesPredicates.IS_KEPT_IN_RANDOM_DECKS;
         return uniqueCards.toFlatList().stream()
+                .filter(card -> format != DeckFormat.TinyLeadersReborn || (card != null && format.isLegalCard(card)
+                        && !card.getRules().canBeBackground()))
                 .filter(format.isLegalCommanderPredicate())
                 .filter(PaperCardPredicates.fromRules(canPlay))
                 .map(legend -> new CommanderDeckGenerator(legend, format, isForAi, isCardGen))

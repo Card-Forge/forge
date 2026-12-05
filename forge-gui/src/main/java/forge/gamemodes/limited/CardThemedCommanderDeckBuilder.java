@@ -49,6 +49,20 @@ public class CardThemedCommanderDeckBuilder extends CardThemedDeckBuilder {
     }
 
     @Override
+    protected void generateTargetCMCs() {
+        if (format != DeckFormat.TinyLeadersReborn) {
+            super.generateTargetCMCs();
+            return;
+        }
+        targetCMCs = new java.util.HashMap<>();
+        targetCMCs.put(1, (int) Math.round(numSpellsNeeded * 0.30));
+        targetCMCs.put(2, (int) Math.round(numSpellsNeeded * 0.40));
+        targetCMCs.put(3, numSpellsNeeded - targetCMCs.get(1) - targetCMCs.get(2));
+        // Keep all existing curve keys available for the base builder.
+        for (int i = 4; i <= 6; i++) { targetCMCs.put(i, 0); }
+    }
+
+    @Override
     protected void addKeyCards(){
         //do nothing as keycards are commander/partner and are added by the DeckGenUtils
     }

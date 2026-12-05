@@ -41,6 +41,9 @@ public class Match {
     private GameOutcome lastOutcome = null;
 
     public Match(final GameRules rules0, final List<RegisteredPlayer> players0, final String title) {
+        if (rules0.hasAppliedVariant(GameType.TinyLeadersReborn) && players0.size() != 2) {
+            throw new IllegalArgumentException("Tiny Leaders: Reborn requires exactly two players.");
+        }
         players = Collections.unmodifiableList(Lists.newArrayList(players0));
         rules = rules0;
         this.title = title;
@@ -355,10 +358,15 @@ public class Match {
             if (myDeck.getLeft().has(DeckSection.Sideboard)) {
                 preparePlayerZone(player, ZoneType.Sideboard, myDeck.getLeft().get(DeckSection.Sideboard), psc.useRandomFoil());
 
-                player.assignCompanion(game, person);
+                if (!rules.hasAppliedVariant(GameType.TinyLeadersReborn)) {
+                    player.assignCompanion(game, person);
+                }
             }
 
             player.initVariantsZones(psc);
+            if (rules.hasAppliedVariant(GameType.TinyLeadersReborn) && myDeck.getLeft().has(DeckSection.Sideboard)) {
+                player.assignCompanion(game, person);
+            }
 
             player.shuffle(null);
 

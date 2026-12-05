@@ -352,6 +352,10 @@ public class FDeckEditor extends TabPageScreen<FDeckEditor> {
             new FileDeckController<>(FModel.getDecks().getCommander(), Deck::new, DeckPreferences::setCommanderDeck))
             .setCardFilter(DeckFormat.DuelCommander.isLegalCardPredicate());
 
+    public static DeckEditorConfig EditorConfigTinyLeadersReborn = new GameTypeDeckEditorConfig(GameType.TinyLeadersReborn,
+            new FileDeckController<>(FModel.getDecks().getTinyLeaders(), Deck::new, DeckPreferences::setTinyLeadersRebornDeck))
+            .setCardFilter(DeckFormat.TinyLeadersReborn.isLegalCardPredicate());
+
     public static DeckEditorConfig EditorConfigBrawl = new GameTypeDeckEditorConfig(GameType.Brawl,
             new FileDeckController<>(FModel.getDecks().getBrawl(), Deck::new, DeckPreferences::setBrawlDeck))
             .setCardFilter(DeckFormat.Brawl.isLegalCardPredicate());
@@ -2758,6 +2762,9 @@ public class FDeckEditor extends TabPageScreen<FDeckEditor> {
                 return;
             }
 
+            if (editor.editorConfig.getGameType() == GameType.TinyLeadersReborn && model instanceof Deck tlrDeck) {
+                tlrDeck.setDeckFormat(DeckFormat.TinyLeadersReborn);
+            }
             // copy to new instance before adding to current folder so further changes are auto-saved
             currentFolder.add((T) model.copyTo(model.getName()));
             model.setDirectory(DeckProxy.getDeckDirectory(currentFolder));

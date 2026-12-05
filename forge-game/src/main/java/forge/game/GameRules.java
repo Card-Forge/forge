@@ -27,6 +27,9 @@ public class GameRules {
 
     public GameRules(final GameType type) {
         this.gameType = type;
+        if (type == GameType.TinyLeadersReborn) {
+            appliedVariants.add(type);
+        }
     }
 
     public GameType getGameType() {
@@ -34,14 +37,14 @@ public class GameRules {
     }
 
     public boolean hasManaBurn() {
-        return manaBurn;
+        return manaBurn && !hasAppliedVariant(GameType.TinyLeadersReborn);
     }
     public void setManaBurn(final boolean manaBurn) {
         this.manaBurn = manaBurn;
     }
 
     public boolean hasOrderCombatants() {
-        return orderCombatants;
+        return orderCombatants && !hasAppliedVariant(GameType.TinyLeadersReborn);
     }
     public void setOrderCombatants(final boolean ordered) {
         this.orderCombatants = ordered;
@@ -63,7 +66,7 @@ public class GameRules {
     }
 
     public boolean useAnte() {
-        return playForAnte;
+        return playForAnte && !hasAppliedVariant(GameType.TinyLeadersReborn);
     }
     public void setPlayForAnte(final boolean useAnte) {
         this.playForAnte = useAnte;
@@ -98,7 +101,7 @@ public class GameRules {
     }
 
     public boolean isAllowCheatShuffle() {
-        return allowCheatShuffle;
+        return allowCheatShuffle && !hasAppliedVariant(GameType.TinyLeadersReborn);
     }
     public void setAllowCheatShuffle(boolean allowCheatShuffle) {
         this.allowCheatShuffle = allowCheatShuffle;
@@ -126,7 +129,8 @@ public class GameRules {
                 || appliedVariants.contains(GameType.Oathbreaker)
                 || appliedVariants.contains(GameType.TinyLeaders)
                 || appliedVariants.contains(GameType.Brawl)
-                || appliedVariants.contains(GameType.DuelCommander);
+                || appliedVariants.contains(GameType.DuelCommander)
+                || appliedVariants.contains(GameType.TinyLeadersReborn);
     }
 
     /** Teams take turns and hold priority together (CR 805), as in Two-Headed Giant. */
