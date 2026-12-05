@@ -4,6 +4,7 @@ import com.google.common.collect.ImmutableList;
 import forge.gamemodes.rogue.RogueMetaProgress;
 import forge.gamemodes.rogue.RogueRun;
 import forge.gamemodes.rogue.effect.SanctumContext;
+import forge.util.Localizer;
 import java.util.List;
 
 /**
@@ -21,8 +22,9 @@ public enum TyvarEncounter implements NPCEncounter {
                 return;
             }
             ctx.preSanctumDialogs.add(buildContext(
-                "Stranger", STRANGER_AVATAR_INDEX,
-                ImmutableList.of(
+                Localizer.getInstance().getMessageorUseDefault("rogue.npc.tyvar.strangerName", "Stranger"),
+                STRANGER_AVATAR_INDEX,
+                localizeDialogue("stranger",
                     "A man in torn clothes drags himself across the Sanctum's stone floor, leaving a thin trail " +
                         "of blood. He reaches for a pillar, but his arm gives way.",
                     "He presses a hand against his side and looks up at you. \"Here. Help me keep pressure on it. " +
@@ -48,7 +50,7 @@ public enum TyvarEncounter implements NPCEncounter {
             }
             incrementNpcLevel();
             return buildContext(
-                ImmutableList.of(
+                localizeDialogue("rescued",
                     "The stranger eases himself upright against the pillar. \"You needed this rest yourself, " +
                         "didn't you? And you spent it on me.\" He offers his hand. \"Tyvar Kell. I'm glad you found me.\"",
                     "He tries to stand, winces, and settles back with a short laugh. \"Give me a little time. " +
@@ -85,12 +87,13 @@ public enum TyvarEncounter implements NPCEncounter {
 
     private static void addHelpStrangerChoice(SanctumContext ctx) {
         ctx.extraChoices.add(new SanctumContext.SanctumChoice(
-            HELP_STRANGER_CHOICE_ID, "Help Stranger", "???"));
+            HELP_STRANGER_CHOICE_ID,
+            Localizer.getInstance().getMessageorUseDefault("rogue.npc.tyvar.helpStranger", "Help Stranger"), "???"));
     }
 
     @Override
     public List<String> getOfferingBoonMonologues() {
-        return ImmutableList.of(
+        return localizeDialogue("boons",
             "Tyvar waves you over to a bench piled with gear. \"There you are! I've been sorting through this " +
                 "for you. You can thank me by coming back to tell me how the fight went. In detail, mind you.\"",
             "Tyvar rests a hand on the stone wall. Gray spreads across his knuckles, then fades as he pulls away. " +
