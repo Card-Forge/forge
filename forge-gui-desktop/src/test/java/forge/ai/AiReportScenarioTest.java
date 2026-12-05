@@ -457,6 +457,29 @@ public class AiReportScenarioTest extends AITest {
                 c -> c.plays(card) ? null : "AI did not play/activate " + card + c.why(card));
     }
 
+    /** The equip ability of the Equipment the AI controls, ready to be judged. */
+    private static SpellAbility equipOf(final Ctx c, final String name) {
+        for (final Card k : c.ai.getCardsIn(ZoneType.Battlefield)) {
+            if (name.equals(k.getName())) {
+                for (final SpellAbility sa : k.getSpellAbilities()) {
+                    if (sa.isEquip()) {
+                        sa.setActivatingPlayer(c.ai);
+                        return sa;
+                    }
+                }
+            }
+        }
+        throw new IllegalStateException(name + " has no equip ability in play");
+    }
+
+    /** What the AI has already done this turn with the Equipment: its equip activations, as the game notes them. */
+    private static void noteEquipActivations(final Ctx c, final Card gear, final int times) {
+        final SpellAbility equip = equipOf(c, gear.getName());
+        for (int i = 0; i < times; i++) {
+            RunawayLoop.note(c.ai, equip);
+        }
+    }
+
     private static Scenario noPlay(final String id, final String t, final Fid f, final String ph, final boolean aiTurn,
                                    final String card, final Setup s) {
         return new Scenario(id, t + " (should NOT play " + card + ")", f, ph, aiTurn, s,
@@ -2930,6 +2953,24 @@ public class AiReportScenarioTest extends AITest {
                 c -> { c.bf("Lightning Greaves", c.ai); c.bf("Grizzly Bears", c.ai); c.bf("Grizzly Bears", c.opp); }));
         l.add(noPlay("FMC-equip0", "Lightning Greaves is not moved onto the creature it already equips", Fid.APPROX, M1, true, "Lightning Greaves",
                 c -> { final Card g = c.bf("Lightning Greaves", c.ai); final Card b = c.bf("Grizzly Bears", c.ai); g.attachToEntity(b, null); c.bf("Grizzly Bears", c.opp); }));
+        // an equip {0} is free to swap between two creatures: once it has moved this turn the Equipment stays (Greaves swapped for ~10s)
+        l.add(noPlay("FMC-equip0", "Lightning Greaves is not swapped between two creatures again after it has moved this turn", Fid.APPROX, M1, true, "Lightning Greaves",
+                c -> { final Card g = c.bf("Lightning Greaves", c.ai); final Card a = c.bf("Grizzly Bears", c.ai); c.bf("Grizzly Bears", c.ai); g.attachToEntity(a, null);
+                    c.bf("Grizzly Bears", c.opp); noteEquipActivations(c, g, 2); }));
+        l.add(new Scenario("FMC-equip0", "control: Lightning Greaves may still move to the other creature before it has moved this turn", Fid.APPROX, M1, true,
+                c -> { final Card g = c.bf("Lightning Greaves", c.ai); final Card a = c.bf("Grizzly Bears", c.ai); c.bf("Grizzly Bears", c.ai); g.attachToEntity(a, null); },
+                c -> {
+                    final SpellAbility equip = equipOf(c, "Lightning Greaves");
+                    final String problem = ActivationGuard.problem(c.ai, equip);
+                    return problem == null ? null : "the guard refused the first move of the Greaves: " + problem;
+                }));
+        l.add(new Scenario("FMC-equip0", "control: an equip that costs mana is not limited by the equip {0} rule", Fid.APPROX, M1, true,
+                c -> { final Card g = c.bf("Bonesplitter", c.ai); final Card a = c.bf("Grizzly Bears", c.ai); c.bf("Grizzly Bears", c.ai); g.attachToEntity(a, null);
+                    noteEquipActivations(c, g, 2); },
+                c -> {
+                    final String problem = ActivationGuard.problem(c.ai, equipOf(c, "Bonesplitter"));
+                    return problem == null ? null : "the guard refused a paid equip: " + problem;
+                }));
         l.add(new Scenario("FMC-ozolith", "Ozolith, the Shattered Spire puts its counter on a creature, not on a noncreature artifact", Fid.APPROX, "MAIN1", true,
                 c -> { c.bf("Forest", 2, c.ai); c.bf("Ozolith, the Shattered Spire", c.ai); c.bf("Sol Ring", c.ai); c.bf("Darksteel Relic", c.ai); c.bf("Grizzly Bears", c.ai); },
                 c -> {
