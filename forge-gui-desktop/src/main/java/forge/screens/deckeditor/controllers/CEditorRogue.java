@@ -36,19 +36,15 @@ import forge.gui.framework.DragCell;
 import forge.gui.framework.EDocID;
 import forge.gui.framework.FScreen;
 import forge.localinstance.achievements.RogueCommanderAchievements;
+import forge.localinstance.properties.ForgePreferences.FPref;
 import forge.item.PaperCard;
 import forge.itemmanager.CardManager;
 import forge.itemmanager.ItemManagerConfig;
+import forge.model.FModel;
 import forge.screens.deckeditor.AddBasicLandsDialog;
 import forge.screens.deckeditor.CDeckEditorUI;
-import forge.screens.deckeditor.views.VAllDecks;
-import forge.screens.deckeditor.views.VBrawlDecks;
 import forge.screens.deckeditor.views.VCardCatalog;
-import forge.screens.deckeditor.views.VCommanderDecks;
 import forge.screens.deckeditor.views.VCurrentDeck;
-import forge.screens.deckeditor.views.VDeckgen;
-import forge.screens.deckeditor.views.VOathbreakerDecks;
-import forge.screens.deckeditor.views.VTinyLeadersDecks;
 import forge.screens.home.CHomeUI;
 import forge.screens.home.rogue.CSubmenuRogueMap;
 import forge.screens.match.controllers.CDetailPicture;
@@ -78,12 +74,6 @@ public final class CEditorRogue extends CDeckEditor<Deck> {
     private final List<DeckSection> allSections = new ArrayList<>();
     private final ItemPool<PaperCard> basicLandPool;
     private final ItemPool<PaperCard> emptyCatalogPool = new ItemPool<>(PaperCard.class);
-    private DragCell allDecksParent;
-    private DragCell commanderDecksParent;
-    private DragCell oathbreakerDecksParent;
-    private DragCell brawlDecksParent;
-    private DragCell tinyLeadersDecksParent;
-    private DragCell deckGenParent;
     private final Localizer localizer = Localizer.getInstance();
     private final RogueRun rogueRun;
 
@@ -339,29 +329,24 @@ public final class CEditorRogue extends CDeckEditor<Deck> {
         buttonPanel.revalidate();
         buttonPanel.repaint();
 
-        if (allDecksParent != null) {
-            allDecksParent.addDoc(VAllDecks.SINGLETON_INSTANCE);
-            allDecksParent = null;
+        setDeckTabsHidden(false);
+    }
+
+    private void setDeckTabsHidden(boolean hidden) {
+        Set<DragCell> cells = new LinkedHashSet<>();
+        for (EDocID docId : new EDocID[] { EDocID.EDITOR_ALLDECKS, EDocID.EDITOR_COMMANDER,
+                EDocID.EDITOR_OATHBREAKER, EDocID.EDITOR_BRAWL, EDocID.EDITOR_TINY_LEADERS,
+                EDocID.EDITOR_DECKGEN }) {
+            docId.getDoc().getTabLabel().setHidden(hidden);
+            DragCell cell = docId.getDoc().getParentCell();
+            if (cell != null) {
+                cells.add(cell);
+            }
         }
-        if (commanderDecksParent != null) {
-            commanderDecksParent.addDoc(VCommanderDecks.SINGLETON_INSTANCE);
-            commanderDecksParent = null;
-        }
-        if (oathbreakerDecksParent != null) {
-            oathbreakerDecksParent.addDoc(VOathbreakerDecks.SINGLETON_INSTANCE);
-            oathbreakerDecksParent = null;
-        }
-        if (brawlDecksParent != null) {
-            brawlDecksParent.addDoc(VBrawlDecks.SINGLETON_INSTANCE);
-            brawlDecksParent = null;
-        }
-        if (tinyLeadersDecksParent != null) {
-            tinyLeadersDecksParent.addDoc(VTinyLeadersDecks.SINGLETON_INSTANCE);
-            tinyLeadersDecksParent = null;
-        }
-        if (deckGenParent != null) {
-            deckGenParent.addDoc(VDeckgen.SINGLETON_INSTANCE);
-            deckGenParent = null;
+        for (DragCell cell : cells) {
+            cell.setSelected(cell.getSelected());
+            cell.doCellLayout(!FModel.getPreferences().getPrefBoolean(FPref.UI_HIDE_GAME_TABS));
+            cell.refresh();
         }
     }
 
@@ -387,12 +372,7 @@ public final class CEditorRogue extends CDeckEditor<Deck> {
         this.getDeckController().setModel(rogueRun.getCurrentDeck());
 
         resetUI();
-        allDecksParent = removeTab(VAllDecks.SINGLETON_INSTANCE);
-        commanderDecksParent = removeTab(VCommanderDecks.SINGLETON_INSTANCE);
-        oathbreakerDecksParent = removeTab(VOathbreakerDecks.SINGLETON_INSTANCE);
-        brawlDecksParent = removeTab(VBrawlDecks.SINGLETON_INSTANCE);
-        tinyLeadersDecksParent = removeTab(VTinyLeadersDecks.SINGLETON_INSTANCE);
-        deckGenParent = removeTab(VDeckgen.SINGLETON_INSTANCE);
+        setDeckTabsHidden(true);
 
         getCbxSection().removeAllItems();
         for (DeckSection section : allSections) {
