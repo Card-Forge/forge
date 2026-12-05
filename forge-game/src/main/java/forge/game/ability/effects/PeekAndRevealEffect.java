@@ -67,8 +67,9 @@ public class PeekAndRevealEffect extends SpellAbilityEffect {
             final int playerPeek = Math.min(numPeek, playerZone.size());
 
             CardCollection peekCards = new CardCollection();
+            final boolean fromBottom = fromBottom(sa, zoneToPeek);
             for (int i = 0; i < playerPeek; i++) {
-                peekCards.add(playerZone.get(i));
+                peekCards.add(playerZone.get(fromBottom ? playerZone.size() - 1 - i : i));
             }
 
             Map<String, Object> params = new HashMap<>();

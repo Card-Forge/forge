@@ -461,6 +461,7 @@ Parameters:
 - `RememberPeeked` - Whether to remember the peeked cards (only if they are not revealed\!)
 - `RevealValid` - defaults to Card, but allows you to set a specific ValidType if you can only have certain things
 - `PeekAmount` - defaults to 1, but allows you to peek at multiple cards if possible
+- `FromBottom` - same as for Dig
 
 ## RollDice
 
@@ -583,6 +584,7 @@ Parameters:
 - `DestinationZone$ {ZoneType}` (Default: Hand) - the zone to put the Y cards in
 - `DestinationZone2$ {ZoneType}` (Default: Library) - the zone to put the rest in
 - `LibraryPosition/LibraryPosition2 {Integer}` (Default: -1) - if DestinationZone is Library, use this to specify position
+- `FromBottom$ True` - dig from the bottom instead of the top. `FromBottom$ IfDrawsFromBottom` uses the side the player draws from (e.g. River Song), for draw replacements that act on the card that would be drawn
 
 ### DigUntil
 
