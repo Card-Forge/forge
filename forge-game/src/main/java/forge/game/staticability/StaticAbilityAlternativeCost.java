@@ -32,7 +32,10 @@ public class StaticAbilityAlternativeCost {
                     continue;
                 }
 
-                if (!stAb.checkConditions()) {
+                // CR 601.2a the caster controls the spell, so a spell's own alternative cost is checked for them,
+                // e.g. when casting an opponent's card from exile
+                Player you = source.equals(stAb.getHostCard()) ? pl : stAb.getHostCard().getController();
+                if (!stAb.checkConditions(you)) {
                     continue;
                 }
 
