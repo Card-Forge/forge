@@ -784,6 +784,13 @@ public class AiReportScenarioTest extends AITest {
                 c -> { final Card t = c.target(c.playOf("Lightning Bolt")); return t != null && t.getName().equals("Wurmcoil Engine") ? "Bolt aimed at Wurmcoil Engine" : null; }));
         l.add(noPlay("X0", "an {X} animate with no spare mana is paid with X=0 and repeated at every priority pass", Fid.EXACT, "DRAW", false, "Chimeric Staff",
                 c -> { c.bf("Chimeric Staff", c.ai); c.bf("Grizzly Bears", c.opp); }));
+        // a Gigantoplasm that copied an animated artifact is no creature: "{X}: base power and toughness X/X" changes nothing, yet X=0 was paid over and over
+        l.add(noPlay("gigantoplasm-artifact-upkeep", "a Gigantoplasm copy that is a noncreature artifact does not pay X=0 in the upkeep", Fid.APPROX, "UPKEEP", true, "Gigantoplasm",
+                c -> { c.bf("Island", 3, c.ai); noncreatureGigantoplasm(c); }));
+        l.add(noPlay("gigantoplasm-artifact-main1", "a Gigantoplasm copy that is a noncreature artifact does not pay X=0 in main 1", Fid.APPROX, M1, true, "Gigantoplasm",
+                c -> { c.bf("Island", 3, c.ai); noncreatureGigantoplasm(c); }));
+        l.add(noPlay("gigantoplasm-artifact-no-mana", "a Gigantoplasm copy that is a noncreature artifact and has no mana does not pay X=0", Fid.APPROX, M1, true, "Gigantoplasm",
+                c -> noncreatureGigantoplasm(c)));
         l.add(noPlay("4122", "Persist on Orcish Bowmasters", Fid.EXACT, M1, true, "Persist",
                 c -> { c.bf("Swamp", 3, c.ai); c.hand("Persist", c.ai); c.gy("Orcish Bowmasters", c.ai); }));
         l.add(noPlay("4124", "Underworld Breach with an empty graveyard", Fid.EXACT, M1, true, "Underworld Breach",
@@ -4052,6 +4059,24 @@ public class AiReportScenarioTest extends AITest {
             return host + " was put on the stack without paying its {T}";
         }
         return null;
+    }
+
+    /**
+     * What copying an animated artifact with Gigantoplasm leaves: an artifact that is no creature, with the copy's granted
+     * "{X}: CARDNAME has base power and toughness X/X" (permanent). Built from the card, which has no such ability itself.
+     */
+    private static Card noncreatureGigantoplasm(final Ctx c) {
+        final Card giga = c.bf("Gigantoplasm", c.ai);
+        final forge.card.CardType artifact = new forge.card.CardType(true);
+        artifact.add("Artifact");
+        giga.addChangedCardTypes(artifact, null, false, java.util.EnumSet.of(forge.card.RemoveType.CardTypes, forge.card.RemoveType.SubTypes),
+                c.game.getNextTimestamp(), 0, true, false);
+        giga.setSVar("X", "Count$xPaid");
+        giga.addSpellAbility(forge.game.ability.AbilityFactory.getAbility(giga, "Gigantoplasm"));
+        if (giga.isCreature()) {
+            throw new AssertionError("setup: the Gigantoplasm copy is still a creature");
+        }
+        return giga;
     }
 
     private String activatedAtMostOnce(final Ctx c, final String host) {
