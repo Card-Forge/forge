@@ -76,9 +76,7 @@ public class HandArea extends CardArea {
     /** {@inheritDoc} */
     @Override
     public final void mouseRightClicked(final CardPanel panel, final MouseEvent evt) {
-        if (!getMatchUI().showIgnoreForAutoPassMenu(panel.getCard(), this, evt.getX(), evt.getY())) {
-            getMatchUI().getGameController().selectCard(panel.getCard(), null, new MouseTriggerEvent(evt));
-        }
+        getMatchUI().getGameController().selectCard(panel.getCard(), null, new MouseTriggerEvent(evt));
         super.mouseRightClicked(panel, evt);
     }
 }

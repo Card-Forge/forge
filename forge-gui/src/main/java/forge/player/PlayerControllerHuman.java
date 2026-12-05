@@ -1579,15 +1579,19 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
 
     @Override
     public void declareAttackers(final Player attackingPlayer, final Combat combat) {
-        // CombatUtil.canAttack ensures we only get here when the player has a legal attacker
-        // so APINA must never skip - the invocation itself is the available action. User
-        // initiated yields (pass until end of turn) still skip when not-attacking is legal.
+        // User initiated yields (pass until end of turn) skip when not-attacking is legal.
         if (!isMacroActive() && yieldController.shouldAutoYield()) {
             if (CombatUtil.validateAttackers(combat)) {
                 return;
             }
             // if forced to prompt (must-attack/goad) clear the yield like any other interrupt
             yieldController.applyInterrupt();
+        }
+        // A legal attacker exists, so APINA skips only when it carried the player here and every attacker is ignored
+        if (!isMacroActive() && yieldController.isAutoPassingNoActions(attackingPlayer.getView())
+                && CombatUtil.getPossibleAttackers(attackingPlayer).stream().allMatch(c -> yieldController.isIgnoredForAutoPass(c.getId()))
+                && CombatUtil.validateAttackers(combat)) {
+            return;
         }
 
         // This input should not modify combat object itself, but should return user choice
@@ -4017,6 +4021,10 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
             rememberedReplacementKeys.clear();
             return;
         }
+        if (update instanceof YieldUpdate.ChooseIgnoredCards) {
+            chooseIgnoredCards();
+            return;
+        }
         if (yieldController.apply(update)) {
             // Switch the cancel button + prompt to "Yielding until X" so the user can disarm.
             // Otherwise the previous InputPassPriority "End Turn" label would persist and ESC
@@ -4036,6 +4044,38 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
             refreshAvailableActionsForPrompt();
         }
         tryAutoPassNow();
+    }
+
+    /** Picked like the dev-mode tap cheat, with the ignored cards preselected. Needs priority, so the game thread is waiting. */
+    private void chooseIgnoredCards() {
+        if (!(inputProxy.getInput() instanceof InputPassPriority)) return;
+        getGame().getAction().invoke(() -> {
+            final CardCollection choices = new CardCollection(player.getCardsIn(ZoneType.Hand));
+            choices.addAll(player.getCardsIn(ZoneType.Battlefield));
+            choices.addAll(player.getCardsIn(ZoneType.Flashback));
+            final InputSelectCardsFromList inp = new InputSelectCardsFromList(this, 0, Integer.MAX_VALUE, choices);
+            inp.setCancelAllowed(true);
+            inp.setMessage(localizer.getMessage("lblChooseCardsToIgnoreForAutoPass"));
+            for (final Card c : choices) {
+                if (yieldController.isIgnoredForAutoPass(c.getId())) inp.getSelected().add(c);
+            }
+            inp.showAndWait();
+            if (inp.hasCancelled()) return;
+            final List<CardView> changed = new ArrayList<>();
+            for (final Card c : choices) {
+                final boolean ignored = inp.getSelected().contains(c);
+                if (ignored == yieldController.isIgnoredForAutoPass(c.getId())) continue;
+                final YieldUpdate update = new YieldUpdate.IgnoreForAutoPass(c.getId(), ignored);
+                yieldController.apply(update);
+                // A local GUI reads this controller directly, and routing back would auto-pass on a half-applied selection
+                if (isRemoteClient()) getGui().applyYieldUpdate(update);
+                changed.add(c.getView());
+            }
+            if (changed.isEmpty()) return;
+            if (!isRemoteClient()) FThreads.invokeInEdtNowOrLater(() -> getGui().updateCards(changed));
+            refreshAvailableActionsForPrompt();
+            tryAutoPassNow();
+        });
     }
 
     @Override

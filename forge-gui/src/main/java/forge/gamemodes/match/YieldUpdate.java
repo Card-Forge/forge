@@ -26,7 +26,8 @@ public sealed interface YieldUpdate extends Serializable
                 YieldUpdate.SkipPhase,
                 YieldUpdate.SetYieldPref,
                 YieldUpdate.SeedFromClient,
-                YieldUpdate.ClearAbilityOrders {
+                YieldUpdate.ClearAbilityOrders,
+                YieldUpdate.ChooseIgnoredCards {
 
     /** {@code atOrPastAtClick}: priority was at-or-past target on owner's turn when the user clicked — computed by the UI so client cache and host PCH initialize identically. */
     record SetMarker(PlayerView phaseOwner, PhaseType phase, boolean atOrPastAtClick) implements YieldUpdate {}
@@ -60,4 +61,7 @@ public sealed interface YieldUpdate extends Serializable
 
     /** Clears the receiving PCH's saved simultaneous-ability and replacement-effect ordering state. */
     record ClearAbilityOrders() implements YieldUpdate {}
+
+    /** Asks the receiving PCH to prompt its player to pick the cards auto-pass ignores. */
+    record ChooseIgnoredCards() implements YieldUpdate {}
 }
