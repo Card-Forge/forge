@@ -483,6 +483,7 @@ public class TextRenderer {
                     else if (x > 0 && pieceWidth <= lineWidth) {
                         //if current piece starting past beginning of line and no spaces found,
                         //wrap current piece being built up along with part of previous pieces as needed
+                        TextPiece splitPiece = null;
                         int lastPieceIdx;
                         for (lastPieceIdx = pieces.size() - 1; lastPieceIdx >= 0; lastPieceIdx--) {
                             Piece lastPiece = pieces.get(lastPieceIdx);
@@ -503,13 +504,14 @@ public class TextRenderer {
                                         textPiece.w = fontFor(textPiece.inReminderText).getBounds(textPiece.text).width;
                                     }
                                     else {
-                                        TextPiece splitPiece = new TextPiece(textPiece.text.substring(index + 1), textPiece.colorOverride, textPiece.inReminderText);
+                                        splitPiece = new TextPiece(textPiece.text.substring(index + 1), textPiece.colorOverride, textPiece.inReminderText);
                                         textPiece.text = textPiece.text.substring(0, index);
                                         textPiece.w = fontFor(textPiece.inReminderText).getBounds(textPiece.text).width;
                                         splitPiece.x = textPiece.x + textPiece.w;
                                         splitPiece.y = textPiece.y;
                                         splitPiece.w = fontFor(splitPiece.inReminderText).getBounds(splitPiece.text).width;
                                         splitPiece.h = textPiece.h;
+                                        splitPiece.lineNum = textPiece.lineNum;
                                     }
                                     break;
                                 }
@@ -517,6 +519,10 @@ public class TextRenderer {
                         }
                         if (lastPieceIdx >= 0) {
                             try {
+                                if (splitPiece != null) {
+                                    // Move the remainder of the previous text piece to the next line too.
+                                    pieces.add(lastPieceIdx + 1, splitPiece);
+                                }
                                 Piece lastPiece = pieces.get(lastPieceIdx);
                                 lineWidths.add(lastPiece.x + lastPiece.w);
                                 x = 0;

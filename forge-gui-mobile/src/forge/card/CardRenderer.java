@@ -58,6 +58,9 @@ public class CardRenderer {
     private static final ArrayList<String> listItemPtPieces = new ArrayList<>(8);
     private static final float[] listItemPtWidths = new float[8];
     private static final StringBuilder stringBuilder = new StringBuilder(128);
+    // Darkens only the top name region; shared colors avoid per-card allocations during rendering.
+    private static final Color NAME_OVERLAY_SHADE_TOP = new Color(0f, 0f, 0f, 0.42f);
+    private static final Color NAME_OVERLAY_SHADE_BOTTOM = new Color(0f, 0f, 0f, 0f);
     public enum CardStackPosition {
         Top,
         BehindHorz,
@@ -947,7 +950,9 @@ public class CardRenderer {
                         multiplier = 0.150f;
                         break;
                 }
-                g.drawOutlinedText(CardTranslation.getTranslatedName(details.getName()), FSkinFont.forHeight(h * multiplier), Color.WHITE, Color.BLACK, cx + padding - 1f, cy + padding, cw - 2 * padding, ch * 0.4f, true, Align.left, false, true);
+                g.fillGradientRect(NAME_OVERLAY_SHADE_TOP, NAME_OVERLAY_SHADE_BOTTOM, true,
+                        cx + padding * 0.5f, cy + padding * 0.4f, cw - padding, ch * 0.4f);
+                g.drawGlowingText(CardTranslation.getTranslatedName(details.getName()), FSkinFont.forHeight(h * multiplier), cx + padding - 1f, cy + padding, cw - 2 * padding, ch * 0.4f, true, Align.left, false);
             }
             if (CardRendererUtils.showCardManaCostOverlay(card)) {
                 boolean showPerpetualManaCost = CardRendererUtils.showCardPerpetualManaCostOverlay();
