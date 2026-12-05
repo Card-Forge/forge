@@ -481,6 +481,10 @@ public class RewardData implements Serializable {
         if (edition == null && editions != null && editions.length > 0) {
             edition = editions[rewardRandom.nextInt(editions.length)];
         }
+        // reward data may name an edition by its alias, such as CON for Conflux, but prints carry the code
+        CardEdition named = StaticData.instance().getEditions().get(edition);
+        if (named != null)
+            edition = named.getCode();
         PaperCard card = resolveNamedPrint(request, cardName, edition, allCardVariants);
         if (card == null)
             return null;
