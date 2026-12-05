@@ -7,3 +7,4 @@ ScryfallCode=PF27
 
 [cards]
 1 R Farseek @Flavio Greco Paglia
+2 M Bloom Tender @Nils Hamm
