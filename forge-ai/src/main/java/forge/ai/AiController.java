@@ -3270,11 +3270,21 @@ public class AiController {
             // know which: their "not now" is final, and the rollouts cannot see the waste (nothing in the score)
             return false;
         }
+        // only where the planner can tell: it needs to know what is fetched before anything has been sacrificed
+        final String upgradeGoal = sa.getParamOrDefault("ChangeType", sa.getParam("Type"));
+        if (sa.getParamOrDefault("AILogic", "").startsWith("SacAndUpgrade")
+                && upgradeGoal != null && !upgradeGoal.contains("Sacrificed") // not Pyre of Heroes
+                && !forge.ai.ability.ChangeZoneAi.planSacAndUpgrade(player, sa)) {
+            return false; // Repurposing Bay: nothing to sacrifice leads to a card in the library
+        }
         final String problem = ActivationGuard.problem(player, sa) != null ? ActivationGuard.problem(player, sa)
                 : ActivationGuard.spellProblem(player, sa);
         if (problem != null && !("valuable-sacrifice".equals(problem) && deckPlan(player).combos.isKeyCard(sa.getHostCard()))) {
             VetoLog.refused(player, sa, problem, "discovery");
             return false; // nothing to act on: a discovered tap or mana for no effect (Oran-Rief with no new green creature)
+        }
+        if (FlatMonteCarloPicker.comparesWithUnspentMana(sa) && FlatMonteCarloPicker.unspentManaTarget(player, sa) == null) {
+            return false; // Glissa Sunseeker: no opposing target matches the pool, so the ability would do nothing
         }
         final Card host = sa.getHostCard();
         final ComboPlan combos = deckPlan(player).combos;

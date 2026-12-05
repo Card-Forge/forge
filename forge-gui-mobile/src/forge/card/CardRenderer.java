@@ -58,6 +58,9 @@ public class CardRenderer {
     private static final ArrayList<String> listItemPtPieces = new ArrayList<>(8);
     private static final float[] listItemPtWidths = new float[8];
     private static final StringBuilder stringBuilder = new StringBuilder(128);
+    // Darkens only the top name region; shared colors avoid per-card allocations during rendering.
+    private static final Color NAME_OVERLAY_SHADE_TOP = new Color(0f, 0f, 0f, 0.42f);
+    private static final Color NAME_OVERLAY_SHADE_BOTTOM = new Color(0f, 0f, 0f, 0f);
     public enum CardStackPosition {
         Top,
         BehindHorz,
@@ -831,6 +834,12 @@ public class CardRenderer {
             return;
         } //remaining rendering not needed if card is behind another card in a vertical stack
         boolean onTop = (pos == CardStackPosition.Top);
+        // Paint the name shade before drawing counters, ability icons and other overlays,
+        // so those indicators remain at their normal brightness.
+        if (h <= NAME_COST_THRESHOLD && canShow && CardRendererUtils.showCardNameOverlay(card)) {
+            g.fillGradientRect(NAME_OVERLAY_SHADE_TOP, NAME_OVERLAY_SHADE_BOTTOM, true,
+                    cx + padding * 0.5f, cy + padding * 0.4f, cw - padding, ch * 0.4f);
+        }
         if (canShow && ZoneType.Battlefield.equals(card.getZone())) {
             //locked room
             if (card.isSplitCard() && card.hasAlternateState() && !card.isFaceDown() && !CardStateName.Original.equals(details.getState())) {
@@ -947,7 +956,7 @@ public class CardRenderer {
                         multiplier = 0.150f;
                         break;
                 }
-                g.drawOutlinedText(CardTranslation.getTranslatedName(details.getName()), FSkinFont.forHeight(h * multiplier), Color.WHITE, Color.BLACK, cx + padding - 1f, cy + padding, cw - 2 * padding, ch * 0.4f, true, Align.left, false, true);
+                g.drawGlowingText(CardTranslation.getTranslatedName(details.getName()), FSkinFont.forHeight(h * multiplier), cx + padding - 1f, cy + padding, cw - 2 * padding, ch * 0.4f, true, Align.left, false);
             }
             if (CardRendererUtils.showCardManaCostOverlay(card)) {
                 boolean showPerpetualManaCost = CardRendererUtils.showCardPerpetualManaCostOverlay();
