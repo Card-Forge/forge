@@ -20,20 +20,17 @@ public class UntapAllAi extends SpellAbilityAi {
         final Card source = sa.getHostCard();
 
         final AbilitySub abSub = sa.getSubAbility();
-        if (abSub != null) {
-        	if (ApiType.AddPhase == abSub.getApi() 
-        			&& source.getGame().getPhaseHandler().getPhase().isBefore(PhaseType.COMBAT_END)) {
-        		return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
-        	}
-            CardCollectionView list = CardLists.filter(aiPlayer.getGame().getCardsIn(ZoneType.Battlefield), CardPredicates.TAPPED);
-            final String valid = sa.getParamOrDefault("ValidCards", "");
-            list = CardLists.getValidCards(list, valid, source.getController(), source, sa);
-            // don't untap if only opponent benefits
-            if (list.anyMatch(CardPredicates.isControlledByAnyOf(aiPlayer.getYourTeam()))) {
-                return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
-            } else {
-                return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
-            }
+        if (abSub != null && ApiType.AddPhase == abSub.getApi()
+                && source.getGame().getPhaseHandler().getPhase().isBefore(PhaseType.COMBAT_END)) {
+            return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
+        }
+        // Also consider spells without a sub-ability (e.g. Dramatic Reversal): previously the AI never cast them
+        CardCollectionView list = CardLists.filter(aiPlayer.getGame().getCardsIn(ZoneType.Battlefield), CardPredicates.TAPPED);
+        final String valid = sa.getParamOrDefault("ValidCards", "");
+        list = CardLists.getValidCards(list, valid, source.getController(), source, sa);
+        // don't untap if only opponent benefits
+        if (list.anyMatch(CardPredicates.isControlledByAnyOf(aiPlayer.getYourTeam()))) {
+            return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
         }
         return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
     }
