@@ -58,7 +58,7 @@ public class ChooseGenericEffect extends SpellAbilityEffect {
             sa.setPreventMap(new CardDamageTable());
             sa.setCounterTable(new GameEntityCounterTable());
         }
-        if (changeZoneTable) sa.setChangeZoneTable(new CardZoneTable());
+        if (changeZoneTable) sa.setChangeZoneTable(CardZoneTable.createWithLastState(sa));
 
         for (Player p : getDefinedPlayersOrTargeted(sa)) {
             if (!p.isInGame()) {
