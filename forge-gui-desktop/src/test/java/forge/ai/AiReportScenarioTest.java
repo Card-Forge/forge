@@ -4195,6 +4195,28 @@ public class AiReportScenarioTest extends AITest {
         AssertJUnit.assertFalse(ai.isKnownTopCardStillOnTop());
     }
 
+    /** A rearrangement moves the same object within the library: it is forgotten even if it ends up on top again. */
+    @Test
+    public void nyleaKeptCardIsForgottenWhenTheLibraryIsRearranged() {
+        final Player ai = resolveNyleaOnAForest(3);
+        final Card kept = ai.getCardsIn(ZoneType.Library).get(0);
+
+        ai.getGame().getAction().moveToLibrary(kept, 0, null);
+
+        AssertJUnit.assertSame(kept, ai.getCardsIn(ZoneType.Library).get(0));
+        AssertJUnit.assertFalse(ai.isKnownTopCardStillOnTop());
+    }
+
+    /** Moving some other card within the library tells nothing new about the kept one. */
+    @Test
+    public void nyleaKeptCardIsStillKnownWhenAnotherCardMoves() {
+        final Player ai = resolveNyleaOnAForest(3);
+
+        ai.getGame().getAction().moveToBottomOfLibrary(ai.getCardsIn(ZoneType.Library).get(1), null);
+
+        AssertJUnit.assertTrue(ai.isKnownTopCardStillOnTop());
+    }
+
     private Player resolveNyleaOnAForest(final int landsInPlay) {
         final Game game = initAndCreateGame();
         final Player ai = game.getPlayers().get(1);

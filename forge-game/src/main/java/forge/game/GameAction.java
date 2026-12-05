@@ -910,6 +910,10 @@ public class GameAction {
     }
     public final Card moveToLibrary(Card c, int libPosition, SpellAbility cause, Map<AbilityKey, Object> params) {
         final PlayerZone library = c.getOwner().getZone(ZoneType.Library);
+        // reordering within the library (Ponder, scry): where the card that was known to be on top is now, nobody is told
+        if (c == c.getOwner().getKnownTopCard() && library.contains(c)) {
+            c.getOwner().setKnownTopCard(null);
+        }
         if (libPosition == -1 || libPosition > library.size()) {
             libPosition = library.size();
         }
