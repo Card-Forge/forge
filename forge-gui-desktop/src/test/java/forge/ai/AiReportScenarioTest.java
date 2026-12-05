@@ -461,20 +461,25 @@ public class AiReportScenarioTest extends AITest {
     private static SpellAbility equipOf(final Ctx c, final String name) {
         for (final Card k : c.ai.getCardsIn(ZoneType.Battlefield)) {
             if (name.equals(k.getName())) {
-                for (final SpellAbility sa : k.getSpellAbilities()) {
-                    if (sa.isEquip()) {
-                        sa.setActivatingPlayer(c.ai);
-                        return sa;
-                    }
-                }
+                return equipOf(c, k);
             }
         }
         throw new IllegalStateException(name + " has no equip ability in play");
     }
 
+    private static SpellAbility equipOf(final Ctx c, final Card gear) {
+        for (final SpellAbility sa : gear.getSpellAbilities()) {
+            if (sa.isEquip()) {
+                sa.setActivatingPlayer(c.ai);
+                return sa;
+            }
+        }
+        throw new IllegalStateException(gear + " has no equip ability");
+    }
+
     /** What the AI has already done this turn with the Equipment: its equip activations, as the game notes them. */
     private static void noteEquipActivations(final Ctx c, final Card gear, final int times) {
-        final SpellAbility equip = equipOf(c, gear.getName());
+        final SpellAbility equip = equipOf(c, gear);
         for (int i = 0; i < times; i++) {
             RunawayLoop.note(c.ai, equip);
         }
@@ -2963,6 +2968,19 @@ public class AiReportScenarioTest extends AITest {
                     final SpellAbility equip = equipOf(c, "Lightning Greaves");
                     final String problem = ActivationGuard.problem(c.ai, equip);
                     return problem == null ? null : "the guard refused the first move of the Greaves: " + problem;
+                }));
+        // the limit is the Equipment permanent's own: a second Greaves has not moved this turn, whatever the first did
+        l.add(new Scenario("FMC-equip0", "two Lightning Greaves: the one that has not moved this turn may still move", Fid.APPROX, M1, true,
+                c -> { final Card g1 = c.bf("Lightning Greaves", c.ai); final Card g2 = c.bf("Lightning Greaves", c.ai);
+                    g1.attachToEntity(c.bf("Grizzly Bears", c.ai), null); g2.attachToEntity(c.bf("Grizzly Bears", c.ai), null); c.bf("Grizzly Bears", c.ai);
+                    noteEquipActivations(c, g1, 2); },
+                c -> {
+                    final List<Card> greaves = new ArrayList<>();
+                    for (final Card k : c.ai.getCardsIn(ZoneType.Battlefield)) { if ("Lightning Greaves".equals(k.getName())) { greaves.add(k); } }
+                    final String first = ActivationGuard.problem(c.ai, equipOf(c, greaves.get(0)));
+                    final String second = ActivationGuard.problem(c.ai, equipOf(c, greaves.get(1)));
+                    if (first == null) { return "the Greaves that moved twice may move again"; }
+                    return second == null ? null : "the second Greaves is refused after only the first one moved: " + second;
                 }));
         l.add(new Scenario("FMC-equip0", "control: an equip that costs mana is not limited by the equip {0} rule", Fid.APPROX, M1, true,
                 c -> { final Card g = c.bf("Bonesplitter", c.ai); final Card a = c.bf("Grizzly Bears", c.ai); c.bf("Grizzly Bears", c.ai); g.attachToEntity(a, null);

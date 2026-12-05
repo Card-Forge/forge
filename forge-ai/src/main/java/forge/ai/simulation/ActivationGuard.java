@@ -1216,12 +1216,13 @@ public final class ActivationGuard {
     /**
      * An equip that costs nothing (Lightning Greaves) moved from one creature to another and back is free every time,
      * so the rollouts keep finding a swap that beats doing nothing and the AI burns its turn on it. The moves of the
-     * equip are counted per turn ({@link forge.ai.RunawayLoop}); after the first move the Equipment stays where it is.
+     * equip are counted per turn and per Equipment permanent ({@link forge.ai.RunawayLoop#exceededByCard}, so a second
+     * copy of the card has its own); after the first move the Equipment stays where it is.
      * An equip that costs mana is paid for, and the mana limits it already.
      */
     private static boolean freeEquipSpent(final SpellAbility node) {
         return node.getPayCosts() != null && node.getPayCosts().isFree()
-                && forge.ai.RunawayLoop.exceeded(node, FREE_EQUIP_ACTIVATIONS);
+                && forge.ai.RunawayLoop.exceededByCard(node, FREE_EQUIP_ACTIVATIONS);
     }
 
     /**
