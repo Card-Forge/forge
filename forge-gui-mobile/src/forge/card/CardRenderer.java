@@ -834,6 +834,12 @@ public class CardRenderer {
             return;
         } //remaining rendering not needed if card is behind another card in a vertical stack
         boolean onTop = (pos == CardStackPosition.Top);
+        // Paint the name shade before drawing counters, ability icons and other overlays,
+        // so those indicators remain at their normal brightness.
+        if (h <= NAME_COST_THRESHOLD && canShow && CardRendererUtils.showCardNameOverlay(card)) {
+            g.fillGradientRect(NAME_OVERLAY_SHADE_TOP, NAME_OVERLAY_SHADE_BOTTOM, true,
+                    cx + padding * 0.5f, cy + padding * 0.4f, cw - padding, ch * 0.4f);
+        }
         if (canShow && ZoneType.Battlefield.equals(card.getZone())) {
             //locked room
             if (card.isSplitCard() && card.hasAlternateState() && !card.isFaceDown() && !CardStateName.Original.equals(details.getState())) {
@@ -950,8 +956,6 @@ public class CardRenderer {
                         multiplier = 0.150f;
                         break;
                 }
-                g.fillGradientRect(NAME_OVERLAY_SHADE_TOP, NAME_OVERLAY_SHADE_BOTTOM, true,
-                        cx + padding * 0.5f, cy + padding * 0.4f, cw - padding, ch * 0.4f);
                 g.drawGlowingText(CardTranslation.getTranslatedName(details.getName()), FSkinFont.forHeight(h * multiplier), cx + padding - 1f, cy + padding, cw - 2 * padding, ch * 0.4f, true, Align.left, false);
             }
             if (CardRendererUtils.showCardManaCostOverlay(card)) {
