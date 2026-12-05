@@ -2475,7 +2475,10 @@ public class ChangeZoneAi extends SpellAbilityAi {
         boolean sacWorst = logic.contains("SacWorst");
 
         String definedSac = StringUtils.split(source.getSVar("AIPreference"), "$")[1];
-        String definedGoal = sa.getParam("ChangeType");
+        String definedGoal = sa.getParamOrDefault("ChangeType", sa.getParam("Type")); // Spawning Pod seeks a Type$
+        if (definedGoal == null) {
+            return false;
+        }
         boolean anyCMC = !definedGoal.contains(".cmc");
 
         CardCollection listToSac = CardLists.getValidCards(ai.getCardsIn(ZoneType.Battlefield), definedSac, ai, source, sa);

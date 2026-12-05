@@ -4111,6 +4111,21 @@ public class AiReportScenarioTest extends AITest {
         AssertJUnit.assertFalse(controller.isLegalDiscovery(upgrade, AiPlayDecision.CantPlayAi));
     }
 
+    /** Spawning Pod uses SacAndUpgrade with a Type$ and no ChangeType$: the planner must read it, not crash. */
+    @Test
+    public void spawningPodIsPlannedFromItsType() {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        final Card pod = addCard("Spawning Pod", ai);
+        addCard("Llanowar Elves", ai);
+        addCardToZone("Runeclaw Bear", ai, ZoneType.Library); // mana value 2, one more than the Elves
+        addCards("Forest", 1, ai);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN2, ai);
+        game.getAction().checkStateEffects(true);
+
+        AssertJUnit.assertTrue(forge.ai.ability.ChangeZoneAi.planSacAndUpgrade(ai, firstActivatedAbility(pod, ai)));
+    }
+
     private static SpellAbility firstActivatedAbility(final Card card, final Player activator) {
         for (final SpellAbility sa : card.getSpellAbilities()) {
             if (sa.isActivatedAbility() && !sa.isManaAbility()) {
