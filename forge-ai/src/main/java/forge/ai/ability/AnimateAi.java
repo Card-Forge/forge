@@ -7,6 +7,7 @@ import forge.ai.*;
 import forge.card.CardType;
 import forge.card.CardTypeView;
 import forge.card.ColorSet;
+import forge.card.RemoveType;
 import forge.card.mana.ManaCostShard;
 import forge.game.CardTraitPredicates;
 import forge.game.Game;
@@ -34,9 +35,11 @@ import forge.util.collect.FCollectionView;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * <p>
@@ -719,18 +722,18 @@ public class AnimateAi extends SpellAbilityAi {
             }
         }
 
-        final CardType types = new CardType(true);
+        final List<String> types = Lists.newArrayList();
         if (sa.hasParam("Types")) {
             types.addAll(Arrays.asList(sa.getParam("Types").split(",")));
         }
 
-        final CardType removeTypes = new CardType(true);
+        final List<String> removeTypes = Lists.newArrayList();
         if (sa.hasParam("RemoveTypes")) {
             removeTypes.addAll(Arrays.asList(sa.getParam("RemoveTypes").split(",")));
         }
 
         // allow ChosenType - overrides anything else specified
-        if (types.hasSubtype("ChosenType")) {
+        if (types.contains("ChosenType")) {
             types.clear();
             types.add(source.getChosenType());
         }
@@ -799,7 +802,18 @@ public class AnimateAi extends SpellAbilityAi {
             sVars.addAll(Arrays.asList(sa.getParam("sVars").split(",")));
         }
 
-        AnimateEffectBase.doAnimate(card, sa, power, toughness, types, removeTypes, finalColors,
+        if (!AnimateEffectBase.typeParams(sa, types, removeTypes).isEmpty()) {
+            final Set<RemoveType> remove = EnumSet.noneOf(RemoveType.class);
+            for (final RemoveType rt : RemoveType.values()) {
+                if (sa.hasParam("Remove" + rt)) {
+                    remove.add(rt);
+                }
+            }
+            // the copy is only evaluated, so the change goes on it directly without an effect in the game
+            card.addChangedCardTypes(new CardType(types, true), new CardType(removeTypes, true), sa.hasParam("AddAllCreatureTypes"),
+                    remove, timestamp, 0, false);
+        }
+        AnimateEffectBase.doAnimate(card, sa, power, toughness, null, finalColors,
                 keywords, removeKeywords, hiddenKeywords,
                 abilities, triggers, replacements, stAbs,
                 timestamp, "Permanent");
