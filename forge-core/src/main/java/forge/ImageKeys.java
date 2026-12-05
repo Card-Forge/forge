@@ -363,15 +363,20 @@ public final class ImageKeys {
         int slash = key.indexOf('/');
         String setFolder = key.substring(0, slash);
         String name = key.substring(slash + 1);
-        String fullborder = name.contains(".full") ? TextUtil.fastReplace(name, ".full", ".fullborder") : name + ".fullborder";
+        // Plane and phenomenon keys have no .full infix, but their pictures may still be saved with one
+        List<String> names = name.contains(".full")
+                ? List.of(name, TextUtil.fastReplace(name, ".full", ".fullborder"))
+                : List.of(name, name + ".full", name + ".fullborder");
         for (String folder : Iterables.concat(List.of(setFolder), getSetFolderAliases(setFolder))) {
             Set<String> files = folderFiles.computeIfAbsent(folder, f -> {
                 String[] list = new File(CACHE_CARD_PICS_DIR, f).list();
                 return list == null ? Set.of() : new HashSet<>(Arrays.asList(list));
             });
-            for (String ext : FILE_EXTENSIONS) {
-                if (!ext.isEmpty() && (files.contains(name + ext) || files.contains(fullborder + ext))) {
-                    return true;
+            for (String candidate : names) {
+                for (String ext : FILE_EXTENSIONS) {
+                    if (!ext.isEmpty() && files.contains(candidate + ext)) {
+                        return true;
+                    }
                 }
             }
         }
