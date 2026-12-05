@@ -1046,6 +1046,12 @@ public class AiController {
     private AiPlayDecision canPlayAndPayForFace(final SpellAbility sa) {
         final Card host = sa.getHostCard();
 
+        // the source's own {T}/{Q} first: the API AI below answers CantPlayAi for a tapped or sick tapper, and that is
+        // not "can't afford" to the discovery of the rollouts (a Samite Healer used again and again)
+        if (!ComputerUtilCost.canPaySourceStateCost(sa, player)) {
+            return AiPlayDecision.CantAfford;
+        }
+
         if (sa.hasParam("AICheckSVar") && !aiShouldRun(sa, sa, host, null)) {
             return AiPlayDecision.NeedsToPlayCriteriaNotMet;
         }
@@ -3228,6 +3234,10 @@ public class AiController {
 
         sa.setActivatingPlayer(player);
 
+        if (!ComputerUtilCost.canPaySourceStateCost(sa, player)) {
+            return false; // a tapped or summoning-sick source cannot pay its own {T}, whatever the heuristics said of the ability
+        }
+
         if (!sa.checkRestrictions(player)) {
             return false;
         }
@@ -3451,7 +3461,8 @@ public class AiController {
                     }
                     final AiPlayDecision opinion;
                     try {
-                        opinion = ruling == ComboPlan.Ruling.PLAY ? AiPlayDecision.WillPlay : canPlayAndPayFor(sa);
+                        opinion = ruling == ComboPlan.Ruling.PLAY && ComputerUtilCost.canPaySourceStateCost(sa, player)
+                                ? AiPlayDecision.WillPlay : canPlayAndPayFor(sa);
                     } finally {
                         // reset LastStateBattlefield - also when the deadline fired inside canPlayAndPayFor
                         sa.clearLastState();

@@ -3344,6 +3344,36 @@ public class AiReportScenarioTest extends AITest {
                 },
                 c -> activatedAtMostOnce(c, "Ley Druid")));
 
+        // the reports behind it: Samite Healer, Ley Druid and Prodigal Sorcerer used again and again, always facing lethal damage after blocks. A tapped
+        // or summoning-sick source cannot pay its {T}: the heuristics answer "can't play" (not "can't afford") for it, and discovery let that through
+        final Setup lethalAttack = c -> {
+            c.ai.setLife(3, null);
+            final Card att = c.bf("Hill Giant", c.opp);
+            final Combat combat = new Combat(c.opp);
+            combat.addAttacker(att, c.ai);
+            c.game.getPhaseHandler().setCombat(combat);
+        };
+        l.add(new Scenario("tapper-tapped-lethal", "a tapped Samite Healer facing lethal damage after blocks is not offered, not discovered, not payable", Fid.APPROX,
+                "COMBAT_DECLARE_BLOCKERS", false,
+                c -> { c.bf("Plains", c.ai); c.bf("Samite Healer", c.ai).setTapped(true); lethalAttack.run(c); },
+                c -> unpayableTapperIsNeverUsed(c, "Samite Healer")));
+        l.add(new Scenario("tapper-sick-lethal", "a summoning-sick Prodigal Sorcerer facing lethal damage after blocks is not offered, not discovered, not payable", Fid.APPROX,
+                "COMBAT_DECLARE_BLOCKERS", false,
+                c -> { c.bf("Island", c.ai); c.bf("Prodigal Sorcerer", c.ai).setSickness(true); lethalAttack.run(c); },
+                c -> unpayableTapperIsNeverUsed(c, "Prodigal Sorcerer")));
+        l.add(new Scenario("tapper-tapped-ley-druid", "a tapped Ley Druid with a tapped land is not offered, not discovered, not payable", Fid.APPROX, "MAIN2", true,
+                c -> {
+                    c.bf("Forest", 3, c.ai);
+                    c.bf("Forest", c.ai).setTapped(true);
+                    c.bf("Ley Druid", c.ai).setTapped(true);
+                    c.hand("Giant Spider", c.ai);
+                },
+                c -> unpayableTapperIsNeverUsed(c, "Ley Druid")));
+        l.add(new Scenario("tapper-control", "control: an untapped Samite Healer that is not sick can pay its {T}", Fid.APPROX, "COMBAT_DECLARE_BLOCKERS", false,
+                c -> { c.bf("Plains", c.ai); c.bf("Samite Healer", c.ai); lethalAttack.run(c); },
+                c -> ComputerUtilCost.canPaySourceStateCost(tapAbilityOf(c, "Samite Healer"), c.ai) ? null
+                        : "the guard calls a Samite Healer that can tap unpayable"));
+
         // ---------------- Bloodline Keeper: the second ability (transform with five Vampires)
         l.add(new Scenario("bloodline-keeper-transform", "with five Vampires Bloodline Keeper is transformed (the {B} ability)", Fid.EXACT, M1, true,
                 c -> { c.richMana(); c.bf("Bloodline Keeper", c.ai); c.bf("Vampire Nighthawk", 4, c.ai); },
@@ -3983,6 +4013,47 @@ public class AiReportScenarioTest extends AITest {
      * through its controller (costs paid, the stack resolved in between). A {T} ability can be used once: every further play
      * means its cost was not really paid.
      */
+    /** The {T} ability of the AI's permanent of that name, ready to be judged. */
+    private static SpellAbility tapAbilityOf(final Ctx c, final String host) {
+        for (final Card k : c.ai.getCardsIn(ZoneType.Battlefield)) {
+            if (host.equals(k.getName())) {
+                for (final SpellAbility sa : k.getSpellAbilities()) {
+                    if (sa.isActivatedAbility() && !sa.isManaAbility() && sa.getPayCosts() != null && sa.getPayCosts().hasTapCost()) {
+                        sa.setActivatingPlayer(c.ai);
+                        return sa;
+                    }
+                }
+            }
+        }
+        throw new IllegalStateException(host + " has no {T} ability in play");
+    }
+
+    /**
+     * A {T} ability whose source is tapped or summoning sick must reach nobody: the AI does not offer it, no verdict of the heuristics
+     * lets the rollouts' discovery add it, and forced onto the stack anyway it is not paid (no free activation).
+     */
+    private String unpayableTapperIsNeverUsed(final Ctx c, final String host) {
+        final SpellAbility sa = tapAbilityOf(c, host);
+        if (ComputerUtilCost.canPaySourceStateCost(sa, c.ai)) {
+            throw new AssertionError("setup: " + host + " can pay its {T}, there is nothing to guard");
+        }
+        final AiController aic = c.controller();
+        for (final AiPlayDecision d : AiPlayDecision.values()) {
+            if (aic.isLegalDiscovery(sa, d)) {
+                return "discovery accepted " + host + " with the verdict " + d + " while its {T} cannot be paid";
+            }
+        }
+        if (c.plays(host)) {
+            return "the AI offered " + host + " while its {T} cannot be paid";
+        }
+        final int onStack = c.game.getStack().size();
+        c.ctl().playChosenSpellAbility(sa);
+        if (c.game.getStack().size() != onStack) {
+            return host + " was put on the stack without paying its {T}";
+        }
+        return null;
+    }
+
     private String activatedAtMostOnce(final Ctx c, final String host) {
         final PlayerControllerAi pc = c.ctl();
         int activations = 0;

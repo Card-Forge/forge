@@ -85,6 +85,9 @@ public class ComputerUtil {
     public static boolean handlePlayingSpellAbility(final Player ai, SpellAbility sa, Consumer<SpellAbility> chooseTargets) {
         final Card source = sa.getHostCard();
         final Game game = source.getGame();
+        if (!ComputerUtilCost.canPaySourceStateCost(sa, ai)) {
+            return false; // whoever chose it, a tapped or summoning-sick source cannot pay its own {T}: no free activation
+        }
         RunawayLoop.note(ai, sa);
         if (!sa.isCopied() && !sa.isTrigger() && ai.getController() instanceof PlayerControllerAi pc) {
             if (pc.getAi().hasFailedToCast(sa)) {
