@@ -28,6 +28,7 @@ import forge.game.ability.AbilityKey;
 import forge.game.ability.AbilityUtils;
 import forge.game.ability.ApiType;
 import forge.game.ability.effects.CharmEffect;
+import forge.game.ability.effects.RollDiceEffect;
 import forge.game.card.*;
 import forge.game.cost.*;
 import forge.game.mana.ManaConversionMatrix;
@@ -374,6 +375,25 @@ public class PlaySpellAbility {
             }
             else if (part instanceof CostExert) {
                 part.payAsDecided(p, PaymentDecision.card(source), sourceAbility, hcd.isEffect());
+            }
+            else if (part instanceof CostRemoveStoredRoll) {
+                if (part.getAmount().equals("All")) {
+                    part.payAsDecided(p, PaymentDecision.number(1), sourceAbility, hcd.isEffect());
+                } else {
+                    List<Integer> storedRolls = source.getStoredRolls();
+                    if (storedRolls == null || storedRolls.isEmpty()) {
+                        return false;
+                    }
+                    if (storedRolls.size() == 1) {
+                        part.payAsDecided(p, PaymentDecision.number(storedRolls.get(0)), sourceAbility, hcd.isEffect());
+                    }
+                    List<RollDiceEffect.DieRollResult> storedResults = RollDiceEffect.getResultsList(source.getStoredRolls(), p);
+                    RollDiceEffect.DieRollResult toReroll = p.getController().chooseRollToModify(storedResults);
+                    if (toReroll == null) {
+                        return false;
+                    }
+                    part.payAsDecided(p, PaymentDecision.number(toReroll.getModifiedValue()), sourceAbility, hcd.isEffect());
+                }
             }
 
             else if (part instanceof CostPayShards) {

@@ -1,0 +1,7 @@
+Name:Snickering Squirrel
+ManaCost:B
+Types:Creature Squirrel Advisor
+PT:1/1
+S:Mode$ RollDiceIncrement | Cost$ tapXType<1/Card.Self/CARDNAME> | CantDecrement$ True | ValidPlayer$ Player | Description$ You may tap this creature to increase the result of a die any player rolled by 1.
+AI:RemoveDeck:All
+Oracle:You may tap this creature to increase the result of a die any player rolled by 1.

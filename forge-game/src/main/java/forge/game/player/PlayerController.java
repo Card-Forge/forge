@@ -336,10 +336,11 @@ public abstract class PlayerController {
 
     public abstract PlanarDice choosePDRollToIgnore(List<PlanarDice> rolls);
     public abstract Integer chooseRollToIgnore(List<Integer> rolls);
-    public abstract List<Integer> chooseDiceToReroll(List<Integer> rolls);
-    public abstract Integer chooseRollToModify(List<Integer> rolls);
+    public abstract List<RollDiceEffect.DieRollResult> chooseDiceToReroll(List<RollDiceEffect.DieRollResult> rolls, int max);
+    public abstract RollDiceEffect.DieRollResult chooseRollToModify(List<RollDiceEffect.DieRollResult> rolls);
     public abstract RollDiceEffect.DieRollResult chooseRollToSwap(List<RollDiceEffect.DieRollResult> rolls);
     public abstract String chooseRollSwapValue(List<String> swapChoices, Integer currentResult, int power, int toughness);
+    public abstract StaticAbility chooseAbilityToModifyWith(List<StaticAbility> abilities, String message);
 
     public abstract Object vote(SpellAbility sa, String prompt, List<Object> options, ListMultimap<Object, Player> votes, Player forPlayer, boolean optional);
 
