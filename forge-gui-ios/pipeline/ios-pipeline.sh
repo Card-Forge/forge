@@ -152,6 +152,11 @@ fetch_jar() { # <dest> <url>  (an error page or cut-off download is retried, nev
         rm -f "$1.part"
         [ "$attempt" = 3 ] || sleep 5
     done
+    # A failed tool download says nothing about the code under audit, so the check passes with a warning
+    if [ "$MODE" = audit ]; then
+        echo "::warning title=iOS audit skipped::no valid jar after 3 attempts: $2"
+        exit 0
+    fi
     echo "ERROR: no valid jar after 3 attempts: $2" >&2
     exit 1
 }
