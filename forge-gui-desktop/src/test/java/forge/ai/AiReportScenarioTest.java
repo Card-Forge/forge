@@ -4145,6 +4145,95 @@ public class AiReportScenarioTest extends AITest {
         AssertJUnit.assertSame(library, ComputerUtil.getCardPreference(ai, incarnation, "SacCost", options, search));
     }
 
+    /** Report: Nylea, Keen-Eyed revealed the same noncreature card again and again. Flooded, the AI bins a land. */
+    @Test
+    public void nyleaKeenEyedBinsALandItDoesNotNeed() {
+        final Player ai = resolveNyleaOnAForest(6);
+
+        AssertJUnit.assertEquals(1, ai.getCardsIn(ZoneType.Graveyard).size());
+        AssertJUnit.assertEquals(5, ai.getCardsIn(ZoneType.Library).size());
+    }
+
+    /** Short of lands the AI keeps the land, and then does not pay to reveal it again. */
+    @Test
+    public void nyleaKeenEyedKeepsANeededLandAndDoesNotRevealItAgain() {
+        final Player ai = resolveNyleaOnAForest(3);
+
+        AssertJUnit.assertTrue(ai.getCardsIn(ZoneType.Graveyard).isEmpty());
+        final Card nylea = findCardWithName(ai.getGame(), "Nylea, Keen-Eyed");
+        AssertJUnit.assertTrue(forge.ai.ability.DigAi.isPayingToSeeKeptCard(ai, firstActivatedAbility(nylea, ai)));
+    }
+
+    /** A simulation copy knows the kept card too, and the rollouts' re-deal of hidden cards leaves it on top. */
+    @Test
+    public void nyleaKeptCardIsKnownInASimulationCopy() {
+        final Player ai = resolveNyleaOnAForest(3);
+        // something else under it, so that a re-deal has cards to swap with
+        for (int i = 0; i < 6; i++) {
+            ai.getZone(ZoneType.Library).add(createCard("Runeclaw Bear", ai));
+        }
+
+        final forge.ai.simulation.GameCopier copier = new forge.ai.simulation.GameCopier(ai.getGame());
+        final Game copy = copier.makeCopy();
+        final Player simAi = copier.find(ai);
+        AssertJUnit.assertTrue(simAi.isKnownTopCardStillOnTop());
+
+        for (int seed = 0; seed < 20; seed++) {
+            forge.ai.simulation.HiddenInfoShuffler.shuffle(copy, copier, ai, new java.util.Random(seed));
+            AssertJUnit.assertTrue(simAi.isKnownTopCardStillOnTop());
+        }
+    }
+
+    /** After a shuffle the card is no longer known to be on top, even if it happens to be there. */
+    @Test
+    public void nyleaKeptCardIsForgottenOnShuffle() {
+        final Player ai = resolveNyleaOnAForest(3);
+        AssertJUnit.assertTrue(ai.isKnownTopCardStillOnTop());
+
+        ai.shuffle(null);
+
+        AssertJUnit.assertFalse(ai.isKnownTopCardStillOnTop());
+    }
+
+    /** A rearrangement moves the same object within the library: it is forgotten even if it ends up on top again. */
+    @Test
+    public void nyleaKeptCardIsForgottenWhenTheLibraryIsRearranged() {
+        final Player ai = resolveNyleaOnAForest(3);
+        final Card kept = ai.getCardsIn(ZoneType.Library).get(0);
+
+        ai.getGame().getAction().moveToLibrary(kept, 0, null);
+
+        AssertJUnit.assertSame(kept, ai.getCardsIn(ZoneType.Library).get(0));
+        AssertJUnit.assertFalse(ai.isKnownTopCardStillOnTop());
+    }
+
+    /** Moving some other card within the library tells nothing new about the kept one. */
+    @Test
+    public void nyleaKeptCardIsStillKnownWhenAnotherCardMoves() {
+        final Player ai = resolveNyleaOnAForest(3);
+
+        ai.getGame().getAction().moveToBottomOfLibrary(ai.getCardsIn(ZoneType.Library).get(1), null);
+
+        AssertJUnit.assertTrue(ai.isKnownTopCardStillOnTop());
+    }
+
+    private Player resolveNyleaOnAForest(final int landsInPlay) {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        final Card nylea = addCard("Nylea, Keen-Eyed", ai);
+        addCards("Forest", landsInPlay, ai);
+        for (int i = 0; i < 6; i++) {
+            addCardToZone("Forest", ai, ZoneType.Library);
+        }
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN2, ai);
+        game.getAction().checkStateEffects(true);
+
+        final SpellAbility reveal = firstActivatedAbility(nylea, ai);
+        reveal.setActivatingPlayer(ai);
+        forge.game.ability.AbilityUtils.resolve(reveal);
+        return ai;
+    }
+
     private static SpellAbility firstActivatedAbility(final Card card, final Player activator) {
         for (final SpellAbility sa : card.getSpellAbilities()) {
             if (sa.isActivatedAbility() && !sa.isManaAbility()) {
