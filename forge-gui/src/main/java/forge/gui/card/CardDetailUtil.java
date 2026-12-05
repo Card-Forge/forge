@@ -20,6 +20,7 @@ import forge.localinstance.properties.ForgeConstants;
 import forge.localinstance.properties.ForgePreferences;
 import forge.model.FModel;
 import forge.util.CardTranslation;
+import forge.util.FileUtil;
 import forge.util.Lang;
 import forge.util.Localizer;
 import forge.util.TextUtil;
@@ -29,12 +30,18 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 public class CardDetailUtil {
 
     private CardDetailUtil() {
     }
+
+    /** Matches an ability word at the start of a line of card text, which is drawn in italics. */
+    public static final Pattern ABILITY_WORD = Pattern.compile("^(?:" + FileUtil.readFile(ForgeConstants.ABILITY_WORD_LIST_FILE).stream()
+            .map(String::trim).filter(s -> !s.isEmpty()).map(Pattern::quote).collect(Collectors.joining("|")) + ")(?= — )",
+            Pattern.CASE_INSENSITIVE | Pattern.MULTILINE);
 
     public enum DetailColors {
         WHITE(254, 253, 244),
