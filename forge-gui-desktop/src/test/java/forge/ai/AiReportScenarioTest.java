@@ -791,15 +791,20 @@ public class AiReportScenarioTest extends AITest {
                 c -> { c.bf("Island", 3, c.ai); noncreatureGigantoplasm(c); }));
         l.add(noPlay("gigantoplasm-artifact-no-mana", "a Gigantoplasm copy that is a noncreature artifact and has no mana does not pay X=0", Fid.APPROX, M1, true, "Gigantoplasm",
                 c -> noncreatureGigantoplasm(c)));
-        // the exception: a Vehicle is no creature either, but it is one once crewed, so the P/T comparison stays (Gigantoplasm's ability copied onto Sky Skiff, 2/3)
-        l.add(new Scenario("gigantoplasm-vehicle-grows", "a noncreature Vehicle with Gigantoplasm's ability is still sized up when X (4) beats its 2/3", Fid.APPROX, M1, true,
+        // the exception: a Vehicle is no creature either, but it is one once crewed, so the P/T comparison stays (Gigantoplasm's ability copied onto
+        // Sky Skiff, 2/3). Asked of the AI controller, not of the guard: the heuristics' verdict, and the plays it offers
+        l.add(new Scenario("gigantoplasm-vehicle-verdict", "the heuristics approve sizing up a noncreature Vehicle (2/3) with X=4", Fid.APPROX, M1, true,
                 c -> { c.bf("Island", 4, c.ai); vehicleWithGigantoplasmAbility(c); },
-                c -> forge.ai.ability.AnimateAi.isRedundantPermanentPtSet(c.ai, animateAbilityOf(c, "Sky Skiff"))
-                        ? "the guard calls X=4 on a 2/3 Vehicle redundant: a noncreature Vehicle is rejected like any other noncreature" : null));
-        l.add(new Scenario("gigantoplasm-vehicle-no-gain", "control: with X=1 the same Vehicle gains nothing over its 2/3, so the comparison still calls it redundant", Fid.APPROX, M1, true,
+                c -> { final AiPlayDecision d = c.controller().canPlaySa(animateAbilityOf(c, "Sky Skiff"));
+                    return d == AiPlayDecision.WillPlay ? null : "the AI's verdict on X=4 for a 2/3 Vehicle is " + d + c.why("Sky Skiff"); }));
+        l.add(new Scenario("gigantoplasm-vehicle-grows", "a noncreature Vehicle with Gigantoplasm's ability is sized up when X (4) beats its 2/3", Fid.APPROX, M1, true,
+                c -> { c.bf("Island", 4, c.ai); vehicleWithGigantoplasmAbility(c); },
+                c -> c.plays().stream().anyMatch(sa -> sa.getHostCard() != null && "Sky Skiff".equals(sa.getHostCard().getName()) && !sa.isCrew())
+                        ? null : "the AI did not size up the Vehicle with X=4" + c.why("Sky Skiff")));
+        l.add(new Scenario("gigantoplasm-vehicle-no-gain", "control: with X=1 the same Vehicle gains nothing over its 2/3, so the AI leaves it alone", Fid.APPROX, M1, true,
                 c -> { c.bf("Island", c.ai); vehicleWithGigantoplasmAbility(c); },
-                c -> forge.ai.ability.AnimateAi.isRedundantPermanentPtSet(c.ai, animateAbilityOf(c, "Sky Skiff"))
-                        ? null : "the guard lets X=1 on a 2/3 Vehicle through: the P/T comparison is gone"));
+                c -> c.plays().stream().anyMatch(sa -> sa.getHostCard() != null && "Sky Skiff".equals(sa.getHostCard().getName()) && !sa.isCrew())
+                        ? "the AI sized up a 2/3 Vehicle with X=1" + c.trace : null));
         l.add(noPlay("4122", "Persist on Orcish Bowmasters", Fid.EXACT, M1, true, "Persist",
                 c -> { c.bf("Swamp", 3, c.ai); c.hand("Persist", c.ai); c.gy("Orcish Bowmasters", c.ai); }));
         l.add(noPlay("4124", "Underworld Breach with an empty graveyard", Fid.EXACT, M1, true, "Underworld Breach",
