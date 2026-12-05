@@ -3270,6 +3270,10 @@ public class AiController {
             // know which: their "not now" is final, and the rollouts cannot see the waste (nothing in the score)
             return false;
         }
+        if (sa.getParamOrDefault("AILogic", "").startsWith("SacAndUpgrade")
+                && !forge.ai.ability.ChangeZoneAi.planSacAndUpgrade(player, sa)) {
+            return false; // Repurposing Bay: nothing to sacrifice leads to a card in the library
+        }
         final String problem = ActivationGuard.problem(player, sa) != null ? ActivationGuard.problem(player, sa)
                 : ActivationGuard.spellProblem(player, sa);
         if (problem != null && !("valuable-sacrifice".equals(problem) && deckPlan(player).combos.isKeyCard(sa.getHostCard()))) {
