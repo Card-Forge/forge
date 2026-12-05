@@ -791,6 +791,15 @@ public class AiReportScenarioTest extends AITest {
                 c -> { c.bf("Island", 3, c.ai); noncreatureGigantoplasm(c); }));
         l.add(noPlay("gigantoplasm-artifact-no-mana", "a Gigantoplasm copy that is a noncreature artifact and has no mana does not pay X=0", Fid.APPROX, M1, true, "Gigantoplasm",
                 c -> noncreatureGigantoplasm(c)));
+        // the exception: a Vehicle is no creature either, but it is one once crewed, so the P/T comparison stays (Gigantoplasm's ability copied onto Sky Skiff, 2/3)
+        l.add(new Scenario("gigantoplasm-vehicle-grows", "a noncreature Vehicle with Gigantoplasm's ability is still sized up when X (4) beats its 2/3", Fid.APPROX, M1, true,
+                c -> { c.bf("Island", 4, c.ai); vehicleWithGigantoplasmAbility(c); },
+                c -> forge.ai.ability.AnimateAi.isRedundantPermanentPtSet(c.ai, animateAbilityOf(c, "Sky Skiff"))
+                        ? "the guard calls X=4 on a 2/3 Vehicle redundant: a noncreature Vehicle is rejected like any other noncreature" : null));
+        l.add(new Scenario("gigantoplasm-vehicle-no-gain", "control: with X=1 the same Vehicle gains nothing over its 2/3, so the comparison still calls it redundant", Fid.APPROX, M1, true,
+                c -> { c.bf("Island", c.ai); vehicleWithGigantoplasmAbility(c); },
+                c -> forge.ai.ability.AnimateAi.isRedundantPermanentPtSet(c.ai, animateAbilityOf(c, "Sky Skiff"))
+                        ? null : "the guard lets X=1 on a 2/3 Vehicle through: the P/T comparison is gone"));
         l.add(noPlay("4122", "Persist on Orcish Bowmasters", Fid.EXACT, M1, true, "Persist",
                 c -> { c.bf("Swamp", 3, c.ai); c.hand("Persist", c.ai); c.gy("Orcish Bowmasters", c.ai); }));
         l.add(noPlay("4124", "Underworld Breach with an empty graveyard", Fid.EXACT, M1, true, "Underworld Breach",
@@ -4077,6 +4086,33 @@ public class AiReportScenarioTest extends AITest {
             throw new AssertionError("setup: the Gigantoplasm copy is still a creature");
         }
         return giga;
+    }
+
+    /** A Vehicle that is no creature (not crewed) with the "{X}: base power and toughness X/X" a Gigantoplasm copy has. */
+    private static Card vehicleWithGigantoplasmAbility(final Ctx c) {
+        final Card vehicle = c.bf("Sky Skiff", c.ai);
+        vehicle.setSVar("X", "Count$xPaid");
+        vehicle.addSpellAbility(forge.game.ability.AbilityFactory.getAbility(
+                "AB$ Animate | Cost$ X | Power$ X | Toughness$ X | Duration$ Permanent | SpellDescription$ CARDNAME has base power and toughness of X/X.", vehicle));
+        if (vehicle.isCreature()) {
+            throw new AssertionError("setup: the Vehicle is a creature");
+        }
+        return vehicle;
+    }
+
+    /** The animate ability of the AI's permanent of that name, ready to be judged. */
+    private static SpellAbility animateAbilityOf(final Ctx c, final String host) {
+        for (final Card k : c.ai.getCardsIn(ZoneType.Battlefield)) {
+            if (host.equals(k.getName())) {
+                for (final SpellAbility sa : k.getSpellAbilities()) {
+                    if (sa.getApi() == forge.game.ability.ApiType.Animate) {
+                        sa.setActivatingPlayer(c.ai);
+                        return sa;
+                    }
+                }
+            }
+        }
+        throw new IllegalStateException(host + " has no animate ability in play");
     }
 
     private String activatedAtMostOnce(final Ctx c, final String host) {
