@@ -120,6 +120,10 @@ public class PointOfInterestChanges implements SaveFileContent  {
         return shopSeeds.get(objectID);
     }
 
+    public void initShopSeed(int objectID, long seed) {
+        shopSeeds.putIfAbsent(objectID, seed);
+    }
+
     public void generateNewShopSeed(int objectID){
         shopSeeds.put(objectID, shopSeeds.containsKey(objectID)? new Random(shopSeeds.get(objectID)).nextLong() : Current.world().getRandom().nextLong());
         cardsBought.put(objectID, new HashSet<>()); //Allows cards to appear in slots of previous purchases

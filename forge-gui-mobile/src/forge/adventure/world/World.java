@@ -956,6 +956,10 @@ public class World implements Disposable, SaveFileContent {
         Forge.safeDispose(biomeImage, globalTileDrawing, globalTexture, emptyTile);
     }
 
+    public long getSeed() {
+        return seed;
+    }
+
     public void setSeed(long seedOffset) {
         random.setSeed(seedOffset + seed);
     }
