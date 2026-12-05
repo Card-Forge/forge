@@ -142,8 +142,7 @@ public class DigAi extends SpellAbilityAi {
 
     /** Whether the ability would only reveal the card the AI has already seen and kept on top. */
     public static boolean isPayingToSeeKeptCard(final Player ai, final SpellAbility sa) {
-        return isRepeatableRevealOrBin(sa) && ai.getController() instanceof PlayerControllerAi controller
-                && controller.getAi().isKeptCardStillOnTop();
+        return isRepeatableRevealOrBin(sa) && ai.isKnownTopCardStillOnTop();
     }
 
     /**
@@ -276,8 +275,8 @@ public class DigAi extends SpellAbilityAi {
         // Nylea, Keen-Eyed: keep a card worth drawing and remember it, bin the rest
         if (isRepeatableRevealOrBin(sa)) {
             final boolean keep = player.getCardsIn(ZoneType.Library).size() <= 3 || worthDrawing(player, topc);
-            if (keep && player.getController() instanceof PlayerControllerAi controller) {
-                controller.getAi().rememberKeptOnTop(topc);
+            if (keep) {
+                player.setKnownTopCard(topc);
             }
             return !keep;
         }

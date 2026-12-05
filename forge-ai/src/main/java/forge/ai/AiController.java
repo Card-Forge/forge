@@ -3311,19 +3311,6 @@ public class AiController {
         }
     }
 
-    /** A revealed card the AI chose to leave on top of its library. A card that changes zones is a new object. */
-    private Card keptOnTop;
-
-    public void rememberKeptOnTop(final Card c) {
-        keptOnTop = c;
-    }
-
-    /** Whether the top of the library is still the card the AI has already seen and kept there. */
-    public boolean isKeptCardStillOnTop() {
-        final CardCollectionView library = player.getCardsIn(ZoneType.Library);
-        return keptOnTop != null && !library.isEmpty() && library.get(0) == keptOnTop;
-    }
-
     boolean isStillCastable(final SpellAbility sa) {
         sa.setActivatingPlayer(player);
         try {
