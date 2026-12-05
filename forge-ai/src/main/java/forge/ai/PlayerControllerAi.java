@@ -2164,6 +2164,9 @@ public class PlayerControllerAi extends PlayerController {
             max = Math.min(max, replicateCopiesWorthPaying(sa));
         }
 
+        // same cap as for X, the cost can be repeated without limit
+        max = Math.min(max, 99);
+
         int chosenAmount = 0;
 
         Cost costSoFar = sa.getPayCosts().copy();
