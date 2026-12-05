@@ -112,6 +112,9 @@ public final class ActivationGuard {
         if (declinedByAristocratLogic(ai, sa)) {
             return "aristocrat-declines";
         }
+        if (forge.ai.ability.DigAi.isPayingToSeeKeptCard(ai, sa)) {
+            return "nothing-to-affect"; // Nylea would only reveal the card it kept on top
+        }
         if (loyaltyGain(sa)) {
             return null; // a Planeswalker's plus ability is worth its loyalty whatever the effect does
         }

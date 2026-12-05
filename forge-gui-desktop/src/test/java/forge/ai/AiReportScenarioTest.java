@@ -4145,6 +4145,42 @@ public class AiReportScenarioTest extends AITest {
         AssertJUnit.assertSame(library, ComputerUtil.getCardPreference(ai, incarnation, "SacCost", options, search));
     }
 
+    /** Report: Nylea, Keen-Eyed revealed the same noncreature card again and again. Flooded, the AI bins a land. */
+    @Test
+    public void nyleaKeenEyedBinsALandItDoesNotNeed() {
+        final Player ai = resolveNyleaOnAForest(6);
+
+        AssertJUnit.assertEquals(1, ai.getCardsIn(ZoneType.Graveyard).size());
+        AssertJUnit.assertEquals(5, ai.getCardsIn(ZoneType.Library).size());
+    }
+
+    /** Short of lands the AI keeps the land, and then does not pay to reveal it again. */
+    @Test
+    public void nyleaKeenEyedKeepsANeededLandAndDoesNotRevealItAgain() {
+        final Player ai = resolveNyleaOnAForest(3);
+
+        AssertJUnit.assertTrue(ai.getCardsIn(ZoneType.Graveyard).isEmpty());
+        final Card nylea = findCardWithName(ai.getGame(), "Nylea, Keen-Eyed");
+        AssertJUnit.assertTrue(forge.ai.ability.DigAi.isPayingToSeeKeptCard(ai, firstActivatedAbility(nylea, ai)));
+    }
+
+    private Player resolveNyleaOnAForest(final int landsInPlay) {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        final Card nylea = addCard("Nylea, Keen-Eyed", ai);
+        addCards("Forest", landsInPlay, ai);
+        for (int i = 0; i < 6; i++) {
+            addCardToZone("Forest", ai, ZoneType.Library);
+        }
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN2, ai);
+        game.getAction().checkStateEffects(true);
+
+        final SpellAbility reveal = firstActivatedAbility(nylea, ai);
+        reveal.setActivatingPlayer(ai);
+        forge.game.ability.AbilityUtils.resolve(reveal);
+        return ai;
+    }
+
     private static SpellAbility firstActivatedAbility(final Card card, final Player activator) {
         for (final SpellAbility sa : card.getSpellAbilities()) {
             if (sa.isActivatedAbility() && !sa.isManaAbility()) {
