@@ -54,6 +54,9 @@ Metadata like rarity gets placed in edition definition files. These can be found
 - try to avoid writing default params to keep scripts concise
   - e.g. just `SP$ Draw` instead of `SP$ Draw | Defined$ You | NumCards$ 1`
 
+## Checking scripts
+The card-script linter checks scripts against the engine code and finds mistakes such as misspelt parameters. It runs automatically on every pull request that changes card scripts, but it is recommended to run it yourself before you open a pull request. [Card-script linting](../Development/Card-Script-Linting.md) explains how to run it and what its findings mean.
+
 # Keywords
 All keywords need to be prepended with "K:" to be parsed correctly. Each keyword must appear on a separate line.
 

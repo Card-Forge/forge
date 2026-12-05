@@ -22,6 +22,7 @@ import com.badlogic.gdx.graphics.g2d.freetype.FreeTypeFontGeneratorLoader;
 import com.badlogic.gdx.graphics.g2d.freetype.FreetypeFontLoader;
 import com.badlogic.gdx.graphics.glutils.FrameBuffer;
 import com.badlogic.gdx.utils.Disposable;
+import com.badlogic.gdx.utils.GdxRuntimeException;
 import com.badlogic.gdx.utils.ObjectMap;
 import com.github.tommyettinger.textra.Font;
 import forge.Forge;
@@ -82,6 +83,7 @@ public class Assets implements Disposable {
 
     private MemoryTrackingAssetManager manager;
     private HashMap<Integer, FSkinFont> fonts;
+    private HashMap<Integer, FSkinFont> cardFonts; //the fonts of the card image renderer, made when first needed
     private LinkedHashMap<String, FImageComplex> cardArtCache;
     private HashMap<String, FImage> avatarImages;
     private HashMap<String, FSkinImageInterface> manaImages;
@@ -107,6 +109,9 @@ public class Assets implements Disposable {
     private String transformAtlasPath;
     private TextureAtlas transformAtlas;
     private boolean transformAtlasFailed;
+    private String setLogoAtlasPath;
+    private TextureAtlas setLogoAtlas;
+    private boolean setLogoAtlasFailed;
     private String topMenuAtlasPath;
     private TextureAtlas topMenuAtlas;
     private boolean topMenuAtlasFailed;
@@ -137,6 +142,7 @@ public class Assets implements Disposable {
 
     @Override
     public void dispose() {
+        SetLogos.clear();
         if (isDisposed) {
             return;
         }
@@ -158,7 +164,7 @@ public class Assets implements Disposable {
         }
         Forge.safeDispose(
             defaultImage, blackTexture, whiteTexture, backdropTexture, grayTexture, coinHead, coinTail,
-            cardFrameBuffer, itemFrameBuffer, gifAnimation, miniMapTexture, transformAtlas, topMenuAtlas);
+            cardFrameBuffer, itemFrameBuffer, gifAnimation, miniMapTexture, transformAtlas, topMenuAtlas, setLogoAtlas);
         if (cardArtCache != null)
             cardArtCache.clear();
         if (avatarImages != null)
@@ -183,6 +189,8 @@ public class Assets implements Disposable {
             cursor.clear();
         if (fonts != null)
             fonts.clear();
+        if (cardFonts != null)
+            cardFonts.clear();
         Forge.safeDispose(manager);
     }
 
@@ -257,8 +265,16 @@ public class Assets implements Disposable {
         if (manager == null) {
             HybridFileHandleResolver resolver = new HybridFileHandleResolver();
             manager = new MemoryTrackingAssetManager(resolver);
+            manager.setLoader(Texture.class, new GreyscaleTextureLoader(resolver));
             manager.setLoader(FreeTypeFontGenerator.class, new FreeTypeFontGeneratorLoader(resolver));
             manager.setLoader(BitmapFont.class, ".ttf", new FreetypeFontLoader(resolver));
+            manager.setErrorListener((asset, throwable) -> {
+                if (ImageCache.handleAssetLoadError(asset.fileName, asset.type, throwable)) {
+                    return;
+                }
+                // Preserve the existing fail-fast behavior for unrelated assets.
+                throw new GdxRuntimeException("Error loading asset: " + asset.fileName, throwable);
+            });
         }
         return manager;
     }
@@ -267,6 +283,12 @@ public class Assets implements Disposable {
         if (fonts == null)
             fonts = new HashMap<>();
         return fonts;
+    }
+
+    public HashMap<Integer, FSkinFont> cardFonts() {
+        if (cardFonts == null)
+            cardFonts = new HashMap<>();
+        return cardFonts;
     }
 
     public LinkedHashMap<String, FImageComplex> cardArtCache() {
@@ -584,6 +606,50 @@ public class Assets implements Disposable {
         }
     }
 
+    /** Single colour logos of the sets, named by set code: setlogo.atlas next to sprite_transform.atlas in the default skin folder. */
+    public TextureAtlas getSetLogoAtlas() {
+        if (isDisposed || setLogoAtlasFailed)
+            return null;
+        try {
+            if (setLogoAtlasPath == null && setLogoAtlas == null) {
+                FileHandle file = getDefaultSkinFile("setlogo.atlas");
+                if (file == null || !file.exists()) {
+                    setLogoAtlasFailed = true;
+                    return null;
+                }
+                if (FileType.Absolute.equals(file.type())) {
+                    setLogoAtlasPath = file.path();
+                } else { //inside an apk or jar, the asset manager can't see it
+                    setLogoAtlas = new TextureAtlas(file);
+                    smoothSetLogoAtlas(setLogoAtlas);
+                }
+            }
+            if (setLogoAtlas != null)
+                return setLogoAtlas;
+            TextureAtlas atlas = manager().get(setLogoAtlasPath, TextureAtlas.class, false);
+            if (atlas == null) {
+                manager().load(setLogoAtlasPath, TextureAtlas.class);
+                manager().finishLoadingAsset(setLogoAtlasPath);
+                atlas = manager().get(setLogoAtlasPath, TextureAtlas.class);
+                smoothSetLogoAtlas(atlas);
+            }
+            return atlas;
+        } catch (Exception e) {
+            setLogoAtlasFailed = true;
+            System.err.println("Failed to load setlogo.atlas: " + e.getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * The logos are drawn far smaller than they are in the atlas, so they always need its mipmaps, even without the
+     * texture filtering setting: picking single pixels makes their edges jagged.
+     */
+    private void smoothSetLogoAtlas(TextureAtlas atlas) {
+        for (Texture t : atlas.getTextures())
+            t.setFilter(Texture.TextureFilter.MipMapLinearLinear, Texture.TextureFilter.Linear);
+    }
+
     private void smoothAtlas(TextureAtlas atlas) {
         for (Texture t : atlas.getTextures())
             t.setFilter(getTextureFilter().minFilter, getTextureFilter().magFilter);
@@ -771,14 +837,22 @@ public class Assets implements Disposable {
         private int calcFonts() {
             if (!Forge.showFPS)
                 return 0;
-            if (fonts == null || fonts.isEmpty())
+            final int count = (fonts == null ? 0 : fonts.size()) + (cardFonts == null ? 0 : cardFonts.size());
+            if (count == 0)
                 return 0;
-            if (cSF == fonts.size())
+            if (cSF == count)
                 return cSFVal;
-            cSF = fonts.size();
+            cSF = count;
             int val = 0;
-            for (FSkinFont sf : fonts.values()) {
-                val += calcBitmapFont(sf.font);
+            if (fonts != null) {
+                for (FSkinFont sf : fonts.values()) {
+                    val += calcBitmapFont(sf.font);
+                }
+            }
+            if (cardFonts != null) {
+                for (FSkinFont sf : cardFonts.values()) {
+                    val += calcBitmapFont(sf.font);
+                }
             }
             cSFVal = val;
             return cSFVal;

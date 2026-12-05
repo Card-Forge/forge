@@ -13,6 +13,7 @@ import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.utils.Timer;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
+import forge.screens.match.views.VAffectedCardsDialog;
 import forge.animation.FlipOntoBattlefieldAnimation;
 import forge.game.ability.effects.FlipOntoBattlefieldEffect;
 import forge.screens.LoadingOverlay;
@@ -39,6 +40,7 @@ import forge.assets.FTextureRegionImage;
 import forge.assets.ImageCache;
 import forge.card.CardAvatarImage;
 import forge.card.CardSleeveImage;
+import forge.card.CardZoom;
 import forge.card.GameEntityPicker;
 import forge.deck.CardPool;
 import forge.deck.FSideboardDialog;
@@ -678,9 +680,12 @@ public class MatchController extends NetworkGuiGame {
     @Override
     public void afterGameEnd() {
         super.afterGameEnd();
-        Forge.back(true);
-        if (Forge.disposeTextures)
-            ImageCache.getInstance().disposeTextures();
+        FThreads.invokeInEdtNowOrLater(() -> {
+            CardZoom.resetForMatchEnd();
+            Forge.back(true);
+            if (Forge.disposeTextures)
+                ImageCache.getInstance().disposeTextures();
+        });
         //view = null;
     }
 
@@ -758,6 +763,18 @@ public class MatchController extends NetworkGuiGame {
     }
 
     @Override
+    public boolean confirmWithCards(final CardView host, final List<CardView> affected, final String question, final boolean defaultIsYes, final List<String> options) {
+        final List<String> buttons = options.size() == 2 ? options
+                : List.of(Forge.getLocalizer().getMessage("lblYes"), Forge.getLocalizer().getMessage("lblNo"));
+        return new WaitCallback<Integer>() {
+            @Override
+            public void run() {
+                new VAffectedCardsDialog(host, affected, question, buttons, defaultIsYes ? 0 : 1, this).show();
+            }
+        }.invokeAndWait() == 0;
+    }
+
+    @Override
     public boolean confirm(final CardView c, final String question, final boolean defaultIsYes, final List<String> options) {
         return FOptionPane.showCardOptionDialog(c, question, "", SOptionPane.INFORMATION_ICON, options, defaultIsYes ? 0 : 1) == 0;
     }
@@ -813,7 +830,7 @@ public class MatchController extends NetworkGuiGame {
     }
 
     @Override
-    public List<CardView> manipulateCardList(final String title, final Iterable<CardView> cards, final Iterable<CardView> manipulable, final boolean toTop, final boolean toBottom, final boolean toAnywhere) {
+    public List<CardView> manipulateCardList(final String title, final Iterable<CardView> cards, final Iterable<CardView> manipulable, final ZoneType secondPile) {
         System.err.println("Not implemented yet - should never be called");
         return null;
     }

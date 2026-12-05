@@ -1,5 +1,6 @@
 package forge.game.ability.effects;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
@@ -79,7 +80,7 @@ public class CountersPutOrRemoveEffect extends SpellAbilityEffect {
             }
             if (sa.hasParam("Optional") && !pl.getController().confirmAction(sa, null,
                     Localizer.getInstance().getMessage("lblWouldYouLikePutRemoveCounters", ctype.getName(),
-                            gameCard.getTranslatedName()), null)) {
+                            gameCard.getTranslatedName()), gameCard, PlayerController.affectedCardsParams(Collections.singletonList(gameCard)))) {
                 continue;
             }
             if (gameCard.hasCounters()) {

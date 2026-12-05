@@ -164,31 +164,30 @@ public class FSkin {
         final FileHandle dir = Forge.getAssets().getFileHandle(ForgeConstants.CACHE_SKINS_DIR);
         if(preferredDir == null)
         {
-            if (!dir.exists() || !dir.isDirectory()) {
-                //if skins directory doesn't exist, point to internal assets/skin directory instead for the sake of the splash screen
-                useFallbackDir();
-            } else {
-                if (splashScreen != null) {
-                    if (allSkins == null) { //initialize
-                        allSkins = new Array<>();
-                        allSkins.add("Default"); //init default
-                        final Array<String> skinDirectoryNames = getSkinDirectoryNames();
-                        for (final String skinDirectoryName : skinDirectoryNames) {
-                            allSkins.add(WordUtil.capitalize(skinDirectoryName.replace('_', ' ')));
-                        }
-                        allSkins.sort();
+            if (splashScreen != null && dir.exists() && dir.isDirectory()) {
+                if (allSkins == null) { //initialize
+                    allSkins = new Array<>();
+                    allSkins.add("Default"); //init default
+                    final Array<String> skinDirectoryNames = getSkinDirectoryNames();
+                    for (final String skinDirectoryName : skinDirectoryNames) {
+                        allSkins.add(WordUtil.capitalize(skinDirectoryName.replace('_', ' ')));
                     }
+                    allSkins.sort();
                 }
+            }
 
-                // Non-default (preferred) skin name and dir.
-                preferredDir = Forge.getAssets().getFileHandle(preferredName.equalsIgnoreCase("default") ? ForgeConstants.BASE_SKINS_DIR + preferredName : ForgeConstants.CACHE_SKINS_DIR + preferredName);
-                if (!preferredDir.exists() || !preferredDir.isDirectory()) {
-                    preferredDir.mkdirs();
-                }
+            //the default skin is part of the resources, it does not depend on the directory of the downloaded skins.
+            //checkThemeDir below uses the fallback_skin if the resources are not there, like on a new install
+            final boolean isDefault = preferredName.isEmpty() || preferredName.equalsIgnoreCase("default");
+            preferredDir = Forge.getAssets().getFileHandle(isDefault ? ForgeConstants.DEFAULT_SKINS_DIR : ForgeConstants.CACHE_SKINS_DIR + preferredName);
+            if (!isDefault && (!preferredDir.exists() || !preferredDir.isDirectory())) {
+                preferredDir.mkdirs();
             }
         }
         //check theme
         checkThemeDir(preferredDir, preferredName);
+        //font1.ttf may have been replaced or updated since the cached fonts were made
+        FSkinFont.clearCacheIfFontChanged();
 
         FSkinTexture.BG_TEXTURE.load(); //load background texture early for splash screen
 

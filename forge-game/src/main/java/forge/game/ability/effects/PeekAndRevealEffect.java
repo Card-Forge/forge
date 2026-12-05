@@ -6,6 +6,7 @@ import java.util.Map;
 
 import com.google.common.collect.Maps;
 
+import forge.game.player.PlayerController;
 import forge.game.ability.AbilityUtils;
 import forge.game.ability.SpellAbilityEffect;
 import forge.game.card.*;
@@ -63,10 +64,10 @@ public class PeekAndRevealEffect extends SpellAbilityEffect {
 
         for (Player zoneToPeek : srcZonePlayers) {
             final PlayerZone playerZone = zoneToPeek.getZone(srcZone);
-            numPeek = Math.min(numPeek, playerZone.size());
+            final int playerPeek = Math.min(numPeek, playerZone.size());
 
             CardCollection peekCards = new CardCollection();
-            for (int i = 0; i < numPeek; i++) {
+            for (int i = 0; i < playerPeek; i++) {
                 peekCards.add(playerZone.get(i));
             }
 
@@ -81,8 +82,18 @@ public class PeekAndRevealEffect extends SpellAbilityEffect {
                                 Localizer.getInstance().getMessage("lblLookingCardFrom"));
             }
 
-            if (doReveal && sa.hasParam("RevealOptional"))
-                doReveal = peekingPlayer.getController().confirmAction(sa, null, Localizer.getInstance().getMessage("lblRevealCardToOtherPlayers"), params);
+            if (doReveal && sa.hasParam("RevealOptional")) {
+                // NoPeek + RevealOptional must not leak the face before the reveal choice (e.g. Powerbalance),
+                // neither as the preview card nor among the affected cards.
+                if (!noPeek) {
+                    params.putAll(PlayerController.affectedCardsParams(revealableCards));
+                    params.put(PlayerController.AFFECTED_CARDS_SEEN, true);
+                }
+                final Card cardToShow = (!noPeek && revealableCards.size() == 1)
+                        ? revealableCards.get(0) : null;
+                doReveal = peekingPlayer.getController().confirmAction(sa, null,
+                        Localizer.getInstance().getMessage("lblRevealCardToOtherPlayers"), cardToShow, params);
+            }
 
             if (doReveal) {
                 peekingPlayer.getGame().getAction().reveal(revealableCards, srcZone, zoneToPeek, !noPeek,

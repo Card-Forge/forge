@@ -106,10 +106,12 @@ public class GameFormat implements Comparable<GameFormat> {
     /**
      * Rules on the whole deck, on top of which cards are legal. With singleton, a deck holds one copy of each card
      * apart from those that allow more. Its main deck needs at least minMainDeckSize cards, and the points of its
-     * cards in cardPoints must not exceed maxPoints.
+     * cards in cardPoints must not exceed maxPoints. The cards in bannedAsCommander and bannedAsCompanion are legal in
+     * the deck but not as its commander or its companion (Duel Commander).
      */
-    public record DeckRules(boolean singleton, int minMainDeckSize, int maxPoints, Map<String, Integer> cardPoints) {
-        public static final DeckRules NONE = new DeckRules(false, 0, 0, Map.of());
+    public record DeckRules(boolean singleton, int minMainDeckSize, int maxPoints, Map<String, Integer> cardPoints,
+                            List<String> bannedAsCommander, List<String> bannedAsCompanion) {
+        public static final DeckRules NONE = new DeckRules(false, 0, 0, Map.of(), List.of(), List.of());
     }
 
     public GameFormat(final String fName, final Date effectiveDate, final Iterable<String> sets, final List<String> bannedCards,
@@ -230,6 +232,14 @@ public class GameFormat implements Comparable<GameFormat> {
         return this.bannedCardNames_ro;
     }
 
+    public List<String> getBannedAsCommanderCardNames() {
+        return deckRules.bannedAsCommander();
+    }
+
+    public List<String> getBannedAsCompanionCardNames() {
+        return deckRules.bannedAsCompanion();
+    }
+
     public List<String> getRestrictedCards() {
         return restrictedCardNames_ro;
     }
@@ -269,7 +279,7 @@ public class GameFormat implements Comparable<GameFormat> {
                 for (EditionEntry card : edition.getObtainableCards()) {
                     if (!bannedCardNames_ro.contains(card.name())) {
                         PaperCard pc = StaticData.instance().fetchCard(card.name(), setCode, card.collectorNumber());
-                        if (pc != null) {
+                        if (pc != null && !StaticData.instance().isHidden(pc)) {
                             cards.add(pc);
                         }
                     }
@@ -447,6 +457,7 @@ public class GameFormat implements Comparable<GameFormat> {
             coreFormats.add("Extended.txt");
             coreFormats.add("Brawl.txt");
             coreFormats.add("Oathbreaker.txt");
+            coreFormats.add("DuelCommander.txt");
             coreFormats.add("Premodern.txt");
             coreFormats.add("Pauper.txt");
             coreFormats.add("PreDH.txt");
@@ -575,7 +586,12 @@ public class GameFormat implements Comparable<GameFormat> {
             }
             final Boolean singleton = section.getBoolean("singleton");
             return new DeckRules(singleton != null && singleton, section.getInt("mindecksize"), section.getInt("maxpoints"),
-                    Map.copyOf(cardPoints));
+                    Map.copyOf(cardPoints), readCardList(section, "bannedascommander"), readCardList(section, "bannedascompanion"));
+        }
+
+        private static List<String> readCardList(final FileSection section, final String key) {
+            final String cards = section.get(key);
+            return cards == null ? List.of() : List.of(cards.split("; "));
         }
 
         /**

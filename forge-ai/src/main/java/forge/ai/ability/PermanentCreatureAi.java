@@ -62,10 +62,24 @@ public class PermanentCreatureAi extends PermanentAi {
             // AiPlayDecision.AnotherTime
             return false;
         }
+        // ... and not when its whole point, the one attack, would be prevented (protection from creatures/everything)
+        if (card.hasSVar("EndOfTurnLeavePlay")) {
+            for (final Player opp : ai.getOpponents()) {
+                if (AiAttackController.isDamageProtected(opp, card)) {
+                    return false;
+                }
+            }
+        }
+
+        // a flash creature that exiles creatures entering without being cast (Containment Priest) answers an effect that
+        // puts a creature onto the battlefield, whatever the usual flash timing says
+        final boolean answersEnteringCreature = "NonCastCreature".equals(card.getSVar("AIFlashResponse"))
+                && EffectAi.opponentPutsCreatureOntoBattlefield(ai);
 
         // Flash logic
         boolean advancedFlash = AiProfileUtil.getBoolProperty(ai, AiProps.FLASH_ENABLE_ADVANCED_LOGIC);
-        if (card.hasKeyword(Keyword.FLASH) || (!ai.canCastSorcery() && sa.canCastTiming(ai) && !sa.isCastFromPlayEffect())) {
+        if (!answersEnteringCreature && (card.hasKeyword(Keyword.FLASH)
+                || (!ai.canCastSorcery() && sa.canCastTiming(ai) && !sa.isCastFromPlayEffect()))) {
             if (advancedFlash) {
                 return doAdvancedFlashLogic(card, ai, sa);
             }

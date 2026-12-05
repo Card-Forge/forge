@@ -46,6 +46,10 @@ public class DigAi extends SpellAbilityAi {
             return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
         }
 
+        if (isPayingToSeeKeptCard(ai, sa)) {
+            return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
+        }
+
         // don't deck yourself
         if (sa.hasParam("DestinationZone2") && !"Library".equals(sa.getParam("DestinationZone2"))) {
             int numToDig = AbilityUtils.calculateAmount(host, sa.getParam("DigNum"), sa);
@@ -130,6 +134,46 @@ public class DigAi extends SpellAbilityAi {
         return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
     }
     
+    /** An activated ability that reveals from the library and may put what it did not take into the graveyard. */
+    private static boolean isRepeatableRevealOrBin(final SpellAbility sa) {
+        return sa.isActivatedAbility() && sa.hasParam("DestZone2Optional") && "True".equalsIgnoreCase(sa.getParam("Reveal"))
+                && "Graveyard".equals(sa.getParam("DestinationZone2"));
+    }
+
+    /** Whether the ability would only reveal the card the AI has already seen and kept on top. */
+    public static boolean isPayingToSeeKeptCard(final Player ai, final SpellAbility sa) {
+        return isRepeatableRevealOrBin(sa) && ai.isKnownTopCardStillOnTop();
+    }
+
+    /**
+     * A land when short of lands (none in hand, fewer than five in play); a spell that is castable soon, unless lands are
+     * what is badly needed or it is a legend already in play.
+     */
+    private static boolean worthDrawing(final Player ai, final Card c) {
+        final int lands = ai.getLandsInPlay().size();
+        final boolean landInHand = ai.getCardsIn(ZoneType.Hand).anyMatch(Card::isLand);
+        if (c.isLand()) {
+            return !landInHand && lands < 5;
+        }
+        if (!landInHand && lands < 3) {
+            return false;
+        }
+        return c.getCMC() <= lands + 1 && !legendIsAlreadyHere(ai, c, null);
+    }
+
+    /** A legendary card whose namesake the player already controls (other than {@code leaving}, which is about to go). */
+    public static boolean legendIsAlreadyHere(final Player ai, final Card c, final Card leaving) {
+        if (c == null || !c.getType().isLegendary()) {
+            return false;
+        }
+        for (final Card p : ai.getCardsIn(ZoneType.Battlefield)) {
+            if (p != leaving && p.getType().isLegendary() && p.getName().equals(c.getName())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     @Override
     public Card chooseSingleCard(Player ai, SpellAbility sa, Iterable<Card> valid, boolean isOptional, Player relatedPlayer, Map<String, Object> params) {
         String logic = sa.getParamOrDefault("AILogic", "");
@@ -153,6 +197,21 @@ public class DigAi extends SpellAbilityAi {
                 }
             }
             return null;
+        }
+
+        if ("Battlefield".equalsIgnoreCase(sa.getParamOrDefault("DestinationZone", "")) && relatedPlayer == ai
+                && sa.getActivatingPlayer() == ai) {
+            // a second copy of a legend it already controls only goes to the legend rule (Birthing Ritual, Phelia)
+            final CardCollection fresh = new CardCollection();
+            for (final Card c : valid) {
+                if (!legendIsAlreadyHere(ai, c, null)) {
+                    fresh.add(c);
+                }
+            }
+            if (fresh.isEmpty()) {
+                return isOptional ? null : ComputerUtilCard.getWorstAI(valid);
+            }
+            return ComputerUtilCard.getBestAI(fresh);
         }
 
         // For an ordinary self-dig that puts a card from the AI's library into its hand, prefer a missing
@@ -211,6 +270,15 @@ public class DigAi extends SpellAbilityAi {
             return true;
         } else if ("AlwaysConfirm".equals(sa.getParam("AILogic"))) {
             return true;
+        }
+
+        // Nylea, Keen-Eyed: keep a card worth drawing and remember it, bin the rest
+        if (isRepeatableRevealOrBin(sa)) {
+            final boolean keep = player.getCardsIn(ZoneType.Library).size() <= 3 || worthDrawing(player, topc);
+            if (keep) {
+                player.setKnownTopCard(topc);
+            }
+            return !keep;
         }
 
         // looks like perfect code for Delver of Secrets, but what about other cards? 

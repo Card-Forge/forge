@@ -21,6 +21,10 @@ package forge.ai.ability;
 import java.util.Map;
 
 import forge.ai.*;
+import forge.ai.simulation.AiCardLists;
+import forge.ai.simulation.AlurenPlan;
+import forge.ai.simulation.DoomsdayPile;
+import forge.ai.simulation.LifeDrawGuard;
 import forge.game.Game;
 import forge.game.ability.AbilityUtils;
 import forge.game.ability.ApiType;
@@ -36,6 +40,37 @@ import forge.util.MyRandom;
 import forge.util.collect.FCollectionView;
 
 public class DrawAi extends SpellAbilityAi {
+
+    /**
+     * Asmodeus the Archfiend: the draws exile the top cards face down instead, and returning them costs as much life.
+     * Drawing is refused when the library would run low or the cards already exiled with it, plus these, would cost more
+     * than the life the AI can spare. The AI keeps {@link LifeDrawGuard#LIFE_FLOOR} (eight) life in reserve on top of that:
+     * the same floor Griselbrand's life payment uses, so that the AI is not left in burn or attack range once the cards come
+     * back, and the library keeps three cards beyond the draw so that it is not decked by the draw.
+     */
+    public static boolean drawsIntoExile(final Player ai, final SpellAbility sa) {
+        if (sa.usesTargeting() || !"You".equals(sa.getParamOrDefault("Defined", "You"))) {
+            return false;
+        }
+        for (final Card c : ai.getCardsIn(ZoneType.Battlefield)) {
+            for (final forge.game.replacement.ReplacementEffect re : c.getReplacementEffects()) {
+                if (re.getMode() != forge.game.replacement.ReplacementType.Draw || !re.hasParam("ReplaceWith")) {
+                    continue;
+                }
+                final String svar = c.getSVar(re.getParam("ReplaceWith"));
+                if (!svar.contains("Destination$ Exile")) {
+                    continue;
+                }
+                final int cards = AbilityUtils.calculateAmount(sa.getHostCard(), sa.getParamOrDefault("NumCards", "1"), sa);
+                final int exiled = forge.game.card.CardLists.filter(ai.getCardsIn(ZoneType.Exile),
+                        forge.game.card.CardPredicates.isExiledWith(c)).size();
+                if (ai.getCardsIn(ZoneType.Library).size() < cards + 3 || ai.getLife() < exiled + cards + LifeDrawGuard.LIFE_FLOOR) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
 
     /* (non-Javadoc)
      * @see forge.ai.SpellAbilityAi#checkApiLogic(forge.game.player.Player, forge.game.spellability.SpellAbility)
@@ -55,6 +90,10 @@ public class DrawAi extends SpellAbilityAi {
             if (player != null && player.isOpponentOf(ai) && !killsOpponent(ai, player, sa)) {
                 return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
             }
+        }
+
+        if (drawsIntoExile(ai, sa)) {
+            return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
         }
 
         if (ComputerUtil.playImmediately(ai, sa)) {
@@ -125,6 +164,11 @@ public class DrawAi extends SpellAbilityAi {
         }
 
         if (!ComputerUtilCost.checkLifeCost(payer, cost, source, 4, sa)) {
+            return false;
+        }
+
+        // Griselbrand: life for cards, only while the life, the library and the hand can take them
+        if (payer.isAI() && LifeDrawGuard.reckless(payer, sa, null)) {
             return false;
         }
 
@@ -245,7 +289,7 @@ public class DrawAi extends SpellAbilityAi {
             }
             final int numCards = sa.hasParam("NumCards")
                     ? AbilityUtils.calculateAmount(sa.getHostCard(), sa.getParam("NumCards"), sa) : 1;
-            return forge.ai.simulation.DoomsdayPile.drawsThroughPile(ai, numCards);
+            return DoomsdayPile.drawsThroughPile(ai, numCards);
         } catch (final RuntimeException e) {
             return false;
         }
@@ -253,7 +297,7 @@ public class DrawAi extends SpellAbilityAi {
 
     @Override
     public AiAbilityDecision chkDrawback(Player ai, SpellAbility sa) {
-        if (targetAI(ai, sa, sa.isTrigger() && sa.getHostCard().isInPlay())) {
+        if (targetAI(ai, sa, sa.isTrigger() && !sa.isOptionalTrigger())) {
             return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
         }
         return new AiAbilityDecision(0, AiPlayDecision.TargetingFailed);
@@ -328,7 +372,7 @@ public class DrawAi extends SpellAbilityAi {
         }
 
         if (sa.costHasManaX() && sa.getRootAbility().getXManaCostPaid() == null && source != null
-                && forge.ai.simulation.AiCardLists.has(forge.ai.simulation.AiCardLists.Role.DREDGE_REFILL, source)) {
+                && AiCardLists.has(AiCardLists.Role.DREDGE_REFILL, source)) {
             // Breakthrough for the dredge line: X=0 draws four and throws the hand away, which is the point.
             sa.getRootAbility().setXManaCostPaid(0);
         }
@@ -471,7 +515,7 @@ public class DrawAi extends SpellAbilityAi {
             // checks what the ai prevent from casting it on itself
             // if spell is not mandatory
             if (aiTarget && !ai.cantLose()) {
-                if (numCards >= computerLibrarySize - 3 && !forge.ai.simulation.DoomsdayPile.drawsThroughPile(ai, numCards)) {
+                if (numCards >= computerLibrarySize - 3 && !DoomsdayPile.drawsThroughPile(ai, numCards)) {
                     if (xPaid) {
                         numCards = computerLibrarySize - 1;
                         if (numCards <= 0 && !mandatory) {
@@ -589,7 +633,7 @@ public class DrawAi extends SpellAbilityAi {
                 return false;
             }
 
-            if (numCards >= computerLibrarySize - 3 && !forge.ai.simulation.DoomsdayPile.drawsThroughPile(ai, numCards)) {
+            if (numCards >= computerLibrarySize - 3 && !DoomsdayPile.drawsThroughPile(ai, numCards)) {
                 if (ai.isCardInPlay("Laboratory Maniac") && !ai.cantWin()) {
                     return true;
                 }
@@ -597,7 +641,8 @@ public class DrawAi extends SpellAbilityAi {
                 return false;
             }
 
-            if ((computerHandSize + numCards > computerMaxHandSize)) {
+            if (computerHandSize + numCards > computerMaxHandSize
+                    && !AlurenPlan.digging(ai)) {
                 // Don't draw too many cards and then risk discarding cards at EOT
                  if (game.getPhaseHandler().isPlayerTurn(ai)
                         && !sa.isTrigger()
@@ -628,6 +673,10 @@ public class DrawAi extends SpellAbilityAi {
      */
     @Override
     public boolean confirmAction(Player player, SpellAbility sa, PlayerActionConfirmMode mode, String message, Map<String, Object> params) {
+        if ("AttackTaxDraw".equals(sa.getParam("AILogic"))
+                && !forge.ai.AttackRestrictionDeal.worthTaking(player, sa.getHostCard().getController())) {
+            return false; // The Second Doctor: the card is not worth an attack it wants to make
+        }
         int numCards = sa.hasParam("NumCards") ? AbilityUtils.calculateAmount(sa.getHostCard(), sa.getParam("NumCards"), sa) : 1;
         // AI shouldn't mill itself
         if (numCards < player.getZone(ZoneType.Library).size())
