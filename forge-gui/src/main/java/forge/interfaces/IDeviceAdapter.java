@@ -8,7 +8,9 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Date;
+import java.util.Map;
 import java.util.Set;
 
 public interface IDeviceAdapter {
@@ -35,6 +37,11 @@ public interface IDeviceAdapter {
 
     /** Confine the mouse cursor to the window (desktop LibGDX only). Default no-op. */
     default void setMouseConfined(boolean confined) {
+    }
+
+    /** The font families installed on the device, each with its font file. Empty where none can be offered. */
+    default Map<String, String> getSystemFonts() {
+        return Collections.emptyMap();
     }
 
     Set<String> LWJGL_SUPPORTED_AUDIO_TYPES = Set.of(".wav", ".mp3", ".ogg");

@@ -1,5 +1,7 @@
 package forge.game.ability.effects;
 
+import forge.game.player.PlayerController;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
@@ -146,7 +148,9 @@ public class AttachEffect extends SpellAbilityEffect {
             }
 
             String message = Localizer.getInstance().getMessage("lblDoYouWantAttachSourceToTarget", attachment.getTranslatedName(), attachToName);
-            if (sa.hasParam("Optional") && !chooser.getController().confirmAction(sa, null, message, gameCard, null))
+            // both what is attached and what it goes onto; a player is skipped and the host has its own place
+            if (sa.hasParam("Optional") && !chooser.getController().confirmAction(sa, null, message, gameCard,
+                    PlayerController.affectedCardsParams(Arrays.asList(gameCard, attachTo))))
             // TODO add params for message
                 continue;
 

@@ -348,6 +348,9 @@ public class FDeckEditor extends TabPageScreen<FDeckEditor> {
     public static DeckEditorConfig EditorConfigTinyLeaders = new GameTypeDeckEditorConfig(GameType.TinyLeaders,
             new FileDeckController<>(FModel.getDecks().getTinyLeaders(), Deck::new, DeckPreferences::setTinyLeadersDeck))
             .setCardFilter(DeckFormat.TinyLeaders.isLegalCardPredicate());
+    public static DeckEditorConfig EditorConfigDuelCommander = new GameTypeDeckEditorConfig(GameType.DuelCommander,
+            new FileDeckController<>(FModel.getDecks().getCommander(), Deck::new, DeckPreferences::setCommanderDeck))
+            .setCardFilter(DeckFormat.DuelCommander.isLegalCardPredicate());
 
     public static DeckEditorConfig EditorConfigBrawl = new GameTypeDeckEditorConfig(GameType.Brawl,
             new FileDeckController<>(FModel.getDecks().getBrawl(), Deck::new, DeckPreferences::setBrawlDeck))
@@ -2037,11 +2040,14 @@ public class FDeckEditor extends TabPageScreen<FDeckEditor> {
                         }
                         GuiChoose.oneOrNone(Forge.getLocalizer().getMessage("lblSelectPreferredArt") + " " + card.getDisplayName(), sortedOptions, result -> {
                             if (result != null) {
-                                if (result != card) {
-                                    cardManager.replaceAll(card, result);
-                                }
                                 prefs.setPreferredArt(result.getEdition(), result.getArtIndex());
                                 CardPreferences.save();
+                                if (!result.equals(card)) {
+                                    //The catalog pool holds every print of the card, so don't swap prints in it
+                                    //(that removed the shown print and exposed the next one instead of the chosen one).
+                                    //Rebuild the view instead, which applies the new preferred art.
+                                    cardManager.updateView(false, Collections.singletonList(result));
+                                }
                             }
                         });
                     }));

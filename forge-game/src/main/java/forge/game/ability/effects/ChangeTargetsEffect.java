@@ -1,5 +1,7 @@
 package forge.game.ability.effects;
 
+import forge.game.player.PlayerController;
+import java.util.Collections;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -69,7 +71,8 @@ public class ChangeTargetsEffect extends SpellAbilityEffect {
 
             // Redirect rules read 'you MAY choose new targets' ... okay!
             // TODO: Don't even ask to change targets, if the SA and subs don't actually have targets
-            if (sa.hasParam("Optional") && !chooser.getController().confirmAction(sa, null, Localizer.getInstance().getMessage("lblDoYouWantChangeAbilityTargets", tgtSA.getHostCard().toString()), tgtSA.getHostCard(), null)) {
+            if (sa.hasParam("Optional") && !chooser.getController().confirmAction(sa, null, Localizer.getInstance().getMessage("lblDoYouWantChangeAbilityTargets", tgtSA.getHostCard().toString()), tgtSA.getHostCard(),
+                    PlayerController.affectedCardsParams(Collections.singletonList(tgtSA.getHostCard())))) {
                 continue;
             }
             if (sa.hasParam("ChangeSingleTarget")) {

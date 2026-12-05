@@ -8,7 +8,7 @@ public class ShaderUtil implements Disposable {
     public static ShaderUtil instance;
     private ShaderProgram shaderOutline, shaderGrayscale, shaderWarp, shaderUnderwater, shaderNightDay, shaderPixelate,
         shaderRipple, shaderPixelateWarp, shaderChromaticAberration, shaderHueShift, shaderCardRounded, shaderRoundedRect2,
-        shaderNoiseFade, shaderPortal, shaderPix, shaderCardRoundedHolo;
+        shaderNoiseFade, shaderPortal, shaderPix, shaderCardRoundedHolo, shaderSilhouette;
     private ShaderUtil() {
         ShaderProgram.pedantic = false;
     }
@@ -19,6 +19,12 @@ public class ShaderUtil implements Disposable {
         if (shaderOutline == null)
             shaderOutline = new ShaderProgram(Shaders.outlineVert, Shaders.outlineFrag);
         return shaderOutline;
+    }
+
+    public ShaderProgram getShaderSilhouette() {
+        if (shaderSilhouette == null)
+            shaderSilhouette = new ShaderProgram(Shaders.grayscaleVert, Shaders.silhouetteFrag);
+        return shaderSilhouette;
     }
 
     public ShaderProgram getShaderGrayscale() {
@@ -114,6 +120,6 @@ public class ShaderUtil implements Disposable {
     public void dispose() {
         Forge.safeDispose(shaderOutline, shaderGrayscale, shaderWarp, shaderUnderwater, shaderNightDay, shaderPixelate,
             shaderRipple, shaderPixelateWarp, shaderChromaticAberration, shaderHueShift, shaderCardRounded,
-            shaderRoundedRect2, shaderNoiseFade, shaderPortal, shaderPix, shaderCardRoundedHolo);
+            shaderRoundedRect2, shaderNoiseFade, shaderPortal, shaderPix, shaderCardRoundedHolo, shaderSilhouette);
     }
 }

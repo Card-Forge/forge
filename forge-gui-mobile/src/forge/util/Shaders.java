@@ -2361,6 +2361,20 @@ public class Shaders {
             "  vec3 blendedColor = mix(c.rgb, vec3(grey), u_grayness);\n" +
             "  gl_FragColor = mix(vec4(0.0, 0.0, 0.0, 1.0), vec4(blendedColor.rgb, c.a), u_bias);\n" +
             "}";
+    /** Paints every pixel of the texture in the batch colour and keeps only its alpha: for single colour logos. */
+    public static String silhouetteFrag = "#ifdef GL_ES\n" +
+            "precision mediump float;\n" +
+            "#endif\n" +
+            "\n" +
+            "varying vec4 v_color;\n" +
+            "varying vec2 v_texCoords;\n" +
+            "uniform sampler2D u_texture;\n" +
+            "\n" +
+            "void main() {\n" +
+            //the bias favours the larger mipmap, the usual blend of two is soft on something this small
+            "  float a = texture2D(u_texture, v_texCoords, -0.5).a;\n" +
+            "  gl_FragColor = vec4(v_color.rgb, v_color.a * a);\n" +
+            "}";
     public static String grayscaleVert = "attribute vec4 a_position;\n" +
             "attribute vec4 a_color;\n" +
             "attribute vec2 a_texCoord0;\n" +

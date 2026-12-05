@@ -1,5 +1,6 @@
 package forge.game.ability.effects;
 
+import forge.game.player.PlayerController;
 import java.util.Map;
 
 import forge.game.Game;
@@ -84,8 +85,14 @@ public class DestroyAllEffect extends SpellAbilityEffect {
         if (list.isEmpty() && isOptional) {
             return;
         }
-        if (isOptional && !sa.getActivatingPlayer().getController().confirmAction(sa, null, Localizer.getInstance().getMessage("lblWouldYouLikeDestroy", desc), null)) {
-            return;
+        if (isOptional) {
+            final CardCollectionView destroyable = CardLists.filter(list, Card::canBeDestroyed);
+            final Card cardToShow = destroyable.size() == 1 ? destroyable.get(0) : null;
+            if (!sa.getActivatingPlayer().getController().confirmAction(sa, null,
+                    Localizer.getInstance().getMessage("lblWouldYouLikeDestroy", desc), cardToShow,
+                    PlayerController.affectedCardsParams(destroyable))) {
+                return;
+            }
         }
         // exclude cards that can't be destroyed at this moment
         list = CardLists.filter(list, Card::canBeDestroyed);

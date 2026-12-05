@@ -4804,7 +4804,9 @@
 2026-11-01 11169 Legacy League (25 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/legacy/2026-11-01-11169-legacy-league.zip
 2026-11-01 12857400 Legacy Challenge 16 (27 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/legacy/2026-11-01-12857400-legacy-challenge-16.zip
 2026-11-01 12857405 Legacy Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/legacy/2026-11-01-12857405-legacy-challenge-32.zip
+2026-11-01 12858102 Legacy Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/legacy/2026-11-01-12858102-legacy-challenge-32.zip
 2026-11-02 11169 Legacy League (29 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/legacy/2026-11-02-11169-legacy-league.zip
+2026-11-02 12858936 Legacy Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/legacy/2026-11-02-12858936-legacy-challenge-32.zip
 2026-11-03 11169 Legacy League (27 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/legacy/2026-11-03-11169-legacy-league.zip
 2026-11-03 12857422 Legacy Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/legacy/2026-11-03-12857422-legacy-challenge-32.zip
 2026-11-04 11169 Legacy League (22 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/legacy/2026-11-04-11169-legacy-league.zip
@@ -4818,3 +4820,36 @@
 2026-11-08 12857661 Legacy Rc Super Qualifier (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/legacy/2026-11-08-12857661-legacy-rc-super-qualifier.zip
 2026-11-08 12857693 Legacy Challenge 16 (26 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/legacy/2026-11-08-12857693-legacy-challenge-16.zip
 2026-11-08 12857698 Legacy Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/legacy/2026-11-08-12857698-legacy-challenge-32.zip
+2026-11-09 11169 Legacy League (30 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/legacy/2026-11-09-11169-legacy-league.zip
+2026-11-09 12858944 Legacy Challenge 16 (28 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/legacy/2026-11-09-12858944-legacy-challenge-16.zip
+2026-11-10 11169 Legacy League (18 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/legacy/2026-11-10-11169-legacy-league.zip
+2026-11-10 12857715 Legacy Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/legacy/2026-11-10-12857715-legacy-challenge-32.zip
+2026-11-11 11321 Legacy League (19 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/legacy/2026-11-11-11321-legacy-league.zip
+2026-11-11 12858084 Legacy Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/legacy/2026-11-11-12858084-legacy-challenge-32.zip
+2026-11-12 11321 Legacy League (19 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/legacy/2026-11-12-11321-legacy-league.zip
+2026-11-13 11321 Legacy League (23 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/legacy/2026-11-13-11321-legacy-league.zip
+2026-11-14 11321 Legacy League (24 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/legacy/2026-11-14-11321-legacy-league.zip
+2026-11-14 12858106 Legacy Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/legacy/2026-11-14-12858106-legacy-challenge-32.zip
+2026-11-15 11321 Legacy League (26 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/legacy/2026-11-15-11321-legacy-league.zip
+2026-11-15 12858114 Legacy Challenge 16 (29 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/legacy/2026-11-15-12858114-legacy-challenge-16.zip
+2026-11-15 12858119 Legacy Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/legacy/2026-11-15-12858119-legacy-challenge-32.zip
+2026-11-16 11321 Legacy League (21 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/legacy/2026-11-16-11321-legacy-league.zip
+2026-11-17 11321 Legacy League (15 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/legacy/2026-11-17-11321-legacy-league.zip
+2026-11-17 12858136 Legacy Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/legacy/2026-11-17-12858136-legacy-challenge-32.zip
+2026-11-19 11321 Legacy League (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/legacy/2026-11-19-11321-legacy-league.zip
+2026-11-20 11321 Legacy League (37 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/legacy/2026-11-20-11321-legacy-league.zip
+2026-11-21 11321 Legacy League (27 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/legacy/2026-11-21-11321-legacy-league.zip
+2026-11-21 12858932 Legacy Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/legacy/2026-11-21-12858932-legacy-challenge-32.zip
+2026-11-22 11321 Legacy League (27 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/legacy/2026-11-22-11321-legacy-league.zip
+2026-11-22 12858913 Legacy Showcase Challenge (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/legacy/2026-11-22-12858913-legacy-showcase-challenge.zip
+2026-11-22 12858949 Legacy Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/legacy/2026-11-22-12858949-legacy-challenge-32.zip
+2026-11-23 11321 Legacy League (29 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/legacy/2026-11-23-11321-legacy-league.zip
+2026-11-24 11321 Legacy League (30 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/legacy/2026-11-24-11321-legacy-league.zip
+2026-11-24 12858966 Legacy Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/legacy/2026-11-24-12858966-legacy-challenge-32.zip
+2026-11-25 11321 Legacy League (20 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/legacy/2026-11-25-11321-legacy-league.zip
+2026-11-25 12859847 Legacy Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/legacy/2026-11-25-12859847-legacy-challenge-32.zip
+2026-11-26 11321 Legacy League (25 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/legacy/2026-11-26-11321-legacy-league.zip
+2026-11-27 11321 Legacy League (28 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/legacy/2026-11-27-11321-legacy-league.zip
+2026-11-28 11321 Legacy League (12 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/legacy/2026-11-28-11321-legacy-league.zip
+2026-11-28 12859865 Legacy Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/legacy/2026-11-28-12859865-legacy-challenge-32.zip
+2026-11-28 12859869 Legacy Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/legacy/2026-11-28-12859869-legacy-challenge-32.zip

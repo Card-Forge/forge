@@ -46,6 +46,8 @@ public class RogueCodexScreen extends RogueScreen {
     private RogueDeck commander;
     private RoguePlanebound planebound;
     private JournalEntry entry;
+    private boolean experimentalCommandersExpanded;
+    private float commanderListScrollTop;
     private boolean detail;
     private float slide;
     private final Pane side;
@@ -75,6 +77,9 @@ public class RogueCodexScreen extends RogueScreen {
 
     /** The new page slides in from the side its tab is on. */
     private void show(Page next) {
+        if (page == Page.COMMANDERS && (twoPanes() || !showsDetail())) {
+            commanderListScrollTop = listPane().getScrollTop();
+        }
         int side = Integer.signum(next.ordinal() - page.ordinal());
         page = next;
         detail = false;
@@ -118,6 +123,9 @@ public class RogueCodexScreen extends RogueScreen {
         side.revalidate();
         main.revalidate();
         main.scrollToTop();
+        if (page == Page.COMMANDERS && (twoPanes() || !showsDetail())) {
+            listPane().setScrollTop(commanderListScrollTop);
+        }
         revalidate();
     }
 
@@ -154,6 +162,8 @@ public class RogueCodexScreen extends RogueScreen {
             () -> confirm("lblRogueResetGameProgression", "lblRogueResetProgressConfirm", () -> {
                 RogueMetaProgress.getInstance().reset();
                 commander = null;
+                experimentalCommandersExpanded = false;
+                commanderListScrollTop = 0;
                 planebound = null;
                 entry = null;
             })));
@@ -186,26 +196,28 @@ public class RogueCodexScreen extends RogueScreen {
 
     private void commanders(RogueMetaProgress progress) {
         Localizer l = Localizer.getInstance();
-        List<RogueDeck> all = CodexHelper.codexCommanders();
-        if (commander == null || all.stream().noneMatch(d -> d.isUnlocked() && d.getCommanderCardName().equals(commander.getCommanderCardName()))) {
-            commander = all.stream().filter(RogueDeck::isUnlocked).findFirst().orElse(null);
-        }
+        List<RogueDeck> all = CodexHelper.codexCommanders(progress);
+        commander = CodexHelper.resolveSelectedCommander(all, commander);
         boolean compact = twoPanes();
         if (!showsDetail() || compact) {
             Pane list = listPane();
             if (!compact) {
                 list.put(new Head(l.getMessage("lblRogueCommanders"), 1.4f, RogueLook.INK));
             }
-            for (RogueDeck deck : all) {
-                boolean open = deck.isUnlocked();
-                String sub = open && !compact ? l.getMessage("lblRogueSeenCards", CodexHelper.countSeen(rewardStates(deck, progress)),
-                    deck.getRewardPoolCards().size()) : null;
-                list.put(new Choice(open ? deck.getAvatarIndex() : -1, open ? deck.getCommanderCardName() : l.getMessage("lblRogueLockedCommander"),
-                    sub, open, compact && deck == commander, compact, () -> {
-                        commander = deck;
-                        detail = true;
-                        build();
-                    }));
+            addCommanderChoices(list, all, progress, false, compact);
+            if (progress.isCustomRunsUnlocked()) {
+                list.put(new SectionHeader(l.getMessage("lblRogueExperimentalCommanders"), experimentalCommandersExpanded, () -> {
+                    commanderListScrollTop = list.getScrollTop();
+                    float detailScrollTop = main.getScrollTop();
+                    experimentalCommandersExpanded = !experimentalCommandersExpanded;
+                    build();
+                    if (compact) {
+                        main.setScrollTop(detailScrollTop);
+                    }
+                }));
+                if (experimentalCommandersExpanded) {
+                    addCommanderChoices(list, all, progress, true, compact);
+                }
             }
         }
         if (!showsDetail()) {
@@ -223,8 +235,10 @@ public class RogueCodexScreen extends RogueScreen {
         }
         List<Entry> nonMythics = new ArrayList<>();
         List<Entry> mythics = new ArrayList<>();
+        boolean experimental = commander.isExperimental();
         for (PaperCard card : commander.getRewardPoolCards()) {
-            (PaperCardPredicates.IS_MYTHIC_RARE.test(card) ? mythics : nonMythics).add(new Entry(card, CodexHelper.state(progress, commander, card)));
+            CodexState state = experimental ? CodexState.ACQUIRED : CodexHelper.state(progress, commander, card);
+            (PaperCardPredicates.IS_MYTHIC_RARE.test(card) ? mythics : nonMythics).add(new Entry(card, state));
         }
         Deck start = commander.getStartDeck();
         List<Entry> startDeck = start == null ? new ArrayList<>() : deckEntries(start.getMain().toFlatList(), card -> CodexState.ACQUIRED);
@@ -237,19 +251,45 @@ public class RogueCodexScreen extends RogueScreen {
         sort(nonMythics);
         sort(mythics);
         sort(startDeck);
-        List<CodexState> rewards = rewardStates(commander, progress);
-        String name = commander.getCommanderCardName();
-        main.put(new Head(commander.getName(), 1.3f, RogueLook.INK));
-        main.put(new Note(String.join("   ", l.getMessage("lblRogueCommanderRunCount", progress.getRunsStartedWithCommander(name)),
-            l.getMessage("lblRogueCommanderWins", progress.getRunsWonWithCommander(name)),
-            l.getMessage("lblRogueMaxDescension", progress.getMaxDescensionWon(name)),
-            l.getMessage("lblRogueMaxEndless", progress.getMaxEndlessCompleted(name)),
-            l.getMessage("lblRogueSeenCards", CodexHelper.countSeen(rewards), rewards.size()),
-            l.getMessage("lblRogueAcquiredCards", CodexHelper.countAcquired(rewards), rewards.size())), RogueLook.SOFT, Align.left));
+        String credit = experimental && commander.getContributor() != null
+            ? l.getMessage("lblRogueContributedBy", commander.getContributor()) : null;
+        main.put(new Head(commander.getName(), 1.3f, RogueLook.INK, credit));
+        if (!experimental) {
+            List<CodexState> rewards = rewardStates(commander, progress);
+            String name = commander.getCommanderCardName();
+            main.put(new Note(String.join("   ", l.getMessage("lblRogueCommanderRunCount", progress.getRunsStartedWithCommander(name)),
+                l.getMessage("lblRogueCommanderWins", progress.getRunsWonWithCommander(name)),
+                l.getMessage("lblRogueMaxDescension", progress.getMaxDescensionWon(name)),
+                l.getMessage("lblRogueMaxEndless", progress.getMaxEndlessCompleted(name)),
+                l.getMessage("lblRogueSeenCards", CodexHelper.countSeen(rewards), rewards.size()),
+                l.getMessage("lblRogueAcquiredCards", CodexHelper.countAcquired(rewards), rewards.size())), RogueLook.SOFT, Align.left));
+        }
         section(l.getMessage("lblCommander"), commanderCards);
         section(l.getMessage("lblRogueRewardPoolNonMythics"), nonMythics);
         section(l.getMessage("lblRogueRewardPoolMythics"), mythics);
         section(l.getMessage("lblRogueStartDeck"), startDeck);
+    }
+
+    private void addCommanderChoices(Pane list, List<RogueDeck> decks, RogueMetaProgress progress,
+                                     boolean experimental, boolean compact) {
+        Localizer l = Localizer.getInstance();
+        for (RogueDeck deck : decks) {
+            if (deck.isExperimental() != experimental) {
+                continue;
+            }
+            boolean open = experimental || deck.isUnlocked();
+            String sub = open && !compact && !experimental
+                ? l.getMessage("lblRogueSeenCards", CodexHelper.countSeen(rewardStates(deck, progress)), deck.getRewardPoolCards().size())
+                : null;
+            list.put(new Choice(open ? deck.getAvatarIndex() : -1,
+                open ? deck.getCommanderCardName() : l.getMessage("lblRogueLockedCommander"),
+                sub, open, compact && deck == commander, compact, () -> {
+                    commanderListScrollTop = list.getScrollTop();
+                    commander = deck;
+                    detail = true;
+                    build();
+                }));
+        }
     }
 
     private static List<CodexState> rewardStates(RogueDeck deck, RogueMetaProgress progress) {
@@ -388,7 +428,7 @@ public class RogueCodexScreen extends RogueScreen {
     }
 
     private void journalSection(Pane list, String title, String empty, List<JournalEntry> entries, boolean compact) {
-        list.put(new Head("- " + title, 1.2f, RogueLook.DEEP));
+        list.put(new SectionHeader(title, true, null));
         if (entries.isEmpty()) {
             list.put(new Note(empty, RogueLook.SOFT, Align.left));
         }
@@ -518,11 +558,17 @@ public class RogueCodexScreen extends RogueScreen {
         private final String text;
         private final float scale;
         private final Color color;
+        private final String credit;
 
         Head(String text, float scale, Color color) {
+            this(text, scale, color, null);
+        }
+
+        Head(String text, float scale, Color color, String credit) {
             this.text = text;
             this.scale = scale;
             this.color = color;
+            this.credit = credit;
         }
 
         @Override
@@ -532,7 +578,30 @@ public class RogueCodexScreen extends RogueScreen {
 
         @Override
         protected void drawBackground(Graphics g) {
-            RogueLook.fit(g, text, 0, 4 * RogueLook.unit(), scale, color, getWidth(), Align.left);
+            float top = 4 * RogueLook.unit();
+            if (credit == null) {
+                RogueLook.fit(g, text, 0, top, scale, color, getWidth(), Align.left);
+            } else {
+                RogueLook.drawHeading(g, text, scale, credit, 0, top, getWidth());
+            }
+        }
+    }
+
+    private static class SectionHeader extends Head {
+        private final Runnable toggle;
+
+        SectionHeader(String title, boolean expanded, Runnable toggle) {
+            super((expanded ? "- " : "+ ") + title, 1.2f, RogueLook.DEEP);
+            this.toggle = toggle;
+        }
+
+        @Override
+        public boolean tap(float x, float y, int count) {
+            if (toggle == null) {
+                return false;
+            }
+            toggle.run();
+            return true;
         }
     }
 

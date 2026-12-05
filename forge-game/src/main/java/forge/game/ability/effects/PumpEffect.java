@@ -4,6 +4,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Collectors;
 
+import forge.game.player.PlayerController;
 import forge.util.*;
 import org.apache.commons.lang3.StringUtils;
 
@@ -337,7 +338,7 @@ public class PumpEffect extends SpellAbilityEffect {
                     : Localizer.getInstance().getMessage("lblApplyPumpToTarget", targets);
 
             final Card cardToShow = tgtCards.size() == 1 ? tgtCards.get(0) : null;
-            if (!activator.getController().confirmAction(sa, null, message, cardToShow, null)) {
+            if (!activator.getController().confirmAction(sa, null, message, cardToShow, PlayerController.affectedCardsParams(tgtCards))) {
                 return;
             }
         }
@@ -345,7 +346,7 @@ public class PumpEffect extends SpellAbilityEffect {
         List<String> keywords = Lists.newArrayList();
         if (sa.hasParam("KW")) {
             keywords.addAll(Arrays.asList(sa.getParam("KW").split(" & ")));
-        } else if (sa.hasParam("KWChoice")) {
+        } else if (sa.hasParam("KWChoice") && !tgtCards.isEmpty()) {
             List<String> options = Arrays.asList(sa.getParam("KWChoice").split(","));
             String chosen = activator.getController().chooseKeywordForPump(options, sa,
                     Localizer.getInstance().getMessage("lblChooseKeyword"), tgtCards.get(0));

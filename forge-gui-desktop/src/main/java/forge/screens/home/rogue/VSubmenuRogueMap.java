@@ -3,6 +3,7 @@ package forge.screens.home.rogue;
 import forge.gamemodes.rogue.RogueMetaProgress;
 import forge.gamemodes.rogue.RogueRun;
 import forge.gamemodes.rogue.RogueRun.CarryCard;
+import forge.gamemodes.rogue.RogueRun.CommanderDisplay;
 import forge.gamemodes.rogue.effect.DescensionLevel;
 import forge.gamemodes.rogue.effect.EndlessMode;
 import forge.gamemodes.rogue.effect.RogueEffect;
@@ -44,7 +45,7 @@ public enum VSubmenuRogueMap implements IVSubmenu<CSubmenuRogueMap> {
   SINGLETON_INSTANCE;
 
   private static final int CARRY_CARDS_PER_ROW = 5;
-  private static final String LIFE_TOTAL_KEY = "lblRogueLifeTotal";
+  private static final String LIFE_TOTAL_KEY = "lblRogueMapLifeTotal";
   private static final String GOLD_TOTAL_KEY = "lblRogueGoldTotal";
   private static final String REMOVAL_CREDITS_KEY = "lblRogueRemovalCredits";
 
@@ -63,6 +64,8 @@ public enum VSubmenuRogueMap implements IVSubmenu<CSubmenuRogueMap> {
 
   private final FLabel lblLife = new FLabel.Builder()
       .text(localizer.getMessage(LIFE_TOTAL_KEY, 20, 20))
+      .icon(FSkin.getImage(FSkinProp.ICO_QUEST_LIFE).resize(15, 15))
+      .iconScaleAuto(false)
       .fontSize(14)
       .fontStyle(Font.BOLD)
       .build();
@@ -169,8 +172,9 @@ public enum VSubmenuRogueMap implements IVSubmenu<CSubmenuRogueMap> {
     lblEchoes.setText(localizer.getMessage("lblRogueEchoTotal", totalEchoes));
 
     if (run != null) {
-      lblCommanderName.setText(run.getCurrentCommanderName());
-      lblCommanderAvatar.setIcon(FSkin.getAvatars().get(RogueUIHelper.getAvailableAvatarIndex(run.getSelectedRogueDeck().getAvatarIndex())));
+      CommanderDisplay commander = run.getCommanderDisplay();
+      lblCommanderName.setText(commander.name());
+      lblCommanderAvatar.setIcon(FSkin.getAvatars().get(RogueUIHelper.getAvailableAvatarIndex(commander.avatarIndex())));
       lblLife.setText(localizer.getMessage(LIFE_TOTAL_KEY, run.getCurrentLife(), run.getMaxLife()));
       lblGold.setText(localizer.getMessage(GOLD_TOTAL_KEY, run.getCurrentGold()));
       lblRemovalCredits.setText(localizer.getMessage(REMOVAL_CREDITS_KEY, run.getRemovalCredits()));

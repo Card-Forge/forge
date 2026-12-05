@@ -1,5 +1,6 @@
 package forge.gamemodes.rogue.flow;
 
+import forge.deck.CardPool;
 import forge.deck.Deck;
 import forge.deck.DeckSection;
 import forge.gamemodes.rogue.CardRewardHelper;
@@ -121,18 +122,12 @@ final class EffectResultHelper {
     }
 
     private static void addSelectedCommanders(EffectResultContext ctx, Deck deck, List<PaperCard> added) {
+        CardPool commandZone = deck.getOrCreate(DeckSection.Commander);
         if (ctx.replaceCurrentCardsInAddSection) {
-            List<PaperCard> removedCommanders = new ArrayList<>(deck.getCommanders());
-            if (!removedCommanders.isEmpty()) {
-                for (PaperCard commander : removedCommanders) {
-                    deck.getOrCreate(DeckSection.Commander).remove(commander);
-                }
-                ctx.removedCards = removedCommanders;
-            }
+            ctx.removedCards = deck.getCommanders();
+            commandZone.clear();
         }
-        for (PaperCard card : added) {
-            deck.getOrCreate(DeckSection.Commander).add(card);
-        }
+        commandZone.addAllFlat(added);
     }
 
     private static void handleCardRewardTrigger(EffectResultContext ctx, RogueRun currentRun,

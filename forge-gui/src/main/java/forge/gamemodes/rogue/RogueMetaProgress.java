@@ -318,7 +318,7 @@ public class RogueMetaProgress {
 
     public void mergeRunsWonPerCommander(RogueRun run) {
         if (!run.isCustomRun()) {
-            runsWonPerCommander.merge(run.getCurrentCommanderName(), 1, Integer::sum);
+            runsWonPerCommander.merge(run.getStartingCommanderName(), 1, Integer::sum);
         }
     }
 
@@ -448,8 +448,9 @@ public class RogueMetaProgress {
 
     public void recordEndlessLevelCompleted(RogueRun run) {
         int level = run.getEndlessLevel();
-        if (level <= getMaxEndlessCompleted(run.getCurrentCommanderName())) return;
-        maxEndlessCompletedPerCommander.put(run.getCurrentCommanderName(), level);
+        String commanderName = run.getStartingCommanderName();
+        if (level <= getMaxEndlessCompleted(commanderName)) return;
+        maxEndlessCompletedPerCommander.put(commanderName, level);
         save();
     }
 
@@ -563,7 +564,7 @@ public class RogueMetaProgress {
 
     public void notifyDescensionL1IfFirstWin(RogueRun run) {
         if (run.isCustomRun()) return;
-        String commanderName = run.getCurrentCommanderName();
+        String commanderName = run.getStartingCommanderName();
         if (!isDescensionModeUnlocked() || getRunsWonWithCommander(commanderName) != 1) return;
         forge.item.PaperCard card = forge.model.FModel.getMagicDb().getCommonCards().getCard(commanderName);
         forge.localinstance.skin.ISkinImage image = forge.gui.GuiBase.getInterface()
@@ -577,7 +578,7 @@ public class RogueMetaProgress {
 
     public boolean recordDescensionWin(RogueRun run) {
         if (run.isCustomRun() || run.getDescensionLevel() == 0) return false;
-        String commanderName = run.getCurrentCommanderName();
+        String commanderName = run.getStartingCommanderName();
         int level = run.getDescensionLevel();
         if (maxDescensionWonPerCommander == null) maxDescensionWonPerCommander = new HashMap<>();
         if (level > getMaxDescensionWon(commanderName)) {

@@ -219,7 +219,7 @@ public class RogueWinLoseController {
         RogueStats.fireOnRunCompleted(run, progress, true);
 
         RogueCommanderAchievements.getInstance().recordRunWon(
-            run.getCurrentCommanderName());
+            run.getStartingCommanderName());
 
         boolean sparkAwarded = progress.recordDescensionWin(run);
         RogueCommanderAchievements.getInstance().evaluateRunAchievements(run);

@@ -22,7 +22,7 @@ public final class LifeDrawGuard {
     }
 
     /** The life the AI must have left after paying. */
-    static final int LIFE_FLOOR = 8;
+    public static final int LIFE_FLOOR = 8;
     /** Cards the library must still have after the draw (a library-out deck draws on purpose). */
     static final int LIBRARY_MARGIN = 3;
 

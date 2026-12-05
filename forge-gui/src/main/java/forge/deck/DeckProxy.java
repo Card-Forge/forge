@@ -507,6 +507,21 @@ public class DeckProxy implements InventoryItem {
         return result;
     }
 
+    public static Iterable<DeckProxy> getAllDuelCommanderDecks() {
+        return getAllDuelCommanderDecks(null);
+    }
+    /** The Commander decks whose cards Duel Commander allows: its decks are kept with the Commander decks. */
+    public static Iterable<DeckProxy> getAllDuelCommanderDecks(Predicate<Deck> filter) {
+        final List<DeckProxy> result = new ArrayList<>();
+        if (filter == null) {
+            filter = DeckFormat.DuelCommander.hasLegalCardsPredicate(FModel.getPreferences().getPrefBoolean(FPref.ENFORCE_DECK_LEGALITY));
+        } else {
+            filter = filter.and(DeckFormat.DuelCommander.hasLegalCardsPredicate(FModel.getPreferences().getPrefBoolean(FPref.ENFORCE_DECK_LEGALITY)));
+        }
+        addDecksRecursivelly("Commander", GameType.DuelCommander, result, "", FModel.getDecks().getCommander(), filter);
+        return result;
+    }
+
     public static Iterable<DeckProxy> getAllBrawlDecks() {
         return getAllBrawlDecks(null);
     }

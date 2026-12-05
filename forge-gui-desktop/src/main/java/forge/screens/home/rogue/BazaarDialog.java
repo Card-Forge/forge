@@ -66,6 +66,7 @@ public class BazaarDialog {
   private final int availableGold;
   private final String dialogTitle;
   private final String rerollButtonLabel;
+  private final int rerollCost;
   private boolean rerollEnabled = true;
   private final Set<BazaarItem> selectedItems = new HashSet<>();
   private final FLabel lblCost;
@@ -77,13 +78,14 @@ public class BazaarDialog {
   private int priceLabelHeight;
 
   public BazaarDialog(List<BazaarItem> items, RogueRun run, int gold, String title,
-                      String rerollButtonLabel,
+                      String rerollButtonLabel, int rerollCost,
                       int selectedTabIndex) {
     this.availableItems = new ArrayList<>(items);
     this.run = run;
     this.availableGold = gold;
     this.dialogTitle = title != null ? title : Localizer.getInstance().getMessage("lblRogueBazaar");
     this.rerollButtonLabel = rerollButtonLabel;
+    this.rerollCost = rerollCost;
     splitItems();
 
     panel = new MainPanel();
@@ -245,7 +247,7 @@ public class BazaarDialog {
     buttons.add(localizer.getMessage("lblRogueViewMap"));
     buttons.add(localizer.getMessage("lblSkip"));
 
-    final javax.swing.Icon coinIcon = createCoinIcon();
+    final javax.swing.Icon coinIcon = showReroll && rerollCost > 0 ? createCoinIcon() : null;
 
     int result;
     int selectedTabIndex;

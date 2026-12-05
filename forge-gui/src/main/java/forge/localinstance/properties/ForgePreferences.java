@@ -48,6 +48,7 @@ public class ForgePreferences extends AbstractPreferences<ForgePreferences.FPref
         // Mobile only
         UI_LANDSCAPE_MODE ("false"),
         UI_FULLSCREEN_MODE ("false"),
+        UI_BORDERLESS_FULLSCREEN ("false"),
         UI_KEEP_MOUSE_IN_FULLSCREEN ("false"),
         UI_VIDEO_MODE ("720p"),
         UI_SELECTOR_MODE ("Default"),
@@ -96,6 +97,7 @@ public class ForgePreferences extends AbstractPreferences<ForgePreferences.FPref
         UI_HIDE_REMINDER_TEXT ("false"),
         UI_HIDE_PHASESTOP("false"),
         UI_CARD_IMAGE_RENDER_USE_SANS_SERIF_FONT ("true"),
+        UI_CARD_IMAGE_RENDER_FONT_FAMILY (""),
         UI_CARD_IMAGE_RENDER_HIDE_REMINDER_TEXT ("true"),
         UI_OPEN_PACKS_INDIV ("false"),
         UI_STACK_CREATURES ("false"),
@@ -170,6 +172,7 @@ public class ForgePreferences extends AbstractPreferences<ForgePreferences.FPref
         UI_UNDO_MODE (ForgeConstants.UNDO_MODE_FREE),
         UI_SEPARATE_UNDO_BUTTON ("true"),
         UI_DEFAULT_FONT_SIZE("12"),
+        UI_FONT_FAMILY(""),
         UI_CARD_ART_FORMAT("Full"),
         UI_SELECT_FROM_CARD_DISPLAYS("true"),
         UI_SWITCH_STATES_DECKVIEW("Switch back on hover"),

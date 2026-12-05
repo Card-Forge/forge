@@ -142,6 +142,10 @@ public class PlayerView extends GameEntityView {
 
         sb.append(Localizer.getInstance().getMessage("lblCommanderCastCard", getCommanderCast(v)));
         sb.append("\n");
+        if (v.isLockedInCommandZone()) {
+            sb.append(Localizer.getInstance().getMessage("lblDuelCommanderLockedInCommandZone"));
+            sb.append("\n");
+        }
 
         final String name = CardTranslation.getTranslatedName(v.getName());
         final Set<PlayerView> listed = new HashSet<>();

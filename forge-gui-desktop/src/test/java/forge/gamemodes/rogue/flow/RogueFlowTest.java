@@ -236,7 +236,7 @@ public class RogueFlowTest extends AITest {
         LobbyPlayer human = GamePlayerUtil.getGuiPlayer();
         human.setName("Human");
         startedMatch();
-        Assert.assertEquals(human.getName(), run.getCurrentCommanderName());
+        Assert.assertEquals(human.getName(), run.getStartingCommanderName());
         flow.setRun(null);
         Assert.assertEquals(human.getName(), "Human");
     }

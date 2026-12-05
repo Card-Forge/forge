@@ -39,6 +39,9 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
           cache: 'maven'
+          cache-dependency-path: |
+            **/pom.xml
+            .github/workflows/ios-compat-gate.yml
 
       - name: Cache pipeline tool jars
         uses: actions/cache@v5

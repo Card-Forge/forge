@@ -1,0 +1,17 @@
+[metadata]
+Name:Possibility Storm - Star Trek #02
+URL:https://i1.wp.com/www.possibilitystorm.com/wp-content/uploads/2026/11/313.-TRK2-scaled.jpg?ssl=1
+Goal:Win
+Turns:1
+Difficulty:Rare
+Description:Win this turn. Your opponent has Long Goodbye in hand and is able to cast it. Remember that your solution must satisfy all possible opponent decisions. Good luck!
+[state]
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Fatehold Charm;Flash Thompson, Spider-Fan;Magic Damper;Acrobatic Leap
+p0battlefield=Voyager Glidecar;Adept Watershaper;Picard, Leading by Example;T:r_1_1_officer;Plains;Plains;Plains;Island;Island
+p1life=11
+p1hand=Long Goodbye
+p1battlefield=Assault Drone;Collective Drone;Swamp;Swamp

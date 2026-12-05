@@ -281,7 +281,8 @@ public class HumanCostDecision extends CostDecisionMakerBase {
         }
 
         if (type.equals("All")) {
-            if (controller.confirmPayment(cost, Localizer.getInstance().getMessage("lblExileNCardsFromYourZone", list.size(), cost.from.get(0).getTranslatedName()), ability)) {
+            final String question = Localizer.getInstance().getMessage("lblExileNCardsFromYourZone", list.size(), cost.from.get(0).getTranslatedName());
+            if (controller.confirmPaymentWithCards(cost, question, ability, list)) {
                 return PaymentDecision.card(list);
             }
             return null;
@@ -1299,7 +1300,7 @@ public class HumanCostDecision extends CostDecisionMakerBase {
                 }
             }
             if (cMap.isEmpty()) return counterTable;
-            if (cMap.size() == 1) {
+            if (cMap.elementSet().size() == 1) {
                 counterTable.put(null, c, cMap.elementSet().iterator().next(), cntToRemove);
             } else while (cntToRemove > 0) {
                 final PlayerController pc = c.getController().getController();

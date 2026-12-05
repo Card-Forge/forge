@@ -112,7 +112,8 @@ public class CountersRemoveEffect extends SpellAbilityEffect {
             String ctrs = cntToRemove > 1 ? Localizer.getInstance().getMessage("lblCounters") : num.equals("All") ? Localizer.getInstance().getMessage("lblAllCounters") : Localizer.getInstance().getMessage("lblACounters");
             final Card cardToShow = srcCards.size() == 1 ? srcCards.get(0) : null;
             if (!pc.confirmAction(sa, null, Localizer.getInstance().getMessage("lblRemove") + " " + ctrs + "?",
-                    cardToShow, null)) {
+                    // with Choices these are only candidates, not the affected cards
+                    cardToShow, sa.hasParam("Choices") ? null : PlayerController.affectedCardsParams(srcCards))) {
                 return;
             }
         }

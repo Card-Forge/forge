@@ -1444,6 +1444,11 @@ public class AbilityUtils implements IHasForgeParams {
             alreadyPaid |= payer.getController().payCostToPreventEffect(cost, sa, alreadyPaid, allPayers);
         }
 
+        if (alreadyPaid) {
+            // paying is an event of its own, so collect what it triggered before the effect changes the last state
+            game.getTriggerHandler().collectTriggerForWaiting(sa.isReplacementAbility());
+        }
+
         if (alreadyPaid == isSwitched) {
             sa.resolve();
         }

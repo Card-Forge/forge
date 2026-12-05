@@ -4,12 +4,14 @@ import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.utils.Align;
 import forge.Forge;
 import forge.Graphics;
+import forge.assets.FSkin;
 import forge.assets.FSkinImage;
 import forge.gamemodes.rogue.CodexHelper;
 import forge.gamemodes.rogue.RogueMetaProgress;
 import forge.gamemodes.rogue.RoguePlanebound;
 import forge.gamemodes.rogue.RoguePlaneboundType;
 import forge.gamemodes.rogue.RogueRun;
+import forge.gamemodes.rogue.RogueRun.CommanderDisplay;
 import forge.gamemodes.rogue.RogueTutorialTriggers;
 import forge.gamemodes.rogue.flow.RogueFlow;
 import forge.gamemodes.rogue.path.NodePlanebound;
@@ -56,6 +58,7 @@ public class RogueMapScreen extends RogueScreen {
     private final FDisplayObject foldBar;
     private final RogueButton show;
     private RogueFlow.Reroll rerollState;
+    private CommanderDisplay displayedCommander;
 
     /** Opened from the Runs screen, which Back returns to. */
     public RogueMapScreen() {
@@ -117,6 +120,11 @@ public class RogueMapScreen extends RogueScreen {
     }
 
     @Override
+    protected CommanderDisplay commanderDisplay(RogueRun run) {
+        return displayedCommander != null ? displayedCommander : super.commanderDisplay(run);
+    }
+
+    @Override
     public void onActivate() {
         map.resumeIntro();
         RogueRun run = run();
@@ -134,6 +142,10 @@ public class RogueMapScreen extends RogueScreen {
         viewed = null;
         map.setInspected(-1);
         RogueRun run = run();
+        displayedCommander = run != null ? run.getCommanderDisplay() : null;
+        if (displayedCommander != null && !FSkin.getAvatars().containsKey(displayedCommander.avatarIndex())) {
+            displayedCommander = new CommanderDisplay(displayedCommander.name(), 0);
+        }
         if (run == null || run.getCurrentNode() == null) {
             return;
         }
@@ -354,8 +366,9 @@ public class RogueMapScreen extends RogueScreen {
         float cy = getHeight() - 36 * u - SIDE_BAR * u;
         RogueRunBar.shownElsewhere(run);
         RogueLook.paper(g, 2 * u, cy, side, SIDE_BAR * u);
-        RogueLook.avatar(g, run.getSelectedRogueDeck().getAvatarIndex(), 9 * u, cy + 8 * u, 28 * u);
-        RogueLook.fit(g, run.getCurrentCommanderName(), 43 * u, cy + 4 * u, 1.1f, RogueLook.INK, side - 50 * u, Align.left);
+        CommanderDisplay commander = commanderDisplay(run);
+        RogueLook.avatar(g, commander.avatarIndex(), 9 * u, cy + 8 * u, 28 * u);
+        RogueLook.fit(g, commander.name(), 43 * u, cy + 4 * u, 1.1f, RogueLook.INK, side - 50 * u, Align.left);
         float sx = 43 * u;
         float sy = cy + 22 * u;
         RogueLook.item(g, "Life", sx, sy, 13 * u);
