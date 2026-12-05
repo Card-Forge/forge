@@ -1,0 +1,7 @@
+[format]
+Name:AdventureCommander
+Type:Internal
+CommandZone:true
+DeckSize:99
+Sideboard:0-10
+MaxCopies:1

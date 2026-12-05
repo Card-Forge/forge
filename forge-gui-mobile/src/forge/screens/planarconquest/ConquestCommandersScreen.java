@@ -92,7 +92,7 @@ public class ConquestCommandersScreen extends FScreen {
             return;
         }
 
-        String problem = DeckFormat.PlanarConquest.getDeckConformanceProblem(commander.getDeck());
+        String problem = DeckFormat.named(DeckFormat.PLANAR_CONQUEST).getDeckConformanceProblem(commander.getDeck());
         if (problem != null) {
             //prevent selecting a commander with an invalid deck
             FOptionPane.showMessageDialog(Forge.getLocalizer().getMessage("lblCantSelectDeckBecause", commander.getName(), problem), Forge.getLocalizer().getMessage("lblInvalidDeck"), FOptionPane.INFORMATION_ICON, result -> canCloseCallback.accept(false));

@@ -102,11 +102,11 @@ final class MtgGoldfishDeckUrlProvider implements DeckUrlProvider {
         return title.isBlank() ? localizer.getMessage("lblDeckUrlDefaultDeckName", PROVIDER_NAME) : title;
     }
 
-    private static DeckFormat getDeckFormat(final String html) {
+    private static String getDeckFormat(final String html) {
         final String format = getInputValue(html, FORMAT);
         return "commander".equalsIgnoreCase(format)
-                ? DeckFormat.Commander
-                : DeckFormat.Constructed;
+                ? DeckFormat.COMMANDER
+                : DeckFormat.CONSTRUCTED;
     }
 
     private static void addInputValue(final Set<String> values, final String html, final Pattern inputPattern) {

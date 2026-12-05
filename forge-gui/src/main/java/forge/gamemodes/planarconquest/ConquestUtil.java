@@ -47,40 +47,40 @@ public class ConquestUtil {
         DeckGeneratorBase gen;
         switch (colors.size()) {
         case 0:
-            gen = new DeckGeneratorMonoColor(pool, DeckFormat.PlanarConquest, "");
+            gen = new DeckGeneratorMonoColor(pool, DeckFormat.named(DeckFormat.PLANAR_CONQUEST), "");
             break;
         case 1:
-            gen = new DeckGeneratorMonoColor(pool, DeckFormat.PlanarConquest, colors.get(0));
+            gen = new DeckGeneratorMonoColor(pool, DeckFormat.named(DeckFormat.PLANAR_CONQUEST), colors.get(0));
             break;
         case 2:
-            gen = new DeckGenerator2Color(pool, DeckFormat.PlanarConquest, colors.get(0), colors.get(1));
+            gen = new DeckGenerator2Color(pool, DeckFormat.named(DeckFormat.PLANAR_CONQUEST), colors.get(0), colors.get(1));
             break;
         case 3:
-            gen = new DeckGenerator3Color(pool, DeckFormat.PlanarConquest, colors.get(0), colors.get(1), colors.get(2));
+            gen = new DeckGenerator3Color(pool, DeckFormat.named(DeckFormat.PLANAR_CONQUEST), colors.get(0), colors.get(1), colors.get(2));
             break;
         case 4:
             int colorSubset = MyRandom.getRandom().nextInt(4);
             switch (colorSubset) {
                 case 0:
-                    gen = new DeckGenerator3Color(pool, DeckFormat.PlanarConquest, colors.get(0), colors.get(1), colors.get(2));
+                    gen = new DeckGenerator3Color(pool, DeckFormat.named(DeckFormat.PLANAR_CONQUEST), colors.get(0), colors.get(1), colors.get(2));
                     break;
                 case 1:
-                    gen = new DeckGenerator3Color(pool, DeckFormat.PlanarConquest, colors.get(0), colors.get(1), colors.get(3));
+                    gen = new DeckGenerator3Color(pool, DeckFormat.named(DeckFormat.PLANAR_CONQUEST), colors.get(0), colors.get(1), colors.get(3));
                     break;
                 case 2:
-                    gen = new DeckGenerator3Color(pool, DeckFormat.PlanarConquest, colors.get(0), colors.get(2), colors.get(3));
+                    gen = new DeckGenerator3Color(pool, DeckFormat.named(DeckFormat.PLANAR_CONQUEST), colors.get(0), colors.get(2), colors.get(3));
                     break;
                 case 3:
-                    gen = new DeckGenerator3Color(pool, DeckFormat.PlanarConquest, colors.get(1), colors.get(2), colors.get(3));
+                    gen = new DeckGenerator3Color(pool, DeckFormat.named(DeckFormat.PLANAR_CONQUEST), colors.get(1), colors.get(2), colors.get(3));
                     break;
                 default:
                     // This branch should never hit under the current setup, but this might change if the mechanism is changed
-                    gen = new DeckGenerator3Color(pool, DeckFormat.PlanarConquest, colors.get(0), colors.get(1), colors.get(2));
+                    gen = new DeckGenerator3Color(pool, DeckFormat.named(DeckFormat.PLANAR_CONQUEST), colors.get(0), colors.get(1), colors.get(2));
                     break;
             }
             break;
         case 5:
-            gen = new DeckGenerator5Color(pool, DeckFormat.PlanarConquest);
+            gen = new DeckGenerator5Color(pool, DeckFormat.named(DeckFormat.PLANAR_CONQUEST));
             break;
         default:
             return null; // Shouldn't happen

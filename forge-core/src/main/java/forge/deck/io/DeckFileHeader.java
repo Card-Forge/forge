@@ -56,7 +56,7 @@ public class DeckFileHeader {
     private static final String PLAYER_TYPE = "PlayerType";
     public static final String AI_HINTS = "AiHints";
 
-    private final DeckFormat deckType;
+    private final String deckType;
     private final String sourceUrl;
     private final boolean customPool;
 
@@ -85,7 +85,7 @@ public class DeckFileHeader {
     public DeckFileHeader(final FileSection kvPairs) {
         this.name = kvPairs.get(DeckFileHeader.NAME);
         this.comment = kvPairs.get(DeckFileHeader.COMMENT);
-        this.deckType = DeckFormat.smartValueOf(kvPairs.get(DeckFileHeader.DECK_TYPE), DeckFormat.Constructed);
+        this.deckType = kvPairs.get(DeckFileHeader.DECK_TYPE, DeckFormat.CONSTRUCTED);
         this.sourceUrl = kvPairs.get(DeckFileHeader.SOURCE_URL);
         this.customPool = kvPairs.getBoolean(DeckFileHeader.CSTM_POOL);
         this.intendedForAi = "computer".equalsIgnoreCase(kvPairs.get(DeckFileHeader.PLAYER)) || "ai".equalsIgnoreCase(kvPairs.get(DeckFileHeader.PLAYER_TYPE));
@@ -153,7 +153,7 @@ public class DeckFileHeader {
         return this.comment;
     }
 
-    public final DeckFormat getDeckType() {
+    public final String getDeckType() {
         return this.deckType;
     }
 

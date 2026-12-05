@@ -922,10 +922,10 @@ public class PlayerPanel extends FContainer {
     private void refreshCommanderOptions(final Deck deck) {
         final boolean sameDeck = deck != null && commanderBase != null && deck.getName().equals(commanderBase.getName());
         commanderBase = deck;
-        commanderOptions = deck == null ? Collections.emptyList() : CommanderOptions.getOptions(deck, DeckFormat.Commander);
+        commanderOptions = deck == null ? Collections.emptyList() : CommanderOptions.getOptions(deck, DeckFormat.named(DeckFormat.COMMANDER));
         hasCommanderChoices = deck != null && !commanderOptions.isEmpty()
-                && CommanderPicks.hasChoices(deck, commanderOptions, DeckFormat.Commander);
-        if (commanderPick != null && !(sameDeck && CommanderPicks.isValidPick(deck, commanderPick, DeckFormat.Commander))) {
+                && CommanderPicks.hasChoices(deck, commanderOptions, DeckFormat.named(DeckFormat.COMMANDER));
+        if (commanderPick != null && !(sameDeck && CommanderPicks.isValidPick(deck, commanderPick, DeckFormat.named(DeckFormat.COMMANDER)))) {
             commanderPick = null;
         }
         updateCommanderPickButton();
@@ -960,7 +960,7 @@ public class PlayerPanel extends FContainer {
             final CommanderOptions.Option option = result.get(0).getValue();
             if (option.getCommanders().size() == 1) {
                 final PaperCard commander = option.getCommanders().get(0);
-                final List<PaperCard> partners = CommanderOptions.getPartnerOptions(base, commander, DeckFormat.Commander);
+                final List<PaperCard> partners = CommanderOptions.getPartnerOptions(base, commander, DeckFormat.named(DeckFormat.COMMANDER));
                 if (!partners.isEmpty()) {
                     choosePartner(base, option, commander, partners, current);
                     return;
@@ -974,7 +974,7 @@ public class PlayerPanel extends FContainer {
             final List<PaperCard> partners, final List<PaperCard> current) {
         // A null value stands for "No partner", left out when the commander needs a partner to cover the deck's colors
         final List<CommanderChoice<PaperCard>> items = new ArrayList<>();
-        if (CommanderPicks.allowsNoPartner(base, option, DeckFormat.Commander)) {
+        if (CommanderPicks.allowsNoPartner(base, option, DeckFormat.named(DeckFormat.COMMANDER))) {
             items.add(new CommanderChoice<>(null, Forge.getLocalizer().getMessage("lblNoPartner"), null));
         }
         final int offset = items.size();
@@ -1009,7 +1009,7 @@ public class PlayerPanel extends FContainer {
         if (commanderPick == null || deck == null || commanderBase == null || !deck.getName().equals(commanderBase.getName())) {
             return null;
         }
-        return deck == commanderBase || CommanderPicks.isValidPick(deck, commanderPick, DeckFormat.Commander) ? commanderPick : null;
+        return deck == commanderBase || CommanderPicks.isValidPick(deck, commanderPick, DeckFormat.named(DeckFormat.COMMANDER)) ? commanderPick : null;
     }
 
     public boolean isNetworkHost() {

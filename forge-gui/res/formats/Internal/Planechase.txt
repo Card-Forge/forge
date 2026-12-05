@@ -1,0 +1,5 @@
+[format]
+Name:Planechase
+Type:Internal
+Sideboard:0
+Sections:Planes
