@@ -15,8 +15,9 @@ import forge.game.spellability.SpellAbility;
 import forge.game.zone.ZoneType;
 
 public class UntapAllAi extends SpellAbilityAi {
+    // Runs inside SpellAbilityAi.canPlay, so restrictions, phase/AILogic, runaway, cost (willPayCosts) and condition checks still apply
     @Override
-    protected AiAbilityDecision canPlay(Player aiPlayer, SpellAbility sa) {
+    protected AiAbilityDecision checkApiLogic(Player aiPlayer, SpellAbility sa) {
         final Card source = sa.getHostCard();
 
         final AbilitySub abSub = sa.getSubAbility();
