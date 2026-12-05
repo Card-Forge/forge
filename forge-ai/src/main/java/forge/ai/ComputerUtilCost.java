@@ -700,6 +700,25 @@ public class ComputerUtilCost {
      *            a {@link forge.game.player.Player} object.
      * @return a boolean.
      */
+    /**
+     * Whether the {T} or {Q} of an activated ability can still be paid by its own source: a tapped or summoning-sick
+     * Prodigal Sorcerer, Samite Healer or Ley Druid cannot. This is a question about the state of the source alone, so
+     * it can be asked before the (heavier) API check: that one answers "can't play" for such an ability, which the
+     * rollouts' discovery treats as a play to weigh, and the ability was then used again and again.
+     */
+    public static boolean canPaySourceStateCost(final SpellAbility sa, final Player payer) {
+        final Cost cost = sa == null ? null : sa.getPayCosts();
+        if (cost == null || !sa.isActivatedAbility() || sa.isCopied() || sa.getHostCard() == null) {
+            return true;
+        }
+        for (final CostPart part : cost.getCostParts()) {
+            if ((part instanceof CostTap || part instanceof CostUntap) && !part.canPay(sa, payer, false)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     public static boolean canPayCost(final SpellAbility sa, final Player payer, final boolean effect) {
         return canPayCost(sa.getPayCosts(), sa, payer, effect);
     }
