@@ -96,27 +96,43 @@ public final class SacrificeWorth {
         }
         final int refusalPayoff = reward(response);
         final PlayerCollection opponents = ai.getOpponents();
+        final PlayerCollection opponentsFacingLethal = opponents.filter(
+                opponent -> diesWithoutSacrificing(opponent, response));
         Card best = null;
+        int bestEliminations = 0;
         int bestNet = 0;
-        int bestCost = Integer.MAX_VALUE;
+        int bestCost = 0;
         for (final Card candidate : candidates) {
             final int ownCost = cost(ai, candidate);
+            int eliminations = 0;
             int net = -ownCost;
             for (final Player opponent : opponents) {
+                final boolean lethalRefusal = opponentsFacingLethal.contains(opponent);
                 final CardCollection matches = CardLists.filter(opponent.getCardsIn(ZoneType.Battlefield),
                         c -> c.sharesCardTypeWith(candidate) && c.canBeSacrificedBy(response, true));
-                if (matches.isEmpty()) {
-                    net += refusalPayoff;
-                } else if (opponent.getController().isAI()) {
+                if (!matches.isEmpty()) {
+                    if (!opponent.getController().isAI()) {
+                        final int cheapestMatch = matches.stream().mapToInt(c -> cost(opponent, c))
+                                .min().orElse(refusalPayoff);
+                        net += lethalRefusal ? cheapestMatch : Math.min(cheapestMatch, refusalPayoff);
+                        continue;
+                    }
                     final CardCollection payment = ComputerUtil.choosePermanentsToSacrifice(
                             opponent, matches, 1, response, false, true);
-                    net += acceptsSacrifice(opponent, response, payment) ? cost(opponent, payment.get(0)) : refusalPayoff;
-                } else {
-                    net += matches.stream().mapToInt(c -> cost(opponent, c)).reduce(refusalPayoff, Math::min);
+                    if (acceptsSacrifice(opponent, response, payment)) {
+                        net += cost(opponent, payment.get(0));
+                        continue;
+                    }
+                }
+                net += refusalPayoff;
+                if (lethalRefusal) {
+                    eliminations++;
                 }
             }
-            if (net > 0 && (net > bestNet || net == bestNet && ownCost < bestCost)) {
+            final boolean betterPayoff = net > bestNet || best != null && net == bestNet && ownCost < bestCost;
+            if (eliminations > bestEliminations || eliminations == bestEliminations && betterPayoff) {
                 best = candidate;
+                bestEliminations = eliminations;
                 bestNet = net;
                 bestCost = ownCost;
             }

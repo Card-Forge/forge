@@ -246,6 +246,33 @@ public class AiSacrificeDecisionTest extends AITest {
         AssertJUnit.assertTrue(ai.getCardsIn(ZoneType.Hand).isEmpty());
     }
 
+    @Test
+    public void braidsPrefersSacrificeThatEliminatesOpponent() {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        final Player opponent = game.getPlayers().get(0);
+        opponent.setLife(2, null);
+        final Card braids = addCard("Braids, Arisen Nightmare", ai);
+        final Card creature = addCard("Serra Angel", ai);
+        final Card artifact = addCard("Darksteel Relic", ai);
+        addCard("Gilded Lotus", opponent);
+        addCardToZone("Swamp", ai, ZoneType.Library);
+        final SpellAbility sacrifice = braids.getTriggers().get(0).ensureAbility();
+        sacrifice.setActivatingPlayer(ai);
+
+        final CardCollection chosen = ComputerUtil.choosePermanentsToSacrifice(ai,
+                ai.getCardsIn(ZoneType.Battlefield), 1, sacrifice, false, true);
+        AssertJUnit.assertEquals(1, chosen.size());
+        AssertJUnit.assertTrue("Braids chooses the creature the opponent cannot match", chosen.contains(creature));
+
+        game.copyLastState();
+        AbilityUtils.resolve(sacrifice);
+        AssertJUnit.assertTrue(ai.getCardsIn(ZoneType.Graveyard).contains(creature));
+        AssertJUnit.assertTrue(ai.getCardsIn(ZoneType.Battlefield).contains(artifact));
+        game.getAction().checkGameOverCondition();
+        AssertJUnit.assertTrue("The opponent loses to Braids' life loss", opponent.hasLost());
+    }
+
     @DataProvider
     public Object[][] optionalExceptSelfBoards() {
         return new Object[][] {{0, false}, {3, false}, {3, true}};
