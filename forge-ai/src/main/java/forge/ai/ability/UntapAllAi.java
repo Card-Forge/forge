@@ -21,6 +21,11 @@ public class UntapAllAi extends SpellAbilityAi {
         final Card source = sa.getHostCard();
 
         final AbilitySub abSub = sa.getSubAbility();
+        if (abSub == null && !sa.isSpell()) {
+            // activated abilities without a sub-ability (e.g. Beledros Witherbloom, Patron of the Orochi) keep the
+            // previous behavior: they need a strategic evaluation, not just "at least one matching permanent is tapped"
+            return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
+        }
         if (abSub != null && ApiType.AddPhase == abSub.getApi()
                 && source.getGame().getPhaseHandler().getPhase().isBefore(PhaseType.COMBAT_END)) {
             return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
