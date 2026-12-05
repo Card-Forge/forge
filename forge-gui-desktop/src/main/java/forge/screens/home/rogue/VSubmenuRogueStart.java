@@ -1,6 +1,7 @@
 package forge.screens.home.rogue;
 
 import forge.gamemodes.rogue.effect.CustomRunModification;
+import forge.gamemodes.rogue.effect.DescensionLevel;
 import forge.gui.framework.DragCell;
 import forge.gui.framework.DragTab;
 import forge.gui.framework.EDocID;
@@ -14,6 +15,7 @@ import forge.util.Localizer;
 import forge.view.arcane.CardPanel;
 import java.awt.Dimension;
 import java.awt.Font;
+import java.awt.FontMetrics;
 import java.awt.Rectangle;
 import java.awt.Window;
 import java.awt.event.ComponentAdapter;
@@ -143,7 +145,8 @@ public enum VSubmenuRogueStart implements IVSubmenu<CSubmenuRogueStart> {
   private final FButton btnDescensionDown = new FButton("<");
   private final FLabel lblDescensionLock = new FLabel.Builder()
       .icon(FSkin.getImage(FSkinProp.ICO_LOCK).resize(20, 20)).build();
-  private final FLabel lblDescensionLevel = new FLabel.Builder().text("").fontSize(14).build();
+  private final FLabel lblDescensionLevel = new FLabel.Builder()
+      .text("").fontSize(14).fontAlign(SwingConstants.LEFT).build();
   private final FButton btnDescensionUp = new FButton(">");
   private final FLabel lblDescensionDesc = new FLabel.Builder().text("").fontSize(12).build();
   private JPanel pnlDescensionLevel;
@@ -343,9 +346,16 @@ public enum VSubmenuRogueStart implements IVSubmenu<CSubmenuRogueStart> {
     pnlDescensionLevel.setOpaque(false);
     JPanel arrowRow = new JPanel(new MigLayout(compactRowLayout));
     arrowRow.setOpaque(false);
+    FontMetrics levelFontMetrics = lblDescensionLevel.getFontMetrics(lblDescensionLevel.getFont());
+    int levelLabelWidth = 0;
+    for (DescensionLevel level : DescensionLevel.values()) {
+      levelLabelWidth = Math.max(levelLabelWidth,
+          levelFontMetrics.stringWidth(formatDescensionLevel(level.level, level)));
+    }
+    String levelLabelWidthPx = levelLabelWidth + "px";
     arrowRow.add(btnDescensionDown, "w 50px!, h 30px!");
     arrowRow.add(lblDescensionLock, "w 20px!, h 20px!, hidemode 3");
-    arrowRow.add(lblDescensionLevel, growHorizontally);
+    arrowRow.add(lblDescensionLevel, "growx, w 0:" + levelLabelWidthPx + ":" + levelLabelWidthPx);
     arrowRow.add(btnDescensionUp, "w 50px!, h 30px!");
     pnlDescensionLevel.add(arrowRow, growHorizontally);
     pnlDescensionLevel.add(lblDescensionDesc, growHorizontally);
@@ -559,8 +569,14 @@ public enum VSubmenuRogueStart implements IVSubmenu<CSubmenuRogueStart> {
     return btnDescensionDown;
   }
 
-  public FLabel getLblDescensionLevel() {
-    return lblDescensionLevel;
+  void setDescensionLevelText(int level, DescensionLevel descension) {
+    lblDescensionLevel.setText(formatDescensionLevel(level, descension));
+  }
+
+  private String formatDescensionLevel(int level, DescensionLevel descension) {
+    return descension != null
+        ? localizer.getMessage("lblRogueNamedLevel", level, descension.name)
+        : localizer.getMessage("lblRogueLevel", level);
   }
 
   public FButton getBtnDescensionUp() {
