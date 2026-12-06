@@ -83,6 +83,7 @@ public class Assets implements Disposable {
 
     private MemoryTrackingAssetManager manager;
     private HashMap<Integer, FSkinFont> fonts;
+    private HashMap<Integer, FSkinFont> cardFonts; //the fonts of the card image renderer, made when first needed
     private LinkedHashMap<String, FImageComplex> cardArtCache;
     private HashMap<String, FImage> avatarImages;
     private HashMap<String, FSkinImageInterface> manaImages;
@@ -188,6 +189,8 @@ public class Assets implements Disposable {
             cursor.clear();
         if (fonts != null)
             fonts.clear();
+        if (cardFonts != null)
+            cardFonts.clear();
         Forge.safeDispose(manager);
     }
 
@@ -280,6 +283,12 @@ public class Assets implements Disposable {
         if (fonts == null)
             fonts = new HashMap<>();
         return fonts;
+    }
+
+    public HashMap<Integer, FSkinFont> cardFonts() {
+        if (cardFonts == null)
+            cardFonts = new HashMap<>();
+        return cardFonts;
     }
 
     public LinkedHashMap<String, FImageComplex> cardArtCache() {
@@ -828,14 +837,22 @@ public class Assets implements Disposable {
         private int calcFonts() {
             if (!Forge.showFPS)
                 return 0;
-            if (fonts == null || fonts.isEmpty())
+            final int count = (fonts == null ? 0 : fonts.size()) + (cardFonts == null ? 0 : cardFonts.size());
+            if (count == 0)
                 return 0;
-            if (cSF == fonts.size())
+            if (cSF == count)
                 return cSFVal;
-            cSF = fonts.size();
+            cSF = count;
             int val = 0;
-            for (FSkinFont sf : fonts.values()) {
-                val += calcBitmapFont(sf.font);
+            if (fonts != null) {
+                for (FSkinFont sf : fonts.values()) {
+                    val += calcBitmapFont(sf.font);
+                }
+            }
+            if (cardFonts != null) {
+                for (FSkinFont sf : cardFonts.values()) {
+                    val += calcBitmapFont(sf.font);
+                }
             }
             cSFVal = val;
             return cSFVal;

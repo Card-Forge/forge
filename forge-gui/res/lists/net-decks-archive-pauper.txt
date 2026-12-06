@@ -3859,17 +3859,54 @@
 2026-10-31 12857391 Pauper Challenge 16 (25 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pauper/2026-10-31-12857391-pauper-challenge-16.zip
 2026-11-01 11153 Pauper League (23 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pauper/2026-11-01-11153-pauper-league.zip
 2026-11-01 12857406 Pauper Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pauper/2026-11-01-12857406-pauper-challenge-32.zip
+2026-11-01 12858120 Pauper Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pauper/2026-11-01-12858120-pauper-challenge-32.zip
 2026-11-02 11153 Pauper League (16 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pauper/2026-11-02-11153-pauper-league.zip
 2026-11-02 12857414 Pauper Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pauper/2026-11-02-12857414-pauper-challenge-32.zip
+2026-11-02 12858128 Pauper Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pauper/2026-11-02-12858128-pauper-challenge-32.zip
 2026-11-03 11153 Pauper League (20 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pauper/2026-11-03-11153-pauper-league.zip
 2026-11-03 12857421 Pauper Challenge 16 (28 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pauper/2026-11-03-12857421-pauper-challenge-16.zip
 2026-11-04 11153 Pauper League (9 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pauper/2026-11-04-11153-pauper-league.zip
 2026-11-04 12857717 Pauper Challenge 16 (25 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pauper/2026-11-04-12857717-pauper-challenge-16.zip
 2026-11-05 11153 Pauper League (16 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pauper/2026-11-05-11153-pauper-league.zip
 2026-11-05 12857671 Pauper Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pauper/2026-11-05-12857671-pauper-challenge-32.zip
+2026-11-05 12858927 Pauper Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pauper/2026-11-05-12858927-pauper-challenge-32.zip
 2026-11-06 11153 Pauper League (22 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pauper/2026-11-06-11153-pauper-league.zip
 2026-11-06 12857676 Pauper Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pauper/2026-11-06-12857676-pauper-challenge-32.zip
 2026-11-07 11153 Pauper League (26 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pauper/2026-11-07-11153-pauper-league.zip
 2026-11-07 12857684 Pauper Challenge 16 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pauper/2026-11-07-12857684-pauper-challenge-16.zip
 2026-11-08 11153 Pauper League (6 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pauper/2026-11-08-11153-pauper-league.zip
 2026-11-08 12857699 Pauper Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pauper/2026-11-08-12857699-pauper-challenge-32.zip
+2026-11-09 11153 Pauper League (21 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pauper/2026-11-09-11153-pauper-league.zip
+2026-11-09 12857707 Pauper Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pauper/2026-11-09-12857707-pauper-challenge-32.zip
+2026-11-10 11153 Pauper League (17 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pauper/2026-11-10-11153-pauper-league.zip
+2026-11-10 12857714 Pauper Challenge 16 (24 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pauper/2026-11-10-12857714-pauper-challenge-16.zip
+2026-11-11 11345 Pauper League (18 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pauper/2026-11-11-11345-pauper-league.zip
+2026-11-12 11345 Pauper League (23 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pauper/2026-11-12-11345-pauper-league.zip
+2026-11-12 12858092 Pauper Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pauper/2026-11-12-12858092-pauper-challenge-32.zip
+2026-11-13 11345 Pauper League (23 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pauper/2026-11-13-11345-pauper-league.zip
+2026-11-13 12858097 Pauper Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pauper/2026-11-13-12858097-pauper-challenge-32.zip
+2026-11-14 11345 Pauper League (15 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pauper/2026-11-14-11345-pauper-league.zip
+2026-11-14 12858105 Pauper Challenge 16 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pauper/2026-11-14-12858105-pauper-challenge-16.zip
+2026-11-15 11345 Pauper League (15 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pauper/2026-11-15-11345-pauper-league.zip
+2026-11-16 11345 Pauper League (21 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pauper/2026-11-16-11345-pauper-league.zip
+2026-11-17 11345 Pauper League (13 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pauper/2026-11-17-11345-pauper-league.zip
+2026-11-17 12858135 Pauper Challenge 16 (30 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pauper/2026-11-17-12858135-pauper-challenge-16.zip
+2026-11-19 11345 Pauper League (25 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pauper/2026-11-19-11345-pauper-league.zip
+2026-11-19 12858922 Pauper Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pauper/2026-11-19-12858922-pauper-challenge-32.zip
+2026-11-20 11345 Pauper League (20 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pauper/2026-11-20-11345-pauper-league.zip
+2026-11-21 11345 Pauper League (22 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pauper/2026-11-21-11345-pauper-league.zip
+2026-11-21 12858935 Pauper Challenge 16 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pauper/2026-11-21-12858935-pauper-challenge-16.zip
+2026-11-22 11345 Pauper League (15 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pauper/2026-11-22-11345-pauper-league.zip
+2026-11-22 12858950 Pauper Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pauper/2026-11-22-12858950-pauper-challenge-32.zip
+2026-11-23 11345 Pauper League (18 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pauper/2026-11-23-11345-pauper-league.zip
+2026-11-23 12858958 Pauper Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pauper/2026-11-23-12858958-pauper-challenge-32.zip
+2026-11-24 11345 Pauper League (20 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pauper/2026-11-24-11345-pauper-league.zip
+2026-11-24 12858965 Pauper Challenge 16 (28 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pauper/2026-11-24-12858965-pauper-challenge-16.zip
+2026-11-25 11345 Pauper League (15 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pauper/2026-11-25-11345-pauper-league.zip
+2026-11-25 12858974 Pauper Challenge 16 (28 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pauper/2026-11-25-12858974-pauper-challenge-16.zip
+2026-11-26 11345 Pauper League (16 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pauper/2026-11-26-11345-pauper-league.zip
+2026-11-26 12859855 Pauper Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pauper/2026-11-26-12859855-pauper-challenge-32.zip
+2026-11-27 11345 Pauper League (22 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pauper/2026-11-27-11345-pauper-league.zip
+2026-11-27 12859860 Pauper Challenge 32 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pauper/2026-11-27-12859860-pauper-challenge-32.zip
+2026-11-28 11345 Pauper League (15 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pauper/2026-11-28-11345-pauper-league.zip
+2026-11-28 12859868 Pauper Challenge 16 (32 decks) | https://github.com/Card-Forge/forge-extras/raw/refs/heads/main/decks/archive/pauper/2026-11-28-12859868-pauper-challenge-16.zip

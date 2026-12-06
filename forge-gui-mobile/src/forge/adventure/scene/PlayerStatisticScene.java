@@ -198,6 +198,7 @@ public class PlayerStatisticScene extends UIScene {
         super.enter();
         GameHUD.getInstance().updateBGM();
         achievementContainer.clear();
+        achievements = FModel.getAchievements(GameType.Adventure); //always use the current collection
         updateAchievements(cardActivation, true);
         updateAchievements(planeswalkers, true);
         updateAchievements(achievements, false);
@@ -301,6 +302,7 @@ public class PlayerStatisticScene extends UIScene {
                 if (g != null) //skip variants
                     continue;
             }
+            ((FBufferedImage) a.getImage()).dispose(); //free the old buffer, the image is rebuilt below
             a.updateTrophyImage();
             float alpha = a.isActive() ? 1f : 0.25f;
             if (((FBufferedImage) a.getImage()).getTexture() != null) {

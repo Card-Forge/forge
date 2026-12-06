@@ -40,6 +40,8 @@ import forge.util.Lang;
 import forge.util.Utils;
 
 import java.util.*;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 public class SettingsPage extends TabPage<SettingsScreen> {
     private final FTextField txtSearch = add(new FTextField());
@@ -122,6 +124,13 @@ public class SettingsPage extends TabPage<SettingsScreen> {
                 }
             };
         lstSettings.addItem(settingCJKFonts, 0);
+        final Set<String> systemFonts = Forge.getDeviceAdapter().getSystemFonts().keySet();
+        if (!systemFonts.isEmpty() && !FSkinFont.usesCjkFont()) { //a CJK language draws with its own font
+            lstSettings.addItem(new SystemFontSetting(FPref.UI_FONT_FAMILY, Forge.getLocalizer().getMessage("cbpFontFamily"),
+                Forge.getLocalizer().getMessage("nlFontFamily"), systemFonts), 0);
+            lstSettings.addItem(new SystemFontSetting(FPref.UI_CARD_IMAGE_RENDER_FONT_FAMILY, Forge.getLocalizer().getMessage("cbpCardTextFontFamily"),
+                Forge.getLocalizer().getMessage("nlCardTextFontFamily"), systemFonts), 0);
+        }
         if (GuiBase.isAndroid()) {
             lstSettings.addItem(new BooleanSetting(FPref.UI_LANDSCAPE_MODE,
                 Forge.getLocalizer().getMessage("lblLandscapeMode"),
@@ -1108,6 +1117,47 @@ public class SettingsPage extends TabPage<SettingsScreen> {
         public void drawPrefValue(Graphics g, FSkinFont font, FSkinColor color, float x, float y, float w, float h) {
             String value = getCurrentValue();
             g.drawText(value == null ? "" : value, font, color, x, y, w, h, false, Align.right, false);
+        }
+    }
+
+    //an installed font, or the font of the skin when none is chosen or the chosen one isn't installed
+    private class SystemFontSetting extends CustomSelectSetting {
+        private final Set<String> fonts;
+
+        SystemFontSetting(FPref pref0, String label0, String description0, Set<String> fonts0) {
+            super(pref0, label0, description0, Stream.concat(Stream.of(Forge.getLocalizer().getMessage("lblDefault")), fonts0.stream()).collect(Collectors.toList()));
+            fonts = fonts0;
+        }
+
+        @Override
+        protected String getCurrentValue() {
+            final String family = super.getCurrentValue();
+            return fonts.contains(family) ? family : Forge.getLocalizer().getMessage("lblDefault");
+        }
+
+        @Override
+        public void valueChanged(String newValue) {
+            final String family = fonts.contains(newValue) ? newValue : "";
+            final String warning = family.isEmpty() ? null : FSkinFont.getMissingCharactersWarning(Forge.getDeviceAdapter().getSystemFonts().get(family));
+            if (warning == null) {
+                apply(family);
+                return;
+            }
+            FOptionPane.showConfirmDialog(warning, family, Forge.getLocalizer().getMessage("lblApplyAnyway"), Forge.getLocalizer().getMessage("lblCancel"), result -> {
+                if (result) {
+                    apply(family);
+                }
+            });
+        }
+
+        private void apply(String family) {
+            super.valueChanged(family);
+            FOptionPane.showConfirmDialog(Forge.getLocalizer().getMessage("lblRestartForgeDescription"), Forge.getLocalizer().getMessage("lblRestartForge"),
+                Forge.getLocalizer().getMessage("lblRestart"), Forge.getLocalizer().getMessage("lblLater"), result -> {
+                    if (result) {
+                        Forge.restart(true);
+                    }
+                });
         }
     }
 

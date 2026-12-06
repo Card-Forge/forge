@@ -296,18 +296,8 @@ public class EffectAi extends SpellAbilityAi {
                 return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
             } else if (logic.equals("NonCastCreature")) {
                 // TODO: add support for more cases with more convoluted API setups
-                if (!game.getStack().isEmpty()) {
-                    SpellAbility topStack = game.getStack().peekAbility();
-                    final Player activator = topStack.getActivatingPlayer();
-                    if (activator.isOpponentOf(ai)) {
-                        boolean changeZone = topStack.getApi() == ApiType.ChangeZone || topStack.getApi() == ApiType.ChangeZoneAll;
-                        boolean toBattlefield = "Battlefield".equals(topStack.getParam("Destination"));
-                        boolean reanimator = "true".equalsIgnoreCase(topStack.getSVar("IsReanimatorCard"));
-                        if (changeZone && (toBattlefield || reanimator)) {
-                            if ("Creature".equals(topStack.getParam("ChangeType")) || topStack.getParamOrDefault("Defined", "").contains("Creature"))
-                                return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
-                        }
-                    }
+                if (opponentPutsCreatureOntoBattlefield(ai)) {
+                    return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
                 }
                 return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
             } else if (logic.equals("Fight")) {
@@ -867,5 +857,157 @@ public class EffectAi extends SpellAbilityAi {
             }
         }
         return super.willPayUnlessCost(payer, sa, cost, alreadyPaid, payers);
+    }
+
+    /**
+     * Whether the opponent's ability on top of the stack puts a creature onto the battlefield without casting it, which
+     * "exile it instead" effects (Hallowed Moonlight, Mistcaller, Containment Priest) answer. The ChangeZone is looked for
+     * in the whole chain: Eladamri, Korvecdal's ability is a ChooseCard whose sub-ability puts the chosen creature in.
+     */
+    public static boolean opponentPutsCreatureOntoBattlefield(final Player ai) {
+        final Game game = ai.getGame();
+        if (game.getStack().isEmpty()) {
+            return false;
+        }
+        final SpellAbility top = game.getStack().peekAbility();
+        final Player activator = top.getActivatingPlayer();
+        if (activator == null || !activator.isOpponentOf(ai)) {
+            return false;
+        }
+        SpellAbility chooser = null;
+        for (SpellAbility node = top; node != null; node = node.getSubAbility()) {
+            if (node.getApi() == ApiType.ChooseCard) {
+                chooser = node; // Eladamri, Korvecdal: the ChangeZone below moves the card this one chooses
+            }
+            final boolean changeZone = node.getApi() == ApiType.ChangeZone || node.getApi() == ApiType.ChangeZoneAll;
+            final boolean toBattlefield = "Battlefield".equals(node.getParam("Destination"));
+            final boolean reanimator = "true".equalsIgnoreCase(node.getSVar("IsReanimatorCard"));
+            if (changeZone && (toBattlefield || reanimator) && movesCreature(node)
+                    && creatureAvailable(node, chooser, activator)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Whether there is a creature card the ability can move: a ChangeZoneAll resolves with nothing to move, and the AI must
+     * not answer it (Mistcaller is sacrificed for nothing). The cards looked at are the ones the ability itself would take:
+     * its targets, the cards its ChooseCard can choose from, the cards it defines, or the ChangeType cards of the origin
+     * zones of the players it takes them from.
+     */
+    private static boolean creatureAvailable(final SpellAbility node, final SpellAbility chooser, final Player activator) {
+        final Card host = node.getHostCard();
+        final Game game = activator.getGame();
+        if (node.getApi() == ApiType.ChangeZoneAll) {
+            return creatureInChangeZoneAll(node, activator);
+        }
+        if (node.usesTargeting() && !node.getTargets().getTargetCards().isEmpty()) {
+            return anyCreature(node.getTargets().getTargetCards());
+        }
+        final String defined = node.getParam("Defined");
+        if ("ChosenCard".equals(defined)) {
+            if (chooser == null) {
+                return false; // nothing is chosen from, so nothing is moved
+            }
+            final List<ZoneType> zones = ZoneType.listValueOf(chooser.getParamOrDefault("ChoiceZone", "Battlefield"));
+            return anyCreature(CardLists.getValidCards(game.getCardsIn(zones),
+                    chooser.getParamOrDefault("Choices", "Card"), activator, chooser.getHostCard(), chooser));
+        }
+        if (defined != null) {
+            return anyCreature(AbilityUtils.getDefinedCards(host, defined, node));
+        }
+        if (!node.hasParam("ChangeType")) {
+            return false;
+        }
+        final String origin = node.getParamOrDefault("Origin", "All");
+        final List<ZoneType> zones = origin.equals("All")
+                ? List.of(ZoneType.Hand, ZoneType.Library, ZoneType.Graveyard, ZoneType.Exile)
+                : ZoneType.listValueOf(origin);
+        final Iterable<Player> players;
+        if (node.hasParam("DefinedPlayer")) {
+            players = AbilityUtils.getDefinedPlayers(host, node.getParam("DefinedPlayer"), node);
+        } else {
+            players = List.of(activator);
+        }
+        final CardCollection cards = new CardCollection();
+        for (final Player p : players) {
+            cards.addAll(p.getCardsIn(zones));
+        }
+        return anyCreature(CardLists.getValidCards(cards, node.getParam("ChangeType"), activator, host, node));
+    }
+
+    /**
+     * The cards a ChangeZoneAll takes, the way ChangeZoneAllEffect picks them: the origin zones of every player, unless
+     * the ability targets players or defines them ("Defined$ You", "ValidTgts$ Player"): then only theirs. The creatures
+     * of a player it does not touch do not count.
+     */
+    private static boolean creatureInChangeZoneAll(final SpellAbility node, final Player activator) {
+        if (!node.hasParam("ChangeType")) {
+            return false;
+        }
+        final Card host = node.getHostCard();
+        final Game game = activator.getGame();
+        final String origin = node.getParamOrDefault("Origin", "All");
+        final List<ZoneType> zones = origin.equals("All")
+                ? List.of(ZoneType.Hand, ZoneType.Library, ZoneType.Graveyard, ZoneType.Exile)
+                : ZoneType.listValueOf(origin);
+        final CardCollection cards = new CardCollection();
+        if ((!node.usesTargeting() && !node.hasParam("Defined")) || node.hasParam("UseAllOriginZones")) {
+            cards.addAll(game.getCardsIn(zones));
+        } else {
+            final Iterable<Player> players = node.hasParam("Defined")
+                    ? AbilityUtils.getDefinedPlayers(host, node.getParam("Defined"), node)
+                    : node.getTargets().getTargetPlayers();
+            for (final Player p : players) {
+                cards.addAll(p.getCardsIn(zones));
+            }
+        }
+        return anyCreature(CardLists.getValidCards(cards, node.getParam("ChangeType"), activator, host, node));
+    }
+
+    private static boolean anyCreature(final Iterable<Card> cards) {
+        for (final Card c : cards) {
+            if (c.isCreature()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Whether the card a ChangeZone moves is a creature: what it picks (ChangeType), what it defines, or what it targets
+     * (Reanimate, Karmic Guide: ValidTgts$ Creature). A ConditionPresent counts only when its ConditionDefined is the
+     * card that is moved: Eladamri, Korvecdal moves the chosen card if it is a creature, but Takklemaggot returns itself
+     * (an Aura) depending on the creature it chose, and nothing creature-like enters.
+     */
+    private static boolean movesCreature(final SpellAbility node) {
+        if (isCreatureRestriction(node.getParamOrDefault("ChangeType", ""))
+                || isCreatureRestriction(node.getParamOrDefault("Defined", ""))) {
+            return true;
+        }
+        if (node.usesTargeting() && !node.hasParam("ChangeType") && !node.hasParam("Defined")
+                && isCreatureRestriction(node.getParamOrDefault("ValidTgts", ""))) {
+            return true;
+        }
+        final String defined = node.getParam("Defined");
+        return defined != null && defined.equals(node.getParam("ConditionDefined"))
+                && isCreatureRestriction(node.getParamOrDefault("ConditionPresent", ""));
+    }
+
+    /**
+     * "Creature", "Creature.YouCtrl", "Card.Creature+Other", "ValidGraveyard Creature.ThisTurnEnteredFrom_Battlefield" (Thrilling
+     * Encore, Pyrrhic Revival: the restriction follows a word that names the zone): a Creature term, not "nonCreature" or a
+     * mere substring.
+     */
+    private static boolean isCreatureRestriction(final String restriction) {
+        for (final String alternative : restriction.split(",")) {
+            for (final String term : alternative.split("[.+\\s]")) {
+                if (term.equals("Creature")) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 }

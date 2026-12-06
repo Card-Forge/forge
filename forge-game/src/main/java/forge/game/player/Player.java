@@ -1683,6 +1683,7 @@ public class Player extends GameEntity implements Comparable<Player> {
         Collections.shuffle(list, MyRandom.getRandom());
 
         getZone(ZoneType.Library).setCards(getController().cheatShuffle(list));
+        knownTopCard = null;
 
         // Always Run triggers (701.20e)
         final Map<AbilityKey, Object> runParams = AbilityKey.mapFromPlayer(this);
@@ -2821,6 +2822,27 @@ public class Player extends GameEntity implements Comparable<Player> {
         return commanders;
     }
 
+    /** A card revealed and then left on top of this library. Shuffling ends the knowledge of where it is. */
+    private Card knownTopCard;
+
+    public void setKnownTopCard(final Card c) {
+        knownTopCard = c;
+    }
+
+    public Card getKnownTopCard() {
+        return knownTopCard;
+    }
+
+    /** Whether that card is still the top card. A card that changes zones is a new object. */
+    public boolean isKnownTopCardStillOnTop() {
+        final CardCollectionView library = getCardsIn(ZoneType.Library);
+        return knownTopCard != null && !library.isEmpty() && library.get(0) == knownTopCard;
+    }
+
+    public void copyKnownTopCardToSnapshot(Player toPlayer, Function<Card, Card> mapper) {
+        toPlayer.knownTopCard = isKnownTopCardStillOnTop() ? mapper.apply(knownTopCard) : null;
+    }
+
     public void copyCommandersToSnapshot(Player toPlayer, Function<Card, Card> mapper) {
         //Seems like the rest of the logic for copying players should be in this class too.
         //For now, doing this here can retain the links between commander effects and commanders.
@@ -2945,6 +2967,9 @@ public class Player extends GameEntity implements Comparable<Player> {
         byte ci = 0;
         for (final Card c : commanders) {
             ci |= c.getRules().getColorIdentity().getColor();
+            if (c.getRules().getAddsWildCardColor() && c.hasChosenColor()) {
+                ci |= MagicColor.fromName(c.getChosenColor());
+            }
         }
         ColorSet identity = ColorSet.fromMask(ci);
         return identity;

@@ -22,6 +22,7 @@ import org.testng.annotations.Test;
 import forge.ai.simulation.ActivationGuard;
 import forge.ai.simulation.DeckPlan;
 import forge.ai.simulation.OpeningHand;
+import forge.ai.simulation.PossibleTargetSelector;
 import forge.ai.simulation.SpellAbilityPicker;
 import forge.game.Game;
 import forge.game.GameObject;
@@ -148,6 +149,95 @@ public class AiReportScenarioTest extends AITest {
         Card lib(final String name, final Player p) { return addCardToZone(name, p, ZoneType.Library); }
         void lib(final String name, final int n, final Player p) { for (int i = 0; i < n; i++) { lib(name, p); } }
         Card exile(final String name, final Player p) { return addCardToZone(name, p, ZoneType.Exile); }
+        /** The card on top of the player's library (the Flat Monte Carlo runs fill libraries with creatures, so a scenario that depends on the top card sets it). */
+        Card libraryTop(final String name, final Player p) {
+            final Card card = lib(name, p);
+            p.getZone(ZoneType.Library).remove(card);
+            p.getZone(ZoneType.Library).add(card, 0);
+            return card;
+        }
+
+        /** The opponent's Eladamri, Korvecdal with its ability on the stack: a ChooseCard whose sub-ability puts the chosen creature onto the battlefield. */
+        void eladamriActivated() {
+            final Card eladamri = bf("Eladamri, Korvecdal", opp);
+            final SpellAbility sa = eladamri.getSpellAbilities().stream()
+                    .filter(a -> a.isActivatedAbility() && !a.isManaAbility()).findFirst().get();
+            sa.setActivatingPlayer(opp);
+            game.getStack().add(sa);
+            if (game.getStack().isEmpty()) { throw new IllegalStateException("the opponent's ability did not reach the stack"); }
+        }
+
+        /** An opponent's ability from the card's SVar on the stack (a trigger's effect, the way it resolves). */
+        void opponentStacks(final String name, final String svar) {
+            final Card card = bf(name, opp);
+            final SpellAbility sa = forge.game.ability.AbilityFactory.getAbility(card, svar);
+            sa.setActivatingPlayer(opp);
+            game.getStack().add(sa);
+            if (game.getStack().isEmpty()) { throw new IllegalStateException("the opponent's ability did not reach the stack"); }
+        }
+
+        /**
+         * Reanimate's effect on the stack as an activated ability of the card: a spell cannot be put on the stack from here
+         * (it is not moved to the stack zone), and the ability, not the card, is what the AI looks at.
+         */
+        void opponentReanimates() {
+            final Card card = bf("Reanimate", opp);
+            final SpellAbility sa = forge.game.ability.AbilityFactory.getAbility(
+                    "AB$ ChangeZone | Cost$ 0 | Origin$ Graveyard | Destination$ Battlefield | GainControl$ True | ValidTgts$ Creature | ChangeNum$ 1", card);
+            // an ability with no legal target is not put on the stack
+            sa.getTargets().add(addCardToZone("Grizzly Bears", opp, ZoneType.Graveyard));
+            sa.setActivatingPlayer(opp);
+            game.getStack().add(sa);
+            if (game.getStack().isEmpty()) { throw new IllegalStateException("the opponent's ability did not reach the stack"); }
+        }
+
+        /** An opponent's ability, written as a script, on the stack with a player already chosen as its target. */
+        void opponentStacksAbilityTargeting(final String abilityScript, final Player target) {
+            final Card card = bf("Grizzly Bears", opp);
+            final SpellAbility sa = forge.game.ability.AbilityFactory.getAbility(abilityScript, card);
+            sa.getTargets().add(target);
+            sa.setActivatingPlayer(opp);
+            game.getStack().add(sa);
+            if (game.getStack().isEmpty()) { throw new IllegalStateException("the opponent's ability did not reach the stack"); }
+        }
+
+        /** A creature of the player that died this turn (it entered the graveyard from the battlefield, as Thrilling Encore wants). */
+        void creatureDiesThisTurn(final Player p) {
+            game.getAction().moveToGraveyard(bf("Grizzly Bears", p), null);
+        }
+
+        /** An opponent's ability, written as the script of an activated ability, on the stack (host: a vanilla creature). */
+        void opponentStacksAbility(final String abilityScript) {
+            final Card card = bf("Grizzly Bears", opp);
+            final SpellAbility sa = forge.game.ability.AbilityFactory.getAbility(abilityScript, card);
+            sa.setActivatingPlayer(opp);
+            game.getStack().add(sa);
+            if (game.getStack().isEmpty()) { throw new IllegalStateException("the opponent's ability did not reach the stack"); }
+        }
+
+        /** Asmodeus the Archfiend with mana for both abilities, a full library, cards exiled with it and cards exiled by something else. */
+        void asmodeusSetup(final int life, final int exiledWithIt, final int exiledByOthers) {
+            ai.setLife(life, null);
+            bf("Swamp", 4, ai);
+            lib("Grizzly Bears", 20, ai);
+            final Card asmodeus = bf("Asmodeus the Archfiend", ai);
+            for (int i = 0; i < exiledWithIt; i++) {
+                // as the game does it: the card knows what exiled it and the exiler knows its cards ("ExiledWithSource" needs both)
+                final Card exiled = exile("Grizzly Bears", ai);
+                exiled.setExiledWith(asmodeus);
+                asmodeus.addExiledCard(exiled);
+            }
+            for (int i = 0; i < exiledByOthers; i++) { exile("Grizzly Bears", ai); }
+        }
+
+        /** Whether the AI's guard for one of Asmodeus's abilities (the draw of seven, the return that costs life) refuses it. */
+        boolean asmodeusRefuses(final ApiType api) {
+            final Card asmodeus = ai.getCardsIn(ZoneType.Battlefield).stream().filter(k -> k.getName().equals("Asmodeus the Archfiend")).findFirst().get();
+            final SpellAbility sa = asmodeus.getSpellAbilities().stream().filter(a -> a.getApi() == api).findFirst().get();
+            return api == ApiType.Draw
+                    ? forge.ai.ability.DrawAi.drawsIntoExile(ai, sa)
+                    : forge.ai.ability.ChangeZoneAllAi.losesLifePerReturnedCard(ai, sa, asmodeus, ZoneType.Exile);
+        }
 
         /** Plenty of mana of every colour for the AI. */
         void richMana() { for (final String l : new String[] { "Plains", "Island", "Swamp", "Mountain", "Forest" }) { bf(l, 3, ai); } }
@@ -365,6 +455,34 @@ public class AiReportScenarioTest extends AITest {
                                  final String card, final Setup s) {
         return new Scenario(id, t + " (should play " + card + ")", f, ph, aiTurn, s,
                 c -> c.plays(card) ? null : "AI did not play/activate " + card + c.why(card));
+    }
+
+    /** The equip ability of the Equipment the AI controls, ready to be judged. */
+    private static SpellAbility equipOf(final Ctx c, final String name) {
+        for (final Card k : c.ai.getCardsIn(ZoneType.Battlefield)) {
+            if (name.equals(k.getName())) {
+                return equipOf(c, k);
+            }
+        }
+        throw new IllegalStateException(name + " has no equip ability in play");
+    }
+
+    private static SpellAbility equipOf(final Ctx c, final Card gear) {
+        for (final SpellAbility sa : gear.getSpellAbilities()) {
+            if (sa.isEquip()) {
+                sa.setActivatingPlayer(c.ai);
+                return sa;
+            }
+        }
+        throw new IllegalStateException(gear + " has no equip ability");
+    }
+
+    /** What the AI has already done this turn with the Equipment: its equip activations, as the game notes them. */
+    private static void noteEquipActivations(final Ctx c, final Card gear, final int times) {
+        final SpellAbility equip = equipOf(c, gear);
+        for (int i = 0; i < times; i++) {
+            RunawayLoop.note(c.ai, equip);
+        }
     }
 
     private static Scenario noPlay(final String id, final String t, final Fid f, final String ph, final boolean aiTurn,
@@ -666,6 +784,27 @@ public class AiReportScenarioTest extends AITest {
                 c -> { final Card t = c.target(c.playOf("Lightning Bolt")); return t != null && t.getName().equals("Wurmcoil Engine") ? "Bolt aimed at Wurmcoil Engine" : null; }));
         l.add(noPlay("X0", "an {X} animate with no spare mana is paid with X=0 and repeated at every priority pass", Fid.EXACT, "DRAW", false, "Chimeric Staff",
                 c -> { c.bf("Chimeric Staff", c.ai); c.bf("Grizzly Bears", c.opp); }));
+        // a Gigantoplasm that copied an animated artifact is no creature: "{X}: base power and toughness X/X" changes nothing, yet X=0 was paid over and over
+        l.add(noPlay("gigantoplasm-artifact-upkeep", "a Gigantoplasm copy that is a noncreature artifact does not pay X=0 in the upkeep", Fid.APPROX, "UPKEEP", true, "Gigantoplasm",
+                c -> { c.bf("Island", 3, c.ai); noncreatureGigantoplasm(c); }));
+        l.add(noPlay("gigantoplasm-artifact-main1", "a Gigantoplasm copy that is a noncreature artifact does not pay X=0 in main 1", Fid.APPROX, M1, true, "Gigantoplasm",
+                c -> { c.bf("Island", 3, c.ai); noncreatureGigantoplasm(c); }));
+        l.add(noPlay("gigantoplasm-artifact-no-mana", "a Gigantoplasm copy that is a noncreature artifact and has no mana does not pay X=0", Fid.APPROX, M1, true, "Gigantoplasm",
+                c -> noncreatureGigantoplasm(c)));
+        // the exception: a Vehicle is no creature either, but it is one once crewed, so the P/T comparison stays (Gigantoplasm's ability copied onto
+        // Sky Skiff, 2/3). Asked of the AI controller, not of the guard: the heuristics' verdict, and the plays it offers
+        l.add(new Scenario("gigantoplasm-vehicle-verdict", "the heuristics approve sizing up a noncreature Vehicle (2/3) with X=4", Fid.APPROX, M1, true,
+                c -> { c.bf("Island", 4, c.ai); vehicleWithGigantoplasmAbility(c); },
+                c -> { final AiPlayDecision d = c.controller().canPlaySa(animateAbilityOf(c, "Sky Skiff"));
+                    return d == AiPlayDecision.WillPlay ? null : "the AI's verdict on X=4 for a 2/3 Vehicle is " + d + c.why("Sky Skiff"); }));
+        l.add(new Scenario("gigantoplasm-vehicle-grows", "a noncreature Vehicle with Gigantoplasm's ability is sized up when X (4) beats its 2/3", Fid.APPROX, M1, true,
+                c -> { c.bf("Island", 4, c.ai); vehicleWithGigantoplasmAbility(c); },
+                c -> c.plays().stream().anyMatch(sa -> sa.getHostCard() != null && "Sky Skiff".equals(sa.getHostCard().getName()) && !sa.isCrew())
+                        ? null : "the AI did not size up the Vehicle with X=4" + c.why("Sky Skiff")));
+        l.add(new Scenario("gigantoplasm-vehicle-no-gain", "control: with X=1 the same Vehicle gains nothing over its 2/3, so the AI leaves it alone", Fid.APPROX, M1, true,
+                c -> { c.bf("Island", c.ai); vehicleWithGigantoplasmAbility(c); },
+                c -> c.plays().stream().anyMatch(sa -> sa.getHostCard() != null && "Sky Skiff".equals(sa.getHostCard().getName()) && !sa.isCrew())
+                        ? "the AI sized up a 2/3 Vehicle with X=1" + c.trace : null));
         l.add(noPlay("4122", "Persist on Orcish Bowmasters", Fid.EXACT, M1, true, "Persist",
                 c -> { c.bf("Swamp", 3, c.ai); c.hand("Persist", c.ai); c.gy("Orcish Bowmasters", c.ai); }));
         l.add(noPlay("4124", "Underworld Breach with an empty graveyard", Fid.EXACT, M1, true, "Underworld Breach",
@@ -1605,6 +1744,16 @@ public class AiReportScenarioTest extends AITest {
                     final boolean pays = new forge.ai.ability.TapAi().willPayUnlessCost(c.ai, re, AbilityUtils.calculateUnlessCost(re, "PayLife<2>", false), false, null);
                     return pays == false ? null : "the AI " + (pays ? "paid" : "did not pay") + " 2 life for the Sacred Foundry (life " + c.ai.getLife() + ")";
                 }));
+        // 12929 (again): an opposing creature is no target for Rancor, so the shockland must still enter tapped
+        l.add(new Scenario("12929-aura-opp-creature-only", "Rancor and a 2-drop in hand, only the opponent has a creature: the shockland enters tapped", Fid.APPROX, M1, true,
+                c -> { c.bf("Mountain", 2, c.ai); c.bf("Birds of Paradise", c.opp); c.hand("Rancor", c.ai); c.hand("Sacred Foundry", c.ai); },
+                c -> {
+                    final Card land = c.ai.getCardsIn(ZoneType.Hand).stream().filter(k -> k.getName().equals("Sacred Foundry")).findFirst().get();
+                    final SpellAbility re = land.getReplacementEffects().get(0).ensureAbility();
+                    re.setActivatingPlayer(c.ai);
+                    final boolean pays = new forge.ai.ability.TapAi().willPayUnlessCost(c.ai, re, AbilityUtils.calculateUnlessCost(re, "PayLife<2>", false), false, null);
+                    return pays == false ? null : "the AI paid 2 life for the Sacred Foundry (life " + c.ai.getLife() + ")";
+                }));
         // 12986: Malevolent Rumble's Spawn pays for a second spell, so the third Overgrown Tomb is worth the two life
         l.add(new Scenario("12986-rumble-shockland", "Two Tombs and Malevolent Rumble with Emperor of Bones in hand: the third Tomb is worth two life", Fid.APPROX, M1, true,
                 c -> { c.bf("Overgrown Tomb", 2, c.ai); c.hand("Malevolent Rumble", c.ai); c.hand("Emperor of Bones", c.ai); c.hand("Overgrown Tomb", c.ai); },
@@ -1619,6 +1768,35 @@ public class AiReportScenarioTest extends AITest {
                 M1, true, "Malevolent Rumble", c -> {
                     c.bf("Overgrown Tomb", 3, c.ai); c.hand("Malevolent Rumble", c.ai); c.hand("Emperor of Bones", c.ai);
                     c.lib("Forest", 4, c.ai);
+                }));
+        // a curse Aura (Pacifism: AttachAILogic Curse, no IsCurse parameter) goes on an opponent's creature, a buff Aura on the AI's own
+        l.add(new Scenario("aura-curse-opp-creature", "Pacifism in hand and an opposing creature: the shockland is worth the two life", Fid.APPROX, M1, true,
+                c -> { c.bf("Mountain", c.ai); c.bf("Birds of Paradise", c.opp); c.hand("Pacifism", c.ai); c.hand("Sacred Foundry", c.ai); },
+                c -> {
+                    final Card land = c.ai.getCardsIn(ZoneType.Hand).stream().filter(k -> k.getName().equals("Sacred Foundry")).findFirst().get();
+                    final SpellAbility re = land.getReplacementEffects().get(0).ensureAbility();
+                    re.setActivatingPlayer(c.ai);
+                    final boolean pays = new forge.ai.ability.TapAi().willPayUnlessCost(c.ai, re, AbilityUtils.calculateUnlessCost(re, "PayLife<2>", false), false, null);
+                    return pays == true ? null : "the AI " + (pays ? "paid" : "did not pay") + " 2 life for the Sacred Foundry (life " + c.ai.getLife() + ")";
+                }));
+        // a hexproof creature matches Pacifism's ValidTgts but cannot be targeted, so it is no reason to pay for the shockland
+        l.add(new Scenario("aura-curse-opp-hexproof-only", "Pacifism in hand and only an opposing hexproof creature: the shockland enters tapped", Fid.APPROX, M1, true,
+                c -> { c.bf("Mountain", c.ai); c.bf("Gladecover Scout", c.opp); c.hand("Pacifism", c.ai); c.hand("Sacred Foundry", c.ai); },
+                c -> {
+                    final Card land = c.ai.getCardsIn(ZoneType.Hand).stream().filter(k -> k.getName().equals("Sacred Foundry")).findFirst().get();
+                    final SpellAbility re = land.getReplacementEffects().get(0).ensureAbility();
+                    re.setActivatingPlayer(c.ai);
+                    final boolean pays = new forge.ai.ability.TapAi().willPayUnlessCost(c.ai, re, AbilityUtils.calculateUnlessCost(re, "PayLife<2>", false), false, null);
+                    return pays == false ? null : "the AI paid 2 life for the Sacred Foundry to cast Pacifism on a hexproof creature (life " + c.ai.getLife() + ")";
+                }));
+        l.add(new Scenario("aura-curse-own-creature-only", "Pacifism in hand and only an own creature: it is no reason to pay for the shockland", Fid.APPROX, M1, true,
+                c -> { c.bf("Mountain", c.ai); c.bf("Birds of Paradise", c.ai); c.hand("Pacifism", c.ai); c.hand("Sacred Foundry", c.ai); },
+                c -> {
+                    final Card land = c.ai.getCardsIn(ZoneType.Hand).stream().filter(k -> k.getName().equals("Sacred Foundry")).findFirst().get();
+                    final SpellAbility re = land.getReplacementEffects().get(0).ensureAbility();
+                    re.setActivatingPlayer(c.ai);
+                    final boolean pays = new forge.ai.ability.TapAi().willPayUnlessCost(c.ai, re, AbilityUtils.calculateUnlessCost(re, "PayLife<2>", false), false, null);
+                    return pays == false ? null : "the AI " + (pays ? "paid" : "did not pay") + " 2 life for the Sacred Foundry (life " + c.ai.getLife() + ")";
                 }));
         // 12982: a spell that only aims at the AI's own permanents is no reason to pay for the land
         l.add(new Scenario("12982-ephemerate-fountain", "Hallowed Fountain and Ephemerate on turn one with no creature: the Fountain enters tapped", Fid.APPROX, M1, true,
@@ -2588,6 +2766,72 @@ public class AiReportScenarioTest extends AITest {
                 c -> { c.bf("Island", 3, c.ai); c.hand("Tishana's Tidebinder", c.ai); final Card m = c.bf("Mother of Runes", c.opp); /* getSpellAbilities().get(0) is the creature spell: the tap ability is the one that goes on the stack */
                     final SpellAbility sa = m.getSpellAbilities().stream().filter(SpellAbility::isActivatedAbility).findFirst().get(); sa.setActivatingPlayer(c.opp); sa.getTargets().add(m); c.game.getStack().add(sa);
                     if (c.game.getStack().isEmpty()) { throw new IllegalStateException("the opponent's ability did not reach the stack"); } }));
+        l.add(play("eladamri", "Hallowed Moonlight against Eladamri, Korvecdal putting a creature onto the battlefield", Fid.EXACT, M1, false, "Hallowed Moonlight",
+                c -> { c.bf("Plains", 4, c.ai); c.hand("Hallowed Moonlight", c.ai); c.hand("Grizzly Bears", c.opp); c.eladamriActivated(); }));
+        l.add(play("eladamri", "Containment Priest (flash) against Eladamri, Korvecdal putting a creature onto the battlefield", Fid.EXACT, M1, false, "Containment Priest",
+                c -> { c.bf("Plains", 4, c.ai); c.hand("Containment Priest", c.ai); c.hand("Grizzly Bears", c.opp); c.eladamriActivated(); }));
+        l.add(play("eladamri", "Mistcaller's sacrifice against Eladamri, Korvecdal putting a creature onto the battlefield", Fid.EXACT, M1, false, "Mistcaller",
+                c -> { c.bf("Plains", 4, c.ai); c.bf("Mistcaller", c.ai); c.hand("Grizzly Bears", c.opp); c.eladamriActivated(); }));
+        l.add(play("eladamri", "Hallowed Moonlight against Eladamri, Korvecdal with a creature on top of the library (only a land in hand)", Fid.EXACT, M1, false, "Hallowed Moonlight",
+                c -> { c.bf("Plains", 4, c.ai); c.hand("Hallowed Moonlight", c.ai); c.hand("Island", c.opp); c.libraryTop("Grizzly Bears", c.opp); c.eladamriActivated(); }));
+        // nothing to put onto the battlefield: only a land in hand and a land on top of the library
+        l.add(noPlay("eladamri", "Hallowed Moonlight against Eladamri, Korvecdal with no creature in hand or on top of the library", Fid.EXACT, M1, false, "Hallowed Moonlight",
+                c -> { c.bf("Plains", 4, c.ai); c.hand("Hallowed Moonlight", c.ai); c.hand("Island", c.opp); c.libraryTop("Island", c.opp); c.eladamriActivated(); }));
+        l.add(noPlay("eladamri", "Containment Priest against Eladamri, Korvecdal with no creature in hand or on top of the library", Fid.EXACT, M1, false, "Containment Priest",
+                c -> { c.bf("Plains", 4, c.ai); c.hand("Containment Priest", c.ai); c.hand("Island", c.opp); c.libraryTop("Island", c.opp); c.eladamriActivated(); }));
+        l.add(noPlay("eladamri", "Mistcaller is kept against Eladamri, Korvecdal with no creature in hand or on top of the library", Fid.EXACT, M1, false, "Mistcaller",
+                c -> { c.bf("Plains", 4, c.ai); c.bf("Mistcaller", c.ai); c.hand("Island", c.opp); c.libraryTop("Island", c.opp); c.eladamriActivated(); }));
+        l.add(noPlay("eladamri", "Mistcaller is kept when Takklemaggot returns itself (an Aura, not a creature)", Fid.EXACT, M1, false, "Mistcaller",
+                c -> { c.bf("Plains", 4, c.ai); c.bf("Mistcaller", c.ai); c.opponentStacks("Takklemaggot", "TrigChoose"); }));
+        l.add(noPlay("eladamri", "Hallowed Moonlight against Takklemaggot returning itself (not a creature)", Fid.EXACT, M1, false, "Hallowed Moonlight",
+                c -> { c.bf("Plains", 4, c.ai); c.hand("Hallowed Moonlight", c.ai); c.opponentStacks("Takklemaggot", "TrigChoose"); }));
+        l.add(play("eladamri", "Hallowed Moonlight against Reanimate (ValidTgts$ Creature)", Fid.EXACT, M1, false, "Hallowed Moonlight",
+                c -> { c.bf("Plains", 4, c.ai); c.hand("Hallowed Moonlight", c.ai); c.opponentReanimates(); }));
+        l.add(play("eladamri", "Mistcaller's sacrifice against Reanimate", Fid.EXACT, M1, false, "Mistcaller",
+                c -> { c.bf("Plains", 4, c.ai); c.bf("Mistcaller", c.ai); c.opponentReanimates(); }));
+        l.add(play("eladamri", "Hallowed Moonlight against Thrilling Encore (Defined$ ValidGraveyard Creature...)", Fid.EXACT, M1, false, "Hallowed Moonlight",
+                c -> { c.bf("Plains", 4, c.ai); c.hand("Hallowed Moonlight", c.ai); c.creatureDiesThisTurn(c.opp); c.opponentStacksAbility("AB$ ChangeZone | Cost$ 0 | Origin$ Graveyard | Destination$ Battlefield | Defined$ ValidGraveyard Creature.ThisTurnEnteredFrom_Battlefield | GainControl$ True"); }));
+        l.add(play("eladamri", "Mistcaller's sacrifice against Thrilling Encore", Fid.EXACT, M1, false, "Mistcaller",
+                c -> { c.bf("Plains", 4, c.ai); c.bf("Mistcaller", c.ai); c.creatureDiesThisTurn(c.opp); c.opponentStacksAbility("AB$ ChangeZone | Cost$ 0 | Origin$ Graveyard | Destination$ Battlefield | Defined$ ValidGraveyard Creature.ThisTurnEnteredFrom_Battlefield | GainControl$ True"); }));
+        // no creature died this turn: nothing for the Encore to return
+        l.add(noPlay("eladamri", "Hallowed Moonlight against Thrilling Encore with no creature that died this turn", Fid.EXACT, M1, false, "Hallowed Moonlight",
+                c -> { c.bf("Plains", 4, c.ai); c.hand("Hallowed Moonlight", c.ai); c.opponentStacksAbility("AB$ ChangeZone | Cost$ 0 | Origin$ Graveyard | Destination$ Battlefield | Defined$ ValidGraveyard Creature.ThisTurnEnteredFrom_Battlefield | GainControl$ True"); }));
+        l.add(noPlay("eladamri", "Mistcaller is kept against Thrilling Encore with no creature that died this turn", Fid.EXACT, M1, false, "Mistcaller",
+                c -> { c.bf("Plains", 4, c.ai); c.bf("Mistcaller", c.ai); c.opponentStacksAbility("AB$ ChangeZone | Cost$ 0 | Origin$ Graveyard | Destination$ Battlefield | Defined$ ValidGraveyard Creature.ThisTurnEnteredFrom_Battlefield | GainControl$ True"); }));
+        l.add(noPlay("eladamri", "Hallowed Moonlight against a return of nonCreature cards (ValidGraveyard Card.nonCreature)", Fid.EXACT, M1, false, "Hallowed Moonlight",
+                c -> { c.bf("Plains", 4, c.ai); c.hand("Hallowed Moonlight", c.ai); c.gy("Lightning Bolt", c.opp); c.opponentStacksAbility("AB$ ChangeZone | Cost$ 0 | Origin$ Graveyard | Destination$ Battlefield | Defined$ ValidGraveyard Card.nonCreature | GainControl$ True"); }));
+        // a ChangeZoneAll that targets a player moves only that player's cards: creatures in another graveyard do not count
+        l.add(noPlay("eladamri", "Hallowed Moonlight against a player-targeted ChangeZoneAll aimed at the AI, whose graveyard has no creature (the opponent's has)", Fid.EXACT, M1, false, "Hallowed Moonlight",
+                c -> { c.bf("Plains", 4, c.ai); c.hand("Hallowed Moonlight", c.ai); c.gy("Grizzly Bears", c.opp); c.opponentStacksAbilityTargeting("AB$ ChangeZoneAll | Cost$ 0 | ValidTgts$ Player | Origin$ Graveyard | Destination$ Battlefield | ChangeType$ Creature", c.ai); }));
+        l.add(noPlay("eladamri", "Mistcaller is kept against a player-targeted ChangeZoneAll aimed at the AI, whose graveyard has no creature (the opponent's has)", Fid.EXACT, M1, false, "Mistcaller",
+                c -> { c.bf("Plains", 4, c.ai); c.bf("Mistcaller", c.ai); c.gy("Grizzly Bears", c.opp); c.opponentStacksAbilityTargeting("AB$ ChangeZoneAll | Cost$ 0 | ValidTgts$ Player | Origin$ Graveyard | Destination$ Battlefield | ChangeType$ Creature", c.ai); }));
+        l.add(play("eladamri", "Hallowed Moonlight against a player-targeted ChangeZoneAll aimed at the AI, whose graveyard has a creature", Fid.EXACT, M1, false, "Hallowed Moonlight",
+                c -> { c.bf("Plains", 4, c.ai); c.hand("Hallowed Moonlight", c.ai); c.gy("Grizzly Bears", c.ai); c.opponentStacksAbilityTargeting("AB$ ChangeZoneAll | Cost$ 0 | ValidTgts$ Player | Origin$ Graveyard | Destination$ Battlefield | ChangeType$ Creature", c.ai); }));
+        l.add(play("eladamri", "Mistcaller's sacrifice against a player-targeted ChangeZoneAll aimed at the AI, whose graveyard has a creature", Fid.EXACT, M1, false, "Mistcaller",
+                c -> { c.bf("Plains", 4, c.ai); c.bf("Mistcaller", c.ai); c.gy("Grizzly Bears", c.ai); c.opponentStacksAbilityTargeting("AB$ ChangeZoneAll | Cost$ 0 | ValidTgts$ Player | Origin$ Graveyard | Destination$ Battlefield | ChangeType$ Creature", c.ai); }));
+        l.add(play("eladamri", "Hallowed Moonlight against an untargeted ChangeZoneAll (every graveyard) with a creature only in the opponent's", Fid.EXACT, M1, false, "Hallowed Moonlight",
+                c -> { c.bf("Plains", 4, c.ai); c.hand("Hallowed Moonlight", c.ai); c.gy("Grizzly Bears", c.opp); c.opponentStacksAbility("AB$ ChangeZoneAll | Cost$ 0 | Origin$ Graveyard | Destination$ Battlefield | ChangeType$ Creature"); }));
+        l.add(noPlay("eladamri", "Hallowed Moonlight with no creature entering (empty stack)", Fid.EXACT, M1, false, "Hallowed Moonlight",
+                c -> { c.bf("Plains", 4, c.ai); c.hand("Hallowed Moonlight", c.ai); c.bf("Eladamri, Korvecdal", c.opp); }));
+        // Asmodeus the Archfiend: the guards are asked directly (the AI's own choice to return the cards is partly a dice roll). The draw
+        // is refused when the life cannot cover what is exiled with it, the new cards and the eight-life reserve: 20 life covers 5
+        // exiled cards (5 + 7 = 12, leaving exactly the eight-life floor) and not 6 (6 + 7 = 13, leaving 7); the return when the life loss would leave the AI at 0 or less
+        l.add(new Scenario("asmodeus", "draw seven with 6 cards already exiled at 20 life (leaves 7, under the floor) is refused", Fid.EXACT, "MAIN2", true,
+                c -> c.asmodeusSetup(20, 6, 0), c -> c.asmodeusRefuses(ApiType.Draw) ? null : "the draw was not refused"));
+        l.add(new Scenario("asmodeus", "draw seven with 5 cards already exiled at 20 life (leaves exactly the floor of 8) is allowed", Fid.EXACT, "MAIN2", true,
+                c -> c.asmodeusSetup(20, 5, 0), c -> c.asmodeusRefuses(ApiType.Draw) ? "the draw was refused at exactly the life floor" : null));
+        l.add(new Scenario("asmodeus", "draw seven with 4 cards already exiled at 20 life is allowed", Fid.EXACT, "MAIN2", true,
+                c -> c.asmodeusSetup(20, 4, 0), c -> c.asmodeusRefuses(ApiType.Draw) ? "the draw was refused" : null));
+        l.add(new Scenario("asmodeus", "draw seven with plenty of life and nothing exiled is allowed", Fid.EXACT, "MAIN2", true,
+                c -> c.asmodeusSetup(40, 0, 0), c -> c.asmodeusRefuses(ApiType.Draw) ? "the draw was refused" : null));
+        l.add(new Scenario("asmodeus", "cards exiled by something else do not count against the draw", Fid.EXACT, "MAIN2", true,
+                c -> c.asmodeusSetup(20, 0, 10), c -> c.asmodeusRefuses(ApiType.Draw) ? "the draw was refused" : null));
+        l.add(new Scenario("asmodeus", "return 5 exiled cards at 5 life (lethal) is refused", Fid.EXACT, "MAIN2", true,
+                c -> c.asmodeusSetup(5, 5, 0), c -> c.asmodeusRefuses(ApiType.ChangeZoneAll) && !c.plays("Asmodeus the Archfiend") ? null : "the lethal return was not refused"));
+        l.add(new Scenario("asmodeus", "return 5 exiled cards at 6 life (leaves 1) is not refused", Fid.EXACT, "MAIN2", true,
+                c -> c.asmodeusSetup(6, 5, 0), c -> c.asmodeusRefuses(ApiType.ChangeZoneAll) ? "the affordable return was refused" : null));
+        l.add(new Scenario("asmodeus", "cards exiled by something else do not count against the return", Fid.EXACT, "MAIN2", true,
+                c -> c.asmodeusSetup(5, 2, 10), c -> c.asmodeusRefuses(ApiType.ChangeZoneAll) ? "the return was refused" : null));
         l.add(new Scenario("4054", "burn into Unsettled Mariner with exactly one mana (cannot pay the tax)", Fid.EXACT, M1, true,
                 c -> { c.bf("Mountain", c.ai); c.hand("Lightning Bolt", c.ai); c.bf("Unsettled Mariner", c.opp); },
                 c -> { final Card t = c.target(c.playOf("Lightning Bolt")); return t != null && t.getName().equals("Unsettled Mariner") ? "targeted the Mariner" : null; }));
@@ -2735,6 +2979,37 @@ public class AiReportScenarioTest extends AITest {
                 c -> { c.bf("Lightning Greaves", c.ai); c.bf("Grizzly Bears", c.ai); c.bf("Grizzly Bears", c.opp); }));
         l.add(noPlay("FMC-equip0", "Lightning Greaves is not moved onto the creature it already equips", Fid.APPROX, M1, true, "Lightning Greaves",
                 c -> { final Card g = c.bf("Lightning Greaves", c.ai); final Card b = c.bf("Grizzly Bears", c.ai); g.attachToEntity(b, null); c.bf("Grizzly Bears", c.opp); }));
+        // an equip {0} is free to swap between two creatures: once it has moved this turn the Equipment stays (Greaves swapped for ~10s)
+        l.add(noPlay("FMC-equip0", "Lightning Greaves is not swapped between two creatures again after it has moved this turn", Fid.APPROX, M1, true, "Lightning Greaves",
+                c -> { final Card g = c.bf("Lightning Greaves", c.ai); final Card a = c.bf("Grizzly Bears", c.ai); c.bf("Grizzly Bears", c.ai); g.attachToEntity(a, null);
+                    c.bf("Grizzly Bears", c.opp); noteEquipActivations(c, g, 2); }));
+        l.add(new Scenario("FMC-equip0", "control: Lightning Greaves may still move to the other creature before it has moved this turn", Fid.APPROX, M1, true,
+                c -> { final Card g = c.bf("Lightning Greaves", c.ai); final Card a = c.bf("Grizzly Bears", c.ai); c.bf("Grizzly Bears", c.ai); g.attachToEntity(a, null); },
+                c -> {
+                    final SpellAbility equip = equipOf(c, "Lightning Greaves");
+                    final String problem = ActivationGuard.problem(c.ai, equip);
+                    return problem == null ? null : "the guard refused the first move of the Greaves: " + problem;
+                }));
+        // the limit is the Equipment permanent's own: a second Greaves has not moved this turn, whatever the first did
+        l.add(new Scenario("FMC-equip0", "two Lightning Greaves: the one that has not moved this turn may still move", Fid.APPROX, M1, true,
+                c -> { final Card g1 = c.bf("Lightning Greaves", c.ai); final Card g2 = c.bf("Lightning Greaves", c.ai);
+                    g1.attachToEntity(c.bf("Grizzly Bears", c.ai), null); g2.attachToEntity(c.bf("Grizzly Bears", c.ai), null); c.bf("Grizzly Bears", c.ai);
+                    noteEquipActivations(c, g1, 2); },
+                c -> {
+                    final List<Card> greaves = new ArrayList<>();
+                    for (final Card k : c.ai.getCardsIn(ZoneType.Battlefield)) { if ("Lightning Greaves".equals(k.getName())) { greaves.add(k); } }
+                    final String first = ActivationGuard.problem(c.ai, equipOf(c, greaves.get(0)));
+                    final String second = ActivationGuard.problem(c.ai, equipOf(c, greaves.get(1)));
+                    if (first == null) { return "the Greaves that moved twice may move again"; }
+                    return second == null ? null : "the second Greaves is refused after only the first one moved: " + second;
+                }));
+        l.add(new Scenario("FMC-equip0", "control: an equip that costs mana is not limited by the equip {0} rule", Fid.APPROX, M1, true,
+                c -> { final Card g = c.bf("Bonesplitter", c.ai); final Card a = c.bf("Grizzly Bears", c.ai); c.bf("Grizzly Bears", c.ai); g.attachToEntity(a, null);
+                    noteEquipActivations(c, g, 2); },
+                c -> {
+                    final String problem = ActivationGuard.problem(c.ai, equipOf(c, "Bonesplitter"));
+                    return problem == null ? null : "the guard refused a paid equip: " + problem;
+                }));
         l.add(new Scenario("FMC-ozolith", "Ozolith, the Shattered Spire puts its counter on a creature, not on a noncreature artifact", Fid.APPROX, "MAIN1", true,
                 c -> { c.bf("Forest", 2, c.ai); c.bf("Ozolith, the Shattered Spire", c.ai); c.bf("Sol Ring", c.ai); c.bf("Darksteel Relic", c.ai); c.bf("Grizzly Bears", c.ai); },
                 c -> {
@@ -3090,6 +3365,36 @@ public class AiReportScenarioTest extends AITest {
                 },
                 c -> activatedAtMostOnce(c, "Ley Druid")));
 
+        // the reports behind it: Samite Healer, Ley Druid and Prodigal Sorcerer used again and again, always facing lethal damage after blocks. A tapped
+        // or summoning-sick source cannot pay its {T}: the heuristics answer "can't play" (not "can't afford") for it, and discovery let that through
+        final Setup lethalAttack = c -> {
+            c.ai.setLife(3, null);
+            final Card att = c.bf("Hill Giant", c.opp);
+            final Combat combat = new Combat(c.opp);
+            combat.addAttacker(att, c.ai);
+            c.game.getPhaseHandler().setCombat(combat);
+        };
+        l.add(new Scenario("tapper-tapped-lethal", "a tapped Samite Healer facing lethal damage after blocks is not offered, not discovered, not payable", Fid.APPROX,
+                "COMBAT_DECLARE_BLOCKERS", false,
+                c -> { c.bf("Plains", c.ai); c.bf("Samite Healer", c.ai).setTapped(true); lethalAttack.run(c); },
+                c -> unpayableTapperIsNeverUsed(c, "Samite Healer")));
+        l.add(new Scenario("tapper-sick-lethal", "a summoning-sick Prodigal Sorcerer facing lethal damage after blocks is not offered, not discovered, not payable", Fid.APPROX,
+                "COMBAT_DECLARE_BLOCKERS", false,
+                c -> { c.bf("Island", c.ai); c.bf("Prodigal Sorcerer", c.ai).setSickness(true); lethalAttack.run(c); },
+                c -> unpayableTapperIsNeverUsed(c, "Prodigal Sorcerer")));
+        l.add(new Scenario("tapper-tapped-ley-druid", "a tapped Ley Druid with a tapped land is not offered, not discovered, not payable", Fid.APPROX, "MAIN2", true,
+                c -> {
+                    c.bf("Forest", 3, c.ai);
+                    c.bf("Forest", c.ai).setTapped(true);
+                    c.bf("Ley Druid", c.ai).setTapped(true);
+                    c.hand("Giant Spider", c.ai);
+                },
+                c -> unpayableTapperIsNeverUsed(c, "Ley Druid")));
+        l.add(new Scenario("tapper-control", "control: an untapped Samite Healer that is not sick can pay its {T}", Fid.APPROX, "COMBAT_DECLARE_BLOCKERS", false,
+                c -> { c.bf("Plains", c.ai); c.bf("Samite Healer", c.ai); lethalAttack.run(c); },
+                c -> ComputerUtilCost.canPaySourceStateCost(tapAbilityOf(c, "Samite Healer"), c.ai) ? null
+                        : "the guard calls a Samite Healer that can tap unpayable"));
+
         // ---------------- Bloodline Keeper: the second ability (transform with five Vampires)
         l.add(new Scenario("bloodline-keeper-transform", "with five Vampires Bloodline Keeper is transformed (the {B} ability)", Fid.EXACT, M1, true,
                 c -> { c.richMana(); c.bf("Bloodline Keeper", c.ai); c.bf("Vampire Nighthawk", 4, c.ai); },
@@ -3215,6 +3520,12 @@ public class AiReportScenarioTest extends AITest {
         l.add(new Scenario("13111-phelia-own-etb-first", "Phelia does not attack into a Hill Giant when her trigger would blink her own Elvish Visionary instead", Fid.APPROX, "COMBAT_DECLARE_ATTACKERS", true,
                 c -> { c.bf("Phelia, Exuberant Shepherd", c.ai); c.bf("Elvish Visionary", c.ai); c.bf("Hill Giant", c.opp); },
                 c -> c.attackers().stream().anyMatch(a -> a.getName().startsWith("Phelia")) ? "AI attacked with Phelia, counting on an exile that goes to Elvish Visionary" : null));
+        // #13104: with only two-drops in hand the tapped shockland and Dryad Arbor are equal on mana; the sick Arbor goes first
+        l.add(play("13104-dryad-arbor-first", "Ledgewalker, Daybreak Coronet, Dryad Arbor, Horizon Canopy and Temple Garden in hand on turn one", Fid.APPROX,
+                M1, true, "Dryad Arbor", c -> {
+                    c.hand("Silhana Ledgewalker", c.ai); c.hand("Daybreak Coronet", c.ai); c.hand("Dryad Arbor", c.ai);
+                    c.hand("Horizon Canopy", c.ai); c.hand("Temple Garden", c.ai);
+                }));
         // #13125: Domain wants basic land types, a fetch or a land drop that adds none is a wasted one - but not at the cost of the colour a spell in hand is waiting for
         l.add(new Scenario("13125-domain-fetch", "Arid Mesa fetches Indatha Triome (a new basic type) with Leyline Binding in hand, not Temple Garden (nothing new)", Fid.EXACT, M1, true,
                 c -> { c.bf("Lush Portico", c.ai); c.bf("Arid Mesa", c.ai); c.hand("Leyline Binding", c.ai); c.lib("Temple Garden", c.ai); c.lib("Indatha Triome", c.ai); c.lib("Plains", c.ai); },
@@ -3723,6 +4034,92 @@ public class AiReportScenarioTest extends AITest {
      * through its controller (costs paid, the stack resolved in between). A {T} ability can be used once: every further play
      * means its cost was not really paid.
      */
+    /** The {T} ability of the AI's permanent of that name, ready to be judged. */
+    private static SpellAbility tapAbilityOf(final Ctx c, final String host) {
+        for (final Card k : c.ai.getCardsIn(ZoneType.Battlefield)) {
+            if (host.equals(k.getName())) {
+                for (final SpellAbility sa : k.getSpellAbilities()) {
+                    if (sa.isActivatedAbility() && !sa.isManaAbility() && sa.getPayCosts() != null && sa.getPayCosts().hasTapCost()) {
+                        sa.setActivatingPlayer(c.ai);
+                        return sa;
+                    }
+                }
+            }
+        }
+        throw new IllegalStateException(host + " has no {T} ability in play");
+    }
+
+    /**
+     * A {T} ability whose source is tapped or summoning sick must reach nobody: the AI does not offer it, no verdict of the heuristics
+     * lets the rollouts' discovery add it, and forced onto the stack anyway it is not paid (no free activation).
+     */
+    private String unpayableTapperIsNeverUsed(final Ctx c, final String host) {
+        final SpellAbility sa = tapAbilityOf(c, host);
+        if (ComputerUtilCost.canPaySourceStateCost(sa, c.ai)) {
+            throw new AssertionError("setup: " + host + " can pay its {T}, there is nothing to guard");
+        }
+        final AiController aic = c.controller();
+        for (final AiPlayDecision d : AiPlayDecision.values()) {
+            if (aic.isLegalDiscovery(sa, d)) {
+                return "discovery accepted " + host + " with the verdict " + d + " while its {T} cannot be paid";
+            }
+        }
+        if (c.plays(host)) {
+            return "the AI offered " + host + " while its {T} cannot be paid";
+        }
+        final int onStack = c.game.getStack().size();
+        c.ctl().playChosenSpellAbility(sa);
+        if (c.game.getStack().size() != onStack) {
+            return host + " was put on the stack without paying its {T}";
+        }
+        return null;
+    }
+
+    /**
+     * What copying an animated artifact with Gigantoplasm leaves: an artifact that is no creature, with the copy's granted
+     * "{X}: CARDNAME has base power and toughness X/X" (permanent). Built from the card, which has no such ability itself.
+     */
+    private static Card noncreatureGigantoplasm(final Ctx c) {
+        final Card giga = c.bf("Gigantoplasm", c.ai);
+        final forge.card.CardType artifact = new forge.card.CardType(true);
+        artifact.add("Artifact");
+        giga.addChangedCardTypes(artifact, null, false, java.util.EnumSet.of(forge.card.RemoveType.CardTypes, forge.card.RemoveType.SubTypes),
+                c.game.getNextTimestamp(), 0, true, false);
+        giga.setSVar("X", "Count$xPaid");
+        giga.addSpellAbility(forge.game.ability.AbilityFactory.getAbility(giga, "Gigantoplasm"));
+        if (giga.isCreature()) {
+            throw new AssertionError("setup: the Gigantoplasm copy is still a creature");
+        }
+        return giga;
+    }
+
+    /** A Vehicle that is no creature (not crewed) with the "{X}: base power and toughness X/X" a Gigantoplasm copy has. */
+    private static Card vehicleWithGigantoplasmAbility(final Ctx c) {
+        final Card vehicle = c.bf("Sky Skiff", c.ai);
+        vehicle.setSVar("X", "Count$xPaid");
+        vehicle.addSpellAbility(forge.game.ability.AbilityFactory.getAbility(
+                "AB$ Animate | Cost$ X | Power$ X | Toughness$ X | Duration$ Permanent | SpellDescription$ CARDNAME has base power and toughness of X/X.", vehicle));
+        if (vehicle.isCreature()) {
+            throw new AssertionError("setup: the Vehicle is a creature");
+        }
+        return vehicle;
+    }
+
+    /** The animate ability of the AI's permanent of that name, ready to be judged. */
+    private static SpellAbility animateAbilityOf(final Ctx c, final String host) {
+        for (final Card k : c.ai.getCardsIn(ZoneType.Battlefield)) {
+            if (host.equals(k.getName())) {
+                for (final SpellAbility sa : k.getSpellAbilities()) {
+                    if (sa.getApi() == forge.game.ability.ApiType.Animate) {
+                        sa.setActivatingPlayer(c.ai);
+                        return sa;
+                    }
+                }
+            }
+        }
+        throw new IllegalStateException(host + " has no animate ability in play");
+    }
+
     private String activatedAtMostOnce(final Ctx c, final String host) {
         final PlayerControllerAi pc = c.ctl();
         int activations = 0;
@@ -3860,6 +4257,331 @@ public class AiReportScenarioTest extends AITest {
         AssertJUnit.assertNotNull("Negan's trigger has no player as its target", aimed);
         AssertJUnit.assertEquals("Negan's trigger went at " + aimed + ", the player with nothing but lands, instead of the one with creatures",
                 rival, aimed);
+    }
+
+    /** Every target the Flat Monte Carlo target selector offers for the ability, one after the other. */
+    private static List<Card> targetsOffered(final SpellAbility sa) {
+        final PossibleTargetSelector selector = new PossibleTargetSelector(sa, sa, 0);
+        final List<Card> offered = new ArrayList<>();
+        while (selector.selectNextTargets()) {
+            offered.add(sa.getTargets().getFirstTargetedCard());
+        }
+        return offered;
+    }
+
+    /** Issue #9808: Repurposing Bay sacrificed a 0 mana permanent with no artifact of mana value 1 in the library. */
+    @Test
+    public void repurposingBaySacrificesTheArtifactThatHasAnUpgrade() {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        final Card bay = addCard("Repurposing Bay", ai);
+        final Card thopter = addCard("Ornithopter", ai);
+        final Card stone = addCard("Mind Stone", ai);
+        addCardToZone("Worn Powerstone", ai, ZoneType.Library); // mana value 3: only Mind Stone leads to it
+        addCards("Island", 3, ai);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN2, ai);
+        game.getAction().checkStateEffects(true);
+
+        final SpellAbility upgrade = firstActivatedAbility(bay, ai);
+        AssertJUnit.assertTrue(forge.ai.ability.ChangeZoneAi.planSacAndUpgrade(ai, upgrade));
+        final forge.game.card.CardCollection options = new forge.game.card.CardCollection();
+        options.add(thopter);
+        options.add(stone);
+        AssertJUnit.assertSame(stone, ComputerUtil.getCardPreference(ai, bay, "SacCost", options, upgrade));
+    }
+
+    /** Issue #9808: with no upgrade for anything it could sacrifice, the AI does not activate, by discovery either. */
+    @Test
+    public void repurposingBayIsNotActivatedWithoutAnUpgrade() {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        final Card bay = addCard("Repurposing Bay", ai);
+        addCard("Ornithopter", ai);
+        addCardToZone("Worn Powerstone", ai, ZoneType.Library);
+        addCards("Island", 3, ai);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN2, ai);
+        game.getAction().checkStateEffects(true);
+
+        final SpellAbility upgrade = firstActivatedAbility(bay, ai);
+        final AiController controller = ((PlayerControllerAi) ai.getController()).getAi();
+        AssertJUnit.assertFalse(controller.isLegalDiscovery(upgrade, AiPlayDecision.CantPlayAi));
+    }
+
+    /** Spawning Pod uses SacAndUpgrade with a Type$ and no ChangeType$: the planner must read it, not crash. */
+    @Test
+    public void spawningPodIsPlannedFromItsType() {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        final Card pod = addCard("Spawning Pod", ai);
+        addCard("Llanowar Elves", ai);
+        addCardToZone("Runeclaw Bear", ai, ZoneType.Library); // mana value 2, one more than the Elves
+        addCards("Forest", 1, ai);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN2, ai);
+        game.getAction().checkStateEffects(true);
+
+        AssertJUnit.assertTrue(forge.ai.ability.ChangeZoneAi.planSacAndUpgrade(ai, firstActivatedAbility(pod, ai)));
+    }
+
+    /** Enigmatic Incarnation sacrifices an enchantment: its AI preference has to name what its cost accepts. */
+    @Test
+    public void enigmaticIncarnationPlansToSacrificeAnotherEnchantment() {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        final Card incarnation = addCard("Enigmatic Incarnation", ai);
+        final Card library = addCard("Sylvan Library", ai); // mana value 2
+        addCardToZone("Centaur Courser", ai, ZoneType.Library); // mana value 3
+        game.getPhaseHandler().devModeSet(PhaseType.END_OF_TURN, ai);
+        game.getAction().checkStateEffects(true);
+
+        final SpellAbility search = forge.game.ability.AbilityFactory.getAbility(incarnation.getSVar("TrigSearch"), incarnation);
+        search.setActivatingPlayer(ai);
+        AssertJUnit.assertTrue(forge.ai.ability.ChangeZoneAi.planSacAndUpgrade(ai, search));
+        final forge.game.card.CardCollection options = new forge.game.card.CardCollection();
+        options.add(library);
+        AssertJUnit.assertSame(library, ComputerUtil.getCardPreference(ai, incarnation, "SacCost", options, search));
+    }
+
+    /** Report: Nylea, Keen-Eyed revealed the same noncreature card again and again. Flooded, the AI bins a land. */
+    @Test
+    public void nyleaKeenEyedBinsALandItDoesNotNeed() {
+        final Player ai = resolveNyleaOnAForest(6);
+
+        AssertJUnit.assertEquals(1, ai.getCardsIn(ZoneType.Graveyard).size());
+        AssertJUnit.assertEquals(5, ai.getCardsIn(ZoneType.Library).size());
+    }
+
+    /** Short of lands the AI keeps the land, and then does not pay to reveal it again. */
+    @Test
+    public void nyleaKeenEyedKeepsANeededLandAndDoesNotRevealItAgain() {
+        final Player ai = resolveNyleaOnAForest(3);
+
+        AssertJUnit.assertTrue(ai.getCardsIn(ZoneType.Graveyard).isEmpty());
+        final Card nylea = findCardWithName(ai.getGame(), "Nylea, Keen-Eyed");
+        AssertJUnit.assertTrue(forge.ai.ability.DigAi.isPayingToSeeKeptCard(ai, firstActivatedAbility(nylea, ai)));
+    }
+
+    /** A simulation copy knows the kept card too, and the rollouts' re-deal of hidden cards leaves it on top. */
+    @Test
+    public void nyleaKeptCardIsKnownInASimulationCopy() {
+        final Player ai = resolveNyleaOnAForest(3);
+        // something else under it, so that a re-deal has cards to swap with
+        for (int i = 0; i < 6; i++) {
+            ai.getZone(ZoneType.Library).add(createCard("Runeclaw Bear", ai));
+        }
+
+        final forge.ai.simulation.GameCopier copier = new forge.ai.simulation.GameCopier(ai.getGame());
+        final Game copy = copier.makeCopy();
+        final Player simAi = copier.find(ai);
+        AssertJUnit.assertTrue(simAi.isKnownTopCardStillOnTop());
+
+        for (int seed = 0; seed < 20; seed++) {
+            forge.ai.simulation.HiddenInfoShuffler.shuffle(copy, copier, ai, new java.util.Random(seed));
+            AssertJUnit.assertTrue(simAi.isKnownTopCardStillOnTop());
+        }
+    }
+
+    /** After a shuffle the card is no longer known to be on top, even if it happens to be there. */
+    @Test
+    public void nyleaKeptCardIsForgottenOnShuffle() {
+        final Player ai = resolveNyleaOnAForest(3);
+        AssertJUnit.assertTrue(ai.isKnownTopCardStillOnTop());
+
+        ai.shuffle(null);
+
+        AssertJUnit.assertFalse(ai.isKnownTopCardStillOnTop());
+    }
+
+    /** A rearrangement moves the same object within the library: it is forgotten even if it ends up on top again. */
+    @Test
+    public void nyleaKeptCardIsForgottenWhenTheLibraryIsRearranged() {
+        final Player ai = resolveNyleaOnAForest(3);
+        final Card kept = ai.getCardsIn(ZoneType.Library).get(0);
+
+        ai.getGame().getAction().moveToLibrary(kept, 0, null);
+
+        AssertJUnit.assertSame(kept, ai.getCardsIn(ZoneType.Library).get(0));
+        AssertJUnit.assertFalse(ai.isKnownTopCardStillOnTop());
+    }
+
+    /** Moving some other card within the library tells nothing new about the kept one. */
+    @Test
+    public void nyleaKeptCardIsStillKnownWhenAnotherCardMoves() {
+        final Player ai = resolveNyleaOnAForest(3);
+
+        ai.getGame().getAction().moveToBottomOfLibrary(ai.getCardsIn(ZoneType.Library).get(1), null);
+
+        AssertJUnit.assertTrue(ai.isKnownTopCardStillOnTop());
+    }
+
+    private Player resolveNyleaOnAForest(final int landsInPlay) {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        final Card nylea = addCard("Nylea, Keen-Eyed", ai);
+        addCards("Forest", landsInPlay, ai);
+        for (int i = 0; i < 6; i++) {
+            addCardToZone("Forest", ai, ZoneType.Library);
+        }
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN2, ai);
+        game.getAction().checkStateEffects(true);
+
+        final SpellAbility reveal = firstActivatedAbility(nylea, ai);
+        reveal.setActivatingPlayer(ai);
+        forge.game.ability.AbilityUtils.resolve(reveal);
+        return ai;
+    }
+
+    private static SpellAbility firstActivatedAbility(final Card card, final Player activator) {
+        for (final SpellAbility sa : card.getSpellAbilities()) {
+            if (sa.isActivatedAbility() && !sa.isManaAbility()) {
+                sa.setActivatingPlayer(activator);
+                return sa;
+            }
+        }
+        throw new IllegalStateException("no activated ability on " + card);
+    }
+
+    /**
+     * Report: the AI (Experimental profile) sacrificed Armor Thrull to put a counter on the sacrificed Armor Thrull, which
+     * fizzled. It had three Thrulls: the similar-target skipper keeps the first Thrull and drops the others, so when the first
+     * one was the host the only Thrull offered was the one being sacrificed.
+     */
+    @Test
+    public void armorThrullNeverTargetsItselfWhenItIsSacrificed() {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        final Card host = addCard("Armor Thrull", ai);
+        addCard("Armor Thrull", ai);
+        addCard("Armor Thrull", ai);
+        final Card bears = addCard("Grizzly Bears", ai);
+        final List<Card> offered = targetsOffered(firstActivatedAbility(host, ai));
+        AssertJUnit.assertFalse("the sacrificed Armor Thrull is offered as its own target: " + offered, offered.contains(host));
+        AssertJUnit.assertTrue("Grizzly Bears is not offered as a target: " + offered, offered.contains(bears));
+    }
+
+    @Test
+    public void armorThrullStillTargetsAnotherThrull() {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        final Card host = addCard("Armor Thrull", ai);
+        final Card other = addCard("Armor Thrull", ai);
+        final List<Card> offered = targetsOffered(firstActivatedAbility(host, ai));
+        AssertJUnit.assertEquals("only the other Thrull is a target: " + offered, 1, offered.size());
+        AssertJUnit.assertSame(other, offered.get(0));
+    }
+
+    @Test
+    public void loneArmorThrullHasNothingToTarget() {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        final Card host = addCard("Armor Thrull", ai);
+        AssertJUnit.assertTrue("a lone Thrull only has itself to target", targetsOffered(firstActivatedAbility(host, ai)).isEmpty());
+    }
+
+    @Test
+    public void abilityWithoutSacrificeCostMayTargetItsHost() {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        final Card host = addCard("Master Decoy", ai); // {W},{T}: tap target creature
+        AssertJUnit.assertTrue("an ability that does not sacrifice its host may still target it",
+                targetsOffered(firstActivatedAbility(host, ai)).contains(host));
+    }
+
+    /**
+     * Report: the AI repeatedly tapped Glissa Sunseeker to destroy artifacts with a non-zero mana value without any mana in
+     * its pool, so nothing happened. The script is AI:RemoveDeck:All, which left the play to Flat Monte Carlo's discovery.
+     */
+    @Test
+    public void glissaSunseekerIsNotDiscoveredWithoutMatchingUnspentMana() {
+        final Game game = initAndCreateGame();
+        final Player opp = game.getPlayers().get(0);
+        final Player ai = game.getPlayers().get(1);
+        final Card glissa = addCard("Glissa Sunseeker", ai);
+        glissa.setSickness(false);
+        final Card icy = addCard("Icy Manipulator", opp);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN1, ai);
+        game.getAction().checkStateEffects(true);
+
+        final SpellAbility destroy = firstActivatedAbility(glissa, ai);
+        destroy.getTargets().add(icy);
+        final AiController controller = ((PlayerControllerAi) ai.getController()).getAi();
+        AssertJUnit.assertFalse("an empty pool cannot destroy a permanent of mana value 4",
+                controller.isLegalDiscovery(destroy, AiPlayDecision.ConditionsNotMet));
+    }
+
+    /** An empty pool matches mana value 0: the Mox is a legal discovery, and the aim is the Mox, not the Icy Manipulator. */
+    @Test
+    public void glissaSunseekerIsDiscoveredWhenUnspentManaMatches() {
+        final Game game = initAndCreateGame();
+        final Player opp = game.getPlayers().get(0);
+        final Player ai = game.getPlayers().get(1);
+        final Card glissa = addCard("Glissa Sunseeker", ai);
+        glissa.setSickness(false);
+        addCard("Icy Manipulator", opp);
+        final Card mox = addCard("Mox Pearl", opp);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN1, ai);
+        game.getAction().checkStateEffects(true);
+
+        final SpellAbility destroy = firstActivatedAbility(glissa, ai);
+        final AiController controller = ((PlayerControllerAi) ai.getController()).getAi();
+        AssertJUnit.assertTrue("an empty pool destroys a permanent of mana value 0",
+                controller.isLegalDiscovery(destroy, AiPlayDecision.ConditionsNotMet));
+        AssertJUnit.assertSame(mox, destroy.getTargets().getFirstTargetedCard());
+    }
+
+    /** Darksteel Relic matches an empty pool but is indestructible: nothing would happen, so Glissa stays untapped. */
+    @Test
+    public void glissaSunseekerIsNotDiscoveredForAnIndestructibleArtifact() {
+        final Game game = initAndCreateGame();
+        final Player opp = game.getPlayers().get(0);
+        final Player ai = game.getPlayers().get(1);
+        final Card glissa = addCard("Glissa Sunseeker", ai);
+        glissa.setSickness(false);
+        addCard("Darksteel Relic", opp);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN1, ai);
+        game.getAction().checkStateEffects(true);
+
+        final SpellAbility destroy = firstActivatedAbility(glissa, ai);
+        final AiController controller = ((PlayerControllerAi) ai.getController()).getAi();
+        AssertJUnit.assertFalse("an indestructible artifact cannot be destroyed",
+                controller.isLegalDiscovery(destroy, AiPlayDecision.ConditionsNotMet));
+    }
+
+    /** Tormod's Crypt matches an empty pool, but its controller can sacrifice it in response, for free. */
+    @Test
+    public void glissaSunseekerIsNotDiscoveredForASacrificableArtifact() {
+        final Game game = initAndCreateGame();
+        final Player opp = game.getPlayers().get(0);
+        final Player ai = game.getPlayers().get(1);
+        final Card glissa = addCard("Glissa Sunseeker", ai);
+        glissa.setSickness(false);
+        addCard("Tormod's Crypt", opp);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN1, ai);
+        game.getAction().checkStateEffects(true);
+
+        final SpellAbility destroy = firstActivatedAbility(glissa, ai);
+        final AiController controller = ((PlayerControllerAi) ai.getController()).getAi();
+        AssertJUnit.assertFalse("the artifact can be sacrificed in response",
+                controller.isLegalDiscovery(destroy, AiPlayDecision.ConditionsNotMet));
+    }
+
+    /** The same report, through the AI's own choice of what to play. */
+    @Test
+    public void glissaSunseekerIsNotActivatedWithoutMatchingUnspentMana() {
+        final Game game = initAndCreateGame();
+        game.AI_FLAT_MONTE_CARLO = true;
+        final Player opp = game.getPlayers().get(0);
+        final Player ai = game.getPlayers().get(1);
+        final Card glissa = addCard("Glissa Sunseeker", ai);
+        glissa.setSickness(false);
+        addCard("Icy Manipulator", opp);
+        fillLibrary(ai, 20); // rollouts must not deck anyone
+        fillLibrary(opp, 20);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN1, ai);
+        game.getAction().checkStateEffects(true);
+
+        final List<SpellAbility> plays = ((PlayerControllerAi) ai.getController()).getAi().chooseSpellAbilityToPlay();
+        AssertJUnit.assertTrue("Glissa Sunseeker is tapped for nothing: " + plays,
+                plays == null || plays.stream().noneMatch(sa -> glissa.equals(sa.getHostCard())));
     }
 
     @AfterClass

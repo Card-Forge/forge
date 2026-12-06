@@ -1265,7 +1265,7 @@ public class HumanCostDecision extends CostDecisionMakerBase {
                 }
             }
             if (cMap.isEmpty()) return counterTable;
-            if (cMap.size() == 1) {
+            if (cMap.elementSet().size() == 1) {
                 counterTable.put(null, c, cMap.elementSet().iterator().next(), cntToRemove);
             } else while (cntToRemove > 0) {
                 final PlayerController pc = c.getController().getController();

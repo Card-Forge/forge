@@ -1033,7 +1033,12 @@ public final class FlatMonteCarloPicker {
             if (targeting != null && targeting.getTargetRestrictions() != null && targeting.getTargetRestrictions().isRandomTarget()) {
                 continue; // "chosen at random" (Goblin Test Pilot): aiming it would make the AI the one who chooses
             }
-            if (targeting != null && TutorPlan.isLibraryTutor(sa)) {
+            if (targeting != null && comparesWithUnspentMana(sa)) {
+                target = unspentManaTarget(player, sa); // not the best permanent, but one the ability really destroys
+                if (target == null) {
+                    continue;
+                }
+            } else if (targeting != null && TutorPlan.isLibraryTutor(sa)) {
                 if (!aimAtOpponent(player, targeting)) {
                     continue;
                 }
@@ -1720,6 +1725,39 @@ public final class FlatMonteCarloPicker {
         }
         ts.resetTargets();
         return ts.getTargets().add(target);
+    }
+
+    /** Whether the ability's condition compares something with the unspent mana of its controller (Glissa Sunseeker). */
+    public static boolean comparesWithUnspentMana(final SpellAbility sa) {
+        final String compare = sa.getParam("ConditionSVarCompare");
+        return compare != null && compare.length() > 2
+                && sa.getHostCard().getSVar(compare.substring(2)).startsWith("Count$ManaPool");
+    }
+
+    /**
+     * Aims the ability at an opposing permanent for which its condition holds with the mana in the pool now.
+     *
+     * @return that permanent, or null (with no targets left on the ability) if there is none
+     */
+    public static Card unspentManaTarget(final Player player, final SpellAbility sa) {
+        for (final Card c : player.getOpponents().getCardsIn(ZoneType.Battlefield)) {
+            if (sa.getApi() == ApiType.Destroy && !worthDestroying(player, sa, c)) {
+                continue;
+            }
+            if (applyTarget(sa, c) && sa.metConditions()) {
+                return c;
+            }
+        }
+        sa.resetTargets();
+        return null;
+    }
+
+    /** Whether "destroy" would really remove the permanent: {@code DestroyAi}'s safeguards, indestructible and regeneration. */
+    private static boolean worthDestroying(final Player player, final SpellAbility sa, final Card c) {
+        if (!c.canBeDestroyed() || !forge.ai.ability.DestroyAi.staysToBeDestroyed(c)) {
+            return false;
+        }
+        return sa.hasParam("NoRegen") || c.getShieldCount() == 0 && !ComputerUtil.canRegenerate(player, c);
     }
 
     /** Holding is only an option if there is something to hold mana up for, and it will not force a discard. */

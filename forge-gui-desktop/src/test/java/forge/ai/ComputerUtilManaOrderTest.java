@@ -307,6 +307,15 @@ public class ComputerUtilManaOrderTest extends SimulationTest {
     }
 
     @Test
+    public void genericCostKeepsTheSourcesASpellStillCastableNeeds() {
+        // {1} with 2 Swamp + 1 Island: Sign in Blood {B}{B} stays castable only if the Island pays,
+        // while Cryptic Command {1}{U}{U}{U} can't be cast this turn either way
+        final Map<String, Integer> untapped = payAndCountUntapped("1", 1, new String[] { "Sign in Blood", "Cryptic Command" },
+                "Swamp:2", "Island:1");
+        assertEquals((int) untapped.get("Swamp"), 2, "expected the Island to pay, got " + untapped);
+    }
+
+    @Test
     public void hybridShardLeavesBothColoursAvailable() {
         // {U/B} with 1 Swamp + 2 Island: pay with an Island so the Swamp stays
         assertLeft(payAndCountUntapped("U/B", 1, "Swamp:1", "Island:2"), "Swamp", "Island");
