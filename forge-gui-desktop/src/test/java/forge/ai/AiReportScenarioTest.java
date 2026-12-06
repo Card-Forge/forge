@@ -1057,6 +1057,40 @@ public class AiReportScenarioTest extends AITest {
                     c.opp.setLife(10, null);
                     return lethalPump(c, overrunInHand(c), 3, 3, "Trample") ? null : "10 gets through the best blocks on 10 life: lethal";
                 }));
+        // a trampler can be blocked by as many creatures as there are: a 5/5 (Bears +3/+3) by five 1/1s takes all 5 of its damage
+        l.add(new Scenario("pump-all-five-blockers", "The lethal pump check lets every blocker block one trampler", Fid.APPROX, "MAIN1", true,
+                c -> { c.bf("Grizzly Bears", c.ai); for (Card k : c.ai.getCreaturesInPlay()) { k.setSickness(false); } c.hand("Overrun", c.ai); c.bf("Elvish Mystic", 5, c.opp); c.opp.setLife(1, null); },
+                c -> {
+                    if (lethalPump(c, overrunInHand(c), 3, 3, "Trample")) { return "1 trample damage was counted though five 1/1 blockers take all 5"; }
+                    c.game.getAction().exile(c.opp.getCreaturesInPlay().get(0), null, forge.game.ability.AbilityKey.newMap());
+                    return lethalPump(c, overrunInHand(c), 3, 3, "Trample") ? null : "four 1/1 blockers take 4 of the 5, 1 gets through on 1 life: lethal";
+                }));
+        // double strike: Bears as a 3/2 double strike trampler deal 3 in the first step, at the same time as Black Knight (first strike) kills them: 3 - 2 = 1 gets through, not the 6 - 2 = 4 of both steps
+        l.add(new Scenario("pump-all-double-strike", "The lethal pump check counts only the first step of a double strike trampler that a first strike blocker kills", Fid.APPROX, "MAIN1", true,
+                c -> { c.bf("Grizzly Bears", c.ai).setSickness(false); c.hand("Overrun", c.ai); c.bf("Black Knight", c.opp); c.opp.setLife(2, null); },
+                c -> {
+                    if (lethalPump(c, overrunInHand(c), 1, 0, "Trample", "Double Strike")) { return "4 damage was counted on 2 life though the attacker dies after its first strike damage: 1 gets through"; }
+                    c.opp.setLife(1, null);
+                    return lethalPump(c, overrunInHand(c), 1, 0, "Trample", "Double Strike") ? null : "1 gets through on 1 life: lethal";
+                }));
+        // Pet Sehlat cannot attack alone
+        l.add(new Scenario("pump-all-sehlat", "The lethal pump check does not count a creature that cannot attack alone when it would", Fid.APPROX, "MAIN1", true,
+                c -> { c.bf("Pet Sehlat", c.ai); for (Card k : c.ai.getCreaturesInPlay()) { k.setSickness(false); } c.hand("Overrun", c.ai); c.opp.setLife(7, null); },
+                c -> {
+                    if (lethalPump(c, overrunInHand(c), 3, 3, "Trample")) { return "a Pet Sehlat attacking alone was counted"; }
+                    c.bf("Grizzly Bears", c.ai).setSickness(false);
+                    return lethalPump(c, overrunInHand(c), 3, 3, "Trample") ? null : "Sehlat with a Bear can attack: 7 + 5 on 7 life is lethal";
+                }));
+        // Pendelhaven Elder taps for its own ability, so only the other 1/1 attacks: 2 damage, not the 4 of both
+        l.add(new Scenario("pump-all-tap-cost", "The lethal pump check leaves out the creature that the ability taps", Fid.APPROX, "MAIN1", true,
+                c -> { c.bf("Pendelhaven Elder", c.ai); c.bf("Elvish Mystic", c.ai); for (Card k : c.ai.getCreaturesInPlay()) { k.setSickness(false); } c.opp.setLife(4, null); },
+                c -> {
+                    final Card elder = c.ai.getCardsIn(ZoneType.Battlefield).stream().filter(k -> k.getName().equals("Pendelhaven Elder")).findFirst().get();
+                    final SpellAbility pump = elder.getSpellAbilities().stream().filter(a -> a.getApi() == forge.game.ability.ApiType.PumpAll).findFirst().get();
+                    if (lethalPump(c, pump, 1, 2)) { return "4 damage on 4 life was counted though the Elder is tapped for the ability"; }
+                    c.opp.setLife(2, null);
+                    return lethalPump(c, pump, 1, 2) ? null : "the other 1/1 deals 2 on 2 life: lethal";
+                }));
         // #13073: Fireball with 7 lands against a player on 5 life: X=5 at the player alone is lethal, not X=5 split between the player and a creature
         l.add(new Scenario("13073-fireball-lethal", "Fireball goes at the player alone when that is lethal, not split with a creature (#13073)", Fid.EXACT, "MAIN1", true,
                 c -> { c.bf("Mountain", 4, c.ai); c.bf("Swamp", 3, c.ai); c.hand("Fireball", c.ai); c.bf("Whirling Dervish", c.opp); c.opp.setLife(5, null); },

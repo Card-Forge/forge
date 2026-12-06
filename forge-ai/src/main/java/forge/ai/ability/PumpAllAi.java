@@ -19,14 +19,18 @@ import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
 import forge.game.zone.ZoneType;
 
-import java.util.ArrayList;
-import java.util.Arrays;
+import java.util.*;
+
 import forge.game.cost.CostPart;
 import forge.game.cost.CostPartMana;
 import forge.card.mana.ManaCost;
 import forge.game.combat.GlobalAttackRestrictions;
 import forge.util.collect.FCollection;
-import java.util.List;
+import forge.game.combat.AttackConstraints;
+import forge.game.combat.AttackRestriction;
+import forge.game.cost.CostTap;
+import forge.game.cost.CostTapType;
+import forge.game.cost.CostSacrifice;
 
 public class PumpAllAi extends PumpAiBase {
 
@@ -155,13 +159,15 @@ public class PumpAllAi extends PumpAiBase {
 
     /** One creature of the AI as an attacker of the pumped army. */
     private static final class Attacker {
+        final Card original;
         final Card pumped;
         final int damage;
         final int tax; // mana that it costs to attack with it (Ghostly Prison, Propaganda), 0 for most
         final int minBlockers; // 2 for menace
         final List<Card> blockers;
 
-        Attacker(final Card pumped, final int damage, final int tax, final int minBlockers, final List<Card> blockers) {
+        Attacker(final Card original, final Card pumped, final int damage, final int tax, final int minBlockers, final List<Card> blockers) {
+            this.original = original;
             this.minBlockers = minBlockers;
             this.pumped = pumped;
             this.damage = damage;
@@ -244,10 +250,11 @@ public class PumpAllAi extends PumpAiBase {
                 final Card pumped = ComputerUtilCard.getPumpedCreature(ai, sa, c, defense, power, keywords);
                 final int damage = ComputerUtilCombat.damageIfUnblocked(pumped, opp, null, true);
                 if (damage > 0) {
-                    attackers.add(new Attacker(pumped, damage, tax, CombatUtil.getMinNumBlockersForAttacker(pumped, opp), CardLists.filter(blockers, CardPredicates.possibleBlockers(pumped))));
+                    attackers.add(new Attacker(c, pumped, damage, tax, CombatUtil.getMinNumBlockersForAttacker(pumped, opp), CardLists.filter(blockers, CardPredicates.possibleBlockers(pumped))));
                 }
             }
             attackers.sort((x, y) -> y.damage - x.damage);
+            removeCostCreatures(ai, sa, attackers);
             // the attackers whose taxes the mana pays for, biggest first
             final List<Attacker> attacking = new ArrayList<>();
             int left = budget;
@@ -262,11 +269,69 @@ public class PumpAllAi extends PumpAiBase {
             while (limit != null && attacking.size() > Math.max(0, limit)) {
                 attacking.remove(attacking.size() - 1);
             }
+            removeRestricted(ai, opp, attacking);
             if (!defenderHolds(attacking, blockers, opp.getLife())) {
                 return true;
             }
         }
         return false;
+    }
+
+    /**
+     * The creatures that paying for the ability takes out of the attack: the one that is tapped or sacrificed for it (Pendelhaven
+     * Elder pumps itself and cannot attack after), and as many creatures as a cost of tapping or sacrificing others asks for, the
+     * biggest first since which of them it is not known.
+     */
+    private static void removeCostCreatures(final Player ai, final SpellAbility sa, final List<Attacker> attackers) {
+        final SpellAbility root = sa.getRootAbility();
+        final Card host = root.getHostCard();
+        if (root.getPayCosts() == null || host == null) {
+            return;
+        }
+        for (final CostPart part : root.getPayCosts().getCostParts()) {
+            final boolean tap = part instanceof CostTap || part instanceof CostTapType;
+            final boolean sacrifice = part instanceof CostSacrifice;
+            if (!tap && !sacrifice) {
+                continue;
+            }
+            if (part instanceof CostTap || sacrifice && "CARDNAME".equals(part.getType())) {
+                attackers.removeIf(a -> a.original.equals(host));
+                continue;
+            }
+            int n = 1;
+            try {
+                n = Integer.parseInt(part.getAmount());
+            } catch (final NumberFormatException e) {
+                n = 1; // all of them or a variable: at least one
+            }
+            final CardCollection valid = CardLists.getValidCards(ai.getCardsIn(ZoneType.Battlefield), part.getType(), ai, host, root);
+            for (int i = 0; i < attackers.size() && n > 0; i++) {
+                if (valid.contains(attackers.get(i).original)) {
+                    attackers.remove(i--);
+                    n--;
+                }
+            }
+        }
+    }
+
+    /** Takes out the attackers whose own restrictions on attacking (cannot attack alone, needs two others) the attack does not meet. */
+    private static void removeRestricted(final Player ai, final Player opp, final List<Attacker> attacking) {
+        final Map<Card, AttackRestriction> restrictions = new AttackConstraints(new Combat(ai)).getRestrictions();
+        boolean changed = true;
+        while (changed) {
+            changed = false;
+            final Map<Card, GameEntity> attack = new HashMap<>();
+            for (final Attacker a : attacking) {
+                attack.put(a.original, opp);
+            }
+            for (int i = 0; i < attacking.size(); i++) {
+                final AttackRestriction r = restrictions.get(attacking.get(i).original);
+                if (r != null && !r.getViolation(attack).isEmpty()) {
+                    attacking.remove(i--);
+                    changed = true;
+                }
+            }
+        }
     }
 
     /** The most positions of the search for the blocks that the defender needs; past it the defender is taken to hold. */
@@ -309,7 +374,7 @@ public class PumpAllAi extends PumpAiBase {
             }
             fit[i] = l.stream().mapToInt(Integer::intValue).toArray();
         }
-        return holds(attackers, fit, room, tough, firstStrike, deathtouch, kind, 0, 0, life, new int[] {0});
+        return holds(attackers, fit, room, tough, firstStrike, deathtouch, kind, 0, 0, life, new int[] {0, 0});
     }
 
     private static boolean holds(final List<Attacker> attackers, final int[][] fit, final int[] room, final int[] tough, final int[] firstStrike,
@@ -317,7 +382,7 @@ public class PumpAllAi extends PumpAiBase {
         if (damage >= life) {
             return false;
         }
-        if (i == attackers.size() || ++visited[0] > SEARCH_LIMIT) {
+        if (i == attackers.size() || ++visited[0] > SEARCH_LIMIT || visited[1] != 0) {
             return true;
         }
         final Attacker a = attackers.get(i);
@@ -333,8 +398,12 @@ public class PumpAllAi extends PumpAiBase {
         final List<int[]> groups = new ArrayList<>();
         final List<Integer> through = new ArrayList<>();
         if (free.size() >= needed) {
-            final int most = trample ? Math.min(free.size(), needed + 3) : needed;
-            groupsOf(a, free, needed, most, 0, new ArrayList<>(), new ArrayList<>(), room, tough, firstStrike, deathtouch, kind, trample, groups, through);
+            // a trampler can be blocked by as many as can take its damage, anything else by what it takes to block it
+            final int most = trample ? free.size() : needed;
+            groupsOf(a, free, needed, most, 0, new ArrayList<>(), new ArrayList<>(), room, tough, firstStrike, deathtouch, kind, trample, groups, through, visited);
+            if (visited[1] != 0) {
+                return true; // too many ways to block it to look through: the defender is taken to hold
+            }
         }
         final Integer[] order = new Integer[groups.size()];
         for (int g = 0; g < order.length; g++) {
@@ -357,26 +426,43 @@ public class PumpAllAi extends PumpAiBase {
         return holds(attackers, fit, room, tough, firstStrike, deathtouch, kind, i + 1, damage + a.damage, life, visited);
     }
 
-    /** The groups of blockers, of the sizes from min to max, that one attacker can be blocked by, and what each lets through. */
+    /** The most groups of blockers that are looked at for one attacker. */
+    private static final int GROUP_LIMIT = 3000;
+
+    /**
+     * The groups of blockers, of the sizes from min to max, that one attacker can be blocked by, and what each lets through. A group
+     * is not made bigger once it takes all that can still be taken of the attacker's damage.
+     * <p>
+     * The two damage steps: an attacker without first strike that a first strike blocker kills deals nothing; one with first strike
+     * deals all of its damage in the first step, at the same time as the blocker; one with double strike deals only the damage of the
+     * first step then, half of it, and all of it when it survives to the regular step. What the blockers take comes off the damage
+     * of the steps that it deals in, which for double strike adds up to the same as one total.
+     */
     private static void groupsOf(final Attacker a, final List<Integer> free, final int min, final int max, final int from, final List<Integer> chosen,
                                  final List<String> skipped, final int[] room, final int[] tough, final int[] firstStrike, final boolean[] deathtouch,
-                                 final String[] kind, final boolean trample, final List<int[]> groups, final List<Integer> through) {
-        if (chosen.size() >= min) {
-            int absorbed = 0;
-            int first = 0;
-            boolean kills = false;
-            for (final int b : chosen) {
-                absorbed += tough[b];
-                first += firstStrike[b];
-                kills |= deathtouch[b];
-            }
-            // a first strike that kills the attacker before it deals damage takes all of it
-            final boolean dies = (kills || first >= a.pumped.getNetToughness()) && first > 0
-                    && !a.pumped.hasFirstStrike() && !a.pumped.hasDoubleStrike() && !a.pumped.hasKeyword(Keyword.INDESTRUCTIBLE);
-            groups.add(chosen.stream().mapToInt(Integer::intValue).toArray());
-            through.add(!trample || dies ? 0 : Math.max(0, a.damage - absorbed));
+                                 final String[] kind, final boolean trample, final List<int[]> groups, final List<Integer> through, final int[] visited) {
+        int absorbed = 0;
+        int first = 0;
+        boolean kills = false;
+        for (final int b : chosen) {
+            absorbed += tough[b];
+            first += firstStrike[b];
+            kills |= deathtouch[b];
         }
-        if (chosen.size() >= max) {
+        final boolean doubleStrike = a.pumped.hasDoubleStrike();
+        final boolean firstStrikeOnly = a.pumped.hasFirstStrike() && !doubleStrike;
+        final boolean dies = first > 0 && (kills || first >= a.pumped.getNetToughness()) && !a.pumped.hasKeyword(Keyword.INDESTRUCTIBLE);
+        // the damage that the attacker gets to deal at all
+        final int deals = !dies ? a.damage : doubleStrike ? a.damage / 2 : firstStrikeOnly ? a.damage : 0;
+        if (chosen.size() >= min) {
+            if (groups.size() >= GROUP_LIMIT) {
+                visited[1] = 1;
+                return;
+            }
+            groups.add(chosen.stream().mapToInt(Integer::intValue).toArray());
+            through.add(trample ? Math.max(0, deals - absorbed) : 0);
+        }
+        if (chosen.size() >= max || chosen.size() >= min && absorbed >= deals) {
             return;
         }
         final List<String> skippedHere = new ArrayList<>(skipped);
@@ -387,9 +473,12 @@ public class PumpAllAi extends PumpAiBase {
                 continue; // an alike blocker that was left out is used instead
             }
             chosen.add(b);
-            groupsOf(a, free, min, max, k + 1, chosen, skippedHere, room, tough, firstStrike, deathtouch, kind, trample, groups, through);
+            groupsOf(a, free, min, max, k + 1, chosen, skippedHere, room, tough, firstStrike, deathtouch, kind, trample, groups, through, visited);
             chosen.remove(chosen.size() - 1);
             skippedHere.add(key);
+            if (visited[1] != 0) {
+                return;
+            }
         }
     }
 
