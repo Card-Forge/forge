@@ -2365,6 +2365,60 @@ public class FlatMonteCarloLoopRunnerTest extends AITest {
     }
 
     @Test(timeOut = 120000)
+    public void aWholeTurnWithSplinterTwinOnABreachingHippocampKillsTheOpponent() {
+        elfDeckWith(0);
+        addCards("Island", 2, ai);
+        final Card horse = addCardToZone("Breaching Hippocamp", ai, ZoneType.Battlefield);
+        horse.setSickness(false);
+        addCardToZone("Splinter Twin", ai, ZoneType.Battlefield).attachToEntity(horse, null);
+        game.getAction().checkStateEffects(true);
+        opp.setLife(8, null);
+        runTurn();
+        AssertJUnit.assertTrue("the copy untaps the creature that has the Twin, which copies itself again\n" + trace + gameStateToString(game),
+                game.isGameOver() || opp.getLife() <= 0);
+    }
+
+    @Test(timeOut = 120000)
+    public void aWholeTurnWithSplinterTwinOnAGlamermiteKillsTheOpponent() {
+        elfDeckWith(0);
+        addCards("Island", 2, ai);
+        final Card mite = addCardToZone("Glamermite", ai, ZoneType.Battlefield);
+        mite.setSickness(false);
+        addCardToZone("Splinter Twin", ai, ZoneType.Battlefield).attachToEntity(mite, null);
+        game.getAction().checkStateEffects(true);
+        opp.setLife(8, null);
+        runTurn();
+        AssertJUnit.assertTrue("the Charm's untap mode goes to the creature with the Twin\n" + trace + gameStateToString(game),
+                game.isGameOver() || opp.getLife() <= 0);
+    }
+
+    @Test
+    public void copyEnginesAndTargetsAreRecognisedByWhatTheyDo() {
+        setUp();
+        for (final String name : new String[] {"Kiki-Jiki, Mirror Breaker", "Splinter Twin"}) {
+            AssertJUnit.assertTrue(name + " makes hasty copies", forge.ai.simulation.FlickerLoopPlan.hastyCopier(addCardToZone(name, ai, ZoneType.Hand)));
+        }
+        for (final String name : new String[] {"Breaching Hippocamp", "Glamermite", "Pestermite", "Wispweaver Angel", "Icewind Stalwart"}) {
+            final Card c = addCardToZone(name, ai, ZoneType.Hand);
+            AssertJUnit.assertTrue(name + " untaps or flickers another creature as it enters",
+                    forge.ai.simulation.FlickerLoopPlan.untapsAPermanent(c) || forge.ai.simulation.FlickerLoopPlan.flickersAnother(c));
+        }
+        AssertJUnit.assertFalse("Grizzly Bears does neither", forge.ai.simulation.FlickerLoopPlan.hastyCopier(addCardToZone("Grizzly Bears", ai, ZoneType.Hand)));
+    }
+
+    @Test
+    public void turnaboutIsAimedAtTheAiItselfWhenNoOneAimedIt() {
+        setUp();
+        final Card turnabout = addCardToZone("Turnabout", ai, ZoneType.Hand);
+        final SpellAbility sa = turnabout.getSpellAbilities().get(0);
+        sa.setActivatingPlayer(ai);
+        forge.ai.simulation.TargetTopUp.apply(ai, sa);
+        final SpellAbility sub = sa.getSubAbility();
+        AssertJUnit.assertNotNull("Turnabout has the tap-or-untap behind the choosing", sub);
+        AssertJUnit.assertTrue("the AI's own lands are what it untaps", sub.getTargets().contains(ai));
+    }
+
+    @Test(timeOut = 120000)
     public void aWholeTurnWithDeadeyeNavigatorGildedLotusAndAnExarchPaysForAFireball() {
         elfDeckWith(0, "Fireball");
         addCards("Island", 2, ai);
@@ -2444,6 +2498,154 @@ public class FlatMonteCarloLoopRunnerTest extends AITest {
         runTurn();
         AssertJUnit.assertTrue("four defenders: four mana for the tap, three for the untap\n" + trace + gameStateToString(game),
                 game.isGameOver() || opp.getLife() <= 0);
+    }
+
+    @Test(timeOut = 120000)
+    public void aWholeTurnWithDeadeyeNavigatorGildedLotusAndPestermitePaysForAFireball() {
+        elfDeckWith(0, "Fireball");
+        addCards("Island", 2, ai);
+        final Card nav = addCardToZone("Deadeye Navigator", ai, ZoneType.Battlefield);
+        final Card mite = addCardToZone("Pestermite", ai, ZoneType.Battlefield);
+        addCardToZone("Gilded Lotus", ai, ZoneType.Battlefield);
+        nav.setPairedWith(mite);
+        mite.setPairedWith(nav);
+        game.getAction().checkStateEffects(true);
+        opp.setLife(6, null);
+        runTurn();
+        AssertJUnit.assertTrue("the Pestermite's tap-or-untap untaps the Lotus\n" + trace + gameStateToString(game),
+                game.isGameOver() || opp.getLife() <= 0);
+    }
+
+    @Test(timeOut = 120000)
+    public void aWholeTurnWithSwordOfTheParunsOnAxebaneGuardianPaysForAFireball() {
+        elfDeckWith(0, "Fireball");
+        addCards("Mountain", 1, ai);
+        final Card axebane = addCardToZone("Axebane Guardian", ai, ZoneType.Battlefield);
+        axebane.setSickness(false);
+        final Card sword = addCardToZone("Sword of the Paruns", ai, ZoneType.Battlefield);
+        sword.attachToEntity(axebane, null);
+        for (int i = 0; i < 4; i++) {
+            addCardToZone("Wall of Omens", ai, ZoneType.Battlefield); // five defenders: five for the tap, three for the untap
+        }
+        game.getAction().checkStateEffects(true);
+        opp.setLife(6, null);
+        runTurn();
+        AssertJUnit.assertTrue("the Sword's {3} untaps the Guardian, which makes five\n" + trace + gameStateToString(game),
+                game.isGameOver() || opp.getLife() <= 0);
+    }
+
+    @Test(timeOut = 120000)
+    public void aSwordOfTheParunsThatIsNotEquippedYetIsEquippedToTheGuardian() {
+        elfDeckWith(0, "Fireball");
+        addCards("Mountain", 4, ai);
+        final Card axebane = addCardToZone("Axebane Guardian", ai, ZoneType.Battlefield);
+        axebane.setSickness(false);
+        final Card sword = addCardToZone("Sword of the Paruns", ai, ZoneType.Battlefield);
+        for (int i = 0; i < 4; i++) {
+            addCardToZone("Wall of Omens", ai, ZoneType.Battlefield);
+        }
+        game.getAction().checkStateEffects(true);
+        opp.setLife(6, null);
+        final java.util.List<SpellAbility> all = new ArrayList<>();
+        for (final SpellAbility sa : sword.getSpellAbilities()) {
+            sa.setActivatingPlayer(ai);
+            all.add(sa);
+        }
+        all.addAll(abilitiesOf(axebane));
+        final SpellAbility step = LoopRunner.next(ai, all, s -> true);
+        AssertJUnit.assertNotNull("the Sword is in play and the Guardian makes more than the untap costs: equip it", step);
+        AssertJUnit.assertEquals("Sword of the Paruns", step.getHostCard().getName());
+    }
+
+    @Test(timeOut = 120000)
+    public void aWholeTurnWithIntruderAlarmAndKrenkoMakesAnArmyThatIsLethalNextTurn() {
+        elfDeckWith(0);
+        final Card krenko = addCardToZone("Krenko, Mob Boss", ai, ZoneType.Battlefield);
+        krenko.setSickness(false);
+        addCardToZone("Intruder Alarm", ai, ZoneType.Battlefield);
+        game.getAction().checkStateEffects(true);
+        opp.setLife(20, null);
+        runTurn();
+        AssertJUnit.assertTrue("every Goblin that enters untaps Krenko, which makes as many again\n" + trace + gameStateToString(game),
+                ai.getCreaturesInPlay().size() >= 20);
+    }
+
+    @Test(timeOut = 120000)
+    public void theAlarmIsCastWhenAMakerThatTapsAloneIsReady() {
+        elfDeckWith(0);
+        addCards("Island", 3, ai);
+        final Card krenko = addCardToZone("Krenko, Mob Boss", ai, ZoneType.Battlefield);
+        krenko.setSickness(false);
+        final Card alarm = addCardToZone("Intruder Alarm", ai, ZoneType.Hand);
+        game.getAction().checkStateEffects(true);
+        opp.setLife(20, null);
+        final java.util.List<SpellAbility> all = new ArrayList<>();
+        for (final SpellAbility sa : alarm.getSpellAbilities()) {
+            sa.setActivatingPlayer(ai);
+            all.add(sa);
+        }
+        all.addAll(abilitiesOf(krenko));
+        final SpellAbility step = LoopRunner.next(ai, all, s -> true);
+        AssertJUnit.assertNotNull("Krenko is ready: the Alarm goes first", step);
+        AssertJUnit.assertEquals("Intruder Alarm", step.getHostCard().getName());
+    }
+
+    @Test(timeOut = 120000)
+    public void theAlarmLoopStopsWhenTheArmyIsAlreadyLethal() {
+        elfDeckWith(0);
+        final Card krenko = addCardToZone("Krenko, Mob Boss", ai, ZoneType.Battlefield);
+        krenko.setSickness(false);
+        addCardToZone("Intruder Alarm", ai, ZoneType.Battlefield);
+        game.getAction().checkStateEffects(true);
+        opp.setLife(1, null);
+        final SpellAbility step = LoopRunner.next(ai, abilitiesOf(krenko), s -> true);
+        AssertJUnit.assertNull("Krenko alone is lethal next turn: no more tokens", step);
+    }
+
+    @Test(timeOut = 120000)
+    public void aWholeTurnWithPemminsAuraOnAxebaneGuardianPaysForAFireball() {
+        elfDeckWith(0, "Fireball");
+        addCards("Mountain", 1, ai);
+        final Card axebane = addCardToZone("Axebane Guardian", ai, ZoneType.Battlefield);
+        axebane.setSickness(false);
+        final Card aura = addCardToZone("Pemmin's Aura", ai, ZoneType.Battlefield);
+        aura.attachToEntity(axebane, null);
+        addCardToZone("Wall of Omens", ai, ZoneType.Battlefield);
+        addCardToZone("Wall of Omens", ai, ZoneType.Battlefield);
+        game.getAction().checkStateEffects(true);
+        opp.setLife(6, null);
+        runTurn();
+        AssertJUnit.assertTrue("three defenders: three mana for the tap, {U} for the untap\n" + trace + gameStateToString(game),
+                game.isGameOver() || opp.getLife() <= 0);
+    }
+
+    @Test(timeOut = 120000)
+    public void aWholeTurnWithPemminsAuraInHandAndAxebaneGuardianCastsTheAuraFirst() {
+        elfDeckWith(0, "Fireball", "Pemmin's Aura");
+        addCards("Island", 3, ai);
+        addCards("Mountain", 1, ai);
+        final Card axebane = addCardToZone("Axebane Guardian", ai, ZoneType.Battlefield);
+        axebane.setSickness(false);
+        addCardToZone("Wall of Omens", ai, ZoneType.Battlefield);
+        addCardToZone("Wall of Omens", ai, ZoneType.Battlefield);
+        game.getAction().checkStateEffects(true);
+        opp.setLife(6, null);
+        runTurn();
+        AssertJUnit.assertTrue("the Aura goes on the Guardian, then tap, untap and a Fireball\n" + trace + gameStateToString(game),
+                game.isGameOver() || opp.getLife() <= 0);
+    }
+
+    @Test(timeOut = 120000)
+    public void anAuraUntapThatCostsAsMuchAsTheCreatureMakesIsLeftAlone() {
+        elfDeckWith(0, "Fireball");
+        addCards("Mountain", 1, ai);
+        final Card axebane = addCardToZone("Axebane Guardian", ai, ZoneType.Battlefield);
+        axebane.setSickness(false);
+        final Card aura = addCardToZone("Crab Umbra", ai, ZoneType.Battlefield); // {2}{U} to untap, the Guardian makes one
+        aura.attachToEntity(axebane, null);
+        game.getAction().checkStateEffects(true);
+        opp.setLife(6, null);
+        AssertJUnit.assertNull("one mana for three: no loop", LoopRunner.next(ai, abilitiesOf(axebane, aura), s -> true));
     }
 
     @Test(timeOut = 120000)
