@@ -26,7 +26,7 @@ import forge.web.deck.DeckCatalog;
 import forge.web.protocol.FromBrowser.DraftStart;
 import forge.web.protocol.FromBrowser.SealedCreate;
 import forge.web.protocol.ToBrowser.DraftBlockOption;
-import forge.web.protocol.ToBrowser.LimitedEdition;
+import forge.web.protocol.ToBrowser.Edition;
 import forge.web.protocol.ToBrowser.LimitedOptions;
 import forge.web.protocol.ToBrowser.LimitedPools;
 import forge.web.protocol.ToBrowser.Opponent;
@@ -69,7 +69,7 @@ public final class OfflinePools {
         FModel.getThemedChaosDrafts().forEach(themes::add);
         Collections.sort(themes);
         return new LimitedOptions(sealedBlocks(FModel.getBlocks()), sealedBlocks(FModel.getFantasyBlocks()),
-                prereleases.stream().map(e -> new LimitedEdition(e.getCode(), e.getName())).toList(),
+                prereleases.stream().map(e -> new Edition(e.getCode(), e.getName())).toList(),
                 SealedCardPoolGenerator.loadCustomSealed().stream().map(CustomLimited::getName).toList(),
                 draftBlocks(FModel.getBlocks()), draftBlocks(FModel.getFantasyBlocks()),
                 BoosterDraft.loadCustomDrafts().stream().map(CustomLimited::getName).sorted().toList(),

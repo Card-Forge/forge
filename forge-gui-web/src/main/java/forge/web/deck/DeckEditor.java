@@ -20,10 +20,10 @@ import forge.util.Aggregates;
 import forge.util.ImageUtil;
 import forge.util.Localizer;
 import forge.util.storage.IStorage;
+import forge.web.protocol.ToBrowser.Edition;
 import forge.web.protocol.ToBrowser.EditorLand;
 import forge.web.protocol.ToBrowser.EditorSection;
 import forge.web.protocol.ToBrowser.EditorState;
-import forge.web.protocol.ToBrowser.LandSet;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -847,9 +847,9 @@ public final class DeckEditor {
 
     /** Built once here. StaticData's sorted list is built lazily without a lock, so two editors opening at once could read it half sorted. */
     private static final class LandSets {
-        static final List<LandSet> ALL = build();
+        static final List<Edition> ALL = build();
 
-        private static List<LandSet> build() {
+        private static List<Edition> build() {
             final List<CardEdition> editions = new ArrayList<>();
             for (final CardEdition e : StaticData.instance().getEditions()) {
                 if (e.hasBasicLands()) {
@@ -857,7 +857,7 @@ public final class DeckEditor {
                 }
             }
             editions.sort(Comparator.reverseOrder());
-            return editions.stream().map(e -> new LandSet(e.getCode(), e.getName())).toList();
+            return editions.stream().map(e -> new Edition(e.getCode(), e.getName())).toList();
         }
     }
 }

@@ -436,7 +436,7 @@ public final class CardCatalog {
                 }
             }
             editions.sort(Comparator.reverseOrder());
-            return new ToBrowser.CardSets(editions.stream().map(e -> new ToBrowser.LimitedEdition(e.getCode(), e.getName())).toList());
+            return new ToBrowser.CardSets(editions.stream().map(e -> new ToBrowser.Edition(e.getCode(), e.getName())).toList());
         }
     }
 }

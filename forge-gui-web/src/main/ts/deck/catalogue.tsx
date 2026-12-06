@@ -9,7 +9,7 @@ import { AnyOf, Between, FilterBar, type FilterKind, OneOf, rangeWords, Words, t
 import type { Actions } from '../actions';
 import type { CardHandlers } from './drag';
 import type { Model } from '../model';
-import type { CataloguePage, CatalogueQuery, CatalogueRow, DeckSection, EditorState, LimitedEdition } from '../protocol';
+import type { CataloguePage, CatalogueQuery, CatalogueRow, DeckSection, EditorState, Edition } from '../protocol';
 import { store, stored } from '../storage';
 import { isPlanar } from './planareditor';
 import { addCard, choosesPrintings, preferredPrinting, showPrintings } from './preferred';
@@ -293,7 +293,7 @@ function catalogueKinds(state: EditorState, model: Model, actions: Actions): Fil
 }
 
 /** Lists every set, searchable by name or code. A ticked set stays listed whatever is typed. Apply applies the ticked sets. */
-function SetsPanel({ sets, ask, value, apply }: { sets: readonly LimitedEdition[] | null; ask: () => void; value: readonly string[]; apply: (codes: string[]) => void }) {
+function SetsPanel({ sets, ask, value, apply }: { sets: readonly Edition[] | null; ask: () => void; value: readonly string[]; apply: (codes: string[]) => void }) {
   const [find, setFind] = useState('');
   const [ticked, setTicked] = useState<Set<string>>(() => new Set(value));
   useEffect(() => { if (!sets) ask(); }, []);

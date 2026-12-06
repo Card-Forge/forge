@@ -164,7 +164,7 @@ public final class ToBrowser {
 
     /** Every edition, newest first, for the catalogue's set filter. The browser asks for it the first time that filter opens. */
     @Message("cardSets")
-    public record CardSets(List<LimitedEdition> sets) {
+    public record CardSets(List<Edition> sets) {
     }
 
     /**
@@ -239,16 +239,12 @@ public final class ToBrowser {
             @Nullable Integer copyLimit, String identity,
             List<EditorGroup> main, List<EditorCard> sideboard, List<EditorLand> lands, DeckStats stats,
             @Nullable String verdict, boolean canUndo, @Nullable String landed,
-            boolean limited, @Nullable String landSet, List<LandSet> landSets,
+            boolean limited, @Nullable String landSet, List<Edition> landSets,
             List<EditorSection> sections) {
     }
 
     /** A section a deck may have beyond the main deck, sideboard and commander, such as planes or schemes. */
     public record EditorSection(DeckSection section, String name, List<EditorCard> cards) {
-    }
-
-    /** An edition basic lands can come from, for a limited deck's land row. */
-    public record LandSet(String code, String name) {
     }
 
     public record EditorGroup(String heading, List<EditorCard> cards) {
@@ -612,7 +608,7 @@ public final class ToBrowser {
 
     /** What the sealed setup form can offer, as desktop's sealed dialogs list it. */
     @Message("limitedOptions")
-    public record LimitedOptions(List<SealedBlock> blocks, List<SealedBlock> fantasyBlocks, List<LimitedEdition> prereleases,
+    public record LimitedOptions(List<SealedBlock> blocks, List<SealedBlock> fantasyBlocks, List<Edition> prereleases,
             List<String> templates, List<DraftBlockOption> draftBlocks, List<DraftBlockOption> draftFantasyBlocks, List<String> cubes,
             List<String> themes, @Nullable String lastCube) {
     }
@@ -625,7 +621,8 @@ public final class ToBrowser {
     public record SealedBlock(String name, int packs, List<String> codes, List<String> combos) {
     }
 
-    public record LimitedEdition(String code, String name) {
+    /** A set's code and name. */
+    public record Edition(String code, String name) {
     }
 
     /** The saved offline pools. */

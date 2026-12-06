@@ -9,7 +9,7 @@ import { Curve, useDeckView } from './deckview';
 import { Pip, Pips, SymbolText } from '../symbols';
 import type { Actions } from '../actions';
 import type { CardHandlers } from './drag';
-import type { DeckSection, EditorCard, EditorSection, EditorState, LandSet } from '../protocol';
+import type { DeckSection, Edition, EditorCard, EditorSection, EditorState } from '../protocol';
 import { store, stored } from '../storage';
 import { t, tCap, tSentence } from '../text';
 import { Backdrop, Dropdown } from '../dialog';
@@ -314,7 +314,7 @@ function LandStrip({ code }: { code: string }) {
 }
 
 /** Chooses the set new basic lands come from. Each set shows its five basics, so sets are told apart by their art. */
-function LandSetPicker({ sets, chosen, choose }: { sets: LandSet[]; chosen?: string | null; choose: (code: string) => void }) {
+function LandSetPicker({ sets, chosen, choose }: { sets: Edition[]; chosen?: string | null; choose: (code: string) => void }) {
   const current = sets.find(s => s.code === chosen) ?? sets[0];
   const face = (
     <>
@@ -335,7 +335,7 @@ function LandSetPicker({ sets, chosen, choose }: { sets: LandSet[]; chosen?: str
 }
 
 /** The open land set menu. Its search starts empty each time it opens. */
-function LandSetMenu({ sets, current, choose }: { sets: LandSet[]; current: string; choose: (code: string) => void }) {
+function LandSetMenu({ sets, current, choose }: { sets: Edition[]; current: string; choose: (code: string) => void }) {
   const [query, setQuery] = useState('');
   const q = query.trim().toLowerCase();
   const shown = q ? sets.filter(s => s.name.toLowerCase().includes(q) || s.code.toLowerCase().includes(q)) : sets;
