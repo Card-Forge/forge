@@ -73,6 +73,24 @@ public class AiReportScenarioTest extends AITest {
 
     private enum Fid { EXACT, APPROX, SMOKE }
 
+    /** The lethal pump check, asked directly for this ability with the AI's creatures: the AI casts pump spells for other reasons too. */
+    private static boolean lethalPump(final Ctx c, final SpellAbility sa, final int power, final int toughness, final String... keywords) {
+        sa.setActivatingPlayer(c.ai);
+        return forge.ai.ability.PumpAllAi.lethalWithPump(c.ai, new java.util.ArrayList<>(c.ai.getCreaturesInPlay()), sa, toughness, power,
+                java.util.Arrays.asList(keywords));
+    }
+
+    private static SpellAbility overrunInHand(final Ctx c) {
+        return c.ai.getCardsIn(ZoneType.Hand).stream().filter(k -> k.getName().equals("Overrun")).findFirst().get().getSpellAbilities().get(0);
+    }
+
+    private static SpellAbility altCast(final Ctx c, final String card, final ZoneType zone, final java.util.function.Predicate<SpellAbility> which) {
+        final Card k = c.hand(card, c.ai);
+        c.game.getAction().moveTo(zone, k, null, forge.game.ability.AbilityKey.newMap());
+        if (zone == ZoneType.Exile) { k.setForetold(true); k.setTurnInZone(0); } // foretold on an earlier turn
+        return k.getAllPossibleAbilities(c.ai, false).stream().filter(which).findFirst().orElse(null);
+    }
+
     private interface Setup { void run(Ctx c); }
     /** @return null when the AI behaved correctly, otherwise what it did instead */
     private interface Check { String run(Ctx c); }
@@ -952,6 +970,55 @@ public class AiReportScenarioTest extends AITest {
                 c -> {
                     final boolean cast = c.plays("Overrun");
                     return cast == true ? null : "Overrun was not cast though the AI can pay the tax for three attackers";
+                }));
+        // several blockers on one attacker: a 9/7 trampler (Overrun on a Craw Wurm) is blocked by three Grizzly Bears that take 6 of the 9, 3 get through
+        l.add(new Scenario("pump-all-multi-block", "The lethal pump check lets several blockers take one trampler's damage", Fid.APPROX, "MAIN1", true,
+                c -> { c.bf("Craw Wurm", c.ai).setSickness(false); c.hand("Overrun", c.ai); c.bf("Grizzly Bears", 3, c.opp); },
+                c -> {
+                    c.opp.setLife(3, null);
+                    if (!lethalPump(c, overrunInHand(c), 3, 3, "Trample")) { return "3 damage gets through three Bears on 3 life, that is lethal"; }
+                    c.opp.setLife(4, null);
+                    return lethalPump(c, overrunInHand(c), 3, 3, "Trample") ? "4 life was called lethal though three blockers take 6 of the 9" : null;
+                }));
+        // menace: one blocker cannot block it, two can
+        l.add(new Scenario("pump-all-menace", "The lethal pump check knows that a creature with menace needs two blockers", Fid.APPROX, "MAIN1", true,
+                c -> { c.bf("Craw Wurm", c.ai).setSickness(false); c.hand("Overrun", c.ai); c.bf("Grizzly Bears", c.opp); c.opp.setLife(9, null); },
+                c -> {
+                    if (!lethalPump(c, overrunInHand(c), 3, 3, "Menace")) { return "a lone Bear cannot block a creature with menace: 9 on 9 life is lethal"; }
+                    c.bf("Grizzly Bears", c.opp);
+                    return lethalPump(c, overrunInHand(c), 3, 3, "Menace") ? "two Bears block the menace creature, that is not lethal" : null;
+                }));
+        // an activated ability pays too: Moonveil Dragon's {R} comes out of the mana for the {2} taxes (6 lands, 5 left, two attackers of the three)
+        l.add(new Scenario("pump-all-activated-prison", "The lethal pump check takes the cost of the activated ability out of the mana for the attack taxes", Fid.APPROX, "MAIN1", true,
+                c -> { c.bf("Moonveil Dragon", c.ai).setSickness(false); c.bf("Craw Wurm", 2, c.ai); for (Card k : c.ai.getCreaturesInPlay()) { k.setSickness(false); } c.bf("Mountain", 6, c.ai); c.bf("Ghostly Prison", c.opp); c.opp.setLife(20, null); },
+                c -> {
+                    final Card dragon = c.ai.getCardsIn(ZoneType.Battlefield).stream().filter(k -> k.getName().equals("Moonveil Dragon")).findFirst().get();
+                    final SpellAbility pump = dragon.getSpellAbilities().stream().filter(a -> a.getApi() == forge.game.ability.ApiType.PumpAll).findFirst().get();
+                    return lethalPump(c, pump, 1, 0) ? "called lethal: 20 damage needs three taxed attackers, and with the {R} paid only two can attack" : null;
+                }));
+        l.add(new Scenario("pump-all-activated-prison-paid", "The lethal pump check lets three taxed attackers through when the mana is there for the ability and the taxes", Fid.APPROX, "MAIN1", true,
+                c -> { c.bf("Moonveil Dragon", c.ai).setSickness(false); c.bf("Craw Wurm", 2, c.ai); for (Card k : c.ai.getCreaturesInPlay()) { k.setSickness(false); } c.bf("Mountain", 7, c.ai); c.bf("Ghostly Prison", c.opp); c.opp.setLife(20, null); },
+                c -> {
+                    final Card dragon = c.ai.getCardsIn(ZoneType.Battlefield).stream().filter(k -> k.getName().equals("Moonveil Dragon")).findFirst().get();
+                    final SpellAbility pump = dragon.getSpellAbilities().stream().filter(a -> a.getApi() == forge.game.ability.ApiType.PumpAll).findFirst().get();
+                    return lethalPump(c, pump, 1, 0) ? null : "7 lands pay the {R} and three taxes of {2}: 20 damage on 20 life is lethal";
+                }));
+        // flashback and foretell cost mana from the graveyard and from exile: {2}{R} / {2}{W} for the spell, three Craw Wurms at 8 each against 24 life
+        l.add(new Scenario("pump-all-flashback", "The lethal pump check pays Rally the Peasants its alternative cost when it is cast from the graveyard", Fid.APPROX, "MAIN1", true,
+                c -> { for (int i = 0; i < 3; i++) { c.bf("Craw Wurm", c.ai).setSickness(false); } c.bf("Plains", 4, c.ai); c.bf("Mountain", 4, c.ai); c.bf("Ghostly Prison", c.opp); c.opp.setLife(24, null); },
+                c -> {
+                    final SpellAbility sa = altCast(c, "Rally the Peasants", ZoneType.Graveyard, SpellAbility::isFlashback);
+                    if (sa == null) { return "no alternative cast of Rally the Peasants was found"; }
+                    // 8 lands: 3 for the spell leaves 5, two taxed attackers (16), not the three that 24 life needs
+                    return lethalPump(c, sa, 2, 0) ? "called lethal though the Rally the Peasants cost leaves mana for two attackers only" : null;
+                }));
+        l.add(new Scenario("pump-all-foretell", "The lethal pump check pays Warhorn Blast its alternative cost when it is cast from the exile", Fid.APPROX, "MAIN1", true,
+                c -> { for (int i = 0; i < 3; i++) { c.bf("Craw Wurm", c.ai).setSickness(false); } c.bf("Plains", 4, c.ai); c.bf("Mountain", 4, c.ai); c.bf("Ghostly Prison", c.opp); c.opp.setLife(24, null); },
+                c -> {
+                    final SpellAbility sa = altCast(c, "Warhorn Blast", ZoneType.Exile, SpellAbility::isForetold);
+                    if (sa == null) { return "no alternative cast of Warhorn Blast was found"; }
+                    // 8 lands: 3 for the spell leaves 5, two taxed attackers (16), not the three that 24 life needs
+                    return lethalPump(c, sa, 2, 1) ? "called lethal though the Warhorn Blast cost leaves mana for two attackers only" : null;
                 }));
         // #13073: Fireball with 7 lands against a player on 5 life: X=5 at the player alone is lethal, not X=5 split between the player and a creature
         l.add(new Scenario("13073-fireball-lethal", "Fireball goes at the player alone when that is lethal, not split with a creature (#13073)", Fid.EXACT, "MAIN1", true,

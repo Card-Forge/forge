@@ -157,9 +157,11 @@ public class PumpAllAi extends PumpAiBase {
         final Card pumped;
         final int damage;
         final int tax; // mana that it costs to attack with it (Ghostly Prison, Propaganda), 0 for most
+        final int minBlockers; // 2 for menace
         final List<Card> blockers;
 
-        Attacker(final Card pumped, final int damage, final int tax, final List<Card> blockers) {
+        Attacker(final Card pumped, final int damage, final int tax, final int minBlockers, final List<Card> blockers) {
+            this.minBlockers = minBlockers;
             this.pumped = pumped;
             this.damage = damage;
             this.tax = tax;
@@ -215,13 +217,14 @@ public class PumpAllAi extends PumpAiBase {
                 return false;
             }
         }
-        // the mana of the spell itself comes out of what the attack taxes can use; cast from the hand it is paid, from exile by
-        // Discover or cascade it is free
+        // what the spell or ability costs comes out of what the attack taxes can use: the mana of the ability, of a flashback or
+        // foretell cost, whatever way it is cast; only a spell that an effect lets the AI cast (Discover, cascade) is taken to be free
         int budget = ComputerUtilMana.getAvailableManaEstimate(ai);
-        final Card host = sa.getHostCard();
-        if (sa.getRootAbility().isSpell() && host != null && host.isInZone(ZoneType.Hand) && sa.getRootAbility().getPayCosts() != null) {
-            budget -= sa.getRootAbility().getPayCosts().getTotalMana().getCMC();
+        final SpellAbility root = sa.getRootAbility();
+        if (!root.isCastFromPlayEffect() && root.getPayCosts() != null) {
+            budget -= root.getPayCosts().getTotalMana().getCMC();
         }
+        budget = Math.max(0, budget); // attackers that cost nothing to attack with attack whatever is left
         for (final Player opp : ai.getOpponents()) {
             if (opp.getLife() <= 0 || !opp.canLoseLife()) {
                 continue;
@@ -239,7 +242,7 @@ public class PumpAllAi extends PumpAiBase {
                 final Card pumped = ComputerUtilCard.getPumpedCreature(ai, sa, c, defense, power, keywords);
                 final int damage = ComputerUtilCombat.damageIfUnblocked(pumped, opp, null, true);
                 if (damage > 0) {
-                    attackers.add(new Attacker(pumped, damage, tax, CardLists.filter(blockers, CardPredicates.possibleBlockers(pumped))));
+                    attackers.add(new Attacker(pumped, damage, tax, CombatUtil.getMinNumBlockersForAttacker(pumped, opp), CardLists.filter(blockers, CardPredicates.possibleBlockers(pumped))));
                 }
             }
             attackers.sort((x, y) -> y.damage - x.damage);
@@ -259,7 +262,11 @@ public class PumpAllAi extends PumpAiBase {
         return false;
     }
 
-    /** The damage that these attackers (biggest first) get through these blockers. */
+    /**
+     * The damage that these attackers (biggest first) get through these blockers. An attacker is blocked by as many creatures as
+     * it takes: at least what it needs to be blocked at all (two for menace, and when fewer are left it is not blocked), and for
+     * a trampler as many as it takes to take all of its damage. Each blocker has its capacity to share between the attackers.
+     */
     private static int damageThrough(final List<Attacker> attackers, final List<Card> blockers) {
         final Map<Card, Integer> room = new HashMap<>();
         for (final Card b : blockers) {
@@ -268,31 +275,42 @@ public class PumpAllAi extends PumpAiBase {
         int total = 0;
         for (int i = 0; i < attackers.size(); i++) {
             final Attacker a = attackers.get(i);
-            Card best = null;
-            int bestFlex = Integer.MAX_VALUE;
+            final boolean trample = a.pumped.hasKeyword(Keyword.TRAMPLE);
+            final List<Card> free = new ArrayList<>();
             for (final Card b : a.blockers) {
-                if (room.get(b) <= 0) {
-                    continue;
-                }
-                // the blocker that fits the fewest of the attackers still to come is used first, the sturdier one on a tie
-                int flex = 0;
-                for (int j = i + 1; j < attackers.size(); j++) {
-                    flex += attackers.get(j).blockers.contains(b) ? 1 : 0;
-                }
-                if (best == null || flex < bestFlex || flex == bestFlex && b.getNetToughness() > best.getNetToughness()) {
-                    best = b;
-                    bestFlex = flex;
+                if (room.get(b) > 0) {
+                    free.add(b);
                 }
             }
-            if (best == null) {
-                total += a.damage; // nothing that can block it is left
+            final int needed = Math.max(1, a.minBlockers);
+            if (free.size() < needed) {
+                total += a.damage; // it cannot be blocked: too few blockers are left for it
+                continue;
+            }
+            if (trample) {
+                free.sort((x, y) -> y.getNetToughness() - x.getNetToughness());
             } else {
-                if (room.get(best) != Integer.MAX_VALUE) {
-                    room.put(best, room.get(best) - 1);
+                // the blockers that fit the fewest of the attackers still to come go first, the sturdier ones on a tie
+                final Map<Card, Integer> flex = new HashMap<>();
+                for (final Card b : free) {
+                    int n = 0;
+                    for (int j = i + 1; j < attackers.size(); j++) {
+                        n += attackers.get(j).blockers.contains(b) ? 1 : 0;
+                    }
+                    flex.put(b, n);
                 }
-                if (a.pumped.hasKeyword(Keyword.TRAMPLE)) {
-                    total += Math.max(0, a.damage - Math.max(0, best.getNetToughness()));
+                free.sort((x, y) -> flex.get(x).equals(flex.get(y)) ? y.getNetToughness() - x.getNetToughness() : flex.get(x) - flex.get(y));
+            }
+            int absorbed = 0;
+            for (int k = 0; k < free.size() && (k < needed || trample && absorbed < a.damage); k++) {
+                final Card b = free.get(k);
+                absorbed += Math.max(0, b.getNetToughness());
+                if (room.get(b) != Integer.MAX_VALUE) {
+                    room.put(b, room.get(b) - 1);
                 }
+            }
+            if (trample) {
+                total += Math.max(0, a.damage - absorbed);
             }
         }
         return total;
