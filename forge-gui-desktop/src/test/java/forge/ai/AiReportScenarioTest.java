@@ -1199,6 +1199,14 @@ public class AiReportScenarioTest extends AITest {
                     c.opp.setPoisonCounters(9, null);
                     return lethalPump(c, overrunInHand(c), 0, 0, "Flying") ? null : "the Elf gives the 10th poison counter: lethal though the life total cannot change";
                 }));
+        // Doubling Season only doubles counters that an effect puts on a permanent: infect damage to the player gives 1 counter, not 2
+        l.add(new Scenario("pump-all-doubling-season", "The lethal pump check does not let Doubling Season double the poison of infect damage", Fid.APPROX, "MAIN1", true,
+                c -> { c.bf("Glistener Elf", c.ai); c.hand("Overrun", c.ai); c.bf("Doubling Season", c.opp); c.opp.setPoisonCounters(8, null); },
+                c -> {
+                    if (lethalPump(c, overrunInHand(c), 0, 0, "Flying")) { return "the poison counter was doubled to 2 by Doubling Season, which only doubles what an effect puts on a permanent"; }
+                    c.opp.setPoisonCounters(9, null);
+                    return lethalPump(c, overrunInHand(c), 0, 0, "Flying") ? null : "the Elf gives the 10th poison counter: lethal";
+                }));
         // #13073: Fireball with 7 lands against a player on 5 life: X=5 at the player alone is lethal, not X=5 split between the player and a creature
         l.add(new Scenario("13073-fireball-lethal", "Fireball goes at the player alone when that is lethal, not split with a creature (#13073)", Fid.EXACT, "MAIN1", true,
                 c -> { c.bf("Mountain", 4, c.ai); c.bf("Swamp", 3, c.ai); c.hand("Fireball", c.ai); c.bf("Whirling Dervish", c.opp); c.opp.setLife(5, null); },

@@ -31,6 +31,10 @@ import forge.game.combat.AttackRestriction;
 import forge.game.cost.CostTap;
 import forge.game.cost.CostTapType;
 import forge.game.cost.CostSacrifice;
+import com.google.common.collect.HashMultiset;
+import com.google.common.collect.Multiset;
+import forge.game.ability.AbilityKey;
+import forge.game.card.CounterType;
 import forge.game.replacement.ReplacementEffect;
 import forge.game.replacement.ReplacementType;
 import forge.game.card.CounterEnumType;
@@ -232,24 +236,41 @@ public class PumpAllAi extends PumpAiBase {
                 return 0;
             }
             final Player source = pumped.getController();
+            final int toxic = pumped.getKeywordMagnitude(Keyword.TOXIC);
+            final int triggers = Math.max(0, extraPoison / strikes - toxic); // the poison of abilities, which an effect puts
             int total = 0;
             for (final int l : leftover) {
-                if (l > 0 && ComputerUtilCombat.predictDamageTo(opp, l, pumped, true) > 0) { // nothing dealt: no infect counters, no toxic
-                    total += (pumped.isInfectDamage(opp) ? counters(source, opp, ComputerUtilCombat.predictDamageTo(opp, l, pumped, true)) : 0)
-                            + counters(source, opp, extraPoison / strikes);
+                final int dealt = l > 0 ? ComputerUtilCombat.predictDamageTo(opp, l, pumped, true) : 0;
+                if (dealt > 0) { // nothing dealt: no infect counters, no toxic
+                    total += (pumped.isInfectDamage(opp) ? counters(source, opp, dealt, false) : 0)
+                            + counters(source, opp, toxic, false) + counters(source, opp, triggers, true);
                 }
             }
             return total;
         }
     }
 
-    /** The poison counters that are put on the player after the replacement effects of counters (Vorinclex doubles or halves them). */
-    private static int counters(final Player source, final Player opp, final int amount) {
+    /**
+     * The poison counters that are put on the player after the replacement effects of counters (Vorinclex doubles or halves them).
+     * Which of them apply is asked of the replacement effects themselves, with the event that the game would have: the player is
+     * the one who gets the counters, and whether an effect put them (infect damage and toxic are not an effect, the poison of an
+     * ability is: Doubling Season only doubles counters that an effect puts on a permanent).
+     */
+    private static int counters(final Player source, final Player opp, final int amount, final boolean effect) {
         int n = amount;
-        for (final Card c : opp.getGame().getCardsIn(ZoneType.Battlefield)) {
+        final Game game = opp.getGame();
+        final Map<Optional<Player>, Multiset<CounterType>> counterMap = new HashMap<>();
+        final Multiset<CounterType> poison = HashMultiset.create();
+        poison.add(CounterEnumType.POISON, Math.max(1, amount));
+        counterMap.put(Optional.of(source), poison);
+        final Map<AbilityKey, Object> params = AbilityKey.mapFromAffected(opp);
+        params.put(AbilityKey.Cause, null);
+        params.put(AbilityKey.EffectOnly, effect);
+        params.put(AbilityKey.CounterMap, counterMap);
+        for (final Card c : game.getCardsIn(ZoneType.STATIC_ABILITIES_SOURCE_ZONES)) {
             for (final ReplacementEffect r : c.getReplacementEffects()) {
-                if (n <= 0 || r.getMode() != ReplacementType.AddCounter || !r.matchesValidParam("ValidSource", source) || !r.matchesValidParam("ValidObject", opp)
-                        || r.hasParam("ValidCounterType") && !"Poison".equals(r.getParam("ValidCounterType"))) {
+                if (n <= 0 || r.getMode() != ReplacementType.AddCounter || !r.zonesCheck(game.getZoneOf(c)) || !r.requirementsCheck(game)
+                        || !r.canReplace(params)) {
                     continue;
                 }
                 n = replacedAmount(c, r, n);
