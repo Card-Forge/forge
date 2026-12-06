@@ -81,7 +81,11 @@ public class AiReportScenarioTest extends AITest {
     }
 
     private static SpellAbility overrunInHand(final Ctx c) {
-        return c.ai.getCardsIn(ZoneType.Hand).stream().filter(k -> k.getName().equals("Overrun")).findFirst().get().getSpellAbilities().get(0);
+        return spellInHand(c, "Overrun");
+    }
+
+    private static SpellAbility spellInHand(final Ctx c, final String name) {
+        return c.ai.getCardsIn(ZoneType.Hand).stream().filter(k -> k.getName().equals(name)).findFirst().get().getSpellAbilities().get(0);
     }
 
     private static SpellAbility altCast(final Ctx c, final String card, final ZoneType zone, final java.util.function.Predicate<SpellAbility> which) {
@@ -1090,6 +1094,39 @@ public class AiReportScenarioTest extends AITest {
                     if (lethalPump(c, pump, 1, 2)) { return "4 damage on 4 life was counted though the Elder is tapped for the ability"; }
                     c.opp.setLife(2, null);
                     return lethalPump(c, pump, 1, 2) ? null : "the other 1/1 deals 2 on 2 life: lethal";
+                }));
+        // damage that is doubled for the player only (Curse of Bloodletting on the opponent): a 5/5 trampler against a 2/2 gives the blocker 2 and the player 3, doubled 6, not 10 - 2
+        l.add(new Scenario("pump-all-player-damage", "The lethal pump check doubles only the damage that is left over for the player", Fid.APPROX, "MAIN1", true,
+                c -> { c.bf("Grizzly Bears", c.ai); c.hand("Overrun", c.ai); c.bf("Grizzly Bears", c.opp); c.opp.setLife(7, null);
+                       c.bf("Curse of Bloodletting", c.ai).attachToEntity(c.opp, null, true); },
+                c -> {
+                    if (lethalPump(c, overrunInHand(c), 3, 3, "Trample")) { return "8 damage was counted on 7 life though only the 3 left over for the player are doubled"; }
+                    c.opp.setLife(6, null);
+                    return lethalPump(c, overrunInHand(c), 3, 3, "Trample") ? null : "3 doubled to 6 on 6 life is lethal";
+                }));
+        // damage by toughness (Belligerent Brontodon): Akiri (0/3, first strike) deals 3 first and kills the 11/2 trampler; without it Akiri deals 0 and 2 get through
+        l.add(new Scenario("pump-all-toughness-first-strike", "The lethal pump check takes the first strike damage of a blocker from its toughness under Belligerent Brontodon", Fid.APPROX, "MAIN1", true,
+                c -> { c.bf("Grizzly Bears", c.ai).setSickness(false); c.hand("Overrun", c.ai); c.bf("Akiri, Line-Slinger", c.opp); c.bf("Belligerent Brontodon", c.opp); c.opp.setLife(2, null); },
+                c -> {
+                    if (lethalPump(c, overrunInHand(c), 9, 0, "Trample")) { return "2 damage was counted on 2 life though Akiri deals 3 first strike damage by toughness and kills the attacker"; }
+                    for (Card k : new java.util.ArrayList<>(c.opp.getCreaturesInPlay())) { if (k.getName().startsWith("Belligerent")) { c.game.getAction().exile(k, null, forge.game.ability.AbilityKey.newMap()); } }
+                    return lethalPump(c, overrunInHand(c), 9, 0, "Trample") ? null : "Akiri deals 0 without the Brontodon: 11 - 3 gets through on 2 life, lethal";
+                }));
+        // infect: Triumph of the Hordes makes three 3/3 infect tramplers, 9 poison counters; lethal only with one counter there already
+        l.add(new Scenario("pump-all-infect", "The lethal pump check counts poison from infect attackers", Fid.APPROX, "MAIN1", true,
+                c -> { c.bf("Grizzly Bears", 3, c.ai); for (Card k : c.ai.getCreaturesInPlay()) { k.setSickness(false); } c.hand("Triumph of the Hordes", c.ai); c.opp.setLife(20, null); },
+                c -> {
+                    if (lethalPump(c, spellInHand(c, "Triumph of the Hordes"), 1, 1, "Trample", "Infect")) { return "9 poison counters were called lethal"; }
+                    c.opp.setPoisonCounters(1, null);
+                    return lethalPump(c, spellInHand(c, "Triumph of the Hordes"), 1, 1, "Trample", "Infect") ? null : "9 poison counters on top of 1 are lethal";
+                }));
+        // deathtouch and trample: a 5/5 deathtouch trampler needs only 1 damage for a 4/4 blocker, 4 get through
+        l.add(new Scenario("pump-all-deathtouch-trample", "The lethal pump check lets a deathtouch trampler assign 1 damage to each blocker", Fid.APPROX, "MAIN1", true,
+                c -> { c.bf("Grizzly Bears", c.ai).setSickness(false); c.hand("Overrun", c.ai); c.bf("Sentinel Spider", c.opp); c.opp.setLife(5, null); },
+                c -> {
+                    if (lethalPump(c, overrunInHand(c), 3, 3, "Trample", "Deathtouch")) { return "4 gets through on 5 life, that is not lethal"; }
+                    c.opp.setLife(4, null);
+                    return lethalPump(c, overrunInHand(c), 3, 3, "Trample", "Deathtouch") ? null : "4 gets through the Spider on 4 life: lethal";
                 }));
         // #13073: Fireball with 7 lands against a player on 5 life: X=5 at the player alone is lethal, not X=5 split between the player and a creature
         l.add(new Scenario("13073-fireball-lethal", "Fireball goes at the player alone when that is lethal, not split with a creature (#13073)", Fid.EXACT, "MAIN1", true,

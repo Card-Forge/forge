@@ -161,18 +161,51 @@ public class PumpAllAi extends PumpAiBase {
     private static final class Attacker {
         final Card original;
         final Card pumped;
-        final int damage;
+        final Player opp;
+        final int life; // the life that it takes from the player when nothing blocks it
+        final int poison; // the poison counters that it gives the player
+        final int raw; // the damage that it assigns in one combat damage step, before anything that changes damage to the player
+        final int strikes; // 2 with double strike
         final int tax; // mana that it costs to attack with it (Ghostly Prison, Propaganda), 0 for most
         final int minBlockers; // 2 for menace
         final List<Card> blockers;
 
-        Attacker(final Card original, final Card pumped, final int damage, final int tax, final int minBlockers, final List<Card> blockers) {
+        Attacker(final Card original, final Card pumped, final Player opp, final int life, final int poison, final int tax, final int minBlockers, final List<Card> blockers) {
             this.original = original;
-            this.minBlockers = minBlockers;
             this.pumped = pumped;
-            this.damage = damage;
+            this.opp = opp;
+            this.life = life;
+            this.poison = poison;
+            this.raw = Math.max(0, pumped.getNetCombatDamage() + ComputerUtilCombat.attackerDamageBonus(pumped, null, true));
+            this.strikes = pumped.hasDoubleStrike() ? 2 : 1;
             this.tax = tax;
+            this.minBlockers = minBlockers;
             this.blockers = blockers;
+        }
+
+        int worth() {
+            return life + poison;
+        }
+
+        /**
+         * The life this takes from the player when this much of its damage is left over for the player: damage replaced only for
+         * damage to the player (Goblin Goliath doubling it) applies to what is left over, not to what the blockers take.
+         */
+        int lifeThrough(final int leftover) {
+            if (life <= 0 || leftover <= 0) {
+                return 0;
+            }
+            return leftover >= raw * strikes ? life : ComputerUtilCombat.predictDamageTo(opp, leftover, pumped, true);
+        }
+
+        int poisonThrough(final int leftover) {
+            if (poison <= 0 || leftover <= 0) {
+                return 0;
+            }
+            if (leftover >= raw * strikes) {
+                return poison;
+            }
+            return pumped.hasKeyword(Keyword.INFECT) ? ComputerUtilCombat.predictDamageTo(opp, leftover, pumped, true) : poison;
         }
     }
 
@@ -248,12 +281,14 @@ public class PumpAllAi extends PumpAiBase {
                     continue; // its attack cost cannot be paid for
                 }
                 final Card pumped = ComputerUtilCard.getPumpedCreature(ai, sa, c, defense, power, keywords);
+                // life damage, and poison for infect (the life damage of an infect creature is 0) and for toxic
                 final int damage = ComputerUtilCombat.damageIfUnblocked(pumped, opp, null, true);
-                if (damage > 0) {
-                    attackers.add(new Attacker(c, pumped, damage, tax, CombatUtil.getMinNumBlockersForAttacker(pumped, opp), CardLists.filter(blockers, CardPredicates.possibleBlockers(pumped))));
+                final int poison = ComputerUtilCombat.poisonIfUnblocked(pumped, opp);
+                if (damage > 0 || poison > 0) {
+                    attackers.add(new Attacker(c, pumped, opp, damage, poison, tax, CombatUtil.getMinNumBlockersForAttacker(pumped, opp), CardLists.filter(blockers, CardPredicates.possibleBlockers(pumped))));
                 }
             }
-            attackers.sort((x, y) -> y.damage - x.damage);
+            attackers.sort((x, y) -> y.worth() - x.worth());
             removeCostCreatures(ai, sa, attackers);
             // the attackers whose taxes the mana pays for, biggest first
             final List<Attacker> attacking = new ArrayList<>();
@@ -270,7 +305,7 @@ public class PumpAllAi extends PumpAiBase {
                 attacking.remove(attacking.size() - 1);
             }
             removeRestricted(ai, opp, attacking);
-            if (!defenderHolds(attacking, blockers, opp.getLife())) {
+            if (!defenderHolds(attacking, blockers, opp.getLife(), 10 - opp.getPoisonCounters())) {
                 return true;
             }
         }
@@ -344,7 +379,7 @@ public class PumpAllAi extends PumpAiBase {
      * attackers. A blocker with first strike that kills the attacker takes all of its damage, a trampler's included. Blockers that
      * are alike are tried once, and a search that runs out is taken as the defender holding: only ever "not lethal".
      */
-    private static boolean defenderHolds(final List<Attacker> attackers, final List<Card> blockers, final int life) {
+    private static boolean defenderHolds(final List<Attacker> attackers, final List<Card> blockers, final int life, final int poisonToLose) {
         final int n = blockers.size();
         final int[] room = new int[n];
         final int[] tough = new int[n];
@@ -356,7 +391,7 @@ public class PumpAllAi extends PumpAiBase {
             final int cap = blockingCapacity(c);
             room[b] = cap == Integer.MAX_VALUE ? 1000 : cap;
             tough[b] = Math.max(0, c.getNetToughness());
-            firstStrike[b] = c.hasFirstStrike() || c.hasDoubleStrike() ? Math.max(0, c.getNetPower()) : 0;
+            firstStrike[b] = c.hasFirstStrike() || c.hasDoubleStrike() ? Math.max(0, c.getNetCombatDamage()) : 0; // by toughness under Doran
             deathtouch[b] = firstStrike[b] > 0 && c.hasKeyword(Keyword.DEATHTOUCH);
             final StringBuilder sb = new StringBuilder().append(tough[b]).append('/').append(firstStrike[b]).append(deathtouch[b]).append(':');
             for (int i = 0; i < attackers.size(); i++) {
@@ -374,12 +409,12 @@ public class PumpAllAi extends PumpAiBase {
             }
             fit[i] = l.stream().mapToInt(Integer::intValue).toArray();
         }
-        return holds(attackers, fit, room, tough, firstStrike, deathtouch, kind, 0, 0, life, new int[] {0, 0});
+        return holds(attackers, fit, room, tough, firstStrike, deathtouch, kind, 0, 0, 0, life, poisonToLose, new int[] {0, 0});
     }
 
     private static boolean holds(final List<Attacker> attackers, final int[][] fit, final int[] room, final int[] tough, final int[] firstStrike,
-                                 final boolean[] deathtouch, final String[] kind, final int i, final int damage, final int life, final int[] visited) {
-        if (damage >= life) {
+                                 final boolean[] deathtouch, final String[] kind, final int i, final int damage, final int poison, final int life, final int poisonToLose, final int[] visited) {
+        if (damage >= life || poison >= poisonToLose) {
             return false;
         }
         if (i == attackers.size() || ++visited[0] > SEARCH_LIMIT || visited[1] != 0) {
@@ -396,7 +431,7 @@ public class PumpAllAi extends PumpAiBase {
         }
         // every group of blockers for this attacker with the damage that it lets through, the least first
         final List<int[]> groups = new ArrayList<>();
-        final List<Integer> through = new ArrayList<>();
+        final List<int[]> through = new ArrayList<>(); // life and poison that each group lets through
         if (free.size() >= needed) {
             // a trampler can be blocked by as many as can take its damage, anything else by what it takes to block it
             final int most = trample ? free.size() : needed;
@@ -409,12 +444,12 @@ public class PumpAllAi extends PumpAiBase {
         for (int g = 0; g < order.length; g++) {
             order[g] = g;
         }
-        java.util.Arrays.sort(order, (x, y) -> through.get(x) - through.get(y));
+        java.util.Arrays.sort(order, (x, y) -> through.get(x)[0] + through.get(x)[1] - through.get(y)[0] - through.get(y)[1]);
         for (final int g : order) {
             for (final int b : groups.get(g)) {
                 room[b]--;
             }
-            final boolean holding = holds(attackers, fit, room, tough, firstStrike, deathtouch, kind, i + 1, damage + through.get(g), life, visited);
+            final boolean holding = holds(attackers, fit, room, tough, firstStrike, deathtouch, kind, i + 1, damage + through.get(g)[0], poison + through.get(g)[1], life, poisonToLose, visited);
             for (final int b : groups.get(g)) {
                 room[b]++;
             }
@@ -423,7 +458,7 @@ public class PumpAllAi extends PumpAiBase {
             }
         }
         // not blocking it keeps the blockers for the attackers still to come
-        return holds(attackers, fit, room, tough, firstStrike, deathtouch, kind, i + 1, damage + a.damage, life, visited);
+        return holds(attackers, fit, room, tough, firstStrike, deathtouch, kind, i + 1, damage + a.life, poison + a.poison, life, poisonToLose, visited);
     }
 
     /** The most groups of blockers that are looked at for one attacker. */
@@ -440,12 +475,14 @@ public class PumpAllAi extends PumpAiBase {
      */
     private static void groupsOf(final Attacker a, final List<Integer> free, final int min, final int max, final int from, final List<Integer> chosen,
                                  final List<String> skipped, final int[] room, final int[] tough, final int[] firstStrike, final boolean[] deathtouch,
-                                 final String[] kind, final boolean trample, final List<int[]> groups, final List<Integer> through, final int[] visited) {
+                                 final String[] kind, final boolean trample, final List<int[]> groups, final List<int[]> through, final int[] visited) {
+        // a deathtouch attacker needs 1 damage for each blocker, any other the damage that kills it
+        final boolean touch = a.pumped.hasKeyword(Keyword.DEATHTOUCH);
         int absorbed = 0;
         int first = 0;
         boolean kills = false;
         for (final int b : chosen) {
-            absorbed += tough[b];
+            absorbed += touch ? Math.min(1, tough[b]) : tough[b];
             first += firstStrike[b];
             kills |= deathtouch[b];
         }
@@ -453,14 +490,15 @@ public class PumpAllAi extends PumpAiBase {
         final boolean firstStrikeOnly = a.pumped.hasFirstStrike() && !doubleStrike;
         final boolean dies = first > 0 && (kills || first >= a.pumped.getNetToughness()) && !a.pumped.hasKeyword(Keyword.INDESTRUCTIBLE);
         // the damage that the attacker gets to deal at all
-        final int deals = !dies ? a.damage : doubleStrike ? a.damage / 2 : firstStrikeOnly ? a.damage : 0;
+        final int deals = !dies ? a.raw * a.strikes : doubleStrike || firstStrikeOnly ? a.raw : 0;
         if (chosen.size() >= min) {
             if (groups.size() >= GROUP_LIMIT) {
                 visited[1] = 1;
                 return;
             }
             groups.add(chosen.stream().mapToInt(Integer::intValue).toArray());
-            through.add(trample ? Math.max(0, deals - absorbed) : 0);
+            final int left = trample ? Math.max(0, deals - absorbed) : 0;
+            through.add(new int[] {a.lifeThrough(left), a.poisonThrough(left)});
         }
         if (chosen.size() >= max || chosen.size() >= min && absorbed >= deals) {
             return;
