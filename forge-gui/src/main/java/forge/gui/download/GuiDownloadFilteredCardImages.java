@@ -1,6 +1,7 @@
 package forge.gui.download;
 
 import com.google.common.collect.Iterables;
+import forge.ImageKeys;
 import forge.StaticData;
 import forge.card.CardEdition;
 import forge.item.IPaperCard;
@@ -16,8 +17,11 @@ import org.apache.commons.lang3.StringUtils;
 import java.io.File;
 import java.io.UnsupportedEncodingException;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Predicate;
@@ -97,10 +101,18 @@ public class GuiDownloadFilteredCardImages extends GuiDownloadService {
             syncSetsOneByOne(needSync);
         }
 
+        // Grouped by edition so only one edition's folder listings are held at a time
+        matches.sort(Comparator.comparing(PaperCard::getEdition));
+        final Map<String, Set<String>> folderFiles = new HashMap<>();
+        String edition = null;
         for (final PaperCard c : matches) {
-            addIfMissing(c, "", downloads);
+            if (!c.getEdition().equals(edition)) {
+                folderFiles.clear();
+                edition = c.getEdition();
+            }
+            addIfMissing(c, "", downloads, folderFiles);
             if (c.hasBackFace()) {
-                addIfMissing(c, "back", downloads);
+                addIfMissing(c, "back", downloads, folderFiles);
             }
         }
         return downloads;
@@ -121,17 +133,15 @@ public class GuiDownloadFilteredCardImages extends GuiDownloadService {
 
     // -------------------------------------------------------------------------
 
-    private static void addIfMissing(PaperCard c, String face, Map<String, String> downloads) {
+    private static void addIfMissing(PaperCard c, String face, Map<String, String> downloads, Map<String, Set<String>> folderFiles) {
         final String imageKey = ImageUtil.getImageKey(c, face, true);
         if (imageKey == null) return;
 
-        final File destFull = new File(ForgeConstants.CACHE_CARD_PICS_DIR, imageKey + ".jpg");
         final String fbKey = TextUtil.fastReplace(imageKey, ".full", ".fullborder") +
                              (!imageKey.contains(".full") ? ".fullborder" : "");
         final File destFb = new File(ForgeConstants.CACHE_CARD_PICS_DIR, fbKey + ".jpg");
 
-        if (destFull.exists() || destFb.exists()) return;
-        if (downloads.containsKey(destFull.getAbsolutePath())) return;
+        if (ImageKeys.hasSavedCardImage(imageKey, folderFiles)) return;
         if (downloads.containsKey(destFb.getAbsolutePath())) return;
 
         final String url = buildUrl(c, face);

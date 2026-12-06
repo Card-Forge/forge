@@ -457,6 +457,34 @@ public class AiReportScenarioTest extends AITest {
                 c -> c.plays(card) ? null : "AI did not play/activate " + card + c.why(card));
     }
 
+    /** The equip ability of the Equipment the AI controls, ready to be judged. */
+    private static SpellAbility equipOf(final Ctx c, final String name) {
+        for (final Card k : c.ai.getCardsIn(ZoneType.Battlefield)) {
+            if (name.equals(k.getName())) {
+                return equipOf(c, k);
+            }
+        }
+        throw new IllegalStateException(name + " has no equip ability in play");
+    }
+
+    private static SpellAbility equipOf(final Ctx c, final Card gear) {
+        for (final SpellAbility sa : gear.getSpellAbilities()) {
+            if (sa.isEquip()) {
+                sa.setActivatingPlayer(c.ai);
+                return sa;
+            }
+        }
+        throw new IllegalStateException(gear + " has no equip ability");
+    }
+
+    /** What the AI has already done this turn with the Equipment: its equip activations, as the game notes them. */
+    private static void noteEquipActivations(final Ctx c, final Card gear, final int times) {
+        final SpellAbility equip = equipOf(c, gear);
+        for (int i = 0; i < times; i++) {
+            RunawayLoop.note(c.ai, equip);
+        }
+    }
+
     private static Scenario noPlay(final String id, final String t, final Fid f, final String ph, final boolean aiTurn,
                                    final String card, final Setup s) {
         return new Scenario(id, t + " (should NOT play " + card + ")", f, ph, aiTurn, s,
@@ -2930,6 +2958,37 @@ public class AiReportScenarioTest extends AITest {
                 c -> { c.bf("Lightning Greaves", c.ai); c.bf("Grizzly Bears", c.ai); c.bf("Grizzly Bears", c.opp); }));
         l.add(noPlay("FMC-equip0", "Lightning Greaves is not moved onto the creature it already equips", Fid.APPROX, M1, true, "Lightning Greaves",
                 c -> { final Card g = c.bf("Lightning Greaves", c.ai); final Card b = c.bf("Grizzly Bears", c.ai); g.attachToEntity(b, null); c.bf("Grizzly Bears", c.opp); }));
+        // an equip {0} is free to swap between two creatures: once it has moved this turn the Equipment stays (Greaves swapped for ~10s)
+        l.add(noPlay("FMC-equip0", "Lightning Greaves is not swapped between two creatures again after it has moved this turn", Fid.APPROX, M1, true, "Lightning Greaves",
+                c -> { final Card g = c.bf("Lightning Greaves", c.ai); final Card a = c.bf("Grizzly Bears", c.ai); c.bf("Grizzly Bears", c.ai); g.attachToEntity(a, null);
+                    c.bf("Grizzly Bears", c.opp); noteEquipActivations(c, g, 2); }));
+        l.add(new Scenario("FMC-equip0", "control: Lightning Greaves may still move to the other creature before it has moved this turn", Fid.APPROX, M1, true,
+                c -> { final Card g = c.bf("Lightning Greaves", c.ai); final Card a = c.bf("Grizzly Bears", c.ai); c.bf("Grizzly Bears", c.ai); g.attachToEntity(a, null); },
+                c -> {
+                    final SpellAbility equip = equipOf(c, "Lightning Greaves");
+                    final String problem = ActivationGuard.problem(c.ai, equip);
+                    return problem == null ? null : "the guard refused the first move of the Greaves: " + problem;
+                }));
+        // the limit is the Equipment permanent's own: a second Greaves has not moved this turn, whatever the first did
+        l.add(new Scenario("FMC-equip0", "two Lightning Greaves: the one that has not moved this turn may still move", Fid.APPROX, M1, true,
+                c -> { final Card g1 = c.bf("Lightning Greaves", c.ai); final Card g2 = c.bf("Lightning Greaves", c.ai);
+                    g1.attachToEntity(c.bf("Grizzly Bears", c.ai), null); g2.attachToEntity(c.bf("Grizzly Bears", c.ai), null); c.bf("Grizzly Bears", c.ai);
+                    noteEquipActivations(c, g1, 2); },
+                c -> {
+                    final List<Card> greaves = new ArrayList<>();
+                    for (final Card k : c.ai.getCardsIn(ZoneType.Battlefield)) { if ("Lightning Greaves".equals(k.getName())) { greaves.add(k); } }
+                    final String first = ActivationGuard.problem(c.ai, equipOf(c, greaves.get(0)));
+                    final String second = ActivationGuard.problem(c.ai, equipOf(c, greaves.get(1)));
+                    if (first == null) { return "the Greaves that moved twice may move again"; }
+                    return second == null ? null : "the second Greaves is refused after only the first one moved: " + second;
+                }));
+        l.add(new Scenario("FMC-equip0", "control: an equip that costs mana is not limited by the equip {0} rule", Fid.APPROX, M1, true,
+                c -> { final Card g = c.bf("Bonesplitter", c.ai); final Card a = c.bf("Grizzly Bears", c.ai); c.bf("Grizzly Bears", c.ai); g.attachToEntity(a, null);
+                    noteEquipActivations(c, g, 2); },
+                c -> {
+                    final String problem = ActivationGuard.problem(c.ai, equipOf(c, "Bonesplitter"));
+                    return problem == null ? null : "the guard refused a paid equip: " + problem;
+                }));
         l.add(new Scenario("FMC-ozolith", "Ozolith, the Shattered Spire puts its counter on a creature, not on a noncreature artifact", Fid.APPROX, "MAIN1", true,
                 c -> { c.bf("Forest", 2, c.ai); c.bf("Ozolith, the Shattered Spire", c.ai); c.bf("Sol Ring", c.ai); c.bf("Darksteel Relic", c.ai); c.bf("Grizzly Bears", c.ai); },
                 c -> {
@@ -3284,6 +3343,36 @@ public class AiReportScenarioTest extends AITest {
                     c.hand("Giant Spider", c.ai); // {3}{G}: one mana short of four until the Druid untaps the fourth land
                 },
                 c -> activatedAtMostOnce(c, "Ley Druid")));
+
+        // the reports behind it: Samite Healer, Ley Druid and Prodigal Sorcerer used again and again, always facing lethal damage after blocks. A tapped
+        // or summoning-sick source cannot pay its {T}: the heuristics answer "can't play" (not "can't afford") for it, and discovery let that through
+        final Setup lethalAttack = c -> {
+            c.ai.setLife(3, null);
+            final Card att = c.bf("Hill Giant", c.opp);
+            final Combat combat = new Combat(c.opp);
+            combat.addAttacker(att, c.ai);
+            c.game.getPhaseHandler().setCombat(combat);
+        };
+        l.add(new Scenario("tapper-tapped-lethal", "a tapped Samite Healer facing lethal damage after blocks is not offered, not discovered, not payable", Fid.APPROX,
+                "COMBAT_DECLARE_BLOCKERS", false,
+                c -> { c.bf("Plains", c.ai); c.bf("Samite Healer", c.ai).setTapped(true); lethalAttack.run(c); },
+                c -> unpayableTapperIsNeverUsed(c, "Samite Healer")));
+        l.add(new Scenario("tapper-sick-lethal", "a summoning-sick Prodigal Sorcerer facing lethal damage after blocks is not offered, not discovered, not payable", Fid.APPROX,
+                "COMBAT_DECLARE_BLOCKERS", false,
+                c -> { c.bf("Island", c.ai); c.bf("Prodigal Sorcerer", c.ai).setSickness(true); lethalAttack.run(c); },
+                c -> unpayableTapperIsNeverUsed(c, "Prodigal Sorcerer")));
+        l.add(new Scenario("tapper-tapped-ley-druid", "a tapped Ley Druid with a tapped land is not offered, not discovered, not payable", Fid.APPROX, "MAIN2", true,
+                c -> {
+                    c.bf("Forest", 3, c.ai);
+                    c.bf("Forest", c.ai).setTapped(true);
+                    c.bf("Ley Druid", c.ai).setTapped(true);
+                    c.hand("Giant Spider", c.ai);
+                },
+                c -> unpayableTapperIsNeverUsed(c, "Ley Druid")));
+        l.add(new Scenario("tapper-control", "control: an untapped Samite Healer that is not sick can pay its {T}", Fid.APPROX, "COMBAT_DECLARE_BLOCKERS", false,
+                c -> { c.bf("Plains", c.ai); c.bf("Samite Healer", c.ai); lethalAttack.run(c); },
+                c -> ComputerUtilCost.canPaySourceStateCost(tapAbilityOf(c, "Samite Healer"), c.ai) ? null
+                        : "the guard calls a Samite Healer that can tap unpayable"));
 
         // ---------------- Bloodline Keeper: the second ability (transform with five Vampires)
         l.add(new Scenario("bloodline-keeper-transform", "with five Vampires Bloodline Keeper is transformed (the {B} ability)", Fid.EXACT, M1, true,
@@ -3924,6 +4013,47 @@ public class AiReportScenarioTest extends AITest {
      * through its controller (costs paid, the stack resolved in between). A {T} ability can be used once: every further play
      * means its cost was not really paid.
      */
+    /** The {T} ability of the AI's permanent of that name, ready to be judged. */
+    private static SpellAbility tapAbilityOf(final Ctx c, final String host) {
+        for (final Card k : c.ai.getCardsIn(ZoneType.Battlefield)) {
+            if (host.equals(k.getName())) {
+                for (final SpellAbility sa : k.getSpellAbilities()) {
+                    if (sa.isActivatedAbility() && !sa.isManaAbility() && sa.getPayCosts() != null && sa.getPayCosts().hasTapCost()) {
+                        sa.setActivatingPlayer(c.ai);
+                        return sa;
+                    }
+                }
+            }
+        }
+        throw new IllegalStateException(host + " has no {T} ability in play");
+    }
+
+    /**
+     * A {T} ability whose source is tapped or summoning sick must reach nobody: the AI does not offer it, no verdict of the heuristics
+     * lets the rollouts' discovery add it, and forced onto the stack anyway it is not paid (no free activation).
+     */
+    private String unpayableTapperIsNeverUsed(final Ctx c, final String host) {
+        final SpellAbility sa = tapAbilityOf(c, host);
+        if (ComputerUtilCost.canPaySourceStateCost(sa, c.ai)) {
+            throw new AssertionError("setup: " + host + " can pay its {T}, there is nothing to guard");
+        }
+        final AiController aic = c.controller();
+        for (final AiPlayDecision d : AiPlayDecision.values()) {
+            if (aic.isLegalDiscovery(sa, d)) {
+                return "discovery accepted " + host + " with the verdict " + d + " while its {T} cannot be paid";
+            }
+        }
+        if (c.plays(host)) {
+            return "the AI offered " + host + " while its {T} cannot be paid";
+        }
+        final int onStack = c.game.getStack().size();
+        c.ctl().playChosenSpellAbility(sa);
+        if (c.game.getStack().size() != onStack) {
+            return host + " was put on the stack without paying its {T}";
+        }
+        return null;
+    }
+
     private String activatedAtMostOnce(final Ctx c, final String host) {
         final PlayerControllerAi pc = c.ctl();
         int activations = 0;
@@ -4071,6 +4201,167 @@ public class AiReportScenarioTest extends AITest {
             offered.add(sa.getTargets().getFirstTargetedCard());
         }
         return offered;
+    }
+
+    /** Issue #9808: Repurposing Bay sacrificed a 0 mana permanent with no artifact of mana value 1 in the library. */
+    @Test
+    public void repurposingBaySacrificesTheArtifactThatHasAnUpgrade() {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        final Card bay = addCard("Repurposing Bay", ai);
+        final Card thopter = addCard("Ornithopter", ai);
+        final Card stone = addCard("Mind Stone", ai);
+        addCardToZone("Worn Powerstone", ai, ZoneType.Library); // mana value 3: only Mind Stone leads to it
+        addCards("Island", 3, ai);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN2, ai);
+        game.getAction().checkStateEffects(true);
+
+        final SpellAbility upgrade = firstActivatedAbility(bay, ai);
+        AssertJUnit.assertTrue(forge.ai.ability.ChangeZoneAi.planSacAndUpgrade(ai, upgrade));
+        final forge.game.card.CardCollection options = new forge.game.card.CardCollection();
+        options.add(thopter);
+        options.add(stone);
+        AssertJUnit.assertSame(stone, ComputerUtil.getCardPreference(ai, bay, "SacCost", options, upgrade));
+    }
+
+    /** Issue #9808: with no upgrade for anything it could sacrifice, the AI does not activate, by discovery either. */
+    @Test
+    public void repurposingBayIsNotActivatedWithoutAnUpgrade() {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        final Card bay = addCard("Repurposing Bay", ai);
+        addCard("Ornithopter", ai);
+        addCardToZone("Worn Powerstone", ai, ZoneType.Library);
+        addCards("Island", 3, ai);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN2, ai);
+        game.getAction().checkStateEffects(true);
+
+        final SpellAbility upgrade = firstActivatedAbility(bay, ai);
+        final AiController controller = ((PlayerControllerAi) ai.getController()).getAi();
+        AssertJUnit.assertFalse(controller.isLegalDiscovery(upgrade, AiPlayDecision.CantPlayAi));
+    }
+
+    /** Spawning Pod uses SacAndUpgrade with a Type$ and no ChangeType$: the planner must read it, not crash. */
+    @Test
+    public void spawningPodIsPlannedFromItsType() {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        final Card pod = addCard("Spawning Pod", ai);
+        addCard("Llanowar Elves", ai);
+        addCardToZone("Runeclaw Bear", ai, ZoneType.Library); // mana value 2, one more than the Elves
+        addCards("Forest", 1, ai);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN2, ai);
+        game.getAction().checkStateEffects(true);
+
+        AssertJUnit.assertTrue(forge.ai.ability.ChangeZoneAi.planSacAndUpgrade(ai, firstActivatedAbility(pod, ai)));
+    }
+
+    /** Enigmatic Incarnation sacrifices an enchantment: its AI preference has to name what its cost accepts. */
+    @Test
+    public void enigmaticIncarnationPlansToSacrificeAnotherEnchantment() {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        final Card incarnation = addCard("Enigmatic Incarnation", ai);
+        final Card library = addCard("Sylvan Library", ai); // mana value 2
+        addCardToZone("Centaur Courser", ai, ZoneType.Library); // mana value 3
+        game.getPhaseHandler().devModeSet(PhaseType.END_OF_TURN, ai);
+        game.getAction().checkStateEffects(true);
+
+        final SpellAbility search = forge.game.ability.AbilityFactory.getAbility(incarnation.getSVar("TrigSearch"), incarnation);
+        search.setActivatingPlayer(ai);
+        AssertJUnit.assertTrue(forge.ai.ability.ChangeZoneAi.planSacAndUpgrade(ai, search));
+        final forge.game.card.CardCollection options = new forge.game.card.CardCollection();
+        options.add(library);
+        AssertJUnit.assertSame(library, ComputerUtil.getCardPreference(ai, incarnation, "SacCost", options, search));
+    }
+
+    /** Report: Nylea, Keen-Eyed revealed the same noncreature card again and again. Flooded, the AI bins a land. */
+    @Test
+    public void nyleaKeenEyedBinsALandItDoesNotNeed() {
+        final Player ai = resolveNyleaOnAForest(6);
+
+        AssertJUnit.assertEquals(1, ai.getCardsIn(ZoneType.Graveyard).size());
+        AssertJUnit.assertEquals(5, ai.getCardsIn(ZoneType.Library).size());
+    }
+
+    /** Short of lands the AI keeps the land, and then does not pay to reveal it again. */
+    @Test
+    public void nyleaKeenEyedKeepsANeededLandAndDoesNotRevealItAgain() {
+        final Player ai = resolveNyleaOnAForest(3);
+
+        AssertJUnit.assertTrue(ai.getCardsIn(ZoneType.Graveyard).isEmpty());
+        final Card nylea = findCardWithName(ai.getGame(), "Nylea, Keen-Eyed");
+        AssertJUnit.assertTrue(forge.ai.ability.DigAi.isPayingToSeeKeptCard(ai, firstActivatedAbility(nylea, ai)));
+    }
+
+    /** A simulation copy knows the kept card too, and the rollouts' re-deal of hidden cards leaves it on top. */
+    @Test
+    public void nyleaKeptCardIsKnownInASimulationCopy() {
+        final Player ai = resolveNyleaOnAForest(3);
+        // something else under it, so that a re-deal has cards to swap with
+        for (int i = 0; i < 6; i++) {
+            ai.getZone(ZoneType.Library).add(createCard("Runeclaw Bear", ai));
+        }
+
+        final forge.ai.simulation.GameCopier copier = new forge.ai.simulation.GameCopier(ai.getGame());
+        final Game copy = copier.makeCopy();
+        final Player simAi = copier.find(ai);
+        AssertJUnit.assertTrue(simAi.isKnownTopCardStillOnTop());
+
+        for (int seed = 0; seed < 20; seed++) {
+            forge.ai.simulation.HiddenInfoShuffler.shuffle(copy, copier, ai, new java.util.Random(seed));
+            AssertJUnit.assertTrue(simAi.isKnownTopCardStillOnTop());
+        }
+    }
+
+    /** After a shuffle the card is no longer known to be on top, even if it happens to be there. */
+    @Test
+    public void nyleaKeptCardIsForgottenOnShuffle() {
+        final Player ai = resolveNyleaOnAForest(3);
+        AssertJUnit.assertTrue(ai.isKnownTopCardStillOnTop());
+
+        ai.shuffle(null);
+
+        AssertJUnit.assertFalse(ai.isKnownTopCardStillOnTop());
+    }
+
+    /** A rearrangement moves the same object within the library: it is forgotten even if it ends up on top again. */
+    @Test
+    public void nyleaKeptCardIsForgottenWhenTheLibraryIsRearranged() {
+        final Player ai = resolveNyleaOnAForest(3);
+        final Card kept = ai.getCardsIn(ZoneType.Library).get(0);
+
+        ai.getGame().getAction().moveToLibrary(kept, 0, null);
+
+        AssertJUnit.assertSame(kept, ai.getCardsIn(ZoneType.Library).get(0));
+        AssertJUnit.assertFalse(ai.isKnownTopCardStillOnTop());
+    }
+
+    /** Moving some other card within the library tells nothing new about the kept one. */
+    @Test
+    public void nyleaKeptCardIsStillKnownWhenAnotherCardMoves() {
+        final Player ai = resolveNyleaOnAForest(3);
+
+        ai.getGame().getAction().moveToBottomOfLibrary(ai.getCardsIn(ZoneType.Library).get(1), null);
+
+        AssertJUnit.assertTrue(ai.isKnownTopCardStillOnTop());
+    }
+
+    private Player resolveNyleaOnAForest(final int landsInPlay) {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        final Card nylea = addCard("Nylea, Keen-Eyed", ai);
+        addCards("Forest", landsInPlay, ai);
+        for (int i = 0; i < 6; i++) {
+            addCardToZone("Forest", ai, ZoneType.Library);
+        }
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN2, ai);
+        game.getAction().checkStateEffects(true);
+
+        final SpellAbility reveal = firstActivatedAbility(nylea, ai);
+        reveal.setActivatingPlayer(ai);
+        forge.game.ability.AbilityUtils.resolve(reveal);
+        return ai;
     }
 
     private static SpellAbility firstActivatedAbility(final Card card, final Player activator) {
