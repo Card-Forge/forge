@@ -15,9 +15,9 @@ import { changeUi, ui } from '../ui';
 import { HeadControls, PageHeader } from '../header';
 import type { Actions } from '../actions';
 import type { Model } from '../model';
-import type { DeckSection, EditorState } from '../protocol';
+import type { DeckSection, EditorState, GameType } from '../protocol';
 import { t } from '../text';
-import { FormatMenu, groupsOf, isCardPool } from '../formatmenu';
+import { FormatMenu, gameOf, groupsOf, isCardPool } from '../formatmenu';
 import { Backdrop, Dropdown } from '../dialog';
 import { ICONS, Icon } from '../icons';
 import { showNotice } from '../notices';
@@ -209,18 +209,23 @@ function NameField({ name, rename }: { name: string; rename: (name: string) => v
 
 function CheckControl({ model, state, actions }: { model: Model; state: EditorState; actions: Actions }) {
   return (
-    <CheckSelect model={model} value={state.unrestricted ? 'none' : `${state.format}|${state.cardPool ?? ''}`}
-      change={(format, pool, unrestricted) => actions.setCheck(format, pool, unrestricted)} />
+    <CheckSelect model={model} value={{ format: state.format, cardPool: state.cardPool ?? null, unrestricted: state.unrestricted }}
+      change={c => actions.setCheck(c.format, c.cardPool, c.unrestricted)} />
   );
 }
 
 /** "Check legality against" the Format menu's entries, or nothing. value is "format|pool" or "none". */
-export function CheckSelect({ model, value, change }: {
-  model: Model; value: string; change: (format: string, cardPool: string | null, unrestricted: boolean) => void;
-}) {
-  const [format, pool] = value.split('|');
+/** What a deck is checked against, in the fields that EditorCheck sends. */
+export interface Check {
+  format: GameType;
+  cardPool: string | null;
+  unrestricted: boolean;
+}
+
+export function CheckSelect({ model, value, change }: { model: Model; value: Check; change: (check: Check) => void }) {
   const offered = model.formats.filter(f => isCardPool(f) || DECK_FORMATS.some(([id]) => id === f.id));
-  const chosen = value === 'none' ? undefined : offered.find(f => (pool ? isCardPool(f) && f.id === pool : !isCardPool(f) && f.id === format));
+  const chosen = value.unrestricted ? undefined
+    : offered.find(f => (value.cardPool ? isCardPool(f) && f.id === value.cardPool : !isCardPool(f) && f.id === value.format));
   return (
     <span class="legality set">
       {t('lblWebEditorCheckAgainst')}
@@ -230,8 +235,8 @@ export function CheckSelect({ model, value, change }: {
         {close => (
           <div class="popup wide" role="dialog">
             <FormatMenu groups={groupsOf(offered)} chosen={chosen} explain
-              pick={f => { close(); change(isCardPool(f) ? 'Constructed' : f.id, isCardPool(f) ? f.id : null, false); }}
-              none={{ label: t('lblWebEditorNoRestriction'), on: value === 'none', pick: () => { close(); change('Constructed', null, true); } }} />
+              pick={f => { close(); change({ format: gameOf(f), cardPool: isCardPool(f) ? f.id : null, unrestricted: false }); }}
+              none={{ label: t('lblWebEditorNoRestriction'), on: value.unrestricted, pick: () => { close(); change({ format: 'Constructed', cardPool: null, unrestricted: true }); } }} />
           </div>
         )}
       </Dropdown>

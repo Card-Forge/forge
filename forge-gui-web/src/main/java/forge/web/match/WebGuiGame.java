@@ -310,7 +310,7 @@ public class WebGuiGame extends NetworkGuiGame {
 
     private JsonObject stateMessage(final boolean full, final long seq, final Map<Integer, JsonObject> newObjects,
             final Map<Integer, JsonObject> deltas, final List<Record> happened) {
-        return MessageJson.encode(new StateMessage(full, seq, rootKey(getGameView()), byKey(newObjects), byKey(deltas),
+        return MessageJson.encode(new StateMessage(full, seq, DeltaPacket.makeDeltaKey(getGameView()), byKey(newObjects), byKey(deltas),
                 visibleCardKeys(), localPlayerKeys, happened));
     }
 
@@ -348,10 +348,6 @@ public class WebGuiGame extends NetworkGuiGame {
         return out;
     }
 
-    private static int rootKey(final GameView gv) {
-        return DeltaPacket.makeDeltaKey(gv);
-    }
-
     @Override
     public void setGameView(final GameView gameView) {
         super.setGameView(gameView);
@@ -380,7 +376,7 @@ public class WebGuiGame extends NetworkGuiGame {
         if (packet == null || gv == null) {
             return;
         }
-        final int root = rootKey(gv);
+        final int root = DeltaPacket.makeDeltaKey(gv);
         final Map<Integer, JsonObject> newObjects = encode(asRootGame(packet.getNewObjects(), root));
         final Map<Integer, JsonObject> deltas = encode(asRootGame(packet.getObjectDeltas(), root));
         if (!newObjects.isEmpty() || !deltas.isEmpty() || !events.isEmpty()) {

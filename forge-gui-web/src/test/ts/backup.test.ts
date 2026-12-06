@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { backupOf, readBackup } from '../../main/ts/backup';
+import type { DeviceDeck } from '../../main/ts/deck/devicedecks';
 
-const DECK = { id: 'd1', text: '[metadata]\nName=Elves\n[Main]\n4 Forest', format: 'Constructed' };
+const DECK: DeviceDeck = { id: 'd1', text: '[metadata]\nName=Elves\n[Main]\n4 Forest', format: 'Constructed' };
 
 describe('a browser backup', () => {
   it("holds Forge's own values and the decks, leaves out which browser this is, a half-typed import and anything not of Forge, and comes back as it went", () => {

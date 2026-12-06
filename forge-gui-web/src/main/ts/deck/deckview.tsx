@@ -3,7 +3,7 @@
 import { useState } from 'preact/hooks';
 import { isPortrait } from '../form';
 import { imageUrl } from '../images';
-import type { EditorCard } from '../protocol';
+import type { EditorCard, GameType } from '../protocol';
 import { store, stored } from '../storage';
 import { t, type TextKey } from '../text';
 import { headingText } from './decklist';
@@ -11,7 +11,7 @@ import { headingText } from './decklist';
 const VIEW_KEY = 'forge.deckView';
 
 /** The formats a deck can be built for, as the lobby names them. */
-export const DECK_FORMATS: [string, TextKey][] = [
+export const DECK_FORMATS: [GameType, TextKey][] = [
   ['Constructed', 'lblConstructed'], ['Commander', 'lblCommander'], ['Oathbreaker', 'lblOathbreaker'], ['Brawl', 'lblBrawl'],
   ['TinyLeaders', 'lblTinyLeaders'],
 ];

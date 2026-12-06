@@ -1,9 +1,11 @@
+import type { GameType } from '../protocol';
+
 // A guest's decks are stored in this browser per site address. The same host reached by a different address shows none of them
 
 export interface DeviceDeck {
   id: string;
   text: string;
-  format: string;
+  format: GameType;
 }
 
 const DB = 'forge';

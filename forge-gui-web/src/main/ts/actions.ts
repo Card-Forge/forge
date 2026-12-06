@@ -2,7 +2,7 @@
 
 import type {
   AutoDecisionAction, CatalogueQuery, DeckOp, DeckQuery, DevAction, DeviceDeckText, EditorEdit, EventSetup, ImportCommit, PhaseType, SealedCreate, DraftStart, Send, SetSeat,
-  EventFormat, PoolPlayMode, YieldAction,
+  EventFormat, GameType, PoolPlayMode, YieldAction,
 } from './protocol';
 
 /** The seat fields its owner can change. */
@@ -92,13 +92,13 @@ export interface PageActions {
   ready(on: boolean): void;
 
   leaveLobby(): void;
-  setFormat(format: string): void;
+  setFormat(format: GameType): void;
   setCardPool(cardPool: string | null): void;
   /** Requests every edition for the catalogue's set filter. The list arrives later in the model. */
   askCardSets(): void;
   /** Sets the host's deck generator options: one copy of each card, and no artifacts. */
   setDeckGen(singletons: boolean, noArtifacts: boolean): void;
-  setVariant(variant: string, on: boolean): void;
+  setVariant(variant: GameType, on: boolean): void;
   setArchenemy(index: number): void;
   setTeams(count: number): void;
   setTeam(index: number, team: number): void;
@@ -131,23 +131,23 @@ export interface PageActions {
   answerHostChoice(id: number, value: number[]): void;
 
   /** Sets the format the start page's deck finder lists. */
-  browseFormat(format: string): void;
-  openEditor(o: { key?: string; newFormat?: string; seat?: number; copy?: boolean }): void;
+  browseFormat(format: GameType): void;
+  openEditor(o: { key?: string; newFormat?: GameType; seat?: number; copy?: boolean }): void;
   closeEditor(): void;
   editorUndo(): void;
   edit(e: Omit<EditorEdit, 't'>): void;
   renameDeck(name: string): void;
-  setCheck(format: string, cardPool: string | null, unrestricted: boolean): void;
+  setCheck(format: GameType, cardPool: string | null, unrestricted: boolean): void;
   deckOp(op: DeckOp): void;
   /** Deletes one of your own decks by its finder key. */
   deleteDeck(key: string): void;
   favouriteDeck(key: string, on: boolean): void;
   queryCatalogue(q: Omit<CatalogueQuery, 't' | 'request'>): void;
-  readImport(text: string, format: string, cardPool: string | null, unrestricted: boolean): void;
+  readImport(text: string, format: GameType, cardPool: string | null, unrestricted: boolean): void;
   fetchImport(url: string): void;
   commitImport(c: Omit<ImportCommit, 't'>): void;
   /** Saves the deck in a .dck file under the format, without the importer. clash says what to do if the name is taken. */
-  addDeckFile(text: string, format: string, clash?: 'replace' | 'keep'): void;
+  addDeckFile(text: string, format: GameType, clash?: 'replace' | 'keep'): void;
   deviceDecks(decks: DeviceDeckText[]): void;
 }
 

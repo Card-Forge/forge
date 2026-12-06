@@ -28,13 +28,13 @@ import forge.web.protocol.FromBrowser;
 import forge.web.protocol.FromBrowser.*;
 import forge.web.protocol.ToBrowser;
 import forge.web.protocol.ToBrowser.*;
-import org.apache.commons.lang3.EnumUtils;
 
 import java.io.IOException;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicReference;
@@ -47,7 +47,7 @@ public final class DeckWorkspace implements IHasForgeLog {
     public static final Commands<DeckWorkspace> COMMANDS = new Commands<DeckWorkspace>()
             .on(BrowseFormat.class, (d, ch, b) -> {
                 if (d.host.getAsBoolean() && !d.atTable.getAsBoolean()) {
-                    d.lobby.setBrowseFormat(gameType(b.format()));
+                    d.lobby.setBrowseFormat(b.format());
                     d.lobby.sendDecks(ch);
                 }
             })
@@ -119,14 +119,14 @@ public final class DeckWorkspace implements IHasForgeLog {
     public synchronized void reconnected(final BrowserChannel channel) {
         final EventPool p = pendingPool;
         if (p != null) {
-            channel.send(new DeviceDeck(p.id(), text(p.deck()), p.format().name()));
+            channel.send(new DeviceDeck(p.id(), text(p.deck()), p.format()));
         }
         if (editor == null) {
             return;
         }
         channel.send(new EditorMessage(editor.state()));
         if (editor.target() instanceof DeckEditor.Device d) {
-            channel.send(new DeviceDeck(d.id(), text(editor.deck()), editor.check().format().name()));
+            channel.send(new DeviceDeck(d.id(), text(editor.deck()), editor.check().format()));
         }
     }
 
@@ -168,11 +168,11 @@ public final class DeckWorkspace implements IHasForgeLog {
         final boolean readOnly;
         final DeckEditor.Target target;
         LegalityScope check = checkedAgainst != null ? checkedAgainst
-                : check(lobby.format().name(), atTable.getAsBoolean() && lobby.cardPool() != null ? lobby.cardPool().getName() : null, false);
+                : check(lobby.format(), atTable.getAsBoolean() && lobby.cardPool() != null ? lobby.cardPool().getName() : null, false);
         editorPath = "";
         if (o.newFormat() != null) {
-            check = LegalityScope.of(gameType(o.newFormat()), null);
-            deck = new Deck(DeckEditor.newDeckName());
+            check = LegalityScope.of(o.newFormat(), null);
+            deck = new Deck(Localizer.getInstance().getMessage("lblNewDeck"));
             readOnly = false;
             target = guest ? new DeckEditor.Device(UUID.randomUUID().toString()) : new DeckEditor.Stored(storages.of(check.format()));
         } else {
@@ -221,7 +221,7 @@ public final class DeckWorkspace implements IHasForgeLog {
         if (deck == null || DeckCatalog.readOnly(key, guest)) {
             problem = Localizer.getInstance().getMessage("lblWebEditorOnlyOwnDelete");
         } else {
-            final LegalityScope check = check(lobby.format().name(), null, false);
+            final LegalityScope check = check(lobby.format(), null, false);
             problem = DeckEditor.delete(targetOf(key, DeckCatalog.pathOf(key), check), deck.getName(), check.format(), this::sendDeviceDeck);
         }
         if (problem != null) {
@@ -394,7 +394,7 @@ public final class DeckWorkspace implements IHasForgeLog {
             final String text = String.join("\n", DeckUrlLoader.getRecognizableImportLines(new DeckRecognizer(), f.importText()));
             final LegalityScope check = LegalityScope.of(DeckStore.family(f.format()), null);
             return DeckImport.result(fetch.request(), DeckImport.read(text, check), f.name(), check,
-                    new Fetched(f.providerName(), f.sourceUrl(), text, check.format().name()));
+                    new Fetched(f.providerName(), f.sourceUrl(), text, check.format()));
         } catch (final IOException | RuntimeException e) {
             netLog.warn(e, "Could not fetch a deck from " + fetch.url());
             return new ImportResult(fetch.request(), List.of(),
@@ -566,7 +566,7 @@ public final class DeckWorkspace implements IHasForgeLog {
         }
         final BrowserChannel b = channelFor.get();
         if (b != null) {
-            b.send(new DeviceDeck(id, text, format.name()));
+            b.send(new DeviceDeck(id, text, format));
         }
     }
 
@@ -589,7 +589,8 @@ public final class DeckWorkspace implements IHasForgeLog {
                     netLog.warn("A deck kept in a guest's browser is not a deck: {}", d.id());
                     continue;
                 }
-                device.put(d.id(), new OnDevice(deck, gameType(d.format())));
+                // A deck kept in a browser, or restored from a backup, may name a game type this server does not have
+                device.put(d.id(), new OnDevice(deck, Objects.requireNonNullElse(d.format(), GameType.Constructed)));
             } catch (final RuntimeException e) {
                 netLog.warn(e, "A deck kept in a guest's browser could not be read");
             }
@@ -613,17 +614,12 @@ public final class DeckWorkspace implements IHasForgeLog {
         return out;
     }
 
-    private static LegalityScope check(final String format, final String cardPool, final boolean unrestricted) {
+    private static LegalityScope check(final GameType format, final String cardPool, final boolean unrestricted) {
         if (unrestricted) {
             return LegalityScope.none();
         }
-        final GameType type = gameType(format);
-        final GameFormat pool = type == GameType.Constructed && cardPool != null ? FModel.getFormats().getFormat(cardPool) : null;
-        return LegalityScope.of(type, pool);
-    }
-
-    private static GameType gameType(final String name) {
-        return EnumUtils.getEnum(GameType.class, name, GameType.Constructed);
+        final GameFormat pool = format == GameType.Constructed && cardPool != null ? FModel.getFormats().getFormat(cardPool) : null;
+        return LegalityScope.of(format, pool);
     }
 
     /** A change to the open deck. It returns why it was refused, or null. */

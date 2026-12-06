@@ -65,11 +65,6 @@ public final class DeckEditor {
     /** False for a new deck until its commander or the player names it. */
     private boolean named = true;
 
-    /** The name a new deck starts with, until its commander or the player names it. */
-    static String newDeckName() {
-        return Localizer.getInstance().getMessage("lblNewDeck");
-    }
-
     static {
         for (final MagicColor.Color colour : MagicColor.Color.values()) {
             BASICS.put(colour == MagicColor.Color.COLORLESS ? "Wastes" : colour.getBasicLandType(), colour);
@@ -516,7 +511,7 @@ public final class DeckEditor {
         final Legality.Result legality = Legality.check(deck, check);
         final boolean wanted = df.hasCommander() && (leaders.isEmpty() || (df.hasSignatureSpell() && deck.getSignatureSpell() == null));
         final int most = planar() ? 1 : df.getMaxCardCopies();
-        return new EditorState(deck.getName(), check.label(), check.format().name(),
+        return new EditorState(deck.getName(), check.label(), check.format(),
                 check.pool() == null ? null : check.pool().getName(), check.unrestricted(),
                 target instanceof Device, copyOf,
                 CardCatalog.cards(deck.get(DeckSection.Commander), legality), df.hasCommander(), wanted, most == Integer.MAX_VALUE ? null : most,

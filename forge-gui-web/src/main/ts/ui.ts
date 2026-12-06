@@ -3,6 +3,7 @@
 
 import { storeJson, storedJson } from './storage';
 import { reducedMotion } from './dom';
+import type { GameType } from './protocol';
 
 /** The card or player under the pointer. src is empty when the viewer may not see the card. at is the hovered element. */
 type Hover = { card: number | null; src: string; from?: string; at?: HTMLElement } | { player: number };
@@ -56,7 +57,7 @@ export interface UiState {
   /** The seat whose planar deck the editor was opened for. */
   planarSeat: number | null;
   /** The deck finder opened from the start page with no seat, and the format it lists. A hello does not close it. */
-  browse: { format: string } | null;
+  browse: { format: GameType } | null;
   /** The open importer, and where it was opened from: a seat's deck finder, the start page, or the editor. */
   importer: { from: 'seat' | 'start' | 'editor'; seat?: number; text?: string; url?: string; sync?: boolean } | null;
   /** The host has chosen to watch the computer play its seat. */

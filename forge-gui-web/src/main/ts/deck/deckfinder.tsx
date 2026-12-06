@@ -7,11 +7,11 @@ import { changeUi, ui } from '../ui';
 import { normalize, rankByName } from '../search';
 import type { Actions } from '../actions';
 import type { Model } from '../model';
-import type { Combo, DeckDetails, DeckMatches, DeckQuery, DeckSummary, Format, Result, Seat } from '../protocol';
+import type { Combo, DeckDetails, DeckMatches, DeckQuery, DeckSummary, Format, GameType, Result, Seat } from '../protocol';
 import { Between, FilterBar, type FilterKind, OneOf, rangeWords, Words, type Range } from './filters';
 import { t, type TextKey } from '../text';
 import { CardGroup, Curve, useDeckView } from './deckview';
-import { FormatMenu, groupsOf, isCardPool } from '../formatmenu';
+import { FormatMenu, gameOf, groupsOf, isCardPool } from '../formatmenu';
 import { NewDeck } from './newdeck';
 import { NameTaken } from './nametaken';
 import { CloseButton } from '../dialog';
@@ -416,14 +416,14 @@ function finderKinds(model: Model, decks: readonly DeckSummary[], actions: Actio
   // Momir Basic and MoJhoSto deal their own decks, so they have none to list
   const finderFormats = groupsOf(model.formats.filter(x => x.deckCards != null));
   const familyOf = (id: string) => model.formats.find(x => x.id === id)?.name ?? id;
-  const browse = (next: string) => {
+  const browse = (next: GameType) => {
     if (next === format) return;
     changeUi(u => { u.browse = { format: next }; });
     actions.browseFormat(next);
   };
   // A legality format lists Constructed decks legal in it. Any other entry lists that game's own decks
   const pickFormat = (f: DeckFilter, x: Format): DeckFilter => {
-    browse(isCardPool(x) ? 'Constructed' : x.id);
+    browse(gameOf(x));
     return { ...f, cardFormat: isCardPool(x) ? x.id : 'any' };
   };
   const range = (id: string, group: string, label: string, get: (f: DeckFilter) => Range,

@@ -9,7 +9,7 @@ import { t } from '../text';
 import type { Actions } from '../actions';
 import type { Model } from '../model';
 import { Dropdown } from '../dialog';
-import { FormatMenu, groupsOf, isCardPool } from '../formatmenu';
+import { FormatMenu, gameOf, groupsOf, isCardPool } from '../formatmenu';
 import type { Address, EventFormat, Format, LobbyTable } from '../protocol';
 
 /** name is the button's accessible name, for a label with no words. cls replaces the button's classes. */
@@ -65,7 +65,7 @@ export function GameMenu({ lobby, formats, actions }: { lobby: LobbyTable; forma
         if (lobby.format !== 'Constructed') actions.setFormat('Constructed');
         actions.setCardPool(f.id);
       } else {
-        actions.setFormat(f.id);
+        actions.setFormat(gameOf(f));
         if (f.id === 'Constructed' && pool) actions.setCardPool(null);
       }
     }
@@ -86,16 +86,16 @@ function variantBlocked(lobby: LobbyTable, formats: Format[], id: string): strin
 }
 
 function VariantsMenu({ lobby, formats, actions }: { lobby: LobbyTable; formats: Format[]; actions: Actions }) {
-  const on = lobby.casualVariants.filter(v => lobby.variantsOn.includes(v.id));
+  const on = lobby.casualVariants.filter(v => lobby.variantsOn.includes(gameOf(v)));
   return (
     <Popup label={on.length ? on.map(v => v.name).join(', ') : <span class="muted">{t('lblNone')}</span>} disabled={!lobby.host}>
       {() => (
         <div class="menu-list kind-menu variant-menu" role="menu" aria-label={t('lblVariants')}>
           {lobby.casualVariants.map(v => {
             const blocked = variantBlocked(lobby, formats, v.id);
-            const checked = lobby.variantsOn.includes(v.id);
+            const checked = lobby.variantsOn.includes(gameOf(v));
             return (
-              <button key={v.id} role="menuitemcheckbox" aria-checked={checked} disabled={!!blocked} onClick={() => actions.setVariant(v.id, !checked)}>
+              <button key={v.id} role="menuitemcheckbox" aria-checked={checked} disabled={!!blocked} onClick={() => actions.setVariant(gameOf(v), !checked)}>
                 {checked ? <Icon d={ICONS.check} /> : <span />}<span>{v.name}</span>
                 <small>{blocked ?? v.desc}</small>
               </button>

@@ -12,6 +12,7 @@ import forge.game.GameEntityView;
 import forge.game.GameFormat.FormatType;
 import forge.game.GameLogEntry;
 import forge.game.GameLogVerbosity;
+import forge.game.GameType;
 import forge.game.card.CardView;
 import forge.game.phase.PhaseType;
 import forge.game.player.PlayerView;
@@ -140,8 +141,8 @@ public final class ToBrowser {
     public record LobbyMessage(@Nullable LobbyTable table) {
     }
 
-    public record LobbyTable(boolean host, int mySeat, boolean shareable, String format,
-            @Nullable String cardPool, List<Format> casualVariants, List<String> variantsOn,
+    public record LobbyTable(boolean host, int mySeat, boolean shareable, GameType format,
+            @Nullable String cardPool, List<Format> casualVariants, List<GameType> variantsOn,
             int maxSeats, int gamesPerMatch, List<Seat> seats, List<String> problems, boolean canStart,
             List<String> illegalDecks, boolean legalityEnforced, @Nullable LimitedTable limited, int maxBracket,
             List<String> overBracket, int teams, boolean fixedPairs, List<Integer> teamChoices, List<String> aiProfiles) {
@@ -234,7 +235,7 @@ public final class ToBrowser {
      * inBrowser says the deck is saved in a guest's browser, not in the host's decks. copyOf names a read-only deck that the first change will copy.
      * commanderZone says the format has a commander. copyLimit is the most copies allowed of a card other than a basic land, or null for no limit.
      */
-    public record EditorState(String name, String check, String format, @Nullable String cardPool, boolean unrestricted,
+    public record EditorState(String name, String check, GameType format, @Nullable String cardPool, boolean unrestricted,
             boolean inBrowser, @Nullable String copyOf, List<EditorCard> commanders, boolean commanderZone, boolean commanderWanted,
             @Nullable Integer copyLimit, String identity,
             List<EditorGroup> main, List<EditorCard> sideboard, List<EditorLand> lands, DeckStats stats,
@@ -290,7 +291,7 @@ public final class ToBrowser {
     }
 
     /** A list fetched from a site: which site, the link, the text the list was read from, and the format the site gave it. */
-    public record Fetched(String site, String url, String text, String format) {
+    public record Fetched(String site, String url, String text, GameType format) {
     }
 
     /** An import's name is already used by a deck. The browser asks whether to replace that deck or keep both. */
@@ -320,7 +321,7 @@ public final class ToBrowser {
 
     /** A guest's deck changed. text is the deck as .dck text to store in its browser, or null when the deck was deleted. */
     @Message("deviceDeck")
-    public record DeviceDeck(String id, @Nullable String text, String format) {
+    public record DeviceDeck(String id, @Nullable String text, GameType format) {
     }
 
     /** The deck open in the editor as .dck text, for the browser to save as a file. */

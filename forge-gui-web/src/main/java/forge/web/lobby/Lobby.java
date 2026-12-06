@@ -297,14 +297,8 @@ public final class Lobby {
         return sb.toString();
     }
 
-    private static List<String> variantsOn(final GameLobby lobby) {
-        final List<String> out = new ArrayList<>();
-        for (final GameType v : FormatChoices.VARIANTS) {
-            if (lobby.hasVariant(v)) {
-                out.add(v.name());
-            }
-        }
-        return out;
+    private static List<GameType> variantsOn(final GameLobby lobby) {
+        return FormatChoices.VARIANTS.stream().filter(lobby::hasVariant).toList();
     }
 
     /** Whether this browser sends the seat's deck. It sends its own, and the computer seats' decks when it runs the game. */
@@ -450,32 +444,27 @@ public final class Lobby {
     }
 
     /** A casual variant belongs to the game, so only the host turns one on or off. The engine removes any variants that it excludes. */
-    public void setVariant(final String id, final boolean on, final boolean open) {
+    public void setVariant(final GameType v, final boolean on, final boolean open) {
         final ServerGameLobby lobby = host();
-        if (lobby == null) {
+        if (lobby == null || !FormatChoices.VARIANTS.contains(v)) {
             return;
         }
-        for (final GameType v : FormatChoices.VARIANTS) {
-            if (v.name().equals(id)) {
-                if (on) {
-                    lobby.applyVariant(v);
-                } else {
-                    lobby.removeVariant(v);
-                }
-                // The archenemy's role or the giant's pairs set the teams. Without them, every seat goes back to a team of its own
-                if ((v == GameType.Archenemy || v == GameType.TwoHeadedGiant) && !on) {
-                    for (int i = 0; i < lobby.getNumberOfSlots(); i++) {
-                        lobby.getSlot(i).setTeam(i);
-                    }
-                }
-                if (fixedPairs(lobby)) {
-                    setPlayerCount(GIANT_SEATS, open);
-                }
-                lobby.saveSetup();
-                local.pushLobby();
-                return;
+        if (on) {
+            lobby.applyVariant(v);
+        } else {
+            lobby.removeVariant(v);
+        }
+        // The archenemy's role or the giant's pairs set the teams. Without them, every seat goes back to a team of its own
+        if ((v == GameType.Archenemy || v == GameType.TwoHeadedGiant) && !on) {
+            for (int i = 0; i < lobby.getNumberOfSlots(); i++) {
+                lobby.getSlot(i).setTeam(i);
             }
         }
+        if (fixedPairs(lobby)) {
+            setPlayerCount(GIANT_SEATS, open);
+        }
+        lobby.saveSetup();
+        local.pushLobby();
     }
 
     /** Opens a new table with the format, card pool and variants that the host last chose, here or in desktop Forge. */
@@ -616,7 +605,7 @@ public final class Lobby {
             final List<String> problems = problems(illegal);
             final GameFormat cardPool = cardPool();
             // Only the machine running the game can start it. Everyone else waits for the host
-            return new LobbyMessage(new LobbyTable(local.isHost(), local.webSeat(), shareable, format().name(),
+            return new LobbyMessage(new LobbyTable(local.isHost(), local.webSeat(), shareable, format(),
                     cardPool == null ? null : cardPool.getName(),
                     FormatChoices.VARIANTS.stream().map(LobbyFormats::explainedVariant).toList(), variantsOn(lobby),
                     lobby.getSlotLimit(), FModel.getPreferences().getPrefInt(FPref.UI_MATCHES_PER_GAME), seats, problems,
@@ -887,14 +876,11 @@ public final class Lobby {
     }
 
     /** The format belongs to the game, so only the host sets it. The choice is saved for the next table, as desktop saves it. */
-    public void setFormat(final String id) {
+    public void setFormat(final GameType wanted) {
         final ServerGameLobby lobby = host();
-        for (final GameType wanted : LobbyFormats.FORMATS) {
-            if (lobby != null && wanted.name().equals(id)) {
-                applyFormat(wanted);
-                lobby.saveSetup();
-                return;
-            }
+        if (lobby != null && LobbyFormats.FORMATS.contains(wanted)) {
+            applyFormat(wanted);
+            lobby.saveSetup();
         }
     }
 

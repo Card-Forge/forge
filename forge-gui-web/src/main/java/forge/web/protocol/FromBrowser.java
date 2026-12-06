@@ -3,6 +3,7 @@ package forge.web.protocol;
 import com.google.gson.JsonElement;
 import forge.card.DraftOptions.DoublePick;
 import forge.deck.DeckSection;
+import forge.game.GameType;
 import forge.game.phase.PhaseType;
 import forge.gamemodes.match.DrawOfferMessage;
 import forge.gamemodes.match.NextGameDecision;
@@ -95,12 +96,12 @@ public final class FromBrowser {
     }
 
     @Command("setFormat")
-    public record SetFormat(String format) {
+    public record SetFormat(GameType format) {
     }
 
     /** Switches a casual variant on or off. The engine decides what else that switches off. */
     @Command("setVariant")
-    public record SetVariant(String variant, boolean on) {
+    public record SetVariant(GameType variant, boolean on) {
     }
 
     @Command("setArchenemy")
@@ -169,12 +170,12 @@ public final class FromBrowser {
 
     /** The format the start page's deck finder lists, while no table is open. */
     @Command("browseFormat")
-    public record BrowseFormat(String format) {
+    public record BrowseFormat(GameType format) {
     }
 
     /** Opens a deck from the finder or the planar deck menu by key, or a new deck for a format. seat is the seat whose finder it came from. copy edits a copy. */
     @Command("editorOpen")
-    public record EditorOpen(@Nullable String key, @Nullable String newFormat, @Nullable Integer seat, boolean copy) {
+    public record EditorOpen(@Nullable String key, @Nullable GameType newFormat, @Nullable Integer seat, boolean copy) {
     }
 
     public enum EditOp { add, remove, move, commander, printings, lands, landSet, suggestLands, foil, randomPlanes }
@@ -194,7 +195,7 @@ public final class FromBrowser {
 
     /** "Check legality against": a format, a card pool for Constructed, or no restriction at all. */
     @Command("editorCheck")
-    public record EditorCheck(String format, @Nullable String cardPool, boolean unrestricted) {
+    public record EditorCheck(GameType format, @Nullable String cardPool, boolean unrestricted) {
     }
 
     public enum DeckOp { duplicate, delete, file }
@@ -221,7 +222,7 @@ public final class FromBrowser {
     }
 
     @Command("importRead")
-    public record ImportRead(int request, String text, String format, @Nullable String cardPool, boolean unrestricted) {
+    public record ImportRead(int request, String text, GameType format, @Nullable String cardPool, boolean unrestricted) {
     }
 
     @Command("importFetch")
@@ -235,17 +236,17 @@ public final class FromBrowser {
     public enum Clash { replace, keep }
 
     @Command("importCommit")
-    public record ImportCommit(String text, String name, String format, @Nullable String cardPool, boolean unrestricted,
+    public record ImportCommit(String text, String name, GameType format, @Nullable String cardPool, boolean unrestricted,
             ImportAction action, @Nullable Integer seat, @Nullable String url, @Nullable Clash clash) {
     }
 
     /** A .dck file's text, saved as a deck of the format without using the importer. */
     @Command("deckFile")
-    public record DeckFile(String text, String format, @Nullable Clash clash) {
+    public record DeckFile(String text, GameType format, @Nullable Clash clash) {
     }
 
     /** A deck a guest keeps in its browser: the id it is stored under, the deck as .dck text, and its format. */
-    public record DeviceDeckText(String id, String text, String format) {
+    public record DeviceDeckText(String id, String text, @Nullable GameType format) {
     }
 
     /** Every deck a guest keeps in its browser. It is sent once each time the guest connects. */

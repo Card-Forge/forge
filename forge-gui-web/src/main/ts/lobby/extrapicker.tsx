@@ -8,7 +8,7 @@ import { normalize } from '../search';
 import { t, type TextKey, signed } from '../text';
 import type { Actions } from '../actions';
 import type { Model } from '../model';
-import type { ExtraChoice, Seat } from '../protocol';
+import type { ExtraChoice, GameType, Seat } from '../protocol';
 import { Backdrop, CloseButton } from '../dialog';
 import { changeUi } from '../ui';
 
@@ -66,7 +66,7 @@ const matches = (choices: ExtraChoice[], query: string): ExtraChoice[] =>
 
 /** The ways to get a deck are tiles. The saved decks are listed under them: those in this browser, then the host's. */
 function ExtraDecks({ kind, choices, chosen, seat, use, edit }: {
-  kind: DeckKind; choices: ExtraChoice[]; chosen?: string; seat: Seat; use: (c: ExtraChoice) => void; edit: (how: { key?: string; newFormat?: string; copy?: boolean }) => void;
+  kind: DeckKind; choices: ExtraChoice[]; chosen?: string; seat: Seat; use: (c: ExtraChoice) => void; edit: (how: { key?: string; newFormat?: GameType; copy?: boolean }) => void;
 }) {
   const [query, setQuery] = useState('');
   const here = choices.filter(c => c.key.startsWith('device:'));

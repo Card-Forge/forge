@@ -1,14 +1,14 @@
 // The deck importer. The server marks every line of a pasted or loaded list, each fix edits the text, and nothing is saved until the player presses Import
 
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { CheckSelect } from './editor';
+import { CheckSelect, type Check } from './editor';
 import { leaveOut, makeCommander, useName } from './importfix';
 import { store, stored } from '../storage';
 import { Pips } from '../symbols';
 import { ui } from '../ui';
 import type { Actions } from '../actions';
 import type { Model } from '../model';
-import type { ImportAction, ImportFix, ImportProblem } from '../protocol';
+import type { GameType, ImportAction, ImportFix, ImportProblem } from '../protocol';
 import { t } from '../text';
 import { CardGroup } from './deckview';
 import { Backdrop, CloseButton } from '../dialog';
@@ -54,8 +54,7 @@ export function Importer({ model, actions, from, seat, initialText, initialUrl, 
   useEffect(() => {
     if (fetching) return;
     const timer = setTimeout(() => {
-      const [format, pool] = check.split('|');
-      if (text.trim()) actions.readImport(text, format === 'none' ? 'Constructed' : format, pool || null, format === 'none');
+      if (text.trim()) actions.readImport(text, check.format, check.cardPool, check.unrestricted);
     }, READ_DELAY_MS);
     return () => clearTimeout(timer);
   }, [text, check]);
@@ -66,7 +65,7 @@ export function Importer({ model, actions, from, seat, initialText, initialUrl, 
       if (result.fetched) {
         setText(result.fetched.text);
         // The site gives the deck's format, which also decides where the deck is saved
-        setCheck(`${result.fetched.format}|`);
+        setCheck({ format: result.fetched.format, cardPool: null, unrestricted: false });
       }
     }
   }, [result]);
@@ -95,10 +94,9 @@ export function Importer({ model, actions, from, seat, initialText, initialUrl, 
   const summary = result?.summary;
   const name = typedName ?? result?.name ?? (summary?.commander ? t('lblDeckUrlDefaultDeckName', summary.commander) : t('lblWebImportDefaultName'));
   const commit = (action: ImportAction, clash?: 'replace' | 'keep') => {
-    const [format, pool] = check.split('|');
     setSent({ action, decks: model.decks, editor: model.editor });
     actions.commitImport({
-      text, name, format: format === 'none' ? 'Constructed' : format, cardPool: pool || undefined, unrestricted: format === 'none',
+      text, name, format: check.format, cardPool: check.cardPool ?? undefined, unrestricted: check.unrestricted,
       action, seat, url: fetched?.url, clash: clash ?? (sync ? 'replace' : undefined),
     });
   };
@@ -131,7 +129,7 @@ export function Importer({ model, actions, from, seat, initialText, initialUrl, 
           <label class="namefield">{t('lblDeckName')}
             <input value={name} maxLength={60} onInput={e => setTypedName(e.currentTarget.value)} />
           </label>
-          <CheckSelect model={model} value={check} change={(format, pool, none) => setCheck(none ? 'none' : `${format}|${pool ?? ''}`)} />
+          <CheckSelect model={model} value={check} change={setCheck} />
         </div>
         <div class="imp-body">
           <div class="paste">
@@ -248,12 +246,12 @@ function Guide() {
 }
 
 /** The starting value of "Check legality against". It also decides where the deck is saved. */
-function startingCheck(model: Model, from: 'seat' | 'start' | 'editor', browseFormat?: string): string {
+function startingCheck(model: Model, from: 'seat' | 'start' | 'editor', browseFormat?: GameType): Check {
   if (from === 'editor' && model.editor) {
-    return model.editor.unrestricted ? 'none' : `${model.editor.format}|${model.editor.cardPool ?? ''}`;
+    return { format: model.editor.format, cardPool: model.editor.cardPool ?? null, unrestricted: model.editor.unrestricted };
   }
   if (from === 'seat' && model.lobby) {
-    return `${model.lobby.format}|${model.lobby.format === 'Constructed' ? model.lobby.cardPool ?? '' : ''}`;
+    return { format: model.lobby.format, cardPool: model.lobby.format === 'Constructed' ? model.lobby.cardPool ?? null : null, unrestricted: false };
   }
-  return `${browseFormat ?? 'Constructed'}|`;
+  return { format: browseFormat ?? 'Constructed', cardPool: null, unrestricted: false };
 }
