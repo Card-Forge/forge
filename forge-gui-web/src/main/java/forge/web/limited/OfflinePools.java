@@ -51,13 +51,9 @@ public final class OfflinePools {
     private OfflinePools() {
     }
 
-    public static IStorage<DeckGroup> sealed() {
-        return FModel.getDecks().getSealed();
-    }
-
     /** Where pools of a kind are stored: desktop's drafts or its sealed pools. */
     public static IStorage<DeckGroup> storage(final EventFormat kind) {
-        return kind == EventFormat.BOOSTER_DRAFT ? FModel.getDecks().getDraft() : sealed();
+        return kind == EventFormat.BOOSTER_DRAFT ? FModel.getDecks().getDraft() : FModel.getDecks().getSealed();
     }
 
     /** What a limited event can be built from. It is read without prompting, for a frontend that asks for every choice at once. */
@@ -263,12 +259,7 @@ public final class OfflinePools {
 
     /** Throws IllegalArgumentException, with a message a player can read, when the cube can't be imported. */
     private static CustomLimited importCube(final String cubeId) {
-        final CustomLimited imported;
-        try {
-            imported = new CubeImporter(cubeId).importCube();
-        } catch (Exception e) {
-            throw new IllegalArgumentException(Localizer.getInstance().getMessage("lblErrorImportingCube") + ": " + e.getMessage(), e);
-        }
+        final CustomLimited imported = new CubeImporter(cubeId).importCube();
         if (imported == null) {
             throw new IllegalArgumentException(Localizer.getInstance().getMessage("lblFailedToImportCube") + ": " + cubeId);
         }

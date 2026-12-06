@@ -13,6 +13,7 @@ import forge.item.PaperCard;
 import forge.model.FModel;
 import forge.util.Localizer;
 import forge.util.MyRandom;
+import forge.util.StreamUtil;
 import forge.web.deck.DeckCatalog.OnDevice;
 import forge.web.protocol.ToBrowser.ExtraCard;
 import forge.web.protocol.ToBrowser.ExtraChoice;
@@ -188,7 +189,7 @@ public final class ExtraSections {
 
     /** Forge's avatar pool by name. For a computer seat, only the cards that the computer can play well. */
     private static List<PaperCard> avatars(final boolean forComputer) {
-        return FModel.getAvatarPool().toFlatList().stream().filter(c -> !(forComputer && c.getRules().getAiHints().getRemAIDecks()))
+        return StreamUtil.stream(FModel.getAvatarPool()).map(Map.Entry::getKey).filter(c -> !(forComputer && c.getRules().getAiHints().getRemAIDecks()))
                 .sorted(Comparator.comparing(PaperCard::getName)).toList();
     }
 }

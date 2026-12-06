@@ -149,7 +149,7 @@ public final class OfflineLimited implements IHasForgeLog {
             channel.send(WebSession.error(problem));
             return;
         }
-        if (OfflinePools.sealed().contains(name) && !create.replace()) {
+        if (FModel.getDecks().getSealed().contains(name) && !create.replace()) {
             channel.send(new NameTaken(name));
             return;
         }
@@ -165,7 +165,7 @@ public final class OfflineLimited implements IHasForgeLog {
             try {
                 group = OfflinePools.create(create, name);
                 if (group != null) {
-                    OfflinePools.store(OfflinePools.sealed(), group);
+                    OfflinePools.store(FModel.getDecks().getSealed(), group);
                 }
             } catch (final IllegalArgumentException ex) {
                 session.tell(WebSession.error(ex.getMessage()));
@@ -181,7 +181,7 @@ public final class OfflineLimited implements IHasForgeLog {
                 session.move(now, new Event(EventFormat.SEALED, name));
             }
             session.tell(OfflinePools.pools());
-            decks.openPool(group.getHumanDeck(), OfflinePools.sealed(), GameType.Sealed, null, session.browser());
+            decks.openPool(group.getHumanDeck(), FModel.getDecks().getSealed(), GameType.Sealed, null, session.browser());
         });
     }
 

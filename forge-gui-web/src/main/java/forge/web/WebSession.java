@@ -709,7 +709,7 @@ public final class WebSession implements IHasForgeLog {
                 // Seat 0 is the player and seat 1 the opponent, as in the desktop lobby's saved choices
                 seatIndices(FPref.UI_AVATARS), seatIndices(FPref.UI_SLEEVES),
                 SkinSprites.avatarCount(), SkinSprites.sleeveCount(), DeckCatalog.savedSleeveArt(),
-                now instanceof Event e ? e.pool() : null, isHost ? OfflinePools.sealed().size() : 0,
+                now instanceof Event e ? e.pool() : null, isHost ? FModel.getDecks().getSealed().size() : 0,
                 now instanceof Event e ? e.kind() : null, limited.draft() != null || (now instanceof Setup && eventSeat.drafting()),
                 isHost ? OfflinePools.storage(EventFormat.BOOSTER_DRAFT).size() : 0,
                 // The jar's manifest holds the version, so a server run from classes has none
