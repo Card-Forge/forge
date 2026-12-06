@@ -43,10 +43,17 @@ jobs:
             **/pom.xml
             .github/workflows/ios-compat-gate.yml
 
+      # The script holds every version, so its hash keys the downloaded jars
       - name: Cache pipeline tool jars
         uses: actions/cache@v5
         with:
-          path: tmp/jvmdg/tools
+          path: |
+            tmp/jvmdg/tools
+            tmp/jvmdg/jvmdowngrader-*.jar
+            tmp/jvmdg/streamsupport-*.jar
+            tmp/jvmdg/threetenbp-*.jar
+            tmp/jvmdg/asm-*.jar
+            tmp/jvmdg/java-api-8.jar
           key: jvmdg-tools-${{ hashFiles('forge-gui-ios/pipeline/ios-pipeline.sh') }}
 
       - name: Run iOS compatibility audit

@@ -39,7 +39,7 @@ ScryfallCode=OUNK
 20241004 C High and Dry Black Market @
 20241005 C Jalira's Show @
 20241006 C Mojave Desert @
-20241007 C No Way Out @
+20241007 C P-No Way Out @
 20241008 C Omenpath Instability @
 20241009 C Preston's Stage @
 20241010 C Pursued by Something @
