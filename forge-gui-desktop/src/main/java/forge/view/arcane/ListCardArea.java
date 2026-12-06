@@ -52,6 +52,8 @@ public class ListCardArea extends FloatingCardArea {
     private static final int DIVIDER_GAP = 14;
     private static final int DIVIDER_TEXT_GAP = 8;
     private static final int CARD_GAP = 6;
+    private static final int ORDER_HEIGHT = 22;
+    private static final int ARROW_SIZE = 4;
 
     private static Rectangle lastBounds;
 
@@ -61,8 +63,11 @@ public class ListCardArea extends FloatingCardArea {
     private final String topLabel;
     private final String bottomLabel;
     private final String dividerText;
+    private final String closestToTop;
+    private final String closestToBottom;
 
     private int dividerY;
+    private int orderY;
 
     private ListCardArea(final CMatchUI matchUI, final String title, final Iterable<CardView> cards, final Iterable<CardView> moveableCards, final ZoneType secondPile) {
         super(matchUI);
@@ -74,6 +79,8 @@ public class ListCardArea extends FloatingCardArea {
         topLabel = localizer.getMessage("lblTopOfLibrary");
         bottomLabel = localizer.getMessage(secondPile == ZoneType.Library ? "lblBottomOfLibrary" : "lblGraveyard");
         dividerText = secondPile == ZoneType.Library ? localizer.getMessage("lblOtherCardsInLibrary", otherCards.size()) : "";
+        closestToTop = localizer.getMessage("lblClosestToTop");
+        closestToBottom = localizer.getMessage("lblClosestToBottom");
 
         window.add(getScrollPane(), "grow, push, wrap, gap 6 6 6 6");
         window.setModal(true);
@@ -141,13 +148,14 @@ public class ListCardArea extends FloatingCardArea {
         final int sectionHeight = (height - 2 * GUTTER_Y - 2 * DIVIDER_GAP) / 2;
 
         int cardWidth = getCardWidthMax();
-        while (cardWidth > getCardWidthMin() && !(fits(topSection, cardWidth, width, sectionHeight) && fits(bottomSection, cardWidth, width, sectionHeight))) {
+        while (cardWidth > getCardWidthMin() && !(fits(topSection, cardWidth, width, sectionHeight - orderHeight()) && fits(bottomSection, cardWidth, width, sectionHeight))) {
             cardWidth--;
         }
 
         layoutSection(topSection, cardWidth, width, GUTTER_Y);
         // The divider stays in the middle, unless the top section is too tall even with the smallest cards
-        dividerY = GUTTER_Y + Math.max(sectionHeight, sectionHeight(topSection, cardWidth, width)) + DIVIDER_GAP;
+        orderY = GUTTER_Y + sectionHeight(topSection, cardWidth, width) + orderHeight() / 2;
+        dividerY = GUTTER_Y + Math.max(sectionHeight, sectionHeight(topSection, cardWidth, width) + orderHeight()) + DIVIDER_GAP;
         final int bottomY = dividerY + DIVIDER_GAP;
         layoutSection(bottomSection, cardWidth, width, bottomY);
 
@@ -158,6 +166,11 @@ public class ListCardArea extends FloatingCardArea {
             getParent().validate();
         }
         repaint();
+    }
+
+    // The order of the top cards matters only when there are two or more
+    private int orderHeight() {
+        return topSection.size() > 1 ? ORDER_HEIGHT : 0;
     }
 
     private static int cardHeight(final int cardWidth) {
@@ -206,6 +219,22 @@ public class ListCardArea extends FloatingCardArea {
         g2.drawLine(GUTTER_X, dividerY, lineEnd, dividerY);
         g2.drawLine(getWidth() - lineEnd, dividerY, getWidth() - GUTTER_X, dividerY);
         drawCentered(g2, dividerText, dividerY);
+        if (topSection.size() > 1) {
+            drawOrder(g2);
+        }
+    }
+
+    private void drawOrder(final Graphics2D g2) {
+        final FontMetrics fm = g2.getFontMetrics();
+        final int textY = orderY + (fm.getAscent() - fm.getDescent()) / 2;
+        final int bottomX = getWidth() - GUTTER_X - fm.stringWidth(closestToBottom);
+        g2.drawString(closestToTop, GUTTER_X, textY);
+        g2.drawString(closestToBottom, bottomX, textY);
+        final int lineStart = GUTTER_X + fm.stringWidth(closestToTop) + DIVIDER_TEXT_GAP;
+        final int lineEnd = bottomX - DIVIDER_TEXT_GAP;
+        g2.drawLine(lineStart, orderY, lineEnd, orderY);
+        g2.drawLine(lineEnd - ARROW_SIZE, orderY - ARROW_SIZE, lineEnd, orderY);
+        g2.drawLine(lineEnd - ARROW_SIZE, orderY + ARROW_SIZE, lineEnd, orderY);
     }
 
     private void drawCentered(final Graphics2D g2, final String text, final int centerY) {
