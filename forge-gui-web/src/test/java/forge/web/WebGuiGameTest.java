@@ -3,9 +3,11 @@ package forge.web;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import forge.game.cost.Cost;
+import forge.game.spellability.OptionalCost;
+import forge.game.spellability.OptionalCostValue;
 import forge.gamemodes.net.ProtocolMethod;
 import forge.gui.interfaces.IGuiGame;
-import forge.util.Localizer;
 import forge.web.match.WebGuiGame;
 import org.testng.Assert;
 import org.testng.annotations.BeforeClass;
@@ -50,9 +52,8 @@ public class WebGuiGameTest {
     // Fails if a choice of one optional cost is sent as a plain list instead of a cost menu, or declining it does not return an empty choice
     @Test
     public void oneOptionalCostIsAskedAsACostMenu() throws Exception {
-        final String title = Localizer.getInstance().getMessage("lblChooseOptionalCosts");
-        final CompletableFuture<List<String>> picked = CompletableFuture.supplyAsync(
-                () -> gui.getChoices(title, 0, 1, List.of("Flash"), null, null));
+        final CompletableFuture<List<OptionalCostValue>> picked = CompletableFuture.supplyAsync(
+                () -> gui.getChoices("Optional Costs", 0, 1, List.of(cost(OptionalCost.Flash)), null, null));
         final JsonObject request = browser.awaitNewest("request", "no request reached the browser");
         Assert.assertEquals(request.get("kind").getAsString(), "costs");
         TestBrowser.command(gui, TestBrowser.reply(request.get("id").getAsInt(), new JsonArray()));
@@ -62,16 +63,16 @@ public class WebGuiGameTest {
     // Fails if a choice of several optional costs is sent as an ordering instead of a cost menu that allows them all, or the picked cost does not come back
     @Test
     public void severalOptionalCostsAreAskedAsACostMenuNotAnOrder() throws Exception {
-        final String title = Localizer.getInstance().getMessage("lblChooseOptionalCosts");
-        final CompletableFuture<IGuiGame.OrderResult<String>> picked = CompletableFuture.supplyAsync(
-                () -> gui.order(title, "Optional Costs", 0, 2, List.of("Kicker", "Flash"), List.of(), null, false, false));
+        final OptionalCostValue flash = cost(OptionalCost.Flash);
+        final CompletableFuture<IGuiGame.OrderResult<OptionalCostValue>> picked = CompletableFuture.supplyAsync(
+                () -> gui.order("Optional Costs", "Optional Costs", 0, 2, List.of(cost(OptionalCost.Kicker1), flash), List.of(), null, false, false));
         final JsonObject request = browser.awaitNewest("request", "no request reached the browser");
         Assert.assertEquals(request.get("kind").getAsString(), "costs");
         Assert.assertEquals(request.get("max").getAsInt(), 2);
         final JsonArray choice = new JsonArray();
         choice.add(1);
         TestBrowser.command(gui, TestBrowser.reply(request.get("id").getAsInt(), choice));
-        Assert.assertEquals(picked.get(60, TimeUnit.SECONDS).ordered(), List.of("Flash"));
+        Assert.assertEquals(picked.get(60, TimeUnit.SECONDS).ordered(), List.of(flash));
     }
 
     // Fails if conceding leaves an open request waiting instead of answering it with its default
@@ -108,5 +109,9 @@ public class WebGuiGameTest {
             final Method impl = WebGuiGame.class.getMethod(m.getName(), m.getParameterTypes());
             Assert.assertEquals(impl.getDeclaringClass(), WebGuiGame.class, pm.name() + " has no WebGuiGame override");
         }
+    }
+
+    private static OptionalCostValue cost(final OptionalCost type) {
+        return new OptionalCostValue(type, new Cost("1", false));
     }
 }
