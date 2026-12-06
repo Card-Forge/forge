@@ -304,6 +304,14 @@ public class MapViewScene extends UIScene {
             label.setPosition(getMapX(poi.getPosition().x) - label.getWidth() / 2, getMapY(poi.getPosition().y) - label.getHeight() / 2);
             label.skipToTheEnd();
         }
+        for (PointOfInterest poi : Current.world().getAllPointOfInterest()) {
+            if (!WorldSave.getCurrentSave().isPointOfInterestCleared(poi.getID()))
+                continue;
+            TypingLabel label = Controls.newTypingLabel("[%75][+Cleared]");
+            table.addActor(label);
+            label.setPosition(getMapX(poi.getPosition().x) - label.getWidth() / 2, getMapY(poi.getPosition().y) - label.getHeight() / 2);
+            label.skipToTheEnd();
+        }
 
         setOverlayButtonStates(0);
         TextraButton zoomInButton = ui.findActor("zoomIn");

@@ -90,6 +90,11 @@ public class WorldSave {
         return changes;
     }
 
+    public boolean isPointOfInterestCleared(String id) {
+        PointOfInterestChanges changes = pointOfInterestChanges.get(id);
+        return changes != null && changes.isCleared();
+    }
+
     static public boolean load(int currentSlot) {
         JSONStringLoader.clearCache();
         CardUtil.clearPriceCache();
