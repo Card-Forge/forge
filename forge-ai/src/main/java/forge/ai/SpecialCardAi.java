@@ -34,7 +34,6 @@ import forge.game.combat.CombatUtil;
 import forge.game.cost.CostPart;
 import forge.game.cost.CostSacrifice;
 import forge.game.keyword.Keyword;
-import forge.game.mana.ManaCostBeingPaid;
 import forge.game.phase.PhaseHandler;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
@@ -121,28 +120,19 @@ public class SpecialCardAi {
         }
     }
 
-    // Black Lotus and Lotus Bloom
+    // Shared by mana abilities with AILogic$ BlackLotus, including granted abilities.
     public static class BlackLotus {
-        public static boolean consider(final Player ai, final SpellAbility sa, final ManaCostBeingPaid cost) {
-            CardCollection manaSources = ComputerUtilMana.getAvailableManaSources(ai, true);
-            int numManaSrcs = manaSources.size();
-
-            CardCollection allCards = CardLists.filter(ai.getAllCards(), Arrays.asList(CardPredicates.NON_TOKEN,
-                    CardPredicates.NON_LANDS, CardPredicates.isOwner(ai)));
-
-            int numHighCMC = CardLists.count(allCards, CardPredicates.greaterCMC(5));
-            int numLowCMC = CardLists.count(allCards, CardPredicates.lessCMC(3));
-
-            boolean isLowCMCDeck = numHighCMC <= 6 && numLowCMC >= 25;
-
-            int minCMC = isLowCMCDeck ? 3 : 4; // probably not worth wasting a lotus on a low-CMC spell (<4 CMC), except in low-CMC decks, where 3 CMC may be fine
-            int paidCMC = cost.getConvertedManaCost();
-            if (paidCMC < minCMC) {
-                // if it's a CMC 3 spell and we're more than one mana source short for it, might be worth it anyway
-                return paidCMC == 3 && numManaSrcs < 3;
+        public static boolean shouldSpend(final Player ai, final int unpaidMana) {
+            if (unpaidMana != 3) {
+                return unpaidMana >= 4;
             }
 
-            return true;
+            // Three mana is worth a Lotus for a low-curve deck, or when sources are scarce.
+            final CardCollection cards = CardLists.filter(ai.getAllCards(), Arrays.asList(CardPredicates.NON_TOKEN,
+                    CardPredicates.NON_LANDS, CardPredicates.isOwner(ai)));
+            final boolean lowCurve = CardLists.count(cards, CardPredicates.greaterCMC(5)) <= 6
+                    && CardLists.count(cards, CardPredicates.lessCMC(3)) >= 25;
+            return lowCurve || ComputerUtilMana.getAvailableManaSources(ai, true).size() < 3;
         }
     }
 
