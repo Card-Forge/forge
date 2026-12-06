@@ -490,7 +490,6 @@ html:not([data-form="portrait"]) .finder:has(.rail) :is(.dk-chosen, .finder-foot
 .bracket-more { display: grid; gap: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
 .bracket-more .reason { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 6px 8px; border-radius: 7px; background: var(--surface-2); }
 .bracket-more .reason b { font-size: 12.5px; }
-.bracket-more .to { font-size: 10.5px; font-weight: 700; color: var(--accent-2); align-self: center; }
 .bracket-more .cards { grid-column: 1 / -1; font-size: 12px; color: var(--muted); }
 .bracket-more .clearline { margin: 0; font-size: 11.5px; color: var(--muted); }
 /* A game changer card, highlighted in the deck's list */

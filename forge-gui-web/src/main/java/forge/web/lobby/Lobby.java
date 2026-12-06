@@ -2,6 +2,7 @@ package forge.web.lobby;
 
 import forge.ai.AiProfileUtil;
 import forge.deck.CardPool;
+import forge.deck.CommanderBracketCalculator;
 import forge.deck.CommanderOptions;
 import forge.deck.Deck;
 import forge.deck.DeckSection;
@@ -676,11 +677,24 @@ public final class Lobby {
             if (lobby.getSlot(i).isSittingOut() || deck == null || DeckFacts.bracketOf(deck) <= most) {
                 continue;
             }
-            final String why = String.join(", ", DeckFacts.bracket(deck).reasons().stream()
-                    .filter(r -> r.raises() > most).map(ToBrowser.BracketReason::brief).toList());
-            out.add(Localizer.getInstance().getMessage("lblWebLobbyAboveBracket", String.valueOf(lobby.getSlot(i).getName()), most, why));
+            final CommanderBracketCalculator.Result r = CommanderBracketCalculator.calculate(deck);
+            final Localizer text = Localizer.getInstance();
+            final List<String> why = new ArrayList<>();
+            addIfAbove(why, most, r.getGamechangersBracket(), text.getMessage("lblCommanderBracketGameChangers"));
+            addIfAbove(why, most, r.getMassLandDenialBracket(), text.getMessage("lblCommanderBracketMassLandDenial"));
+            addIfAbove(why, most, r.getExtraTurnsBracket(), text.getMessage("lblCommanderBracketExtraTurns"));
+            addIfAbove(why, most, r.getChainedExtraTurnsBracket(), text.getMessage("lblCommanderBracketChainedExtraTurns"));
+            addIfAbove(why, most, r.getLateGameCombosBracket(), text.getMessage("lblCommanderBracketTwoCardCombos") + " (" + text.getMessage("lblCommanderBracketLateGame") + ")");
+            addIfAbove(why, most, r.getEarlyGameCombosBracket(), text.getMessage("lblCommanderBracketTwoCardCombos") + " (" + text.getMessage("lblCommanderBracketEarlyGame") + ")");
+            out.add(text.getMessage("lblWebLobbyAboveBracket", String.valueOf(lobby.getSlot(i).getName()), most, String.join(", ", why)));
         }
         return out;
+    }
+
+    private static void addIfAbove(final List<String> why, final int most, final int bracket, final String title) {
+        if (bracket > most) {
+            why.add(title);
+        }
     }
 
     /** Sets the host's bracket preference, which netplay sends to every client with the lobby. Returns whether it changed. */

@@ -7,7 +7,7 @@ import { changeUi, ui } from '../ui';
 import { normalize, rankByName } from '../search';
 import type { Actions } from '../actions';
 import type { Model } from '../model';
-import type { Bracket, DeckDetails, DeckMatches, DeckQuery, DeckSummary, Format, Seat } from '../protocol';
+import type { Combo, DeckDetails, DeckMatches, DeckQuery, DeckSummary, Format, Result, Seat } from '../protocol';
 import { Between, FilterBar, type FilterKind, OneOf, rangeWords, Words, type Range } from './filters';
 import { t, type TextKey } from '../text';
 import { CardGroup, Curve, useDeckView } from './deckview';
@@ -614,7 +614,7 @@ function headTint(colors: string): Record<string, string> | undefined {
 function Chosen({ details, listed, formats, forComputer }: { details: DeckDetails; listed?: string; formats?: string; forComputer: boolean }) {
   const s = details.stats;
   // Game changers are marked in the card list, whether or not the bracket's reasons are open
-  const changers = new Set(details.bracket?.reasons.find(r => r.kind === 'gameChangers')?.cards ?? []);
+  const changers = new Set(details.bracket?.gamechangers ?? []);
   const [cards, view] = useDeckView();
   const tint = headTint(details.colors);
   return (
@@ -661,37 +661,52 @@ export function BracketMark({ level }: { level: number }) {
 
 const BRACKET_OPEN_KEY = 'forge.bracketOpen';
 
-/** A Commander deck's bracket in one row. It expands to show each reason and its cards, and remembers whether it was left open. */
-function BracketPanel({ bracket }: { bracket: Bracket }) {
+/** Each kind of card the bracket calculator looks for, with the deck's cards of that kind. */
+function bracketKinds(bracket: Result): { title: string; cards: string[] }[] {
+  const pairs = (combos: Combo[]) => combos.map(c => `${c.card1} + ${c.card2}`);
+  const combos = t('lblCommanderBracketTwoCardCombos');
+  return [
+    { title: t('lblCommanderBracketGameChangers'), cards: bracket.gamechangers },
+    { title: t('lblCommanderBracketMassLandDenial'), cards: bracket.massLandDenial },
+    { title: t('lblCommanderBracketExtraTurns'), cards: bracket.extraTurns },
+    { title: t('lblCommanderBracketChainedExtraTurns'), cards: bracket.chainedExtraTurns },
+    { title: `${combos} · ${t('lblCommanderBracketLateGame')}`, cards: pairs(bracket.lateGameCombos) },
+    { title: `${combos} · ${t('lblCommanderBracketEarlyGame')}`, cards: pairs(bracket.earlyGameCombos) },
+  ];
+}
+
+/** A Commander deck's bracket in one row. It expands to show each kind of card it has, and remembers whether it was left open. */
+function BracketPanel({ bracket }: { bracket: Result }) {
   const [open, setOpen] = useState(() => stored(BRACKET_OPEN_KEY) === 'open');
   const toggle = () => {
     store(BRACKET_OPEN_KEY, open ? 'shut' : 'open');
     setOpen(!open);
   };
-  const brief = bracket.reasons.filter(r => r.raises > 0).map(r => r.brief).join(' · ');
+  const kinds = bracketKinds(bracket);
+  const found = kinds.filter(k => k.cards.length > 0);
+  const clear = kinds.filter(k => k.cards.length === 0).map(k => k.title);
   return (
     <div class="bracket">
       <button class="bracket-sum" aria-expanded={open} onClick={toggle}>
-        <span class="bnum">{bracket.level}</span>
+        <span class="bnum">{bracket.bracket}</span>
         <span class="bmid">
-          <span class="bline"><b>{t('lblWebBracketLevel', bracket.level)}</b><span>{t('lblWebBracketSuggestedMinimum')}</span></span>
-          <span class="bwhy">{brief || t('lblWebBracketNothingRaises')}</span>
+          <span class="bline"><b>{t('lblWebBracketLevel', bracket.bracket)}</b><span>{t('lblWebBracketSuggestedMinimum')}</span></span>
+          <span class="bwhy">{found.map(k => k.title).join(' · ') || t('lblWebBracketNothingRaises')}</span>
         </span>
         <span class="bsteps" aria-hidden="true">
-          {[1, 2, 3, 4, 5].map(n => <i key={n} class={n < bracket.level ? 'on' : n === bracket.level ? 'mark' : ''} />)}
+          {[1, 2, 3, 4, 5].map(n => <i key={n} class={n < bracket.bracket ? 'on' : n === bracket.bracket ? 'mark' : ''} />)}
         </span>
         <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 9.5l5.5 5.5 5.5-5.5" /></svg>
       </button>
       {open && (
         <div class="bracket-more">
-          {bracket.reasons.map(r => (
-            <div key={r.kind} class="reason">
-              <b>{r.title} · {r.cards.length}</b>
-              {r.raises > 0 && <span class="to">{t('lblWebBracketRaisesTo', r.raises)}</span>}
-              <span class="cards">{r.cards.join(', ')}</span>
+          {found.map(k => (
+            <div key={k.title} class="reason">
+              <b>{k.title} · {k.cards.length}</b>
+              <span class="cards">{k.cards.join(', ')}</span>
             </div>
           ))}
-          {bracket.clear.length > 0 && <p class="clearline"><b>{t('lblWebOptionsClear')}</b> {bracket.clear.join(', ')}</p>}
+          {clear.length > 0 && <p class="clearline"><b>{t('lblWebOptionsClear')}</b> {clear.join(', ')}</p>}
         </div>
       )}
     </div>

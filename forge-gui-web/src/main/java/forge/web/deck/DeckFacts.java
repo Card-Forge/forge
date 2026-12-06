@@ -14,14 +14,10 @@ import forge.game.GameType;
 import forge.item.PaperCard;
 import forge.model.FModel;
 import forge.util.Localizer;
-import forge.web.protocol.ToBrowser.Bracket;
-import forge.web.protocol.ToBrowser.BracketReason;
-import forge.web.protocol.ToBrowser.BracketReasonKind;
 import forge.web.protocol.ToBrowser.DeckStats;
 import forge.web.protocol.ToBrowser.TypeCount;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -60,49 +56,6 @@ public final class DeckFacts {
     /** A deck's suggested minimum Commander bracket, 1 to 4. */
     public static int bracketOf(final Deck deck) {
         return BRACKETS.computeIfAbsent(deck, CommanderBracketCalculator::getBracket);
-    }
-
-    /** The bracket and every kind of card that raised it, for the panel next to the list. */
-    public static Bracket bracket(final Deck deck) {
-        final CommanderBracketCalculator.Result r = CommanderBracketCalculator.calculate(deck);
-        final Localizer text = Localizer.getInstance();
-        final List<BracketReason> reasons = new ArrayList<>();
-        final List<String> clear = new ArrayList<>();
-        final int changers = r.getGamechangers().size();
-        reason(reasons, clear, BracketReasonKind.gameChangers, text.getMessage("lblCommanderBracketGameChangers"),
-                text.getMessage("lblWebBracketBriefGameChangers", changers), r.getGamechangers(), r.getGamechangersBracket());
-        reason(reasons, clear, BracketReasonKind.massLandDenial, text.getMessage("lblCommanderBracketMassLandDenial"),
-                text.getMessage("lblCommanderBracketMassLandDenial"), r.getMassLandDenial(), r.getMassLandDenialBracket());
-        final int turns = r.getExtraTurns().size();
-        reason(reasons, clear, BracketReasonKind.extraTurns, text.getMessage("lblCommanderBracketExtraTurns"),
-                text.getMessage("lblWebBracketBriefExtraTurns", turns), r.getExtraTurns(), r.getExtraTurnsBracket());
-        reason(reasons, clear, BracketReasonKind.chainedExtraTurns, text.getMessage("lblCommanderBracketChainedExtraTurns"),
-                text.getMessage("lblCommanderBracketChainedExtraTurns"), r.getChainedExtraTurns(), r.getChainedExtraTurnsBracket());
-        final List<String> late = r.getLateGameCombos().stream().map(Object::toString).toList();
-        final List<String> early = r.getEarlyGameCombos().stream().map(Object::toString).toList();
-        final String combos = text.getMessage("lblCommanderBracketTwoCardCombos");
-        if (late.isEmpty() && early.isEmpty()) {
-            clear.add(combos);
-        }
-        if (!late.isEmpty()) {
-            reasons.add(new BracketReason(BracketReasonKind.lateCombos, combos + " · " + text.getMessage("lblCommanderBracketLateGame"),
-                    text.getMessage("lblWebBracketBriefLateCombo"), late, r.getLateGameCombosBracket()));
-        }
-        if (!early.isEmpty()) {
-            reasons.add(new BracketReason(BracketReasonKind.earlyCombos, combos + " · " + text.getMessage("lblCommanderBracketEarlyGame"),
-                    text.getMessage("lblWebBracketBriefEarlyCombo"), early, r.getEarlyGameCombosBracket()));
-        }
-        reasons.sort(Comparator.comparingInt(BracketReason::raises).reversed());
-        return new Bracket(r.getBracket(), reasons, clear);
-    }
-
-    private static void reason(final List<BracketReason> reasons, final List<String> clear, final BracketReasonKind kind, final String title,
-            final String brief, final List<String> cards, final int raises) {
-        if (cards.isEmpty()) {
-            clear.add(title);
-        } else {
-            reasons.add(new BracketReason(kind, title, brief, cards, raises));
-        }
     }
 
     static Facts factsOf(final Deck deck, final DeckProxy proxy) {

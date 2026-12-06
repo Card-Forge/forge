@@ -3,6 +3,7 @@ package forge.web.protocol;
 import com.google.gson.JsonObject;
 import com.google.gson.annotations.SerializedName;
 import forge.card.CardRarity;
+import forge.deck.CommanderBracketCalculator;
 import forge.deck.CommanderOptions;
 import forge.deck.DeckSection;
 import forge.game.GameEntityView;
@@ -115,17 +116,7 @@ public final class ToBrowser {
     /** aiSkips names the main deck's cards the AI will not play. It is left out when the AI plays them all. */
     public record DeckDetails(String key, String name, @Nullable String problem, String colors, DeckStats stats,
             List<EditorGroup> main, List<EditorCard> sideboard, @Nullable String sleeveArt, int sleeveOffset,
-            @Nullable Bracket bracket, @Nullable List<String> aiSkips) {
-    }
-
-    /** A Commander deck's suggested minimum bracket. clear names the kinds of card the deck has none of. */
-    public record Bracket(int level, List<BracketReason> reasons, List<String> clear) {
-    }
-
-    public enum BracketReasonKind { gameChangers, massLandDenial, extraTurns, chainedExtraTurns, lateCombos, earlyCombos }
-
-    /** One kind of card that affects the bracket. raises is the bracket it puts the deck in, or 0 when it does not raise the bracket by itself. */
-    public record BracketReason(BracketReasonKind kind, String title, String brief, List<String> cards, int raises) {
+            @Nullable CommanderBracketCalculator.Result bracket, @Nullable List<String> aiSkips) {
     }
 
     /**

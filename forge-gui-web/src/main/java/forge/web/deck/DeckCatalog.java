@@ -6,6 +6,7 @@ import forge.card.MagicColor;
 import forge.deck.ArchetypeDeckGenerator;
 import forge.deck.CardPool;
 import forge.deck.ColorDeckGenerator;
+import forge.deck.CommanderBracketCalculator;
 import forge.deck.CommanderDeckGenerator;
 import forge.deck.Deck;
 import forge.deck.DeckProxy;
@@ -230,7 +231,7 @@ public final class DeckCatalog {
                     CardCatalog.groups(deck.getMain(), NO_FLAGS), CardCatalog.cards(deck.get(DeckSection.Sideboard), NO_FLAGS),
                     deck.getSleeveArtKey(),
                     deck.getSleeveArtOffset(),
-                    format == GameType.Commander ? DeckFacts.bracket(deck) : null, DeckFacts.aiSkipNames(deck));
+                    format == GameType.Commander ? CommanderBracketCalculator.calculate(deck) : null, DeckFacts.aiSkipNames(deck));
         }
     }
 
