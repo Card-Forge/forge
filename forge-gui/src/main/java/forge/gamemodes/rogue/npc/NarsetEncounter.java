@@ -16,7 +16,7 @@ public enum NarsetEncounter implements NPCEncounter {
             }
             progress.setNPCLevel(getNpc().id, OFFERING_BOONS.getRequiredLevel());
             return buildContext(
-                ImmutableList.of(
+                localizeDialogue("reveal",
                     "Out of nowhere, an Omenpath opens at the edge of the battlefield. A woman in " +
                         "travel-worn Jeskai robes stumbles out of it. " +
                         "She catches herself with one hand and looks back as the passage closes.\n" +
@@ -53,7 +53,7 @@ public enum NarsetEncounter implements NPCEncounter {
 
     @Override
     public List<String> getOfferingBoonMonologues() {
-        return ImmutableList.of(
+        return localizeDialogue("boons",
             "Narset closes her book as you approach, keeping a finger between the pages.\n" +
                 "\"I once thought I understood a Plane because I'd read everything I could find about it. " +
                 "I had to abandon quite a few of those conclusions when I actually got there.\"\n" +
