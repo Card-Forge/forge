@@ -2,11 +2,14 @@ package forge.ai.ability;
 
 import forge.ai.*;
 import forge.game.Game;
+import forge.game.GameEntity;
 import forge.game.GameObject;
 import forge.game.ability.AbilityUtils;
 import forge.game.card.Card;
 import forge.game.card.CardCollection;
 import forge.game.card.CardLists;
+import forge.game.card.CardPredicates;
+import forge.game.combat.CombatUtil;
 import forge.game.combat.Combat;
 import forge.game.cost.Cost;
 import forge.game.keyword.Keyword;
@@ -16,9 +19,18 @@ import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
 import forge.game.zone.ZoneType;
 
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.List;
+import java.util.*;
+
+import forge.game.cost.CostPart;
+import forge.game.cost.CostPartMana;
+import forge.card.mana.ManaCost;
+import forge.game.combat.GlobalAttackRestrictions;
+import forge.util.collect.FCollection;
+import forge.game.combat.AttackConstraints;
+import forge.game.combat.AttackRestriction;
+import forge.game.cost.CostTap;
+import forge.game.cost.CostTapType;
+import forge.game.cost.CostSacrifice;
 
 public class PumpAllAi extends PumpAiBase {
 
@@ -123,6 +135,11 @@ public class PumpAllAi extends PumpAiBase {
             return result ? new AiAbilityDecision(100, AiPlayDecision.WillPlay) : new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
         } // end Curse
 
+        // before the stack is looked at: a spell cast from an ability that is still resolving (Discover) has that ability on the stack
+        if (!sa.isCurse() && lethalWithPump(ai, comp, sa, defense, power, keywords)) {
+            return new AiAbilityDecision(100, AiPlayDecision.WillPlay); // the attack that follows is lethal: worth it, even for free
+        }
+
         if (!game.getStack().isEmpty()) {
             boolean result = pumpAgainstRemoval(ai, sa, comp);
             return result ? new AiAbilityDecision(100, AiPlayDecision.WillPlay) : new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
@@ -138,6 +155,331 @@ public class PumpAllAi extends PumpAiBase {
             return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
         }
         return result ? new AiAbilityDecision(100, AiPlayDecision.WillPlay) : new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
+    }
+
+    /** One creature of the AI as an attacker of the pumped army. */
+    private static final class Attacker {
+        final Card original;
+        final Card pumped;
+        final int damage;
+        final int tax; // mana that it costs to attack with it (Ghostly Prison, Propaganda), 0 for most
+        final int minBlockers; // 2 for menace
+        final List<Card> blockers;
+
+        Attacker(final Card original, final Card pumped, final int damage, final int tax, final int minBlockers, final List<Card> blockers) {
+            this.original = original;
+            this.minBlockers = minBlockers;
+            this.pumped = pumped;
+            this.damage = damage;
+            this.tax = tax;
+            this.blockers = blockers;
+        }
+    }
+
+    /** How many attackers a creature can block: one, one more for each "can block an additional creature", any number. */
+    private static int blockingCapacity(final Card blocker) {
+        return blocker.canBlockAny() ? Integer.MAX_VALUE : 1 + blocker.canBlockAdditional();
+    }
+
+    /**
+     * The mana it costs to attack the opponent with this creature, -1 when it cannot be paid for by what the AI has: a cost that is
+     * not plain generic mana (life, sacrifice, coloured mana) is not counted on.
+     */
+    private static int attackTax(final Player ai, final Card c, final Player opp) {
+        final Cost cost = CombatUtil.getAttackCost(ai.getGame(), c, opp);
+        if (cost == null || cost.isFree()) {
+            return 0;
+        }
+        for (final CostPart part : cost.getCostParts()) {
+            if (!(part instanceof CostPartMana) || ((CostPartMana) part).getMana().countX() > 0) {
+                return -1;
+            }
+        }
+        final ManaCost mana = cost.getTotalMana();
+        return mana.isPureGeneric() ? mana.getCMC() : -1;
+    }
+
+    /**
+     * Whether the creatures of the AI, with this pump, kill an opponent in an attack now: before combat on the AI's own turn. The
+     * pumps are judged one creature at a time elsewhere, and a keyword for all of them (Akroma's Will: flying, vigilance, double
+     * strike; or protection from each colour) is worth nothing to any one of them and everything to the whole army.
+     * <p>
+     * The attack has to be one that can be made: each attacker's tax (Ghostly Prison) is paid from the mana that is left after
+     * the spell itself (none when it is cast for free), the attackers that fit first by damage. The opponent blocks as much as
+     * the blockers can: one attacker for a blocker, more for one that can block additional creatures or any number of them, the
+     * biggest attacker first and the blocker that fits the fewest attackers first. An attacker with trample still gets through
+     * what its blocker cannot take. The numbers only ever err towards "not lethal".
+     * Public so that the scenarios can ask it directly: a spell that the AI casts for another reason hides what this says.
+     */
+    public static boolean lethalWithPump(final Player ai, final List<Card> mine, final SpellAbility sa, final int defense,
+                                          final int power, final List<String> keywords) {
+        final PhaseHandler ph = ai.getGame().getPhaseHandler();
+        if (!ph.isPlayerTurn(ai) || !ph.getPhase().isBefore(PhaseType.COMBAT_DECLARE_ATTACKERS)) {
+            return false;
+        }
+        // an opponent's spell or ability on the stack may answer the pump (a Fog, removal): wait for it; the AI's own ability
+        // that is resolving (Discover, a cascade) is what casts this spell
+        for (final forge.game.spellability.SpellAbilityStackInstance si : ai.getGame().getStack()) {
+            if (si.getSpellAbility().getActivatingPlayer() != null && si.getSpellAbility().getActivatingPlayer().isOpponentOf(ai)) {
+                return false;
+            }
+        }
+        // what the spell or ability costs comes out of what the attack taxes can use: the mana of the ability, of a flashback or
+        // foretell cost, of a spell cast by an effect that makes the AI pay for it. The ability the AI is asked about already
+        // has no mana cost when an effect lets it cast the spell for free (Discover, cascade).
+        int budget = ComputerUtilMana.getAvailableManaEstimate(ai);
+        final SpellAbility root = sa.getRootAbility();
+        if (root.getPayCosts() != null) {
+            budget -= root.getPayCosts().getTotalMana().getCMC();
+        }
+        budget = Math.max(0, budget); // attackers that cost nothing to attack with attack whatever is left
+        for (final Player opp : ai.getOpponents()) {
+            if (opp.getLife() <= 0 || !opp.canLoseLife()) {
+                continue;
+            }
+            final List<Card> blockers = new ArrayList<>(opp.getCreaturesInPlay());
+            final List<Attacker> attackers = new ArrayList<>();
+            for (final Card c : mine) {
+                if (!c.isCreature() || !CombatUtil.canAttack(c, opp)) {
+                    continue;
+                }
+                final int tax = attackTax(ai, c, opp);
+                if (tax < 0) {
+                    continue; // its attack cost cannot be paid for
+                }
+                final Card pumped = ComputerUtilCard.getPumpedCreature(ai, sa, c, defense, power, keywords);
+                final int damage = ComputerUtilCombat.damageIfUnblocked(pumped, opp, null, true);
+                if (damage > 0) {
+                    attackers.add(new Attacker(c, pumped, damage, tax, CombatUtil.getMinNumBlockersForAttacker(pumped, opp), CardLists.filter(blockers, CardPredicates.possibleBlockers(pumped))));
+                }
+            }
+            attackers.sort((x, y) -> y.damage - x.damage);
+            removeCostCreatures(ai, sa, attackers);
+            // the attackers whose taxes the mana pays for, biggest first
+            final List<Attacker> attacking = new ArrayList<>();
+            int left = budget;
+            for (final Attacker a : attackers) {
+                if (a.tax <= left) {
+                    left -= a.tax;
+                    attacking.add(a);
+                }
+            }
+            // no more creatures attack than the restrictions on attacking (Silent Arbiter) allow; the biggest do
+            final Integer limit = GlobalAttackRestrictions.getGlobalRestrictions(ai, new FCollection<GameEntity>(opp)).getMax();
+            while (limit != null && attacking.size() > Math.max(0, limit)) {
+                attacking.remove(attacking.size() - 1);
+            }
+            removeRestricted(ai, opp, attacking);
+            if (!defenderHolds(attacking, blockers, opp.getLife())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The creatures that paying for the ability takes out of the attack: the one that is tapped or sacrificed for it (Pendelhaven
+     * Elder pumps itself and cannot attack after), and as many creatures as a cost of tapping or sacrificing others asks for, the
+     * biggest first since which of them it is not known.
+     */
+    private static void removeCostCreatures(final Player ai, final SpellAbility sa, final List<Attacker> attackers) {
+        final SpellAbility root = sa.getRootAbility();
+        final Card host = root.getHostCard();
+        if (root.getPayCosts() == null || host == null) {
+            return;
+        }
+        for (final CostPart part : root.getPayCosts().getCostParts()) {
+            final boolean tap = part instanceof CostTap || part instanceof CostTapType;
+            final boolean sacrifice = part instanceof CostSacrifice;
+            if (!tap && !sacrifice) {
+                continue;
+            }
+            if (part instanceof CostTap || sacrifice && "CARDNAME".equals(part.getType())) {
+                attackers.removeIf(a -> a.original.equals(host));
+                continue;
+            }
+            int n = 1;
+            try {
+                n = Integer.parseInt(part.getAmount());
+            } catch (final NumberFormatException e) {
+                n = 1; // all of them or a variable: at least one
+            }
+            final CardCollection valid = CardLists.getValidCards(ai.getCardsIn(ZoneType.Battlefield), part.getType(), ai, host, root);
+            for (int i = 0; i < attackers.size() && n > 0; i++) {
+                if (valid.contains(attackers.get(i).original)) {
+                    attackers.remove(i--);
+                    n--;
+                }
+            }
+        }
+    }
+
+    /** Takes out the attackers whose own restrictions on attacking (cannot attack alone, needs two others) the attack does not meet. */
+    private static void removeRestricted(final Player ai, final Player opp, final List<Attacker> attacking) {
+        final Map<Card, AttackRestriction> restrictions = new AttackConstraints(new Combat(ai)).getRestrictions();
+        boolean changed = true;
+        while (changed) {
+            changed = false;
+            final Map<Card, GameEntity> attack = new HashMap<>();
+            for (final Attacker a : attacking) {
+                attack.put(a.original, opp);
+            }
+            for (int i = 0; i < attacking.size(); i++) {
+                final AttackRestriction r = restrictions.get(attacking.get(i).original);
+                if (r != null && !r.getViolation(attack).isEmpty()) {
+                    attacking.remove(i--);
+                    changed = true;
+                }
+            }
+        }
+    }
+
+    /** The most positions of the search for the blocks that the defender needs; past it the defender is taken to hold. */
+    private static final int SEARCH_LIMIT = 20000;
+
+    /**
+     * Whether the defender can block these attackers so that less damage than the life total gets through. The blocks are searched
+     * attacker by attacker: not blocking, or a legal group of blockers for it (at least the number it needs to be blocked at all:
+     * two for menace; for a trampler up to a few more, to take its damage), the blockers sharing their capacity between the
+     * attackers. A blocker with first strike that kills the attacker takes all of its damage, a trampler's included. Blockers that
+     * are alike are tried once, and a search that runs out is taken as the defender holding: only ever "not lethal".
+     */
+    private static boolean defenderHolds(final List<Attacker> attackers, final List<Card> blockers, final int life) {
+        final int n = blockers.size();
+        final int[] room = new int[n];
+        final int[] tough = new int[n];
+        final int[] firstStrike = new int[n]; // power that it deals first, 0 when it does not strike first
+        final boolean[] deathtouch = new boolean[n];
+        final String[] kind = new String[n];
+        for (int b = 0; b < n; b++) {
+            final Card c = blockers.get(b);
+            final int cap = blockingCapacity(c);
+            room[b] = cap == Integer.MAX_VALUE ? 1000 : cap;
+            tough[b] = Math.max(0, c.getNetToughness());
+            firstStrike[b] = c.hasFirstStrike() || c.hasDoubleStrike() ? Math.max(0, c.getNetPower()) : 0;
+            deathtouch[b] = firstStrike[b] > 0 && c.hasKeyword(Keyword.DEATHTOUCH);
+            final StringBuilder sb = new StringBuilder().append(tough[b]).append('/').append(firstStrike[b]).append(deathtouch[b]).append(':');
+            for (int i = 0; i < attackers.size(); i++) {
+                sb.append(attackers.get(i).blockers.contains(c) ? '1' : '0');
+            }
+            kind[b] = sb.toString();
+        }
+        final int[][] fit = new int[attackers.size()][];
+        for (int i = 0; i < fit.length; i++) {
+            final List<Integer> l = new ArrayList<>();
+            for (int b = 0; b < n; b++) {
+                if (attackers.get(i).blockers.contains(blockers.get(b))) {
+                    l.add(b);
+                }
+            }
+            fit[i] = l.stream().mapToInt(Integer::intValue).toArray();
+        }
+        return holds(attackers, fit, room, tough, firstStrike, deathtouch, kind, 0, 0, life, new int[] {0, 0});
+    }
+
+    private static boolean holds(final List<Attacker> attackers, final int[][] fit, final int[] room, final int[] tough, final int[] firstStrike,
+                                 final boolean[] deathtouch, final String[] kind, final int i, final int damage, final int life, final int[] visited) {
+        if (damage >= life) {
+            return false;
+        }
+        if (i == attackers.size() || ++visited[0] > SEARCH_LIMIT || visited[1] != 0) {
+            return true;
+        }
+        final Attacker a = attackers.get(i);
+        final boolean trample = a.pumped.hasKeyword(Keyword.TRAMPLE);
+        final int needed = Math.max(1, a.minBlockers);
+        final List<Integer> free = new ArrayList<>();
+        for (final int b : fit[i]) {
+            if (room[b] > 0) {
+                free.add(b);
+            }
+        }
+        // every group of blockers for this attacker with the damage that it lets through, the least first
+        final List<int[]> groups = new ArrayList<>();
+        final List<Integer> through = new ArrayList<>();
+        if (free.size() >= needed) {
+            // a trampler can be blocked by as many as can take its damage, anything else by what it takes to block it
+            final int most = trample ? free.size() : needed;
+            groupsOf(a, free, needed, most, 0, new ArrayList<>(), new ArrayList<>(), room, tough, firstStrike, deathtouch, kind, trample, groups, through, visited);
+            if (visited[1] != 0) {
+                return true; // too many ways to block it to look through: the defender is taken to hold
+            }
+        }
+        final Integer[] order = new Integer[groups.size()];
+        for (int g = 0; g < order.length; g++) {
+            order[g] = g;
+        }
+        java.util.Arrays.sort(order, (x, y) -> through.get(x) - through.get(y));
+        for (final int g : order) {
+            for (final int b : groups.get(g)) {
+                room[b]--;
+            }
+            final boolean holding = holds(attackers, fit, room, tough, firstStrike, deathtouch, kind, i + 1, damage + through.get(g), life, visited);
+            for (final int b : groups.get(g)) {
+                room[b]++;
+            }
+            if (holding) {
+                return true;
+            }
+        }
+        // not blocking it keeps the blockers for the attackers still to come
+        return holds(attackers, fit, room, tough, firstStrike, deathtouch, kind, i + 1, damage + a.damage, life, visited);
+    }
+
+    /** The most groups of blockers that are looked at for one attacker. */
+    private static final int GROUP_LIMIT = 3000;
+
+    /**
+     * The groups of blockers, of the sizes from min to max, that one attacker can be blocked by, and what each lets through. A group
+     * is not made bigger once it takes all that can still be taken of the attacker's damage.
+     * <p>
+     * The two damage steps: an attacker without first strike that a first strike blocker kills deals nothing; one with first strike
+     * deals all of its damage in the first step, at the same time as the blocker; one with double strike deals only the damage of the
+     * first step then, half of it, and all of it when it survives to the regular step. What the blockers take comes off the damage
+     * of the steps that it deals in, which for double strike adds up to the same as one total.
+     */
+    private static void groupsOf(final Attacker a, final List<Integer> free, final int min, final int max, final int from, final List<Integer> chosen,
+                                 final List<String> skipped, final int[] room, final int[] tough, final int[] firstStrike, final boolean[] deathtouch,
+                                 final String[] kind, final boolean trample, final List<int[]> groups, final List<Integer> through, final int[] visited) {
+        int absorbed = 0;
+        int first = 0;
+        boolean kills = false;
+        for (final int b : chosen) {
+            absorbed += tough[b];
+            first += firstStrike[b];
+            kills |= deathtouch[b];
+        }
+        final boolean doubleStrike = a.pumped.hasDoubleStrike();
+        final boolean firstStrikeOnly = a.pumped.hasFirstStrike() && !doubleStrike;
+        final boolean dies = first > 0 && (kills || first >= a.pumped.getNetToughness()) && !a.pumped.hasKeyword(Keyword.INDESTRUCTIBLE);
+        // the damage that the attacker gets to deal at all
+        final int deals = !dies ? a.damage : doubleStrike ? a.damage / 2 : firstStrikeOnly ? a.damage : 0;
+        if (chosen.size() >= min) {
+            if (groups.size() >= GROUP_LIMIT) {
+                visited[1] = 1;
+                return;
+            }
+            groups.add(chosen.stream().mapToInt(Integer::intValue).toArray());
+            through.add(trample ? Math.max(0, deals - absorbed) : 0);
+        }
+        if (chosen.size() >= max || chosen.size() >= min && absorbed >= deals) {
+            return;
+        }
+        final List<String> skippedHere = new ArrayList<>(skipped);
+        for (int k = from; k < free.size(); k++) {
+            final int b = free.get(k);
+            final String key = kind[b] + "#" + room[b];
+            if (skippedHere.contains(key)) {
+                continue; // an alike blocker that was left out is used instead
+            }
+            chosen.add(b);
+            groupsOf(a, free, min, max, k + 1, chosen, skippedHere, room, tough, firstStrike, deathtouch, kind, trample, groups, through, visited);
+            chosen.remove(chosen.size() - 1);
+            skippedHere.add(key);
+            if (visited[1] != 0) {
+                return;
+            }
+        }
     }
 
     @Override
