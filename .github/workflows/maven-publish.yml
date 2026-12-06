@@ -133,6 +133,9 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
 
+      - name: Build module archives for forge-install-manager
+        run: bash .github/scripts/pack-modules.sh
+
       - name: Upload snapshot to GitHub Prerelease
         uses: ncipollo/release-action@v1
         env:
