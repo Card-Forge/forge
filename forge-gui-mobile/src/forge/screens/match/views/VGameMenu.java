@@ -45,7 +45,7 @@ public class VGameMenu extends FDropDownMenu {
             // the step and count dialogs wait for an answer, so they must not run on the render thread
             addItem(new FMenuItem(Forge.getLocalizer().getMessage("lblRepeatActionsTooltip"), FSkinImage.MACRO_RECORD, e ->
                     FThreads.invokeInBackgroundThread(macros::repeatRememberedActions),
-                    macros.hasRememberedActions() && !macros.isReplaying()));
+                    macros.canRepeat()));
         }
         /*addItem(new FMenuItem("Save Game", FSkinImage.SAVE, new FEventHandler() {
             @Override

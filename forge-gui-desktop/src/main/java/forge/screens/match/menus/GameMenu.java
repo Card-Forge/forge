@@ -56,7 +56,7 @@ public final class GameMenu {
             @Override public void menuSelected(final MenuEvent e) {
                 autoPassItem.setState(prefs.getPrefBoolean(FPref.YIELD_AUTO_PASS_NO_ACTIONS));
                 final IMacroSystem macros = matchUI.getGameController() == null ? null : matchUI.getGameController().macros();
-                repeatItem.setEnabled(macros != null && macros.hasRememberedActions() && !macros.isReplaying());
+                repeatItem.setEnabled(macros != null && macros.canRepeat());
             }
             @Override public void menuDeselected(final MenuEvent e) {}
             @Override public void menuCanceled(final MenuEvent e) {}

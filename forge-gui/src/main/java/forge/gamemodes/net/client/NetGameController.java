@@ -206,7 +206,7 @@ public class NetGameController implements IGameController {
         return macros;
     }
     public class NetMacroSystem implements IMacroSystem {
-        private volatile State state = new State(false, false);
+        private volatile State state = new State(false, false, false);
 
         @Override
         public void addRememberedAction(PlayerAction action) {
@@ -225,6 +225,9 @@ public class NetGameController implements IGameController {
 
         @Override
         public boolean isReplaying() { return state.replaying(); }
+
+        @Override
+        public boolean isPaused() { return state.paused(); }
 
         @Override
         public boolean hasRememberedActions() { return state.hasActions(); }

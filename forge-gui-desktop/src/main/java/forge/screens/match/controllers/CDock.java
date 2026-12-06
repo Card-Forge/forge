@@ -130,10 +130,10 @@ public class CDock implements ICDoc {
         }
 
         final IMacroSystem macros = matchUI.getGameController().macros();
-        final boolean replaying = macros.isReplaying();
+        final boolean replaying = macros.isReplaying() && !macros.isPaused();
         final boolean hasMacro = macros.hasRememberedActions();
 
-        configureMacroButton(playButton, hasMacro && !replaying,
+        configureMacroButton(playButton, macros.canRepeat(),
                 replaying ? PRESSED : hasMacro ? RAISED : FLAT,
                 replaying ? "lblMacroPlaybackActiveTooltip"
                         : hasMacro ? "lblRepeatActionsTooltip" : "lblRepeatActionsUnavailableTooltip",

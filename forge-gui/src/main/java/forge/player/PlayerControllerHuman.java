@@ -2969,6 +2969,10 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
 
     @Override
     public void selectButtonOk() {
+        if (macros().isReplaying()) {
+            macros().pauseOrStepPlayback();
+            return;
+        }
         inputProxy.selectButtonOK();
     }
 
