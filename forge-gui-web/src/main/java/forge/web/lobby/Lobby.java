@@ -719,7 +719,7 @@ public final class Lobby {
         };
         final Extra mine = dealsFor(lobby, index) ? choice(index).extras().get(section) : null;
         final String label = mine != null ? mine.label() : published;
-        final boolean hidden = mine != null ? mine.hidden() : ExtraSections.randomLabel().equals(published);
+        final boolean hidden = mine != null ? mine.hidden() : Localizer.getInstance().getMessage("lblRandom").equals(published);
         final CardPool cards = deck == null ? null : deck.get(section);
         final int count = cards == null ? 0 : cards.countAll();
         String detail = null;

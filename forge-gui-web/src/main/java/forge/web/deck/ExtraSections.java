@@ -52,7 +52,7 @@ public final class ExtraSections {
                     own.countAll(), sectionProblem(section, own), null, null, null, shown(own.toFlatList()), false));
         }
         if (section == DeckSection.Avatar) {
-            out.add(new ExtraChoice(RANDOM, randomLabel(), null, null, null, null, null, List.of(), false));
+            out.add(new ExtraChoice(RANDOM, Localizer.getInstance().getMessage("lblRandom"), null, null, null, null, null, List.of(), false));
             for (final PaperCard avatar : avatars(forComputer)) {
                 out.add(new ExtraChoice(AVATAR + avatar.getName(), avatar.getName(), null, null, avatar.getImageKey(false),
                         avatar.getRules().getHand(), avatar.getRules().getLife(), List.of(), false));
@@ -148,7 +148,7 @@ public final class ExtraSections {
             }
             final CardPool one = new CardPool();
             one.add(avatar);
-            return new Extra(choice, RANDOM.equals(choice) ? randomLabel() : avatar.getName(), one, RANDOM.equals(choice));
+            return new Extra(choice, RANDOM.equals(choice) ? Localizer.getInstance().getMessage("lblRandom") : avatar.getName(), one, RANDOM.equals(choice));
         }
         if (RANDOM.equals(choice)) {
             final List<DeckProxy> saved = savedDecks(section);
@@ -162,11 +162,6 @@ public final class ExtraSections {
         }
         return new Extra(GENERATE, generatedLabel(section), section == DeckSection.Planes ? DeckgenUtil.generatePlanarPool()
                 : DeckgenUtil.generateSchemePool());
-    }
-
-    /** The label that a seat shows for a random avatar. It does not show which avatar was drawn. */
-    public static String randomLabel() {
-        return Localizer.getInstance().getMessage("lblRandom");
     }
 
     /** Why a planar or scheme deck cannot be played, or null. An avatar section has no size rule. */
@@ -191,15 +186,9 @@ public final class ExtraSections {
         return out;
     }
 
-    /** Every Vanguard card. For a computer seat, only the cards that the computer can play well. */
+    /** Forge's avatar pool by name. For a computer seat, only the cards that the computer can play well. */
     private static List<PaperCard> avatars(final boolean forComputer) {
-        final List<PaperCard> out = new ArrayList<>();
-        for (final PaperCard card : FModel.getMagicDb().getVariantCards().getAllCards()) {
-            if (card.getRules().getType().isVanguard() && !(forComputer && card.getRules().getAiHints().getRemAIDecks())) {
-                out.add(card);
-            }
-        }
-        out.sort(Comparator.comparing(PaperCard::getName));
-        return out;
+        return FModel.getAvatarPool().toFlatList().stream().filter(c -> !(forComputer && c.getRules().getAiHints().getRemAIDecks()))
+                .sorted(Comparator.comparing(PaperCard::getName)).toList();
     }
 }
