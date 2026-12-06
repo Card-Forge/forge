@@ -142,7 +142,7 @@ public final class OfflinePools {
             return make;
         }
         // The player's choice replaces the set's own rule, as desktop's picks question does
-        final DraftOptions.DoublePick rule = DraftOptions.DoublePick.valueOf(d.pickRule());
+        final DraftOptions.DoublePick rule = d.pickRule();
         return () -> {
             final BoosterDraft draft = make.get();
             if (draft != null) {
@@ -153,7 +153,7 @@ public final class OfflinePools {
     }
 
     private static Supplier<BoosterDraft> product(final DraftStart d) {
-        final LimitedPoolType type = poolType(d.product());
+        final LimitedPoolType type = d.product();
         return switch (type) {
             case Full -> BoosterDraft::createFullDraft;
             case Block, FantasyBlock -> {
@@ -214,16 +214,8 @@ public final class OfflinePools {
         }
     }
 
-    private static LimitedPoolType poolType(final String product) {
-        try {
-            return LimitedPoolType.valueOf(product);
-        } catch (final IllegalArgumentException | NullPointerException e) {
-            throw new IllegalArgumentException(Localizer.getInstance().getMessage("lblWebEventsNoProduct", String.valueOf(product)));
-        }
-    }
-
     public static SealedCardPoolGenerator generator(final SealedCreate c) {
-        final LimitedPoolType type = poolType(c.product());
+        final LimitedPoolType type = c.product();
         return switch (type) {
             case Full -> SealedCardPoolGenerator.createFull(packs(c.packs()));
             case Prerelease -> {
@@ -303,9 +295,9 @@ public final class OfflinePools {
     }
 
     /** The pick rule a draft of these sets starts with, as BoosterDraft.setupBlock sets it: a single set's own rule at its pod size, or one pick. */
-    private static String picks(final List<String> sets) {
+    private static DraftOptions.DoublePick picks(final List<String> sets) {
         final CardEdition edition = sets.size() == 1 ? StaticData.instance().getEditions().get(sets.get(0)) : null;
-        return edition == null ? DraftOptions.DoublePick.NEVER.name() : edition.getDraftOptions().getDoublePick().resolve(podSize(sets)).name();
+        return edition == null ? DraftOptions.DoublePick.NEVER : edition.getDraftOptions().getDoublePick().resolve(podSize(sets));
     }
 
     private static List<SealedBlock> sealedBlocks(final IStorage<CardBlock> storage) {

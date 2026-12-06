@@ -16,7 +16,7 @@ import { t, tCap, tNodes, shortDay, type TextKey } from '../text';
 import type { ComponentChildren } from 'preact';
 import type { Actions } from '../actions';
 import type { Model } from '../model';
-import type { DraftCard, DraftLogLine, DraftSeat, DraftState } from '../protocol';
+import type { CardRarity, DraftCard, DraftLogLine, DraftSeat, DraftState } from '../protocol';
 import { make, reducedMotion } from '../dom';
 import { isPortrait } from '../form';
 import { setting } from '../settings';
@@ -276,7 +276,7 @@ function Pack({ state, faces, actions, log }: { state: DraftState; faces: string
 
 const PACK_SORTS: [PackSort, TextKey][] = [['rarity', 'lblRarity'], ['colour', 'lblColor'], ['mv', 'lblCMC'],
   ['rank', 'lblDraftRanking']];
-const RARITY: Record<string, number> = { M: 4, S: 3, R: 3, U: 2, C: 1 };
+const RARITY: Partial<Record<CardRarity, number>> = { MythicRare: 4, Special: 3, Rare: 3, Uncommon: 2, Common: 1 };
 
 /** Mono-coloured cards in WUBRG order, then multicoloured, then colourless. */
 function colourRank(colors: string): number {

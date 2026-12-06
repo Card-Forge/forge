@@ -1,13 +1,13 @@
 // The Draft and Sealed setup questions. Desktop asks them as a chain of dialogs. Here, as on desktop, the answers decide which questions come next
 
 import { useState } from 'preact/hooks';
-import type { LimitedOptions, SealedBlock } from '../protocol';
+import type { DoublePick, LimitedOptions, LimitedPoolType, SealedBlock } from '../protocol';
 import { t, shortDay, type TextKey } from '../text';
 import { Pick, type Step, type Ticket } from '../stepform';
 import { Select } from '../select';
 
 export interface SealedValue {
-  product?: string;
+  product?: LimitedPoolType;
   block?: string;
   combo?: string;
   edition?: string;
@@ -18,7 +18,7 @@ export interface SealedValue {
 }
 
 /** The sealed products desktop offers, each with a one-line description. The ids are LimitedPoolType's names. */
-const PRODUCTS: [string, TextKey, TextKey][] = [
+const PRODUCTS: [LimitedPoolType, TextKey, TextKey][] = [
   ['Full', 'lblLimitedPoolFull', 'lblWebSetupProductFullLine'],
   ['Block', 'lblLimitedBlock', 'lblWebSetupProductBlockLine'],
   ['FantasyBlock', 'lblLimitedFantasy', 'lblWebSetupProductFantasyLine'],
@@ -34,7 +34,7 @@ const productName = (id?: string) => {
 const isBlock = (v: SealedValue) => v.product === 'Block' || v.product === 'FantasyBlock';
 /** A block's name with its set codes, so a player can find it by either. */
 const withCodes = (b: { name: string; codes: string[] }) => b.codes.length ? `${b.name} (${b.codes.join(', ')})` : b.name;
-const blocksFor = (options: LimitedOptions, product?: string) => product === 'FantasyBlock' ? options.fantasyBlocks : options.blocks;
+const blocksFor = (options: LimitedOptions, product?: LimitedPoolType) => product === 'FantasyBlock' ? options.fantasyBlocks : options.blocks;
 const hasPackCount = (v: SealedValue) => v.product === 'Full' || v.product === 'Custom' || v.product === 'Import';
 
 function blockOf(options: LimitedOptions, v: SealedValue): SealedBlock | undefined {
@@ -42,7 +42,7 @@ function blockOf(options: LimitedOptions, v: SealedValue): SealedBlock | undefin
 }
 
 /** Sets the chosen block. A block with only one set combination gets it filled in, because there is nothing to ask. */
-function sealedBlockChoice(options: LimitedOptions, product: string, name: string): Partial<SealedValue> {
+function sealedBlockChoice(options: LimitedOptions, product: LimitedPoolType, name: string): Partial<SealedValue> {
   const combos = blocksFor(options, product).find(b => b.name === name)?.combos ?? [];
   return combos.length === 1 ? { block: name, combo: combos[0] } : { block: name };
 }
@@ -164,7 +164,7 @@ export function sealedAction(v: SealedValue): string {
 }
 
 export interface DraftValue {
-  product?: string;
+  product?: LimitedPoolType;
   block?: string;
   /** A preset combination, or a single set's code. */
   combo?: string;
@@ -173,9 +173,9 @@ export interface DraftValue {
   cube?: string;
   theme?: string;
   cubeId?: string;
-  /** The pick rule, a DoublePick name, offline or at a table. A table's other rules: pod seats (0 for the set's own), and the timer and grace in seconds. */
+  /** The pick rule, offline or at a table. A table's other rules: pod seats (0 for the set's own), and the timer and grace in seconds. */
   podSize?: number;
-  pickRule?: string;
+  pickRule?: DoublePick;
   timer?: number;
   grace?: number;
 }
@@ -197,12 +197,12 @@ function podStart(recommended: number, seated: number): number {
 }
 
 /** The pick rule the product starts with: a single set's own rule, or one pick. The engine works it out the same way. */
-function productPicks(options: LimitedOptions, v: DraftValue): string {
+function productPicks(options: LimitedOptions, v: DraftValue): DoublePick {
   return (v.product === 'Block' || v.product === 'FantasyBlock') ? draftBlockOf(options, v)?.picks ?? 'NEVER' : 'NEVER';
 }
 
 /** The pick rules, with the set's own marked as desktop marks it. */
-function pickChoices(own: string): { value: string; label: string }[] {
+function pickChoices(own: DoublePick): { value: DoublePick; label: string }[] {
   return PICK_RULES.map(([id, name]) => ({ value: id, label: id === own ? t('lblDraftSetDefaultSuffix', t(name)) : t(name) }));
 }
 
@@ -211,7 +211,7 @@ function productPod(options: LimitedOptions, v: DraftValue): number {
 }
 
 /** Each pick rule's name, on its own and in the form used in the middle of a line. */
-const PICK_RULES: [string, TextKey, TextKey][] = [
+const PICK_RULES: [DoublePick, TextKey, TextKey][] = [
   ['NEVER', 'lblWebSetupPickOne', 'lblWebSetupPickOne'],
   ['FIRST_PICK', 'lblWebSetupPickFirstTwo', 'lblWebSetupPickFirstTwo'],
   ['ALWAYS', 'lblWebSetupPickAlwaysTwo', 'lblWebSetupPickAlwaysTwo'],
@@ -221,7 +221,7 @@ const GRACES = [0, 60, 120, 300];
 const seconds = (n: number, none: string) => (n === 0 ? none : t('lblWebEventSeconds', n));
 
 /** The draft products desktop offers. The ids are LimitedPoolType's names. */
-const DRAFT_PRODUCTS: [string, TextKey, TextKey][] = [
+const DRAFT_PRODUCTS: [LimitedPoolType, TextKey, TextKey][] = [
   ['Full', 'lblLimitedPoolFull', 'lblWebSetupDraftFullLine'],
   ['Block', 'lblLimitedBlock', 'lblWebSetupProductBlockLine'],
   ['FantasyBlock', 'lblLimitedFantasy', 'lblWebSetupProductFantasyLine'],
@@ -235,11 +235,11 @@ const draftProductName = (id?: string) => {
   return key ? t(key) : undefined;
 };
 
-const draftBlocksFor = (options: LimitedOptions, product?: string) => product === 'FantasyBlock' ? options.draftFantasyBlocks : options.draftBlocks;
+const draftBlocksFor = (options: LimitedOptions, product?: LimitedPoolType) => product === 'FantasyBlock' ? options.draftFantasyBlocks : options.draftBlocks;
 const draftBlockOf = (options: LimitedOptions, v: DraftValue) => draftBlocksFor(options, v.product).find(b => b.name === v.block);
 
 /** Sets the chosen block to draft. A single-set block gets its set filled in, because there is nothing to choose. */
-function draftBlockChoice(options: LimitedOptions, product: string, name: string): Partial<DraftValue> {
+function draftBlockChoice(options: LimitedOptions, product: LimitedPoolType, name: string): Partial<DraftValue> {
   const sets = draftBlocksFor(options, product).find(b => b.name === name)?.sets ?? [];
   return sets.length === 1 ? { block: name, combo: sets[0] } : { block: name };
 }
@@ -328,7 +328,7 @@ export function draftSteps(options: LimitedOptions, table?: DraftTable): Step<Dr
 }
 
 /** A pick rule's name as the form and the event panel show it, either on its own or for the middle of a line. */
-export function pickRuleName(rule?: string, inline = false): string {
+export function pickRuleName(rule?: DoublePick | null, inline = false): string {
   const names = PICK_RULES.find(p => p[0] === rule) ?? PICK_RULES[0];
   return t(inline ? names[2] : names[1]);
 }
@@ -340,7 +340,7 @@ function rulesLine(v: DraftValue): string {
 }
 
 /** own is the set's own pick rule. It starts chosen and is marked, as on desktop. */
-function TableRules({ seated, recommended, own, done }: { seated: number; recommended: number; own: string; done: (v: Partial<DraftValue>) => void }) {
+function TableRules({ seated, recommended, own, done }: { seated: number; recommended: number; own: DoublePick; done: (v: Partial<DraftValue>) => void }) {
   const pods = podChoices(seated);
   const [pod, setPod] = useState(() => podStart(recommended, seated));
   const [pickRule, setPickRule] = useState(own);

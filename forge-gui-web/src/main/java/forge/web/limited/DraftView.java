@@ -53,7 +53,7 @@ final class DraftView {
         return new DraftCard(card.getName(), Foil.key(card), PropertyJson.manaCost(rules.getManaCost()),
                 rules.getManaCost().getCMC(), CardCatalog.letters(rules.getColor()), rules.getType().toString(),
                 rules.getOracleText().replace("\\n", "\n").replace("\r\n", "\n"), CardCatalog.pt(rules),
-                card.getRarity().toString(), score <= 0 ? null : (int) Math.max(1, Math.round(Math.min(99, score))), packNumber, pickNumber, sideboard);
+                card.getRarity(), score <= 0 ? null : (int) Math.max(1, Math.round(Math.min(99, score))), packNumber, pickNumber, sideboard);
     }
 
     /** Builds and stores the next state. Its step goes up only when newPack says the pack in hand changed. */

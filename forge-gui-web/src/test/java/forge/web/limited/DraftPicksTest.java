@@ -2,6 +2,7 @@ package forge.web.limited;
 
 import forge.card.DraftOptions.DoublePick;
 import forge.gamemodes.limited.BoosterDraft;
+import forge.gamemodes.limited.LimitedPoolType;
 import forge.web.WebTestSupport;
 import forge.web.protocol.FromBrowser.DraftStart;
 import forge.web.protocol.ToBrowser.DraftBlockOption;
@@ -23,10 +24,10 @@ public class DraftPicksTest {
     @Test
     public void aSetsOwnRuleIsOfferedAndAChosenOneReplacesIt() {
         final DraftBlockOption block = OfflinePools.options().draftBlocks().stream().filter(b -> b.name().equals(BLOCK)).findFirst().orElseThrow();
-        assertEquals(block.picks(), DoublePick.ALWAYS.name());
-        final BoosterDraft chosen = OfflinePools.draft(new DraftStart("Block", BLOCK, null, null, null, null, DoublePick.NEVER.name())).get();
+        assertEquals(block.picks(), DoublePick.ALWAYS);
+        final BoosterDraft chosen = OfflinePools.draft(new DraftStart(LimitedPoolType.Block, BLOCK, null, null, null, null, DoublePick.NEVER)).get();
         assertEquals(chosen.getDoublePick(), DoublePick.NEVER);
-        final BoosterDraft own = OfflinePools.draft(new DraftStart("Block", BLOCK, null, null, null, null, null)).get();
+        final BoosterDraft own = OfflinePools.draft(new DraftStart(LimitedPoolType.Block, BLOCK, null, null, null, null, null)).get();
         assertEquals(own.getDoublePick(), DoublePick.ALWAYS);
     }
 }

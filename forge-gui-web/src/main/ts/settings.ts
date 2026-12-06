@@ -1,7 +1,7 @@
 // Settings marked server:true are Forge preferences shared with the desktop client. The rest are stored in this browser
 
 import { SHORTCUT_PREFS, codesOfKey, sameShortcut, type KeyBindings } from './keys';
-import type { ServerSettings } from './protocol';
+import type { DeclineScope, ServerSettings } from './protocol';
 import { storeJson, storedJson } from './storage';
 import { t, type TextKey } from './text';
 
@@ -75,7 +75,7 @@ const YOURS = '<rect class="yours" x="4" y="44" width="96" height="32" rx="3"/>'
 const tabsOnly = () => Number(document.querySelector<HTMLElement>('#match:not([hidden])')?.dataset.opponents ?? 0) > 3;
 
 /** When a declined yield suggestion is offered again, with the same options as desktop. */
-const SCOPES: [string, string][] = [['NEVER', t('lblNever')], ['ALWAYS', t('lblAlways')], ['STACK', t('lblDeclScopeStack')], ['TURN', t('lblDeclScopeTurn')]];
+const SCOPES: [DeclineScope, string][] = [['NEVER', t('lblNever')], ['ALWAYS', t('lblAlways')], ['STACK', t('lblDeclScopeStack')], ['TURN', t('lblDeclScopeTurn')]];
 
 export const SETTINGS: SettingDef[] = [
   { section: t('lblInterruptSettings'), key: 'interruptAttackers', label: t('lblInterruptOnAttackers'), type: 'toggle', server: true, menu: 'stops', inside: true, def: true },

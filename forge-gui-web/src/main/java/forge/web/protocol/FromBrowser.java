@@ -1,10 +1,12 @@
 package forge.web.protocol;
 
 import com.google.gson.JsonElement;
+import forge.card.DraftOptions.DoublePick;
 import forge.deck.DeckSection;
 import forge.game.phase.PhaseType;
 import forge.gamemodes.match.DrawOfferMessage;
 import forge.gamemodes.match.NextGameDecision;
+import forge.gamemodes.limited.LimitedPoolType;
 import forge.gamemodes.net.EventFormat;
 import forge.web.protocol.MessageJson.Command;
 import forge.web.protocol.MessageJson.Nullable;
@@ -337,16 +339,16 @@ public final class FromBrowser {
     public record LimitedOpen(EventFormat kind, boolean resume) {
     }
 
-    /** Opens a sealed pool. product is a LimitedPoolType name. The fields that product does not need are null. */
+    /** Opens a sealed pool. The fields that product does not need are null. */
     @Command("sealedCreate")
-    public record SealedCreate(String product, @Nullable String block, @Nullable String combo, @Nullable String edition,
+    public record SealedCreate(LimitedPoolType product, @Nullable String block, @Nullable String combo, @Nullable String edition,
             @Nullable String template, @Nullable String cubeId, int packs, String name, boolean replace) {
     }
 
-    /** Starts an offline booster draft. product is a LimitedPoolType name. The fields that product needs are set. combo is "A/B/C". pickRule is a DoublePick name, or null for the set's own. */
+    /** Starts an offline booster draft. The fields that product needs are set. combo is "A/B/C". pickRule is null for the set's own. */
     @Command("draftStart")
-    public record DraftStart(String product, @Nullable String block, @Nullable String combo, @Nullable String cube, @Nullable String theme,
-            @Nullable String cubeId, @Nullable String pickRule) {
+    public record DraftStart(LimitedPoolType product, @Nullable String block, @Nullable String combo, @Nullable String cube, @Nullable String theme,
+            @Nullable String cubeId, @Nullable DoublePick pickRule) {
     }
 
     /** Picks the card at index from the pack. step is the draft state the click was made on, and a pick with an old step is ignored. */
@@ -391,11 +393,11 @@ public final class FromBrowser {
     public record SetLimited(@Nullable EventFormat kind) {
     }
 
-    /** Sets up the table's event, or sets it up again. timer and grace are in seconds. pickRule is a DoublePick name. */
+    /** Sets up the table's event, or sets it up again. timer and grace are in seconds. */
     @Command("eventSetup")
-    public record EventSetup(String product, @Nullable String block, @Nullable String combo, @Nullable String edition,
+    public record EventSetup(LimitedPoolType product, @Nullable String block, @Nullable String combo, @Nullable String edition,
             @Nullable String template, @Nullable String cube, @Nullable String theme, @Nullable String cubeId, int packs,
-            int podSize, @Nullable String pickRule, int timer, int grace) {
+            int podSize, @Nullable DoublePick pickRule, int timer, int grace) {
     }
 
     /** Keeps a seat at the table while it sits out the next match. */

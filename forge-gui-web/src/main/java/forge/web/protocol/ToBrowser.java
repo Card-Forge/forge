@@ -2,7 +2,9 @@ package forge.web.protocol;
 
 import com.google.gson.JsonObject;
 import com.google.gson.annotations.SerializedName;
+import forge.MulliganDefs.MulliganRule;
 import forge.card.CardRarity;
+import forge.card.DraftOptions.DoublePick;
 import forge.deck.CommanderBracketCalculator;
 import forge.deck.CommanderOptions;
 import forge.deck.DeckSection;
@@ -14,7 +16,9 @@ import forge.game.card.CardView;
 import forge.game.phase.PhaseType;
 import forge.game.player.PlayerView;
 import forge.game.zone.ZoneType;
+import forge.gamemodes.match.DeclineScope;
 import forge.gamemodes.match.LobbySlotType;
+import forge.gamemodes.net.EventPhase;
 import forge.gamemodes.net.EventFormat;
 import forge.player.AutoYieldStore.TriggerDecision;
 import forge.web.protocol.FromBrowser.DeckQueryKind;
@@ -143,9 +147,9 @@ public final class ToBrowser {
             List<String> overBracket, int teams, boolean fixedPairs, List<Integer> teamChoices, List<String> aiProfiles) {
     }
 
-    /** A Limited table's event. phase is an EventPhase name. */
-    public record LimitedTable(EventFormat kind, @Nullable String product, int podSize, @Nullable String pickRule, int timer,
-            @Nullable String phase, @Nullable String activeEventId, boolean eventDecksOnly, boolean started,
+    /** A Limited table's event. */
+    public record LimitedTable(EventFormat kind, @Nullable String product, int podSize, @Nullable DoublePick pickRule, int timer,
+            @Nullable EventPhase phase, @Nullable String activeEventId, boolean eventDecksOnly, boolean started,
             List<PastEvent> pastEvents) {
     }
 
@@ -480,10 +484,10 @@ public final class ToBrowser {
     /** The Forge preferences the options dialog shares with the desktop client. */
     public record ServerSettings(boolean interruptAttackers, boolean interruptOpponentSpell, boolean interruptTargeting,
             boolean interruptTriggers, boolean interruptMassRemoval, boolean interruptReveal,
-            String suggestStackYield, String suggestNoActions, boolean suppressAfterYield, boolean suppressOwnTurn,
+            DeclineScope suggestStackYield, DeclineScope suggestNoActions, boolean suppressAfterYield, boolean suppressOwnTurn,
             String autoYieldMode, GameLogVerbosity logDetail, boolean devMode,
             String highlightColor, int soundVolume, int musicVolume, String soundSet, List<String> soundSets,
-            boolean filteredHands, String mulliganRule, List<String> mulliganRules,
+            boolean filteredHands, MulliganRule mulliganRule, List<MulliganRule> mulliganRules,
             String aiProfile, List<String> aiProfiles, boolean ante, String undoMode, boolean draftRanking, List<ShortcutPref> shortcuts) {
     }
 
@@ -614,7 +618,7 @@ public final class ToBrowser {
     }
 
     /** A draftable block. It has no combos when the set of each pack is chosen. podSize is the pod size a draft of it starts with, and picks the pick rule, a DoublePick name. */
-    public record DraftBlockOption(String name, int packs, List<String> sets, List<String> codes, List<String> combos, int podSize, String picks) {
+    public record DraftBlockOption(String name, int packs, List<String> sets, List<String> codes, List<String> combos, int podSize, DoublePick picks) {
     }
 
     /** A block's sealed product: how many packs, and the set combinations desktop offers for them. */
@@ -655,7 +659,7 @@ public final class ToBrowser {
 
     /** rank is desktop's draft score, up to 99, where higher is better. text is the rules text drawn when there is no picture. */
     public record DraftCard(String name, String image, String cost, int mv, String colors, String type, String text, @Nullable String pt,
-            String rarity, @Nullable Integer rank, int pack, int pick, boolean sideboard) {
+            CardRarity rarity, @Nullable Integer rank, int pack, int pick, boolean sideboard) {
     }
 
     /** A gauntlet game's result. nextRound means the match was won and rounds are still left to play. */

@@ -5,7 +5,6 @@ import forge.deck.DeckProxy;
 import forge.deck.FormatChoices;
 import forge.game.GameType;
 import forge.gamemodes.limited.BoosterDraft;
-import forge.gamemodes.limited.LimitedPoolType;
 import forge.gamemodes.limited.SealedCardPoolGenerator;
 import forge.gamemodes.match.GameLobby;
 import forge.gamemodes.match.GameLobby.GameLobbyData;
@@ -72,8 +71,8 @@ public final class LimitedEvents {
         }
         return new LimitedTable(draft ? EventFormat.BOOSTER_DRAFT : EventFormat.SEALED, product,
                 event == null ? 0 : event.getPodSize(),
-                event == null || event.getDoublePick() == null ? null : event.getDoublePick().name(),
-                event == null ? 0 : event.getPickTimerSeconds(), event == null ? null : event.getPhase().name(),
+                event == null ? null : event.getDoublePick(),
+                event == null ? 0 : event.getPickTimerSeconds(), event == null ? null : event.getPhase(),
                 data.getActiveEventId(), data.isActiveConformance(), eventStarted(),
                 local.isHost() && data.getActiveEventId() == null && !eventStarted() ? pastEvents() : List.of());
     }
@@ -222,7 +221,7 @@ public final class LimitedEvents {
                         s.edition(), s.template(), s.cubeId(), s.packs(), "", false));
                 return owner.onTable(() -> {
                     lobby.createEvent(EventFormat.SEALED);
-                    return lobby.configureEvent(LimitedPoolType.valueOf(s.product()), gen, 0, 0) ? null : Localizer.getInstance().getMessage("lblWebLobbySealedSetUpFailed");
+                    return lobby.configureEvent(s.product(), gen, 0, 0) ? null : Localizer.getInstance().getMessage("lblWebLobbySealedSetUpFailed");
                 });
             }
             final BoosterDraft draft = OfflinePools.draft(new DraftStart(s.product(), s.block(), s.combo(), s.cube(), s.theme(),
@@ -235,7 +234,7 @@ public final class LimitedEvents {
             draft.setPodSize(Math.min(BoosterDraft.N_PLAYERS, Math.max(Math.max(2, lobby.getNumberOfSlots()), wanted)));
             return owner.onTable(() -> {
                 lobby.createEvent(EventFormat.BOOSTER_DRAFT);
-                return lobby.configureEvent(LimitedPoolType.valueOf(s.product()), draft, Math.max(0, s.timer()), Math.max(0, s.grace()))
+                return lobby.configureEvent(s.product(), draft, Math.max(0, s.timer()), Math.max(0, s.grace()))
                         ? null : Localizer.getInstance().getMessage("lblWebLobbyDraftSetUpFailed");
             });
         } catch (final RuntimeException e) {
