@@ -206,21 +206,11 @@ public class NetGameController implements IGameController {
         return macros;
     }
     public class NetMacroSystem implements IMacroSystem {
-        private volatile State state = new State(false, false, false);
+        private volatile State state = new State(false, false);
 
         @Override
         public void addRememberedAction(PlayerAction action) {
             // DO i need to send this?
-        }
-
-        @Override
-        public void setRememberedActions() {
-            send(ProtocolMethod.setRememberedActions);
-        }
-
-        @Override
-        public void nextRememberedAction() {
-            send(ProtocolMethod.nextRememberedAction);
         }
 
         @Override
@@ -232,9 +222,6 @@ public class NetGameController implements IGameController {
         public void applyState(final State state) {
             this.state = state;
         }
-
-        @Override
-        public boolean isRecording() { return state.recording(); }
 
         @Override
         public boolean isReplaying() { return state.replaying(); }
