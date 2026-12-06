@@ -718,58 +718,7 @@ public class World implements Disposable, SaveFileContent {
 ///////// draw mini map
 //////////////////
 
-            Pixmap pix = new Pixmap(width * data.miniMapTileSize, height * data.miniMapTileSize, Pixmap.Format.RGBA8888);
-            pix.setColor(1, 0, 0, 1);
-            pix.fill();
-            for (int x = 0; x < width; x++) {
-                for (int y = 0; y < height; y++) {
-                    if (highestBiome(biomeMap[x][y]) >= data.GetBiomes().size()) {
-                        Pixmap smallPixmap = createSmallPixmap(data.roadTileset.tilesetAtlas, data.roadTileset.tilesetName, 0);
-                        pix.drawPixmap(smallPixmap, x * data.miniMapTileSize, y * data.miniMapTileSize);
-                    } else {
-
-                        BiomeData biome = data.GetBiomes().get(highestBiome(biomeMap[x][y]));
-                        int terrainIndex = terrainMap[x][y] & ~terrainMask;
-                        if (terrainIndex > biome.terrain.length) {
-                            Pixmap smallPixmap = createSmallPixmap(biome.tilesetAtlas, biome.tilesetName, 0);
-                            pix.drawPixmap(smallPixmap, x * data.miniMapTileSize, y * data.miniMapTileSize);
-
-                            terrainIndex -= biome.terrain.length;
-                            terrainIndex--;
-                            for (BiomeStructureData structData : biome.structures) {
-                                if (terrainIndex >= structData.mappingInfo.length) {
-                                    terrainIndex -= structData.mappingInfo.length;
-                                    continue;
-                                }
-                                smallPixmap = createSmallPixmap(structData.structureAtlasPath, structData.mappingInfo[terrainIndex].name, 0);
-                                pix.drawPixmap(smallPixmap, x * data.miniMapTileSize, y * data.miniMapTileSize);
-                                break;
-                            }
-                        } else {
-                            Pixmap smallPixmap = createSmallPixmap(biome.tilesetAtlas, biome.tilesetName, terrainIndex);
-                            pix.drawPixmap(smallPixmap, x * data.miniMapTileSize, y * data.miniMapTileSize);
-                        }
-
-                    }
-
-                }
-
-            }
-            for (Map.Entry<String, Pair<Pixmap, HashMap<String, Pixmap>>> entry : pixmapHash.entrySet()) {
-                try {
-                    entry.getValue().getLeft().dispose();
-                } catch (Exception e) {
-                    //e.printStackTrace();
-                }
-                for (Map.Entry<String, Pixmap> pairEntry : entry.getValue().getRight().entrySet()) {
-                    try {
-                        pairEntry.getValue().dispose();
-                    } catch (Exception e) {
-                        //e.printStackTrace();
-                    }
-                }
-            }
-            pixmapHash.clear();
+            Pixmap pix = drawTerrainMiniMap();
             try {
                 drawPixmapNow(pix);
             } catch (Exception e) {
@@ -824,6 +773,91 @@ public class World implements Disposable, SaveFileContent {
             return false;
         }
         return true;
+    }
+
+    private Pixmap drawTerrainMiniMap() {
+        Pixmap pix = new Pixmap(width * data.miniMapTileSize, height * data.miniMapTileSize, Pixmap.Format.RGBA8888);
+        pix.setColor(1, 0, 0, 1);
+        pix.fill();
+        for (int x = 0; x < width; x++) {
+            for (int y = 0; y < height; y++) {
+                if (highestBiome(biomeMap[x][y]) >= data.GetBiomes().size()) {
+                    Pixmap smallPixmap = createSmallPixmap(data.roadTileset.tilesetAtlas, data.roadTileset.tilesetName, 0);
+                    pix.drawPixmap(smallPixmap, x * data.miniMapTileSize, y * data.miniMapTileSize);
+                } else {
+
+                    BiomeData biome = data.GetBiomes().get(highestBiome(biomeMap[x][y]));
+                    int terrainIndex = terrainMap[x][y] & ~terrainMask;
+                    if (terrainIndex > biome.terrain.length) {
+                        Pixmap smallPixmap = createSmallPixmap(biome.tilesetAtlas, biome.tilesetName, 0);
+                        pix.drawPixmap(smallPixmap, x * data.miniMapTileSize, y * data.miniMapTileSize);
+
+                        terrainIndex -= biome.terrain.length;
+                        terrainIndex--;
+                        for (BiomeStructureData structData : biome.structures) {
+                            if (terrainIndex >= structData.mappingInfo.length) {
+                                terrainIndex -= structData.mappingInfo.length;
+                                continue;
+                            }
+                            smallPixmap = createSmallPixmap(structData.structureAtlasPath, structData.mappingInfo[terrainIndex].name, 0);
+                            pix.drawPixmap(smallPixmap, x * data.miniMapTileSize, y * data.miniMapTileSize);
+                            break;
+                        }
+                    } else {
+                        Pixmap smallPixmap = createSmallPixmap(biome.tilesetAtlas, biome.tilesetName, terrainIndex);
+                        pix.drawPixmap(smallPixmap, x * data.miniMapTileSize, y * data.miniMapTileSize);
+                    }
+
+                }
+
+            }
+
+        }
+        for (Map.Entry<String, Pair<Pixmap, HashMap<String, Pixmap>>> entry : pixmapHash.entrySet()) {
+            try {
+                entry.getValue().getLeft().dispose();
+            } catch (Exception e) {
+                //e.printStackTrace();
+            }
+            for (Map.Entry<String, Pixmap> pairEntry : entry.getValue().getRight().entrySet()) {
+                try {
+                    pairEntry.getValue().dispose();
+                } catch (Exception e) {
+                    //e.printStackTrace();
+                }
+            }
+        }
+        pixmapHash.clear();
+        return pix;
+    }
+
+    /**
+     * Redraws the mini map from the saved biome, terrain and point of interest data,
+     * replacing a damaged image stored in a save file.
+     */
+    public void rebuildBiomeImage() {
+        loadWorldData();
+        Pixmap pix = drawTerrainMiniMap();
+
+        TextureAtlas mapMarker = Config.instance().getAtlas(Paths.MAP_MARKER);
+        TextureData texture = mapMarker.getTextures().first().getTextureData();
+        if (!texture.isPrepared())
+            texture.prepare();
+        Pixmap mapMarkerPixmap = texture.consumePixmap();
+        for (PointOfInterest poi : mapPoiIds.getAllPointOfInterest()) {
+            TextureAtlas.AtlasRegion marker = mapMarker.findRegion(poi.getData().type);
+            if (marker == null)
+                continue;
+            int x = (int) ((poi.getPosition().x / data.tileSize) * data.miniMapTileSize) - marker.getRegionWidth() / 2;
+            int y = (int) ((height - (poi.getPosition().y / data.tileSize)) * data.miniMapTileSize) - marker.getRegionHeight() / 2;
+            pix.drawPixmap(mapMarkerPixmap, marker.getRegionX(), marker.getRegionY(),
+                    marker.getRegionWidth(), marker.getRegionHeight(), x, y, marker.getRegionWidth(), marker.getRegionHeight());
+        }
+        mapMarkerPixmap.dispose();
+
+        if (biomeImage != null)
+            biomeImage.dispose();
+        biomeImage = pix;
     }
 
     HashMap<String, Pair<Pixmap, HashMap<String, Pixmap>>> pixmapHash = new HashMap<>();
