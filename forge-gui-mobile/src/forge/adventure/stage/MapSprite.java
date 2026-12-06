@@ -25,8 +25,11 @@ public class MapSprite extends Actor {
     static public int SpriteLayer = 0;
     static private Sprite spriteStar = null;
     static private Sprite spriteMagnifier = null;
+    static private Sprite spriteCleared = null;
     TextureRegion texture;
     boolean isCaveDungeon, isOldorVisited, isBookmarked;
+    // Looked up on every draw: leaving a floor, a quest reset or a new game can change or replace the changes object
+    private String poiId;
     public MapSprite(Vector2 pos, TextureRegion sprite, PointOfInterest point) {
         // Lazy-initialize shared indicators exactly once
         if (spriteStar == null) {
@@ -35,9 +38,13 @@ public class MapSprite extends Actor {
         if (spriteMagnifier == null) {
             spriteMagnifier = Config.instance().getItemSprite("Magnifier");
         }
+        if (spriteCleared == null) {
+            spriteCleared = Config.instance().getItemSprite("Cleared");
+        }
 
         if (point != null) {
-            PointOfInterestChanges changes = WorldSave.getCurrentSave().getPointOfInterestChanges(point.getID());
+            poiId = point.getID();
+            PointOfInterestChanges changes = WorldSave.getCurrentSave().getPointOfInterestChanges(poiId);
             setBookmarked(changes.isBookmarked(), point);
             isCaveDungeon = point.getData().isDungeon();
             if (point.getData().map != null && point.getID() != null) {
@@ -97,7 +104,10 @@ public class MapSprite extends Actor {
             return;
         batch.draw(texture, getX(), getY());
 
-        if (isCaveDungeon && !isOldorVisited && spriteMagnifier != null) {
+        if (poiId != null && spriteCleared != null && WorldSave.getCurrentSave().getPointOfInterestChanges(poiId).isCleared()) {
+            spriteCleared.setPosition(getX() - 7, getY() + 2);
+            spriteCleared.draw(batch, parentAlpha);
+        } else if (isCaveDungeon && !isOldorVisited && spriteMagnifier != null) {
             spriteMagnifier.setScale(0.7f, 0.7f);
             spriteMagnifier.setPosition(getX() - 7, getY() + 2);
             spriteMagnifier.draw(batch, parentAlpha);
