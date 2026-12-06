@@ -2,6 +2,7 @@ package forge.ai.ability;
 
 import forge.ai.*;
 import forge.game.Game;
+import forge.game.GameEntity;
 import forge.game.GameObject;
 import forge.game.ability.AbilityUtils;
 import forge.game.card.Card;
@@ -23,8 +24,8 @@ import java.util.Arrays;
 import forge.game.cost.CostPart;
 import forge.game.cost.CostPartMana;
 import forge.card.mana.ManaCost;
-import java.util.HashMap;
-import java.util.Map;
+import forge.game.combat.GlobalAttackRestrictions;
+import forge.util.collect.FCollection;
 import java.util.List;
 
 public class PumpAllAi extends PumpAiBase {
@@ -218,10 +219,11 @@ public class PumpAllAi extends PumpAiBase {
             }
         }
         // what the spell or ability costs comes out of what the attack taxes can use: the mana of the ability, of a flashback or
-        // foretell cost, whatever way it is cast; only a spell that an effect lets the AI cast (Discover, cascade) is taken to be free
+        // foretell cost, of a spell cast by an effect that makes the AI pay for it. The ability the AI is asked about already
+        // has no mana cost when an effect lets it cast the spell for free (Discover, cascade).
         int budget = ComputerUtilMana.getAvailableManaEstimate(ai);
         final SpellAbility root = sa.getRootAbility();
-        if (!root.isCastFromPlayEffect() && root.getPayCosts() != null) {
+        if (root.getPayCosts() != null) {
             budget -= root.getPayCosts().getTotalMana().getCMC();
         }
         budget = Math.max(0, budget); // attackers that cost nothing to attack with attack whatever is left
@@ -255,65 +257,140 @@ public class PumpAllAi extends PumpAiBase {
                     attacking.add(a);
                 }
             }
-            if (damageThrough(attacking, blockers) >= opp.getLife()) {
+            // no more creatures attack than the restrictions on attacking (Silent Arbiter) allow; the biggest do
+            final Integer limit = GlobalAttackRestrictions.getGlobalRestrictions(ai, new FCollection<GameEntity>(opp)).getMax();
+            while (limit != null && attacking.size() > Math.max(0, limit)) {
+                attacking.remove(attacking.size() - 1);
+            }
+            if (!defenderHolds(attacking, blockers, opp.getLife())) {
                 return true;
             }
         }
         return false;
     }
 
+    /** The most positions of the search for the blocks that the defender needs; past it the defender is taken to hold. */
+    private static final int SEARCH_LIMIT = 20000;
+
     /**
-     * The damage that these attackers (biggest first) get through these blockers. An attacker is blocked by as many creatures as
-     * it takes: at least what it needs to be blocked at all (two for menace, and when fewer are left it is not blocked), and for
-     * a trampler as many as it takes to take all of its damage. Each blocker has its capacity to share between the attackers.
+     * Whether the defender can block these attackers so that less damage than the life total gets through. The blocks are searched
+     * attacker by attacker: not blocking, or a legal group of blockers for it (at least the number it needs to be blocked at all:
+     * two for menace; for a trampler up to a few more, to take its damage), the blockers sharing their capacity between the
+     * attackers. A blocker with first strike that kills the attacker takes all of its damage, a trampler's included. Blockers that
+     * are alike are tried once, and a search that runs out is taken as the defender holding: only ever "not lethal".
      */
-    private static int damageThrough(final List<Attacker> attackers, final List<Card> blockers) {
-        final Map<Card, Integer> room = new HashMap<>();
-        for (final Card b : blockers) {
-            room.put(b, blockingCapacity(b));
+    private static boolean defenderHolds(final List<Attacker> attackers, final List<Card> blockers, final int life) {
+        final int n = blockers.size();
+        final int[] room = new int[n];
+        final int[] tough = new int[n];
+        final int[] firstStrike = new int[n]; // power that it deals first, 0 when it does not strike first
+        final boolean[] deathtouch = new boolean[n];
+        final String[] kind = new String[n];
+        for (int b = 0; b < n; b++) {
+            final Card c = blockers.get(b);
+            final int cap = blockingCapacity(c);
+            room[b] = cap == Integer.MAX_VALUE ? 1000 : cap;
+            tough[b] = Math.max(0, c.getNetToughness());
+            firstStrike[b] = c.hasFirstStrike() || c.hasDoubleStrike() ? Math.max(0, c.getNetPower()) : 0;
+            deathtouch[b] = firstStrike[b] > 0 && c.hasKeyword(Keyword.DEATHTOUCH);
+            final StringBuilder sb = new StringBuilder().append(tough[b]).append('/').append(firstStrike[b]).append(deathtouch[b]).append(':');
+            for (int i = 0; i < attackers.size(); i++) {
+                sb.append(attackers.get(i).blockers.contains(c) ? '1' : '0');
+            }
+            kind[b] = sb.toString();
         }
-        int total = 0;
-        for (int i = 0; i < attackers.size(); i++) {
-            final Attacker a = attackers.get(i);
-            final boolean trample = a.pumped.hasKeyword(Keyword.TRAMPLE);
-            final List<Card> free = new ArrayList<>();
-            for (final Card b : a.blockers) {
-                if (room.get(b) > 0) {
-                    free.add(b);
+        final int[][] fit = new int[attackers.size()][];
+        for (int i = 0; i < fit.length; i++) {
+            final List<Integer> l = new ArrayList<>();
+            for (int b = 0; b < n; b++) {
+                if (attackers.get(i).blockers.contains(blockers.get(b))) {
+                    l.add(b);
                 }
             }
-            final int needed = Math.max(1, a.minBlockers);
-            if (free.size() < needed) {
-                total += a.damage; // it cannot be blocked: too few blockers are left for it
-                continue;
+            fit[i] = l.stream().mapToInt(Integer::intValue).toArray();
+        }
+        return holds(attackers, fit, room, tough, firstStrike, deathtouch, kind, 0, 0, life, new int[] {0});
+    }
+
+    private static boolean holds(final List<Attacker> attackers, final int[][] fit, final int[] room, final int[] tough, final int[] firstStrike,
+                                 final boolean[] deathtouch, final String[] kind, final int i, final int damage, final int life, final int[] visited) {
+        if (damage >= life) {
+            return false;
+        }
+        if (i == attackers.size() || ++visited[0] > SEARCH_LIMIT) {
+            return true;
+        }
+        final Attacker a = attackers.get(i);
+        final boolean trample = a.pumped.hasKeyword(Keyword.TRAMPLE);
+        final int needed = Math.max(1, a.minBlockers);
+        final List<Integer> free = new ArrayList<>();
+        for (final int b : fit[i]) {
+            if (room[b] > 0) {
+                free.add(b);
             }
-            if (trample) {
-                free.sort((x, y) -> y.getNetToughness() - x.getNetToughness());
-            } else {
-                // the blockers that fit the fewest of the attackers still to come go first, the sturdier ones on a tie
-                final Map<Card, Integer> flex = new HashMap<>();
-                for (final Card b : free) {
-                    int n = 0;
-                    for (int j = i + 1; j < attackers.size(); j++) {
-                        n += attackers.get(j).blockers.contains(b) ? 1 : 0;
-                    }
-                    flex.put(b, n);
-                }
-                free.sort((x, y) -> flex.get(x).equals(flex.get(y)) ? y.getNetToughness() - x.getNetToughness() : flex.get(x) - flex.get(y));
+        }
+        // every group of blockers for this attacker with the damage that it lets through, the least first
+        final List<int[]> groups = new ArrayList<>();
+        final List<Integer> through = new ArrayList<>();
+        if (free.size() >= needed) {
+            final int most = trample ? Math.min(free.size(), needed + 3) : needed;
+            groupsOf(a, free, needed, most, 0, new ArrayList<>(), new ArrayList<>(), room, tough, firstStrike, deathtouch, kind, trample, groups, through);
+        }
+        final Integer[] order = new Integer[groups.size()];
+        for (int g = 0; g < order.length; g++) {
+            order[g] = g;
+        }
+        java.util.Arrays.sort(order, (x, y) -> through.get(x) - through.get(y));
+        for (final int g : order) {
+            for (final int b : groups.get(g)) {
+                room[b]--;
             }
+            final boolean holding = holds(attackers, fit, room, tough, firstStrike, deathtouch, kind, i + 1, damage + through.get(g), life, visited);
+            for (final int b : groups.get(g)) {
+                room[b]++;
+            }
+            if (holding) {
+                return true;
+            }
+        }
+        // not blocking it keeps the blockers for the attackers still to come
+        return holds(attackers, fit, room, tough, firstStrike, deathtouch, kind, i + 1, damage + a.damage, life, visited);
+    }
+
+    /** The groups of blockers, of the sizes from min to max, that one attacker can be blocked by, and what each lets through. */
+    private static void groupsOf(final Attacker a, final List<Integer> free, final int min, final int max, final int from, final List<Integer> chosen,
+                                 final List<String> skipped, final int[] room, final int[] tough, final int[] firstStrike, final boolean[] deathtouch,
+                                 final String[] kind, final boolean trample, final List<int[]> groups, final List<Integer> through) {
+        if (chosen.size() >= min) {
             int absorbed = 0;
-            for (int k = 0; k < free.size() && (k < needed || trample && absorbed < a.damage); k++) {
-                final Card b = free.get(k);
-                absorbed += Math.max(0, b.getNetToughness());
-                if (room.get(b) != Integer.MAX_VALUE) {
-                    room.put(b, room.get(b) - 1);
-                }
+            int first = 0;
+            boolean kills = false;
+            for (final int b : chosen) {
+                absorbed += tough[b];
+                first += firstStrike[b];
+                kills |= deathtouch[b];
             }
-            if (trample) {
-                total += Math.max(0, a.damage - absorbed);
-            }
+            // a first strike that kills the attacker before it deals damage takes all of it
+            final boolean dies = (kills || first >= a.pumped.getNetToughness()) && first > 0
+                    && !a.pumped.hasFirstStrike() && !a.pumped.hasDoubleStrike() && !a.pumped.hasKeyword(Keyword.INDESTRUCTIBLE);
+            groups.add(chosen.stream().mapToInt(Integer::intValue).toArray());
+            through.add(!trample || dies ? 0 : Math.max(0, a.damage - absorbed));
         }
-        return total;
+        if (chosen.size() >= max) {
+            return;
+        }
+        final List<String> skippedHere = new ArrayList<>(skipped);
+        for (int k = from; k < free.size(); k++) {
+            final int b = free.get(k);
+            final String key = kind[b] + "#" + room[b];
+            if (skippedHere.contains(key)) {
+                continue; // an alike blocker that was left out is used instead
+            }
+            chosen.add(b);
+            groupsOf(a, free, min, max, k + 1, chosen, skippedHere, room, tough, firstStrike, deathtouch, kind, trample, groups, through);
+            chosen.remove(chosen.size() - 1);
+            skippedHere.add(key);
+        }
     }
 
     @Override

@@ -1020,6 +1020,43 @@ public class AiReportScenarioTest extends AITest {
                     // 8 lands: 3 for the spell leaves 5, two taxed attackers (16), not the three that 24 life needs
                     return lethalPump(c, sa, 2, 1) ? "called lethal though the Warhorn Blast cost leaves mana for two attackers only" : null;
                 }));
+        // Silent Arbiter: one creature attacks, so three unblockable 9-damage attackers deal 9, not 27
+        l.add(new Scenario("pump-all-arbiter", "The lethal pump check counts only as many attackers as the attack restrictions allow", Fid.APPROX, "MAIN1", true,
+                c -> { c.bf("Craw Wurm", 3, c.ai); for (Card k : c.ai.getCreaturesInPlay()) { k.setSickness(false); } c.hand("Overrun", c.ai); c.bf("Silent Arbiter", c.opp); c.opp.setLife(18, null); },
+                c -> {
+                    if (lethalPump(c, overrunInHand(c), 3, 3, "Flying")) { return "27 damage on 18 life was called lethal though only one creature can attack"; }
+                    c.opp.setLife(9, null);
+                    return lethalPump(c, overrunInHand(c), 3, 3, "Flying") ? null : "the one attacker that is allowed deals 9 on 9 life, that is lethal";
+                }));
+        // a spell that an effect lets the AI cast but still makes it pay: Overrun {3}{G}{G} out of 10 lands leaves 5, two taxed attackers (18 of the 20 life); for free all three attack
+        l.add(new Scenario("pump-all-costed-play", "The lethal pump check takes the mana of a spell cast by an effect that makes the AI pay for it", Fid.APPROX, "MAIN1", true,
+                c -> { c.bf("Craw Wurm", 3, c.ai); for (Card k : c.ai.getCreaturesInPlay()) { k.setSickness(false); } c.hand("Overrun", c.ai); c.bf("Forest", 10, c.ai); c.bf("Ghostly Prison", c.opp); c.opp.setLife(20, null); },
+                c -> {
+                    final SpellAbility paid = overrunInHand(c).copy(c.ai);
+                    paid.setCastFromPlayEffect(true);
+                    if (lethalPump(c, paid, 3, 3, "Trample")) { return "called lethal though the spell costs 5 of the 10 lands and the taxes need 6"; }
+                    return lethalPump(c, overrunInHand(c).copyWithNoManaCost(c.ai), 3, 3, "Trample") ? null : "cast for free the 10 lands pay all three taxes: lethal";
+                }));
+        // first strike: a 3/2 trampler (Grizzly Bears with +1/+0) against Black Knight, which kills it with its first strike before it deals damage
+        l.add(new Scenario("pump-all-first-strike", "The lethal pump check knows that a first strike blocker kills a trampler before it deals damage", Fid.APPROX, "MAIN1", true,
+                c -> { c.bf("Grizzly Bears", c.ai).setSickness(false); c.hand("Overrun", c.ai); c.bf("Black Knight", c.opp); c.opp.setLife(1, null); },
+                c -> {
+                    if (lethalPump(c, overrunInHand(c), 1, 0, "Trample")) { return "1 trample damage was counted though Black Knight kills the attacker first"; }
+                    c.opp.setLife(1, null);
+                    for (Card k : new java.util.ArrayList<>(c.opp.getCreaturesInPlay())) { c.game.getAction().exile(k, null, forge.game.ability.AbilityKey.newMap()); }
+                    c.bf("Grizzly Bears", c.opp);
+                    return lethalPump(c, overrunInHand(c), 1, 0, "Trample") ? null : "a Bear without first strike takes 2 of the 3, 1 gets through on 1 life: lethal";
+                }));
+        // blockers shared between two tramplers: Sentinel Spider (reach) blocks either, Grizzly Bears only the ground one. Spider on the flier and Bears on the ground
+        // attacker leaves 3 + 7 = 10; Spider on the ground one leaves 5 + 7 = 12
+        l.add(new Scenario("pump-all-allocation", "The lethal pump check gives the blockers to the attackers where they take the most", Fid.APPROX, "MAIN1", true,
+                c -> { c.bf("Craw Wurm", c.ai); c.bf("Serra Angel", c.ai); for (Card k : c.ai.getCreaturesInPlay()) { k.setSickness(false); } c.hand("Overrun", c.ai); c.bf("Sentinel Spider", c.opp); c.bf("Grizzly Bears", c.opp); },
+                c -> {
+                    c.opp.setLife(11, null);
+                    if (lethalPump(c, overrunInHand(c), 3, 3, "Trample")) { return "11 life was called lethal though the best blocks leave 10"; }
+                    c.opp.setLife(10, null);
+                    return lethalPump(c, overrunInHand(c), 3, 3, "Trample") ? null : "10 gets through the best blocks on 10 life: lethal";
+                }));
         // #13073: Fireball with 7 lands against a player on 5 life: X=5 at the player alone is lethal, not X=5 split between the player and a creature
         l.add(new Scenario("13073-fireball-lethal", "Fireball goes at the player alone when that is lethal, not split with a creature (#13073)", Fid.EXACT, "MAIN1", true,
                 c -> { c.bf("Mountain", 4, c.ai); c.bf("Swamp", 3, c.ai); c.hand("Fireball", c.ai); c.bf("Whirling Dervish", c.opp); c.opp.setLife(5, null); },
