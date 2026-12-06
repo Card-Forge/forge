@@ -1,0 +1,8 @@
+Name:Socketed Sprocketer
+ManaCost:U
+Types:Artifact Creature Cyborg Knight
+PT:1/1
+A:AB$ RollDice | Cost$ T | UnlessCost$ RemoveStoredRoll<Remove/6/Result/All> | UnlessPayer$ You | UnlessSwitched$ True | StoreResults$ True | SpellDescription$ Uninstall all results from this creature, then roll a six-sided die. Install the result on this creature. (Put the die on this creature.)
+S:Mode$ RollDiceIncrement | Cost$ RemoveStoredRoll<Remove/6/Result> | ReplaceWith$ Result | ValidPlayer$ You | Description$ You may uninstall a result from this creature to use it for a die you rolled.
+A:AB$ Draw | Cost$ RemoveStoredRoll<Remove/6/Result/1/6> | SpellDescription$ Draw a card.
+Oracle:{T}: Uninstall all results from this creature, then roll a six-sided die. Install the result on this creature. (Put the die on this creature.)\nYou may uninstall a result from this creature to use it for a die you rolled.\nUninstall a 6 from this creature: Draw a card."
