@@ -10,6 +10,13 @@ function deckMark(format: Format): string {
   return format.deckCards == null ? t('lblNoDeck') : t('lblWebNCards', `${format.deckCards}${format.deckAtLeast ? '+' : ''}`);
 }
 
+/** The deck size as a fact: "60+ cards", "100 cards, one of each", or no deck to build. Draft and Sealed state theirs in their own facts. */
+function deckFact(format: Format): string | null {
+  if ('kind' in format) return null;
+  if (format.deckCards == null) return t('lblWebFactDeckNone');
+  return t(format.deckAtLeast ? 'lblWebFactDeckAtLeast' : 'lblWebFactDeckSingleton', format.deckCards);
+}
+
 const CONSTRUCTED_ICON = <svg viewBox="0 0 16 16"><rect x="3" y="2" width="9" height="12" rx="1.5" /><path d="M5 4.5v10.5h8V5" opacity=".6" /></svg>;
 
 const ICONS: Record<'constructed' | 'commander' | 'dealt' | 'limited', ComponentChildren> = {
@@ -82,7 +89,7 @@ export function FormatMenu({ groups, chosen, pick, blocked, explain, none }: {
         <div class="game-card">
           <h5>{shown.name}</h5>
           <p class="desc">{shown.desc}</p>
-          <div class="facts">{shown.facts.map(x => <span key={x} class="fact">{x}</span>)}</div>
+          <div class="facts">{[deckFact(shown), ...shown.facts].filter(x => x != null).map(x => <span key={x} class="fact">{x}</span>)}</div>
           {shown.play && <p class="format-play"><b>{t('lblWebMatchBarInMatch')}</b> {shown.play}</p>}
         </div>
       )}

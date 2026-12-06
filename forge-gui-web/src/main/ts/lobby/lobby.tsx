@@ -292,7 +292,7 @@ function Plate({ seat, index, lobby, format, actions, leaving, joinable, avatarC
             <button class="make-archenemy" onClick={() => actions.setArchenemy(index)}>{t('lblWebLobbyMakeArchenemy')}</button>
           )}
         </div>
-        {dealt && !waiting && <p class="deck-row fixed">{format?.facts[0]}</p>}
+        {dealt && !waiting && <p class="deck-row fixed">{t('lblWebFactDeckNone')}</p>}
         {beforePools && !waiting && <Ready seat={seat} actions={actions} disabled={lim.started} />}
         {/* Sitting out only matters when the table has more players than a match needs */}
         {lim?.activeEventId && lobby.host && !waiting && lobby.seats.filter(s => s.type !== 'OPEN').length > 2 && (

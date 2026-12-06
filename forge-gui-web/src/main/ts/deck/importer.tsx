@@ -199,7 +199,7 @@ export function Importer({ model, actions, from, seat, initialText, initialUrl, 
                           <span class="g">!</span>
                           <span class="what"><b>{p.title}</b><span>{p.detail}</span></span>
                           <span class="acts">
-                            {p.fixes.map((f, j) => <button key={j} class={f.kind === 'leaveOut' ? 'quiet' : 'small'} onClick={() => fix(p, f)}>{f.label}</button>)}
+                            {p.fixes.map((f, j) => <button key={j} class={f.kind === 'leaveOut' ? 'quiet' : 'small'} onClick={() => fix(p, f)}>{fixLabel(f)}</button>)}
                           </span>
                         </div>
                       ))}
@@ -224,6 +224,16 @@ export function Importer({ model, actions, from, seat, initialText, initialUrl, 
       </div>
     </Backdrop>
   );
+}
+
+/** What a fix's button says. A commander choice shows the card's name. */
+function fixLabel(f: ImportFix): string {
+  switch (f.kind) {
+    case 'use': return t('lblWebImportUse', f.text ?? '');
+    case 'leaveOut': return t('lblWebImportLeaveOut');
+    case 'commander': return f.text ?? '';
+    case 'other': return t('lblOther') + '…';
+  }
 }
 
 function Guide() {

@@ -282,7 +282,7 @@ public final class ToBrowser {
     public enum ImportFixKind { use, leaveOut, commander, other }
 
     /** text is the name to use, or the commander's. */
-    public record ImportFix(ImportFixKind kind, String label, @Nullable String text) {
+    public record ImportFix(ImportFixKind kind, @Nullable String text) {
     }
 
     public record ImportSummary(int cards, int sideboard, int notImported, @Nullable String commander, boolean commanderChosen,

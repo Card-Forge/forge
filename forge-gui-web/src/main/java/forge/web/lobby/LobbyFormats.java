@@ -30,10 +30,8 @@ public final class LobbyFormats {
         final Integer cards = deckCards(type);
         final boolean atLeast = cards != null && (type.getDeckFormat().getMainRange().getMaximum() == Integer.MAX_VALUE
                 || type.getDeckFormat().getMaxCardCopies() != 1);
-        final String deckFact = cards == null ? text.getMessage("lblWebFactDeckNone")
-                : text.getMessage(atLeast ? "lblWebFactDeckAtLeast" : "lblWebFactDeckSingleton", cards);
         return new Format(type.name(), type.toString(), heading, null, type.getDeckFormat().hasCommander(), text.getMessage("lblWebDesc" + type.name()),
-                List.of(deckFact, lifeFact(type)), text.getMessage("lblWebPlay" + type.name()), cards, atLeast);
+                List.of(lifeFact(type)), text.getMessage("lblWebPlay" + type.name()), cards, atLeast);
     }
 
     /** The deck size a player builds to, counting the cards that start in the command zone, or null when the deck is dealt. */
@@ -65,21 +63,12 @@ public final class LobbyFormats {
         return RegisteredPlayer.forVariants(players, EnumSet.of(type), new Deck(), null, false, null, null).getStartingLife();
     }
 
-    /** A casual variant and what the lobby says about it, in the same shape as a format. */
+    /** A casual variant in the same shape as a format. The Variants menu shows only its name and description. */
     static Format explainedVariant(final GameType type) {
         final Localizer text = Localizer.getInstance();
-        final List<String> facts = switch (type) {
-            case Planechase -> List.of(text.getMessage("lblWebFactPlanes"));
-            case Vanguard -> List.of(text.getMessage("lblWebFactOneAvatar"), text.getMessage("lblWebFactAvatarChanges"));
-            case Archenemy -> List.of(text.getMessage("lblWebFactSchemesArchenemy"), text.getMessage("lblWebFactArchenemyLife"));
-            case ArchenemyRumble -> List.of(text.getMessage("lblWebFactSchemesEveryone"), text.getMessage("lblWebFactEveryoneLife"));
-            case TwoHeadedGiant -> List.of(text.getMessage("lblWebFactTwoTeamsOfTwo"), text.getMessage("lblWebFactTeamLife", startingLife(type, 4)));
-            default -> List.of();
-        };
         // A variant the web has no wording for yet uses the engine's description
         return new Format(type.name(), type.toString(), text.getMessage("lblVariants"), null, false,
-                text.getMessageorUseDefault("lblWebDesc" + type.name(), type.getDescription()), facts,
-                text.getMessageorUseDefault("lblWebPlay" + type.name(), ""), null, false);
+                text.getMessageorUseDefault("lblWebDesc" + type.name(), type.getDescription()), List.of(), "", null, false);
     }
 
     /** Every entry of the lobby's Format menu, in FormatChoices' order: the game types and the legality formats together. */
@@ -105,7 +94,6 @@ public final class LobbyFormats {
         final GameFormat.DeckRules rules = format.getDeckRules();
         final int cards = rules.minMainDeckSize() > 0 ? rules.minMainDeckSize() : deckCards(GameType.Constructed);
         final List<String> facts = new ArrayList<>();
-        facts.add(text.getMessage("lblWebFactDeckAtLeast", cards));
         if (rules.singleton()) {
             facts.add(text.getMessage("lblWebFactSingleton"));
         }

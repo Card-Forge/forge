@@ -151,7 +151,7 @@ public final class DeckImport {
                 kinds[at] = ImportLineKind.problem;
                 cardProblems.add(new ImportProblem(at, Localizer.getInstance().getMessage("lblWebImportLineCard", at + 1, card),
                         StringUtils.capitalize(flag) + ".",
-                        List.of(new ImportFix(ImportFixKind.leaveOut, Localizer.getInstance().getMessage("lblWebImportLeaveOut"), null))));
+                        List.of(new ImportFix(ImportFixKind.leaveOut, null))));
             }
         });
         problems.addAll(cardProblems);
@@ -183,14 +183,14 @@ public final class DeckImport {
     private static ImportProblem unknown(final int line, final String text, final boolean unsupported) {
         final String title = Localizer.getInstance().getMessage("lblWebImportLineText", line + 1, text);
         if (unsupported) {
-            return new ImportProblem(line, title, Localizer.getInstance().getMessage("lblWebImportUnsupported"), List.of(new ImportFix(ImportFixKind.leaveOut, Localizer.getInstance().getMessage("lblWebImportLeaveOut"), null)));
+            return new ImportProblem(line, title, Localizer.getInstance().getMessage("lblWebImportUnsupported"), List.of(new ImportFix(ImportFixKind.leaveOut, null)));
         }
         final String closest = CardCatalog.get().closestName(text.replaceFirst("^\\s*\\d+x?\\s+", "").replaceFirst("\\s*[\\[(].*$", ""));
         final List<ImportFix> fixes = new ArrayList<>();
         if (closest != null) {
-            fixes.add(new ImportFix(ImportFixKind.use, Localizer.getInstance().getMessage("lblWebImportUse", closest), closest));
+            fixes.add(new ImportFix(ImportFixKind.use, closest));
         }
-        fixes.add(new ImportFix(ImportFixKind.leaveOut, Localizer.getInstance().getMessage("lblWebImportLeaveOut"), null));
+        fixes.add(new ImportFix(ImportFixKind.leaveOut, null));
         return new ImportProblem(line, title, Localizer.getInstance().getMessage("lblWebImportNotACard"), fixes);
     }
 
@@ -223,9 +223,9 @@ public final class DeckImport {
         }
         final List<ImportFix> fixes = new ArrayList<>();
         for (final PaperCard c : candidates.subList(0, Math.min(MOST_COMMANDER_CHOICES, candidates.size()))) {
-            fixes.add(new ImportFix(ImportFixKind.commander, c.getName(), c.getName()));
+            fixes.add(new ImportFix(ImportFixKind.commander, c.getName()));
         }
-        fixes.add(new ImportFix(ImportFixKind.other, Localizer.getInstance().getMessage("lblOther") + "\u2026", null));
+        fixes.add(new ImportFix(ImportFixKind.other, null));
         problems.add(new ImportProblem(-1, Localizer.getInstance().getMessage("lblWebImportNoCommander"), candidates.isEmpty()
                 ? Localizer.getInstance().getMessage("lblWebImportNoLeader")
                 : Localizer.getInstance().getMessage("lblWebImportNoCommanderSection"), fixes));
