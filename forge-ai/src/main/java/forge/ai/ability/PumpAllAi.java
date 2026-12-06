@@ -31,6 +31,9 @@ import forge.game.combat.AttackRestriction;
 import forge.game.cost.CostTap;
 import forge.game.cost.CostTapType;
 import forge.game.cost.CostSacrifice;
+import forge.game.replacement.ReplacementEffect;
+import forge.game.replacement.ReplacementType;
+import forge.game.card.CounterEnumType;
 
 public class PumpAllAi extends PumpAiBase {
 
@@ -163,33 +166,33 @@ public class PumpAllAi extends PumpAiBase {
         final Card pumped;
         final Player opp;
         final int life; // the life that it takes from the player when nothing blocks it
-        final int poison; // the poison counters that it gives the player
+        final int poison; // the poison counters that it gives the player then
         final int raw; // the damage that it assigns in one combat damage step, before anything that changes damage to the player
         final int strikes; // 2 with double strike
+        final int extraPoison; // toxic and the poison of triggers, for all of its damage steps
+        final int lethal; // the damage that kills it, what is marked on it already taken off
         final int tax; // mana that it costs to attack with it (Ghostly Prison, Propaganda), 0 for most
         final int minBlockers; // 2 for menace
         final List<Card> blockers;
 
-        Attacker(final Card original, final Card pumped, final Player opp, final int life, final int poison, final int tax, final int minBlockers, final List<Card> blockers) {
+        Attacker(final Card original, final Card pumped, final Player opp, final int life, final int tax, final int minBlockers, final List<Card> blockers) {
             this.original = original;
             this.pumped = pumped;
             this.opp = opp;
             this.life = life;
-            this.poison = poison;
             this.raw = Math.max(0, pumped.getNetCombatDamage() + ComputerUtilCombat.attackerDamageBonus(pumped, null, true));
             this.strikes = pumped.hasDoubleStrike() ? 2 : 1;
+            this.extraPoison = opp.canReceiveCounters(CounterEnumType.POISON) ? ComputerUtilCombat.predictExtraPoisonWithDamage(pumped, opp, raw) : 0;
+            this.lethal = Math.max(1, pumped.getNetToughness() - original.getDamage() - original.getTotalAssignedDamage());
             this.tax = tax;
             this.minBlockers = minBlockers;
             this.blockers = blockers;
-        }
-
-        int worth() {
-            return life + poison;
+            this.poison = poisonThrough(raw * strikes);
         }
 
         /**
          * The life this takes from the player when this much of its damage is left over for the player: damage replaced only for
-         * damage to the player (Goblin Goliath doubling it) applies to what is left over, not to what the blockers take.
+         * damage to the player (Curse of Bloodletting doubling it) applies to what is left over, not to what the blockers take.
          */
         int lifeThrough(final int leftover) {
             if (life <= 0 || leftover <= 0) {
@@ -198,14 +201,58 @@ public class PumpAllAi extends PumpAiBase {
             return leftover >= raw * strikes ? life : ComputerUtilCombat.predictDamageTo(opp, leftover, pumped, true);
         }
 
+        /**
+         * The poison counters this gives the player when this much of its damage is left over for the player: the damage that is
+         * dealt to the player after replacement and prevention is the poison of infect and what sets toxic off, and the counters
+         * are put by the replacement effects of counters (Vorinclex halving them) before they count.
+         */
         int poisonThrough(final int leftover) {
-            if (poison <= 0 || leftover <= 0) {
+            if (leftover <= 0 || !opp.canReceiveCounters(CounterEnumType.POISON)) {
                 return 0;
             }
-            if (leftover >= raw * strikes) {
-                return poison;
+            final int dealt = ComputerUtilCombat.predictDamageTo(opp, leftover, pumped, true);
+            if (dealt <= 0) {
+                return 0; // nothing is dealt to the player: no infect counters, no toxic
             }
-            return pumped.hasKeyword(Keyword.INFECT) ? ComputerUtilCombat.predictDamageTo(opp, leftover, pumped, true) : poison;
+            final Player source = pumped.getController();
+            final int extra = leftover >= raw * strikes ? extraPoison : extraPoison / strikes; // one step of the damage when blockers take the other
+            return (pumped.isInfectDamage(opp) ? counters(source, opp, dealt) : 0) + counters(source, opp, extra);
+        }
+    }
+
+    /** The poison counters that are put on the player after the replacement effects of counters (Vorinclex doubles or halves them). */
+    private static int counters(final Player source, final Player opp, final int amount) {
+        int n = amount;
+        for (final Card c : opp.getGame().getCardsIn(ZoneType.Battlefield)) {
+            for (final ReplacementEffect r : c.getReplacementEffects()) {
+                if (n <= 0 || r.getMode() != ReplacementType.AddCounter || !r.matchesValidParam("ValidSource", source) || !r.matchesValidParam("ValidObject", opp)
+                        || r.hasParam("ValidCounterType") && !"Poison".equals(r.getParam("ValidCounterType"))) {
+                    continue;
+                }
+                n = replacedAmount(c, r, n);
+            }
+        }
+        return n;
+    }
+
+    /** What an amount becomes under a replacement of counters that doubles, halves, adds or subtracts; any other is taken as unchanged. */
+    private static int replacedAmount(final Card host, final ReplacementEffect r, final int n) {
+        final String execute = host.getSVar(r.getParamOrDefault("ReplaceWith", ""));
+        final java.util.regex.Matcher amount = java.util.regex.Pattern.compile("Amount\\$\\s*(\\w+)").matcher(execute);
+        if (!amount.find()) {
+            return n;
+        }
+        final java.util.regex.Matcher op = java.util.regex.Pattern.compile("CounterNum/(\\w+)(?:\\.(\\d+))?").matcher(host.getSVar(amount.group(1)));
+        if (!op.find()) {
+            return n;
+        }
+        switch (op.group(1)) {
+            case "Twice": return n * 2;
+            case "HalfDown": return n / 2;
+            case "HalfUp": return (n + 1) / 2;
+            case "Plus": return n + (op.group(2) == null ? 0 : Integer.parseInt(op.group(2)));
+            case "Minus": return Math.max(0, n - (op.group(2) == null ? 0 : Integer.parseInt(op.group(2))));
+            default: return n;
         }
     }
 
@@ -281,32 +328,41 @@ public class PumpAllAi extends PumpAiBase {
                     continue; // its attack cost cannot be paid for
                 }
                 final Card pumped = ComputerUtilCard.getPumpedCreature(ai, sa, c, defense, power, keywords);
-                // life damage, and poison for infect (the life damage of an infect creature is 0) and for toxic
-                final int damage = ComputerUtilCombat.damageIfUnblocked(pumped, opp, null, true);
-                final int poison = ComputerUtilCombat.poisonIfUnblocked(pumped, opp);
-                if (damage > 0 || poison > 0) {
-                    attackers.add(new Attacker(c, pumped, opp, damage, poison, tax, CombatUtil.getMinNumBlockersForAttacker(pumped, opp), CardLists.filter(blockers, CardPredicates.possibleBlockers(pumped))));
+                final Attacker attacker = new Attacker(c, pumped, opp, ComputerUtilCombat.damageIfUnblocked(pumped, opp, null, true), tax,
+                        CombatUtil.getMinNumBlockersForAttacker(pumped, opp), CardLists.filter(blockers, CardPredicates.possibleBlockers(pumped)));
+                if (attacker.life > 0 || attacker.poison > 0) {
+                    attackers.add(attacker);
                 }
             }
-            attackers.sort((x, y) -> y.worth() - x.worth());
-            removeCostCreatures(ai, sa, attackers);
-            // the attackers whose taxes the mana pays for, biggest first
-            final List<Attacker> attacking = new ArrayList<>();
-            int left = budget;
-            for (final Attacker a : attackers) {
-                if (a.tax <= left) {
-                    left -= a.tax;
-                    attacking.add(a);
-                }
-            }
-            // no more creatures attack than the restrictions on attacking (Silent Arbiter) allow; the biggest do
+            // Life damage and poison are not worth the same to each other: which attackers are picked when the mana or the attack
+            // limit leaves room for some of them is tried for the biggest life damage, for the most poison, and for the most of both.
+            final int poisonToLose = ai.getGame().getRules().getPoisonCountersToLose() - opp.getPoisonCounters();
+            final List<Comparator<Attacker>> plans = new ArrayList<>();
+            plans.add((x, y) -> y.life != x.life ? y.life - x.life : y.poison - x.poison);
+            plans.add((x, y) -> y.poison != x.poison ? y.poison - x.poison : y.life - x.life);
+            plans.add((x, y) -> y.life + y.poison - x.life - x.poison);
             final Integer limit = GlobalAttackRestrictions.getGlobalRestrictions(ai, new FCollection<GameEntity>(opp)).getMax();
-            while (limit != null && attacking.size() > Math.max(0, limit)) {
-                attacking.remove(attacking.size() - 1);
-            }
-            removeRestricted(ai, opp, attacking);
-            if (!defenderHolds(attacking, blockers, opp.getLife(), 10 - opp.getPoisonCounters())) {
-                return true;
+            for (final Comparator<Attacker> plan : plans) {
+                final List<Attacker> sorted = new ArrayList<>(attackers);
+                sorted.sort(plan);
+                removeCostCreatures(ai, sa, sorted);
+                // the attackers whose taxes the mana pays for, best first
+                final List<Attacker> attacking = new ArrayList<>();
+                int left = budget;
+                for (final Attacker a : sorted) {
+                    if (a.tax <= left) {
+                        left -= a.tax;
+                        attacking.add(a);
+                    }
+                }
+                // no more creatures attack than the restrictions on attacking (Silent Arbiter) allow
+                while (limit != null && attacking.size() > Math.max(0, limit)) {
+                    attacking.remove(attacking.size() - 1);
+                }
+                removeRestricted(ai, opp, attacking);
+                if (!defenderHolds(attacking, blockers, opp.getLife(), poisonToLose)) {
+                    return true;
+                }
             }
         }
         return false;
@@ -390,7 +446,7 @@ public class PumpAllAi extends PumpAiBase {
             final Card c = blockers.get(b);
             final int cap = blockingCapacity(c);
             room[b] = cap == Integer.MAX_VALUE ? 1000 : cap;
-            tough[b] = Math.max(0, c.getNetToughness());
+            tough[b] = Math.max(0, c.getLethalDamage()); // what is marked on it already taken off
             firstStrike[b] = c.hasFirstStrike() || c.hasDoubleStrike() ? Math.max(0, c.getNetCombatDamage()) : 0; // by toughness under Doran
             deathtouch[b] = firstStrike[b] > 0 && c.hasKeyword(Keyword.DEATHTOUCH);
             final StringBuilder sb = new StringBuilder().append(tough[b]).append('/').append(firstStrike[b]).append(deathtouch[b]).append(':');
@@ -488,7 +544,7 @@ public class PumpAllAi extends PumpAiBase {
         }
         final boolean doubleStrike = a.pumped.hasDoubleStrike();
         final boolean firstStrikeOnly = a.pumped.hasFirstStrike() && !doubleStrike;
-        final boolean dies = first > 0 && (kills || first >= a.pumped.getNetToughness()) && !a.pumped.hasKeyword(Keyword.INDESTRUCTIBLE);
+        final boolean dies = first > 0 && (kills || first >= a.lethal) && !a.pumped.hasKeyword(Keyword.INDESTRUCTIBLE);
         // the damage that the attacker gets to deal at all
         final int deals = !dies ? a.raw * a.strikes : doubleStrike || firstStrikeOnly ? a.raw : 0;
         if (chosen.size() >= min) {

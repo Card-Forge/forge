@@ -1128,6 +1128,55 @@ public class AiReportScenarioTest extends AITest {
                     c.opp.setLife(4, null);
                     return lethalPump(c, overrunInHand(c), 3, 3, "Trample", "Deathtouch") ? null : "4 gets through the Spider on 4 life: lethal";
                 }));
+        // Vorinclex halves the counters that its opponents put: an 8/2 infect trampler against Vorinclex and a 1/1 leaves 1 over when both block, halved to 0 poison
+        l.add(new Scenario("pump-all-vorinclex", "The lethal pump check halves the poison of an infect trampler under Vorinclex", Fid.APPROX, "MAIN1", true,
+                c -> { c.bf("Grizzly Bears", c.ai); for (Card k : c.ai.getCreaturesInPlay()) { k.setSickness(false); } c.hand("Triumph of the Hordes", c.ai); c.bf("Vorinclex, Monstrous Raider", c.opp); c.bf("Elvish Mystic", c.opp); c.opp.setLife(20, null); c.opp.setPoisonCounters(9, null); },
+                c -> {
+                    if (lethalPump(c, spellInHand(c, "Triumph of the Hordes"), 6, 0, "Trample", "Infect")) { return "1 poison counter was counted though Vorinclex halves the last one to 0"; }
+                    for (Card k : new java.util.ArrayList<>(c.opp.getCardsIn(ZoneType.Battlefield))) { if (k.getName().startsWith("Vorinclex")) { c.game.getAction().exile(k, null, forge.game.ability.AbilityKey.newMap()); } }
+                    return lethalPump(c, spellInHand(c, "Triumph of the Hordes"), 6, 0, "Trample", "Infect") ? null : "without Vorinclex 7 poison counters get through the Elf: lethal";
+                }));
+        // toxic sets nothing off when the damage is prevented (Fog)
+        l.add(new Scenario("pump-all-toxic-fog", "The lethal pump check gives no toxic poison when combat damage is prevented", Fid.APPROX, "MAIN1", true,
+                c -> { c.bf("Grizzly Bears", c.ai).setSickness(false); c.hand("Overrun", c.ai); c.hand("Fog", c.opp); c.opp.setLife(20, null); c.opp.setPoisonCounters(8, null); },
+                c -> {
+                    if (!lethalPump(c, overrunInHand(c), 0, 0, "Toxic:3")) { return "toxic 3 on 8 poison counters is lethal"; }
+                    final SpellAbility fog = c.opp.getCardsIn(ZoneType.Hand).stream().filter(k -> k.getName().equals("Fog")).findFirst().get().getSpellAbilities().get(0);
+                    fog.setActivatingPlayer(c.opp);
+                    c.game.getStack().add(fog);
+                    c.resolveAll();
+                    return lethalPump(c, overrunInHand(c), 0, 0, "Toxic:3") ? "toxic was counted though all combat damage is prevented" : null;
+                }));
+        // damage that is marked already: Sentinel Spider (4/4) with 3 damage needs 1 more, so a 5/5 trampler gets 4 through
+        l.add(new Scenario("pump-all-marked-blocker", "The lethal pump check takes the damage marked on a blocker off what the trampler must assign", Fid.APPROX, "MAIN1", true,
+                c -> { c.bf("Grizzly Bears", c.ai).setSickness(false); c.hand("Overrun", c.ai); c.bf("Sentinel Spider", c.opp).setDamage(3); c.opp.setLife(4, null); },
+                c -> {
+                    if (!lethalPump(c, overrunInHand(c), 3, 3, "Trample")) { return "4 gets through the damaged Spider on 4 life: lethal"; }
+                    c.opp.setLife(5, null);
+                    return lethalPump(c, overrunInHand(c), 3, 3, "Trample") ? "5 life was called lethal though 4 gets through" : null;
+                }));
+        // a Craw Wurm (6/4) with 2 damage as a 9/4 trampler: Black Knight's first strike 2 kills it before it deals any damage; unharmed it survives and 7 get through
+        l.add(new Scenario("pump-all-marked-attacker", "The lethal pump check takes the damage marked on the attacker into account for first strike", Fid.APPROX, "MAIN1", true,
+                c -> { c.bf("Craw Wurm", c.ai).setDamage(2); c.hand("Overrun", c.ai); c.bf("Black Knight", c.opp); c.opp.setLife(7, null); },
+                c -> {
+                    if (lethalPump(c, overrunInHand(c), 3, 0, "Trample")) { return "7 trample damage was counted though first strike finishes the damaged attacker"; }
+                    for (Card k : c.ai.getCreaturesInPlay()) { k.setDamage(0); }
+                    return lethalPump(c, overrunInHand(c), 3, 0, "Trample") ? null : "unharmed it survives the first strike and 7 get through: lethal";
+                }));
+        // Two-Headed Giant: 15 poison counters lose, not 10
+        l.add(new Scenario("pump-all-poison-threshold", "The lethal pump check uses the poison counters that lose the game", Fid.APPROX, "MAIN1", true,
+                c -> { c.bf("Grizzly Bears", 3, c.ai); for (Card k : c.ai.getCreaturesInPlay()) { k.setSickness(false); } c.hand("Triumph of the Hordes", c.ai); c.game.getRules().setPoisonCountersToLose(15); c.opp.setPoisonCounters(1, null); },
+                c -> {
+                    if (lethalPump(c, spellInHand(c, "Triumph of the Hordes"), 1, 1, "Trample", "Infect")) { return "9 + 1 poison counters were called lethal when 15 lose"; }
+                    c.opp.setPoisonCounters(6, null);
+                    return lethalPump(c, spellInHand(c, "Triumph of the Hordes"), 1, 1, "Trample", "Infect") ? null : "9 + 6 poison counters lose at 15";
+                }));
+        // only one creature can attack (Silent Arbiter): the infect Elf that gives the last poison counter, not the Craw Wurm that deals more life damage
+        l.add(new Scenario("pump-all-poison-attacker", "The lethal pump check picks the attacker that wins by poison when only one can attack", Fid.APPROX, "MAIN1", true,
+                c -> { c.bf("Craw Wurm", c.ai); c.bf("Glistener Elf", c.ai); c.hand("Overrun", c.ai); c.bf("Silent Arbiter", c.opp); c.opp.setLife(20, null); c.opp.setPoisonCounters(9, null); },
+                c -> {
+                    return lethalPump(c, overrunInHand(c), 0, 0, "Flying") ? null : "the Elf attacking alone gives the 10th poison counter, that is lethal";
+                }));
         // #13073: Fireball with 7 lands against a player on 5 life: X=5 at the player alone is lethal, not X=5 split between the player and a creature
         l.add(new Scenario("13073-fireball-lethal", "Fireball goes at the player alone when that is lethal, not split with a creature (#13073)", Fid.EXACT, "MAIN1", true,
                 c -> { c.bf("Mountain", 4, c.ai); c.bf("Swamp", 3, c.ai); c.hand("Fireball", c.ai); c.bf("Whirling Dervish", c.opp); c.opp.setLife(5, null); },
