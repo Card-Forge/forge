@@ -43,8 +43,11 @@ import javax.swing.WindowConstants;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 
+import com.google.common.collect.Iterables;
+
 import forge.Singletons;
 import forge.game.card.CardView;
+import forge.game.zone.ZoneType;
 import forge.screens.match.CMatchUI;
 import forge.toolbox.FButton;
 import forge.toolbox.FLabel;
@@ -77,25 +80,57 @@ public class DualCardBox extends FDialog {
                                       final List<CardView> source,
                                       final List<CardView> dest,
                                       final CardView referenceCard) {
-        final Callable<List<CardView>> callable = () -> {
-            DualCardBox box = new DualCardBox(matchUI, title, destLabel,
-                    remainingMin, remainingMax,
-                    new ArrayList<>(source),
-                    dest == null ? new ArrayList<>() : new ArrayList<>(dest),
-                    referenceCard);
+        final DualCardBox box = open(() -> new DualCardBox(matchUI, title,
+                Localizer.getInstance().getMessage("lblDualCardBoxAvailable"), destLabel,
+                remainingMin, remainingMax,
+                new ArrayList<>(source),
+                dest == null ? new ArrayList<>() : new ArrayList<>(dest),
+                referenceCard, false));
+        return box == null ? new ArrayList<>() : box.destList;
+    }
+
+    /**
+     * Sorts the moveable cards into the top of the library (left pane) and secondPile (right pane).
+     * Returns the top cards, then the cards that stay put, then the secondPile cards, each pane read left to right.
+     */
+    public static List<CardView> arrange(final CMatchUI matchUI,
+                                         final String title,
+                                         final Iterable<CardView> cards,
+                                         final Iterable<CardView> moveable,
+                                         final ZoneType secondPile) {
+        final List<CardView> top = new ArrayList<>();
+        final List<CardView> others = new ArrayList<>();
+        for (final CardView card : cards) {
+            (Iterables.contains(moveable, card) ? top : others).add(card);
+        }
+        final Localizer localizer = Localizer.getInstance();
+        final DualCardBox box = open(() -> new DualCardBox(matchUI, title,
+                localizer.getMessage("lblTopOfLibrary"),
+                localizer.getMessage(secondPile == ZoneType.Library ? "lblBottomOfLibrary" : "lblGraveyard"),
+                -1, -1, top, new ArrayList<>(), null, true));
+        final List<CardView> arranged = new ArrayList<>(box == null ? top : box.poolList);
+        arranged.addAll(others);
+        if (box != null) {
+            arranged.addAll(box.destList);
+        }
+        return arranged;
+    }
+
+    private static DualCardBox open(final Callable<DualCardBox> factory) {
+        final FutureTask<DualCardBox> ft = new FutureTask<>(() -> {
+            final DualCardBox box = factory.call();
             box.pack();
             box.setSize(DEFAULT_WIDTH, DEFAULT_HEIGHT);
             box.setLocationRelativeTo(Singletons.getView().getFrame());
             box.setVisible(true);
-            return box.getDestList();
-        };
-        FutureTask<List<CardView>> ft = new FutureTask<>(callable);
+            return box;
+        });
         FThreads.invokeInEdtAndWait(ft);
         try {
             return ft.get();
         } catch (final Exception e) {
             e.printStackTrace();
-            return new ArrayList<>();
+            return null;
         }
     }
 
@@ -104,9 +139,11 @@ public class DualCardBox extends FDialog {
     private final int remainingMax;
     private final List<CardView> poolList;
     private final List<CardView> destList;
+    /** Both panes are ordered piles, so the pool reorders too and every card keeps its number badge. */
+    private final boolean arrange;
 
-    private PoolPane poolPane;
-    private DestPane destPane;
+    private Pane poolPane;
+    private Pane destPane;
     private FButton okButton;
     private FButton moveAllButton;
     private FButton moveAllBackButton;
@@ -119,12 +156,14 @@ public class DualCardBox extends FDialog {
 
     private DualCardBox(final CMatchUI matchUI,
                         final String title,
+                        final String poolLabel,
                         final String destLabel,
                         final int remainingMin,
                         final int remainingMax,
                         final List<CardView> poolList,
                         final List<CardView> destList,
-                        final CardView referenceCard) {
+                        final CardView referenceCard,
+                        final boolean arrange) {
         super(true, true, "dialog");
         // Match DualListBox: title-bar X is a no-op; user must finish via OK or Auto.
         // For min==0 prompts, OK is enabled from the start so the empty selection is still accessible.
@@ -134,20 +173,13 @@ public class DualCardBox extends FDialog {
         this.remainingMax = remainingMax;
         this.poolList = poolList;
         this.destList = destList;
+        this.arrange = arrange;
         setTitle(title);
 
-        final FScrollPane poolScroll = new FScrollPane(false,
-                ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED,
-                ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
-        final FScrollPane destScroll = new FScrollPane(false,
-                ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED,
-                ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
-        this.poolPane = new PoolPane(matchUI, poolScroll);
-        this.destPane = new DestPane(matchUI, destScroll);
-        poolScroll.setViewportView(poolPane);
-        destScroll.setViewportView(destPane);
+        this.poolPane = new Pane(matchUI, true);
+        this.destPane = new Pane(matchUI, false);
 
-        buildLayout(destLabel);
+        buildLayout(poolLabel, destLabel);
         installAcceptKey();
         installResizeRelayout();
         renderPanes();
@@ -155,10 +187,6 @@ public class DualCardBox extends FDialog {
             matchUI.setCard(referenceCard);
         }
         refreshState();
-    }
-
-    public List<CardView> getDestList() {
-        return destList;
     }
 
     @Override
@@ -171,15 +199,13 @@ public class DualCardBox extends FDialog {
         super.setVisible(visible);
     }
 
-    private void buildLayout(final String destLabel) {
+    private void buildLayout(final String poolLabel, final String destLabel) {
         setLayout(new MigLayout("fill, insets 8, gap 8",
                 "[sg col,fill][70!,center][sg col,fill]",
-                "[shrink][shrink]2[grow,fill][shrink]0[shrink]14[shrink]"));
+                arrange ? "[shrink][shrink]2[grow,fill][shrink]0[shrink]0[shrink]14[shrink]"
+                        : "[shrink][shrink]2[grow,fill][shrink]0[shrink]14[shrink]"));
 
-        add(new FLabel.Builder()
-                .text(Localizer.getInstance().getMessage("lblDualCardBoxAvailable"))
-                .fontAlign(SwingConstants.CENTER)
-                .build(), "align center");
+        add(new FLabel.Builder().text(poolLabel).fontAlign(SwingConstants.CENTER).build(), "align center");
         add(new FLabel.Builder().text("").build(), "align center");
         add(new FLabel.Builder().text(destLabel).fontAlign(SwingConstants.CENTER).build(),
                 "align center, wrap");
@@ -195,9 +221,12 @@ public class DualCardBox extends FDialog {
         });
 
         countLabel = new FLabel.Builder().text("").fontAlign(SwingConstants.CENTER).build();
-        add(searchField, "growx, h 22!");
+        // Arranging has no count constraint, and a filter would hide cards from the order being set.
+        searchField.setVisible(!arrange);
+        countLabel.setVisible(!arrange);
+        add(searchField, "growx, h 22!, hidemode 2");
         add(new FLabel.Builder().text("").build(), "");
-        add(countLabel, "growx, align center, wrap");
+        add(countLabel, "growx, align center, hidemode 2, wrap");
 
         add(wrapPane(poolPane.getScrollPane()), "grow");
         add(buildButtonStrip(), "growy, w 70!");
@@ -213,23 +242,31 @@ public class DualCardBox extends FDialog {
                 .fontSize(10)
                 .fontAlign(SwingConstants.CENTER)
                 .build();
+        if (arrange) {
+            add(new FLabel.Builder()
+                    .text(Localizer.getInstance().getMessage("lblDualCardBoxArrangeOrder"))
+                    .fontSize(10)
+                    .fontAlign(SwingConstants.CENTER)
+                    .build(), "span 3, growx, wrap");
+        }
         hotkeyHintBase.setVisible(false);
         hotkeyHintMin.setVisible(false);
-        // hidemode 3 — when invisible, the hint takes no space so the row collapses.
+        // hidemode 2 keeps a hidden hint's row at zero height, so the buttons keep their row and the gap above it.
         // span 3 centres the hint across both panes plus the button strip.
-        add(hotkeyHintBase, "span 3, hidemode 3, growx, wrap");
-        add(hotkeyHintMin, "span 3, hidemode 3, growx, wrap");
+        add(hotkeyHintBase, "span 3, hidemode 2, growx, wrap");
+        add(hotkeyHintMin, "span 3, hidemode 2, growx, wrap");
 
         okButton = new FButton(Localizer.getInstance().getMessage("lblOK"));
         okButton.addActionListener(e -> accept());
         autoButton = new FButton(Localizer.getInstance().getMessage("lblAuto"));
         autoButton.setToolTipText(Localizer.getInstance().getMessage("lblDualCardBoxAutoTooltip"));
         autoButton.addActionListener(e -> { moveAll(true); accept(); });
+        autoButton.setVisible(!arrange);
 
         final JPanel buttonRow = new JPanel(new MigLayout("insets 0, gap 24", "push[][]push", "[]"));
         buttonRow.setOpaque(false);
         buttonRow.add(okButton, "sg btn, w 110!, h 28!");
-        buttonRow.add(autoButton, "sg btn, w 110!, h 28!");
+        buttonRow.add(autoButton, "sg btn, w 110!, h 28!, hidemode 3");
         add(buttonRow, "span 3, align center");
     }
 
@@ -303,6 +340,19 @@ public class DualCardBox extends FDialog {
 
     private boolean activateHotkey(final int digit) {
         if (digit < 1) return false;
+        if (arrange) {
+            final int poolSize = poolList.size();
+            if (digit <= poolSize) {
+                destList.add(poolList.remove(digit - 1));
+            } else if (digit - poolSize <= destList.size()) {
+                poolList.add(destList.remove(digit - poolSize - 1));
+            } else {
+                return false;
+            }
+            renderPanes();
+            refreshState();
+            return true;
+        }
         final int destSize = destList.size();
         if (digit <= destSize) {
             final CardView card = destList.remove(digit - 1);
@@ -349,33 +399,32 @@ public class DualCardBox extends FDialog {
     }
 
     private void renderPanes() {
-        renderPool();
-        renderDest();
-    }
-
-    private void renderPool() {
-        final List<CardView> visible = filteredPool();
-        final List<CardPanel> panels = new ArrayList<>();
-        for (final CardView card : visible) {
-            CardPanel panel = poolPane.getCardPanel(card.getId());
-            if (panel == null) {
-                panel = new CardPanel(matchUI, card);
-                panel.setDisplayEnabled(true);
-            } else {
-                panel.setCard(card);
+        poolPane.render(filteredPool());
+        destPane.render(destList);
+        if (arrange) {
+            // Numbered from the top of the library down, so a lower number is higher in its pile.
+            int next = 1;
+            for (final CardPanel panel : poolPane.getCardPanels()) {
+                panel.setHotkeyDigit(next <= 9 ? next : 0);
+                next++;
             }
-            panels.add(panel);
+            for (final CardPanel panel : destPane.getCardPanels()) {
+                panel.setHotkeyDigit(next <= 9 ? next : 0);
+                next++;
+            }
+            return;
         }
-        poolPane.setCardPanels(panels);
-        poolPane.revalidate();
-        poolPane.repaint();
         // Re-apply badges so the numbering tracks the live pool order while Ctrl is held;
         // dispatchHotkey alone only fires on Ctrl press/release, not on intra-hold mutations.
         assignHotkeyAffordance(!ctrlHeld);
+        for (int i = 0; i < destList.size(); i++) {
+            destPane.getCardPanels().get(i).setHotkeyDigit(i + 1);
+        }
     }
 
     /** Pool digits continue after dest's order digits so 1..9 picks a unique card across both panes. */
     private void assignHotkeyAffordance(final boolean clear) {
+        if (arrange) return;
         int next = destList.size() + 1;
         for (final CardPanel panel : poolPane.getCardPanels()) {
             if (!clear && next <= 9) {
@@ -402,25 +451,6 @@ public class DualCardBox extends FDialog {
     private int minMoveNeeded() {
         if (remainingMax < 0) return 0;
         return Math.max(0, poolList.size() - remainingMax);
-    }
-
-    private void renderDest() {
-        final List<CardPanel> panels = new ArrayList<>();
-        for (int i = 0; i < destList.size(); i++) {
-            final CardView card = destList.get(i);
-            CardPanel panel = destPane.getCardPanel(card.getId());
-            if (panel == null) {
-                panel = new CardPanel(matchUI, card);
-                panel.setDisplayEnabled(true);
-            } else {
-                panel.setCard(card);
-            }
-            panel.setHotkeyDigit(i + 1);
-            panels.add(panel);
-        }
-        destPane.setCardPanels(panels);
-        destPane.revalidate();
-        destPane.repaint();
     }
 
     private void refreshState() {
@@ -480,9 +510,16 @@ public class DualCardBox extends FDialog {
         }
     }
 
-    final class PoolPane extends CardArea {
-        PoolPane(final CMatchUI matchUI, final FScrollPane scrollPane) {
-            super(matchUI, scrollPane);
+    final class Pane extends CardArea {
+        private final boolean isPool;
+        private int dragInsertionIndex = -1;
+
+        Pane(final CMatchUI matchUI, final boolean isPool) {
+            super(matchUI, new FScrollPane(false,
+                    ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED,
+                    ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER));
+            this.isPool = isPool;
+            getScrollPane().setViewportView(this);
             setVertical(false);
             // No overlap: shrink + wrap to rows instead of fanning cards across.
             setMaxCoverage(0f);
@@ -490,72 +527,53 @@ public class DualCardBox extends FDialog {
             setDragEnabled(true);
             addCardPanelMouseListener(new CardPanelMouseAdapter() {
                 @Override
-                public void mouseDragged(final CardPanel dragPanel, final int dx, final int dy, final MouseEvent evt) {
-                    destPane.setDragInsertionFromScreen(evt.getXOnScreen(), evt.getYOnScreen());
-                }
-
-                @Override
-                public void mouseDragEnd(final CardPanel dragPanel, final MouseEvent evt) {
-                    destPane.clearDragInsertion();
-                    handlePoolDragEnd(dragPanel, evt);
-                }
-            });
-        }
-
-        @Override
-        public void mouseLeftClicked(final CardPanel panel, final MouseEvent evt) {
-            final CardView card = panel.getCard();
-            if (poolList.remove(card)) {
-                destList.add(card);
-            }
-            matchUI.setCard(card);
-            renderPanes();
-            refreshState();
-            super.mouseLeftClicked(panel, evt);
-        }
-
-        @Override
-        public void doLayout() {
-            clampCardWidthMaxToHeight(this);
-            super.doLayout();
-        }
-
-        @Override
-        protected void paintComponent(final Graphics g) {
-            super.paintComponent(g);
-            if (getCardPanels().isEmpty()) {
-                paintEmptyText(g, this,
-                        Localizer.getInstance().getMessage("lblDualCardBoxEmptyPool"));
-            }
-        }
-    }
-
-    final class DestPane extends CardArea {
-        private int dragInsertionIndex = -1;
-
-        DestPane(final CMatchUI matchUI, final FScrollPane scrollPane) {
-            super(matchUI, scrollPane);
-            setVertical(false);
-            setMaxCoverage(0f);
-            setOpaque(false);
-            setDragEnabled(true);
-            addCardPanelMouseListener(new CardPanelMouseAdapter() {
-                @Override
                 public void mouseDragStart(final CardPanel dragPanel, final MouseEvent evt) {
-                    setDragInsertion(getCardPanels().indexOf(dragPanel));
+                    if (canReorder()) setDragInsertion(getCardPanels().indexOf(dragPanel));
                 }
 
                 @Override
                 public void mouseDragged(final CardPanel dragPanel, final int dx, final int dy, final MouseEvent evt) {
-                    setDragInsertion(getCardPanels().indexOf(dragPanel));
+                    if (canReorder()) setDragInsertion(getCardPanels().indexOf(dragPanel));
+                    other().setDragInsertion(other().insertionIndexAtScreen(evt));
                 }
 
                 @Override
                 public void mouseDragEnd(final CardPanel dragPanel, final MouseEvent evt) {
-                    clearDragInsertion();
-                    handleDestDragEnd(dragPanel, evt);
+                    setDragInsertion(-1);
+                    other().setDragInsertion(-1);
+                    handleDragEnd(dragPanel, evt);
                 }
             });
+        }
+
+        private List<CardView> cards() {
+            return isPool ? poolList : destList;
+        }
+
+        private Pane other() {
+            return isPool ? destPane : poolPane;
+        }
+
+        /** The pool's order only matters when arranging; otherwise it may also be filtered. */
+        private boolean canReorder() {
+            return !isPool || arrange;
+        }
+
+        void render(final List<CardView> visible) {
+            final List<CardPanel> panels = new ArrayList<>();
+            for (final CardView card : visible) {
+                CardPanel panel = getCardPanel(card.getId());
+                if (panel == null) {
+                    panel = new CardPanel(matchUI, card);
+                    panel.setDisplayEnabled(true);
+                } else {
+                    panel.setCard(card);
+                }
+                panels.add(panel);
+            }
+            setCardPanels(panels);
+            revalidate();
+            repaint();
         }
 
         void setDragInsertion(final int index) {
@@ -564,24 +582,13 @@ public class DualCardBox extends FDialog {
             repaint();
         }
 
-        void clearDragInsertion() {
-            setDragInsertion(-1);
-        }
-
-        void setDragInsertionFromScreen(final int screenX, final int screenY) {
-            final Point top = getLocationOnScreen();
-            final int relX = screenX - top.x;
-            final int relY = screenY - top.y;
-            if (relX < 0 || relY < 0 || relX >= getWidth() || relY >= getHeight()) {
-                clearDragInsertion();
-                return;
-            }
-            setDragInsertion(insertionIndexAt(relX, relY));
-        }
-
-        private int insertionIndexAt(final int x, final int y) {
+        /** Index among the shown panels where a card released at the event's screen point would go; -1 if outside. */
+        private int insertionIndexAtScreen(final MouseEvent evt) {
+            final Point topLeft = getLocationOnScreen();
+            final int x = evt.getXOnScreen() - topLeft.x;
+            final int y = evt.getYOnScreen() - topLeft.y;
+            if (x < 0 || y < 0 || x >= getWidth() || y >= getHeight()) return -1;
             final List<CardPanel> panels = getCardPanels();
-            if (panels.isEmpty()) return 0;
             final CardPanel hit = getCardPanel(x, y);
             if (hit != null) {
                 final int idx = panels.indexOf(hit);
@@ -591,11 +598,45 @@ public class DualCardBox extends FDialog {
             return panels.size();
         }
 
+        /** Inserts before the shown panel at index, so a filtered pool keeps its hidden cards in place. */
+        private void insert(final CardView card, final int index) {
+            final List<CardPanel> panels = getCardPanels();
+            if (index < panels.size()) {
+                cards().add(cards().indexOf(panels.get(index).getCard()), card);
+            } else {
+                cards().add(card);
+            }
+        }
+
+        private void handleDragEnd(final CardPanel dragPanel, final MouseEvent evt) {
+            final CardView card = dragPanel.getCard();
+            final int target = other().insertionIndexAtScreen(evt);
+            if (target >= 0) {
+                cards().remove(card);
+                other().insert(card, target);
+                renderPanes();
+                refreshState();
+                suppressDragGhost();
+                return;
+            }
+            if (!canReorder()) return;
+            // CardArea has already moved the panel to its drop slot, so the panel order is the new order.
+            final List<CardView> reordered = new ArrayList<>();
+            for (final CardPanel panel : getCardPanels()) {
+                reordered.add(panel.getCard());
+            }
+            if (reordered.equals(cards())) return;
+            cards().clear();
+            cards().addAll(reordered);
+            renderPanes();
+            refreshState();
+        }
+
         @Override
         public void mouseLeftClicked(final CardPanel panel, final MouseEvent evt) {
             final CardView card = panel.getCard();
-            if (destList.remove(card)) {
-                poolList.add(card);
+            if (cards().remove(card)) {
+                other().cards().add(card);
             }
             matchUI.setCard(card);
             renderPanes();
@@ -614,8 +655,8 @@ public class DualCardBox extends FDialog {
             super.paintComponent(g);
             final List<CardPanel> panels = getCardPanels();
             if (panels.isEmpty() && dragInsertionIndex < 0) {
-                paintEmptyText(g, this,
-                        Localizer.getInstance().getMessage("lblDualCardBoxEmptyDest"));
+                paintEmptyText(g, this, Localizer.getInstance().getMessage(
+                        arrange ? "lblDualCardBoxEmpty" : isPool ? "lblDualCardBoxEmptyPool" : "lblDualCardBoxEmptyDest"));
                 return;
             }
             if (dragInsertionIndex < 0) return;
@@ -644,50 +685,6 @@ public class DualCardBox extends FDialog {
                 g2.dispose();
             }
         }
-    }
-
-    /** Returns true if the drag-release point is over the opposite pane (cross-pane move). */
-    private boolean releasedOverOtherPane(final MouseEvent evt, final CardArea sourcePane) {
-        final CardArea otherPane = (sourcePane == poolPane) ? destPane : poolPane;
-        final Point screenPt = new Point(evt.getXOnScreen(), evt.getYOnScreen());
-        final Point otherTopLeft = otherPane.getLocationOnScreen();
-        final int relX = screenPt.x - otherTopLeft.x;
-        final int relY = screenPt.y - otherTopLeft.y;
-        return relX >= 0 && relY >= 0 && relX < otherPane.getWidth() && relY < otherPane.getHeight();
-    }
-
-    private void handlePoolDragEnd(final CardPanel dragPanel, final MouseEvent evt) {
-        if (releasedOverOtherPane(evt, poolPane)) {
-            final CardView card = dragPanel.getCard();
-            if (poolList.remove(card)) {
-                destList.add(card);
-            }
-            renderPanes();
-            refreshState();
-            suppressDragGhost();
-        }
-    }
-
-    private void handleDestDragEnd(final CardPanel dragPanel, final MouseEvent evt) {
-        if (releasedOverOtherPane(evt, destPane)) {
-            final CardView card = dragPanel.getCard();
-            if (destList.remove(card)) {
-                poolList.add(card);
-            }
-            renderPanes();
-            refreshState();
-            suppressDragGhost();
-            return;
-        }
-        final CardView card = dragPanel.getCard();
-        final int newIndex = destPane.getCardPanels().indexOf(dragPanel);
-        if (newIndex < 0) return;
-        final int oldIndex = destList.indexOf(card);
-        if (oldIndex == newIndex) return;
-        destList.remove(card);
-        destList.add(newIndex, card);
-        renderPanes();
-        refreshState();
     }
 
     /**

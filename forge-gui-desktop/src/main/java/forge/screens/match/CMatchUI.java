@@ -1430,7 +1430,7 @@ public final class CMatchUI
 
     @Override
     public List<CardView> manipulateCardList(final String title, final Iterable<CardView> cards, final Iterable<CardView> manipulable, final ZoneType secondPile) {
-        return GuiChoose.manipulateCardList(this, title, cards, manipulable, secondPile);
+        return DualCardBox.arrange(this, title, cards, manipulable, secondPile);
     }
 
     @Override
