@@ -2252,7 +2252,7 @@ public class ChangeZoneAi extends SpellAbilityAi {
         if (ZoneType.Exile.equals(destination) || origin.contains(ZoneType.Battlefield)
                 || (ZoneType.Library.equals(destination) && origin.contains(ZoneType.Hand))) {
             // Exiling or bouncing
-            if (player.isOpponentOf(decider)) {
+            if (first.getController().isOpponentOf(decider)) {
                 c = ComputerUtilCard.getBestAI(fetchList);
             } else {
                 if (!sa.hasParam("Mandatory") && origin.contains(ZoneType.Battlefield) && sa.hasParam("ChangeNum")) {

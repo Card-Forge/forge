@@ -3810,6 +3810,18 @@ public class AiReportScenarioTest extends AITest {
                     return c.ai.getCardsIn(ZoneType.Battlefield).anyMatch(k -> k.getName().equals("Skullclamp"))
                             ? null : "Skullclamp was sacrificed: " + c.ai.getCardsIn(ZoneType.Battlefield);
                 }));
+        // Exiling from an opponent's hand or library: ChangeZoneAi's "exiling or bouncing" pick took the opponent's worst card,
+        // because PlayerControllerAi passes the AI itself as the zone's player
+        l.add(new Scenario("opponent-hidden-zone-pick", "Tidehollow Sculler exiles the castable Shivan Dragon, not Llanowar Elves", Fid.EXACT, M1, true,
+                c -> { c.bf("Plains", c.ai); c.bf("Swamp", c.ai); c.bf("Mountain", 6, c.opp); c.hand("Shivan Dragon", c.opp); c.hand("Llanowar Elves", c.opp); c.hand("Forest", c.opp); },
+                c -> {
+                    final SpellAbility cast = c.hand("Tidehollow Sculler", c.ai).getFirstSpellAbility();
+                    cast.setActivatingPlayer(c.ai);
+                    c.decisions++; // the enter trigger's target and pick are the AI controller's
+                    c.resolve(cast);
+                    final List<String> exiled = c.opp.getCardsIn(ZoneType.Exile).stream().map(Card::getName).collect(Collectors.toList());
+                    return exiled.equals(List.of("Shivan Dragon")) ? null : "exiled " + exiled;
+                }));
         return l;
     }
 
