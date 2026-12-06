@@ -26,6 +26,7 @@ import forge.card.CardRarity;
 import forge.deck.CardPool;
 import forge.deck.Deck;
 import forge.deck.DeckFormat;
+import forge.deck.DeckSection;
 import forge.item.PaperCard;
 import forge.item.PaperCardPredicates;
 import forge.util.Aggregates;
@@ -35,6 +36,7 @@ import forge.util.IterableUtil;
 import forge.util.Localizer;
 import forge.util.storage.StorageBase;
 import forge.util.storage.StorageReaderRecursiveFolderWithUserFolder;
+import org.apache.commons.lang3.Range;
 
 import java.io.File;
 import java.io.FilenameFilter;
@@ -51,7 +53,9 @@ public class GameFormat implements Comparable<GameFormat> {
         CASUAL,
         ARCHIVED,
         DIGITAL,
-        CUSTOM
+        CUSTOM,
+        /** The deck rules of an app mode or variant, referenced by name and left out of every format list */
+        INTERNAL
     }
     public enum FormatSubType {
         BLOCK,
@@ -81,7 +85,9 @@ public class GameFormat implements Comparable<GameFormat> {
     protected final List<String> restrictedCardNames;
     protected final List<String> additionalCardNames; // for cards that are legal but not reprinted in any of the allowed Sets
     protected boolean restrictedLegendary = false;
+    private final boolean declaresCardPool;
     private final DeckRules deckRules;
+    private final DeckFormat deckFormat;
     private Date effectiveDate;
     private final static SimpleDateFormat formatter = new SimpleDateFormat("yyyy-MM-dd");
     private final static String DEFAULTDATE = "1990-01-01";
@@ -104,14 +110,22 @@ public class GameFormat implements Comparable<GameFormat> {
             , null, null, Integer.MAX_VALUE, FormatType.CUSTOM, FormatSubType.CUSTOM);
     
     /**
-     * Rules on the whole deck, on top of which cards are legal. With singleton, a deck holds one copy of each card
-     * apart from those that allow more. Its main deck needs at least minMainDeckSize cards, and the points of its
-     * cards in cardPoints must not exceed maxPoints. The cards in bannedAsCommander and bannedAsCompanion are legal in
-     * the deck but not as its commander or its companion (Duel Commander).
+     * Rules on the whole deck, on top of which cards are legal. The points of its cards in cardPoints must not exceed
+     * maxPoints. The cards in bannedAsCommander and bannedAsCompanion are legal in the deck but not as its commander
+     * or its companion (Duel Commander).
+     * <p>
+     * deckSize, sideboard, maxCopies and sections are null when neither the file nor a format it inherits from
+     * declares them. An unchecked sideboard is 0 to Integer.MAX_VALUE, and maxCopies is
+     * Integer.MAX_VALUE for any number. A null maxManaValue means no limit.
      */
-    public record DeckRules(boolean singleton, int minMainDeckSize, int maxPoints, Map<String, Integer> cardPoints,
-                            List<String> bannedAsCommander, List<String> bannedAsCompanion) {
-        public static final DeckRules NONE = new DeckRules(false, 0, 0, Map.of(), List.of(), List.of());
+    public record DeckRules(int maxPoints, Map<String, Integer> cardPoints,
+                            List<String> bannedAsCommander, List<String> bannedAsCompanion, boolean commandZone,
+                            Range<Integer> deckSize, Range<Integer> sideboard, Integer maxCopies,
+                            Set<DeckSection> sections, Integer maxManaValue, boolean planeswalkerCommanders,
+                            boolean signatureSpell, boolean sideboardCompanionOnly, boolean draftedExtraSections,
+                            boolean draftedCommanders, boolean allowCustomCards) {
+        public static final DeckRules NONE = new DeckRules(0, Map.of(), List.of(), List.of(), false,
+                null, null, null, null, null, false, false, false, false, false, false);
     }
 
     public GameFormat(final String fName, final Date effectiveDate, final Iterable<String> sets, final List<String> bannedCards,
@@ -126,6 +140,9 @@ public class GameFormat implements Comparable<GameFormat> {
                       final List<CardRarity> rarities, int compareIdx, FormatType formatType, FormatSubType formatSubType,
                       final DeckRules deckRules) {
         this.deckRules = deckRules;
+        // The reader passes null for a pool key the file leaves out
+        this.declaresCardPool = sets != null || bannedCards != null || restrictedCards != null
+                || additionalCards != null || rarities != null;
         this.index = compareIdx;
         this.formatType = formatType;
         this.formatSubType = formatSubType;
@@ -160,14 +177,18 @@ public class GameFormat implements Comparable<GameFormat> {
 
         this.filterRules = this.buildFilterRules();
         this.filterPrinted = this.buildFilterPrinted();
+        this.deckFormat = new DeckFormat(this);
     }
 
     protected Predicate<PaperCard> buildFilter(boolean printed) {
+        if (!hasCardFilter()) {
+            return card -> true;
+        }
         Predicate<PaperCard> p = PaperCardPredicates.names(this.getBannedCardNames()).negate();
 
         if (FormatSubType.ARENA.equals(this.getFormatSubType())) {
             p = p.and(PaperCardPredicates.IS_UNREBALANCED.negate());
-        } else {
+        } else if (declaresCardPool) {
             p = p.and(PaperCardPredicates.IS_REBALANCED.negate());
         }
 
@@ -186,7 +207,18 @@ public class GameFormat implements Comparable<GameFormat> {
         if (!this.getAdditionalCards().isEmpty()) {
             p = p.or(PaperCardPredicates.names(this.getAdditionalCards()));
         }
+        final Integer maxManaValue = deckRules.maxManaValue();
+        if (maxManaValue != null) {
+            // Each face on its own, because a split card's mana value is the sum of its halves
+            p = p.and(PaperCardPredicates.fromRules(rules -> rules.getMainPart().getManaCost().getCMC() <= maxManaValue
+                    && (rules.getOtherPart() == null || rules.getOtherPart().getManaCost().getCMC() <= maxManaValue)));
+        }
         return p;
+    }
+
+    /** False when the card filter passes every card. */
+    public boolean hasCardFilter() {
+        return declaresCardPool || deckRules.maxManaValue() != null || FormatSubType.ARENA.equals(formatSubType);
     }
 
     private Predicate<PaperCard> buildFilterPrinted() {
@@ -230,6 +262,14 @@ public class GameFormat implements Comparable<GameFormat> {
 
     public List<String> getBannedCardNames() {
         return this.bannedCardNames_ro;
+    }
+
+    public DeckRules getDeckRules() {
+        return deckRules;
+    }
+
+    public DeckFormat getDeckFormat() {
+        return deckFormat;
     }
 
     public List<String> getBannedAsCommanderCardNames() {
@@ -302,18 +342,35 @@ public class GameFormat implements Comparable<GameFormat> {
     }
     
     public boolean isDeckLegal(final Deck deck) {
-        return getDeckProblem(deck, deck.getAllCardsInASinglePool()) == null;
+        final CardPool allCards = deck.getAllCardsInASinglePool();
+        return getPoolLegalityProblem(allCards) == null && followsDeclaredSizeAndCopies(deck, allCards);
+    }
+
+    /**
+     * The deck size and copy limit the file declares or inherits. Command-zone formats are left to their DeckFormat,
+     * which counts the commanders.
+     */
+    private boolean followsDeclaredSizeAndCopies(final Deck deck, final CardPool allCards) {
+        if (deckRules.commandZone()) {
+            return true;
+        }
+        if (deckRules.deckSize() != null && !deckRules.deckSize().contains(deck.getMain().countAll())) {
+            return false;
+        }
+        if (deckRules.maxCopies() == null) {
+            return true;
+        }
+        final CardDb cards = StaticData.instance().getCommonCards();
+        for (final Entry<String, Integer> named : Aggregates.groupSumBy(allCards, pc -> cards.getNormalizedName(pc.getName()))) {
+            final PaperCard card = cards.getCard(named.getKey());
+            if (card != null && named.getValue() > deckFormat.getMaxCardCopies(card)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** The pool is passed in so a caller checking one deck against many formats builds it once. */
-    private String getDeckProblem(final Deck deck, final CardPool allCards) {
-        final int mainSize = deck.getMain().countAll();
-        if (mainSize < deckRules.minMainDeckSize()) {
-            return Localizer.getInstance().getMessage("lblFormatTooFewCards", mainSize, deckRules.minMainDeckSize());
-        }
-        return getPoolLegalityProblem(allCards);
-    }
-
     private String getPoolLegalityProblem(final CardPool allCards) {
         // Check filter rules
         {
@@ -350,35 +407,23 @@ public class GameFormat implements Comparable<GameFormat> {
                 return sb.toString();
             }
         }
-        if (deckRules.singleton() || getMaxPoints() > 0) {
-            return getSingletonOrPointsProblem(allCards);
+        if (getMaxPoints() > 0) {
+            return getPointsProblem(allCards);
         }
         return null;
     }
 
-    /** Copies and points are counted by card name, so different printings of a card add up. */
-    private String getSingletonOrPointsProblem(final CardPool allCards) {
-        final CardDb cards = StaticData.instance().getCommonCards();
-        final Map<String, Integer> copies = new TreeMap<>();
-        for (final Entry<String, Integer> named : Aggregates.groupSumBy(allCards, pc -> cards.getNormalizedName(pc.getName()))) {
-            copies.put(named.getKey(), named.getValue());
-        }
-        if (deckRules.singleton()) {
-            final StringBuilder sb = new StringBuilder();
-            for (final Entry<String, Integer> named : copies.entrySet()) {
-                final PaperCard card = cards.getCard(named.getKey());
-                if (named.getValue() > (card == null ? 1 : maxSingletonCopies(card))) {
-                    sb.append("\n").append(named.getKey());
-                }
-            }
-            if (sb.length() > 0) {
-                return Localizer.getInstance().getMessage("lblFormatExtraCopies") + "\n" + sb;
-            }
-        }
+    /** Points are counted by card name, so different printings of a card add up. */
+    private String getPointsProblem(final CardPool allCards) {
         final int total = getDeckPoints(allCards);
-        if (getMaxPoints() > 0 && total > getMaxPoints()) {
+        if (total > getMaxPoints()) {
+            final CardDb cards = StaticData.instance().getCommonCards();
+            final Set<String> names = new TreeSet<>();
+            for (final Entry<PaperCard, Integer> entry : allCards) {
+                names.add(cards.getNormalizedName(entry.getKey().getName()));
+            }
             final StringBuilder sb = new StringBuilder();
-            for (final String name : copies.keySet()) {
+            for (final String name : names) {
                 final Integer points = deckRules.cardPoints().get(name);
                 if (points != null) {
                     sb.append("\n").append(name).append(" (").append(points).append(")");
@@ -389,18 +434,10 @@ public class GameFormat implements Comparable<GameFormat> {
         return null;
     }
 
-    private static int maxSingletonCopies(final PaperCard card) {
-        if (DeckFormat.canHaveAnyNumberOf(card)) {
-            return Integer.MAX_VALUE;
-        }
-        final Integer limit = DeckFormat.canHaveSpecificNumberInDeck(card);
-        return limit == null ? 1 : limit;
-    }
-
     /**
-     * Check the conformance of a deck in this GameFormat.
+     * Check the cards of a deck in this GameFormat.
      * Will check each card's set legality, and ensure no banned and max one of each restricted card exists.
-     * Also checks the format's DeckRules: main deck size, singleton and the points cap.
+     * Also checks the points cap. Deck size and copy limits are the DeckFormat's to check.
      * @param deck The deck to analyse
      * @return An error string describing the errors and associated cards, or null if no errors
      */
@@ -408,7 +445,7 @@ public class GameFormat implements Comparable<GameFormat> {
         if (deck == null) {
             return "is not selected";
         }
-        return getDeckProblem(deck, deck.getAllCardsInASinglePool());
+        return getPoolLegalityProblem(deck.getAllCardsInASinglePool());
     }
 
     @Override
@@ -442,6 +479,11 @@ public class GameFormat implements Comparable<GameFormat> {
         return index;
     }
 
+    /** The form in which format names are compared: case-insensitive and without spaces. */
+    public static String normalizeName(final String name) {
+        return name.replace(" ", "").toLowerCase(Locale.ROOT);
+    }
+
     public static class Reader extends StorageReaderRecursiveFolderWithUserFolder<GameFormat> {
         List<GameFormat> naturallyOrdered = new ArrayList<>();
         boolean includeArchived;
@@ -462,13 +504,34 @@ public class GameFormat implements Comparable<GameFormat> {
             coreFormats.add("Pauper.txt");
             coreFormats.add("PreDH.txt");
             coreFormats.add("Canadian Highlander.txt");
+            coreFormats.add("TinyLeaders.txt");
         }
+        private final Set<String> internalNames = new HashSet<>();
+        /** Each loaded name by its normalized form. Built-in files are read first, so they win a collision. */
+        private final Map<String, String> loadedNames = new HashMap<>();
         /** A format file read before the format whose card pool it takes, kept until readAll can build it. */
         private record CardPoolFormat(String cardPool, String title, Date date, List<String> bannedCards,
                 List<String> restrictedCards, boolean restrictedLegendary, List<String> additionalCards, int index,
                 FormatType formatType, FormatSubType formatSubType, DeckRules deckRules, String folder) {
         }
         private final List<CardPoolFormat> cardPoolFormats = new ArrayList<>();
+        /** A format file's header and own lines, kept until readAll has read every file it can inherit from. */
+        private record FormatFile(String title, Date date, int index, FormatType formatType, FormatSubType formatSubType,
+                String folder, boolean userFile, List<String> lines) {
+        }
+        private final Map<String, FormatFile> builtInFiles = new HashMap<>();
+        private final Map<String, FormatFile> userFiles = new HashMap<>();
+        private final Map<FormatFile, FileSection> resolvedSections = new HashMap<>();
+        /** The format every other file inherits from unless it extends another. */
+        private static final String ROOT_FORMAT = "Constructed";
+        /** The keys a file inherits when it declares none of the group, each alias with the key it stands for. */
+        private static final List<Set<String>> INHERITED_KEYS = List.of(Set.of("sets"), Set.of("banned"), Set.of("restricted"),
+                Set.of("restrictedlegendary"), Set.of("additional"), Set.of("rarities"), Set.of("points"), Set.of("maxpoints"),
+                Set.of("cardpool"), Set.of("commandzone"), Set.of("decksize", "mindecksize"),
+                Set.of("sideboard"), Set.of("maxcopies", "singleton"), Set.of("sections"), Set.of("maxmanavalue"),
+                Set.of("planeswalkercommanders"), Set.of("signaturespell"), Set.of("sideboardcompaniononly"),
+                Set.of("draftedextrasections"), Set.of("draftedcommanders"), Set.of("allowcustomcards"),
+                Set.of("bannedascommander"), Set.of("bannedascompanion"));
         
         public Reader(File forgeFormats, File customFormats, boolean includeArchived) {
             super(forgeFormats, customFormats, GameFormat::getName);
@@ -477,16 +540,13 @@ public class GameFormat implements Comparable<GameFormat> {
 
         @Override
         protected GameFormat read(File file) {
-            if (!includeArchived && !coreFormats.contains(file.getName())) {
+            // A file the user put in their own formats folder always loads
+            final boolean userFile = userDirectory != null && file.toPath().startsWith(userDirectory.toPath());
+            final boolean internalFile = !userFile && file.toPath().startsWith(directory.toPath().resolve("Internal"));
+            if (!includeArchived && !userFile && !internalFile && !coreFormats.contains(file.getName())) {
                 return null;
             }
             final Map<String, List<String>> contents = FileSection.parseSections(FileUtil.readFile(file));
-            List<String> sets = null; // default: all sets allowed
-            List<String> bannedCards = null; // default: nothing banned
-            List<String> restrictedCards = null; // default: nothing restricted
-            Boolean restrictedLegendary = false;
-            List<String> additionalCards = null; // default: nothing additional
-            List<CardRarity> rarities = null;
             List<String> formatStrings = contents.get("format");
             if (formatStrings == null){
                 return null;
@@ -504,6 +564,21 @@ public class GameFormat implements Comparable<GameFormat> {
                     formatType = FormatType.CUSTOM;
                 }
             }
+            // Built-in files are read first, so every internal name is known before any user file
+            if (userFile && internalNames.contains(title)) {
+                System.out.println("Format file " + file.getAbsolutePath() + " is ignored, because " + title + " is the name of a format Forge uses internally");
+                return null;
+            }
+            if (!userFile && formatType == FormatType.INTERNAL) {
+                internalNames.add(title);
+            }
+            if (title != null) {
+                final String loaded = loadedNames.putIfAbsent(normalizeName(title), title);
+                if (loaded != null && !loaded.equals(title)) {
+                    System.err.println("Format file " + file.getAbsolutePath() + " is ignored, because its name " + title + " matches the format " + loaded);
+                    return null;
+                }
+            }
             FormatSubType formatsubType;
             try {
                 formatsubType = FormatSubType.valueOf(section.get("subtype").toUpperCase());
@@ -516,6 +591,21 @@ public class GameFormat implements Comparable<GameFormat> {
                 dateStr = DEFAULTDATE;
             }
             Date date = parseDate(dateStr);
+            final File root = file.toPath().startsWith(directory.toPath()) ? directory : userDirectory;
+            final String folder = root.toPath().relativize(file.getParentFile().toPath()).toString().replace(File.separatorChar, '/');
+            (userFile ? userFiles : builtInFiles).put(title, new FormatFile(title, date, idx, formatType, formatsubType, folder, userFile, formatStrings));
+            return null;
+        }
+
+        /** Builds a format from its resolved keys, or keeps it for readAll when it takes another format's card pool. */
+        private GameFormat build(final FormatFile file, final FileSection section) {
+            final String title = file.title();
+            List<String> sets = null; // default: all sets allowed
+            List<String> bannedCards = null; // default: nothing banned
+            List<String> restrictedCards = null; // default: nothing restricted
+            Boolean restrictedLegendary = false;
+            List<String> additionalCards = null; // default: nothing additional
+            List<CardRarity> rarities = null;
             String strSets = section.get("sets");
             if ( null != strSets ) {
                 sets = Arrays.asList(strSets.split(", "));
@@ -553,22 +643,74 @@ public class GameFormat implements Comparable<GameFormat> {
             }
 
             final DeckRules deckRules = readDeckRules(section, title);
-            final File root = file.toPath().startsWith(directory.toPath()) ? directory : userDirectory;
-            final String folder = root.toPath().relativize(file.getParentFile().toPath()).toString().replace(File.separatorChar, '/');
             final String cardPool = section.get("cardpool");
             if (cardPool != null) {
-                cardPoolFormats.add(new CardPoolFormat(cardPool, title, date, listOrEmpty(bannedCards), restrictedCards,
-                        restrictedLegendary, listOrEmpty(additionalCards), idx, formatType, formatsubType, deckRules, folder));
+                cardPoolFormats.add(new CardPoolFormat(cardPool, title, file.date(), listOrEmpty(bannedCards), restrictedCards,
+                        restrictedLegendary, listOrEmpty(additionalCards), file.index(), file.formatType(), file.formatSubType(), deckRules, file.folder()));
                 return null;
             }
-            GameFormat result = new GameFormat(title, date, sets, bannedCards, restrictedCards, restrictedLegendary, additionalCards, rarities, idx, formatType, formatsubType, deckRules);
-            result.folder = folder;
-            naturallyOrdered.add(result);
+            GameFormat result = new GameFormat(title, file.date(), sets, bannedCards, restrictedCards, restrictedLegendary, additionalCards, rarities, file.index(), file.formatType(), file.formatSubType(), deckRules);
+            result.folder = file.folder();
             return result;
         }
 
         private static List<String> listOrEmpty(final List<String> list) {
             return list == null ? List.of() : list;
+        }
+
+        /** The file's own keys plus each key it does not declare from the format it inherits from, resolved once per file. */
+        private FileSection resolve(final FormatFile file, final Map<String, FormatFile> named, final Set<FormatFile> resolving) {
+            FileSection section = resolvedSections.get(file);
+            if (section != null) {
+                return section;
+            }
+            section = FileSection.parse(file.lines(), FileSection.COLON_KV_SEPARATOR);
+            resolving.add(file);
+            final FormatFile parent = parentOf(file, section, named, resolving);
+            if (parent != null) {
+                section = withInheritedKeys(file.lines(), section, resolve(parent, named, resolving));
+            }
+            resolving.remove(file);
+            resolvedSections.put(file, section);
+            return section;
+        }
+
+        /** The format the file extends, else the built-in file a user file replaces, else Constructed. */
+        private FormatFile parentOf(final FormatFile file, final FileSection section, final Map<String, FormatFile> named,
+                                    final Set<FormatFile> resolving) {
+            final FormatFile root = builtInFiles.get(ROOT_FORMAT);
+            final String extendsName = section.get("extends");
+            FormatFile parent;
+            if (extendsName == null) {
+                parent = file.userFile() ? builtInFiles.getOrDefault(file.title(), root) : root;
+            } else if (section.contains("cardpool")) {
+                System.out.println("Format " + file.title() + " declares both CardPool and Extends, so it extends " + ROOT_FORMAT);
+                parent = root;
+            } else {
+                parent = named.get(normalizeName(extendsName));
+                if (parent == null) {
+                    System.out.println("Format " + file.title() + " extends " + extendsName + ", which does not exist, so it extends " + ROOT_FORMAT);
+                    parent = root;
+                } else if (resolving.contains(parent)) {
+                    System.out.println("Format " + file.title() + " extends " + extendsName + ", which extends it, so it extends " + ROOT_FORMAT);
+                    parent = root;
+                }
+            }
+            return resolving.contains(parent) ? null : parent;
+        }
+
+        private static FileSection withInheritedKeys(final List<String> lines, final FileSection section, final FileSection parent) {
+            final List<String> merged = new ArrayList<>(lines);
+            for (final Set<String> keys : INHERITED_KEYS) {
+                if (keys.stream().noneMatch(section::contains)) {
+                    for (final String key : keys) {
+                        if (parent.contains(key)) {
+                            merged.add(key + ":" + parent.get(key));
+                        }
+                    }
+                }
+            }
+            return FileSection.parse(merged, FileSection.COLON_KV_SEPARATOR);
         }
 
         private static DeckRules readDeckRules(final FileSection section, final String title) {
@@ -584,9 +726,75 @@ public class GameFormat implements Comparable<GameFormat> {
                     }
                 }
             }
-            final Boolean singleton = section.getBoolean("singleton");
-            return new DeckRules(singleton != null && singleton, section.getInt("mindecksize"), section.getInt("maxpoints"),
-                    Map.copyOf(cardPoints), readCardList(section, "bannedascommander"), readCardList(section, "bannedascompanion"));
+            final int minMainDeckSize = section.getInt("mindecksize");
+            Range<Integer> deckSize = readRange(section, "decksize", title);
+            if (deckSize == null && minMainDeckSize > 0) {
+                deckSize = Range.of(minMainDeckSize, Integer.MAX_VALUE);
+            }
+            Integer maxCopies = "any".equalsIgnoreCase(section.get("maxcopies")) ? Integer.valueOf(Integer.MAX_VALUE)
+                    : readInteger(section, "maxcopies", title);
+            if (maxCopies == null && section.getBoolean("singleton")) {
+                maxCopies = 1;
+            }
+            return new DeckRules(section.getInt("maxpoints"), Map.copyOf(cardPoints),
+                    readCardList(section, "bannedascommander"), readCardList(section, "bannedascompanion"),
+                    section.getBoolean("commandzone"), deckSize, readRange(section, "sideboard", title), maxCopies,
+                    readSections(section, title), readInteger(section, "maxmanavalue", title),
+                    section.getBoolean("planeswalkercommanders"), section.getBoolean("signaturespell"),
+                    section.getBoolean("sideboardcompaniononly"), section.getBoolean("draftedextrasections"),
+                    section.getBoolean("draftedcommanders"), section.getBoolean("allowcustomcards"));
+        }
+
+        /** Reads N, N+ or N-M, or null when the key is missing or malformed. */
+        private static Range<Integer> readRange(final FileSection section, final String key, final String title) {
+            final String value = section.get(key);
+            if (value == null) {
+                return null;
+            }
+            final String range = value.trim();
+            final int dash = range.indexOf('-');
+            try {
+                if (range.endsWith("+")) {
+                    return Range.of(Integer.parseInt(range.substring(0, range.length() - 1).trim()), Integer.MAX_VALUE);
+                }
+                if (dash > 0) {
+                    return Range.of(Integer.parseInt(range.substring(0, dash).trim()), Integer.parseInt(range.substring(dash + 1).trim()));
+                }
+                return Range.is(Integer.parseInt(range));
+            } catch (NumberFormatException e) {
+                System.out.println("Value " + value + " of " + key + " in format " + title + " is not N, N+ or N-M");
+                return null;
+            }
+        }
+
+        private static Integer readInteger(final FileSection section, final String key, final String title) {
+            final String value = section.get(key);
+            if (value == null) {
+                return null;
+            }
+            try {
+                return Integer.parseInt(value.trim());
+            } catch (NumberFormatException e) {
+                System.out.println("Value " + value + " of " + key + " in format " + title + " is not a number");
+                return null;
+            }
+        }
+
+        private static Set<DeckSection> readSections(final FileSection section, final String title) {
+            final String value = section.get("sections");
+            if (value == null) {
+                return null;
+            }
+            final Set<DeckSection> sections = EnumSet.noneOf(DeckSection.class);
+            for (final String name : value.split(",")) {
+                final DeckSection deckSection = DeckSection.smartValueOf(name);
+                if (deckSection == null) {
+                    System.out.println("Section " + name.trim() + " in format " + title + " is not a deck section");
+                } else {
+                    sections.add(deckSection);
+                }
+            }
+            return sections.isEmpty() ? null : Collections.unmodifiableSet(sections);
         }
 
         private static List<String> readCardList(final FileSection section, final String key) {
@@ -595,12 +803,26 @@ public class GameFormat implements Comparable<GameFormat> {
         }
 
         /**
-         * Builds each format that takes another's card pool once every file is read, because the files load in no
-         * fixed order. Passes repeat until none builds, so a format can take its pool from another such format.
+         * Builds every format once all files are read, because the files load in no fixed order and a file inherits
+         * from another. A user file replaces the built-in file of its name, and Extends names the replacement. Formats
+         * that take another's card pool build last, in passes until none builds, so a pool can come from such a format.
          */
         @Override
         public Map<String, GameFormat> readAll() {
             final Map<String, GameFormat> formats = super.readAll();
+            final Map<String, FormatFile> named = new HashMap<>();
+            for (final FormatFile file : builtInFiles.values()) {
+                named.put(normalizeName(file.title()), file);
+            }
+            for (final FormatFile file : userFiles.values()) {
+                named.put(normalizeName(file.title()), file);
+            }
+            for (final FormatFile file : named.values()) {
+                final GameFormat format = build(file, resolve(file, named, new HashSet<>()));
+                if (format != null) {
+                    formats.put(format.getName(), format);
+                }
+            }
             final List<CardPoolFormat> pending = new ArrayList<>(cardPoolFormats);
             boolean built = true;
             while (built) {
@@ -611,7 +833,6 @@ public class GameFormat implements Comparable<GameFormat> {
                     if (base != null) {
                         final GameFormat format = withCardPool(next, base);
                         formats.put(format.getName(), format);
-                        naturallyOrdered.add(format);
                         it.remove();
                         built = true;
                     }
@@ -619,6 +840,12 @@ public class GameFormat implements Comparable<GameFormat> {
             }
             for (final CardPoolFormat unbuilt : pending) {
                 System.out.println("Format " + unbuilt.title() + " takes its card pool from " + unbuilt.cardPool() + ", which does not exist");
+            }
+            // From the map, so a format replaced by a user file is listed once
+            for (final GameFormat format : formats.values()) {
+                if (format.getFormatType() != FormatType.INTERNAL) {
+                    naturallyOrdered.add(format);
+                }
             }
             return formats;
         }
@@ -646,10 +873,14 @@ public class GameFormat implements Comparable<GameFormat> {
     public static class Collection extends StorageBase<GameFormat> {
         private List<GameFormat> naturallyOrdered;
         private List<GameFormat> reverseDateOrdered;
+        private final Map<String, GameFormat> byNormalizedName = new HashMap<>();
         
         public Collection(GameFormat.Reader reader) {
             super("Format collections", reader);
             naturallyOrdered = reader.naturallyOrdered;
+            for (GameFormat format : map.values()) {
+                byNormalizedName.put(normalizeName(format.getName()), format);
+            }
             reverseDateOrdered = new ArrayList<>(naturallyOrdered);
             naturallyOrdered.sort(Comparator.naturalOrder());
             reverseDateOrdered.sort(new InverseDateComparator());
@@ -668,7 +899,8 @@ public class GameFormat implements Comparable<GameFormat> {
             if (formatsTypeMap == null) {
                 formatsTypeMap = new TreeMap<>();
                 for (GameFormat.FormatType formatType : GameFormat.FormatType.values())
-                    formatsTypeMap.put(formatType, new ArrayList<>());
+                    if (formatType != FormatType.INTERNAL)
+                        formatsTypeMap.put(formatType, new ArrayList<>());
 
                 for (GameFormat format : this.naturallyOrdered) {
                     GameFormat.FormatType key = format.getFormatType();
@@ -787,6 +1019,11 @@ public class GameFormat implements Comparable<GameFormat> {
             return this.map.get(format);
         }
 
+        /** The format whose name matches under normalizeName, internal formats included, or null. */
+        public GameFormat findNamed(String name) {
+            return byNormalizedName.get(normalizeName(name));
+        }
+
         public GameFormat getFormatOfDeck(Deck deck) {
             for(GameFormat gf : reverseDateOrdered) {
                 if ( gf.isDeckLegal(deck) )
@@ -830,7 +1067,7 @@ public class GameFormat implements Comparable<GameFormat> {
                     //exclude duplicate formats - only keep first of e.g. Standard archived
                     continue;
                 }
-                if (gf.getDeckProblem(deck, allCards) == null) {
+                if (gf.getPoolLegalityProblem(allCards) == null && gf.followsDeclaredSizeAndCopies(deck, allCards)) {
                     result.add(gf);
                     coveredTypes.add(gf.getFormatSubType());
                 }

@@ -43,9 +43,9 @@ public class QuestEventCommanderDuelManager implements QuestEventDuelManagerInte
     private void assembleDuels() {
         //isCardGen = true seemed to make slightly more difficult decks based purely on experience with a very small sample size.
         //Gotta work on this more, its making pretty average decks after further testing.
-        expertCommanderDecks = CommanderDeckGenerator.getCommanderDecks(DeckFormat.Commander, true, true);
+        expertCommanderDecks = CommanderDeckGenerator.getCommanderDecks(DeckFormat.named(DeckFormat.COMMANDER), true, true);
 
-        List<DeckProxy> generatedDuels = CommanderDeckGenerator.getCommanderDecks(DeckFormat.Commander, true, false);
+        List<DeckProxy> generatedDuels = CommanderDeckGenerator.getCommanderDecks(DeckFormat.named(DeckFormat.COMMANDER), true, false);
 
         for(DeckProxy dp : generatedDuels){
             QuestEventCommanderDuel duel = new QuestEventCommanderDuel();

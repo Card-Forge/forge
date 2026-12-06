@@ -61,7 +61,7 @@ public class DeckGeneratorTheme extends DeckGeneratorBase {
      * </p>
      */
     public DeckGeneratorTheme(IDeckGenPool pool0) {
-        super(pool0, DeckFormat.Constructed);
+        super(pool0, DeckFormat.named(DeckFormat.CONSTRUCTED));
         setBasicLandPool(null);
     }
 

@@ -20,13 +20,13 @@ import java.util.stream.Collectors;
  */
 public class CommanderDeckGenerator extends DeckProxy implements Comparable<CommanderDeckGenerator> {
     public static List<DeckProxy> getCommanderDecks(final DeckFormat format, boolean isForAi, boolean isCardGen){
-        if (format.equals(DeckFormat.Brawl)){
+        if (format.getName().equals(DeckFormat.BRAWL)){
             return getBrawlDecks(format, isForAi, isCardGen);
         }
         ItemPool<PaperCard> uniqueCards;
         if (isCardGen){
             uniqueCards = new ItemPool<>(PaperCard.class);
-            String matrixKey = (format.equals(DeckFormat.TinyLeaders) || format.equals(DeckFormat.DuelCommander) ? DeckFormat.Commander : format).toString(); //use Commander for Tiny Leaders and Duel Commander
+            String matrixKey = format.getName().equals(DeckFormat.TINY_LEADERS) || format.getName().equals(DeckFormat.DUEL_COMMANDER) ? DeckFormat.COMMANDER : format.getName(); //use Commander for Tiny Leaders and Duel Commander
             HashMap<String, List<Map.Entry<PaperCard, Integer>>> matrixPool = CardRelationMatrixGenerator.cardPools.get(matrixKey);
             if (matrixPool != null) {
                 Iterable<String> legendNames = matrixPool.keySet();

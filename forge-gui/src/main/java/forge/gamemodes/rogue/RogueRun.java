@@ -397,7 +397,7 @@ public class RogueRun {
         }
 
         Predicate<PaperCard> predicate =
-            DeckFormat.RogueCommander.isLegalCardForCommanderPredicate(commanders);
+            DeckFormat.named(DeckFormat.ROGUE_COMMANDER).isLegalCardForCommanderPredicate(commanders);
         List<PaperCard> filtered = new ArrayList<>();
         for (PaperCard card : cards) {
             if (predicate.test(card)) {

@@ -426,17 +426,6 @@ public final class CardRules implements ICardCharacteristics {
         return false;
     }
 
-    public boolean canBeTinyLeadersCommander() {
-        CardType type = mainPart.getType();
-        if (!type.isLegendary()) {
-            return false;
-        }
-        if (canBeCreature() || type.isPlaneswalker()) {
-            return true;
-        }
-        return false;
-    }
-
     public boolean canBeCreature() {
         CardType type = mainPart.getType();
         if (type.isCreature()) {

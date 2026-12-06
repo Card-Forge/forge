@@ -17,7 +17,7 @@ public class ArchetypeDeckBuilder extends CardThemedDeckBuilder{
     private boolean needsSnowLands = false;
 
     public ArchetypeDeckBuilder(Archetype archetype0, PaperCard keyCard0, final List<PaperCard> dList, GameFormat format, boolean isForAI){
-        super(keyCard0,null, dList, format, isForAI, DeckFormat.Constructed);
+        super(keyCard0,null, dList, format, isForAI, DeckFormat.named(DeckFormat.CONSTRUCTED));
         archetype = archetype0;
         for(Pair<String, Double> pair : archetype.getCardProbabilities()){
             for(int i=0;i<5;++i){

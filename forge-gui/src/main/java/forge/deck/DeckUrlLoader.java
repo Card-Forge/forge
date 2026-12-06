@@ -155,11 +155,15 @@ public final class DeckUrlLoader {
         }
     }
 
-    static DeckFormat getDeckFormat(final Object formatValue) {
+    static String getDeckFormat(final Object formatValue) {
+        final String format = getString(formatValue, null);
+        if (format == null) {
+            return DeckFormat.CONSTRUCTED;
+        }
         try {
-            return DeckFormat.smartValueOf(getString(formatValue, null), DeckFormat.Constructed);
+            return DeckFormat.named(format).getName();
         } catch (final IllegalArgumentException ex) {
-            return DeckFormat.Constructed;
+            return DeckFormat.CONSTRUCTED;
         }
     }
 

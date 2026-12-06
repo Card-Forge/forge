@@ -94,7 +94,6 @@ import forge.trackable.TrackableObject;
 import forge.util.collect.FCollectionView;
 
 import io.sentry.Sentry;
-import org.apache.commons.lang3.Range;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.ImmutablePair;
 import org.apache.commons.lang3.tuple.Pair;
@@ -257,9 +256,7 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
         final int combinedDeckSize = mainSize + sbSize;
 
         final int deckMinSize = Math.min(mainSize, gameType.getDeckFormat().getMainRange().getMinimum());
-        final Range<Integer> sbRange = gameType.getDeckFormat().getSideRange();
-        // Limited doesn't have a sideboard max, so let the Main min take care of things.
-        final int sbMax = sbRange == null ? combinedDeckSize : sbRange.getMaximum();
+        final int sbMax = gameType.getDeckFormat().getSideRange().getMaximum();
 
         List<PaperCard> newMain = null;
 

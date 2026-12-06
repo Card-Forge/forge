@@ -62,6 +62,7 @@
   - [Sounds & Music](Custom-Audio.md)
   - [Card Images](Card-Images.md)
   - [File Formats](File-Formats.md)
+  - [Custom Formats](Custom-Formats.md)
   - [Tutorial: creating your first custom set](Creating-a-custom-Set.md)
   - [Fantasy Blocks](fantasy-blocks.md)
 
