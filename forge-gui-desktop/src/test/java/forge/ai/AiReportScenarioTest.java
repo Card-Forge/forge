@@ -921,6 +921,38 @@ public class AiReportScenarioTest extends AITest {
                     }
                     return pumped ? null : "Overrun was not cast: " + c.ai.getCardsIn(ZoneType.Hand) + " in hand";
                 }));
+        // a blocker that blocks an additional creature: Trueheart Duelist stops two of the three 9/7 tramplers (7 through each), 23 on 24 life is not lethal
+        l.add(new Scenario("pump-all-duelist", "The lethal pump check counts a blocker that blocks two attackers", Fid.APPROX, "MAIN1", true,
+                c -> { for (int i = 0; i < 3; i++) { c.bf("Craw Wurm", c.ai).setSickness(false); } c.hand("Overrun", c.ai); c.bf("Forest", 5, c.ai); c.bf("Trueheart Duelist", c.opp); c.opp.setLife(24, null); },
+                c -> {
+                    // asked directly: the AI casts Overrun for other reasons too, which would hide what the lethal check says
+                    final SpellAbility sa = c.ai.getCardsIn(ZoneType.Hand).stream().filter(k -> k.getName().equals("Overrun")).findFirst().get().getSpellAbilities().get(0);
+                    sa.setActivatingPlayer(c.ai);
+                    final java.util.List<Card> army = new java.util.ArrayList<>(c.ai.getCreaturesInPlay());
+                    final java.util.List<String> kw = java.util.Arrays.asList("Trample");
+                    c.opp.setLife(23, null);
+                    if (!forge.ai.ability.PumpAllAi.lethalWithPump(c.ai, army, sa, 3, 3, kw)) { return "23 damage gets through on 23 life, that is lethal"; }
+                    c.opp.setLife(24, null);
+                    return forge.ai.ability.PumpAllAi.lethalWithPump(c.ai, army, sa, 3, 3, kw) ? "24 life was called lethal though the Duelist blocks two attackers" : null;
+                }));
+
+        // Ghostly Prison taxes each attacker {2}: with only the lands of the spell nothing can attack, with enough for all three it is lethal
+        l.add(new Scenario("pump-all-prison-broke", "The lethal pump check leaves out attackers whose tax cannot be paid", Fid.APPROX, "MAIN1", true,
+                c -> { for (int i = 0; i < 3; i++) { c.bf("Craw Wurm", c.ai).setSickness(false); } c.hand("Overrun", c.ai); c.bf("Forest", 5, c.ai); c.bf("Ghostly Prison", c.opp); c.opp.setLife(20, null); },
+                c -> {
+                    final SpellAbility sa = c.ai.getCardsIn(ZoneType.Hand).stream().filter(k -> k.getName().equals("Overrun")).findFirst().get().getSpellAbilities().get(0);
+                    sa.setActivatingPlayer(c.ai);
+                    final java.util.List<Card> army = new java.util.ArrayList<>(c.ai.getCreaturesInPlay());
+                    return forge.ai.ability.PumpAllAi.lethalWithPump(c.ai, army, sa, 3, 3, java.util.Arrays.asList("Trample"))
+                            ? "called lethal though nothing is left to pay the Ghostly Prison tax" : null;
+                }));
+
+        l.add(new Scenario("pump-all-prison-rich", "Overrun is cast as lethal when the attack tax can be paid for all attackers", Fid.APPROX, "MAIN1", true,
+                c -> { for (int i = 0; i < 3; i++) { c.bf("Craw Wurm", c.ai).setSickness(false); } c.hand("Overrun", c.ai); c.bf("Forest", 11, c.ai); c.bf("Ghostly Prison", c.opp); c.opp.setLife(20, null); },
+                c -> {
+                    final boolean cast = c.plays("Overrun");
+                    return cast == true ? null : "Overrun was not cast though the AI can pay the tax for three attackers";
+                }));
         // #13073: Fireball with 7 lands against a player on 5 life: X=5 at the player alone is lethal, not X=5 split between the player and a creature
         l.add(new Scenario("13073-fireball-lethal", "Fireball goes at the player alone when that is lethal, not split with a creature (#13073)", Fid.EXACT, "MAIN1", true,
                 c -> { c.bf("Mountain", 4, c.ai); c.bf("Swamp", 3, c.ai); c.hand("Fireball", c.ai); c.bf("Whirling Dervish", c.opp); c.opp.setLife(5, null); },
