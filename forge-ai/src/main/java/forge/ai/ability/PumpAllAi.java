@@ -169,7 +169,7 @@ public class PumpAllAi extends PumpAiBase {
         final int poison; // the poison counters that it gives the player then
         final int raw; // the damage that it assigns in one combat damage step, before anything that changes damage to the player
         final int strikes; // 2 with double strike
-        final int extraPoison; // toxic and the poison of triggers, for all of its damage steps
+        final int extraPoison; // toxic and the poison of triggers, for all of its damage steps (the same in each)
         final int lethal; // the damage that kills it, what is marked on it already taken off
         final int tax; // mana that it costs to attack with it (Ghostly Prison, Propaganda), 0 for most
         final int minBlockers; // 2 for menace
@@ -187,36 +187,59 @@ public class PumpAllAi extends PumpAiBase {
             this.tax = tax;
             this.minBlockers = minBlockers;
             this.blockers = blockers;
-            this.poison = poisonThrough(raw * strikes);
+            this.poison = poisonOf(new int[] {raw, strikes == 2 ? raw : 0});
         }
 
         /**
-         * The life this takes from the player when this much of its damage is left over for the player: damage replaced only for
-         * damage to the player (Curse of Bloodletting doubling it) applies to what is left over, not to what the blockers take.
+         * The damage that is left over for the player in each of the two combat damage steps, when the blockers need this much
+         * damage and this attacker is killed (or not) by their first strike before the regular step. Only tramplers have any.
+         * An attacker without first strike that is killed deals nothing, one with first strike deals in the first step whatever
+         * happens, and one with double strike deals in the first step and, when it lives, in the regular step, when what the
+         * blockers still need is what the first step did not take off.
          */
-        int lifeThrough(final int leftover) {
-            if (life <= 0 || leftover <= 0) {
-                return 0;
+        int[] steps(final int absorbed, final boolean dies, final boolean trample) {
+            if (!trample) {
+                return new int[] {0, 0};
             }
-            return leftover >= raw * strikes ? life : ComputerUtilCombat.predictDamageTo(opp, leftover, pumped, true);
+            if (strikes == 2) {
+                return new int[] {Math.max(0, raw - absorbed), dies ? 0 : Math.max(0, raw - Math.max(0, absorbed - raw))};
+            }
+            if (pumped.hasFirstStrike()) {
+                return new int[] {Math.max(0, raw - absorbed), 0};
+            }
+            return new int[] {dies ? 0 : Math.max(0, raw - absorbed), 0};
         }
 
         /**
-         * The poison counters this gives the player when this much of its damage is left over for the player: the damage that is
-         * dealt to the player after replacement and prevention is the poison of infect and what sets toxic off, and the counters
-         * are put by the replacement effects of counters (Vorinclex halving them) before they count.
+         * The life this takes from the player with this much damage left over in each step: damage replaced only for damage to the
+         * player (Curse of Bloodletting doubling it) applies to what is left over, not to what the blockers take.
          */
-        int poisonThrough(final int leftover) {
-            if (leftover <= 0 || !opp.canReceiveCounters(CounterEnumType.POISON)) {
-                return 0;
+        int lifeOf(final int[] leftover) {
+            int total = 0;
+            for (final int l : leftover) {
+                total += life > 0 && l > 0 ? ComputerUtilCombat.predictDamageTo(opp, l, pumped, true) : 0;
             }
-            final int dealt = ComputerUtilCombat.predictDamageTo(opp, leftover, pumped, true);
-            if (dealt <= 0) {
-                return 0; // nothing is dealt to the player: no infect counters, no toxic
+            return total;
+        }
+
+        /**
+         * The poison counters this gives the player with this much damage left over in each step. Each step is its own event: the
+         * damage that is dealt to the player after replacement and prevention is the poison of infect and sets toxic off, and the
+         * counters of each event are put by the replacement effects of counters (Vorinclex halving them) on their own.
+         */
+        int poisonOf(final int[] leftover) {
+            if (!opp.canReceiveCounters(CounterEnumType.POISON)) {
+                return 0;
             }
             final Player source = pumped.getController();
-            final int extra = leftover >= raw * strikes ? extraPoison : extraPoison / strikes; // one step of the damage when blockers take the other
-            return (pumped.isInfectDamage(opp) ? counters(source, opp, dealt) : 0) + counters(source, opp, extra);
+            int total = 0;
+            for (final int l : leftover) {
+                if (l > 0 && ComputerUtilCombat.predictDamageTo(opp, l, pumped, true) > 0) { // nothing dealt: no infect counters, no toxic
+                    total += (pumped.isInfectDamage(opp) ? counters(source, opp, ComputerUtilCombat.predictDamageTo(opp, l, pumped, true)) : 0)
+                            + counters(source, opp, extraPoison / strikes);
+                }
+            }
+            return total;
         }
     }
 
@@ -314,7 +337,10 @@ public class PumpAllAi extends PumpAiBase {
         }
         budget = Math.max(0, budget); // attackers that cost nothing to attack with attack whatever is left
         for (final Player opp : ai.getOpponents()) {
-            if (opp.getLife() <= 0 || !opp.canLoseLife()) {
+            // a player whose life cannot change (Platinum Emperion) can still lose to poison, and the other way round
+            final boolean loseLife = opp.canLoseLife();
+            final boolean gainPoison = opp.canReceiveCounters(CounterEnumType.POISON);
+            if (loseLife && opp.getLife() <= 0 || !loseLife && !gainPoison) {
                 continue;
             }
             final List<Card> blockers = new ArrayList<>(opp.getCreaturesInPlay());
@@ -336,7 +362,7 @@ public class PumpAllAi extends PumpAiBase {
             }
             // Life damage and poison are not worth the same to each other: which attackers are picked when the mana or the attack
             // limit leaves room for some of them is tried for the biggest life damage, for the most poison, and for the most of both.
-            final int poisonToLose = ai.getGame().getRules().getPoisonCountersToLose() - opp.getPoisonCounters();
+            final int poisonToLose = gainPoison ? ai.getGame().getRules().getPoisonCountersToLose() - opp.getPoisonCounters() : Integer.MAX_VALUE;
             final List<Comparator<Attacker>> plans = new ArrayList<>();
             plans.add((x, y) -> y.life != x.life ? y.life - x.life : y.poison - x.poison);
             plans.add((x, y) -> y.poison != x.poison ? y.poison - x.poison : y.life - x.life);
@@ -360,7 +386,7 @@ public class PumpAllAi extends PumpAiBase {
                     attacking.remove(attacking.size() - 1);
                 }
                 removeRestricted(ai, opp, attacking);
-                if (!defenderHolds(attacking, blockers, opp.getLife(), poisonToLose)) {
+                if (!defenderHolds(attacking, blockers, loseLife ? opp.getLife() : Integer.MAX_VALUE, poisonToLose)) {
                     return true;
                 }
             }
@@ -524,10 +550,7 @@ public class PumpAllAi extends PumpAiBase {
      * The groups of blockers, of the sizes from min to max, that one attacker can be blocked by, and what each lets through. A group
      * is not made bigger once it takes all that can still be taken of the attacker's damage.
      * <p>
-     * The two damage steps: an attacker without first strike that a first strike blocker kills deals nothing; one with first strike
-     * deals all of its damage in the first step, at the same time as the blocker; one with double strike deals only the damage of the
-     * first step then, half of it, and all of it when it survives to the regular step. What the blockers take comes off the damage
-     * of the steps that it deals in, which for double strike adds up to the same as one total.
+     * The damage steps are worked out by {@link Attacker#steps}, each one a damage event of its own for poison.
      */
     private static void groupsOf(final Attacker a, final List<Integer> free, final int min, final int max, final int from, final List<Integer> chosen,
                                  final List<String> skipped, final int[] room, final int[] tough, final int[] firstStrike, final boolean[] deathtouch,
@@ -542,21 +565,17 @@ public class PumpAllAi extends PumpAiBase {
             first += firstStrike[b];
             kills |= deathtouch[b];
         }
-        final boolean doubleStrike = a.pumped.hasDoubleStrike();
-        final boolean firstStrikeOnly = a.pumped.hasFirstStrike() && !doubleStrike;
         final boolean dies = first > 0 && (kills || first >= a.lethal) && !a.pumped.hasKeyword(Keyword.INDESTRUCTIBLE);
-        // the damage that the attacker gets to deal at all
-        final int deals = !dies ? a.raw * a.strikes : doubleStrike || firstStrikeOnly ? a.raw : 0;
+        final int[] steps = a.steps(absorbed, dies, trample);
         if (chosen.size() >= min) {
             if (groups.size() >= GROUP_LIMIT) {
                 visited[1] = 1;
                 return;
             }
             groups.add(chosen.stream().mapToInt(Integer::intValue).toArray());
-            final int left = trample ? Math.max(0, deals - absorbed) : 0;
-            through.add(new int[] {a.lifeThrough(left), a.poisonThrough(left)});
+            through.add(new int[] {a.lifeOf(steps), a.poisonOf(steps)});
         }
-        if (chosen.size() >= max || chosen.size() >= min && absorbed >= deals) {
+        if (chosen.size() >= max || chosen.size() >= min && steps[0] == 0 && steps[1] == 0) {
             return;
         }
         final List<String> skippedHere = new ArrayList<>(skipped);

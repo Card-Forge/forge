@@ -1177,6 +1177,28 @@ public class AiReportScenarioTest extends AITest {
                 c -> {
                     return lethalPump(c, overrunInHand(c), 0, 0, "Flying") ? null : "the Elf attacking alone gives the 10th poison counter, that is lethal";
                 }));
+        // each damage step of a double striker is its own event for Vorinclex: a 1/1 infect double striker puts 1 counter twice, each halved to 0, not 2 halved to 1
+        l.add(new Scenario("pump-all-vorinclex-double-strike", "The lethal pump check halves the poison of each damage step of a double striker on its own", Fid.APPROX, "MAIN1", true,
+                c -> { c.bf("Glistener Elf", c.ai); c.hand("Overrun", c.ai); c.bf("Vorinclex, Monstrous Raider", c.opp); c.opp.setLife(20, null); c.opp.setPoisonCounters(9, null); },
+                c -> {
+                    if (lethalPump(c, overrunInHand(c), 0, 0, "Double Strike", "Flying")) { return "two poison counters were halved once to 1 though each of the two steps is halved to 0"; }
+                    for (Card k : new java.util.ArrayList<>(c.opp.getCardsIn(ZoneType.Battlefield))) { if (k.getName().startsWith("Vorinclex")) { c.game.getAction().exile(k, null, forge.game.ability.AbilityKey.newMap()); } }
+                    return lethalPump(c, overrunInHand(c), 0, 0, "Double Strike", "Flying") ? null : "without Vorinclex 2 poison counters on 9 are lethal";
+                }));
+        // a double strike trampler whose blocker dies in the first step deals excess damage in both steps: toxic 1 is set off twice
+        l.add(new Scenario("pump-all-toxic-double-strike", "The lethal pump check sets off toxic in each damage step that reaches the player", Fid.APPROX, "MAIN1", true,
+                c -> { c.bf("Grizzly Bears", c.ai).setSickness(false); c.hand("Overrun", c.ai); c.bf("Elvish Mystic", c.opp); c.opp.setLife(20, null); c.opp.setPoisonCounters(8, null); },
+                c -> {
+                    return lethalPump(c, overrunInHand(c), 0, 0, "Double Strike", "Trample", "Toxic:1") ? null : "the Mystic dies in the first step and toxic is set off in both: 2 on 8 poison counters is lethal";
+                }));
+        // Platinum Emperion: the opponent's life cannot change, but poison counters can be put on them
+        l.add(new Scenario("pump-all-no-life-loss-poison", "The lethal pump check still counts poison when the opponent's life cannot change", Fid.APPROX, "MAIN1", true,
+                c -> { c.bf("Glistener Elf", c.ai); c.hand("Overrun", c.ai); c.bf("Platinum Emperion", c.opp); c.opp.setPoisonCounters(8, null); },
+                c -> {
+                    if (lethalPump(c, overrunInHand(c), 0, 0, "Flying")) { return "1 poison counter on 8 is not lethal"; }
+                    c.opp.setPoisonCounters(9, null);
+                    return lethalPump(c, overrunInHand(c), 0, 0, "Flying") ? null : "the Elf gives the 10th poison counter: lethal though the life total cannot change";
+                }));
         // #13073: Fireball with 7 lands against a player on 5 life: X=5 at the player alone is lethal, not X=5 split between the player and a creature
         l.add(new Scenario("13073-fireball-lethal", "Fireball goes at the player alone when that is lethal, not split with a creature (#13073)", Fid.EXACT, "MAIN1", true,
                 c -> { c.bf("Mountain", 4, c.ai); c.bf("Swamp", 3, c.ai); c.hand("Fireball", c.ai); c.bf("Whirling Dervish", c.opp); c.opp.setLife(5, null); },
