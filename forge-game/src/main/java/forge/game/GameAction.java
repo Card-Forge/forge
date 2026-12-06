@@ -1244,7 +1244,11 @@ public class GameAction {
                 // and may change if an effect that has not yet been applied becomes
                 // dependent on or independent of one or more other effects that have not yet been applied.
             }
-            staticAbilities.addAll(toAdd);
+            if (!toAdd.isEmpty()) {
+                staticAbilities.addAll(toAdd);
+                // later layers apply in list order, so gained statics keep timestamp order
+                staticAbilities.sort(effectOrder);
+            }
             for (Player p : game.getPlayers()) {
                 p.afterStaticAbilityLayer(layer);
             }
@@ -1312,10 +1316,16 @@ public class GameAction {
             affectedPT.addAll(affectedPerLayer.get(StaticAbilityLayer.TEXT));
         }
         if (affectedPerLayer.containsKey(StaticAbilityLayer.TYPE)) {
-            affectedPerLayer.get(StaticAbilityLayer.TYPE).forEach(Card::updateTypesForView);
-            // setting Basic Land Type case
-            affectedKeywords.addAll(affectedPerLayer.get(StaticAbilityLayer.TYPE));
-            affectedPT.addAll(affectedPerLayer.get(StaticAbilityLayer.TYPE));
+            // every pass removes and reapplies all effects, so only cards whose type differs from their view need it redone
+            for (Card c : affectedPerLayer.get(StaticAbilityLayer.TYPE)) {
+                if (c.getType().toString().equals(String.valueOf(c.getCurrentState().getView().getType()))) {
+                    continue;
+                }
+                c.updateTypesForView();
+                // setting Basic Land Type case
+                affectedKeywords.add(c);
+                affectedPT.add(c);
+            }
         }
         if (affectedPerLayer.containsKey(StaticAbilityLayer.ABILITIES)) {
             affectedKeywords.addAll(affectedPerLayer.get(StaticAbilityLayer.ABILITIES));
@@ -1358,8 +1368,9 @@ public class GameAction {
         if (!StaticAbilityLayer.CONTINUOUS_LAYERS_WITH_DEPENDENCY.contains(layer)) {
             return first;
         }
-        // CR 611.2c continuous effects from resolved abilities always affect the same objects the same way
-        Predicate<StaticAbility> isResolved = stAb -> stAb.getHostCard().isImmutable() && !stAb.getHostCard().isEmblem();
+        // these always affect the same objects the same way: CR 611.2c for resolved abilities, CR 702.103b for bestow
+        Predicate<StaticAbility> isResolved = stAb -> (stAb.getHostCard().isImmutable() && !stAb.getHostCard().isEmblem())
+                || stAb.getHostCard().isBestowStatic(stAb);
         if (isResolved.test(first)) {
             return first;
         }
