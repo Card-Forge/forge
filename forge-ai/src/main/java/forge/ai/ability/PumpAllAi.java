@@ -7,6 +7,8 @@ import forge.game.ability.AbilityUtils;
 import forge.game.card.Card;
 import forge.game.card.CardCollection;
 import forge.game.card.CardLists;
+import forge.game.card.CardPredicates;
+import forge.game.combat.CombatUtil;
 import forge.game.combat.Combat;
 import forge.game.cost.Cost;
 import forge.game.keyword.Keyword;
@@ -123,6 +125,11 @@ public class PumpAllAi extends PumpAiBase {
             return result ? new AiAbilityDecision(100, AiPlayDecision.WillPlay) : new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
         } // end Curse
 
+        // before the stack is looked at: a spell cast from an ability that is still resolving (Discover) has that ability on the stack
+        if (!sa.isCurse() && lethalWithPump(ai, comp, sa, defense, power, keywords)) {
+            return new AiAbilityDecision(100, AiPlayDecision.WillPlay); // the attack that follows is lethal: worth it, even for free
+        }
+
         if (!game.getStack().isEmpty()) {
             boolean result = pumpAgainstRemoval(ai, sa, comp);
             return result ? new AiAbilityDecision(100, AiPlayDecision.WillPlay) : new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
@@ -138,6 +145,80 @@ public class PumpAllAi extends PumpAiBase {
             return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
         }
         return result ? new AiAbilityDecision(100, AiPlayDecision.WillPlay) : new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
+    }
+
+    /**
+     * Whether the creatures of the AI, with this pump, kill an opponent in an attack now: before combat on the AI's own turn. The
+     * pumps are judged one creature at a time elsewhere, and a keyword for all of them (Akroma's Will: flying, vigilance, double
+     * strike; or protection from each colour) is worth nothing to any one of them and everything to the whole army. Each opposing
+     * creature that can block takes away one attacker, the one that would have dealt the most; trample is not counted on.
+     */
+    private static boolean lethalWithPump(final Player ai, final List<Card> mine, final SpellAbility sa, final int defense,
+                                          final int power, final List<String> keywords) {
+        final PhaseHandler ph = ai.getGame().getPhaseHandler();
+        if (!ph.isPlayerTurn(ai) || !ph.getPhase().isBefore(PhaseType.COMBAT_DECLARE_ATTACKERS)) {
+            return false;
+        }
+        // an opponent's spell or ability on the stack may answer the pump (a Fog, removal): wait for it; the AI's own ability
+        // that is resolving (Discover, a cascade) is what casts this spell
+        for (final forge.game.spellability.SpellAbilityStackInstance si : ai.getGame().getStack()) {
+            if (si.getSpellAbility().getActivatingPlayer() != null && si.getSpellAbility().getActivatingPlayer().isOpponentOf(ai)) {
+                return false;
+            }
+        }
+        for (final Player opp : ai.getOpponents()) {
+            if (opp.getLife() <= 0 || !opp.canLoseLife()) {
+                continue;
+            }
+            final List<Card> blockers = new ArrayList<>(opp.getCreaturesInPlay());
+            int unblockable = 0;
+            final List<Card> blockable = new ArrayList<>(); // pumped copies that one of the blockers can block
+            final List<Integer> blockableDamage = new ArrayList<>();
+            final List<Card> blocking = new ArrayList<>();
+            for (final Card c : mine) {
+                if (!c.isCreature() || !CombatUtil.canAttack(c, opp)) {
+                    continue;
+                }
+                final Card pumped = ComputerUtilCard.getPumpedCreature(ai, sa, c, defense, power, keywords);
+                final int damage = ComputerUtilCombat.damageIfUnblocked(pumped, opp, null, true);
+                if (damage <= 0) {
+                    continue;
+                }
+                final List<Card> canBlock = CardLists.filter(blockers, CardPredicates.possibleBlockers(pumped));
+                if (canBlock.isEmpty()) {
+                    unblockable += damage;
+                } else {
+                    blockable.add(pumped);
+                    blockableDamage.add(damage);
+                    for (final Card b : canBlock) {
+                        if (!blocking.contains(b)) {
+                            blocking.add(b);
+                        }
+                    }
+                }
+            }
+            // the opponent blocks the biggest attackers with the biggest blockers; a blocked attacker with trample still
+            // pushes through what its blocker cannot take
+            final List<Integer> order = new ArrayList<>();
+            for (int i = 0; i < blockable.size(); i++) {
+                order.add(i);
+            }
+            order.sort((x, y) -> blockableDamage.get(y) - blockableDamage.get(x));
+            blocking.sort((x, y) -> y.getNetToughness() - x.getNetToughness());
+            int total = unblockable;
+            for (int rank = 0; rank < order.size(); rank++) {
+                final int i = order.get(rank);
+                if (rank >= blocking.size()) {
+                    total += blockableDamage.get(i); // no blocker left for it
+                } else if (blockable.get(i).hasKeyword(Keyword.TRAMPLE)) {
+                    total += Math.max(0, blockableDamage.get(i) - Math.max(0, blocking.get(rank).getNetToughness()));
+                }
+            }
+            if (total >= opp.getLife()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override

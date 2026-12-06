@@ -870,6 +870,57 @@ public class AiReportScenarioTest extends AITest {
                     c.resolveAll();
                     return agent.getController().equals(c.opp) ? null : "Sleeper Agent stayed with " + agent.getController();
                 }));
+        // Discover 5 hits Akroma's Will with four 6/4 creatures against three blockers: flying and double strike are lethal (20 life), so the free cast is taken
+        l.add(new Scenario("discover-lethal-pump", "the AI casts Akroma's Will for free from Discover when the pumped attack is lethal", Fid.EXACT, "MAIN1", true,
+                c -> { for (int i = 0; i < 4; i++) { c.bf("Craw Wurm", c.ai).setSickness(false); }
+                       for (int i = 0; i < 3; i++) { c.bf("Grizzly Bears", c.opp); }
+                       c.opp.setLife(20, null); c.libraryTop("Akroma's Will", c.ai); },
+                c -> {
+                    final Card dino = c.hand("Trumpeting Carnosaur", c.ai);
+                    c.game.getAction().moveToPlay(dino, c.ai, null, forge.game.ability.AbilityKey.newMap());
+                    c.game.getTriggerHandler().runWaitingTriggers();
+                    c.resolveAll();
+                    // either mode wins the game here (flying and double strike, or protection from each colour against green blockers),
+                    // and with one mode to choose the AI takes whichever it finds first
+                    boolean pumped = false;
+                    for (final Card k : c.ai.getCardsIn(ZoneType.Battlefield)) {
+                        pumped |= k.getName().equals("Craw Wurm") && (k.hasKeyword(forge.game.keyword.Keyword.FLYING)
+                                || k.hasKeyword(forge.game.keyword.Keyword.LIFELINK));
+                    }
+                    return pumped ? null : "Akroma's Will was not cast: " + c.ai.getCardsIn(ZoneType.Hand) + " in hand, " + c.ai.getCardsIn(ZoneType.Graveyard) + " in the graveyard";
+                }));
+        // control: creatures that cannot attack (summoning sick) make no attack lethal, whatever the pump: the discovered spell goes to the hand
+        l.add(new Scenario("discover-sick-army", "control: Akroma's Will is not cast for free when none of the creatures can attack", Fid.EXACT, "MAIN1", true,
+                c -> { for (int i = 0; i < 4; i++) { c.bf("Craw Wurm", c.ai).setSickness(true); }
+                       for (int i = 0; i < 3; i++) { c.bf("Grizzly Bears", c.opp); }
+                       c.opp.setLife(20, null); c.libraryTop("Akroma's Will", c.ai); },
+                c -> {
+                    final Card dino = c.hand("Trumpeting Carnosaur", c.ai);
+                    c.game.getAction().moveToPlay(dino, c.ai, null, forge.game.ability.AbilityKey.newMap());
+                    c.game.getTriggerHandler().runWaitingTriggers();
+                    c.resolveAll();
+                    boolean inHand = false;
+                    for (final Card k : c.ai.getCardsIn(ZoneType.Hand)) {
+                        inHand |= k.getName().equals("Akroma's Will");
+                    }
+                    return inHand ? null : "Akroma's Will was cast for free with nothing able to attack";
+                }));
+        // trample counts: three 6/4 creatures become 9/7 tramplers against a 2/2 chump blocker each: 7 gets through per attacker, 21 on 20 life
+        l.add(new Scenario("discover-trample-pump", "the AI casts Overrun-style pump for free when the tramplers' excess damage is lethal", Fid.APPROX, "MAIN1", true,
+                c -> { for (int i = 0; i < 3; i++) { c.bf("Craw Wurm", c.ai).setSickness(false); }
+                       for (int i = 0; i < 3; i++) { c.bf("Grizzly Bears", c.opp); }
+                       c.opp.setLife(20, null); c.libraryTop("Overrun", c.ai); },
+                c -> {
+                    final Card dino = c.hand("Trumpeting Carnosaur", c.ai);
+                    c.game.getAction().moveToPlay(dino, c.ai, null, forge.game.ability.AbilityKey.newMap());
+                    c.game.getTriggerHandler().runWaitingTriggers();
+                    c.resolveAll();
+                    boolean pumped = false;
+                    for (final Card k : c.ai.getCardsIn(ZoneType.Battlefield)) {
+                        pumped |= k.getName().equals("Craw Wurm") && k.getNetPower() >= 9;
+                    }
+                    return pumped ? null : "Overrun was not cast: " + c.ai.getCardsIn(ZoneType.Hand) + " in hand";
+                }));
         // #13073: Fireball with 7 lands against a player on 5 life: X=5 at the player alone is lethal, not X=5 split between the player and a creature
         l.add(new Scenario("13073-fireball-lethal", "Fireball goes at the player alone when that is lethal, not split with a creature (#13073)", Fid.EXACT, "MAIN1", true,
                 c -> { c.bf("Mountain", 4, c.ai); c.bf("Swamp", 3, c.ai); c.hand("Fireball", c.ai); c.bf("Whirling Dervish", c.opp); c.opp.setLife(5, null); },
