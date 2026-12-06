@@ -82,7 +82,7 @@ public class RepeatEachEffect extends SpellAbilityEffect {
             sa.setCounterTable(new GameEntityCounterTable());
         }
         if (sa.hasParam("ChangeZoneTable")) {
-            sa.setChangeZoneTable(new CardZoneTable());
+            sa.setChangeZoneTable(CardZoneTable.createWithLastState(sa));
         }
         if (sa.hasParam("LoseLifeMap")) {
             sa.setLoseLifeMap(Maps.newHashMap());
