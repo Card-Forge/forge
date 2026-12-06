@@ -4,6 +4,9 @@ import forge.game.GameEntityView;
 import forge.game.player.PlayerController;
 
 public abstract class PlayerAction {
+    /** The kind of prompt a card or player was selected at, so the step can be described to the player. */
+    public enum Prompt { PRIORITY, TARGET, OTHER }
+
     protected String name;
     protected GameEntityView gameEntityView = null;
 

@@ -43,6 +43,7 @@ import forge.game.player.actions.ManaComboAction;
 import forge.game.player.actions.ModeChoiceAction;
 import forge.game.player.actions.PassPriorityAction;
 import forge.game.player.actions.PayCostAction;
+import forge.game.player.actions.PlayerAction;
 import forge.game.player.actions.SelectCardAction;
 import forge.game.player.actions.SelectPlayerAction;
 import forge.game.player.actions.ScryAction;
@@ -894,7 +895,7 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
                 cardView = spellAbilityView.getHostCard();
             else
                 cardView = wrapper.getCardView();
-            final boolean result = this.getGui().confirm(cardView, buildQuestion.toString().replaceAll("\n", " "));
+            final boolean result = InputConfirm.confirm(this, cardView, buildQuestion.toString().replaceAll("\n", " "));
             recordConfirm(cardView, result);
             return result;
         }
@@ -1816,9 +1817,7 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
 
         if (nowMayAutoPass) {
             // A skipped phase has no priority input to record its implicit pass.
-            if (macros != null && macros.isRecording()) {
-                macros.addRememberedAction(new PassPriorityAction(stack.isEmpty(), getGame().getPhaseHandler().getPhase()));
-            }
+            macros().addRememberedAction(new PassPriorityAction(stack.isEmpty(), getGame().getPhaseHandler().getPhase()));
             // avoid prompting for input if current phase is set to be
             // auto-passed instead posing a short delay if needed to
             // prevent the game jumping ahead too quick
@@ -1834,7 +1833,7 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
                 // pause slightly longer for spells and abilities on the stack resolving
                 delay = FControlGamePlayback.resolveDelay;
             }
-            if (delay > 0) {
+            if (delay > 0 && !isYieldingToLoop()) {
                 try {
                     Thread.sleep(delay);
                 } catch (final InterruptedException e) {
@@ -1843,6 +1842,9 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
             }
             getGui().awaitNextInput();
             return null;
+        }
+        if (stack.isEmpty()) {
+            macros().onEmptyStackPriority();
         }
         final UndoManager undo = getGame().getUndoManager();
         undo.setMode(undoModeFromPrefs());      // the host's setting decides, for every player in the game
@@ -1857,7 +1859,9 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
         defaultInput.showAndWait();
         netLog.trace("InputPassPriority returned for player {}, chosenSa={}", player.getName(), defaultInput.getChosenSa());
         if (undo.consumeRequest()) {            // restore on the GAME thread, not the EDT
-            undo.undo(getGame());
+            if (undo.undo(getGame())) {
+                macros().forgetLoop();
+            }
             return Collections.emptyList();     // mainLoopStep just prompts again
         }
         return defaultInput.getChosenSa();
@@ -2990,8 +2994,10 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
 
     @Override
     public void selectPlayer(final PlayerView playerView, final ITriggerEvent triggerEvent) {
-        // TODO Also record input type and wait for that input to be present before sending select player
-        macros().addRememberedAction(new SelectPlayerAction(playerView));
+        // playback can only replay a player chosen as a target
+        if (inputQueue.getInput() instanceof InputSelectTargets) {
+            macros().addRememberedAction(new SelectPlayerAction(playerView, PlayerAction.Prompt.TARGET));
+        }
 
         inputProxy.selectPlayer(playerView, triggerEvent);
     }
@@ -2999,11 +3005,20 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
     @Override
     public boolean selectCard(final CardView cardView, final List<CardView> otherCardViewsToSelect,
                               final ITriggerEvent triggerEvent) {
+        final PlayerAction.Prompt prompt = currentPrompt();
         final boolean selected = inputProxy.selectCard(cardView, otherCardViewsToSelect, triggerEvent);
         if (selected) {
-            macros().addRememberedAction(new SelectCardAction(cardView));
+            macros().addRememberedAction(new SelectCardAction(cardView, prompt));
         }
         return selected;
+    }
+
+    private PlayerAction.Prompt currentPrompt() {
+        final Input input = inputQueue.getInput();
+        if (input instanceof InputSelectTargets) {
+            return PlayerAction.Prompt.TARGET;
+        }
+        return input instanceof InputPassPriority ? PlayerAction.Prompt.PRIORITY : PlayerAction.Prompt.OTHER;
     }
 
     @Override
@@ -3898,18 +3913,19 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
     }
 
     private IMacroSystem macros;
+    /** Another player's loop playback this player agreed to pass priority through. */
+    private volatile IMacroSystem allowedLoop;
 
     @Override
     public IMacroSystem macros() {
         if (macros == null) {
-            //macros = new BasicMacroSystem(this);
             macros = new RecordActionsMacroSystem(this);
         }
         return macros;
     }
 
     public boolean isMacroActive() {
-        return macros != null && (macros.isRecording() || macros.isReplaying());
+        return macros != null && macros.isReplaying();
     }
 
     @Override
@@ -4051,12 +4067,25 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
         return gui instanceof ProtocolGuiGame;
     }
 
+    public void allowLoop(final IMacroSystem loop) {
+        allowedLoop = loop;
+    }
+
+    private boolean isYieldingToLoop() {
+        final IMacroSystem loop = allowedLoop;
+        if (loop != null && !loop.isReplaying()) {
+            allowedLoop = null;
+            return false;
+        }
+        return loop != null;
+    }
+
     /** True while the player is auto-passing. Deliberately does not cover a skipped phase or an auto-yielded
      *  stack top: {@link #autoPassCancel} runs every cleanup, and cleanup is a skipped phase for most players. */
     public boolean mayAutoPass() {
-        return !isMacroActive()
+        return isYieldingToLoop() || (!isMacroActive()
                 && (yieldController.shouldAutoYield()
-                || yieldController.isAutoPassingNoActions(getLocalPlayerView()));
+                || yieldController.isAutoPassingNoActions(getLocalPlayerView())));
     }
 
     /** An auto-yielded ability on top of the stack, or a phase set to be skipped with the stack empty.
