@@ -35,6 +35,9 @@ import java.util.concurrent.ConcurrentHashMap;
 public class World implements Disposable, SaveFileContent {
     private WorldData data;
     private Pixmap biomeImage;
+    // PNG form of biomeImage, written to every save as is. Re-encoding the image on each
+    // save would make a one-off memory error in it permanent. Null until first encoded.
+    private byte[] biomeImagePng;
     private long[][] biomeMap;
     public int[][] terrainMap;
     private static final int collisionBit = 0b10000000000000000000000000000000;
@@ -110,6 +113,7 @@ public class World implements Disposable, SaveFileContent {
         loadWorldData();
 
         biomeImage = saveFileData.readPixmap("biomeImage");
+        biomeImagePng = saveFileData.get("biomeImage");
         biomeMap = (long[][]) saveFileData.readObject("biomeMap");
         terrainMap = (int[][]) saveFileData.readObject("terrainMap");
 
@@ -128,7 +132,9 @@ public class World implements Disposable, SaveFileContent {
 
         SaveFileData data = new SaveFileData();
 
-        data.store("biomeImage", biomeImage);
+        byte[] png = getBiomeImagePng();
+        if (png != null)
+            data.put("biomeImage", png);
         data.storeObject("biomeMap", biomeMap);
         data.storeObject("terrainMap", terrainMap);
         data.store("width", width);
@@ -762,6 +768,7 @@ public class World implements Disposable, SaveFileContent {
             }
             mapMarkerPixmap.dispose();
             biomeImage = pix;
+            biomeImagePng = null;
             measureGenerationTime("sprites", currentTime[0]);
             System.out.println("Generating world took :\t\t" + ((System.currentTimeMillis() - startTime) / 1000f) + " s");
             WorldStage.getInstance().clearCache();
@@ -858,6 +865,16 @@ public class World implements Disposable, SaveFileContent {
         if (biomeImage != null)
             biomeImage.dispose();
         biomeImage = pix;
+        biomeImagePng = null;
+    }
+
+    private byte[] getBiomeImagePng() {
+        if (biomeImagePng == null) {
+            SaveFileData encoded = new SaveFileData();
+            encoded.store("biomeImage", biomeImage);
+            biomeImagePng = encoded.get("biomeImage");
+        }
+        return biomeImagePng;
     }
 
     HashMap<String, Pair<Pixmap, HashMap<String, Pixmap>>> pixmapHash = new HashMap<>();
@@ -1007,35 +1024,24 @@ public class World implements Disposable, SaveFileContent {
     }
 
     public static final class AsyncSaveSnapshot implements Disposable {
-        private final SaveFileData data;
-        private Pixmap biomeImage;
+        private SaveFileData data;
 
-        private AsyncSaveSnapshot(SaveFileData data, Pixmap biomeImage) {
+        private AsyncSaveSnapshot(SaveFileData data) {
             this.data = data;
-            this.biomeImage = biomeImage;
         }
 
         public SaveFileData encode() {
-            Pixmap image = biomeImage;
-            if (image == null) {
+            SaveFileData result = data;
+            if (result == null) {
                 throw new IllegalStateException("Snapshot already consumed");
             }
-
-            try {
-                data.store("biomeImage", image);
-                return data;
-            } finally {
-                image.dispose();
-                biomeImage = null;
-            }
+            data = null;
+            return result;
         }
 
         @Override
         public void dispose() {
-            if (biomeImage != null) {
-                biomeImage.dispose();
-                biomeImage = null;
-            }
+            data = null;
         }
     }
 
@@ -1044,28 +1050,7 @@ public class World implements Disposable, SaveFileContent {
             throw new IllegalStateException("World biome image is unavailable");
         }
 
-        // Capture the image while still on the calling thread.
-        Pixmap imageCopy = new Pixmap(
-                biomeImage.getWidth(),
-                biomeImage.getHeight(),
-                biomeImage.getFormat());
-
-        try {
-            imageCopy.drawPixmap(biomeImage, 0, 0);
-
-            SaveFileData saveData = new SaveFileData();
-            saveData.storeObject("biomeMap", biomeMap);
-            saveData.storeObject("terrainMap", terrainMap);
-            saveData.store("width", width);
-            saveData.store("height", height);
-            saveData.store("mapObjectIds", mapObjectIds.save());
-            saveData.store("mapPoiIds", mapPoiIds.save());
-            saveData.store("seed", seed);
-
-            return new AsyncSaveSnapshot(saveData, imageCopy);
-        } catch (RuntimeException | Error e) {
-            imageCopy.dispose();
-            throw e;
-        }
+        // save() reuses the cached PNG, so it is cheap enough for the calling thread.
+        return new AsyncSaveSnapshot(save());
     }
 }

@@ -230,7 +230,18 @@ public class WorldSave {
         return currentSave;
     }
 
+    private void createAutoSavePreview() {
+        try {
+            header.createMapPreview(world.getBiomeImage(),
+                    WorldStage.getInstance().getPlayerSprite().getX() / world.getWidthInPixels(),
+                    WorldStage.getInstance().getPlayerSprite().getY() / world.getHeightInPixels());
+        } catch (Exception e) {
+            e.printStackTrace(); // a preview problem must not stop the save
+        }
+    }
+
     public boolean autoSave() {
+        createAutoSavePreview();
         return save("auto save" + SaveLoadScene.instance().getSaveFileSuffix(), AUTO_SAVE_SLOT);
     }
 
@@ -339,6 +350,7 @@ public class WorldSave {
             // Capture all live game state on the calling thread. The world snapshot
             // copies the biome Pixmap and serializes the maps, but defers PNG encoding.
             header.name = text;
+            createAutoSavePreview();
             playerData = currentSave.player.save();
             capturedWorld = currentSave.world.snapshotForAsyncSave();
             worldStageData = WorldStage.getInstance().save();
