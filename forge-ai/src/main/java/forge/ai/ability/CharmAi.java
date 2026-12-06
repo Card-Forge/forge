@@ -13,8 +13,10 @@ import forge.game.spellability.OptionalCost;
 import forge.game.spellability.OptionalCostValue;
 import forge.game.spellability.SpellAbility;
 import forge.util.Aggregates;
+import forge.util.MyRandom;
 import forge.util.collect.FCollection;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -49,10 +51,14 @@ public class CharmAi extends SpellAbilityAi {
             chosenList = choices.subList(1, choices.size());
         } else if ("Triskaidekaphobia".equals(ComputerUtilAbility.getAbilitySourceName(sa))) {
             chosenList = chooseTriskaidekaphobia(choices, ai);
+        } else if (num == 1 && min <= 1 && forge.ai.simulation.FlickerLoopPlan.untapsMana(sa.getHostCard()) > 0
+                && forge.ai.simulation.FlickerLoopPlan.lotusLoop(ai) && untapMode(choices) != null) {
+            // the flicker loop: the creature that came back untaps the big mana source
+            chosenList = Lists.newArrayList(untapMode(choices));
         } else {
             // only randomize if not all possible together
             if (num < choices.size()) {
-                Collections.shuffle(choices);
+                Collections.shuffle(choices, MyRandom.getRandom());
             }
 
             /*
@@ -81,6 +87,14 @@ public class CharmAi extends SpellAbilityAi {
             }
         }
 
+        if (num > 1 && !chosenList.isEmpty() && forge.ai.simulation.FlickerLoopPlan.untapsMana(sa.getHostCard()) > 0
+                && forge.ai.simulation.FlickerLoopPlan.lotusLoop(ai) && untapMode(choices) != null
+                && !chosenList.contains(untapMode(choices))) {
+            // the flicker loop with several modes to choose: the number stays, the Untap mode takes the first place
+            chosenList = new ArrayList<>(chosenList);
+            chosenList.set(0, untapMode(choices));
+        }
+
         // store the choices so they'll get reused
         sa.setChosenList(chosenList);
 
@@ -103,6 +117,15 @@ public class CharmAi extends SpellAbilityAi {
         return super.checkApiLogic(ai, sa);
     }
 
+    private static AbilitySub untapMode(final List<AbilitySub> choices) {
+        for (final AbilitySub sub : choices) {
+            if (sub.getApi() == forge.game.ability.ApiType.Untap) {
+                return sub;
+            }
+        }
+        return null;
+    }
+
     private List<AbilitySub> chooseOptionsAi(SpellAbility sa, List<AbilitySub> choices, final Player ai, boolean isTrigger, int num, int min) {
         List<AbilitySub> chosen = Lists.newArrayList();
         AiController aic = ((PlayerControllerAi) ai.getController()).getAi();
@@ -119,8 +142,8 @@ public class CharmAi extends SpellAbilityAi {
         for (AbilitySub sub : choices) {
             handleDependentModes(sa, chosen, sub);
             sub.setActivatingPlayer(ai);
-            // TODO refactor to obtain the AiAbilityDecision instead, then we can check all to sort by value
-            if (AiPlayDecision.WillPlay == aic.canPlaySa(sub) && canPayForAdditionalMode(sa, chosen, sub, ai)) {
+            // TODO instead of shuffling check all to sort by AiAbilityDecision rating
+            if (SpellApiToAi.Converter.get(sub).canPlayWithSubs(ai, sub).willingToPlay() && canPayForAdditionalMode(sa, chosen, sub, ai)) {
                 if (pawprintLimit > 0) {
                     int curPawprintAmount = AbilityUtils.calculateAmount(sub.getHostCard(), sub.getParamOrDefault("Pawprint", "0"), sub);
                     if (pawprintAmount + curPawprintAmount > pawprintLimit) {
@@ -282,7 +305,7 @@ public class CharmAi extends SpellAbilityAi {
             // Assign generic good choice to fill up choices if necessary 
             if ("Good".equals(sub.getParam("AILogic")) && aic.doTrigger(sub, false)) {
                 goodChoice = sub;
-            } else if (AiPlayDecision.WillPlay == aic.canPlaySa(sub)) {
+            } else if (SpellApiToAi.Converter.get(sub).canPlayWithSubs(ai, sub).willingToPlay()) {
                 chosen.add(sub);
                 if (chosen.size() == min) {
                     break; // enough choices
@@ -301,8 +324,12 @@ public class CharmAi extends SpellAbilityAi {
     }
 
     private void handleDependentModes(SpellAbility sa, List<AbilitySub> chosen, AbilitySub sub) {
-        if (sub.hasParam("TargetUnique") && !chosen.isEmpty()) {
-            // support "Each mode must target a different..."
+        // ensure once one mode found a viable X others reuse it to avoid screwing up
+        if (chosen.isEmpty() && sa.costHasManaX()) {
+            sa.setXManaCostPaid(null);
+        }
+        // support "Each mode must target a different..."
+        if (!chosen.isEmpty() && sub.hasParam("TargetUnique")) {
             sa.setSubAbility(null);
             CharmEffect.chainAbilities(sa, chosen);
             sa.appendSubAbility(sub);
@@ -352,6 +379,15 @@ public class CharmAi extends SpellAbilityAi {
             return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
         }
         return super.chkDrawbackWithSubs(aiPlayer, ab);
+    }
+
+    @Override
+    protected AiAbilityDecision doTriggerNoCost(final Player aiPlayer, final SpellAbility sa, final boolean mandatory) {
+        // trying to retarget a copy, so leave the modes alone
+        if (sa.isCopied()) {
+            return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+        }
+        return super.doTriggerNoCost(aiPlayer, sa, mandatory);
     }
 
 }

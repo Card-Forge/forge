@@ -104,7 +104,7 @@ public final class GameActionUtil {
                 lkicheck = true;
             }
 
-            // 601.3e
+            // CR 601.3e
             if (lkicheck) {
                 // double freeze tracker, so it doesn't update view
                 game.getTracker().freeze();
@@ -167,6 +167,19 @@ public final class GameActionUtil {
                         newSA.setIntrinsic(inst.isIntrinsic());
 
                         alternatives.add(newSA);
+                    } else if (keyword.startsWith("Beam me up")) {
+                        if (!source.isInZone(ZoneType.Graveyard)) {
+                            continue;
+                        }
+
+                        final SpellAbility beamSA = getGraveyardSpellByKeyword(inst, sa, activator,
+                                AlternativeCost.BeamMeUp);
+                        // "if you also return a creature you control to its owner's hand" is an
+                        // additional cost, so with nothing to return the spell is simply not castable
+                        beamSA.getPayCosts().add(new Cost(
+                                "Return<1/Creature.YouCtrl+canBeBeamedUp/creature>", false));
+
+                        alternatives.add(beamSA);
                     } else if (keyword.startsWith("Flashback")) {
                         if (!source.isInZone(ZoneType.Graveyard)) {
                             continue;
@@ -234,16 +247,24 @@ public final class GameActionUtil {
                 }
 
                 // some needs to check after ability was put on the stack
-                if (game.getAction().hasStaticAbilityAffectingZone(ZoneType.Stack, StaticAbilityLayer.ABILITIES)) {
-                    Map<StaticAbility, CardPlayOption> oldMayPlay = source.getMayPlay();
-                    Zone oldZone = source.getLastKnownZone();
-                    Card stackCopy = source;
+                final Map<StaticAbility, CardPlayOption> oldMayPlay = source.getMayPlay();
+                final Zone oldZone = source.getLastKnownZone();
+                Card stackCopy = source;
+                boolean checkOnStack = game.getAction().hasStaticAbilityAffectingZone(ZoneType.Stack, StaticAbilityLayer.ABILITIES);
+                if (checkOnStack) {
                     if (!source.isLKI()) {
                         stackCopy = CardCopyService.getLKICopy(source);
                     }
                     stackCopy.setLastKnownZone(game.getStackZone());
                     stackCopy.setCastFrom(oldZone);
                     stackCopy.setCastSA(sa);
+                    // The check above only says that some static ability somewhere applies to the stack. Two full static
+                    // checks (this one and the reset below) are only worth it if one of them can affect this very spell.
+                    // An LKI source is the card itself and not a throwaway copy, so keep the full check for that case.
+                    checkOnStack = stackCopy == source
+                            || game.getAction().hasStaticAbilityAffectingCard(ZoneType.Stack, stackCopy);
+                }
+                if (checkOnStack) {
                     lkicheck = true;
 
                     stackCopy.clearStaticChangedCardKeywords(false);
@@ -335,14 +356,17 @@ public final class GameActionUtil {
                     && sa.getPayCosts().getCostMana().getXMin() > 0)) && o.getPayManaCost() == PayManaCost.NO) {
                 continue;
             }
+            // CR 118.9a: only one alternative cost
+            if (o.getAltManaCost() != null && sa.getAlternativeCost() != null) {
+                continue;
+            }
             // Timeline Culler overrides zone restriction
             if (sa.isKeyword(Keyword.WARP) && !sa.getHostCard().equals(o.getHost())) {
                 continue;
             }
             final Card host = o.getHost();
 
-            SpellAbility newSA = null;
-
+            SpellAbility newSA;
             if (o.getPayManaCost() == PayManaCost.NO) {
                 newSA = sa.copyWithNoManaCost(activator);
                 newSA.setBasicSpell(false);
@@ -404,6 +428,10 @@ public final class GameActionUtil {
 
         Card source = sa.getHostCard();
         final Game game = source.getGame();
+        // a spell whose host is in play can never be cast, so no optional cost of it can be offered
+        if (source.isInPlay()) {
+            return costs;
+        }
         boolean lkicheck = false;
 
         Card newHost = sa.getAlternateHost(source);
@@ -412,7 +440,7 @@ public final class GameActionUtil {
             lkicheck = true;
         }
 
-        // 601.3e
+        // CR 601.3e
         if (lkicheck) {
             // double freeze tracker, so it doesn't update view
             game.getTracker().freeze();
@@ -480,11 +508,9 @@ public final class GameActionUtil {
               costs.add(new OptionalCostValue(OptionalCost.PromiseGift, cost));
             } else if (keyword.startsWith("Kicker")) {
                 String[] sCosts = TextUtil.split(keyword.substring(6), ':');
-                int numKickers = sCosts.length;
-                for (int j = 0; j < numKickers; j++) {
+                for (int j = 0; j < sCosts.length; j++) {
                     final Cost cost = new Cost(sCosts[j], false);
-                    OptionalCost type = null;
-                    type = j == 0 ? OptionalCost.Kicker1 : OptionalCost.Kicker2;
+                    OptionalCost type = j == 0 ? OptionalCost.Kicker1 : OptionalCost.Kicker2;
                     costs.add(new OptionalCostValue(type, cost));
                 }
             } else if (keyword.equals("Retrace")) {
@@ -936,7 +962,12 @@ public final class GameActionUtil {
         return completeList;
     }
 
-    public static void rollbackAbility(SpellAbility ability, final Zone fromZone, final int zonePosition, CostPayment payment, Card oldCard) {
+    /**
+     * Undoes a cast or activation that couldn't be completed.
+     * @param waitingMark the waiting trigger count before the cast began: only the triggers since then are cleared
+     */
+    public static void rollbackAbility(SpellAbility ability, final Zone fromZone, final int zonePosition, CostPayment payment, Card oldCard,
+            final int waitingMark) {
         // cancel ability during target choosing
         final Game game = ability.getActivatingPlayer().getGame();
 
@@ -1002,12 +1033,12 @@ public final class GameActionUtil {
             ability.setChosenList(null);
         }
 
-        ability.clearTargets();
-
+        //ability.clearTargets();
         ability.resetOnceResolved();
         payment.refundPayment();
-        game.getStack().clearFrozen();
-        game.getTriggerHandler().clearWaitingTriggers();
+
+        game.getStack().setFrozen(false);
+        game.getTriggerHandler().clearWaitingTriggersFrom(waitingMark);
     }
 
 }

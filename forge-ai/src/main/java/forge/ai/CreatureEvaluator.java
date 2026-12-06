@@ -8,14 +8,19 @@ import forge.game.card.CounterEnumType;
 import forge.game.cost.CostPayEnergy;
 import forge.game.keyword.Keyword;
 import forge.game.spellability.SpellAbility;
+import forge.game.staticability.StaticAbility;
 import forge.game.staticability.StaticAbilityAssignCombatDamageAsUnblocked;
 import forge.game.staticability.StaticAbilityCantAttackBlock;
+import forge.game.staticability.StaticAbilityMode;
 import forge.game.staticability.StaticAbilityMustAttack;
 import forge.game.trigger.Trigger;
 import forge.game.trigger.TriggerType;
 
 import java.util.List;
 import java.util.function.Function;
+
+// the evaluator focuses on common abilities that can have impact on their own (or only need very likely conditions)
+// a negative example would be the "CountersRemain" static since it's just not worth the overhead in such a heavily used engine part
 
 public class CreatureEvaluator implements Function<Card, Integer> {
     @Override
@@ -24,9 +29,17 @@ public class CreatureEvaluator implements Function<Card, Integer> {
     }
 
     public int evaluateCreature(final Card c) {
-        return evaluateCreature(c, true, true);
+        return evaluateCreature(c, true, true, false);
     }
     public int evaluateCreature(final Card c, final boolean considerPT, final boolean considerCMC) {
+        return evaluateCreature(c, considerPT, considerCMC, false);
+    }
+    /** Score the creature as a potential untap target, without treating its current untap lock as a loss of value. */
+    public int evaluateCreatureForUntap(final Card c) {
+        return evaluateCreature(c, true, true, true);
+    }
+    private int evaluateCreature(final Card c, final boolean considerPT, final boolean considerCMC,
+            final boolean ignoreCurrentUntapLock) {
         //Card shouldn't be null and AI shouldn't crash since this is just score
         if (c == null)
             return 0;
@@ -69,7 +82,7 @@ public class CreatureEvaluator implements Function<Card, Integer> {
             value += addValue(power * 10, "horses");
         }
 
-        if (StaticAbilityCantAttackBlock.cantBlockBy(c, null)) {
+        if (StaticAbilityCantAttackBlock.cantBlockBy(c, null) || hasUnblockableAttachment(c)) {
             value += addValue(power * 10, "unblockable");
         } else {
             if (StaticAbilityAssignCombatDamageAsUnblocked.assignCombatDamageAsUnblocked(c)
@@ -137,8 +150,11 @@ public class CreatureEvaluator implements Function<Card, Integer> {
         if (c.hasKeyword(Keyword.REACH) && !c.hasKeyword(Keyword.FLYING)) {
             value += addValue(5, "reach");
         }
-        if (c.hasKeyword("CARDNAME can block creatures with shadow as though they didn't have shadow.")) {
-            value += addValue(3, "shadow-block");
+        for (final StaticAbility stAb : c.getStaticAbilities()) {
+            if (stAb.checkConditions(StaticAbilityMode.CanBlockIfShadow)) {
+                value += addValue(3, "shadow-block");
+                break;
+            }
         }
 
         // Protection
@@ -213,14 +229,16 @@ public class CreatureEvaluator implements Function<Card, Integer> {
             value += addValue(1, "untapped");
         }
 
-        if (!c.canUntap(c.getController(), true)) {
-            if (c.isTapped()) {
-                value = addValue(50 + (c.getCMC() * 5), "tapped-useless"); // reset everything - useless
+        if (!ignoreCurrentUntapLock) {
+            if (!c.canUntap(c.getController(), true)) {
+                if (c.isTapped()) {
+                    value = addValue(50 + (c.getCMC() * 5), "tapped-useless"); // reset everything - useless
+                } else {
+                    value -= subValue(50, "doesnt-untap");
+                }
             } else {
-                value -= subValue(50, "doesnt-untap");
+                value -= subValue(10 * c.getCounters(CounterEnumType.STUN), "stunned");
             }
-        } else {
-            value -= subValue(10 * c.getCounters(CounterEnumType.STUN), "stunned");
         }
 
         for (final SpellAbility sa : c.getSpellAbilities()) {
@@ -242,6 +260,10 @@ public class CreatureEvaluator implements Function<Card, Integer> {
             value -= subValue(50, "eot-leaves");
         } else {
             for (Trigger t : c.getTriggers()) {
+                if (t.getParamOrDefault("TriggerDescription", "").startsWith("Landfall")) {
+                    value += addValue(10, "landfall");
+                }
+
                 if (!TriggerType.Phase.equals(t.getMode())) {
                     continue;
                 }
@@ -290,7 +312,6 @@ public class CreatureEvaluator implements Function<Card, Integer> {
     }
 
     private int evaluateSpellAbility(SpellAbility sa) {
-        // Pump abilities
         if (sa.getApi() == ApiType.Pump) {
             // Pump abilities that grant +X/+X to the card
             if ("+X".equals(sa.getParam("NumAtt"))
@@ -316,6 +337,29 @@ public class CreatureEvaluator implements Function<Card, Integer> {
         }
         // default value
         return 10;
+    }
+
+    /**
+     * The generic cantBlockBy(card, null) check cannot recognize abilities without a blocker restriction,
+     * because the rules helper treats a null blocker as no actual blocking matchup. For creature valuation,
+     * an attached static ability that forbids blocking by every blocker is still meaningful evasion.
+     */
+    private static boolean hasUnblockableAttachment(final Card creature) {
+        for (final Card attachment : creature.getAttachedCards()) {
+            for (final StaticAbility ability : attachment.getStaticAbilities()) {
+                if (!ability.checkConditions(StaticAbilityMode.CantBlockBy)
+                        || ability.hasParam("ValidBlocker")
+                        || ability.hasParam("ValidAttackerRelative")
+                        || ability.hasParam("ValidBlockerRelative")
+                        || ability.hasParam("ValidDefender")) {
+                    continue;
+                }
+                if (ability.matchesValidParam("ValidAttacker", creature)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     protected int addValue(int value, String text) {

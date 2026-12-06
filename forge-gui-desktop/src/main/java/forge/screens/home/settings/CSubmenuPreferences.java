@@ -9,25 +9,31 @@ import forge.download.AutoUpdater;
 import forge.game.GameLogVerbosity;
 import forge.gamemodes.net.server.FServerManager;
 import forge.gui.GuiBase;
+import forge.gui.GuiUtils;
 import forge.gui.UiCommand;
+import forge.gui.download.CdnUuidCache;
 import forge.gui.framework.FScreen;
 import forge.gui.framework.ICDoc;
+import forge.gui.util.FontCharacters;
 import forge.localinstance.properties.ForgeConstants;
 import forge.localinstance.properties.ForgeNetPreferences;
 import forge.localinstance.properties.ForgePreferences;
 import forge.localinstance.properties.ForgePreferences.FPref;
-import forge.localinstance.properties.PreferencesStore;
+import forge.localinstance.properties.IPreferences;
 import forge.menus.LayoutMenu;
 import forge.model.FModel;
 import forge.player.GamePlayerUtil;
 import forge.screens.deckeditor.CDeckEditorUI;
 import forge.screens.deckeditor.controllers.CEditorTokenViewer;
+import forge.screens.home.quest.DialogChooseSets;
+import forge.screens.home.welcome.WelcomeWizardDialog;
 import forge.sound.MusicPlaylist;
 import forge.sound.SoundSystem;
 import forge.toolbox.FComboBox;
 import forge.toolbox.FComboBoxPanel;
 import forge.toolbox.FLabel;
 import forge.toolbox.FOptionPane;
+import forge.util.FileUtil;
 import forge.util.Localizer;
 import forge.view.arcane.PlayArea;
 import org.apache.commons.lang3.StringUtils;
@@ -110,13 +116,14 @@ public enum CSubmenuPreferences implements ICDoc {
         lstControls.add(Pair.of(view.getCbScaleLarger(), FPref.UI_SCALE_LARGER));
         lstControls.add(Pair.of(view.getCbRenderBlackCardBorders(), FPref.UI_RENDER_BLACK_BORDERS));
         lstControls.add(Pair.of(view.getCbShowActionableHighlights(), FPref.UI_SHOW_ACTIONABLE_HIGHLIGHTS));
+        lstControls.add(Pair.of(view.getCbShowAutoTapPreview(), FPref.UI_SHOW_AUTOTAP_PREVIEW));
         lstControls.add(Pair.of(view.getCbShowLinkedExileCards(), FPref.UI_SHOW_LINKED_EXILE_CARDS));
         lstControls.add(Pair.of(view.getCbLargeCardViewers(), FPref.UI_LARGE_CARD_VIEWERS));
         lstControls.add(Pair.of(view.getCbSmallDeckViewer(), FPref.UI_SMALL_DECK_VIEWER));
         lstControls.add(Pair.of(view.getCbRandomArtInPools(), FPref.UI_RANDOM_ART_IN_POOLS));
         lstControls.add(Pair.of(view.getCbEnforceDeckLegality(), FPref.ENFORCE_DECK_LEGALITY));
         lstControls.add(Pair.of(view.getCbPerformanceMode(), FPref.PERFORMANCE_MODE));
-        lstControls.add(Pair.of(view.getCbExperimentalRestore(), FPref.MATCH_EXPERIMENTAL_RESTORE));
+        //lstControls.add(Pair.of(view.getCbExperimentalRestore(), FPref.MATCH_EXPERIMENTAL_RESTORE));
         lstControls.add(Pair.of(view.getCbOrderHand(), FPref.UI_ORDER_HAND));
         lstControls.add(Pair.of(view.getCbFilteredHands(), FPref.FILTERED_HANDS));
         lstControls.add(Pair.of(view.getCbCloneImgSource(), FPref.UI_CLONE_MODE_SOURCE));
@@ -125,8 +132,8 @@ public enum CSubmenuPreferences implements ICDoc {
         lstControls.add(Pair.of(view.getCbRemoveArtifacts(), FPref.DECKGEN_ARTIFACTS));
         lstControls.add(Pair.of(view.getCbSingletons(), FPref.DECKGEN_SINGLETONS));
         lstControls.add(Pair.of(view.getCbEnableAICheats(), FPref.UI_ENABLE_AI_CHEATS));
+        lstControls.add(Pair.of(view.getCbAiFlatMonteCarlo(), FPref.MATCH_AI_FLAT_MONTE_CARLO));
         lstControls.add(Pair.of(view.getCbEnableUnknownCards(), FPref.UI_LOAD_UNKNOWN_CARDS));
-        lstControls.add(Pair.of(view.getCbEnableNonLegalCards(), FPref.UI_LOAD_NONLEGAL_CARDS));
         lstControls.add(Pair.of(view.getCbAllowCustomCardsDeckConformance(), FPref.ALLOW_CUSTOM_CARDS_IN_DECKS_CONFORMANCE));
         lstControls.add(Pair.of(view.getCbImageFetcher(), FPref.UI_ENABLE_ONLINE_IMAGE_FETCHER));
         lstControls.add(Pair.of(view.getCbDisableCardImages(), FPref.UI_DISABLE_CARD_IMAGES));
@@ -164,8 +171,7 @@ public enum CSubmenuPreferences implements ICDoc {
         lstControls.add(Pair.of(view.getCbShowDraftRanking(), FPref.UI_OVERLAY_DRAFT_RANKING));
         lstControls.add(Pair.of(view.getCbAiPicker(), FPref.UI_ENABLE_AI_PICKER));
 
-
-        for(final Pair<JCheckBox, FPref> kv : lstControls) {
+        for (final Pair<JCheckBox, FPref> kv : lstControls) {
           kv.getKey().addItemListener(arg0 -> {
               if (updating) { return; }
 
@@ -180,7 +186,12 @@ public enum CSubmenuPreferences implements ICDoc {
             FModel.getMagicDb().setEnableSmartCardArtSelection(isEnabled);
         });
 
+        updateExcludedSetsButton();
+        view.getBtnExcludedSets().setCommand((UiCommand) CSubmenuPreferences.this::chooseExcludedSets);
+
         view.getBtnReset().setCommand((UiCommand) CSubmenuPreferences.this::resetForgeSettingsToDefault);
+
+        view.getBtnReplayWelcomeWizard().setCommand((UiCommand) WelcomeWizardDialog::replay);
 
         view.getBtnDeleteEditorUI().setCommand((UiCommand) CSubmenuPreferences.this::resetDeckEditorLayout);
 
@@ -203,8 +214,11 @@ public enum CSubmenuPreferences implements ICDoc {
         initializeGameLogVerbosityComboBox();
         initializeCloseActionComboBox();
         initializeDefaultFontSizeComboBox();
+        initializeFontFamilyComboBox(view.getCbpFontFamilyComboBoxPanel(), FPref.UI_FONT_FAMILY);
+        initializeFontFamilyComboBox(view.getCbpCardTextFontFamilyComboBoxPanel(), FPref.UI_CARD_IMAGE_RENDER_FONT_FAMILY);
         initializeCardArtFormatComboBox();
         initializeCardArtPreference();
+        initializeCardDownloadLanguageComboBox();
         initializeAutoUpdaterComboBox();
         initializeServerUPnPComboBox();
         initializeMulliganRuleComboBox();
@@ -223,6 +237,7 @@ public enum CSubmenuPreferences implements ICDoc {
         initializeCounterDisplayTypeComboBox();
         initializeCounterDisplayLocationComboBox();
         initializeGraveyardOrderingComboBox();
+        initializeUndoModeComboBox();
         initializePlayerNameButton();
         initializeServerPortButton();
         initializeAfkTimeoutButton();
@@ -281,6 +296,11 @@ public enum CSubmenuPreferences implements ICDoc {
             kv.getKey().setSelected(prefs.getPrefBoolean(kv.getValue()));
         }
         view.getTxtActionableHighlightColor().setText(prefs.getPref(FPref.UI_ACTIONABLE_HIGHLIGHT_COLOR));
+        // The welcome wizard can change these after the screen was built
+        initializeStackGroupPermanentsComboBox();
+        initializeUndoModeComboBox();
+        initializeDefaultLanguageComboBox();
+        view.getCbpCardDownloadLangComboBoxPanel().setSelectedItem(savedCardDownloadLanguageLabel());
         view.reloadShortcuts();
 
         SwingUtilities.invokeLater(() -> view.getCbRemoveSmall().requestFocusInWindow());
@@ -299,6 +319,14 @@ public enum CSubmenuPreferences implements ICDoc {
             update();
             Singletons.getControl().restartForge();
         }
+    }
+
+    private void updateExcludedSetsButton() {
+        view.getBtnExcludedSets().setText(localizer.getMessage("lblExcludedSetsCount", FModel.getExcludedEditionCodes().size()));
+    }
+
+    private void chooseExcludedSets() {
+        DialogChooseSets.forExcludedSets(this::updateExcludedSetsButton);
     }
 
     private void resetDeckEditorLayout() {
@@ -386,21 +414,7 @@ public enum CSubmenuPreferences implements ICDoc {
     }
 
     private void initializeDefaultLanguageComboBox() {
-    	final File lang_root = new File(ForgeConstants.LANG_DIR);
-    	final File[] files = lang_root.listFiles();
-    	final List<String> allLanguages = new ArrayList<>();
-    	for ( File file : files ) {
-    		if ( !file.isFile() ) {
-    			continue;
-    		}
-    		String languageName = file.getName();
-    		if (!languageName.endsWith(".properties")) {
-    			continue;
-    		}
-    		allLanguages.add(languageName.replace(".properties", ""));
-    	}
-        final String [] choices = new String[ allLanguages.size() ];
-        allLanguages.toArray( choices );
+        final String[] choices = ForgeConstants.getAvailableLanguages().toArray(new String[0]);
         final FPref userSetting = FPref.UI_LANGUAGE;
         final FComboBoxPanel<String> panel = this.view.getCbpDefaultLanguageComboBoxPanel();
         final FComboBox<String> comboBox = createComboBox(choices, userSetting);
@@ -416,6 +430,48 @@ public enum CSubmenuPreferences implements ICDoc {
         final FComboBox<String> comboBox = createComboBox(updatePaths, updatePreference);
         final String selectedItem = this.prefs.getPref(updatePreference);
         panel.setComboBox(comboBox, selectedItem);
+    }
+
+    private void initializeCardDownloadLanguageComboBox() {
+        final Map<String, String> cardLangMapping = ForgeConstants.getScryfallCardLanguageMapping();
+        final String[] localizedOptions = cardLangMapping.keySet().toArray(new String[0]);
+
+        final FPref cardLangPreference = FPref.UI_CARD_DOWNLOAD_LANG;
+
+        final FComboBoxPanel<String> panel = this.view.getCbpCardDownloadLangComboBoxPanel();
+        final FComboBox<String> comboBox = createLocalizedComboBox(localizedOptions, cardLangPreference, cardLangMapping);
+        comboBox.addItemListener(e -> applyPreferredLanguageAvailability());
+
+        panel.setComboBox(comboBox, savedCardDownloadLanguageLabel());
+
+        final JCheckBox cbPreferLang = this.view.getCbPreferLangForUniqueCards();
+        cbPreferLang.setSelected(this.prefs.getPrefBoolean(FPref.UI_PREFER_LANG_FOR_UNIQUE_CARDS));
+        cbPreferLang.addItemListener(e -> {
+            this.prefs.setPref(FPref.UI_PREFER_LANG_FOR_UNIQUE_CARDS, String.valueOf(cbPreferLang.isSelected()));
+            this.prefs.save();
+            applyPreferredLanguageAvailability();
+        });
+
+        applyPreferredLanguageAvailability();
+    }
+
+    private String savedCardDownloadLanguageLabel() {
+        final String savedCode = this.prefs.getPref(FPref.UI_CARD_DOWNLOAD_LANG);
+        return ForgeConstants.getScryfallCardLanguageMapping().entrySet().stream()
+                .filter(entry -> entry.getValue().equals(savedCode))
+                .map(Map.Entry::getKey)
+                .findFirst()
+                .orElse("English");
+    }
+
+    private void applyPreferredLanguageAvailability() {
+        String langCode = this.prefs.getPref(FPref.UI_CARD_DOWNLOAD_LANG);
+        boolean preferForUnique = this.prefs.getPrefBoolean(FPref.UI_PREFER_LANG_FOR_UNIQUE_CARDS);
+        if (!preferForUnique || langCode == null || langCode.isEmpty() || "en".equalsIgnoreCase(langCode)) {
+            FModel.getMagicDb().setPreferredLanguageAvailability(null);
+        } else {
+            FModel.getMagicDb().setPreferredLanguageAvailability((setCode, cn) -> CdnUuidCache.isAvailableInLanguage(setCode, cn, langCode));
+        }
     }
 
     private void initializeServerUPnPComboBox() {
@@ -460,6 +516,37 @@ public enum CSubmenuPreferences implements ICDoc {
         final FComboBox<String> comboBox = createComboBox(choices, userSetting);
         final String selectedItem = this.prefs.getPref(userSetting);
         panel.setComboBox(comboBox, selectedItem);
+    }
+
+    private void initializeFontFamilyComboBox(final FComboBoxPanel<String> panel, final FPref userSetting) {
+        final String defaultLabel = localizer.getMessage("lblDefault");
+        final Map<String, String> mapping = new LinkedHashMap<>();
+        mapping.put(defaultLabel, "");
+        for (final String family : GuiUtils.getInstalledFontFamilies()) {
+            mapping.put(family, family);
+        }
+        final FComboBox<String> comboBox = new FComboBox<>(mapping.keySet().toArray(new String[0]));
+        comboBox.putClientProperty("JComboBox.isTableCellEditor", Boolean.TRUE); //arrow keys move through the list without choosing each font they pass
+        comboBox.addItemListener(e -> {
+            if (e.getStateChange() != ItemEvent.SELECTED) {
+                return;
+            }
+            final String family = mapping.get(comboBox.getSelectedItem());
+            final String saved = this.prefs.getPref(userSetting);
+            if (family.equals(saved)) {
+                return; //also the selection put back after a cancel
+            }
+            final String warning = family.isEmpty() ? null : FontCharacters.getMissingWarning(this.prefs.getPref(FPref.UI_LANGUAGE),
+                    FileUtil::readFile, new Font(family, Font.PLAIN, 1)::canDisplay);
+            if (warning != null && !FOptionPane.showConfirmDialog(warning, family, localizer.getMessage("lblApplyAnyway"), localizer.getMessage("lblCancel"), false)) {
+                SwingUtilities.invokeLater(() -> comboBox.setSelectedItem(mapping.containsKey(saved) ? saved : defaultLabel));
+                return;
+            }
+            this.prefs.setPref(userSetting, family);
+            this.prefs.save();
+        });
+        final String saved = this.prefs.getPref(userSetting);
+        panel.setComboBox(comboBox, mapping.containsKey(saved) ? saved : defaultLabel);
     }
 
     private void initializeCardArtFormatComboBox() {
@@ -520,7 +607,8 @@ public enum CSubmenuPreferences implements ICDoc {
     private void initializeCardArtPreference() {
         final String latestOpt = Localizer.getInstance().getMessage("latestArtOpt");
         final String originalOpt = Localizer.getInstance().getMessage("originalArtOpt");
-        final String [] choices = {latestOpt, originalOpt};
+        final String originalBlackOpt = Localizer.getInstance().getMessage("originalBlackBorderArtOpt");
+        final String [] choices = {latestOpt, originalOpt, originalBlackOpt};
         final FPref uiPreferredArt = FPref.UI_PREFERRED_ART;
 
         final FComboBoxPanel<String> panel = this.view.getCbpCardArtPreference();
@@ -530,13 +618,15 @@ public enum CSubmenuPreferences implements ICDoc {
             if (artPreference == null)
                 artPreference = latestOpt;  // default, just in case
             boolean latestArt = artPreference.equalsIgnoreCase(latestOpt);
+            boolean blackBorder = artPreference.equalsIgnoreCase(originalBlackOpt);
             boolean coreExpFilter = FModel.getMagicDb().isCoreExpansionOnlyFilterSet();
-            FModel.getMagicDb().setCardArtPreference(latestArt, coreExpFilter);
+            FModel.getMagicDb().setCardArtPreference(latestArt, coreExpFilter, blackBorder);
             String preferenceOpt = FModel.getMagicDb().getCardArtPreferenceName();
             CSubmenuPreferences.this.prefs.setPref(uiPreferredArt, preferenceOpt);
             CSubmenuPreferences.this.prefs.save();
         });
-        final String selectedItem = FModel.getMagicDb().cardArtPreferenceIsLatest() ? latestOpt : originalOpt;
+        final String selectedItem = FModel.getMagicDb().cardArtPreferenceIsLatest() ? latestOpt
+                : (FModel.getMagicDb().cardArtPreferenceIsBlackBorder() ? originalBlackOpt : originalOpt);
         panel.setComboBox(comboBox, selectedItem);
 
         final JCheckBox coreExpFilter = this.view.getCbCardArtCoreExpansionsOnlyOpt();
@@ -544,8 +634,9 @@ public enum CSubmenuPreferences implements ICDoc {
         coreExpFilter.setSelected(selected);
         coreExpFilter.addItemListener(e -> {
             boolean latestArt = FModel.getMagicDb().cardArtPreferenceIsLatest();
+            boolean blackBorder = FModel.getMagicDb().cardArtPreferenceIsBlackBorder();
             boolean coreExpFilter1 = e.getStateChange() == ItemEvent.SELECTED;
-            FModel.getMagicDb().setCardArtPreference(latestArt, coreExpFilter1);
+            FModel.getMagicDb().setCardArtPreference(latestArt, coreExpFilter1, blackBorder);
             String preferenceOpt = FModel.getMagicDb().getCardArtPreferenceName();
             CSubmenuPreferences.this.prefs.setPref(uiPreferredArt, preferenceOpt);
             CSubmenuPreferences.this.prefs.save();
@@ -602,6 +693,15 @@ public enum CSubmenuPreferences implements ICDoc {
         };
         final FPref userSetting = FPref.UI_AUTO_DECISION_MODE;
         final FComboBoxPanel<String> panel = this.view.getAutoDecisionModeComboBoxPanel();
+        final FComboBox<String> comboBox = createComboBox(elems, userSetting);
+        final String selectedItem = this.prefs.getPref(userSetting);
+        panel.setComboBox(comboBox, selectedItem);
+    }
+
+    private void initializeUndoModeComboBox() {
+        final String[] elems = {ForgeConstants.UNDO_MODE_OFF, ForgeConstants.UNDO_MODE_SINGLE, ForgeConstants.UNDO_MODE_FREE};
+        final FPref userSetting = FPref.UI_UNDO_MODE;
+        final FComboBoxPanel<String> panel = this.view.getCbpUndoMode();
         final FComboBox<String> comboBox = createComboBox(elems, userSetting);
         final String selectedItem = this.prefs.getPref(userSetting);
         panel.setComboBox(comboBox, selectedItem);
@@ -694,7 +794,7 @@ public enum CSubmenuPreferences implements ICDoc {
 
     }
 
-    private <E> FComboBox<E> createComboBox(final E[] items, final PreferencesStore.IPref setting) {
+    private <E> FComboBox<E> createComboBox(final E[] items, final IPreferences.IPref setting) {
         final FComboBox<E> comboBox = new FComboBox<>(items);
         addComboBoxListener(comboBox, setting);
         return comboBox;
@@ -702,7 +802,7 @@ public enum CSubmenuPreferences implements ICDoc {
 
     private <E> FComboBox<E> createLocalizedComboBox(
             final E[] localizedItems,
-            final PreferencesStore.IPref setting,
+            final IPreferences.IPref setting,
             final Map<E, String> mapping) {
 
         //Step 1: Create the combo box
@@ -715,7 +815,7 @@ public enum CSubmenuPreferences implements ICDoc {
     }
 
 
-    private <E> void addComboBoxListener(final FComboBox<E> comboBox, final PreferencesStore.IPref setting) {
+    private <E> void addComboBoxListener(final FComboBox<E> comboBox, final IPreferences.IPref setting) {
         comboBox.addItemListener(e -> {
             final E selectedType = comboBox.getSelectedItem();
             if (setting instanceof ForgePreferences.FPref) {
@@ -731,7 +831,7 @@ public enum CSubmenuPreferences implements ICDoc {
 
     private <E> void addLocalizedComboBoxListener(
             final FComboBox<E> comboBox,
-            final PreferencesStore.IPref setting,
+            final IPreferences.IPref setting,
             final Map<E, String> mapping) {
 
         comboBox.addItemListener(e -> {

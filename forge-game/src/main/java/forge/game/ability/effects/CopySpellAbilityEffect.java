@@ -1,5 +1,7 @@
 package forge.game.ability.effects;
 
+import forge.game.player.PlayerController;
+import java.util.Collections;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.Lists;
 import forge.game.Game;
@@ -80,6 +82,8 @@ public class CopySpellAbilityEffect extends SpellAbilityEffect {
         }
 
         List<Player> controllers = AbilityUtils.getDefinedPlayers(card, sa.getParam("Controller"), sa);
+        // CR 405.3: copies put on the stack at the same time go on in APNAP order, the active player's lowest
+        sortAPNAP(sa, controllers);
 
         boolean isOptional = sa.hasParam("Optional");
 
@@ -94,7 +98,8 @@ public class CopySpellAbilityEffect extends SpellAbilityEffect {
             }
 
             for (SpellAbility chosenSA : copySpells) {
-                if (isOptional && !controller.getController().confirmAction(sa, null, Localizer.getInstance().getMessage("lblDoyouWantCopyTheSpell", chosenSA.getHostCard().getTranslatedName()), null)) {
+                if (isOptional && !controller.getController().confirmAction(sa, null, Localizer.getInstance().getMessage("lblDoyouWantCopyTheSpell", chosenSA.getHostCard().getTranslatedName()), chosenSA.getHostCard(),
+                        PlayerController.affectedCardsParams(Collections.singletonList(chosenSA.getHostCard())))) {
                     continue;
                 }
 
@@ -106,8 +111,7 @@ public class CopySpellAbilityEffect extends SpellAbilityEffect {
                     }
 
                     FCollection<GameEntity> all = new FCollection<>(IterableUtil.filter(targetedSA.getTargetRestrictions().getAllCandidates(targetedSA), GameObjectPredicates.restriction(sa.getParam("CopyForEachCanTarget").split(","), sa.getActivatingPlayer(), card, sa)));
-                    // Remove targeted players because getAllCandidates include all the valid players
-                    all.removeAll(getTargetPlayers(targetedSA));
+                    all.removeAll(getTargetEntities(targetedSA));
 
                     if (sa.hasParam("ChooseOnlyOne")) { // Beamsplitter Mage
                         GameEntity choice = controller.getController().chooseSingleEntityForEffect(all, sa, Localizer.getInstance().getMessage("lblChooseOne"), null);
@@ -136,9 +140,9 @@ public class CopySpellAbilityEffect extends SpellAbilityEffect {
 
                     FCollection<GameEntity>  newTgts = new FCollection<>();
                     for (GameEntity e : tgts) {
-                        if (e instanceof Player) { // Zevlor
+                        if (e instanceof Player p) { // Zevlor
                             FCollection<GameEntity> choices = new FCollection<>(e);
-                            choices.addAll(((Player) e).getCardsIn(ZoneType.Battlefield));
+                            choices.addAll(p.getCardsIn(ZoneType.Battlefield));
                             newTgts.add(controller.getController().chooseSingleEntityForEffect(choices, sa, Localizer.getInstance().getMessage("lblChooseOne"), null));
                         } else { // Ivy
                             newTgts.add(e);
@@ -154,9 +158,6 @@ public class CopySpellAbilityEffect extends SpellAbilityEffect {
                 } else {
                     for (int i = 0; i < amount; i++) {
                         SpellAbility copy = CardFactory.copySpellAbilityAndPossiblyHost(sa, chosenSA, controller);
-                        if (sa.hasParam("IgnoreFreeze")) {
-                            copy.putParam("IgnoreFreeze", "True");
-                        }
                         if (sa.hasParam("MayChooseTarget")) {
                             copy.setMayChooseNewTargets(true);
                         }

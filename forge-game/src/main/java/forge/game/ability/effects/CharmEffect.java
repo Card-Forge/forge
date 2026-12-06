@@ -2,7 +2,11 @@ package forge.game.ability.effects;
 
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 
+import forge.game.ability.AbilityKey;
+import forge.game.trigger.TriggerType;
+import forge.util.Expressions;
 import org.apache.commons.lang3.StringUtils;
 
 import com.google.common.collect.Lists;
@@ -201,6 +205,19 @@ public class CharmEffect extends SpellAbilityEffect {
         return "";
     }
 
+    private static void faceDilemma(final Player chooser, final boolean random) {
+        chooser.incDilemmasFacedThisTurn();
+        final Map<AbilityKey, Object> runParams = AbilityKey.mapFromPlayer(chooser);
+        if (random) {
+            runParams.put(AbilityKey.Random, true);
+        }
+        // Modes are chosen while casting/activating, before costs are paid and before the stack is frozen.
+        // Hold the trigger as waiting so it only goes on the stack once the spell/ability was actually put on
+        // the stack (unfreezeStack runs waiting triggers); if the player backs out, GameActionUtil.rollbackAbility
+        // clears the waiting triggers so "whenever you face a dilemma" doesn't fire for a cancelled cast.
+        chooser.getGame().getTriggerHandler().runTrigger(TriggerType.FacesDilemma, runParams, true);
+    }
+
     public static boolean makeChoices(SpellAbility sa) {
         // CR 700.2g
         if (sa.isCopied()) {
@@ -239,8 +256,20 @@ public class CharmEffect extends SpellAbilityEffect {
         }
 
         if (sa.hasParam("Random")) {
-            chainAbilities(sa, Aggregates.random(choices, num));
-            return true;
+            boolean random = true;
+            if (sa.getParam("Random").equals("Compare")) {
+                String compare = sa.getParam("RandomCompare");
+                int value = AbilityUtils.calculateAmount(source, sa.getParam("RandomCompareSVar"), sa);
+                random = Expressions.compare(value, compare.substring(0, 2), Integer.parseInt(compare.substring(2)));
+            }
+            if (random) {
+                List<AbilitySub> randomChosen = Aggregates.random(choices, num);
+                chainAbilities(sa, randomChosen);
+                if (!randomChosen.isEmpty()) {
+                    faceDilemma(activator, true);
+                }
+                return true;
+            }
         }
 
         Player chooser = sa.getActivatingPlayer();
@@ -257,6 +286,10 @@ public class CharmEffect extends SpellAbilityEffect {
 
         List<AbilitySub> chosen = chooser.getController().chooseModeForAbility(sa, choices, min, num, canRepeat);
         chainAbilities(sa, chosen);
+
+        if (chosen != null && !chosen.isEmpty()) {
+            faceDilemma(chooser, false);
+        }
 
         // trigger without chosen modes are removed from stack
         if (sa.isTrigger()) {

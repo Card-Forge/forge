@@ -35,6 +35,9 @@ import java.util.concurrent.ConcurrentHashMap;
 public class World implements Disposable, SaveFileContent {
     private WorldData data;
     private Pixmap biomeImage;
+    // PNG form of biomeImage, written to every save as is. Re-encoding the image on each
+    // save would make a one-off memory error in it permanent. Null until first encoded.
+    private byte[] biomeImagePng;
     private long[][] biomeMap;
     public int[][] terrainMap;
     private static final int collisionBit = 0b10000000000000000000000000000000;
@@ -49,6 +52,9 @@ public class World implements Disposable, SaveFileContent {
     private final Random random = new Random();
     private boolean worldDataLoaded = false;
     private Texture globalTexture = null;
+    private final ArrayList<DrawingInformation> drawingInfoCache = new ArrayList<>(32);
+    private Pixmap globalTileDrawing = null;
+    private Pixmap emptyTile = null;
 
     public Random getRandom() {
         return random;
@@ -99,12 +105,15 @@ public class World implements Disposable, SaveFileContent {
     @Override
     public void load(SaveFileData saveFileData) {
 
-        if (biomeImage != null)
+        if (biomeImage != null) {
             biomeImage.dispose();
+            biomeImage = null;
+        }
 
         loadWorldData();
 
         biomeImage = saveFileData.readPixmap("biomeImage");
+        biomeImagePng = saveFileData.get("biomeImage");
         biomeMap = (long[][]) saveFileData.readObject("biomeMap");
         terrainMap = (int[][]) saveFileData.readObject("terrainMap");
 
@@ -123,7 +132,9 @@ public class World implements Disposable, SaveFileContent {
 
         SaveFileData data = new SaveFileData();
 
-        data.store("biomeImage", biomeImage);
+        byte[] png = getBiomeImagePng();
+        if (png != null)
+            data.put("biomeImage", png);
         data.storeObject("biomeMap", biomeMap);
         data.storeObject("terrainMap", terrainMap);
         data.store("width", width);
@@ -158,36 +169,42 @@ public class World implements Disposable, SaveFileContent {
     }
 
     public Pixmap getBiomeSprite(int x, int y) {
-        if (x < 0 || y <= 0 || x >= width || y > height)
-            return new Pixmap(data.tileSize, data.tileSize, Pixmap.Format.RGBA8888);
+        if (x < 0 || y <= 0 || x >= width || y > height) {
+            if (emptyTile == null) {
+                emptyTile = new Pixmap(data.tileSize, data.tileSize, Pixmap.Format.RGBA8888);
+                emptyTile.setColor(0, 0, 0, 0);
+                emptyTile.fill();
+            }
+            return emptyTile;
+        }
+
+        // init exactly once on demand
+        if (globalTileDrawing == null) {
+            globalTileDrawing = new Pixmap(data.tileSize, data.tileSize, Pixmap.Format.RGBA8888);
+        } else {
+            // Clean the existing alpha pixels instead of instantiating a new object
+            globalTileDrawing.setColor(0, 0, 0, 0);
+            globalTileDrawing.fill();
+        }
 
         long biomeIndex = getBiome(x, y);
         int biomeTerrain = getTerrainIndex(x, y);
-        Pixmap drawingPixmap = new Pixmap(data.tileSize, data.tileSize, Pixmap.Format.RGBA8888);
-        ArrayList<DrawingInformation> information = new ArrayList<>();
+
+        drawingInfoCache.clear();
+
         for (int i = 0; i < biomeTexture.length; i++) {
-            if ((biomeIndex & 1L << i) == 0) {
-                continue;
-            }
+            if ((biomeIndex & 1L << i) == 0) continue;
             BiomeTexture regions = biomeTexture[i];
-            if (x <= 0 || y <= 1 || x >= width - 1 || y >= height)//edge
-            {
+            if (x <= 0 || y <= 1 || x >= width - 1 || y >= height) {
                 return regions.getPixmap(biomeTerrain);
             }
 
-
             int neighbors = 0b000_000_000;
-
             int bitIndex = 8;
             for (int ny = 1; ny > -2; ny--) {
                 for (int nx = -1; nx < 2; nx++) {
-                    long otherBiome = getBiome(x + nx, y + ny);
-                    int otherTerrain = getTerrainIndex(x + nx, y + ny);
-
-
-                    if ((otherBiome & 1L << i) != 0 && (biomeTerrain == otherTerrain) | biomeTerrain == 0)
+                    if ((getBiome(x + nx, y + ny) & 1L << i) != 0 && (biomeTerrain == getTerrainIndex(x + nx, y + ny) || biomeTerrain == 0))
                         neighbors |= (1 << bitIndex);
-
                     bitIndex--;
                 }
             }
@@ -201,32 +218,32 @@ public class World implements Disposable, SaveFileContent {
                         bitIndex--;
                     }
                 }
-                information.add(new DrawingInformation(baseNeighbors, regions, 0));
+                drawingInfoCache.add(new DrawingInformation(baseNeighbors, regions, 0));
             }
-            information.add(new DrawingInformation(neighbors, regions, biomeTerrain));
-
+            drawingInfoCache.add(new DrawingInformation(neighbors, regions, biomeTerrain));
         }
+
         int lastFullNeighbour = -1;
         int counter = 0;
-        for (DrawingInformation info : information) {
-            if (info.neighbors == 0b111_111_111)
-                lastFullNeighbour = counter;
+        for (DrawingInformation info : drawingInfoCache) {
+            if (info.neighbors == 0b111_111_111) lastFullNeighbour = counter;
             counter++;
-
         }
         counter = 0;
-        if (lastFullNeighbour < 0 && information.size() != 0)
-            information.get(0).neighbors = 0b111_111_111;
-        for (DrawingInformation info : information) {
+        if (lastFullNeighbour < 0 && !drawingInfoCache.isEmpty()) {
+            drawingInfoCache.get(0).neighbors = 0b111_111_111;
+        }
+        for (DrawingInformation info : drawingInfoCache) {
             if (counter < lastFullNeighbour) {
                 counter++;
                 continue;
             }
-            info.draw(drawingPixmap);
+            info.draw(globalTileDrawing);
         }
-        return drawingPixmap;
 
+        return globalTileDrawing;
     }
+
 
     public int getTerrainIndex(int x, int y) {
         try {
@@ -290,7 +307,7 @@ public class World implements Disposable, SaveFileContent {
 
     public boolean generateNew(long seed) {
         try {
-            if (GuiBase.isAndroid())
+            if (GuiBase.isMobile())
                 GuiBase.getInterface().preventSystemSleep(true);
             final long[] currentTime = {System.currentTimeMillis()};
             long startTime = System.currentTimeMillis();
@@ -707,58 +724,7 @@ public class World implements Disposable, SaveFileContent {
 ///////// draw mini map
 //////////////////
 
-            Pixmap pix = new Pixmap(width * data.miniMapTileSize, height * data.miniMapTileSize, Pixmap.Format.RGBA8888);
-            pix.setColor(1, 0, 0, 1);
-            pix.fill();
-            for (int x = 0; x < width; x++) {
-                for (int y = 0; y < height; y++) {
-                    if (highestBiome(biomeMap[x][y]) >= data.GetBiomes().size()) {
-                        Pixmap smallPixmap = createSmallPixmap(data.roadTileset.tilesetAtlas, data.roadTileset.tilesetName, 0);
-                        pix.drawPixmap(smallPixmap, x * data.miniMapTileSize, y * data.miniMapTileSize);
-                    } else {
-
-                        BiomeData biome = data.GetBiomes().get(highestBiome(biomeMap[x][y]));
-                        int terrainIndex = terrainMap[x][y] & ~terrainMask;
-                        if (terrainIndex > biome.terrain.length) {
-                            Pixmap smallPixmap = createSmallPixmap(biome.tilesetAtlas, biome.tilesetName, 0);
-                            pix.drawPixmap(smallPixmap, x * data.miniMapTileSize, y * data.miniMapTileSize);
-
-                            terrainIndex -= biome.terrain.length;
-                            terrainIndex--;
-                            for (BiomeStructureData structData : biome.structures) {
-                                if (terrainIndex >= structData.mappingInfo.length) {
-                                    terrainIndex -= structData.mappingInfo.length;
-                                    continue;
-                                }
-                                smallPixmap = createSmallPixmap(structData.structureAtlasPath, structData.mappingInfo[terrainIndex].name, 0);
-                                pix.drawPixmap(smallPixmap, x * data.miniMapTileSize, y * data.miniMapTileSize);
-                                break;
-                            }
-                        } else {
-                            Pixmap smallPixmap = createSmallPixmap(biome.tilesetAtlas, biome.tilesetName, terrainIndex);
-                            pix.drawPixmap(smallPixmap, x * data.miniMapTileSize, y * data.miniMapTileSize);
-                        }
-
-                    }
-
-                }
-
-            }
-            for (Map.Entry<String, Pair<Pixmap, HashMap<String, Pixmap>>> entry : pixmapHash.entrySet()) {
-                try {
-                    entry.getValue().getLeft().dispose();
-                } catch (Exception e) {
-                    //e.printStackTrace();
-                }
-                for (Map.Entry<String, Pixmap> pairEntry : entry.getValue().getRight().entrySet()) {
-                    try {
-                        pairEntry.getValue().dispose();
-                    } catch (Exception e) {
-                        //e.printStackTrace();
-                    }
-                }
-            }
-            pixmapHash.clear();
+            Pixmap pix = drawTerrainMiniMap();
             try {
                 drawPixmapNow(pix);
             } catch (Exception e) {
@@ -802,17 +768,113 @@ public class World implements Disposable, SaveFileContent {
             }
             mapMarkerPixmap.dispose();
             biomeImage = pix;
+            biomeImagePng = null;
             measureGenerationTime("sprites", currentTime[0]);
             System.out.println("Generating world took :\t\t" + ((System.currentTimeMillis() - startTime) / 1000f) + " s");
             WorldStage.getInstance().clearCache();
 
-            if (GuiBase.isAndroid())
+            if (GuiBase.isMobile())
                 GuiBase.getInterface().preventSystemSleep(false);
         } catch (Exception e) {
             e.printStackTrace();
             return false;
         }
         return true;
+    }
+
+    private Pixmap drawTerrainMiniMap() {
+        Pixmap pix = new Pixmap(width * data.miniMapTileSize, height * data.miniMapTileSize, Pixmap.Format.RGBA8888);
+        pix.setColor(1, 0, 0, 1);
+        pix.fill();
+        for (int x = 0; x < width; x++) {
+            for (int y = 0; y < height; y++) {
+                if (highestBiome(biomeMap[x][y]) >= data.GetBiomes().size()) {
+                    Pixmap smallPixmap = createSmallPixmap(data.roadTileset.tilesetAtlas, data.roadTileset.tilesetName, 0);
+                    pix.drawPixmap(smallPixmap, x * data.miniMapTileSize, y * data.miniMapTileSize);
+                } else {
+
+                    BiomeData biome = data.GetBiomes().get(highestBiome(biomeMap[x][y]));
+                    int terrainIndex = terrainMap[x][y] & ~terrainMask;
+                    if (terrainIndex > biome.terrain.length) {
+                        Pixmap smallPixmap = createSmallPixmap(biome.tilesetAtlas, biome.tilesetName, 0);
+                        pix.drawPixmap(smallPixmap, x * data.miniMapTileSize, y * data.miniMapTileSize);
+
+                        terrainIndex -= biome.terrain.length;
+                        terrainIndex--;
+                        for (BiomeStructureData structData : biome.structures) {
+                            if (terrainIndex >= structData.mappingInfo.length) {
+                                terrainIndex -= structData.mappingInfo.length;
+                                continue;
+                            }
+                            smallPixmap = createSmallPixmap(structData.structureAtlasPath, structData.mappingInfo[terrainIndex].name, 0);
+                            pix.drawPixmap(smallPixmap, x * data.miniMapTileSize, y * data.miniMapTileSize);
+                            break;
+                        }
+                    } else {
+                        Pixmap smallPixmap = createSmallPixmap(biome.tilesetAtlas, biome.tilesetName, terrainIndex);
+                        pix.drawPixmap(smallPixmap, x * data.miniMapTileSize, y * data.miniMapTileSize);
+                    }
+
+                }
+
+            }
+
+        }
+        for (Map.Entry<String, Pair<Pixmap, HashMap<String, Pixmap>>> entry : pixmapHash.entrySet()) {
+            try {
+                entry.getValue().getLeft().dispose();
+            } catch (Exception e) {
+                //e.printStackTrace();
+            }
+            for (Map.Entry<String, Pixmap> pairEntry : entry.getValue().getRight().entrySet()) {
+                try {
+                    pairEntry.getValue().dispose();
+                } catch (Exception e) {
+                    //e.printStackTrace();
+                }
+            }
+        }
+        pixmapHash.clear();
+        return pix;
+    }
+
+    /**
+     * Redraws the mini map from the saved biome, terrain and point of interest data,
+     * replacing a damaged image stored in a save file.
+     */
+    public void rebuildBiomeImage() {
+        loadWorldData();
+        Pixmap pix = drawTerrainMiniMap();
+
+        TextureAtlas mapMarker = Config.instance().getAtlas(Paths.MAP_MARKER);
+        TextureData texture = mapMarker.getTextures().first().getTextureData();
+        if (!texture.isPrepared())
+            texture.prepare();
+        Pixmap mapMarkerPixmap = texture.consumePixmap();
+        for (PointOfInterest poi : mapPoiIds.getAllPointOfInterest()) {
+            TextureAtlas.AtlasRegion marker = mapMarker.findRegion(poi.getData().type);
+            if (marker == null)
+                continue;
+            int x = (int) ((poi.getPosition().x / data.tileSize) * data.miniMapTileSize) - marker.getRegionWidth() / 2;
+            int y = (int) ((height - (poi.getPosition().y / data.tileSize)) * data.miniMapTileSize) - marker.getRegionHeight() / 2;
+            pix.drawPixmap(mapMarkerPixmap, marker.getRegionX(), marker.getRegionY(),
+                    marker.getRegionWidth(), marker.getRegionHeight(), x, y, marker.getRegionWidth(), marker.getRegionHeight());
+        }
+        mapMarkerPixmap.dispose();
+
+        if (biomeImage != null)
+            biomeImage.dispose();
+        biomeImage = pix;
+        biomeImagePng = null;
+    }
+
+    private byte[] getBiomeImagePng() {
+        if (biomeImagePng == null) {
+            SaveFileData encoded = new SaveFileData();
+            encoded.store("biomeImage", biomeImage);
+            biomeImagePng = encoded.get("biomeImage");
+        }
+        return biomeImagePng;
     }
 
     HashMap<String, Pair<Pixmap, HashMap<String, Pixmap>>> pixmapHash = new HashMap<>();
@@ -941,8 +1003,12 @@ public class World implements Disposable, SaveFileContent {
     }
 
     public void dispose() {
+        drawingInfoCache.clear();
+        Forge.safeDispose(biomeImage, globalTileDrawing, globalTexture, emptyTile);
+    }
 
-        if (biomeImage != null) biomeImage.dispose();
+    public long getSeed() {
+        return seed;
     }
 
     public void setSeed(long seedOffset) {
@@ -955,5 +1021,36 @@ public class World implements Disposable, SaveFileContent {
             System.out.print("Loading auxiliary sprites.\n");
         }
         return globalTexture;
+    }
+
+    public static final class AsyncSaveSnapshot implements Disposable {
+        private SaveFileData data;
+
+        private AsyncSaveSnapshot(SaveFileData data) {
+            this.data = data;
+        }
+
+        public SaveFileData encode() {
+            SaveFileData result = data;
+            if (result == null) {
+                throw new IllegalStateException("Snapshot already consumed");
+            }
+            data = null;
+            return result;
+        }
+
+        @Override
+        public void dispose() {
+            data = null;
+        }
+    }
+
+    public AsyncSaveSnapshot snapshotForAsyncSave() {
+        if (biomeImage == null) {
+            throw new IllegalStateException("World biome image is unavailable");
+        }
+
+        // save() reuses the cached PNG, so it is cheap enough for the calling thread.
+        return new AsyncSaveSnapshot(save());
     }
 }

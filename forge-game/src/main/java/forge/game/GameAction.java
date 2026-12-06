@@ -120,6 +120,11 @@ public class GameAction {
         boolean fromGraveyard = zoneFrom != null && zoneFrom.is(ZoneType.Graveyard);
         boolean wasFacedown = c.isFaceDown();
 
+        // CR 800.4a objects owned by a player who left the game stay out of it
+        if (c.getOwner() != null && !c.getOwner().isInGame()) {
+            return c;
+        }
+
         // Rule 111.8: A token that has left the battlefield can't move to another zone
         if (!c.isSpell() && c.isToken() && !fromBattlefield && zoneFrom != null && !zoneFrom.is(ZoneType.Stack)
                 && (cause == null || !(cause instanceof SpellPermanent || cause.isCastFaceDown()) || !cause.isCastFromPlayEffect())) {
@@ -252,7 +257,7 @@ public class GameAction {
 
             // need to copy counters when card enters another zone than hand or library
             if (StaticAbilityCountersRemain.countersRemain(lastKnownInfo, zoneTo)) {
-                copied.setCounters(Maps.newHashMap(lastKnownInfo.getCounters()));
+                copied.setCounters(HashMultiset.create(lastKnownInfo.getCounters()));
             }
 
             // perpetual stuff
@@ -264,6 +269,10 @@ public class GameAction {
             }
             if (c.hasPerpetual()) {
                 copied.setPerpetual(c);
+            }
+            // CR 123.5
+            if (c.isStickered() && !zoneTo.getZoneType().isHidden()) {
+                copied.setStickers(c);
             }
         }
 
@@ -356,6 +365,7 @@ public class GameAction {
                     }
                 } else if (toBattlefield && !c.isInPlay()) {
                     // was replaced with another Zone Change
+                    cleanStaticEffect(staticEff, copied);
                     if (c.removeChangedState()) {
                         c.updateStateForView();
                     }
@@ -394,29 +404,35 @@ public class GameAction {
         // Handle merged permanent here so all replacement effects are already applied.
         CardCollection mergedCards = null;
         if (fromBattlefield && !toBattlefield && c.hasMergedCard()) {
-            CardCollection cards = new CardCollection(c.getMergedCards());
-            // replace top card with copied card for correct name for human to choose.
-            cards.set(cards.indexOf(c), copied);
-            // 725.3b
+            mergedCards = new CardCollection(c.getMergedCards());
+            // replace top card with copied card for correct name for human to choose
+            mergedCards.set(mergedCards.indexOf(c), copied);
+            // CR 725.3b
             if (cause != null && zoneTo.getZoneType() == ZoneType.Exile) {
-                cards = (CardCollection) cause.getHostCard().getController().getController().orderMoveToZoneList(cards, zoneTo.getZoneType(), cause);
+                mergedCards = (CardCollection) cause.getHostCard().getController().getController().orderMoveToZoneList(mergedCards, zoneTo.getZoneType(), cause);
             } else {
-                cards = (CardCollection) c.getOwner().getController().orderMoveToZoneList(cards, zoneTo.getZoneType(), cause);
+                mergedCards = (CardCollection) c.getOwner().getController().orderMoveToZoneList(mergedCards, zoneTo.getZoneType(), cause);
             }
-            cards.set(cards.indexOf(copied), c);
-            mergedCards = cards;
+            // CR 123.5c
+            if (copied.isStickered()) {
+                Card keeper = c.getOwner().getController().chooseCardToKeepStickers(mergedCards);
+                if (keeper != copied) {
+                    keeper.takeStickersFrom(copied);
+                }
+            }
+            mergedCards.set(mergedCards.indexOf(copied), c);
             if (cause != null) {
                 // Replace sa targeting cards
                 final SpellAbility saTargeting = cause.getSATargetingCard();
                 if (saTargeting != null) {
-                    saTargeting.getTargets().replaceTargetCard(c, cards);
+                    saTargeting.getTargets().replaceTargetCard(c, mergedCards);
                 }
                 // Replace host remembered cards
                 // But not replace RememberLKI, since it wants to refer to the last known info.
                 Card hostCard = cause.getHostCard();
                 if (!cause.hasParam("RememberLKI") && hostCard.isRemembered(c)) {
                     hostCard.removeRemembered(c);
-                    hostCard.addRemembered(cards);
+                    hostCard.addRemembered(mergedCards);
                 }
             }
         }
@@ -578,6 +594,10 @@ public class GameAction {
             c.cleanupExiledWith();
         }
 
+        if (c.isStickered() || copied.isStickered()) {
+            Card.refreshSheetViews(copied.getOwner());
+        }
+
         // play the change zone sound
         game.fireEvent(new GameEventCardChangeZone(c, zoneFrom, zoneTo));
 
@@ -637,7 +657,13 @@ public class GameAction {
                     // Ask controller if it wants to be on top or bottom of other meld.
                     unmeldPosition++;
                 }
+                // CR 123.5c
+                boolean unmeldKeepsStickers = copied.isStickered() && c.getOwner().getController()
+                        .chooseCardToKeepStickers(new CardCollection(List.of(copied, unmeld))) == unmeld;
                 unmeld = changeZone(null, zoneTo, unmeld, position, cause, params);
+                if (unmeldKeepsStickers && unmeld != null) {
+                    unmeld.takeStickersFrom(copied);
+                }
                 storeChangesZoneAll(unmeld, zoneFrom, zoneTo, params);
             }
         } else if (toBattlefield) {
@@ -699,11 +725,11 @@ public class GameAction {
             stAb.setActiveZone(EnumSet.of(ZoneType.Command));
             // needed for ETB lookahead like Bronzehide Lion
             stAb.putParam("AffectedZone", "All");
-            SpellAbilityEffect.addForgetOnMovedTrigger(eff, "Battlefield");
             eff.getOwner().getZone(ZoneType.Command).add(eff);
         }
 
         eff.addRemembered(copied);
+        copied.addLeavesPlayCommand(() -> cleanStaticEffect(eff, copied));
         // refresh needed for canEnchant checks
         checkStaticAbilities(false, Sets.newHashSet(copied), new CardCollection(copied));
         return eff;
@@ -884,6 +910,10 @@ public class GameAction {
     }
     public final Card moveToLibrary(Card c, int libPosition, SpellAbility cause, Map<AbilityKey, Object> params) {
         final PlayerZone library = c.getOwner().getZone(ZoneType.Library);
+        // reordering within the library (Ponder, scry): where the card that was known to be on top is now, nobody is told
+        if (c == c.getOwner().getKnownTopCard() && library.contains(c)) {
+            c.getOwner().setKnownTopCard(null);
+        }
         if (libPosition == -1 || libPosition > library.size()) {
             libPosition = library.size();
         }
@@ -1067,6 +1097,52 @@ public class GameAction {
         return false;
     }
 
+    /**
+     * Cheap pre-check for lookahead checks: does any continuous static ability that applies to {@code zone} (of any
+     * layer) affect {@code card} as it is right now, for example a copy of a spell set up as if it were on the stack?
+     * If none does, a full static check cannot change anything about that card. Deliberately conservative: it also
+     * counts the card's own and hidden static abilities, and ignores layers, since an effect that does not touch the
+     * card at first can only start to apply after another effect that does.
+     */
+    public boolean hasStaticAbilityAffectingCard(final ZoneType zone, final Card card) {
+        final CardCollection preList = new CardCollection(card);
+        for (final Card ca : Iterables.concat(game.getCardsIn(ZoneType.STATIC_ABILITIES_SOURCE_ZONES), preList)) {
+            for (final StaticAbility stAb : Iterables.concat(ca.getStaticAbilities(), ca.getHiddenStaticAbilities())) {
+                if (!stAb.checkConditions(StaticAbilityMode.Continuous)) {
+                    continue;
+                }
+                if (!ZoneType.listValueOf(stAb.getParamOrDefault("AffectedZone", ZoneType.Battlefield.toString())).contains(zone)) {
+                    continue;
+                }
+                if (StaticAbilityContinuous.getAffectedCards(stAb, preList).contains(card)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Cheap pre-check for the ETB replacement lookahead (CR 614.12): could a full static check with {@code lki} (the
+     * card as it would be on the battlefield) substituted for {@code real} (the card where it is now) change
+     * anything? It cannot when no continuous static ability applies to the LKI card, and neither version of the card
+     * has continuous static abilities (or static commands) of its own that could start or stop affecting other
+     * cards. Conservative: any doubt answers true.
+     */
+    public boolean canStaticLookaheadChangeAnything(final ZoneType zone, final Card lki, final Card real) {
+        for (final Card c : new Card[] { lki, real }) {
+            if (!c.getStaticCommandList().isEmpty()) {
+                return true;
+            }
+            for (final StaticAbility stAb : Iterables.concat(c.getStaticAbilities(), c.getHiddenStaticAbilities())) {
+                if (stAb.checkMode(StaticAbilityMode.Continuous)) {
+                    return true;
+                }
+            }
+        }
+        return hasStaticAbilityAffectingCard(zone, lki);
+    }
+
     public final void checkStaticAbilities() {
         checkStaticAbilities(true);
     }
@@ -1074,6 +1150,9 @@ public class GameAction {
         checkStaticAbilities(runEvents, Sets.newHashSet(), CardCollection.EMPTY);
     }
     public final void checkStaticAbilities(final boolean runEvents, final Set<Card> affectedCards, final CardCollectionView preList) {
+        checkStaticAbilities(runEvents, affectedCards, preList, null);
+    }
+    public final void checkStaticAbilities(final boolean runEvents, final Set<Card> affectedCards, final CardCollectionView preList, final Set<Card> enteringWith) {
         if (isCheckingStaticAbilitiesOnHold()) {
             return;
         }
@@ -1136,7 +1215,7 @@ public class GameAction {
                 final CardCollectionView previouslyAffected = affectedPerAbility.get(stAb);
                 final CardCollectionView affectedHere;
                 if (previouslyAffected == null) {
-                    affectedHere = stAb.applyContinuousAbilityBefore(layer, preList);
+                    affectedHere = stAb.applyContinuousAbilityBefore(layer, enteringWith != null && enteringWith.contains(stAb.getHostCard()) ? CardCollection.EMPTY : preList);
                     if (affectedHere != null) {
                         affectedPerAbility.put(stAb, affectedHere);
                     }
@@ -1153,7 +1232,7 @@ public class GameAction {
                         for (final StaticAbility st2 : c.getStaticAbilities()) {
                             if (!staticAbilities.contains(st2) && st2.checkMode(StaticAbilityMode.Continuous) && st2.zonesCheck()) {
                                 toAdd.add(st2);
-                                CardCollectionView newAffected = st2.applyContinuousAbilityBefore(layer, preList);
+                                CardCollectionView newAffected = st2.applyContinuousAbilityBefore(layer, enteringWith != null && enteringWith.contains(st2.getHostCard()) ? CardCollection.EMPTY : preList);
                                 if (newAffected != null) {
                                     affectedPerLayer.computeIfAbsent(layer, l -> Sets.newHashSet()).addAll(newAffected);
                                 }
@@ -1416,9 +1495,13 @@ public class GameAction {
 
         for (int q = 0; q < 9; q++) {
             boolean checkAgain = false;
-            CardCollection cardsToUpdateLKI = new CardCollection();
 
             checkStaticAbilities(false, affectedCards, CardCollection.EMPTY);
+
+            if (performedSBA) {
+                // CR 704.3 each check is a new event, look back to the result of the previous one
+                game.copyLastState();
+            }
 
             CardZoneTable table = new CardZoneTable(game.getLastStateBattlefield(), game.getLastStateGraveyard());
             Map<AbilityKey, Object> mapParams = AbilityKey.newMap();
@@ -1447,7 +1530,6 @@ public class GameAction {
             CardCollection sacrificeList = new CardCollection();
             PlayerCollection spaceSculptors = new PlayerCollection();
             for (final Card c : game.getCardsIn(ZoneType.Battlefield)) {
-                boolean checkAgainCard = false;
                 if (c.hasKeyword(Keyword.SPACE_SCULPTOR)) {
                     spaceSculptors.add(c.getController());
                 }
@@ -1455,7 +1537,7 @@ public class GameAction {
                     // Rule 704.5f - Put into grave (no regeneration) for toughness <= 0
                     if (c.getNetToughness() <= 0) {
                         noRegCreats.add(c);
-                        checkAgainCard = true;
+                        checkAgain = true;
                     } else if (c.hasKeyword(Keyword.INDESTRUCTIBLE)) {
                         //702.12b. A permanent with indestructible can't be destroyed.
                         // Such permanents aren't destroyed by lethal damage, and they
@@ -1467,7 +1549,7 @@ public class GameAction {
                             }
                             desCreats.add(c);
                             c.setHasBeenDealtDeathtouchDamage(false);
-                            checkAgainCard = true;
+                            checkAgain = true;
                         }
                     }
                     // Rule 704.5g - Destroy due to lethal damage
@@ -1478,19 +1560,19 @@ public class GameAction {
                         }
                         desCreats.add(c);
                         c.setHasBeenDealtDeathtouchDamage(false);
-                        checkAgainCard = true;
+                        checkAgain = true;
                     }
                 }
 
-                checkAgainCard |= stateBasedAction_Saga(c, sacrificeList);
-                checkAgainCard |= stateBasedAction_Battle(c, noRegCreats);
-                checkAgainCard |= stateBasedAction_Role(c, unAttachList);
-                checkAgainCard |= stateBasedAction704_attach(c, unAttachList);
-                checkAgainCard |= stateBasedAction_Contraption(c, noRegCreats);
+                checkAgain |= stateBasedAction_Saga(c, sacrificeList);
+                checkAgain |= stateBasedAction_Battle(c, noRegCreats);
+                checkAgain |= stateBasedAction_Role(c, unAttachList);
+                checkAgain |= stateBasedAction704_attach(c, unAttachList);
+                checkAgain |= stateBasedAction_Contraption(c, noRegCreats);
 
-                checkAgainCard |= stateBasedAction704_5q(c); // annihilate +1/+1 counters with -1/-1 ones
+                checkAgain |= stateBasedAction704_5q(c);
 
-                checkAgainCard |= stateBasedAction704_5r(c);
+                checkAgain |= stateBasedAction704_5r(c);
 
                 if (c.hasKeyword("The number of loyalty counters on CARDNAME is equal to the number of Beebles you control.")) {
                     int beeble = CardLists.getValidCardCount(game.getCardsIn(ZoneType.Battlefield), "Beeble.YouCtrl", c.getController(), c, null);
@@ -1504,17 +1586,13 @@ public class GameAction {
                     }
                     // Only check again if counters actually changed
                     if (c.getCounters(CounterEnumType.LOYALTY) != loyal) {
-                        checkAgainCard = true;
+                        checkAgain = true;
                     }
                 }
 
                 // cleanup aura
                 if (c.isAura() && c.isInPlay() && !c.isEnchanting()) {
                     noRegCreats.add(c);
-                    checkAgainCard = true;
-                }
-                if (checkAgainCard) {
-                    cardsToUpdateLKI.add(c);
                     checkAgain = true;
                 }
             }
@@ -1536,6 +1614,7 @@ public class GameAction {
 
                 if ((game.getRules().hasAppliedVariant(GameType.Commander)
                         || game.getRules().hasAppliedVariant(GameType.Brawl)
+                        || game.getRules().hasAppliedVariant(GameType.DuelCommander)
                         || game.getRules().hasAppliedVariant(GameType.Planeswalker)) && !checkAgain) {
                     for (final Card c : p.getCardsIn(ZoneType.Graveyard).threadSafeIterable()) {
                         checkAgain |= stateBasedAction_Commander(c, mapParams);
@@ -1569,7 +1648,6 @@ public class GameAction {
                 orderedNoRegCreats = true;
             }
             for (Card c : noRegCreats) {
-                c.updateWasDestroyed(true);
                 sacrificeDestroy(c, null, mapParams);
             }
 
@@ -1604,10 +1682,6 @@ public class GameAction {
 
             if (game.getCombat() != null) {
                 game.getCombat().removeAbsentCombatants();
-            }
-
-            for (final Card c : cardsToUpdateLKI) {
-                game.updateLastStateForCard(c);
             }
 
             if (checkAgain) {
@@ -1927,7 +2001,8 @@ public class GameAction {
             // then the rest have lost!
             reason = GameEndReason.WinsGameSpellEffect;
             for (Player pl : allPlayers) {
-                if (pl.equals(p)) {
+                // CR 810.8a: the winner's teammates win with them
+                if (p.getSharedTeam().contains(pl)) {
                     continue;
                 }
 
@@ -1950,6 +2025,24 @@ public class GameAction {
                         losers = Lists.newArrayListWithCapacity(3);
                     }
                     losers.add(p);
+                }
+            }
+        }
+
+        // CR 810.8a: a player who loses takes their team out with them
+        if (losers != null) {
+            for (Player p : Lists.newArrayList(losers)) {
+                for (Player mate : p.getSharedTeam()) {
+                    if (losers.contains(mate) || mate.hasLost()) {
+                        continue;
+                    }
+                    // CR 810.8b: a concession takes the team out at once
+                    if (p.conceded()) {
+                        mate.concede();
+                        losers.add(mate);
+                    } else if (mate.loseConditionMet(p.getOutcome().lossState, p.getOutcome().loseConditionSpell)) {
+                        losers.add(mate);
+                    }
                 }
             }
         }
@@ -1994,7 +2087,7 @@ public class GameAction {
         boolean recheck = false;
 
         for (Card c : list) {
-            if (c.getCounters(CounterEnumType.LOYALTY) <= 0) {
+            if (c.getCounters(CounterEnumType.LOYALTY) <= 0 && !c.ignorePlaneswalkerZeroLoyaltyRule()) {
                 noRegCreats.add(c);
                 recheck = true;
             }
@@ -2112,8 +2205,6 @@ public class GameAction {
             c.getController().addSacrificedThisTurn(lkiCopy, source);
             lki.put(c.getController(), lkiCopy);
 
-            c.updateWasDestroyed(true);
-
             Card changed = sacrificeDestroy(c, source, params);
             if (changed != null) {
                 result.add(changed);
@@ -2152,8 +2243,6 @@ public class GameAction {
             activator = sa.getActivatingPlayer();
         }
 
-        //for animation
-        c.updateWasDestroyed(true);
         // Play the Destroy sound
         game.fireEvent(new GameEventCardDestroyed());
 
@@ -2162,6 +2251,12 @@ public class GameAction {
         if (params != null) {
             runParams.putAll(params);
         }
+        // triggers are tested after the card has moved
+        Card destroyedLKI = null;
+        if (params != null && params.get(AbilityKey.LastStateBattlefield) instanceof CardCollectionView lastState) {
+            destroyedLKI = lastState.get(c);
+        }
+        runParams.put(AbilityKey.CardLKI, destroyedLKI != null ? destroyedLKI : CardCopyService.getLKICopy(c));
         game.getTriggerHandler().runTrigger(TriggerType.Destroyed, runParams, false);
 
         final Card sacrificed = sacrificeDestroy(c, sa, params);
@@ -2219,7 +2314,7 @@ public class GameAction {
         reveal(cards, cardOwner, dontRevealToOwner, messagePrefix, true);
     }
     public void reveal(CardCollectionView cards, Player cardOwner, boolean dontRevealToOwner, String messagePrefix, boolean msgAddSuffix) {
-        Card firstCard = Iterables.getFirst(cards, null);
+        Card firstCard = cards.getFirst();
         if (firstCard == null) {
             return;
         }
@@ -2279,7 +2374,7 @@ public class GameAction {
 
         //shuffle
         List<Card> shuffledCards = Lists.newArrayList(p1.getZone(ZoneType.Library).getCards().threadSafeIterable());
-        Collections.shuffle(shuffledCards);
+        Collections.shuffle(shuffledCards, MyRandom.getRandom());
 
         //check a second hand
         List<Card> hand2 = shuffledCards.subList(0,p1.getMaxHandSize());
@@ -2352,6 +2447,11 @@ public class GameAction {
             }
             if (game.isGameOver()) { break; } // conceded during "mulligan" prompt
 
+            // after the mulligans, which shuffle the hand away and redraw up to the maximum hand size
+            for (final Player p1 : game.getPlayers()) {
+                p1.runStartGameScripts();
+            }
+
             game.setAge(GameStage.Play);
 
             //<THIS CODE WILL WORK WITH PHASE = NULL>
@@ -2415,7 +2515,6 @@ public class GameAction {
 
         boolean isFirstGame = lastGameOutcome == null;
         if (isFirstGame) {
-            game.fireEvent(new GameEventFlipCoin()); // Play the Flip Coin sound
             goesFirst = Aggregates.random(game.getPlayers());
         } else {
             for (Player p : game.getPlayers()) {
@@ -2430,6 +2529,10 @@ public class GameAction {
             // This happens in hotseat matches when 2 equal lobbyplayers play.
             // No one of them has lost, so cannot decide who goes first .
             goesFirst = game.getPlayers().get(0); // does not really matter who plays first - it's controlled from the same computer.
+        }
+
+        if (isFirstGame) {
+            game.fireEvent(new GameEventFlipCoin(goesFirst.getView(), true, true));
         }
 
         for (Player p : game.getPlayers()) {
@@ -2567,6 +2670,7 @@ public class GameAction {
 
             if (p.hasLost()) { // the person who should take initiative is gone, it goes to next player
                 takeInitiative(game.getNextPlayerAfter(p), set);
+                return;
             }
 
             game.setHasInitiative(p);
@@ -2596,10 +2700,9 @@ public class GameAction {
             switch (game.getReplacementHandler().run(ReplacementType.Scry, repParams)) {
                 case NotReplaced:
                     break;
-                case Updated: {
+                case Updated:
                     playerScry = (int) repParams.get(AbilityKey.Num);
                     break;
-                }
                 default:
                     continue;
             }
@@ -2654,6 +2757,7 @@ public class GameAction {
                 runParams.put(AbilityKey.ScryBottom, toBottom == null ? 0 : toBottom.size());
                 game.getTriggerHandler().runTrigger(TriggerType.Scry, runParams, false);
             }
+            p.incScryThisTurn();
         }
     }
 

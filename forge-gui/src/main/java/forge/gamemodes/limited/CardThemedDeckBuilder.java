@@ -588,8 +588,8 @@ public class CardThemedDeckBuilder extends DeckGeneratorBase {
                 return format.isLegalCard(card)
                         && card.getRules().getColorIdentity().hasNoColorsExcept(colors)
                         && !deckListNames.contains(card.getName())
-                        && !card.getRules().getAiHints().getRemAIDecks()
-                        && !card.getRules().getAiHints().getRemRandomDecks()
+                        && !forge.card.CardAiHints.isRemovedFromAiDecks(card.getRules())
+                        && !forge.card.CardAiHints.isRemovedFromRandomDecks(card.getRules())
                         && !card.getRules().getMainPart().getType().isLand();
             }
         };
@@ -802,8 +802,8 @@ public class CardThemedDeckBuilder extends DeckGeneratorBase {
         Predicate<PaperCard> possibleFromFullPool = card -> format.isLegalCard(card)
                 && card.getRules().getColorIdentity().hasNoColorsExcept(colors)
                 && !deckListNames.contains(card.getName())
-                && !card.getRules().getAiHints().getRemAIDecks()
-                && !card.getRules().getAiHints().getRemRandomDecks()
+                && !forge.card.CardAiHints.isRemovedFromAiDecks(card.getRules())
+                && !forge.card.CardAiHints.isRemovedFromRandomDecks(card.getRules())
                 && !card.getRules().getMainPart().getType().isLand();
 
         List<PaperCard> possibleList = Lists.newArrayList(pool.getAllCards(possibleFromFullPool));
@@ -860,15 +860,6 @@ public class CardThemedDeckBuilder extends DeckGeneratorBase {
      *            number to add
      */
     private void addManaCurveCards(final Iterable<PaperCard> creatures, int num, String nameForLog) {
-/*        // Add the deck card
-        if(commanderCard.getRules().getMainPart().getType().isCreature()) {
-            keyCards = Iterables.filter(aiPlayables,PaperCard.Predicates.name(commanderCard.getName()));
-            final List<PaperCard> keyCardList = Lists.newArrayList(keyCards);
-            deckList.addAll(keyCardList);
-            aiPlayables.removeAll(keyCardList);
-            rankedColorList.removeAll(keyCardList);
-        }*/
-
         final Map<Integer, Long> creatureCosts = deckList.stream().filter(PaperCardPredicates.IS_CREATURE)
             .collect(Collectors.groupingBy(c -> Ints.constrainToRange(c.getRules().getManaCost().getCMC(), 1, 6), Collectors.counting()));
 

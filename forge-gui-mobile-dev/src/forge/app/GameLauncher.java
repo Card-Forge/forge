@@ -2,18 +2,18 @@ package forge.app;
 
 import com.badlogic.gdx.ApplicationListener;
 import com.badlogic.gdx.Graphics.DisplayMode;
+import com.badlogic.gdx.Graphics.Monitor;
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3Application;
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3ApplicationConfiguration;
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3Clipboard;
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3WindowAdapter;
 import com.badlogic.gdx.graphics.glutils.HdpiMode;
-import com.badlogic.gdx.utils.SharedLibraryLoader;
 import forge.util.HWInfo;
 import forge.Forge;
+import forge.adventure.data.SettingData;
 import forge.adventure.util.Config;
 import io.sentry.protocol.Device;
 import io.sentry.protocol.OperatingSystem;
-import forge.sound.SoundSystem;
 import org.lwjgl.system.Configuration;
 import oshi.SystemInfo;
 
@@ -27,9 +27,7 @@ public class GameLauncher {
         // Place the file "switch_orientation.ini" to your assets folder to make the game switch to landscape orientation (unless desktopMode = true)
         String switchOrientationFile = assetsDir + "switch_orientation.ini";
         // This should fix MAC-OS startup without the need for -XstartOnFirstThread parameter
-        if (SharedLibraryLoader.isMac) {
-            Configuration.GLFW_LIBRARY_NAME.set("glfw_async");
-        }
+        Lwjgl3ApplicationConfiguration.useGlfwAsync();
         //increase MemoryStack to 1MB, default is 64kb
         Configuration.STACK_SIZE.set(1024);
         Lwjgl3ApplicationConfiguration config = new Lwjgl3ApplicationConfiguration();
@@ -111,14 +109,32 @@ public class GameLauncher {
             int tmp = windowHeight; windowHeight = windowWidth; windowWidth = tmp;
         }
 
-        if (Config.instance().getSettingData().fullScreen) {
+        final SettingData settings = Config.instance().getSettingData();
+        //not offered on macOS, where the menu bar and Dock would still cover the window
+        final boolean borderless = settings.fullScreen && settings.borderlessFullScreen && !forge.util.OperatingSystem.isMac();
+        Forge.setBorderlessFullscreen(borderless);
+        if (borderless && forge.util.OperatingSystem.isUnix()) {
+            //Linux desktops keep their panels above any window without the fullscreen state, which a borderless window
+            //never gets: use fullscreen at the desktop resolution, just without minimizing when another app takes focus
+            config.setFullscreenMode(Lwjgl3ApplicationConfiguration.getDisplayMode());
+            config.setAutoIconify(false);
+        } else if (borderless) {
+            //a borderless window over the primary monitor: on Windows exclusive fullscreen is kept on top, so this lets
+            //another app or monitor come up normally instead of the game having to minimize itself
+            final Monitor monitor = Lwjgl3ApplicationConfiguration.getPrimaryMonitor();
+            final DisplayMode mode = Lwjgl3ApplicationConfiguration.getDisplayMode(monitor);
+            config.setDecorated(false);
+            config.setWindowedMode(mode.width, mode.height);
+            config.setWindowPosition(monitor.virtualX, monitor.virtualY);
+            config.setResizable(false);
+        } else if (settings.fullScreen) {
             config.setFullscreenMode(Lwjgl3ApplicationConfiguration.getDisplayMode());
             config.setAutoIconify(true);
-            config.setHdpiMode(HdpiMode.Logical);
         } else {
             config.setWindowedMode(windowWidth, windowHeight);
             config.setResizable(false);
         }
+        config.setHdpiMode(HdpiMode.Logical);
         config.setTitle("Forge - " + versionString);
         config.setWindowListener(new Lwjgl3WindowAdapter() {
             @Override
@@ -132,17 +148,15 @@ public class GameLauncher {
             @Override
             public void focusGained() {
                 super.focusGained();
-                SoundSystem.instance.setWindowFocus(true);
+                Forge.setWindowFocus(true);
             }
 
             @Override
             public void focusLost() {
                 super.focusLost();
-                SoundSystem.instance.setWindowFocus(false);
+                Forge.setWindowFocus(false);
             }
         });
-
-        config.setHdpiMode(HdpiMode.Logical);
 
         new Lwjgl3Application(start, config);
     }

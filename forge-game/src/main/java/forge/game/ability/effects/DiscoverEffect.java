@@ -1,5 +1,7 @@
 package forge.game.ability.effects;
 
+import forge.game.player.PlayerController;
+import java.util.Collections;
 import forge.game.Game;
 import forge.game.ability.AbilityKey;
 import forge.game.ability.AbilityUtils;
@@ -32,11 +34,16 @@ import java.util.Map;
 public class DiscoverEffect extends SpellAbilityEffect {
 
     @Override
+    public boolean movesCardToOrFromLibrary(final SpellAbility sa) {
+        return true;
+    }
+
+    @Override
     protected String getStackDescription(SpellAbility sa) {
         final PlayerCollection players = getDefinedPlayersOrTargeted(sa);
         final String verb = players.size() == 1 ? " discovers " : " discover ";
 
-        return Lang.joinHomogenous(players) + verb + sa.getParamOrDefault("Num", "1") + ".";
+        return Lang.joinHomogenous(players) + verb + AbilityUtils.calculateAmount(sa.getHostCard(), sa.getParamOrDefault("Num", "1"), sa) + ".";
     }
 
     @Override
@@ -77,6 +84,7 @@ public class DiscoverEffect extends SpellAbilityEffect {
             Map<String, Object> params = new HashMap<>();
             params.put("Card", found);
             if (found != null) {
+                params.putAll(PlayerController.affectedCardsParams(Collections.singletonList(found)));
                 String prompt = Localizer.getInstance().getMessage("lblDiscoverChoice",
                         found.getTranslatedName());
                 final Zone origin = found.getZone();
@@ -176,4 +184,5 @@ public class DiscoverEffect extends SpellAbilityEffect {
         }
         if (!exileSeq) table.triggerChangesZoneAll(game, sa);
     }
+
 }

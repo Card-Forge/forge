@@ -23,11 +23,16 @@ public class StaticAbilityAlternativeCost {
         list.addAll(source.getGame().getCardsIn(ZoneType.STATIC_ABILITIES_SOURCE_ZONES));
         for (final Card ca : list) {
             for (final StaticAbility stAb : ca.getStaticAbilities()) {
-                if (!stAb.checkConditions(StaticAbilityMode.AlternativeCost)) {
+                if (!stAb.checkMode(StaticAbilityMode.AlternativeCost)) {
                     continue;
                 }
 
+                // apply() is cheap, checkConditions() may scan the battlefield
                 if (!apply(stAb, sa, source, pl)) {
+                    continue;
+                }
+
+                if (!stAb.checkConditions()) {
                     continue;
                 }
 
@@ -36,7 +41,13 @@ public class StaticAbilityAlternativeCost {
 
                 Cost cost = new Cost(costTemplate, sa.isAbility());
                 // set the cost to this directly to bypass non mana cost
-                final SpellAbility newSA = sa.isAbility() ? sa.copyWithDefinedCost(cost) : sa.copyWithManaCostReplaced(pl, cost);
+                final SpellAbility newSA;
+                if (sa.isAbility()) {
+                    newSA = sa.copyWithDefinedCost(cost);
+                    newSA.setOriginalAbility(sa); // need to be set to get the Once Per turn Clause correct
+                } else {
+                    newSA = sa.copyWithManaCostReplaced(pl, cost);
+                }
                 newSA.setActivatingPlayer(pl);
                 newSA.setBasicSpell(false);
 

@@ -80,8 +80,10 @@ public class SaveLoadScene extends UIScene {
         previewDate = ui.findActor("saveDate");
         playerLocation = Controls.newTextraLabel("");
         playerLocation.setText("");
-        playerLocation.setX(previewImage.getX());
-        playerLocation.setY(previewImage.getY() + 5);
+        playerLocation.setX(previewImage.getX() + 3);
+        playerLocation.setY(previewImage.getY() + 9);
+        previewDate.setX(previewImage.getX() + 3);
+        previewDate.setY(previewImage.getTop() - 25);
         ui.addActor(playerLocation);
         header = Controls.newTextraLabel(Forge.getLocalizer().getMessage("lblSave"));
         root.row();
@@ -448,6 +450,16 @@ public class SaveLoadScene extends UIScene {
         }
         performTouch(scrollPane); //can use mouse wheel if available to scroll
         super.enter();
+    }
+
+    public void showMessage(String title, String message) {
+        showDialog(createGenericDialog(title, message,
+            Forge.getLocalizer().getMessage("lblOK"),
+            Forge.getLocalizer().getMessage("lblCancel"),
+            () -> {
+                Forge.switchScene(StartScene.instance());
+                removeDialog();
+            }, this::removeDialog));
     }
 
     public String getSaveFileSuffix() {

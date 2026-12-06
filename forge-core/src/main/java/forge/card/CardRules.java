@@ -20,6 +20,7 @@ package forge.card;
 import com.google.common.collect.Iterables;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
+import com.google.common.collect.Sets;
 import forge.card.mana.ManaCost;
 import forge.util.TextUtil;
 import org.apache.commons.lang3.StringUtils;
@@ -154,7 +155,8 @@ public final class CardRules implements ICardCharacteristics {
             return false; //Type line isn't fully generated, and we need it to determine if this is a variant type
         CardType t = getType();
         return t.isVanguard() || t.isScheme() || t.isPlane() || t.isPhenomenon()
-                || t.isConspiracy() || t.isDungeon() || t.isAttraction() || t.isContraption();
+                || t.isConspiracy() || t.isDungeon() || t.isAttraction() || t.isContraption()
+                || t.isStickers();
     }
 
     public CardSplitType getSplitType() {
@@ -327,18 +329,32 @@ public final class CardRules implements ICardCharacteristics {
         if (!type.isLegendary()) {
             return false;
         }
-        if (canBeCreature() || type.isVehicle() || (
-                type.isSpacecraft() && getPower() != null)) {
-            // Spacecraft need printed PT
+
+        // That card must be either (a) a creature card, (b) a Vehicle card,
+        if (canBeCreature() || type.isVehicle()) {
             return true;
         }
+
+        if (type.isSpacecraft()) { // a Spacecraft card with one or more power/toughness boxes
+            for (String staticAbility : mainPart.getStaticAbilities()) {
+                if (staticAbility.contains("Station$ ") && staticAbility.contains("SetPower$ ")) {
+                    return true;
+                }
+            }
+        }
+
         return false;
     }
 
-    public boolean canBePartnerCommanders(CardRules b) {
-        if (!(canBePartnerCommander() && b.canBePartnerCommander())) {
-            return false;
+    public boolean canBePartnerCommanders(CardRules b, boolean impliedPartnership) {
+        if (impliedPartnership) {
+            // Imply partnership for Commander Draft. (Really only Commander Masters)
+            if (this.canBeCommander() && !this.canBeBackground() && (this.hasKeyword("Partner") || this.getColorIdentity().countColors() <= 1)
+             && b.canBeCommander() && !b.canBeBackground() && (b.hasKeyword("Partner") || b.getColorIdentity().countColors() <= 1)) {
+                return true;
+            }
         }
+
         if (hasKeyword("Partner") && b.hasKeyword("Partner")) {
             return true; // normal partner commander
         }
@@ -361,6 +377,10 @@ public final class CardRules implements ICardCharacteristics {
         return false;
     }
 
+    public boolean canBePartnerCommanders(CardRules b) {
+        return canBePartnerCommanders(b, false);
+    }
+
     public boolean canBePartnerCommander() {
         if (canBeBackground()) {
             return true;
@@ -377,14 +397,9 @@ public final class CardRules implements ICardCharacteristics {
     }
 
     public boolean isDoctor() {
-        Set<String> subtypes = new HashSet<>();
-        for (String type : mainPart.getType().getSubtypes()) {
-            subtypes.add(type);
-        }
+        Set<String> subtypes = Sets.newHashSet(mainPart.getType().getSubtypes());
 
-        return subtypes.size() == 2 &&
-                subtypes.contains("Time Lord") &&
-                subtypes.contains("Doctor");
+        return subtypes.size() == 2 && subtypes.contains("Time Lord") && subtypes.contains("Doctor");
     }
 
     public boolean canBeOathbreaker() {
@@ -447,6 +462,11 @@ public final class CardRules implements ICardCharacteristics {
         return mainPart.getOracleText().contains(" is your commander, choose a color before the game begins.");
     }
 
+    /** Raw, unparsed {@code DeckRule:} lines carried by this card's main face. See forge.deck.DeckRule. */
+    public Iterable<String> getDeckRules() {
+        return mainPart.getDeckRules();
+    }
+
     public int getSetColorID() {
         //Could someday generalize this to support other kinds of markings.
         return setColorID;
@@ -488,13 +508,12 @@ public final class CardRules implements ICardCharacteristics {
         ICardFace mainFace = Objects.requireNonNullElse(mainPart.getFunctionalVariant(variantName), mainPart);
         String mainPartName = mainFace.getDisplayName();
 
-        if(splitType.getAggregationMethod() == CardSplitType.FaceSelectionMethod.COMBINE) {
+        if (splitType.getAggregationMethod() == CardSplitType.FaceSelectionMethod.COMBINE) {
             ICardFace otherFace = Objects.requireNonNullElse(otherPart.getFunctionalVariant(variantName), otherPart);
             String otherPartName = otherFace.getDisplayName();
             return mainPartName + " // " + otherPartName;
         }
-        else
-            return mainPartName;
+        return mainPartName;
     }
 
     String findOrCreateVariantForFlavorName(String flavorName, String suggestedVariantName) {
@@ -517,7 +536,7 @@ public final class CardRules implements ICardCharacteristics {
         variantMain.setFlavorName(nameParts[0]);
         ((CardFace) mainPart).assignMissingFieldsToVariant(variantMain);
 
-        if(otherPart != null) {
+        if (otherPart != null) {
             CardFace variantOther = ((CardFace) otherPart).getOrCreateFunctionalVariant(variantName);
             variantOther.setFlavorName(nameParts[1]);
             ((CardFace) otherPart).assignMissingFieldsToVariant(variantOther);
@@ -534,6 +553,10 @@ public final class CardRules implements ICardCharacteristics {
      */
     boolean hasPlaceholderFaces() {
         return this.placeholderFaces != null;
+    }
+
+    public Collection<String> getPlaceholderFaceNames() {
+        return placeholderFaces == null ? Collections.emptyList() : placeholderFaces.values();
     }
 
     void supplyPlaceholderFaces(Map<String, ICardFace> facesByName) {
@@ -743,6 +766,8 @@ public final class CardRules implements ICardCharacteristics {
                         needs = new DeckHints(value);
                     } else if ("DeckHas".equals(key)) {
                         has = new DeckHints(value);
+                    } else if ("DeckRule".equals(key)) {
+                        face.addDeckRule(value);
                     } else if ("Defense".equals(key)) {
                         face.setDefense(value);
                     } else if ("Draft".equals(key)) {
@@ -854,7 +879,7 @@ public final class CardRules implements ICardCharacteristics {
                     break;
 
                 case 'V':
-                    if("Variant".equals(key)) {
+                    if ("Variant".equals(key)) {
                         if (value == null) value = "";
                         colonPos = value.indexOf(':');
                         if(colonPos <= 0) throw new IllegalArgumentException("Missing variant name");

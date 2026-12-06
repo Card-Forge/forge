@@ -3,6 +3,8 @@ package forge.game.player;
 import com.google.common.collect.Iterables;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
+import com.google.common.collect.Multiset;
+
 import forge.LobbyPlayer;
 import forge.card.CardType;
 import forge.card.MagicColor;
@@ -90,6 +92,21 @@ public class PlayerView extends GameEntityView {
         set(TrackableProperty.SleeveIndex, p.getLobbyPlayer().getSleeveIndex());
     }
 
+    public String getSleeveArtKey() {
+        return get(TrackableProperty.SleeveArtKey);
+    }
+    void updateSleeveArtKey(Player p) {
+        set(TrackableProperty.SleeveArtKey, p.getLobbyPlayer().getSleeveArtKey());
+    }
+
+    public int getSleeveArtOffset() {
+        final Integer offset = get(TrackableProperty.SleeveArtOffset);
+        return offset == null ? 500 : offset;
+    }
+    void updateSleeveArtOffset(Player p) {
+        set(TrackableProperty.SleeveArtOffset, p.getLobbyPlayer().getSleeveArtOffset());
+    }
+
     public String getCurrentPlaneName() { return get(TrackableProperty.CurrentPlane); }
     void updateCurrentPlaneName( String plane ) {
         set(TrackableProperty.CurrentPlane, plane);
@@ -98,12 +115,22 @@ public class PlayerView extends GameEntityView {
     public List<PlayerView> getOpponents() {
         return Objects.requireNonNullElse(get(TrackableProperty.Opponents), List.of());
     }
-    void updateOpponents(Player p) {
+    void updateOpponentsAndTeam(Player p) {
         set(TrackableProperty.Opponents, PlayerView.getCollection(p.getOpponents()));
+        set(TrackableProperty.SharedTeam, PlayerView.getCollection(p.getSharedTeam()));
     }
 
     public boolean isOpponentOf(final PlayerView other) {
         return getOpponents().contains(other);
+    }
+
+    /** True for this player, and in Two-Headed Giant for its teammate, as {@link Player#sharesTeamWith}. */
+    public boolean sharesTeamWith(final PlayerView other) {
+        if (equals(other)) {
+            return true;
+        }
+        TrackableCollection<PlayerView> team = get(TrackableProperty.SharedTeam);
+        return team != null && team.contains(other);
     }
 
     public final String getCommanderInfo(CardView v) {
@@ -115,13 +142,27 @@ public class PlayerView extends GameEntityView {
 
         sb.append(Localizer.getInstance().getMessage("lblCommanderCastCard", getCommanderCast(v)));
         sb.append("\n");
+        if (v.isLockedInCommandZone()) {
+            sb.append(Localizer.getInstance().getMessage("lblDuelCommanderLockedInCommandZone"));
+            sb.append("\n");
+        }
 
+        final String name = CardTranslation.getTranslatedName(v.getName());
+        final Set<PlayerView> listed = new HashSet<>();
         for (final PlayerView p : Iterables.concat(Collections.singleton(this), getOpponents())) {
             final int damage = p.getCommanderDamage(v);
-            if (damage > 0) {
-                sb.append(Localizer.getInstance().getMessage("lblCommanderDealNDamageToPlayer", p, CardTranslation.getTranslatedName(v.getName()), damage));
-                sb.append("\n");
+            if (damage <= 0 || listed.contains(p)) {
+                continue;
             }
+            final TrackableCollection<PlayerView> team = p.get(TrackableProperty.SharedTeam);
+            // in Two-Headed Giant both teammates hold the team's total, so it is listed once
+            if (team != null && team.size() == 2) {
+                listed.addAll(team);
+                sb.append(Localizer.getInstance().getMessage("lblCommanderDealNDamageToTeam", team.get(0), team.get(1), name, damage));
+            } else {
+                sb.append(Localizer.getInstance().getMessage("lblCommanderDealNDamageToPlayer", p, name, damage));
+            }
+            sb.append("\n");
         }
         return sb.toString();
     }
@@ -178,29 +219,18 @@ public class PlayerView extends GameEntityView {
         set(TrackableProperty.Life, p.getLife());
     }
 
-    public Map<CounterType, Integer> getCounters() {
-        return get(TrackableProperty.Counters);
-    }
-    public int getCounters(CounterType counterType) {
-        final Map<CounterType, Integer> counters = getCounters();
-        if (counters != null) {
-            Integer count = counters.get(counterType);
-            if (count != null) {
-                return count;
-            }
-        }
-        return 0;
-    }
-    void updateCounters(Player p) {
-        set(TrackableProperty.Counters, p.getCounters());
-        flagAsChanged(TrackableProperty.Counters);
-    }
-
     public boolean getIsExtraTurn() {
         return get(TrackableProperty.IsExtraTurn);
     }
     public void setIsExtraTurn(final boolean val) {
         set(TrackableProperty.IsExtraTurn, val);
+    }
+
+    public int getExtraTurnCount() {
+        return get(TrackableProperty.ExtraTurnCount);
+    }
+    public void setExtraTurnCount(final int val) {
+        set(TrackableProperty.ExtraTurnCount, val);
     }
 
     public boolean getHasLost() {
@@ -215,20 +245,6 @@ public class PlayerView extends GameEntityView {
     }
     public void setHasAvailableActions(boolean value) {
         set(TrackableProperty.HasAvailableActions, value);
-    }
-
-    public int getAvatarLifeDifference() {
-        return get(TrackableProperty.AvatarLifeDifference);
-    }
-    public void setAvatarLifeDifference(final int val) {
-        set(TrackableProperty.AvatarLifeDifference, val);
-    }
-
-    public int getExtraTurnCount() {
-        return get(TrackableProperty.ExtraTurnCount);
-    }
-    public void setExtraTurnCount(final int val) {
-        set(TrackableProperty.ExtraTurnCount, val);
     }
 
     public boolean getHasPriority() {
@@ -511,11 +527,11 @@ public class PlayerView extends GameEntityView {
         final List<String> details = Lists.newArrayListWithCapacity(8);
         details.add(Localizer.getInstance().getMessage("lblLifeHas", getLife()));
 
-        Map<CounterType, Integer> counters = getCounters();
+        Multiset<CounterType> counters = getCounters();
         if (counters != null) {
-            for (Entry<CounterType, Integer> p : counters.entrySet()) {
-                if (p.getValue() > 0) {
-                    details.add(Localizer.getInstance().getMessage("lblTypeCounterHas", p.getKey().getName(), p.getValue()));
+            for (Multiset.Entry<CounterType> p : counters.entrySet()) {
+                if (p.getCount() > 0) {
+                    details.add(Localizer.getInstance().getMessage("lblTypeCounterHas", p.getElement().getName(), p.getCount()));
                 }
             }
         }

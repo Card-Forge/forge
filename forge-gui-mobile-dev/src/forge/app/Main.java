@@ -1,22 +1,37 @@
 package forge.app;
 
 import com.badlogic.gdx.Gdx;
+import com.badlogic.gdx.backends.lwjgl3.Lwjgl3Graphics;
 import forge.interfaces.IDeviceAdapter;
+import forge.localinstance.properties.ForgePreferences.FPref;
+import forge.model.FModel;
 import forge.util.*;
 import org.apache.commons.lang3.tuple.Pair;
 import org.jupnp.UpnpServiceConfiguration;
+import org.lwjgl.glfw.GLFW;
 
 import javax.imageio.ImageIO;
 import java.awt.Desktop;
+import java.awt.Font;
 import java.awt.SplashScreen;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.file.FileVisitOption;
+import java.nio.file.FileVisitResult;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.nio.file.SimpleFileVisitor;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.EnumSet;
+import java.util.Map;
 import java.util.Optional;
+import java.util.TreeMap;
 
 public class Main {
     private static final String versionString = BuildInfo.getVersionString();
@@ -38,6 +53,7 @@ public class Main {
     }
     public static class DesktopAdapter implements IDeviceAdapter {
         private final String switchOrientationFile;
+        private Map<String, String> systemFonts;
 
         DesktopAdapter(String switchOrientationFile0) {
             switchOrientationFile = switchOrientationFile0;
@@ -96,15 +112,21 @@ public class Main {
         @Override
         public void restart() {
             if (RestartUtil.prepareForRestart()) {
+                // Calls dispose()
                 Gdx.app.exit();
-                System.exit(0);
+                // Commented out System.exit(0) since the thread are set to daemon so the game will gracefully exit
+                // while disposing assets. Non daemon threads and System.exit(0) will cause the exit code -1073740791 (0xC0000409)
+                //System.exit(0);
             }
         }
 
         @Override
         public void exit() {
-            Gdx.app.exit(); //can just use Gdx.app.exit for desktop
-            System.exit(0);
+            // Calls dispose()
+            Gdx.app.exit();
+            // Commented out System.exit(0) since the thread are set to daemon so the game will gracefully exit
+            // while disposing assets. Non daemon threads and System.exit(0) will cause the exit code -1073740791 (0xC0000409)
+            //System.exit(0);
         }
 
         @Override
@@ -168,6 +190,77 @@ public class Main {
         @Override
         public void requestFileAcces() {
 
+        }
+
+        @Override
+        public void setMouseConfined(boolean confined) {
+            if (!(Gdx.graphics instanceof Lwjgl3Graphics)) {
+                return;
+            }
+            long handle = ((Lwjgl3Graphics) Gdx.graphics).getWindow().getWindowHandle();
+            GLFW.glfwSetInputMode(handle, GLFW.GLFW_CURSOR,
+                    confined ? GLFW.GLFW_CURSOR_CAPTURED : GLFW.GLFW_CURSOR_NORMAL);
+        }
+
+        @Override
+        public synchronized Map<String, String> getSystemFonts() {
+            if (systemFonts == null) {
+                systemFonts = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+                final char langCheck = Lang.initInstance(FModel.getPreferences().getPref(FPref.UI_LANGUAGE)).canDisplayCheck();
+                final String home = System.getProperty("user.home");
+                final String windir = System.getenv("WINDIR");
+                final String localAppData = System.getenv("LOCALAPPDATA");
+                //the font folders of Windows, macOS and Linux, the ones of other systems are absent
+                for (String dir : new String[] { windir == null ? null : windir + "/Fonts",
+                        localAppData == null ? null : localAppData + "/Microsoft/Windows/Fonts",
+                        "/System/Library/Fonts", "/Library/Fonts", home + "/Library/Fonts",
+                        "/usr/share/fonts", "/usr/local/share/fonts", home + "/.local/share/fonts", home + "/.fonts" }) {
+                    if (dir != null) {
+                        addFonts(Paths.get(dir), langCheck);
+                    }
+                }
+            }
+            return systemFonts;
+        }
+
+        private void addFonts(Path dir, char langCheck) {
+            if (!Files.isDirectory(dir)) {
+                return;
+            }
+            try {
+                Files.walkFileTree(dir, EnumSet.of(FileVisitOption.FOLLOW_LINKS), Integer.MAX_VALUE, new SimpleFileVisitor<>() {
+                    @Override
+                    public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
+                        //a .ttc collection holds several faces, and the map has no room for which one to use
+                        final String name = file.toString().toLowerCase();
+                        if (name.endsWith(".ttf") || name.endsWith(".otf")) {
+                            addFont(file, langCheck);
+                        }
+                        return FileVisitResult.CONTINUE;
+                    }
+
+                    @Override
+                    public FileVisitResult visitFileFailed(Path file, IOException e) {
+                        return FileVisitResult.CONTINUE; //an unreadable folder or a link loop, its fonts are not offered
+                    }
+                });
+            } catch (IOException e) {
+                System.err.println("Could not list the fonts in " + dir + ": " + e.getMessage());
+            }
+        }
+
+        private void addFont(Path file, char langCheck) {
+            try {
+                final Font font = Font.createFont(Font.TRUETYPE_FONT, file.toFile());
+                final String family = font.getFamily();
+                //the regular face, so a family isn't drawn bold or italic, and only if it can show the language
+                final boolean regular = font.getFontName().equals(family) || font.getFontName().equals(family + " Regular");
+                if (regular && font.canDisplay(langCheck)) {
+                    systemFonts.putIfAbsent(family, file.toString());
+                }
+            } catch (Exception e) {
+                //not a font Java can read, so not offered
+            }
         }
     }
 }

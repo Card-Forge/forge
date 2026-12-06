@@ -12,6 +12,9 @@ import forge.game.zone.ZoneType;
 import forge.util.Localizer;
 
 public class AbandonEffect extends SpellAbilityEffect {
+    public static final String[] OPTIONAL_PARAMS = {
+        "Optional", "RememberAbandoned",
+    };
 
 
     /* (non-Javadoc)
@@ -23,7 +26,7 @@ public class AbandonEffect extends SpellAbilityEffect {
         Player controller = source.getController();
 
         boolean isOptional = sa.hasParam("Optional");
-        if (isOptional && !controller.getController().confirmAction(sa, null, Localizer.getInstance().getMessage("lblWouldYouLikeAbandonSource", source.getTranslatedName()), null)) {
+        if (isOptional && !controller.getController().confirmAction(sa, null, Localizer.getInstance().getMessage("lblWouldYouLikeAbandonSource", source.getTranslatedName()), source, null)) {
             return;
         }
 
@@ -33,6 +36,9 @@ public class AbandonEffect extends SpellAbilityEffect {
 
         controller.getZone(ZoneType.Command).remove(source);
         controller.getZone(ZoneType.SchemeDeck).add(source);
+
+        controller.getGame().getTriggerHandler().clearActiveTriggers(source, null);
+        controller.getGame().getTriggerHandler().registerActiveTrigger(source, false);
 
         final Map<AbilityKey, Object> runParams = AbilityKey.newMap();
         runParams.put(AbilityKey.Scheme, source);

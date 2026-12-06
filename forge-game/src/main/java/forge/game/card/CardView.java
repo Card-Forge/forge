@@ -3,11 +3,13 @@ package forge.game.card;
 import com.google.common.collect.Iterables;
 import com.google.common.collect.Maps;
 import com.google.common.collect.Sets;
+import forge.game.card.sticker.StickerSheet;
 import forge.ImageKeys;
 import forge.StaticData;
 import forge.card.*;
 import forge.card.mana.ManaCost;
 import forge.game.*;
+import forge.game.ability.ApiType;
 import forge.game.combat.Combat;
 import forge.game.keyword.Keyword;
 import forge.game.keyword.KeywordCollectionView;
@@ -15,6 +17,7 @@ import forge.game.player.Player;
 import forge.game.player.PlayerView;
 import forge.game.spellability.AbilityManaPart;
 import forge.game.spellability.SpellAbility;
+import forge.game.staticability.StaticAbility;
 import forge.game.zone.ZoneType;
 import forge.item.IPaperCard;
 import forge.trackable.TrackableCollection;
@@ -49,6 +52,12 @@ public class CardView extends GameEntityView {
         return stateViewCache;
     }
 
+    @Override
+    public final boolean equals(final Object o) {
+        if (o == null) { return false; }
+        return o.hashCode() == hashCode() && o instanceof CardView;
+    }
+
     public CardView getBackup() {
         if (get(TrackableProperty.PaperCardBackup) == null)
             return null;
@@ -57,6 +66,13 @@ public class CardView extends GameEntityView {
 
     public static CardView getCardForUi(IPaperCard pc) {
         return Card.getCardForUi(pc).getView();
+    }
+
+    public Object getObject() {
+        return get(TrackableProperty.Object);
+    }
+    public void clearObject() {
+        set(TrackableProperty.Object, null);
     }
 
     public static TrackableCollection<CardView> getCollection(Iterable<Card> cards) {
@@ -84,7 +100,15 @@ public class CardView extends GameEntityView {
 
     public CardView(final int id0, final Tracker tracker) {
         super(id0, tracker);
-        set(TrackableProperty.CurrentState, new CardStateView(id0, CardStateName.Original, tracker));
+        set(TrackableProperty.CurrentState, createAlternateState(CardStateName.Original));
+    }
+    public CardView(final int id0, final Tracker tracker, final String name0, final String description, final Object object) {
+        super(id0, tracker);
+        set(TrackableProperty.CurrentState, createAlternateState(CardStateName.Original));
+        getCurrentState().setName(name0);
+        getCurrentState().setOracleText(description);
+        set(TrackableProperty.Name, name0);
+        set(TrackableProperty.Object, object);
     }
     public CardView(final int id0, final Tracker tracker, final String name0) {
         this(id0, tracker);
@@ -94,10 +118,8 @@ public class CardView extends GameEntityView {
         set(TrackableProperty.ChangedTypes, new HashMap<String, String>());
         set(TrackableProperty.Sickness, true);
     }
-    public CardView(final int id0, final Tracker tracker, final String name0, final PlayerView ownerAndController, final String imageKey) {
+    public CardView(final int id0, final Tracker tracker, final String name0, final String imageKey) {
         this(id0, tracker, name0);
-        set(TrackableProperty.Owner, ownerAndController);
-        set(TrackableProperty.Controller, ownerAndController);
         set(TrackableProperty.ImageKey, imageKey);
     }
 
@@ -172,6 +194,10 @@ public class CardView extends GameEntityView {
 
     public boolean hasSecondaryState() {
         return get(TrackableProperty.Secondary);
+    }
+
+    public boolean hasPreparedSpell() {
+        return hasAlternateState() && getAlternateState().getState() == CardStateName.PreparedSpell;
     }
 
     public boolean isModalCard() {
@@ -310,31 +336,20 @@ public class CardView extends GameEntityView {
                 set(TrackableProperty.CommanderAltType, "Commander");
             }
         }
+        // Duel Commander 404: worked out on the host from the real commander, since a merged permanent has no cast count of its own
+        final Card real = isCommander ? c.getRealCommander() : null;
+        set(TrackableProperty.LockedInCommandZone, real != null && c.getGame().getRules().hasAppliedVariant(GameType.DuelCommander)
+                && real.getOwner().isCommanderLockedInCommandZone(real));
     }
     public String getCommanderType() {
         return get(TrackableProperty.CommanderAltType);
     }
 
-    public Map<CounterType, Integer> getCounters() {
-        return get(TrackableProperty.Counters);
+    /** Duel Commander 404: another of its owner's commanders was cast from the command zone first. */
+    public boolean isLockedInCommandZone() {
+        return get(TrackableProperty.LockedInCommandZone);
     }
-    public int getCounters(CounterType counterType) {
-        final Map<CounterType, Integer> counters = getCounters();
-        if (counters != null) {
-            Integer count = counters.get(counterType);
-            if (count != null) {
-                return count;
-            }
-        }
-        return 0;
-    }
-    public boolean hasSameCounters(CardView otherCard) {
-        Map<CounterType, Integer> counters = getCounters();
-        if (counters == null) {
-            return otherCard.getCounters() == null;
-        }
-        return counters.equals(otherCard.getCounters());
-    }
+
     public boolean hasSamePT(CardView otherCard) {
         if (getCurrentState().getPower() != otherCard.getCurrentState().getPower())
             return false;
@@ -343,9 +358,7 @@ public class CardView extends GameEntityView {
         return true;
     }
     void updateCounters(Card c) {
-        set(TrackableProperty.Counters, c.getCounters());
-        flagAsChanged(TrackableProperty.Counters);
-        updateLethalDamage(c);
+        super.updateCounters(c);
         CardStateView state = getCurrentState();
         state.updatePower(c);
         state.updateToughness(c);
@@ -353,39 +366,12 @@ public class CardView extends GameEntityView {
         state.updateDefense(c);
     }
 
-    public int getCrackOverlayInt() {
-        if (get(TrackableProperty.CrackOverlay) == null)
-            return 0;
-        return get(TrackableProperty.CrackOverlay);
-    }
     public int getDamage() {
         return get(TrackableProperty.Damage);
     }
     void updateDamage(Card c) {
         set(TrackableProperty.Damage, c.getDamage());
         updateLethalDamage(c);
-        //get crackoverlay by level of damage light 0, medium 1, heavy 2, max 3
-        int randCrackLevel = 0;
-        if (c.getDamage() > 0) {
-            switch (c.getDamage()) {
-                case 1:
-                case 2:
-                    randCrackLevel = 0;
-                    break;
-                case 3:
-                case 4:
-                    randCrackLevel = 1;
-                    break;
-                case 5:
-                case 6:
-                    randCrackLevel = 2;
-                    break;
-                default:
-                    randCrackLevel = 3;
-                    break;
-            }
-        }
-        set(TrackableProperty.CrackOverlay, randCrackLevel);
     }
 
     public int getAssignedDamage() {
@@ -630,17 +616,7 @@ public class CardView extends GameEntityView {
         set(TrackableProperty.NamedCard, c.getNamedCards());
         flagAsChanged(TrackableProperty.NamedCard);
     }
-    public boolean getMayPlayPlayers(PlayerView pv) {
-        TrackableCollection<PlayerView> col = get(TrackableProperty.MayPlayPlayers);
-        return col != null && col.indexOf(pv) != -1;
-    }
-    void setMayPlayPlayers(Iterable<Player> list) {
-        if (Iterables.isEmpty(list)) {
-            set(TrackableProperty.MayPlayPlayers, null);
-        } else {
-            set(TrackableProperty.MayPlayPlayers, PlayerView.getCollection(list));
-        }
-    }
+
     public boolean mayPlayerLook(PlayerView pv) {
         TrackableCollection<PlayerView> col = get(TrackableProperty.PlayerMayLook);
         // TODO don't use contains as it only queries the backing HashSet which is problematic for netplay because of unsynchronized player ids
@@ -685,7 +661,8 @@ public class CardView extends GameEntityView {
             }
             break;
         case Hand:
-            if (controller.equals(viewer)) {
+            // CR 810.5: Two-Headed Giant teammates may review each other's hands
+            if (controller.sharesTeamWith(viewer)) {
                 return true;
             }
             break;
@@ -703,6 +680,9 @@ public class CardView extends GameEntityView {
             break;
         case SchemeDeck:
             // true for now, to actually see the Scheme cards (can't see deck anyway)
+            return true;
+        case StickerSheets:
+            // CR 123.2c
             return true;
         default:
             break;
@@ -837,6 +817,10 @@ public class CardView extends GameEntityView {
         set(TrackableProperty.NonAbilityText, c.getNonAbilityText());
     }
 
+    void updateStickers(Card c) {
+        set(TrackableProperty.Stickers, StickerSheet.describe(c));
+    }
+
     public String getText() {
         return getText(getCurrentState(), null);
     }
@@ -901,6 +885,11 @@ public class CardView extends GameEntityView {
         if (!nonAbilityText.isEmpty()) {
             sb.append("\r\n \r\nNon ability features: \r\n");
             sb.append(nonAbilityText.replaceAll("CARDNAME", getName()));
+        }
+
+        String stickers = get(TrackableProperty.Stickers);
+        if (StringUtils.isNotEmpty(stickers)) {
+            sb.append("\r\n\r\n").append(stickers);
         }
 
         Set<Integer> attractionLights = get(TrackableProperty.AttractionLights);
@@ -997,11 +986,6 @@ public class CardView extends GameEntityView {
         return get(TrackableProperty.RightSplitState);
     }
 
-    public boolean hasBackSide() {
-        return get(TrackableProperty.HasBackSide);
-    }
-    public String getBackSideName() { return get(TrackableProperty.BackSideName); }
-
     public CardStateView createAlternateState(final CardStateName state0) {
         return new CardStateView(getId(), state0, tracker);
     }
@@ -1009,34 +993,13 @@ public class CardView extends GameEntityView {
     public CardStateView getState(final boolean alternate0) {
         return alternate0 ? getAlternateState() : getCurrentState();
     }
-    void updateBackSide(String stateName, boolean hasBackSide) {
-        set(TrackableProperty.HasBackSide, hasBackSide);
-        set(TrackableProperty.BackSideName, stateName);
-    }
 
-    public boolean wasDestroyed() {
-        return get(TrackableProperty.WasDestroyed);
-    }
-    void updateWasDestroyed(boolean value) {
-        set(TrackableProperty.WasDestroyed, value);
-    }
-    public boolean needsUntapAnimation() {
-        return get(TrackableProperty.NeedsUntapAnimation);
-    }
-    public void updateNeedsUntapAnimation(boolean value) {
-        set(TrackableProperty.NeedsUntapAnimation, value);
-    }
-    public boolean needsTapAnimation() {
-        return get(TrackableProperty.NeedsTapAnimation);
-    }
-    public void updateNeedsTapAnimation(boolean value) {
-        set(TrackableProperty.NeedsTapAnimation, value);
-    }
-    public boolean needsTransformAnimation() {
-        return get(TrackableProperty.NeedsTransformAnimation);
-    }
-    public void updateNeedsTransformAnimation(boolean value) {
-        set(TrackableProperty.NeedsTransformAnimation, value);
+    public boolean useCardArt() {
+        // prevent NPE
+        if (getCurrentState() == null)
+            return false;
+        // Use card art for prepared spell
+        return CardStateName.PreparedSpell.equals(getCurrentState().state);
     }
 
     void updateState(Card c) {
@@ -1068,12 +1031,11 @@ public class CardView extends GameEntityView {
         set(TrackableProperty.Room, c.isRoom());
         set(TrackableProperty.FacedownImageKey, c.getFacedownImageKey());
 
-        //backside
-        if (c.getAlternateState() != null)
-            updateBackSide(c.getAlternateState().getName(), c.isDoubleFaced());
-
         final Card cloner = c.getCloner();
-        set(TrackableProperty.Cloner, cloner == null ? null : cloner.getName() + " (" + cloner.getId() + ")");
+        // Use the cloner's printed name; for self-clones (e.g. Sculpting Steel) its current
+        // name is the copied card's name, which would be misleading here.
+        set(TrackableProperty.Cloner, cloner == null ? null
+                : cloner.getOriginalState(CardStateName.Original).getName() + " (" + cloner.getId() + ")");
 
         CardCollection mergedCollection = new CardCollection();
         if (c.hasMergedCard()) {
@@ -1136,6 +1098,7 @@ public class CardView extends GameEntityView {
 
         currentStateView.updateAttractionLights(currentState);
         currentStateView.updateHasPrintedPT((currentStateView.isVehicle() || currentStateView.isSpaceCraft()) && currentState.hasPrintedPT());
+        currentStateView.updateStationLevels(currentState);
 
         CardState alternateState = isSplitCard && isFaceDown() ? c.getState(CardStateName.RightSplit) : c.getAlternateState();
 
@@ -1159,7 +1122,7 @@ public class CardView extends GameEntityView {
                 alternateStateView.updateName(alternateState);
                 alternateStateView.updatePower(c); //ensure power, toughness, and loyalty updated when current state changes
                 alternateStateView.updateToughness(c);
-                alternateStateView.updateLoyalty(c);
+                alternateStateView.updateLoyalty(alternateState);
                 alternateStateView.updateDefense(c);
 
                 // update the color only while in Game
@@ -1287,6 +1250,12 @@ public class CardView extends GameEntityView {
                 return String.valueOf(getId());
             }
             return StringUtils.EMPTY;
+        }
+
+        @Override
+        public final boolean equals(final Object o) {
+            if (o == null) { return false; }
+            return o.hashCode() == hashCode() && o instanceof CardStateView;
         }
 
         @Override
@@ -1453,6 +1422,8 @@ public class CardView extends GameEntityView {
                 num = num - c.getBasePower() + c.getAlternateState().getBasePower();
             }
             set(TrackableProperty.Power, num);
+            // isLethalDamageByPower() cards use power. so this needs update too for VAssignCombatDamage dialog -> auto
+            CardView.this.updateLethalDamage(c);
         }
         void updatePower(CardState c) {
             Card card = c.getCard();
@@ -1478,6 +1449,7 @@ public class CardView extends GameEntityView {
                 num = num - c.getBaseToughness() + c.getAlternateState().getBaseToughness();
             }
             set(TrackableProperty.Toughness, num);
+            CardView.this.updateLethalDamage(c);
         }
         void updateToughness(CardState c) {
             Card card = c.getCard();
@@ -1514,7 +1486,8 @@ public class CardView extends GameEntityView {
                     return;
                 }
             }
-            set(TrackableProperty.Loyalty, "0"); //alternates don't need loyalty
+            final String loyalty = c.getBaseLoyalty();
+            updateLoyalty(loyalty == null || loyalty.isEmpty() ? "0" : loyalty);
         }
 
         public String getDefense() {
@@ -1560,6 +1533,66 @@ public class CardView extends GameEntityView {
             set(TrackableProperty.HasPrintedPT, v);
         }
 
+        /**
+         * The Station levels of a Spacecraft or Planet as "threshold:power:toughness" entries separated by ';',
+         * sorted by threshold. Power and toughness are empty for a level without a P/T box,
+         * e.g. "3::;8:3:3". Empty if the card has no Station levels.
+         */
+        public String getStationLevels() {
+            return get(TrackableProperty.StationLevels);
+        }
+        void updateStationLevels(CardState c) {
+            final TreeMap<Integer, String> levels = new TreeMap<>();
+            for (final StaticAbility st : c.getStaticAbilities()) {
+                if (!st.isIntrinsic() || !st.hasParam("Station")) {
+                    continue;
+                }
+                putStationLevel(levels, st.getParam("Station"), st.getParamOrDefault("SetPower", ""), st.getParamOrDefault("SetToughness", ""));
+            }
+            if (levels.isEmpty()) {
+                // UI cards (deck editor, id -1) get no StaticAbility objects from CardFactory: read the script lines instead
+                final forge.card.CardRules rules = c.getCard() == null ? null : c.getCard().getRules();
+                final forge.card.ICardFace face = rules == null ? null
+                        : c.getStateName() == CardStateName.Original ? rules.getMainPart() : rules.getOtherPart();
+                if (face != null && face.getStaticAbilities() != null) {
+                    for (final String script : face.getStaticAbilities()) {
+                        final Map<String, String> params = parseScriptParams(script);
+                        if (params.containsKey("Station")) {
+                            putStationLevel(levels, params.get("Station"), params.getOrDefault("SetPower", ""), params.getOrDefault("SetToughness", ""));
+                        }
+                    }
+                }
+            }
+            final StringBuilder sb = new StringBuilder();
+            for (final Map.Entry<Integer, String> e : levels.entrySet()) {
+                if (sb.length() > 0) {
+                    sb.append(';');
+                }
+                sb.append(e.getKey()).append(':').append(e.getValue());
+            }
+            set(TrackableProperty.StationLevels, sb.toString());
+        }
+
+        private void putStationLevel(TreeMap<Integer, String> levels, String station, String power, String toughness) {
+            try {
+                levels.put(Integer.parseInt(station.trim()), power + ":" + toughness);
+            } catch (NumberFormatException e) {
+                // not a numeric threshold, nothing to show
+            }
+        }
+
+        /** The "Key$ Value" parameters of a script line such as "Mode$ Continuous | Station$ 12 | SetPower$ 7". */
+        private Map<String, String> parseScriptParams(String script) {
+            final Map<String, String> params = new java.util.HashMap<>();
+            for (final String part : script.split("\\|")) {
+                final int i = part.indexOf('$');
+                if (i > 0) {
+                    params.put(part.substring(0, i).trim(), part.substring(i + 1).trim());
+                }
+            }
+            return params;
+        }
+
         public String getSetCode() {
             return get(TrackableProperty.SetCode);
         }
@@ -1588,6 +1621,10 @@ public class CardView extends GameEntityView {
             set(TrackableProperty.FoilIndex, c.getFoil());
         }
         public void setFoilIndexOverride(int index0) {
+            if (index0 == -2) { // 0 turns off the shader foil switch
+                foilIndexOverride = MyRandom.getRandom().nextInt(50) + 1;
+                return;
+            }
             if (index0 < 0) {
                 index0 = CardEdition.getRandomFoil(getSetCode());
             }
@@ -1637,47 +1674,95 @@ public class CardView extends GameEntityView {
                     "you choose among defending player and/or any number of creatures they control."));
         }
         void updateManaColorBG(CardState state) {
-            boolean anyMana = false;
-            boolean cMana = false;
-            byte colors = 0;
+            final ManaScan scan = new ManaScan();
             for (SpellAbility sa : state.getManaAbilities()) {
                 if (sa == null)
                     continue;
+                //Command Tower or Exotic Orchard have the frame of an any color land,
+                //whatever they can produce right now
+                if (sa.getApi() == ApiType.ManaReflected) {
+                    scan.any = true;
+                }
                 for (AbilityManaPart mp : sa.getAllManaParts()) {
-                    if (mp.isAnyMana()) {
-                        anyMana = true;
-                        continue;
+                    scan.add(mp.getOrigProduced());
+                }
+            }
+            //A card made only to be shown (negative id) doesn't get the abilities of its script
+            //(see CardFactory.readCardFace), so read the produced mana from the script itself
+            final ICardFace face = getScriptFace(state);
+            if (face != null) {
+                if (state.getCard().getId() < 0 && face.getAbilities() != null) {
+                    for (final String ability : face.getAbilities()) {
+                        scan.addAbility(ability);
                     }
-
-                    String[] colorsProduced = mp.mana(sa).split(" ");
-
-                    //todo improve this
-                    for (final String s : colorsProduced) {
-                        switch (s.toUpperCase()) {
-                            case "R":
-                                colors |= MagicColor.RED;
-                                break;
-                            case "G":
-                                colors |= MagicColor.GREEN;
-                                break;
-                            case "B":
-                                colors |= MagicColor.BLACK;
-                                break;
-                            case "U":
-                                colors |= MagicColor.BLUE;
-                                break;
-                            case "W":
-                                colors |= MagicColor.WHITE;
-                                break;
-                            case "C":
-                                cMana = true;
-                                break;
+                }
+                //a land that is given its mana ability later, like Jace's Saga, is framed by it from the start
+                if (state.getType().isLand() && face.getVariables() != null) {
+                    for (final Map.Entry<String, String> variable : face.getVariables()) {
+                        if (variable.getValue().startsWith("AB$ Mana")) {
+                            scan.addAbility(variable.getValue());
                         }
                     }
                 }
             }
-            set(TrackableProperty.OrigProduceMana, colors > 0 ? ColorSet.fromMask(colors) : cMana ? ColorSet.C : null);
-            set(TrackableProperty.OrigProduceAnyMana, anyMana);
+            //a color that is chosen, like Valgavoth's Lair has, can be any color
+            final boolean any = scan.any || (scan.chosen && scan.colors == 0 && !scan.colorless);
+            set(TrackableProperty.OrigProduceMana, scan.colors > 0 ? ColorSet.fromMask(scan.colors) : scan.colorless ? ColorSet.C : null);
+            set(TrackableProperty.OrigProduceAnyMana, any);
+        }
+
+        /** The kinds of mana the abilities of a card are printed to produce. */
+        private static final class ManaScan {
+            byte colors;
+            boolean colorless, any, chosen;
+
+            void addAbility(final String ability) {
+                final Map<String, String> params = FileSection.parseToMap(ability, FileSection.DOLLAR_SIGN_KV_SEPARATOR);
+                final String api = params.get("AB");
+                if ("ManaReflected".equals(api)) {
+                    any = true;
+                } else if ("Mana".equals(api)) {
+                    add(params.getOrDefault("Produced", ""));
+                }
+            }
+
+            void add(final String produced) {
+                for (final String s : produced.split(" ")) {
+                    if (s.startsWith("Any") || s.equals("ColorIdentity")) {
+                        any = true;
+                    } else if (s.startsWith("Chosen") || s.equals("Special") || s.equals("ColorID") || s.equals("NotedColors")) {
+                        chosen = true;
+                    }
+                    colors |= producedColor(s);
+                    colorless |= "C".equalsIgnoreCase(s);
+                }
+            }
+        }
+
+        private static byte producedColor(final String symbol) {
+            return switch (symbol.toUpperCase()) {
+                case "W" -> MagicColor.WHITE;
+                case "U" -> MagicColor.BLUE;
+                case "B" -> MagicColor.BLACK;
+                case "R" -> MagicColor.RED;
+                case "G" -> MagicColor.GREEN;
+                default -> 0;
+            };
+        }
+
+        /** @return the script face this state was read from, or null if there is none */
+        private static ICardFace getScriptFace(final CardState state) {
+            final CardRules rules = state.getCard().getRules();
+            if (rules == null) {
+                return null;
+            }
+            return switch (state.getStateName()) {
+                case Original, LeftSplit -> rules.getMainPart();
+                case FaceDown -> null;
+                case SpecializeW, SpecializeU, SpecializeB, SpecializeR, SpecializeG ->
+                        rules.getSpecializeParts().get(state.getStateName());
+                default -> rules.getOtherPart();
+            };
         }
 
         public boolean isBasicLand() {
