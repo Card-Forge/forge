@@ -2522,7 +2522,9 @@ public final class FlatMonteCarloPicker {
      * A keyword for the creature itself that only matters in a fight (Deathtouch, First Strike, Wither, Trample,
      * Indestructible) or in combat at all (Lifelink, Double Strike, Infect), granted to a creature that is not in it:
      * the rollouts would still pay for it, and the mana is gone. Indestructible also helps a creature that is threatened
-     * (a removal spell on the stack). Keywords that are not listed are never called pointless.
+     * (a removal spell on the stack), as do Hexproof and Shroud. Keywords that are not listed are never called pointless.
+     * Besides a creature's own ability this covers untargeted spells that grant the keywords to the AI's permanents
+     * (Heroic Intervention cast after the blocks, with none of them blocking and nothing on the stack).
      */
     public static boolean pointlessKeywordTrick(final Player player, final SpellAbility sa) {
         if (sa != null && (sa.getApi() == ApiType.Regenerate || sa.getApi() == ApiType.Protection) && !sa.usesTargeting()
@@ -2537,18 +2539,57 @@ public final class FlatMonteCarloPicker {
                 return false; // a refinement only
             }
         }
-        if (sa == null || sa.getApi() != ApiType.Pump || !sa.hasParam("KW") || sa.usesTargeting() || sa.getHostCard() == null
-                || grantsBlockingKeyword(sa) || !sa.isActivatedAbility() || !"Self".equals(sa.getParamOrDefault("Defined", "Self"))
+        if (sa == null || (sa.getApi() != ApiType.Pump && sa.getApi() != ApiType.PumpAll) || !sa.hasParam("KW")
+                || hasTargeting(sa) || sa.getHostCard() == null || sa.isCurse() || grantsBlockingKeyword(sa)
                 || sa.hasParam("NumAtt") || sa.hasParam("NumDef")) {
             return false;
         }
         final Card host = sa.getHostCard();
+        final boolean selfAbility = sa.getApi() == ApiType.Pump && sa.isActivatedAbility()
+                && "Self".equals(sa.getParamOrDefault("Defined", "Self"));
+        if (!selfAbility && sa.getSubAbility() != null) {
+            return false; // more than a keyword grant (a card drawn, a counter...): the rollouts judge it
+        }
+        // the permanents that get the keywords: the creature itself, the Defined ones, or every ValidCards permanent
+        // (Heroic Intervention: "permanents you control gain hexproof and indestructible")
+        final List<Card> subjects = new ArrayList<>();
+        try {
+            if (selfAbility) {
+                subjects.add(host);
+            } else if (sa.getApi() == ApiType.Pump) {
+                if (!sa.hasParam("Defined") || "Self".equals(sa.getParam("Defined"))) {
+                    return false; // a spell for "itself": nothing on the battlefield to judge
+                }
+                subjects.addAll(AbilityUtils.getDefinedCards(host, sa.getParam("Defined"), sa));
+            } else {
+                if (!sa.hasParam("ValidCards")) {
+                    return false;
+                }
+                subjects.addAll(CardLists.getValidCards(player.getGame().getCardsIn(ZoneType.Battlefield),
+                        sa.getParam("ValidCards"), player, host, sa));
+            }
+        } catch (final RuntimeException e) {
+            return false; // a refinement only
+        }
+        if (subjects.isEmpty()) {
+            return false;
+        }
+        for (final Card c : subjects) {
+            if (!player.equals(c.getController())) {
+                return false; // it reaches the opponent's permanents too: not only a trick of the AI's own
+            }
+        }
         final forge.game.combat.Combat combat = player.getGame().getPhaseHandler().getCombat();
-        final boolean inCombat = combat != null && (combat.isAttacking(host) || combat.isBlocking(host));
-        final boolean fighting = combat != null && (combat.isAttacking(host) && combat.isBlocked(host) || combat.isBlocking(host));
+        boolean inCombat = false;
+        boolean fighting = false;
         boolean threatened = false;
         try {
-            threatened = ComputerUtil.predictThreatenedObjects(player, null, true).contains(host);
+            final List<GameObject> threats = ComputerUtil.predictThreatenedObjects(player, null, true);
+            for (final Card c : subjects) {
+                inCombat |= combat != null && (combat.isAttacking(c) || combat.isBlocking(c));
+                fighting |= combat != null && (combat.isAttacking(c) && combat.isBlocked(c) || combat.isBlocking(c));
+                threatened |= threats.contains(c);
+            }
         } catch (final RuntimeException e) {
             return false; // a refinement only
         }
@@ -2556,6 +2597,7 @@ public final class FlatMonteCarloPicker {
             switch (kw) {
                 case "Deathtouch", "First Strike", "Wither", "Trample" -> { if (fighting) { return false; } }
                 case "Indestructible" -> { if (fighting || threatened) { return false; } }
+                case "Hexproof", "Shroud" -> { if (threatened) { return false; } }
                 case "Lifelink", "Double Strike", "Infect" -> { if (inCombat) { return false; } }
                 default -> { return false; }
             }
