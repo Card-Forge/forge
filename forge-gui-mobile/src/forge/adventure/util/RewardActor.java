@@ -27,6 +27,7 @@ import com.badlogic.gdx.scenes.scene2d.utils.ClickListener;
 import com.badlogic.gdx.scenes.scene2d.utils.DragListener;
 import com.badlogic.gdx.scenes.scene2d.utils.TextureRegionDrawable;
 import com.badlogic.gdx.utils.Align;
+import com.badlogic.gdx.utils.Array;
 import com.badlogic.gdx.utils.Disposable;
 import com.badlogic.gdx.utils.Scaling;
 import com.github.tommyettinger.textra.TextraButton;
@@ -103,6 +104,9 @@ public class RewardActor extends Actor implements Disposable, ImageFetcher.Callb
     int artIndex = 1;
     String imageKey = "";
     RewardImage toolTipImage;
+    //Every FrameBuffer this actor rendered into. Assets hands out a new buffer on each call, and disposing only the color
+    //texture of one leaves its FBO behind, so the buffers are kept here and disposed with the actor.
+    private final Array<FrameBuffer> ownedBuffers = new Array<>(false, 4);
     RewardImage alternateToolTipImage;
     String description = "";
     private boolean shouldDisplayText = false;
@@ -144,11 +148,40 @@ public class RewardActor extends Actor implements Disposable, ImageFetcher.Callb
     public void dispose() {
         if (needsToBeDisposed) {
             needsToBeDisposed = false;
-            // Because 'image' is a shared texture handle or a pooled FrameBuffer color reference,
-            // we let the AssetManager or global FrameBuffer pool manage the lifecycle safely
             Forge.safeDispose(generatedTooltip);
         }
         Forge.safeDispose(T, Talt, Tnotext, Taltnotext);
+        // 'image' is either a texture of the AssetManager, which it disposes itself, or the color texture of one of these buffers
+        for (FrameBuffer buffer : ownedBuffers) {
+            Forge.safeDispose(buffer);
+        }
+        ownedBuffers.clear();
+    }
+
+    private FrameBuffer obtainBuffer(int w, int h, boolean isCard) {
+        FrameBuffer buffer = Forge.getAssets().getItemFrameBuffer(w, h, isCard);
+        if (buffer != null && !ownedBuffers.contains(buffer, true)) {
+            ownedBuffers.add(buffer);
+        }
+        return buffer;
+    }
+
+    /** Disposes the buffer that texture is the color texture of. A texture of no buffer of ours is only disposed if asked to. */
+    private void releaseBuffer(Texture texture, boolean disposeIfNotOwned) {
+        if (texture == null) {
+            return;
+        }
+        for (int i = ownedBuffers.size - 1; i >= 0; i--) {
+            FrameBuffer buffer = ownedBuffers.get(i);
+            if (buffer.getColorBufferTexture() == texture) {
+                ownedBuffers.removeIndex(i);
+                Forge.safeDispose(buffer);
+                return;
+            }
+        }
+        if (disposeIfNotOwned) {
+            texture.dispose();
+        }
     }
 
     @Override
@@ -854,7 +887,7 @@ public class RewardActor extends Actor implements Disposable, ImageFetcher.Callb
         } finally {
             Forge.getGraphics().end();
         }
-        FrameBuffer frameBuffer = Forge.getAssets().getItemFrameBuffer(preview_w, preview_h, true);
+        FrameBuffer frameBuffer = obtainBuffer(preview_w, preview_h, true);
         // safety check: escape gracefully if the context is uninitialized
         if (frameBuffer == null) {
             return null;
@@ -888,7 +921,7 @@ public class RewardActor extends Actor implements Disposable, ImageFetcher.Callb
 
         int pw = 192;
         int ph = 256;
-        FrameBuffer frameBuffer = Forge.getAssets().getItemFrameBuffer(pw, ph, false);
+        FrameBuffer frameBuffer = obtainBuffer(pw, ph, false);
         if (frameBuffer == null) {
             return;
         }
@@ -924,6 +957,7 @@ public class RewardActor extends Actor implements Disposable, ImageFetcher.Callb
         Forge.getGraphics().endClip();
         Forge.getGraphics().end();
         frameBuffer.end();
+        releaseBuffer(image, false); //the tile is drawn again, the buffer of the old one is not needed any more
         image = frameBuffer.getColorBufferTexture();
         image.bind();
     }
@@ -937,7 +971,7 @@ public class RewardActor extends Actor implements Disposable, ImageFetcher.Callb
         Sprite back = Config.instance().getItemSprite("CardBack");
         processDeckBox(back);
         if (generatedTooltip != null) {
-            generatedTooltip.dispose();
+            releaseBuffer(generatedTooltip, true);
             generatedTooltip = null;
         }
         setItemTooltips(null, back, false);
@@ -954,7 +988,7 @@ public class RewardActor extends Actor implements Disposable, ImageFetcher.Callb
 
         int pw = 192;
         int ph = 256;
-        FrameBuffer frameBuffer = Forge.getAssets().getItemFrameBuffer(pw, ph, false);
+        FrameBuffer frameBuffer = obtainBuffer(pw, ph, false);
         if (frameBuffer == null) {
             return;
         }
@@ -973,6 +1007,7 @@ public class RewardActor extends Actor implements Disposable, ImageFetcher.Callb
         Forge.getGraphics().endClip();
         Forge.getGraphics().end();
         frameBuffer.end();
+        releaseBuffer(image, false); //the tile is drawn again, the buffer of the old one is not needed any more
         image = frameBuffer.getColorBufferTexture();
         image.bind();
     }
@@ -1022,7 +1057,7 @@ public class RewardActor extends Actor implements Disposable, ImageFetcher.Callb
         if (loaded && Reward.Type.CardPack.equals(reward.getType())) {
             // Let the engine dispose of the old texture pointer handle safely first
             if (generatedTooltip != null) {
-                generatedTooltip.dispose();
+                releaseBuffer(generatedTooltip, true);
                 generatedTooltip = null;
             }
         }
@@ -1035,7 +1070,7 @@ public class RewardActor extends Actor implements Disposable, ImageFetcher.Callb
                 return;
             }
 
-            FrameBuffer frameBuffer = Forge.getAssets().getItemFrameBuffer(preview_w, preview_h, true);
+            FrameBuffer frameBuffer = obtainBuffer(preview_w, preview_h, true);
             // safety check: If the context hasn't fully caught up yet, escape gracefully
             if (frameBuffer == null) {
                 return;
