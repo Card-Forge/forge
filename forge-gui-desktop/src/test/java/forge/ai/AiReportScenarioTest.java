@@ -1207,6 +1207,14 @@ public class AiReportScenarioTest extends AITest {
                     c.opp.setPoisonCounters(9, null);
                     return lethalPump(c, overrunInHand(c), 0, 0, "Flying") ? null : "the Elf gives the 10th poison counter: lethal";
                 }));
+        // both players control Vorinclex and the opponent chooses the order: their halving first takes the one counter to 0, nothing is left to double
+        l.add(new Scenario("pump-all-vorinclex-both", "The lethal pump check lets the defending player order the replacement effects of the counters", Fid.APPROX, "MAIN1", true,
+                c -> { c.bf("Glistener Elf", c.ai); c.hand("Overrun", c.ai); c.bf("Vorinclex, Monstrous Raider", c.ai).setSickness(true); c.bf("Vorinclex, Monstrous Raider", c.opp); c.opp.setPoisonCounters(9, null); },
+                c -> {
+                    if (lethalPump(c, overrunInHand(c), 0, 0, "Flying")) { return "1 was doubled to 2 and halved to 1 though the opponent halves it to 0 first"; }
+                    for (Card k : new java.util.ArrayList<>(c.opp.getCardsIn(ZoneType.Battlefield))) { if (k.getName().startsWith("Vorinclex")) { c.game.getAction().exile(k, null, forge.game.ability.AbilityKey.newMap()); } }
+                    return lethalPump(c, overrunInHand(c), 0, 0, "Flying") ? null : "with only the AI's Vorinclex the counter is doubled to 2: lethal";
+                }));
         // #13073: Fireball with 7 lands against a player on 5 life: X=5 at the player alone is lethal, not X=5 split between the player and a creature
         l.add(new Scenario("13073-fireball-lethal", "Fireball goes at the player alone when that is lethal, not split with a creature (#13073)", Fid.EXACT, "MAIN1", true,
                 c -> { c.bf("Mountain", 4, c.ai); c.bf("Swamp", 3, c.ai); c.hand("Fireball", c.ai); c.bf("Whirling Dervish", c.opp); c.opp.setLife(5, null); },

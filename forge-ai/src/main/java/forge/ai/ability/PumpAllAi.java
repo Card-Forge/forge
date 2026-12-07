@@ -267,16 +267,35 @@ public class PumpAllAi extends PumpAiBase {
         params.put(AbilityKey.Cause, null);
         params.put(AbilityKey.EffectOnly, effect);
         params.put(AbilityKey.CounterMap, counterMap);
+        final List<Card> hosts = new ArrayList<>();
+        final List<ReplacementEffect> applying = new ArrayList<>();
         for (final Card c : game.getCardsIn(ZoneType.STATIC_ABILITIES_SOURCE_ZONES)) {
             for (final ReplacementEffect r : c.getReplacementEffects()) {
-                if (n <= 0 || r.getMode() != ReplacementType.AddCounter || !r.zonesCheck(game.getZoneOf(c)) || !r.requirementsCheck(game)
-                        || !r.canReplace(params)) {
-                    continue;
+                if (r.getMode() == ReplacementType.AddCounter && r.zonesCheck(game.getZoneOf(c)) && r.requirementsCheck(game) && r.canReplace(params)) {
+                    hosts.add(c);
+                    applying.add(r);
                 }
-                n = replacedAmount(c, r, n);
             }
         }
-        return n;
+        // the player that gets the counters chooses which of the effects that apply is applied first, and they are not on the AI's
+        // side: the order that leaves the fewest counters is the one that is counted on
+        return fewest(hosts, applying, new boolean[applying.size()], n);
+    }
+
+    /** The fewest counters that any order of the replacement effects that are not used yet leaves. */
+    private static int fewest(final List<Card> hosts, final List<ReplacementEffect> applying, final boolean[] used, final int n) {
+        if (n <= 0) {
+            return 0;
+        }
+        int least = Integer.MAX_VALUE;
+        for (int i = 0; i < applying.size(); i++) {
+            if (!used[i]) {
+                used[i] = true;
+                least = Math.min(least, fewest(hosts, applying, used, replacedAmount(hosts.get(i), applying.get(i), n)));
+                used[i] = false;
+            }
+        }
+        return least == Integer.MAX_VALUE ? n : least; // none left to apply
     }
 
     /** What an amount becomes under a replacement of counters that doubles, halves, adds or subtracts; any other is taken as unchanged. */
