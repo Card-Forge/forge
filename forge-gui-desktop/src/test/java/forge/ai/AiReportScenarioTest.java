@@ -1223,6 +1223,10 @@ public class AiReportScenarioTest extends AITest {
                     c.opp.setLife(6, null);
                     return lethalPump(c, overrunInHand(c), 3, 3, "Trample") ? "6 life was called lethal though 5 get through" : null;
                 }));
+        // Everlasting Torment: damage cannot be prevented, so Vigor does nothing and the three Black Knights' first strike kills the Bears before they deal damage
+        l.add(new Scenario("pump-all-vigor-torment", "The lethal pump check does not count Vigor's prevention when damage cannot be prevented", Fid.APPROX, "MAIN1", true,
+                c -> { c.bf("Grizzly Bears", c.ai); c.bf("Vigor", c.ai).setSickness(true); c.hand("Overrun", c.ai); c.bf("Black Knight", 3, c.opp); c.bf("Everlasting Torment", c.opp); c.opp.setLife(5, null); },
+                c -> lethalPump(c, overrunInHand(c), 3, 3, "Trample") ? "Vigor was counted as preventing the first strike damage though Everlasting Torment makes it unpreventable" : null));
         // #13073: Fireball with 7 lands against a player on 5 life: X=5 at the player alone is lethal, not X=5 split between the player and a creature
         l.add(new Scenario("13073-fireball-lethal", "Fireball goes at the player alone when that is lethal, not split with a creature (#13073)", Fid.EXACT, "MAIN1", true,
                 c -> { c.bf("Mountain", 4, c.ai); c.bf("Swamp", 3, c.ai); c.hand("Fireball", c.ai); c.bf("Whirling Dervish", c.opp); c.opp.setLife(5, null); },

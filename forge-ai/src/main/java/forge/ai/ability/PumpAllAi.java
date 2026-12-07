@@ -207,8 +207,14 @@ public class PumpAllAi extends PumpAiBase {
                 if (dealt <= 0) {
                     return new int[] {0, 0};
                 }
+                // damage that cannot be prevented (Everlasting Torment) is dealt whatever replaces it, as the replacement handler does
+                final boolean prevention = blocker.canDamagePrevented(pumped, true);
+                if (!prevention) {
+                    return new int[] {dealt, 0};
+                }
                 final Game game = pumped.getGame();
                 final Map<AbilityKey, Object> params = AbilityKey.mapFromAffected(pumped);
+                params.put(AbilityKey.NoPreventDamage, !prevention);
                 params.put(AbilityKey.DamageSource, blocker);
                 params.put(AbilityKey.DamageAmount, dealt);
                 params.put(AbilityKey.Cause, null);
