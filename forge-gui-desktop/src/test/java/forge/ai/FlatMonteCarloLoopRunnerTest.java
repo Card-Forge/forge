@@ -2705,6 +2705,33 @@ public class FlatMonteCarloLoopRunnerTest extends AITest {
     }
 
     @Test(timeOut = 120000)
+    public void theAssaultChecksBlockersOnTheOpponentTheAttackWillActuallyTarget() {
+        game = initAndCreateThreePlayerGame();
+        ai = game.getPlayers().get(1);
+        final Player weakest = game.getPlayers().get(0);
+        final Player selected = game.getPlayers().get(2);
+        weakest.setTeam(0);
+        ai.setTeam(1);
+        selected.setTeam(2);
+        opp = weakest;
+        weakest.setLife(19, null);
+        selected.setLife(20, null);
+        landsSinceTheTurnBegan("Mountain", 5);
+        final Card assault = addCardToZone("Aggravated Assault", ai, ZoneType.Battlefield);
+        addCardToZone("Nature's Will", ai, ZoneType.Battlefield);
+        addCardToZone("Grizzly Bears", ai, ZoneType.Battlefield).setSickness(false);
+        for (int i = 0; i < 3; i++) {
+            addCardToZone("Serra Angel", selected, ZoneType.Battlefield);
+        }
+        game.getAction().checkStateEffects(true);
+        AssertJUnit.assertEquals("the larger opposing board is the combat AI's preferred target", selected,
+                AiAttackController.choosePreferredDefenderPlayer(ai, true));
+        final SpellAbility step = LoopRunner.next(ai, abilitiesOf(assault), s -> true);
+        AssertJUnit.assertTrue("the weakest opponent has no blockers, but the selected opponent can block the Bears",
+                step == null || !"Aggravated Assault".equals(step.getHostCard().getName()));
+    }
+
+    @Test(timeOut = 120000)
     public void theAssaultIsPaidForABearUmbraWhateverTheCreatureAttacks() {
         elfDeckWith(0);
         landsSinceTheTurnBegan("Mountain", 5);

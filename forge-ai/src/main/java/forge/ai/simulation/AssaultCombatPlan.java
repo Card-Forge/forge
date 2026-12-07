@@ -3,6 +3,7 @@ package forge.ai.simulation;
 import forge.ai.AiAttackController;
 import forge.ai.ComputerUtilMana;
 import forge.ai.RunawayLoop;
+import forge.game.GameEntity;
 import forge.game.ability.ApiType;
 import forge.game.card.Card;
 import forge.game.combat.CombatUtil;
@@ -40,10 +41,10 @@ public final class AssaultCombatPlan {
         if (!ph.isPlayerTurn(ai) || !ai.getGame().getStack().isEmpty() || !(ph.is(PhaseType.MAIN1) || ph.is(PhaseType.MAIN2))) {
             return null;
         }
-        final Player opp = weakest(ai);
-        final SpellAbility engine = opp == null ? null : engine(ai);
+        final GameEntity defender = attackingDefender(ai);
+        final SpellAbility engine = defender == null ? null : engine(ai);
         if (engine == null || RunawayLoop.exceeded(engine, LIMIT) || !ComputerUtilMana.canPayManaCost(engine, ai, 0, false)
-                || !freesTheLands(ai, opp)) {
+                || !freesTheLands(ai, defender)) {
             return null;
         }
         engine.setActivatingPlayer(ai);
@@ -55,14 +56,13 @@ public final class AssaultCombatPlan {
         return null;
     }
 
-    private static Player weakest(final Player ai) {
-        Player best = null;
-        for (final Player p : ai.getOpponents()) {
-            if (p.getLife() > 0 && (best == null || p.getLife() < best.getLife())) {
-                best = p;
-            }
+    /** The defender the combat AI currently plans to attack, including a planeswalker or battle when preferred. */
+    private static GameEntity attackingDefender(final Player ai) {
+        try {
+            return new AiAttackController(ai).predictDefender();
+        } catch (final RuntimeException e) {
+            return null;
         }
-        return best;
     }
 
     /** An ability of a permanent of the AI's that untaps its creatures and adds a combat phase, for mana alone. */
@@ -86,7 +86,7 @@ public final class AssaultCombatPlan {
     }
 
     /** Whether a creature of the AI's that will untap its lands, as it attacks or when it connects, can do it now. */
-    private static boolean freesTheLands(final Player ai, final Player opp) {
+    private static boolean freesTheLands(final Player ai, final GameEntity defender) {
         for (final Card source : ai.getCardsIn(ZoneType.Battlefield)) {
             for (final Trigger t : source.getTriggers()) {
                 final String mode = t.getParam("Mode");
@@ -100,8 +100,10 @@ public final class AssaultCombatPlan {
                 for (final Card c : ai.getCreaturesInPlay()) {
                     final boolean theOne = valid.contains("Self") ? c.equals(source)
                             : valid.contains("EquippedBy") ? c.getEquippedBy().contains(source) : valid.contains("Creature");
-                    if (theOne && !c.isTapped() && !c.isSick() && !c.isPhasedOut() && CombatUtil.canAttack(c, opp)
-                            && (attacks || !blockable(c, opp) && !AiAttackController.isDamageProtected(opp, c) && hitsAPlayer(ai))
+                    final boolean willConnect = defender instanceof Player
+                            && !blockable(c, (Player) defender) && !AiAttackController.isDamageProtected((Player) defender, c);
+                    if (theOne && !c.isTapped() && !c.isSick() && !c.isPhasedOut() && CombatUtil.canAttack(c, defender)
+                            && (attacks || willConnect)
                             && notHeldBack(ai, c)) {
                         return true;
                     }
@@ -121,19 +123,6 @@ public final class AssaultCombatPlan {
             final List<Card> candidates = new forge.game.card.CardCollection();
             candidates.add(c);
             return new forge.ai.AiAttackController(ai).notNeededAsBlockers(new forge.game.card.CardCollection(), candidates).contains(c);
-        } catch (final RuntimeException e) {
-            return false;
-        }
-    }
-
-    /**
-     * Whether the attack logic would send the attack at a player. Without an all-out assault it prefers an opposing planeswalker
-     * (or a battle) to the player, and combat damage to a planeswalker does not untap the lands of a Nature's Will: the Assault
-     * would be paid and the lands stay tapped. Only for the damage trigger, one on attacking does not care whom the creature attacks.
-     */
-    private static boolean hitsAPlayer(final Player ai) {
-        try {
-            return new AiAttackController(ai).predictDefender() instanceof Player;
         } catch (final RuntimeException e) {
             return false;
         }
