@@ -438,13 +438,17 @@ public class MapViewScene extends UIScene {
     public boolean keyPressed(int keycode) {
         // Map buttons fire on key release, so swallow the release of any key pressed while a POI is selected
         swallowKeyUp = tooltipPinned;
-        if (tooltipPinned && (KeyBinding.Back.isPressed(keycode) || KeyBinding.Use.isPressed(keycode))) {
+        if (tooltipPinned && KeyBinding.Back.isPressed(keycode)) {
             hideTooltip();
             return true;
         }
-        // While typing a note, letters must not trigger the map's key bindings
+        // While typing a note, Enter starts a new line and letters must not trigger the map's key bindings
         if (noteField != null && stage.getKeyboardFocus() == noteField)
             return true;
+        if (tooltipPinned && KeyBinding.Use.isPressed(keycode)) {
+            hideTooltip();
+            return true;
+        }
         return super.keyPressed(keycode);
     }
 
