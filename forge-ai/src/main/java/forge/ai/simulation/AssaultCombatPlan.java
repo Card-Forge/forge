@@ -129,7 +129,7 @@ public final class AssaultCombatPlan {
     }
 
     private static boolean blockable(final Card attacker, final Player opp) {
-        for (final Card b : opp.getCreaturesInPlay()) {
+        for (final Card b : AiAttackController.getOpponentCreatures(opp)) {
             if (CombatUtil.canBlock(attacker, b)) {
                 return true;
             }

@@ -2732,6 +2732,35 @@ public class FlatMonteCarloLoopRunnerTest extends AITest {
     }
 
     @Test(timeOut = 120000)
+    public void theAssaultChecksAnimatedBlockersOnTheOpponentTheAttackWillActuallyTarget() {
+        game = initAndCreateThreePlayerGame();
+        ai = game.getPlayers().get(1);
+        final Player weakest = game.getPlayers().get(0);
+        final Player selected = game.getPlayers().get(2);
+        weakest.setTeam(0);
+        ai.setTeam(1);
+        selected.setTeam(2);
+        opp = weakest;
+        weakest.setLife(19, null);
+        selected.setLife(20, null);
+        landsSinceTheTurnBegan("Mountain", 5);
+        final Card assault = addCardToZone("Aggravated Assault", ai, ZoneType.Battlefield);
+        addCardToZone("Nature's Will", ai, ZoneType.Battlefield);
+        addCardToZone("Grizzly Bears", ai, ZoneType.Battlefield).setSickness(false);
+        for (int i = 0; i < 3; i++) {
+            addCardToZone("Serra Angel", selected, ZoneType.Battlefield).tap(null, null);
+        }
+        addCardToZone("Mutavault", selected, ZoneType.Battlefield);
+        addCardToZone("Island", selected, ZoneType.Battlefield); // mana to animate Mutavault before blockers
+        game.getAction().checkStateEffects(true);
+        AssertJUnit.assertEquals("the larger opposing board is the combat AI's preferred target", selected,
+                AiAttackController.choosePreferredDefenderPlayer(ai, true));
+        final SpellAbility step = LoopRunner.next(ai, abilitiesOf(assault), s -> true);
+        AssertJUnit.assertTrue("Mutavault can animate and block the Bears, so Nature's Will is not guaranteed",
+                step == null || !"Aggravated Assault".equals(step.getHostCard().getName()));
+    }
+
+    @Test(timeOut = 120000)
     public void theAssaultIsPaidForABearUmbraWhateverTheCreatureAttacks() {
         elfDeckWith(0);
         landsSinceTheTurnBegan("Mountain", 5);
