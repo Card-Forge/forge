@@ -248,6 +248,7 @@ public class Assets implements Disposable {
             gifAnimation.stop();
     }
 
+    /** Makes a new buffer on each call, the caller owns it and has to dispose it: disposing its color texture leaves the FBO behind. */
     public FrameBuffer getItemFrameBuffer(final int w, final int h, boolean isCard) {
         FrameBuffer buffer = isCard ? cardFrameBuffer : itemFrameBuffer;
         if (buffer == null) {

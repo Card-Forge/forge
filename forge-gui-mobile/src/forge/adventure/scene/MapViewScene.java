@@ -24,6 +24,7 @@ import forge.adventure.stage.GameHUD;
 import forge.adventure.stage.WorldStage;
 import forge.adventure.util.Controls;
 import forge.adventure.util.Current;
+import forge.adventure.world.World;
 import forge.adventure.world.WorldSave;
 
 import java.util.List;
@@ -273,8 +274,21 @@ public class MapViewScene extends UIScene {
 
     @Override
     public void enter() {
-        Pixmap biomeImage = WorldSave.getCurrentSave().getWorld().getBiomeImage();
-        Texture miniMapTexture = Forge.getAssets().getNewMiniMapTexture(biomeImage);
+        World world = WorldSave.getCurrentSave().getWorld();
+        Pixmap biomeImage = world.getBiomeImage();
+        List<PointOfInterest> cleared = Lists.newArrayList();
+        for (PointOfInterest poi : world.getAllPointOfInterest()) {
+            if (WorldSave.getCurrentSave().isPointOfInterestCleared(poi.getID()))
+                cleared.add(poi);
+        }
+        Texture miniMapTexture;
+        if (cleared.isEmpty()) {
+            miniMapTexture = Forge.getAssets().getNewMiniMapTexture(biomeImage);
+        } else {
+            Pixmap greyed = world.getBiomeImageWithGreyMarkers(cleared, 0.4f);
+            miniMapTexture = Forge.getAssets().getNewMiniMapTexture(greyed);
+            greyed.dispose();
+        }
         img.setSize(biomeImage.getWidth(), biomeImage.getHeight());
         img.getParent().setSize(biomeImage.getWidth(), biomeImage.getHeight());
         img.setDrawable(new TextureRegionDrawable(miniMapTexture));
@@ -300,6 +314,12 @@ public class MapViewScene extends UIScene {
         }
         for (PointOfInterest poi : bookmark) {
             TypingLabel label = Controls.newTypingLabel("[%75][+Star] ");
+            table.addActor(label);
+            label.setPosition(getMapX(poi.getPosition().x) - label.getWidth() / 2, getMapY(poi.getPosition().y) - label.getHeight() / 2);
+            label.skipToTheEnd();
+        }
+        for (PointOfInterest poi : cleared) {
+            TypingLabel label = Controls.newTypingLabel("[%75][+Cleared]");
             table.addActor(label);
             label.setPosition(getMapX(poi.getPosition().x) - label.getWidth() / 2, getMapY(poi.getPosition().y) - label.getHeight() / 2);
             label.skipToTheEnd();

@@ -395,4 +395,37 @@ public class FlatMonteCarloActivatedAbilityTest extends AITest {
         final SpellAbility leech = mine("Putrid Leech"); // "Pay 2 life: +2/+2": no target and no Defined
         AssertJUnit.assertEquals("pump-outside-combat", PlayRelevance.pointlessPump(ai, leech));
     }
+
+    private SpellAbility heroicInterventionAfterBlocks(final boolean block) {
+        setUp();
+        opp = game.getPlayers().get(0);
+        addCards("Forest", 2, ai);
+        final Card blocker = addCardToZone("Barony Vampire", ai, ZoneType.Battlefield); // 3/2
+        final Card attacker = addCardToZone("Elite Vanguard", opp, ZoneType.Battlefield); // 2/1
+        final forge.game.combat.Combat combat = new forge.game.combat.Combat(opp);
+        combat.addAttacker(attacker, ai);
+        if (block) {
+            combat.addBlocker(attacker, blocker);
+        }
+        game.getPhaseHandler().devModeSet(forge.game.phase.PhaseType.COMBAT_DECLARE_BLOCKERS, opp);
+        game.getPhaseHandler().setCombat(combat);
+        final SpellAbility hi = addCardToZone("Heroic Intervention", ai, ZoneType.Hand).getFirstSpellAbility();
+        hi.setActivatingPlayer(ai);
+        return hi;
+    }
+
+    @Test
+    public void heroicInterventionWithNoBlockIsPointless() {
+        // the Vampire stayed home: hexproof and indestructible after the blocks change nothing (bug report: the AI cast it
+        // and then did not block)
+        final SpellAbility hi = heroicInterventionAfterBlocks(false); // first: it sets up the game and the ai field
+        AssertJUnit.assertTrue(FlatMonteCarloPicker.pointlessKeywordTrick(ai, hi));
+    }
+
+    @Test
+    public void heroicInterventionForABlockerIsKept() {
+        // the Vampire blocks the Vanguard: indestructible wins the fight
+        final SpellAbility hi = heroicInterventionAfterBlocks(true); // first: it sets up the game and the ai field
+        AssertJUnit.assertFalse(FlatMonteCarloPicker.pointlessKeywordTrick(ai, hi));
+    }
 }
