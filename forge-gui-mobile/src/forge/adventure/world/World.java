@@ -855,10 +855,8 @@ public class World implements Disposable, SaveFileContent {
             TextureAtlas.AtlasRegion marker = mapMarker.findRegion(poi.getData().type);
             if (marker == null)
                 continue;
-            int x = (int) ((poi.getPosition().x / data.tileSize) * data.miniMapTileSize) - marker.getRegionWidth() / 2;
-            int y = (int) ((height - (poi.getPosition().y / data.tileSize)) * data.miniMapTileSize) - marker.getRegionHeight() / 2;
             pix.drawPixmap(mapMarkerPixmap, marker.getRegionX(), marker.getRegionY(),
-                    marker.getRegionWidth(), marker.getRegionHeight(), x, y, marker.getRegionWidth(), marker.getRegionHeight());
+                    marker.getRegionWidth(), marker.getRegionHeight(), markerX(poi, marker), markerY(poi, marker), marker.getRegionWidth(), marker.getRegionHeight());
         }
         mapMarkerPixmap.dispose();
 
@@ -866,6 +864,44 @@ public class World implements Disposable, SaveFileContent {
             biomeImage.dispose();
         biomeImage = pix;
         biomeImagePng = null;
+    }
+
+    /** A copy of the mini map with the markers of the given points of interest in grey; the caller disposes it. */
+    public Pixmap getBiomeImageWithGreyMarkers(List<PointOfInterest> pois, float brightness) {
+        Pixmap pix = new Pixmap(biomeImage.getWidth(), biomeImage.getHeight(), biomeImage.getFormat());
+        pix.setBlending(Pixmap.Blending.None);
+        pix.drawPixmap(biomeImage, 0, 0);
+        TextureAtlas mapMarker = Config.instance().getAtlas(Paths.MAP_MARKER);
+        TextureData texture = mapMarker.getTextures().first().getTextureData();
+        if (!texture.isPrepared())
+            texture.prepare();
+        Pixmap mapMarkerPixmap = texture.consumePixmap();
+        Color color = new Color();
+        for (PointOfInterest poi : pois) {
+            TextureAtlas.AtlasRegion marker = mapMarker.findRegion(poi.getData().type);
+            if (marker == null)
+                continue;
+            int x = markerX(poi, marker), y = markerY(poi, marker);
+            for (int dy = 0; dy < marker.getRegionHeight(); dy++) {
+                for (int dx = 0; dx < marker.getRegionWidth(); dx++) {
+                    if ((mapMarkerPixmap.getPixel(marker.getRegionX() + dx, marker.getRegionY() + dy) & 0xff) == 0)
+                        continue;
+                    Color.rgba8888ToColor(color, pix.getPixel(x + dx, y + dy));
+                    float grey = (0.299f * color.r + 0.587f * color.g + 0.114f * color.b) * brightness;
+                    pix.drawPixel(x + dx, y + dy, Color.rgba8888(grey, grey, grey, color.a));
+                }
+            }
+        }
+        mapMarkerPixmap.dispose();
+        return pix;
+    }
+
+    private int markerX(PointOfInterest poi, TextureAtlas.AtlasRegion marker) {
+        return (int) ((poi.getPosition().x / data.tileSize) * data.miniMapTileSize) - marker.getRegionWidth() / 2;
+    }
+
+    private int markerY(PointOfInterest poi, TextureAtlas.AtlasRegion marker) {
+        return (int) ((height - (poi.getPosition().y / data.tileSize)) * data.miniMapTileSize) - marker.getRegionHeight() / 2;
     }
 
     private byte[] getBiomeImagePng() {
