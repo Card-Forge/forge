@@ -4,16 +4,20 @@ import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import forge.ai.*;
 import forge.game.ability.AbilityUtils;
+import forge.game.ability.ApiType;
 import forge.game.card.Card;
 import forge.game.card.CardCollectionView;
 import forge.game.card.CardLists;
 import forge.game.card.CardPredicates;
+import forge.game.keyword.Keyword;
 import forge.game.phase.PhaseHandler;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
 import forge.game.player.PlayerActionConfirmMode;
 import forge.game.player.PlayerPredicates;
 import forge.game.spellability.SpellAbility;
+import forge.game.staticability.StaticAbility;
+import forge.game.staticability.StaticAbilityMode;
 import forge.game.zone.ZoneType;
 
 import java.util.Collections;
@@ -59,7 +63,7 @@ public class MillAi extends SpellAbilityAi {
         /*
          * TODO:
          * - logic in targetAI looks dodgy
-         * - decide whether to self-mill (eg. delirium, dredge, bad top card)
+         * - decide whether to self-mill for other payoffs (eg. delirium, bad top card)
          * - interrupt opponent's top card (eg. Brainstorm, good top card)
          * - check for Laboratory Maniac effect (needs to check for actual
          * effect due to possibility of "lose abilities" effect)
@@ -137,6 +141,11 @@ public class MillAi extends SpellAbilityAi {
                 list.put(o, numCards);
             }
 
+            if (shouldSelfMill(ai, sa)) {
+                sa.getTargets().add(ai);
+                return true;
+            }
+
             // can't target opponent?
             if (list.isEmpty()) {
                 if (mandatory && !sa.isTargetNumberValid() && sa.canTarget(ai)) {
@@ -154,6 +163,56 @@ public class MillAi extends SpellAbilityAi {
             sa.getTargets().add(max.getKey());
         }
         return true;
+    }
+
+    private boolean shouldSelfMill(final Player ai, final SpellAbility sa) {
+        final SpellAbility draw = sa.getSubAbility();
+        if (!sa.isSpell() || sa.getMaxTargets() != 1 || !sa.canTarget(ai)
+                || draw == null || draw.getApi() != ApiType.Draw || draw.usesTargeting()
+                || draw.getSubAbility() != null
+                || draw.hasParam("Defined") && !"You".equals(draw.getParam("Defined"))
+                || sa.hasParam("Destination") && !"Graveyard".equals(sa.getParam("Destination"))
+                || !sa.hasParam("NumCards") || !sa.getParam("NumCards").matches("[0-9]+")
+                || !draw.getParamOrDefault("NumCards", "1").matches("[0-9]+")) {
+            return false;
+        }
+        final int amount = AbilityUtils.calculateAmount(sa.getHostCard(), sa.getParam("NumCards"), sa);
+        final int draws = AbilityUtils.calculateAmount(sa.getHostCard(), draw.getParamOrDefault("NumCards", "1"), draw);
+        if (amount <= 0 || draws <= 0 || (long) ai.getCardsIn(ZoneType.Library).size() - amount - draws < 10) {
+            return false;
+        }
+        for (ZoneType zone : new ZoneType[] { ZoneType.Hand, ZoneType.Library, ZoneType.Graveyard, ZoneType.Battlefield }) {
+            for (Card card : ai.getCardsIn(zone)) {
+                if (hasGraveyardPayoff(card)) {
+                    return true;
+                }
+            }
+        }
+        for (Player opponent : ai.getOpponents()) {
+            for (ZoneType zone : new ZoneType[] { ZoneType.Battlefield, ZoneType.Graveyard }) {
+                for (Card card : opponent.getCardsIn(zone)) {
+                    if (hasGraveyardPayoff(card)) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    private boolean hasGraveyardPayoff(final Card card) {
+        if (card.hasKeyword(Keyword.DELVE) || card.hasKeyword(Keyword.DREDGE)
+                || card.hasKeyword(Keyword.FLASHBACK) || card.hasKeyword(Keyword.ESCAPE)) {
+            return true;
+        }
+        for (StaticAbility ability : card.getStaticAbilities()) {
+            if (ability.getMode().contains(StaticAbilityMode.ReduceCost) && ability.hasParam("Amount")
+                    && ability.getSVar(ability.getParam("Amount")).startsWith("Count$ValidGraveyard ")
+                    && ability.getSVar(ability.getParam("Amount")).contains("YouOwn")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override
