@@ -187,12 +187,26 @@ public final class AlarmLoopPlan {
         return false;
     }
 
-    /** Whether the ability can be paid with the creatures as they are: a tap of its own host needs it untapped and not sick. */
+    /**
+     * Whether the ability can be paid with the creatures as they are: a tap of its own host needs it untapped and not sick, and a
+     * tap of other creatures (Voice of the Woods: five untapped Elves) needs that many of them untapped now.
+     */
     private static boolean ready(final SpellAbility sa) {
         final Card host = sa.getHostCard();
         for (final CostPart part : sa.getPayCosts().getCostParts()) {
             if (part instanceof CostTap && (host.isTapped() || host.isSick())) {
                 return false;
+            }
+            if (part instanceof CostTapType) {
+                try {
+                    final Integer amount = part.convertAmount();
+                    final Integer available = ((CostTapType) part).getMaxAmountX(sa, host.getController(), false);
+                    if (available == null || available < (amount == null ? 1 : amount)) {
+                        return false;
+                    }
+                } catch (final RuntimeException e) {
+                    return false;
+                }
             }
         }
         return true;

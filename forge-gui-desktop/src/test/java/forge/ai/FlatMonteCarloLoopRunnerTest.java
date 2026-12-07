@@ -2673,6 +2673,50 @@ public class FlatMonteCarloLoopRunnerTest extends AITest {
     }
 
     @Test
+    public void theAlarmIsNotCastForAVoiceOfTheWoodsWithoutFiveElves() {
+        elfDeckWith(0);
+        addCards("Island", 3, ai);
+        final Card voice = addCardToZone("Voice of the Woods", ai, ZoneType.Battlefield);
+        voice.setSickness(false);
+        for (int i = 0; i < 3; i++) {
+            addCardToZone("Llanowar Elves", ai, ZoneType.Battlefield).setSickness(false); // four Elves with the Voice: one short
+        }
+        final Card alarm = addCardToZone("Intruder Alarm", ai, ZoneType.Hand);
+        game.getAction().checkStateEffects(true);
+        final java.util.List<SpellAbility> all = new ArrayList<>();
+        for (final SpellAbility sa : alarm.getSpellAbilities()) {
+            sa.setActivatingPlayer(ai);
+            all.add(sa);
+        }
+        all.addAll(abilitiesOf(voice));
+        final SpellAbility step = LoopRunner.next(ai, all, s -> true);
+        AssertJUnit.assertTrue("four Elves cannot pay five: the Voice is no maker that is ready, no reason to cast the Alarm",
+                step == null || !"Intruder Alarm".equals(step.getHostCard().getName()));
+    }
+
+    @Test
+    public void theAlarmIsCastForAVoiceOfTheWoodsWithFiveElves() {
+        elfDeckWith(0);
+        addCards("Island", 3, ai);
+        final Card voice = addCardToZone("Voice of the Woods", ai, ZoneType.Battlefield);
+        voice.setSickness(false);
+        for (int i = 0; i < 4; i++) {
+            addCardToZone("Llanowar Elves", ai, ZoneType.Battlefield).setSickness(false); // five Elves with the Voice
+        }
+        final Card alarm = addCardToZone("Intruder Alarm", ai, ZoneType.Hand);
+        game.getAction().checkStateEffects(true);
+        final java.util.List<SpellAbility> all = new ArrayList<>();
+        for (final SpellAbility sa : alarm.getSpellAbilities()) {
+            sa.setActivatingPlayer(ai);
+            all.add(sa);
+        }
+        all.addAll(abilitiesOf(voice));
+        final SpellAbility step = LoopRunner.next(ai, all, s -> true);
+        AssertJUnit.assertNotNull("five Elves pay the Voice, and the Alarm untaps them: cast it", step);
+        AssertJUnit.assertEquals("Intruder Alarm", step.getHostCard().getName());
+    }
+
+    @Test
     public void aMakerThatIsNotACreatureIsNotTappedForTheAlarmLoop() {
         elfDeckWith(0);
         final Card turbine = addCardToZone("Myr Turbine", ai, ZoneType.Battlefield);
