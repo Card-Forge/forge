@@ -2,28 +2,47 @@ package forge.adventure.scene;
 
 import com.badlogic.gdx.graphics.Pixmap;
 import com.badlogic.gdx.graphics.Texture;
+import com.badlogic.gdx.graphics.g2d.Batch;
+import com.badlogic.gdx.graphics.g2d.BitmapFont;
+import com.badlogic.gdx.graphics.g2d.GlyphLayout;
+import com.badlogic.gdx.graphics.g2d.TextureRegion;
 import com.badlogic.gdx.math.Vector2;
 import com.badlogic.gdx.scenes.scene2d.Actor;
 import com.badlogic.gdx.scenes.scene2d.Group;
 import com.badlogic.gdx.scenes.scene2d.InputEvent;
 import com.badlogic.gdx.scenes.scene2d.InputListener;
+import com.badlogic.gdx.scenes.scene2d.Touchable;
 import com.badlogic.gdx.scenes.scene2d.ui.Image;
 import com.badlogic.gdx.scenes.scene2d.ui.ScrollPane;
+import com.badlogic.gdx.scenes.scene2d.ui.Cell;
+import com.badlogic.gdx.scenes.scene2d.ui.Table;
+import com.badlogic.gdx.scenes.scene2d.ui.TextArea;
+import com.badlogic.gdx.scenes.scene2d.ui.TextField;
+import com.badlogic.gdx.scenes.scene2d.utils.BaseDrawable;
+import com.badlogic.gdx.scenes.scene2d.utils.ChangeListener;
+import com.badlogic.gdx.scenes.scene2d.utils.ClickListener;
 import com.badlogic.gdx.scenes.scene2d.utils.TextureRegionDrawable;
+import com.badlogic.gdx.utils.Align;
 import com.badlogic.gdx.utils.SnapshotArray;
+import com.badlogic.gdx.graphics.Color;
 import com.github.tommyettinger.textra.TextraButton;
+import com.github.tommyettinger.textra.TextraLabel;
 import com.github.tommyettinger.textra.TypingLabel;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Sets;
 import forge.Forge;
 import forge.adventure.data.AdventureEventData;
 import forge.adventure.data.AdventureQuestData;
+import forge.adventure.data.AdventureQuestStage;
 import forge.adventure.player.AdventurePlayer;
 import forge.adventure.pointofintrest.PointOfInterest;
+import forge.adventure.pointofintrest.PointOfInterestChanges;
+import forge.adventure.stage.PointOfInterestMapSprite;
 import forge.adventure.stage.GameHUD;
 import forge.adventure.stage.WorldStage;
 import forge.adventure.util.Controls;
 import forge.adventure.util.Current;
+import forge.adventure.util.KeyBinding;
 import forge.adventure.world.World;
 import forge.adventure.world.WorldSave;
 
@@ -48,6 +67,16 @@ public class MapViewScene extends UIScene {
     private final float minZoom = 0.25f;
     private Set<PointOfInterest> bookmark;
     private int lastOverlayMode = 0; // 0=none, 1=details, 2=events, 3=reputation
+    private final List<TypingLabel> bookmarkLabels = Lists.newArrayList();
+    private static final Color INK = new Color(0.18f, 0.12f, 0.07f, 1);
+    private static final Color RULE = new Color(0.55f, 0.42f, 0.28f, 1);
+    private static BitmapFont noteFont;
+    private Table tooltip;
+    private PointOfInterest tooltipPoi;
+    private boolean tooltipPinned;
+    private TextArea noteField;
+    private static final float NOTE_WIDTH = 180;
+    private boolean swallowKeyUp;
 
     public static MapViewScene instance() {
         if (object == null)
@@ -105,9 +134,337 @@ public class MapViewScene extends UIScene {
             }
         });
         stage.setScrollFocus(ui);
+        table.addListener(new ClickListener() {
+            @Override
+            public void clicked(InputEvent event, float x, float y) {
+                PointOfInterest poi = poiAt(x, y);
+                if (poi == null)
+                    hideTooltip();
+                else
+                    showTooltip(poi, true);
+            }
+
+            @Override
+            public boolean mouseMoved(InputEvent event, float x, float y) {
+                if (tooltipPinned)
+                    return false;
+                PointOfInterest poi = poiAt(x, y);
+                if (poi != tooltipPoi) {
+                    hideTooltip();
+                    if (poi != null)
+                        showTooltip(poi, false);
+                }
+                if (tooltip != null)
+                    placeTooltip(event.getStageX(), event.getStageY());
+                return false;
+            }
+
+            @Override
+            public void exit(InputEvent event, float x, float y, int pointer, Actor toActor) {
+                super.exit(event, x, y, pointer, toActor);
+                if (pointer == -1 && !tooltipPinned && (toActor == null || !toActor.isDescendantOf(table)))
+                    hideTooltip();
+            }
+        });
+    }
+
+    private float poiMapX(PointOfInterest poi) {
+        return img.getScaleX() * getMapX(poi.getPosition().x) + img.getX();
+    }
+
+    private float poiMapY(PointOfInterest poi) {
+        return img.getScaleY() * getMapY(poi.getPosition().y) + img.getY();
+    }
+
+    private PointOfInterest poiAt(float x, float y) {
+        PointOfInterest nearest = null;
+        float nearestDist = 8 * 8;
+        for (PointOfInterest poi : Current.world().getAllPointOfInterest()) {
+            if (!poi.getActive())
+                continue;
+            float dist = Vector2.dst2(x, y, poiMapX(poi), poiMapY(poi));
+            if (dist < nearestDist) {
+                nearestDist = dist;
+                nearest = poi;
+            }
+        }
+        return nearest;
+    }
+
+    private void showTooltip(PointOfInterest poi, boolean pinned) {
+        hideTooltip();
+        PointOfInterestChanges changes = pinned ? WorldSave.getCurrentSave().getPointOfInterestChanges(poi.getID())
+                : WorldSave.getCurrentSave().peekPointOfInterestChanges(poi.getID());
+        tooltipPoi = poi;
+        tooltipPinned = pinned;
+        tooltip = new Table();
+        tooltip.setBackground(Controls.getSkin().get("paper", ScrollPane.ScrollPaneStyle.class).background);
+        tooltip.pad(7, 8, 6, 8).left();
+        tooltip.setTouchable(pinned ? Touchable.enabled : Touchable.disabled);
+        String title = changes.isVisited() ? poi.getDisplayName() : "[/]" + Forge.getLocalizer().getMessage("lblMapUnexplored");
+        TextraLabel titleLabel = Controls.newTextraLabel("[BLACK]" + title);
+        tooltip.add(titleLabel).left();
+        TextraLabel star = null;
+        if (pinned || changes.isBookmarked()) {
+            star = Controls.newTextraLabel(changes.isBookmarked() ? "[+Star]" : "[#7a7a7a][+Star]");
+            star.addListener(new ClickListener() {
+                @Override
+                public void clicked(InputEvent event, float x, float y) {
+                    setBookmarked(poi, changes, !changes.isBookmarked());
+                    showTooltip(poi, true);
+                }
+            });
+            star.pack();
+        }
+        TextraLabel starLabel = star;
+        float minWidth = 8 + titleLabel.getPrefWidth() + 8 + (star == null ? 0 : star.getWidth()) + 10;
+        boolean cleared = WorldSave.getCurrentSave().isPointOfInterestCleared(poi.getID());
+        if (cleared) {
+            tooltip.row();
+            tooltip.add(Controls.newTextraLabel("[%80][+Cleared] " + QuestLogScene.INK_SOFT + Forge.getLocalizer().getMessage("lblMapCompleted"))).left().padTop(1);
+        } else if (changes.getFloorCount() > 1 && changes.getClearedFloorCount() < changes.getFloorCount()) {
+            tooltip.row();
+            tooltip.add(Controls.newTextraLabel("[%80]" + QuestLogScene.INK_SOFT + Forge.getLocalizer().getMessage("lblMapFloorsCleared",
+                    changes.getClearedFloorCount(), changes.getFloorCount()))).left().padTop(1);
+        }
+        if (pinned) {
+            noteField = newNoteField(changes, () -> layoutTooltip(minWidth, starLabel));
+            tooltip.row();
+            tooltip.add(noteField).width(NOTE_WIDTH).left().padTop(3);
+        } else if (!changes.getNote().isEmpty()) {
+            TextraLabel noteLabel = Controls.newTextraLabel("[BLACK]" + changes.getNote().replace("[", "[["));
+            tooltip.row();
+            Cell<?> noteCell = tooltip.add(noteLabel).left().padTop(3);
+            if (noteLabel.getPrefWidth() > NOTE_WIDTH) {
+                noteLabel.setWrap(true);
+                noteLabel.setWidth(NOTE_WIDTH);
+                noteLabel.layout();
+                noteCell.width(NOTE_WIDTH).height(noteLabel.getPrefHeight());
+            }
+        }
+        addQuests(poi, pinned);
+
+        layoutTooltip(minWidth, star);
+
+        ui.addActor(tooltip);
+        if (pinned) {
+            Vector2 anchor = table.localToStageCoordinates(new Vector2(poiMapX(poi), poiMapY(poi)));
+            placeTooltip(anchor.x, anchor.y);
+            stage.setKeyboardFocus(noteField);
+            noteField.setCursorPosition(noteField.getText().length());
+        }
+    }
+
+    // Sizes from the cells, because the paper background's 48px minimum would inflate getPrefHeight
+    private void layoutTooltip(float minWidth, TextraLabel star) {
+        float contentWidth = 0, contentHeight = 0;
+        for (Cell<?> cell : tooltip.getCells()) {
+            contentWidth = Math.max(contentWidth, cell.getPrefWidth() + cell.getPadLeft());
+            contentHeight += cell.getPrefHeight() + cell.getPadTop();
+        }
+        float width = Math.max(8 + contentWidth + 8, minWidth);
+        tooltip.setSize(width, 7 + contentHeight + 6);
+        tooltip.invalidate();
+        tooltip.layout();
+        if (star != null) {
+            // Straddles the top edge, just inside the right corner
+            tooltip.addActor(star);
+            star.setPosition(width - 10 - star.getWidth(), tooltip.getHeight() - star.getHeight() * 0.8f);
+        }
+    }
+
+    private void addQuests(PointOfInterest poi, boolean pinned) {
+        boolean first = true;
+        for (AdventureQuestData quest : Current.player().getQuests()) {
+            List<AdventureQuestStage> stages = Lists.newArrayList();
+            for (AdventureQuestStage stage : quest.getActiveStages()) {
+                if (stage.getTargetPOI() != null && stage.getTargetPOI().getID().equals(poi.getID()))
+                    stages.add(stage);
+            }
+            if (stages.isEmpty())
+                continue;
+            if (first) {
+                // When a POI is selected, the note's ruled line already separates the quests, so skip the divider
+                if (!pinned) {
+                    tooltip.row();
+                    tooltip.add(new Image(Controls.getSkin().newDrawable("white-pixel", RULE))).height(1).expandX().fillX().padTop(7);
+                }
+                tooltip.row();
+                tooltip.add(Controls.newTextraLabel("[%90]" + QuestLogScene.INK_SOFT + Forge.getLocalizer().getMessage("lblQuests"))).left().padTop(pinned ? 7 : 4);
+            }
+            tooltip.row();
+            TextraLabel name = Controls.newTextraLabel(QuestLogScene.TRACKED + quest.getName());
+            if (pinned) {
+                name.addListener(new ClickListener() {
+                    @Override
+                    public void clicked(InputEvent event, float x, float y) {
+                        clearMap();
+                        Forge.switchScene(QuestLogScene.instance(MapViewScene.this).showQuest(quest));
+                    }
+                });
+            }
+            tooltip.add(name).left().padTop(first ? 1 : 5);
+            for (AdventureQuestStage stage : stages) {
+                tooltip.row();
+                tooltip.add(Controls.newTextraLabel("[%80]" + QuestLogScene.INK + "☐ " + stage.name)).left().padTop(1).padLeft(4);
+            }
+            first = false;
+        }
+    }
+
+    private void hideTooltip() {
+        if (tooltip != null)
+            tooltip.remove();
+        if (noteField != null && stage.getKeyboardFocus() == noteField)
+            stage.setKeyboardFocus(null);
+        tooltip = null;
+        tooltipPoi = null;
+        tooltipPinned = false;
+        noteField = null;
+    }
+
+    // Places the tooltip up and right of the point, or on the other side where it would leave the map
+    private void placeTooltip(float x, float y) {
+        Vector2 min = scroll.localToStageCoordinates(new Vector2(0, 0));
+        float px = x + 10, py = y + 10;
+        if (px + tooltip.getWidth() > min.x + scroll.getWidth())
+            px = x - 10 - tooltip.getWidth();
+        if (py + tooltip.getHeight() + 8 > min.y + scroll.getHeight())
+            py = y - 10 - tooltip.getHeight();
+        px = Math.min(px, min.x + scroll.getWidth() - tooltip.getWidth());
+        py = Math.min(py, min.y + scroll.getHeight() - tooltip.getHeight());
+        tooltip.setPosition(Math.max(min.x, px), Math.max(min.y, py));
+    }
+
+    private TextArea newNoteField(PointOfInterestChanges changes, Runnable onRowsChanged) {
+        TextField.TextFieldStyle style = new TextField.TextFieldStyle(Controls.getSkin().get(TextField.TextFieldStyle.class));
+        style.font = getNoteFont();
+        style.fontColor = INK;
+        style.focusedFontColor = INK;
+        style.messageFontColor = new Color(0.45f, 0.36f, 0.25f, 1);
+        style.cursor = Controls.getSkin().newDrawable("white-pixel", INK);
+        style.cursor.setMinWidth(1);
+        TextureRegion pixel = Controls.getSkin().getRegion("white-pixel");
+        float lineHeight = style.font.getLineHeight();
+        BaseDrawable ruledLine = new BaseDrawable() {
+            @Override
+            public void draw(Batch batch, float x, float y, float width, float height) {
+                Color old = batch.getColor().cpy();
+                batch.setColor(RULE);
+                for (float lineY = y + height - getTopHeight() - lineHeight; lineY >= y; lineY -= lineHeight)
+                    batch.draw(pixel, x, lineY + 1, width, 1);
+                batch.setColor(old);
+            }
+        };
+        ruledLine.setLeftWidth(1);
+        ruledLine.setRightWidth(1);
+        ruledLine.setTopHeight(1);
+        ruledLine.setBottomHeight(3);
+        style.background = ruledLine;
+        style.focusedBackground = ruledLine;
+        TextArea field = new TextArea(changes.getNote(), style);
+        field.setMessageText(Forge.getLocalizer().getMessage("lblMapAddNote"));
+        field.setMaxLength(200);
+        field.setPrefRows(noteRows(changes.getNote()));
+        field.addListener(new ChangeListener() {
+            int rows = noteRows(changes.getNote());
+
+            @Override
+            public void changed(ChangeEvent event, Actor actor) {
+                changes.setNote(field.getText());
+                int newRows = noteRows(field.getText());
+                if (newRows != rows) {
+                    rows = newRows;
+                    field.setPrefRows(rows);
+                    onRowsChanged.run();
+                }
+            }
+        });
+        return field;
+    }
+
+    // Measured slightly narrower than the TextArea, so its new row exists before the text wraps into it
+    private static int noteRows(String text) {
+        BitmapFont font = getNoteFont();
+        GlyphLayout layout = new GlyphLayout(font, text, Color.WHITE, NOTE_WIDTH - 8, Align.left, true);
+        return Math.max(1, Math.round((layout.height - font.getCapHeight()) / font.getLineHeight()) + 1);
+    }
+
+    // A private copy of the skin font, because Controls.getBitmapFont changes the shared font's scale
+    private static BitmapFont getNoteFont() {
+        if (noteFont == null) {
+            BitmapFont skinFont = Controls.getSkin().getFont("default");
+            noteFont = new BitmapFont(skinFont.getData().fontFile, skinFont.getRegion(), skinFont.getData().flipped);
+            noteFont.setUseIntegerPositions(false);
+        }
+        return noteFont;
+    }
+
+    private void setBookmarked(PointOfInterest poi, PointOfInterestChanges changes, boolean val) {
+        changes.setIsBookmarked(val);
+        PointOfInterestMapSprite sprite = WorldStage.getInstance().getMapSprite(poi);
+        if (sprite != null)
+            sprite.setBookmarked(val, poi);
+        else if (val)
+            addBookmark(poi);
+        else
+            removeBookmark(poi);
+        drawBookmarks();
+    }
+
+    private void drawBookmarks() {
+        for (TypingLabel label : bookmarkLabels)
+            label.remove();
+        bookmarkLabels.clear();
+        for (PointOfInterest poi : bookmark) {
+            TypingLabel label = Controls.newTypingLabel("[%75][+Star] ");
+            table.addActor(label);
+            bookmarkLabels.add(label);
+            label.setPosition(poiMapX(poi) - label.getWidth() / 2, poiMapY(poi) - label.getHeight() / 2);
+            label.skipToTheEnd();
+        }
+    }
+
+    @Override
+    public void act(float delta) {
+        super.act(delta);
+        if (tooltipPinned) {
+            Vector2 anchor = table.localToStageCoordinates(new Vector2(poiMapX(tooltipPoi), poiMapY(tooltipPoi)));
+            placeTooltip(anchor.x, anchor.y);
+        }
+    }
+
+    @Override
+    public boolean keyPressed(int keycode) {
+        // Map buttons fire on key release, so swallow the release of any key pressed while a POI is selected
+        swallowKeyUp = tooltipPinned;
+        if (tooltipPinned && (KeyBinding.Back.isPressed(keycode) || KeyBinding.Use.isPressed(keycode))) {
+            hideTooltip();
+            return true;
+        }
+        // While typing a note, letters must not trigger the map's key bindings
+        if (noteField != null && stage.getKeyboardFocus() == noteField)
+            return true;
+        return super.keyPressed(keycode);
+    }
+
+    @Override
+    public boolean keyReleased(int keycode) {
+        if (swallowKeyUp) {
+            swallowKeyUp = false;
+            return true;
+        }
+        return super.keyReleased(keycode);
     }
 
     public boolean done() {
+        clearMap();
+        Forge.switchToLast();
+        return true;
+    }
+
+    private void clearMap() {
+        hideTooltip();
         GameHUD.getInstance().getTouchpad().setVisible(false);
         SnapshotArray<Actor> allActors = table.getChildren();
         for (int i = 0; i < allActors.size; i++) {
@@ -119,12 +476,11 @@ public class MapViewScene extends UIScene {
         labels.clear();
         positions.clear();
         details.clear();
+        bookmarkLabels.clear();
         miniMapPlayer.setScale(1);
         img.setScale(1);
         img.setPosition(0,0);
         index = -1;
-        Forge.switchToLast();
-        return true;
     }
 
     public void addBookmark(PointOfInterest point) {
@@ -312,12 +668,7 @@ public class MapViewScene extends UIScene {
                 positions.add(poi.getPosition());
             }
         }
-        for (PointOfInterest poi : bookmark) {
-            TypingLabel label = Controls.newTypingLabel("[%75][+Star] ");
-            table.addActor(label);
-            label.setPosition(getMapX(poi.getPosition().x) - label.getWidth() / 2, getMapY(poi.getPosition().y) - label.getHeight() / 2);
-            label.skipToTheEnd();
-        }
+        drawBookmarks();
         for (PointOfInterest poi : cleared) {
             TypingLabel label = Controls.newTypingLabel("[%75][+Cleared]");
             table.addActor(label);
