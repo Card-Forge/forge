@@ -221,7 +221,7 @@ public class MapViewScene extends UIScene {
         boolean cleared = WorldSave.getCurrentSave().isPointOfInterestCleared(poi.getID());
         if (cleared) {
             tooltip.row();
-            tooltip.add(Controls.newTextraLabel("[%80][+Cleared] " + QuestLogScene.INK_SOFT + Forge.getLocalizer().getMessage("lblMapCompleted"))).left().padTop(1);
+            tooltip.add(Controls.newTextraLabel("[%80][+Cleared] " + QuestLogScene.INK_SOFT + Forge.getLocalizer().getMessage("lblMapCleared"))).left().padTop(1);
         } else if (changes.getFloorCount() > 1 && changes.getClearedFloorCount() < changes.getFloorCount()) {
             tooltip.row();
             tooltip.add(Controls.newTextraLabel("[%80]" + QuestLogScene.INK_SOFT + Forge.getLocalizer().getMessage("lblMapFloorsCleared",
