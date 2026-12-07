@@ -26,7 +26,8 @@ import java.util.function.Predicate;
  * It is only done where the attack is certain. A creature that untaps the lands when it deals damage has to connect, so no
  * creature of the opponent's may be able to block it (the plain attack logic then sends it), and the opponent may not be protected
  * from it (Teferi's Protection: the damage is prevented, the lands stay tapped); one that untaps them when it attacks
- * only has to be able to attack. Otherwise the lands would be tapped for an Assault and the attack might not follow.
+ * only has to be able to attack. Otherwise the lands would be tapped for an Assault and the attack might not follow. The damage
+ * also has to go to a player: the attack logic sends its creatures at an opposing planeswalker unless it is going for the kill.
  */
 public final class AssaultCombatPlan {
     private static final int LIMIT = 60;
@@ -100,7 +101,8 @@ public final class AssaultCombatPlan {
                     final boolean theOne = valid.contains("Self") ? c.equals(source)
                             : valid.contains("EquippedBy") ? c.getEquippedBy().contains(source) : valid.contains("Creature");
                     if (theOne && !c.isTapped() && !c.isSick() && !c.isPhasedOut() && CombatUtil.canAttack(c, opp)
-                            && (attacks || !blockable(c, opp) && !AiAttackController.isDamageProtected(opp, c)) && notHeldBack(ai, c)) {
+                            && (attacks || !blockable(c, opp) && !AiAttackController.isDamageProtected(opp, c) && hitsAPlayer(ai))
+                            && notHeldBack(ai, c)) {
                         return true;
                     }
                 }
@@ -119,6 +121,19 @@ public final class AssaultCombatPlan {
             final List<Card> candidates = new forge.game.card.CardCollection();
             candidates.add(c);
             return new forge.ai.AiAttackController(ai).notNeededAsBlockers(new forge.game.card.CardCollection(), candidates).contains(c);
+        } catch (final RuntimeException e) {
+            return false;
+        }
+    }
+
+    /**
+     * Whether the attack logic would send the attack at a player. Without an all-out assault it prefers an opposing planeswalker
+     * (or a battle) to the player, and combat damage to a planeswalker does not untap the lands of a Nature's Will: the Assault
+     * would be paid and the lands stay tapped. Only for the damage trigger, one on attacking does not care whom the creature attacks.
+     */
+    private static boolean hitsAPlayer(final Player ai) {
+        try {
+            return new AiAttackController(ai).predictDefender() instanceof Player;
         } catch (final RuntimeException e) {
             return false;
         }

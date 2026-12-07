@@ -2668,6 +2668,58 @@ public class FlatMonteCarloLoopRunnerTest extends AITest {
                 step == null || !"Aggravated Assault".equals(step.getHostCard().getName()));
     }
 
+    private Card opposingPlaneswalker() {
+        final Card walker = addCardToZone("Jace Beleren", opp, ZoneType.Battlefield);
+        walker.addCounterInternal(CounterEnumType.LOYALTY, 3, opp, false, null, null); // cards put straight into play have no counters
+        return walker;
+    }
+
+    @Test(timeOut = 120000)
+    public void theAssaultIsNotPaidWhenTheAttackWouldGoAtAPlaneswalker() {
+        elfDeckWith(0);
+        landsSinceTheTurnBegan("Mountain", 5);
+        final Card assault = addCardToZone("Aggravated Assault", ai, ZoneType.Battlefield);
+        addCardToZone("Nature's Will", ai, ZoneType.Battlefield);
+        addCardToZone("Grizzly Bears", ai, ZoneType.Battlefield).setSickness(false);
+        opposingPlaneswalker();
+        game.getAction().checkStateEffects(true);
+        opp.setLife(20, null); // the Bears are far from lethal: the attack logic goes for the planeswalker, Nature's Will needs a player
+        final SpellAbility step = LoopRunner.next(ai, abilitiesOf(assault), s -> true);
+        AssertJUnit.assertTrue("nothing blocks the Bears, but they would attack the Jace and the lands would stay tapped",
+                step == null || !"Aggravated Assault".equals(step.getHostCard().getName()));
+    }
+
+    @Test(timeOut = 120000)
+    public void theAssaultIsPaidWhenTheAttackIsLethalDespiteAPlaneswalker() {
+        elfDeckWith(0);
+        landsSinceTheTurnBegan("Mountain", 5);
+        final Card assault = addCardToZone("Aggravated Assault", ai, ZoneType.Battlefield);
+        addCardToZone("Nature's Will", ai, ZoneType.Battlefield);
+        addCardToZone("Grizzly Bears", ai, ZoneType.Battlefield).setSickness(false);
+        opposingPlaneswalker();
+        game.getAction().checkStateEffects(true);
+        opp.setLife(2, null); // an all-out assault goes at the player
+        final SpellAbility step = LoopRunner.next(ai, abilitiesOf(assault), s -> true);
+        AssertJUnit.assertNotNull("the Bears kill the opponent: the attack goes at him, not at the Jace", step);
+        AssertJUnit.assertEquals("Aggravated Assault", step.getHostCard().getName());
+    }
+
+    @Test(timeOut = 120000)
+    public void theAssaultIsPaidForABearUmbraWhateverTheCreatureAttacks() {
+        elfDeckWith(0);
+        landsSinceTheTurnBegan("Mountain", 5);
+        final Card assault = addCardToZone("Aggravated Assault", ai, ZoneType.Battlefield);
+        final Card bears = addCardToZone("Grizzly Bears", ai, ZoneType.Battlefield);
+        bears.setSickness(false);
+        addCardToZone("Bear Umbra", ai, ZoneType.Battlefield).attachToEntity(bears, null);
+        opposingPlaneswalker();
+        game.getAction().checkStateEffects(true);
+        opp.setLife(20, null);
+        final SpellAbility step = LoopRunner.next(ai, abilitiesOf(assault), s -> true);
+        AssertJUnit.assertNotNull("the Umbra untaps the lands when the Bears attack, the Jace or the player alike", step);
+        AssertJUnit.assertEquals("Aggravated Assault", step.getHostCard().getName());
+    }
+
     @Test
     public void aMakerThatIsNotACreatureIsNoMakerForTheAlarm() {
         elfDeckWith(0);
