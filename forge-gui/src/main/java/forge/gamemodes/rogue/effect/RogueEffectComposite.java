@@ -104,6 +104,11 @@ public enum RogueEffectComposite implements RogueEffect {
     }
 
     @Override
+    public void onCardOfferReroll(int goldCost, RogueRun run) {
+        forEachEffect(run, e -> e.onCardOfferReroll(goldCost, run));
+    }
+
+    @Override
     public void onBeforeNpcBoons(ChoiceRerollContext ctx, RogueRun run) {
         forEachEffect(run, e -> e.onBeforeNpcBoons(ctx, run));
     }

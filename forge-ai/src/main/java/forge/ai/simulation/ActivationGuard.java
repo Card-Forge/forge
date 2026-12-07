@@ -112,6 +112,9 @@ public final class ActivationGuard {
         if (declinedByAristocratLogic(ai, sa)) {
             return "aristocrat-declines";
         }
+        if (forge.ai.ability.DigAi.isPayingToSeeKeptCard(ai, sa)) {
+            return "nothing-to-affect"; // Nylea would only reveal the card it kept on top
+        }
         if (loyaltyGain(sa)) {
             return null; // a Planeswalker's plus ability is worth its loyalty whatever the effect does
         }
@@ -1198,12 +1201,28 @@ public final class ActivationGuard {
             final Card current = node.getHostCard().getEquipping();
             for (final GameEntity e : tr.getAllCandidates(node)) {
                 if (e != current) {
-                    return null;
+                    // another creature to move to: worth a try, unless an equip {0} has already been round the table
+                    return freeEquipSpent(node) ? Verdict.IDLE_TARGETS : null;
                 }
             }
             return Verdict.IDLE_TARGETS;
         }
         return null;
+    }
+
+    /** Activations of an equip {0} in one turn (the first puts it on, one more may move it) before moving it again is idle. */
+    static final int FREE_EQUIP_ACTIVATIONS = 2;
+
+    /**
+     * An equip that costs nothing (Lightning Greaves) moved from one creature to another and back is free every time,
+     * so the rollouts keep finding a swap that beats doing nothing and the AI burns its turn on it. The moves of the
+     * equip are counted per turn and per Equipment permanent ({@link forge.ai.RunawayLoop#exceededByCard}, so a second
+     * copy of the card has its own); after the first move the Equipment stays where it is.
+     * An equip that costs mana is paid for, and the mana limits it already.
+     */
+    private static boolean freeEquipSpent(final SpellAbility node) {
+        return node.getPayCosts() != null && node.getPayCosts().isFree()
+                && forge.ai.RunawayLoop.exceededByCard(node, FREE_EQUIP_ACTIVATIONS);
     }
 
     /**

@@ -2,6 +2,7 @@ package forge.ai.simulation;
 
 import com.google.common.collect.Lists;
 import forge.ai.ComputerUtilAbility;
+import forge.ai.PlayerControllerAi;
 import forge.card.CardStateName;
 import forge.card.MagicColor;
 import forge.game.Game;
@@ -22,6 +23,7 @@ import org.testng.AssertJUnit;
 import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
 
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -3063,6 +3065,34 @@ public class GameSimulationTest extends SimulationTest {
         AssertJUnit.assertTrue("Manifest without a ChoiceZone",
                 ApiType.Manifest.getSpellEffect().movesCardToOrFromLibrary(
                         new SpellAbility.EmptySa(ApiType.Manifest, c)));
+    }
+
+    @Test
+    public void testDiscardToNegativeMaximumHandSize() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(0);
+        Player opp = game.getPlayers().get(1);
+        addCard("Jin-Gitaxias, Core Augur", opp);
+        addCard("Gnat Miser", opp);
+        addCardToZone("Island", p, ZoneType.Hand);
+        addCardToZone("Island", p, ZoneType.Hand);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN2, p);
+        game.getAction().checkStateEffects(true);
+        AssertJUnit.assertEquals(-1, p.getMaxHandSize());
+
+        final List<Integer> asked = new ArrayList<>();
+        p.dangerouslySetController(new PlayerControllerAi(game, p, p.getLobbyPlayer()) {
+            @Override
+            public CardCollectionView chooseCardsToDiscardToMaximumHandSize(int numDiscard) {
+                asked.add(numDiscard);
+                return super.chooseCardsToDiscardToMaximumHandSize(numDiscard);
+            }
+        });
+        game.getPhaseHandler().devAdvanceToPhase(PhaseType.CLEANUP);
+
+        // a negative maximum means the whole hand is discarded, never more cards than are in it
+        AssertJUnit.assertEquals(List.of(2), asked);
+        AssertJUnit.assertEquals(0, p.getCardsIn(ZoneType.Hand).size());
     }
 
     @DataProvider(name = "costLibraryMovement")

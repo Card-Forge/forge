@@ -39,6 +39,7 @@ public class CardRewardDialog {
   private final String title;
   private final int maxSelections;
   private final String rerollLabel;
+  private final int rerollCost;
   private final boolean rerollEnabled;
   private final Set<PaperCard> selectedCards;
   private final List<SelectableCardPanel> cardPanels;
@@ -59,14 +60,16 @@ public class CardRewardDialog {
    * @param cards            List of cards to choose from
    * @param maxSelections    Maximum number of cards to select
    * @param rerollLabel      Label for the reroll button (with cost)
+   * @param rerollCost       Reroll cost in Gold, zero for a free reroll
    * @param rerollEnabled    Whether the reroll button is enabled (false if can't afford)
    * @param gold             Player's current gold (displayed in header)
    */
   public CardRewardDialog(String title, List<PaperCard> cards, int maxSelections,
-                          String rerollLabel, boolean rerollEnabled, int gold) {
+                          String rerollLabel, int rerollCost, boolean rerollEnabled, int gold) {
     this.title = title;
     this.maxSelections = maxSelections;
     this.rerollLabel = rerollLabel;
+    this.rerollCost = rerollCost;
     this.rerollEnabled = rerollEnabled;
     this.selectedCards = new HashSet<>();
     this.cardPanels = new ArrayList<>();
@@ -186,8 +189,7 @@ public class CardRewardDialog {
     }
     buttons.add(localizer.getMessage("lblViewDeck"));
 
-    // Cache coin icon for reroll button
-    final javax.swing.Icon coinIcon = createCoinIcon();
+    final Icon coinIcon = showReroll && rerollCost > 0 ? createCoinIcon() : null;
 
     int result;
     do {
@@ -205,7 +207,6 @@ public class CardRewardDialog {
       optionPane.getButton(VIEW_DECK_OPTION).setIcon(FSkin.getIcon(FSkinProp.ICO_CARD_IMAGE));
       optionPane.getButton(VIEW_DECK_OPTION).setHorizontalTextPosition(SwingConstants.RIGHT);
 
-      // Set coin icon on reroll button and enable/disable
       if (showReroll) {
         optionPane.getButton(REROLL_OPTION).setIcon(coinIcon);
         optionPane.getButton(REROLL_OPTION).setHorizontalTextPosition(SwingConstants.LEFT);

@@ -23,12 +23,20 @@ public final class RunawayLoop {
 
     private static final Map<Game, Map<String, Integer>> COUNTS = new WeakHashMap<>();
 
+    /** The same count per card object (the id of the host) instead of per card name: two copies of a card count apart. */
+    private static final Map<Game, Map<String, Integer>> CARD_COUNTS = new WeakHashMap<>();
+
     private RunawayLoop() {
     }
 
     private static String key(final Player ai, final SpellAbility sa) {
         final Game game = ai.getGame();
         return game.getPhaseHandler().getTurn() + "|" + ai.getId() + "|" + sa.getHostCard().getName() + "|"
+                + sa.getDescription();
+    }
+
+    private static String cardKey(final Player ai, final SpellAbility sa) {
+        return ai.getGame().getPhaseHandler().getTurn() + "|" + ai.getId() + "|" + sa.getHostCard().getId() + "|"
                 + sa.getDescription();
     }
 
@@ -43,6 +51,26 @@ public final class RunawayLoop {
                 turn.clear(); // keys of past turns
             }
             turn.merge(key(ai, sa), 1, Integer::sum);
+            final Map<String, Integer> byCard = CARD_COUNTS.computeIfAbsent(ai.getGame(), g -> new HashMap<>());
+            if (byCard.size() > 500) {
+                byCard.clear();
+            }
+            byCard.merge(cardKey(ai, sa), 1, Integer::sum);
+        }
+    }
+
+    /**
+     * Whether the AI has activated the ability of this very card object (not of any card of the same name) at least
+     * {@code limit} times this turn. For an ability whose limit is about one permanent: an Equipment that moves.
+     */
+    public static boolean exceededByCard(final SpellAbility sa, final int limit) {
+        final Player ai = sa == null ? null : sa.getActivatingPlayer();
+        if (ai == null || sa.getHostCard() == null || !sa.isActivatedAbility()) {
+            return false;
+        }
+        synchronized (COUNTS) {
+            final Map<String, Integer> byCard = CARD_COUNTS.get(ai.getGame());
+            return byCard != null && byCard.getOrDefault(cardKey(ai, sa), 0) >= limit;
         }
     }
 
