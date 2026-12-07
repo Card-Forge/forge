@@ -17,6 +17,7 @@
  */
 package forge.game.trigger;
 
+import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
@@ -33,6 +34,7 @@ import forge.game.card.Card;
 import forge.game.card.CardCollectionView;
 import forge.game.card.CardLists;
 import forge.game.card.CardPredicates;
+import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
 import forge.game.zone.ZoneType;
 import forge.util.Expressions;
@@ -123,9 +125,16 @@ public class TriggerChangesZone extends Trigger {
                     || ("Graveyard".equals(getParam("Origin")) && !"Battlefield".equals(getParam("Destination")))) {
                 moved = (Card) runParams.get(AbilityKey.CardLKI);
             } else if ("Battlefield".equals(runParams.get(AbilityKey.Destination))) {
-                List<Card> etbLKI = moved.getController().getZone(ZoneType.Battlefield).getCardsAddedThisTurn(null);
+                // after a control change the entry is in another player's battlefield
+                List<Card> etbLKI = new ArrayList<>();
+                for (Player p : moved.getGame().getPlayers()) {
+                    etbLKI.addAll(p.getZone(ZoneType.Battlefield).getCardsAddedThisTurn(null));
+                }
                 etbLKI.sort(CardPredicates.compareByGameTimestamp());
-                moved = etbLKI.get(etbLKI.lastIndexOf(moved));
+                int idx = etbLKI.lastIndexOf(moved);
+                if (idx >= 0) {
+                    moved = etbLKI.get(idx);
+                }
             }
 
             if (!matchesValidParam("ValidCard", moved)) {
