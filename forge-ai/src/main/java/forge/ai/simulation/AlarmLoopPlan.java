@@ -157,13 +157,34 @@ public final class AlarmLoopPlan {
         }
         boolean taps = false;
         for (final CostPart part : sa.getPayCosts().getCostParts()) {
-            if (part instanceof CostTap || part instanceof CostTapType) {
+            if (part instanceof CostTap) {
+                if (!host.isCreature()) {
+                    return false; // Myr Turbine taps itself, and the Alarm only untaps creatures
+                }
+                taps = true;
+            } else if (part instanceof CostTapType) {
+                if (!tapsCreatures(part.getType())) {
+                    return false;
+                }
                 taps = true;
             } else if (!(part instanceof CostPartMana)) {
                 return false; // a sacrifice, life or a discard: not a loop for free
             }
         }
         return taps && tokenPower(ai, sa) >= 0;
+    }
+
+    /** Whether the type of what is tapped is creatures: "Creature.Other", or a creature type like "Elf". */
+    private static boolean tapsCreatures(final String type) {
+        if (type == null) {
+            return false;
+        }
+        for (final String token : type.split("[.,+]")) {
+            if ("Creature".equals(token) || forge.card.CardType.isACreatureType(token)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Whether the ability can be paid with the creatures as they are: a tap of its own host needs it untapped and not sick. */

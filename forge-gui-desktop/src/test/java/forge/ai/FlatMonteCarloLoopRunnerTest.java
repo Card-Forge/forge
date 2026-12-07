@@ -3,6 +3,7 @@ package forge.ai;
 import java.util.ArrayList;
 import java.util.List;
 
+import forge.ai.simulation.AuraUntapLoopPlan;
 import forge.ai.simulation.DeckPlan;
 import org.testng.AssertJUnit;
 import org.testng.annotations.Test;
@@ -2649,6 +2650,72 @@ public class FlatMonteCarloLoopRunnerTest extends AITest {
         opp.setLife(6, null);
         final SpellAbility step = LoopRunner.next(ai, abilitiesOf(assault), s -> true);
         AssertJUnit.assertTrue("the Bears can be blocked, the lands might not come back",
+                step == null || !"Aggravated Assault".equals(step.getHostCard().getName()));
+    }
+
+    @Test
+    public void aMakerThatIsNotACreatureIsNoMakerForTheAlarm() {
+        elfDeckWith(0);
+        addCards("Island", 3, ai);
+        final Card turbine = addCardToZone("Myr Turbine", ai, ZoneType.Battlefield);
+        turbine.setSickness(false);
+        final Card alarm = addCardToZone("Intruder Alarm", ai, ZoneType.Hand);
+        game.getAction().checkStateEffects(true);
+        final java.util.List<SpellAbility> all = new ArrayList<>();
+        for (final SpellAbility sa : alarm.getSpellAbilities()) {
+            sa.setActivatingPlayer(ai);
+            all.add(sa);
+        }
+        all.addAll(abilitiesOf(turbine));
+        final SpellAbility step = LoopRunner.next(ai, all, s -> true);
+        AssertJUnit.assertTrue("Myr Turbine taps itself and the Alarm does not untap it: no reason to cast the Alarm",
+                step == null || !"Intruder Alarm".equals(step.getHostCard().getName()));
+    }
+
+    @Test
+    public void aMakerThatIsNotACreatureIsNotTappedForTheAlarmLoop() {
+        elfDeckWith(0);
+        final Card turbine = addCardToZone("Myr Turbine", ai, ZoneType.Battlefield);
+        turbine.setSickness(false);
+        addCardToZone("Intruder Alarm", ai, ZoneType.Battlefield);
+        game.getAction().checkStateEffects(true);
+        final SpellAbility step = LoopRunner.next(ai, abilitiesOf(turbine), s -> true);
+        AssertJUnit.assertTrue("the Alarm leaves the Turbine tapped: the loop does not go",
+                step == null || !"Myr Turbine".equals(step.getHostCard().getName()));
+    }
+
+    @Test
+    public void aRepeatedColourSymbolNeedsThatManyOfTheColour() {
+        setUp();
+        final Card assault = addCardToZone("Aggravated Assault", ai, ZoneType.Battlefield);
+        SpellAbility untap = null;
+        for (final SpellAbility sa : assault.getSpellAbilities()) {
+            if (sa.isActivatedAbility()) {
+                untap = sa;
+            }
+        }
+        final int[] needed = AuraUntapLoopPlan.neededColours(untap);
+        AssertJUnit.assertEquals("{3}{R}{R} needs two red", 2, needed[3]);
+        AssertJUnit.assertTrue("one red and four green are five mana, but one red short",
+                AuraUntapLoopPlan.lackingColours(needed, new int[] {0, 0, 0, 1, 4}) != 0);
+        AssertJUnit.assertEquals("two red and three green are enough", 0,
+                AuraUntapLoopPlan.lackingColours(needed, new int[] {0, 0, 0, 2, 3}));
+    }
+
+    @Test(timeOut = 120000)
+    public void theAssaultIsNotPaidForACreatureThatIsNeededToBlock() {
+        elfDeckWith(0);
+        landsSinceTheTurnBegan("Mountain", 5);
+        final Card assault = addCardToZone("Aggravated Assault", ai, ZoneType.Battlefield);
+        final Card bears = addCardToZone("Grizzly Bears", ai, ZoneType.Battlefield);
+        bears.setSickness(false);
+        addCardToZone("Bear Umbra", ai, ZoneType.Battlefield).attachToEntity(bears, null);
+        addCardToZone("Hill Giant", opp, ZoneType.Battlefield).setSickness(false);
+        game.getAction().checkStateEffects(true);
+        ai.setLife(3, null);
+        opp.setLife(20, null);
+        final SpellAbility step = LoopRunner.next(ai, abilitiesOf(assault), s -> true);
+        AssertJUnit.assertTrue("the Bears are the only blocker against a Hill Giant at 3 life: they stay home, the lands would not untap",
                 step == null || !"Aggravated Assault".equals(step.getHostCard().getName()));
     }
 

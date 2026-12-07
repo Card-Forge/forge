@@ -98,13 +98,28 @@ public final class AssaultCombatPlan {
                     final boolean theOne = valid.contains("Self") ? c.equals(source)
                             : valid.contains("EquippedBy") ? c.getEquippedBy().contains(source) : valid.contains("Creature");
                     if (theOne && !c.isTapped() && !c.isSick() && !c.isPhasedOut() && CombatUtil.canAttack(c, opp)
-                            && (attacks || !blockable(c, opp))) {
+                            && (attacks || !blockable(c, opp)) && notHeldBack(ai, c)) {
                         return true;
                     }
                 }
             }
         }
         return false;
+    }
+
+    /**
+     * Whether the attack logic would send the creature: a creature that can attack is not one that will, and one that is needed
+     * to block (the opponent's creatures would kill the AI on the swing back without it) stays at home. Then the Assault would be
+     * paid for lands that do not come back.
+     */
+    private static boolean notHeldBack(final Player ai, final Card c) {
+        try {
+            final List<Card> candidates = new forge.game.card.CardCollection();
+            candidates.add(c);
+            return new forge.ai.AiAttackController(ai).notNeededAsBlockers(new forge.game.card.CardCollection(), candidates).contains(c);
+        } catch (final RuntimeException e) {
+            return false;
+        }
     }
 
     private static boolean blockable(final Card attacker, final Player opp) {

@@ -156,24 +156,13 @@ public final class UntapAllLoopPlan {
     }
 
     private static boolean poolHasColours(final Player ai, final SpellAbility untap) {
-        for (final ManaCostShard shard : untap.getPayCosts().getTotalMana()) {
-            if (shard.getColorMask() != 0 && ai.getManaPool().getAmountOfColor((byte) shard.getColorMask()) < 1) {
-                return false;
-            }
-        }
-        return true;
+        return AuraUntapLoopPlan.lackingColours(AuraUntapLoopPlan.neededColours(untap), AuraUntapLoopPlan.inPool(ai)) == 0;
     }
 
-    /** Whether the tap makes a colour that the untap needs and the pool lacks. */
+    /** Whether the tap makes a colour that the pool still lacks for the untap: every symbol of it counts, not just the first. */
     private static boolean makesWantedColour(final Player ai, final SpellAbility tap, final SpellAbility untap) {
-        final int colours = ManaConversion.producedColors(tap);
-        for (final ManaCostShard shard : untap.getPayCosts().getTotalMana()) {
-            if (shard.getColorMask() != 0 && (colours & shard.getColorMask()) != 0
-                    && ai.getManaPool().getAmountOfColor((byte) shard.getColorMask()) < 1) {
-                return true;
-            }
-        }
-        return false;
+        final int lacking = AuraUntapLoopPlan.lackingColours(AuraUntapLoopPlan.neededColours(untap), AuraUntapLoopPlan.inPool(ai));
+        return (ManaConversion.producedColors(tap) & lacking) != 0;
     }
 
     // ------------------------------------------------------------------------------------------------ the set-up

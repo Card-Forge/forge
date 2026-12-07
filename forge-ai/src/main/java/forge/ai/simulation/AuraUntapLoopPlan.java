@@ -119,15 +119,46 @@ public final class AuraUntapLoopPlan {
     }
 
     private static boolean poolHasColours(final Player ai, final SpellAbility untap) {
-        for (final ManaCostShard shard : untap.getPayCosts().getTotalMana()) {
-            if (shard.getColorMask() != 0 && ai.getManaPool().getAmountOfColor((byte) shard.getColorMask()) < 1) {
-                return false;
-            }
-        }
-        return true;
+        return lackingColours(neededColours(untap), inPool(ai)) == 0;
     }
 
-    /** The colour that the pool lacks for the untap of this creature's loop, for the creature's mana ability to make, or 0. */
+    /** The coloured mana that the cost needs, per colour (white, blue, black, red, green), every symbol counted. */
+    public static int[] neededColours(final SpellAbility untap) {
+        final int[] needed = new int[5];
+        if (untap == null || untap.getPayCosts() == null || untap.getPayCosts().getTotalMana() == null) {
+            return needed;
+        }
+        for (final ManaCostShard shard : untap.getPayCosts().getTotalMana()) {
+            for (int i = 0; i < 5; i++) {
+                if (shard.getColorMask() == (1 << i)) {
+                    needed[i]++;
+                }
+            }
+        }
+        return needed;
+    }
+
+    /** The coloured mana in the pool, per colour (white, blue, black, red, green). */
+    public static int[] inPool(final Player ai) {
+        final int[] have = new int[5];
+        for (int i = 0; i < 5; i++) {
+            have[i] = ai.getManaPool().getAmountOfColor((byte) (1 << i));
+        }
+        return have;
+    }
+
+    /** The colours (as a mask) of which the pool has fewer than the cost needs: two red symbols need two red mana. */
+    public static int lackingColours(final int[] needed, final int[] have) {
+        int mask = 0;
+        for (int i = 0; i < 5; i++) {
+            if (have[i] < needed[i]) {
+                mask |= 1 << i;
+            }
+        }
+        return mask;
+    }
+
+    /** The colour that the pool still lacks for the untap of this creature's loop, for the creature's mana ability to make, or 0. */
     public static byte wantedColor(final Player ai, final SpellAbility tap) {
         final Card host = tap == null ? null : tap.getHostCard();
         if (host == null || !host.isCreature() || !ai.equals(host.getController())) {
@@ -138,10 +169,9 @@ public final class AuraUntapLoopPlan {
                 if (!untapsOnlyTheHost(sa) || !ai.equals(attached.getController())) {
                     continue;
                 }
-                for (final ManaCostShard shard : sa.getPayCosts().getTotalMana()) {
-                    if (shard.getColorMask() != 0 && ai.getManaPool().getAmountOfColor((byte) shard.getColorMask()) < 1) {
-                        return (byte) shard.getColorMask();
-                    }
+                final int lacking = lackingColours(neededColours(sa), inPool(ai));
+                if (lacking != 0) {
+                    return (byte) Integer.lowestOneBit(lacking);
                 }
             }
         }
