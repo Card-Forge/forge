@@ -54,6 +54,9 @@ public final class UntapAllLoopPlan {
         if (!positive(ai, makers, untap)) {
             return setUp(ai, candidates, approve, untap);
         }
+        if (!startable(ai, makers, untap)) {
+            return null; // most of them are tapped: the first untap cannot be paid, and tapping the rest would waste them
+        }
         if (ai.getManaPool().totalMana() >= ManaLoopPlan.untapCost(ai, untap) && poolHasColours(ai, untap)) {
             if (!RunawayLoop.exceeded(untap, LIMIT)) {
                 untap.setActivatingPlayer(ai);
@@ -153,6 +156,30 @@ public final class UntapAllLoopPlan {
             }
         }
         return true;
+    }
+
+    /**
+     * Whether the first untap can be paid: the pool and the creatures that can tap now, not the ones that tap tomorrow. The
+     * creatures that are tapped already come back with the untap, so {@link #positive} counts them and this does not.
+     */
+    private static boolean startable(final Player ai, final List<Card> makers, final SpellAbility untap) {
+        int now = ai.getManaPool().totalMana();
+        final int[] have = AuraUntapLoopPlan.inPool(ai);
+        for (final Card c : makers) {
+            final SpellAbility tap = tapForMana(c);
+            if (tap == null || c.isTapped() || c.isSick()) {
+                continue;
+            }
+            now += ManaLoopPlan.produced(ai, c, tap);
+            final int colours = ManaConversion.producedColors(tap);
+            for (int i = 0; i < 5; i++) {
+                if ((colours & (1 << i)) != 0) {
+                    have[i]++;
+                }
+            }
+        }
+        return now >= ManaLoopPlan.untapCost(ai, untap)
+                && AuraUntapLoopPlan.lackingColours(AuraUntapLoopPlan.neededColours(untap), have) == 0;
     }
 
     private static boolean poolHasColours(final Player ai, final SpellAbility untap) {

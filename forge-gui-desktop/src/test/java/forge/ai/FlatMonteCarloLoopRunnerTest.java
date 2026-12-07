@@ -2764,6 +2764,27 @@ public class FlatMonteCarloLoopRunnerTest extends AITest {
     }
 
     @Test(timeOut = 120000)
+    public void theUntapAllLoopWaitsWhenMostOfTheMakersAreTappedAlready() {
+        elfDeckWith(0, "Fireball");
+        final java.util.List<Card> lands = new ArrayList<>();
+        for (int i = 0; i < 6; i++) {
+            final Card land = addCardToZone("Mountain", ai, ZoneType.Battlefield);
+            land.setSickness(false);
+            lands.add(land);
+        }
+        addCardToZone("Nature's Revolt", ai, ZoneType.Battlefield); // all lands are creatures
+        final Card assault = addCardToZone("Aggravated Assault", ai, ZoneType.Battlefield);
+        game.getAction().checkStateEffects(true);
+        for (int i = 0; i < 5; i++) {
+            lands.get(i).tap(null, null); // six make six, five are tapped: one mana now, the first untap costs five
+        }
+        opp.setLife(6, null);
+        final SpellAbility step = LoopRunner.next(ai, abilitiesOf(assault), s -> true);
+        AssertJUnit.assertTrue("the loop is good when they are untapped, but one untapped land cannot pay the first untap: leave it",
+                step == null || !"Mountain".equals(step.getHostCard().getName()) && !"Aggravated Assault".equals(step.getHostCard().getName()));
+    }
+
+    @Test(timeOut = 120000)
     public void aWholeTurnWithAggravatedAssaultAndNaturalAffinityPaysForAFireball() {
         elfDeckWith(0, "Fireball");
         landsSinceTheTurnBegan("Forest", 1);
