@@ -1,5 +1,6 @@
 package forge.ai.simulation;
 
+import forge.ai.AiAttackController;
 import forge.ai.ComputerUtilMana;
 import forge.ai.RunawayLoop;
 import forge.game.ability.ApiType;
@@ -23,7 +24,8 @@ import java.util.function.Predicate;
  * lands free again can attack, and the rounds go on until the opponent is dead. Recognised by what the cards do, not by their names.
  * <p>
  * It is only done where the attack is certain. A creature that untaps the lands when it deals damage has to connect, so no
- * creature of the opponent's may be able to block it (the plain attack logic then sends it); one that untaps them when it attacks
+ * creature of the opponent's may be able to block it (the plain attack logic then sends it), and the opponent may not be protected
+ * from it (Teferi's Protection: the damage is prevented, the lands stay tapped); one that untaps them when it attacks
  * only has to be able to attack. Otherwise the lands would be tapped for an Assault and the attack might not follow.
  */
 public final class AssaultCombatPlan {
@@ -98,7 +100,7 @@ public final class AssaultCombatPlan {
                     final boolean theOne = valid.contains("Self") ? c.equals(source)
                             : valid.contains("EquippedBy") ? c.getEquippedBy().contains(source) : valid.contains("Creature");
                     if (theOne && !c.isTapped() && !c.isSick() && !c.isPhasedOut() && CombatUtil.canAttack(c, opp)
-                            && (attacks || !blockable(c, opp)) && notHeldBack(ai, c)) {
+                            && (attacks || !blockable(c, opp) && !AiAttackController.isDamageProtected(opp, c)) && notHeldBack(ai, c)) {
                         return true;
                     }
                 }
