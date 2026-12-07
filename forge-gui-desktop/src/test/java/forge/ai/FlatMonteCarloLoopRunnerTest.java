@@ -2609,6 +2609,50 @@ public class FlatMonteCarloLoopRunnerTest extends AITest {
     }
 
     @Test(timeOut = 120000)
+    public void aWholeTurnWithAggravatedAssaultAndNaturesWillKillsThroughAnEmptyBoard() {
+        elfDeckWith(0);
+        landsSinceTheTurnBegan("Mountain", 5);
+        addCardToZone("Aggravated Assault", ai, ZoneType.Battlefield);
+        addCardToZone("Nature's Will", ai, ZoneType.Battlefield);
+        final Card bears = addCardToZone("Grizzly Bears", ai, ZoneType.Battlefield);
+        bears.setSickness(false);
+        game.getAction().checkStateEffects(true);
+        opp.setLife(6, null);
+        runTurn();
+        AssertJUnit.assertTrue("each combat untaps the lands for the next Assault: three combats of two\n" + trace + gameStateToString(game),
+                game.isGameOver() || opp.getLife() <= 0);
+    }
+
+    @Test(timeOut = 120000)
+    public void theAssaultIsPaidWhenTheCreatureCannotBeBlocked() {
+        elfDeckWith(0);
+        landsSinceTheTurnBegan("Mountain", 5);
+        final Card assault = addCardToZone("Aggravated Assault", ai, ZoneType.Battlefield);
+        addCardToZone("Nature's Will", ai, ZoneType.Battlefield);
+        addCardToZone("Grizzly Bears", ai, ZoneType.Battlefield).setSickness(false);
+        game.getAction().checkStateEffects(true);
+        opp.setLife(6, null);
+        final SpellAbility step = LoopRunner.next(ai, abilitiesOf(assault), s -> true);
+        AssertJUnit.assertNotNull("nothing blocks the Bears: the Assault, and the lands come back", step);
+        AssertJUnit.assertEquals("Aggravated Assault", step.getHostCard().getName());
+    }
+
+    @Test(timeOut = 120000)
+    public void theAssaultIsNotPaidWhenABlockerStopsTheCreatureThatUntapsTheLands() {
+        elfDeckWith(0);
+        landsSinceTheTurnBegan("Mountain", 5);
+        final Card assault = addCardToZone("Aggravated Assault", ai, ZoneType.Battlefield);
+        addCardToZone("Nature's Will", ai, ZoneType.Battlefield);
+        addCardToZone("Grizzly Bears", ai, ZoneType.Battlefield).setSickness(false);
+        addCardToZone("Grizzly Bears", opp, ZoneType.Battlefield).setSickness(false);
+        game.getAction().checkStateEffects(true);
+        opp.setLife(6, null);
+        final SpellAbility step = LoopRunner.next(ai, abilitiesOf(assault), s -> true);
+        AssertJUnit.assertTrue("the Bears can be blocked, the lands might not come back",
+                step == null || !"Aggravated Assault".equals(step.getHostCard().getName()));
+    }
+
+    @Test(timeOut = 120000)
     public void aWholeTurnWithAggravatedAssaultAndNaturalAffinityPaysForAFireball() {
         elfDeckWith(0, "Fireball");
         landsSinceTheTurnBegan("Forest", 1);

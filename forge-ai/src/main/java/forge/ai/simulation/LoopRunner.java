@@ -155,6 +155,10 @@ public final class LoopRunner {
         if (untapAll != null) {
             return untapAll;
         }
+        final SpellAbility assault = AssaultCombatPlan.next(ai, candidates, approve);
+        if (assault != null) {
+            return assault;
+        }
         final SpellAbility manaLoop = ManaLoopPlan.next(ai, candidates, approve);
         if (manaLoop != null) {
             return manaLoop;
