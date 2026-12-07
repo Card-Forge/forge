@@ -6,12 +6,14 @@ import forge.ai.PlayerControllerAi;
 import forge.card.CardStateName;
 import forge.card.MagicColor;
 import forge.game.Game;
+import forge.game.GameActionUtil;
 import forge.game.ability.AbilityFactory;
 import forge.game.ability.AbilityUtils;
 import forge.game.ability.ApiType;
 import forge.game.card.*;
 import forge.game.cost.Cost;
 import forge.game.keyword.Keyword;
+import forge.game.keyword.KeywordInterface;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
 import forge.game.replacement.ReplacementEffect;
@@ -3093,6 +3095,38 @@ public class GameSimulationTest extends SimulationTest {
         // a negative maximum means the whole hand is discarded, never more cards than are in it
         AssertJUnit.assertEquals(List.of(2), asked);
         AssertJUnit.assertEquals(0, p.getCardsIn(ZoneType.Hand).size());
+    }
+
+    @Test
+    public void testCasualtyNotOfferedWithoutCreatureToSacrifice() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(1);
+        addCard("Ornithopter", p);
+        Card chat = addCardToZone("A Little Chat", p, ZoneType.Hand);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN1, p);
+        game.getAction().checkStateEffects(true);
+
+        final List<Keyword> asked = new ArrayList<>();
+        p.dangerouslySetController(new PlayerControllerAi(game, p, p.getLobbyPlayer()) {
+            @Override
+            public int chooseNumberForKeywordCost(SpellAbility sa, Cost cost, KeywordInterface keyword, String prompt, int max) {
+                asked.add(keyword.getKeyword());
+                return max;
+            }
+        });
+        SpellAbility sa = chat.getFirstSpellAbility();
+        sa.setActivatingPlayer(p);
+
+        // Ornithopter has power 0, so casualty 1 can't be paid and must not be offered
+        SpellAbility result = GameActionUtil.addExtraKeywordCost(sa);
+        AssertJUnit.assertTrue(asked.isEmpty());
+        AssertJUnit.assertEquals(0, result.getOptionalKeywordAmount(Keyword.CASUALTY));
+
+        addCard("Grizzly Bears", p);
+        game.getAction().checkStateEffects(true);
+        result = GameActionUtil.addExtraKeywordCost(sa);
+        AssertJUnit.assertEquals(List.of(Keyword.CASUALTY), asked);
+        AssertJUnit.assertEquals(1, result.getOptionalKeywordAmount(Keyword.CASUALTY));
     }
 
     @DataProvider(name = "costLibraryMovement")
