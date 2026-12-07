@@ -401,13 +401,15 @@ public class AdventureQuestStage implements Serializable {
             return false;
         }
 
+        // An unset count1 means one item, as it does when the stage counts items received
+        int required = Math.max(count1, 1);
         int owned = 0;
         for (String itemName : itemNames) {
             if (itemName == null || itemName.isEmpty()) {
                 continue;
             }
             owned += Current.player().countItem(itemName);
-            if (owned >= count1) {
+            if (owned >= required) {
                 return true;
             }
         }
