@@ -102,7 +102,6 @@ public class RewardActor extends Actor implements Disposable, ImageFetcher.Callb
     TextraLabel overlayLabel;
     int artIndex = 1;
     String imageKey = "";
-    public int renderedCount = 0; //Counter for cards that require rendering a preview.
     RewardImage toolTipImage;
     RewardImage alternateToolTipImage;
     String description = "";
@@ -845,11 +844,14 @@ public class RewardActor extends Actor implements Disposable, ImageFetcher.Callb
             return null;
         }
 
-        if (renderedCount < 1) {
-            renderedCount++;
-            //The first time we find a card that has no art, render one out of view to fully initialize CardImageRenderer.
-            Forge.getGraphics().begin(preview_w, preview_h);
-            CardImageRenderer.drawCardImage(Forge.getGraphics(), CardView.getCardForUi(reward.getCard()), false, -(preview_w + 20), 0, preview_w, preview_h, CardRenderer.CardStackPosition.Top, Forge.allowCardBG, false, false, true, displayArt, true);
+        //CardImageRenderer draws a card's frame into a buffer of its own the first time that card is drawn with these
+        //settings, and ending that buffer binds the screen, not ours. Drawn for the first time inside our buffer the card
+        //would go to the screen and our texture would stay black, so draw it once out of view first to fill that cache.
+        //Every face and text mode needs its own pass: the same card without art or on its back side is cached apart.
+        Forge.getGraphics().begin(preview_w, preview_h);
+        try {
+            CardImageRenderer.drawCardImage(Forge.getGraphics(), CardView.getCardForUi(card), alternate, -(preview_w + 20), 0, preview_w, preview_h, CardRenderer.CardStackPosition.Top, Forge.allowCardBG, false, false, true, displayArt, false);
+        } finally {
             Forge.getGraphics().end();
         }
         FrameBuffer frameBuffer = Forge.getAssets().getItemFrameBuffer(preview_w, preview_h, true);
@@ -866,7 +868,7 @@ public class RewardActor extends Actor implements Disposable, ImageFetcher.Callb
         Forge.getGraphics().begin(preview_w, preview_h);
         Forge.getGraphics().setProjectionMatrix(m);
         Forge.getGraphics().startClip();
-        CardImageRenderer.drawCardImage(Forge.getGraphics(), CardView.getCardForUi(card), alternate, 0, 0, preview_w, preview_h, CardRenderer.CardStackPosition.Top, Forge.allowCardBG, false, false, true, displayArt, true);
+        CardImageRenderer.drawCardImage(Forge.getGraphics(), CardView.getCardForUi(card), alternate, 0, 0, preview_w, preview_h, CardRenderer.CardStackPosition.Top, Forge.allowCardBG, false, false, true, displayArt, false);
         Forge.getGraphics().endClip();
         Forge.getGraphics().end();
         frameBuffer.end();
