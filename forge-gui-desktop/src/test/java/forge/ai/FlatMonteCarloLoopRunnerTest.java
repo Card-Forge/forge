@@ -2602,6 +2602,64 @@ public class FlatMonteCarloLoopRunnerTest extends AITest {
         AssertJUnit.assertNull("Krenko alone is lethal next turn: no more tokens", step);
     }
 
+    private void landsSinceTheTurnBegan(final String basic, final int n) {
+        for (int i = 0; i < n; i++) {
+            addCardToZone(basic, ai, ZoneType.Battlefield).setSickness(false);
+        }
+    }
+
+    @Test(timeOut = 120000)
+    public void aWholeTurnWithAggravatedAssaultAndNaturalAffinityPaysForAFireball() {
+        elfDeckWith(0, "Fireball");
+        landsSinceTheTurnBegan("Forest", 1);
+        landsSinceTheTurnBegan("Mountain", 7);
+        addCardToZone("Aggravated Assault", ai, ZoneType.Battlefield);
+        addCardToZone("Natural Affinity", ai, ZoneType.Hand);
+        game.getAction().checkStateEffects(true);
+        opp.setLife(6, null);
+        runTurn();
+        AssertJUnit.assertTrue("the lands are creatures, the Assault untaps them all: eight mana, five paid, again\n" + trace + gameStateToString(game),
+                game.isGameOver() || opp.getLife() <= 0);
+    }
+
+    @Test(timeOut = 120000)
+    public void theLandsAreMadeCreaturesWhenTheyPayTheUntapAndMakeMoreThanItCosts() {
+        elfDeckWith(0, "Fireball");
+        landsSinceTheTurnBegan("Forest", 1);
+        landsSinceTheTurnBegan("Mountain", 7);
+        addCardToZone("Aggravated Assault", ai, ZoneType.Battlefield);
+        final Card affinity = addCardToZone("Natural Affinity", ai, ZoneType.Hand);
+        game.getAction().checkStateEffects(true);
+        opp.setLife(6, null);
+        final java.util.List<SpellAbility> all = new ArrayList<>();
+        for (final SpellAbility sa : affinity.getSpellAbilities()) {
+            sa.setActivatingPlayer(ai);
+            all.add(sa);
+        }
+        final SpellAbility step = LoopRunner.next(ai, all, s -> true);
+        AssertJUnit.assertNotNull("eight lands, three for the spell, five left for the untap: cast it", step);
+        AssertJUnit.assertEquals("Natural Affinity", step.getHostCard().getName());
+    }
+
+    @Test(timeOut = 120000)
+    public void theLandsAreLeftAloneWhenTheyCannotPayTheUntapAfterTheSpell() {
+        elfDeckWith(0, "Fireball");
+        landsSinceTheTurnBegan("Forest", 1);
+        landsSinceTheTurnBegan("Mountain", 5);
+        addCardToZone("Aggravated Assault", ai, ZoneType.Battlefield);
+        final Card affinity = addCardToZone("Natural Affinity", ai, ZoneType.Hand);
+        game.getAction().checkStateEffects(true);
+        opp.setLife(6, null);
+        final java.util.List<SpellAbility> all = new ArrayList<>();
+        for (final SpellAbility sa : affinity.getSpellAbilities()) {
+            sa.setActivatingPlayer(ai);
+            all.add(sa);
+        }
+        final SpellAbility step = LoopRunner.next(ai, all, s -> true);
+        AssertJUnit.assertTrue("six lands, three for the spell: three are not enough for the untap",
+                step == null || !"Natural Affinity".equals(step.getHostCard().getName()));
+    }
+
     @Test(timeOut = 120000)
     public void aWholeTurnWithPemminsAuraOnAxebaneGuardianPaysForAFireball() {
         elfDeckWith(0, "Fireball");
