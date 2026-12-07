@@ -1215,6 +1215,14 @@ public class AiReportScenarioTest extends AITest {
                     for (Card k : new java.util.ArrayList<>(c.opp.getCardsIn(ZoneType.Battlefield))) { if (k.getName().startsWith("Vorinclex")) { c.game.getAction().exile(k, null, forge.game.ability.AbilityKey.newMap()); } }
                     return lethalPump(c, overrunInHand(c), 0, 0, "Flying") ? null : "with only the AI's Vorinclex the counter is doubled to 2: lethal";
                 }));
+        // Vigor prevents the first strike damage to the Bears and puts that many counters on them: three Black Knights deal 6, the 5/5 trampler becomes 11/11 and 5 get through
+        l.add(new Scenario("pump-all-vigor", "The lethal pump check does not let first strike damage kill an attacker that Vigor protects", Fid.APPROX, "MAIN1", true,
+                c -> { c.bf("Grizzly Bears", c.ai); c.bf("Vigor", c.ai).setSickness(true); c.hand("Overrun", c.ai); c.bf("Black Knight", 3, c.opp); c.opp.setLife(5, null); },
+                c -> {
+                    if (!lethalPump(c, overrunInHand(c), 3, 3, "Trample")) { return "Vigor prevents the 6 first strike damage and gives the Bears 6 counters: 5 get through on 5 life, lethal"; }
+                    c.opp.setLife(6, null);
+                    return lethalPump(c, overrunInHand(c), 3, 3, "Trample") ? "6 life was called lethal though 5 get through" : null;
+                }));
         // #13073: Fireball with 7 lands against a player on 5 life: X=5 at the player alone is lethal, not X=5 split between the player and a creature
         l.add(new Scenario("13073-fireball-lethal", "Fireball goes at the player alone when that is lethal, not split with a creature (#13073)", Fid.EXACT, "MAIN1", true,
                 c -> { c.bf("Mountain", 4, c.ai); c.bf("Swamp", 3, c.ai); c.hand("Fireball", c.ai); c.bf("Whirling Dervish", c.opp); c.opp.setLife(5, null); },
