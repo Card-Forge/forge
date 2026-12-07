@@ -15,6 +15,7 @@ import forge.adventure.world.WorldSave;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Random;
 
 /**
@@ -22,11 +23,15 @@ import java.util.Random;
  */
 public class PointOfInterestChanges implements SaveFileContent  {
     private final HashSet<Integer> deletedObjects=new HashSet<>();
+    private final HashSet<Integer> talkedTo = new HashSet<>();
     private final HashMap<Integer, HashSet<Integer>> cardsBought = new HashMap<>();
     private final java.util.Map<String, Byte> mapFlags = new HashMap<>();
     private final java.util.Map<Integer, Long> shopSeeds = new HashMap<>();
     //private final java.util.Map<Integer, Float> shopModifiers = new HashMap<>();
     private final java.util.Map<Integer, Integer> reputation = new HashMap<>();
+    // Kept on the root map's changes: each floor's changes key -> nothing left to fight or loot there; unvisited floors are false
+    private final HashMap<String, Boolean> floorsCleared = new HashMap<>();
+    private boolean hadEnemiesOrRewards;
     private Boolean isBookmarked;
     private Boolean isVisited;
 
@@ -65,6 +70,10 @@ public class PointOfInterestChanges implements SaveFileContent  {
     public void load(SaveFileData data) {
         deletedObjects.clear();
         deletedObjects.addAll((HashSet<Integer>) data.readObject("deletedObjects"));
+        talkedTo.clear();
+        if (data.containsKey("talkedTo")) {
+            talkedTo.addAll((HashSet<Integer>) data.readObject("talkedTo"));
+        }
         cardsBought.clear();
         cardsBought.putAll((HashMap<Integer, HashSet<Integer>>) data.readObject("cardsBought"));
         shopSeeds.clear();
@@ -75,6 +84,11 @@ public class PointOfInterestChanges implements SaveFileContent  {
         if (data.containsKey("reputation")) {
             reputation.putAll((java.util.Map<Integer, Integer>) data.readObject("reputation"));
         }
+        floorsCleared.clear();
+        if (data.containsKey("floorsCleared")) {
+            floorsCleared.putAll((HashMap<String, Boolean>) data.readObject("floorsCleared"));
+        }
+        hadEnemiesOrRewards = data.readBool("hadEnemiesOrRewards");
         isBookmarked = (Boolean) data.readObject("isBookmarked");
         isVisited = (Boolean) data.readObject("isVisited");
     }
@@ -83,10 +97,13 @@ public class PointOfInterestChanges implements SaveFileContent  {
     public SaveFileData save() {
         SaveFileData data=new SaveFileData();
         data.storeObject("deletedObjects",deletedObjects);
+        data.storeObject("talkedTo", talkedTo);
         data.storeObject("cardsBought",cardsBought);
         data.storeObject("mapFlags", mapFlags);
         data.storeObject("shopSeeds", shopSeeds);
         data.storeObject("reputation", reputation);
+        data.storeObject("floorsCleared", floorsCleared);
+        data.store("hadEnemiesOrRewards", hadEnemiesOrRewards);
         data.storeObject("isBookmarked", isBookmarked);
         data.storeObject("isVisited", isVisited);
         return data;
@@ -94,6 +111,8 @@ public class PointOfInterestChanges implements SaveFileContent  {
 
     public boolean isObjectDeleted(int objectID) { return deletedObjects.contains(objectID); }
     public boolean deleteObject(int objectID)    { return deletedObjects.add(objectID); }
+    public void markTalkedTo(int objectID)       { talkedTo.add(objectID); }
+    public boolean wasTalkedTo(int objectID)     { return talkedTo.contains(objectID); }
 
     public java.util.Map<String, Byte> getMapFlags() {
         return mapFlags;
@@ -187,14 +206,31 @@ public class PointOfInterestChanges implements SaveFileContent  {
     }
 
     public void clearDeletedObjects() {
-        // reset map when assigning as a quest target that needs enemies
+        // reset map, and its cleared state, when assigning as a quest target that needs enemies
         deletedObjects.clear();
+        floorsCleared.clear();
+        hadEnemiesOrRewards = false;
+    }
+
+    public void recordFloor(String floorKey, boolean cleared, boolean hadEnemiesOrRewards, List<String> exitKeys) {
+        floorsCleared.put(floorKey, cleared);
+        for (String exitKey : exitKeys) {
+            floorsCleared.putIfAbsent(exitKey, false);
+        }
+        this.hadEnemiesOrRewards |= hadEnemiesOrRewards;
+    }
+
+    public boolean isCleared() {
+        return hadEnemiesOrRewards && !floorsCleared.containsValue(false);
+    }
+
+    public static String changesKey(String poiId, String map) {
+        return poiId.endsWith(map) ? poiId : poiId + map;
     }
 
     /**
      * Clears deleted map objects for a dungeon POI and all connected floors.
      * Does not depend on the player currently being inside that POI (quest accept from town).
-     * Uses the same change-key rules as {@code TileMapScene.getPointOfInterestChanges(targetMap)}.
      */
     public static void resetDeletedObjectsRecursive(String poiRootId, String rootMapPath) {
         if (poiRootId == null || rootMapPath == null || rootMapPath.isEmpty()) {
@@ -208,8 +244,7 @@ public class PointOfInterestChanges implements SaveFileContent  {
             return;
         }
 
-        String changesKey = poiRootId.endsWith(currentMap) ? poiRootId : poiRootId + currentMap;
-        WorldSave.getCurrentSave().getPointOfInterestChanges(changesKey).clearDeletedObjects();
+        WorldSave.getCurrentSave().getPointOfInterestChanges(changesKey(poiRootId, currentMap)).clearDeletedObjects();
 
         TiledMap currentTiledMap = new TemplateTmxMapLoader().load(Config.instance().getCommonFilePath(currentMap));
         for (MapLayer layer : currentTiledMap.getLayers()) {
