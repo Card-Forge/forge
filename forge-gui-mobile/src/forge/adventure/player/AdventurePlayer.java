@@ -1566,6 +1566,7 @@ public class AdventurePlayer implements Serializable, SaveFileContent {
         } else {
             characterFlags.put(key, (byte) 1);
         }
+        AdventureQuestController.instance().updateQuestsCharacterFlag(key, characterFlags.get(key));
     }
 
     public boolean checkCharacterFlag(String key) {
@@ -1591,6 +1592,7 @@ public class AdventurePlayer implements Serializable, SaveFileContent {
         } else {
             questFlags.put(key, (byte) 1);
         }
+        AdventureQuestController.instance().updateQuestsQuestFlag(key, questFlags.get(key));
     }
 
     public boolean checkQuestFlag(String key) {
