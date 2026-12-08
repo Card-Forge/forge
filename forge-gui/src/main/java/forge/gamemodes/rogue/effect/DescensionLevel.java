@@ -19,7 +19,8 @@ import java.util.function.Consumer;
 public enum DescensionLevel implements RogueEffect {
 
     LEVEL_1(1, "Wrathful",
-        "Some Planebounds on the path become Wrathful, gaining random buffs for the match.",
+        "Some Planebounds on the path become Wrathful, gaining random buffs for the match. "
+            + "Beaten Planebounds grant +1 Gold per Wrathful marker.",
         null) {
         @Override
         public void afterPathGeneration(RogueRun run) {
@@ -46,7 +47,8 @@ public enum DescensionLevel implements RogueEffect {
     },
 
     LEVEL_2(2, "Cursed",
-        "Some Planebounds on the path become Cursed, gaining powerful buffs for the opponent.",
+        "Some Planebounds on the path become Cursed, gaining powerful buffs for the opponent. "
+            + "Beaten Planebounds grant +2 Gold per Cursed marker.",
         null) {
         @Override
         public void afterPathGeneration(RogueRun run) {

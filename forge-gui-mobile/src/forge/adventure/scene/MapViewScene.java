@@ -15,6 +15,8 @@ import com.badlogic.gdx.scenes.scene2d.Touchable;
 import com.badlogic.gdx.scenes.scene2d.ui.Image;
 import com.badlogic.gdx.scenes.scene2d.ui.ScrollPane;
 import com.badlogic.gdx.scenes.scene2d.ui.Cell;
+import com.badlogic.gdx.scenes.scene2d.ui.Container;
+import com.badlogic.gdx.scenes.scene2d.ui.Stack;
 import com.badlogic.gdx.scenes.scene2d.ui.Table;
 import com.badlogic.gdx.scenes.scene2d.ui.TextArea;
 import com.badlogic.gdx.scenes.scene2d.ui.TextField;
@@ -40,6 +42,7 @@ import forge.adventure.pointofintrest.PointOfInterestChanges;
 import forge.adventure.stage.PointOfInterestMapSprite;
 import forge.adventure.stage.GameHUD;
 import forge.adventure.stage.WorldStage;
+import forge.adventure.util.AdventureQuestController;
 import forge.adventure.util.Controls;
 import forge.adventure.util.Current;
 import forge.adventure.util.KeyBinding;
@@ -70,7 +73,10 @@ public class MapViewScene extends UIScene {
     private final List<TypingLabel> bookmarkLabels = Lists.newArrayList();
     private static final Color INK = new Color(0.18f, 0.12f, 0.07f, 1);
     private static final Color RULE = new Color(0.55f, 0.42f, 0.28f, 1);
+    private static final Color NOTE_FADED = Color.valueOf("a8977d");
     private static BitmapFont noteFont;
+    private static final String BOUNCE = "{JUMP=0.2}";
+    private TypingLabel destinationMarker;
     private Table tooltip;
     private PointOfInterest tooltipPoi;
     private boolean tooltipPinned;
@@ -216,8 +222,23 @@ public class MapViewScene extends UIScene {
             });
             star.pack();
         }
-        TextraLabel starLabel = star;
-        float minWidth = 8 + titleLabel.getPrefWidth() + 8 + (star == null ? 0 : star.getWidth()) + 10;
+        boolean isTarget = poi == WorldStage.getInstance().getNavigationPOI();
+        TextraLabel track = null;
+        if (pinned || isTarget) {
+            track = Controls.newTextraLabel(isTarget ? "[+GPS]" : "[#7a7a7a][+GPS]");
+            track.addListener(new ClickListener() {
+                @Override
+                public void clicked(InputEvent event, float x, float y) {
+                    AdventureQuestController.trackQuest(isTarget ? null : questFor(poi));
+                    Current.player().setNavigationTarget(isTarget ? null : poi);
+                    drawQuestMarkers();
+                    showTooltip(poi, true);
+                }
+            });
+            track.pack();
+        }
+        TextraLabel starLabel = star, trackLabel = track;
+        float minWidth = 8 + titleLabel.getPrefWidth() + 8 + (star == null ? 0 : star.getWidth() + 2) + (track == null ? 0 : track.getWidth() + 2) + 8;
         boolean cleared = WorldSave.getCurrentSave().isPointOfInterestCleared(poi.getID());
         if (cleared) {
             tooltip.row();
@@ -228,9 +249,19 @@ public class MapViewScene extends UIScene {
                     changes.getClearedFloorCount(), changes.getFloorCount()))).left().padTop(1);
         }
         if (pinned) {
-            noteField = newNoteField(changes, () -> layoutTooltip(minWidth, starLabel));
+            noteField = newNoteField(changes, () -> layoutTooltip(minWidth, starLabel, trackLabel));
             tooltip.row();
-            tooltip.add(noteField).width(NOTE_WIDTH).left().padTop(3);
+            // libgdx hides a field's message text while it has focus, and this field takes focus on open
+            TextraLabel placeholder = Controls.newTextraLabel("[/][#" + NOTE_FADED + "]" + Forge.getLocalizer().getMessage("lblMapAddNote"));
+            placeholder.setTouchable(Touchable.disabled);
+            placeholder.setVisible(changes.getNote().isEmpty());
+            noteField.addListener(new ChangeListener() {
+                @Override
+                public void changed(ChangeEvent event, Actor actor) {
+                    placeholder.setVisible(noteField.getText().isEmpty());
+                }
+            });
+            tooltip.add(new Stack(noteField, new Container<>(placeholder).top().left().padLeft(1))).width(NOTE_WIDTH).left().padTop(3);
         } else if (!changes.getNote().isEmpty()) {
             TextraLabel noteLabel = Controls.newTextraLabel("[BLACK]" + changes.getNote().replace("[", "[["));
             tooltip.row();
@@ -244,7 +275,7 @@ public class MapViewScene extends UIScene {
         }
         addQuests(poi, pinned);
 
-        layoutTooltip(minWidth, star);
+        layoutTooltip(minWidth, star, track);
 
         ui.addActor(tooltip);
         if (pinned) {
@@ -256,7 +287,7 @@ public class MapViewScene extends UIScene {
     }
 
     // Sizes from the cells, because the paper background's 48px minimum would inflate getPrefHeight
-    private void layoutTooltip(float minWidth, TextraLabel star) {
+    private void layoutTooltip(float minWidth, TextraLabel star, TextraLabel track) {
         float contentWidth = 0, contentHeight = 0;
         for (Cell<?> cell : tooltip.getCells()) {
             contentWidth = Math.max(contentWidth, cell.getPrefWidth() + cell.getPadLeft());
@@ -266,10 +297,15 @@ public class MapViewScene extends UIScene {
         tooltip.setSize(width, 7 + contentHeight + 6);
         tooltip.invalidate();
         tooltip.layout();
-        if (star != null) {
-            // Straddles the top edge, just inside the right corner
-            tooltip.addActor(star);
-            star.setPosition(width - 10 - star.getWidth(), tooltip.getHeight() - star.getHeight() * 0.8f);
+        // The icons straddle the top edge, just inside the right corner
+        float right = width - 10;
+        for (TextraLabel icon : new TextraLabel[] {star, track}) {
+            if (icon == null)
+                continue;
+            tooltip.addActor(icon);
+            right -= icon.getWidth();
+            icon.setPosition(right, tooltip.getHeight() - icon.getHeight() * 0.8f);
+            right -= 2;
         }
     }
 
@@ -341,7 +377,6 @@ public class MapViewScene extends UIScene {
         style.font = getNoteFont();
         style.fontColor = INK;
         style.focusedFontColor = INK;
-        style.messageFontColor = new Color(0.45f, 0.36f, 0.25f, 1);
         style.cursor = Controls.getSkin().newDrawable("white-pixel", INK);
         style.cursor.setMinWidth(1);
         TextureRegion pixel = Controls.getSkin().getRegion("white-pixel");
@@ -350,7 +385,7 @@ public class MapViewScene extends UIScene {
             @Override
             public void draw(Batch batch, float x, float y, float width, float height) {
                 Color old = batch.getColor().cpy();
-                batch.setColor(RULE);
+                batch.setColor(NOTE_FADED);
                 for (float lineY = y + height - getTopHeight() - lineHeight; lineY >= y; lineY -= lineHeight)
                     batch.draw(pixel, x, lineY + 1, width, 1);
                 batch.setColor(old);
@@ -363,7 +398,6 @@ public class MapViewScene extends UIScene {
         style.background = ruledLine;
         style.focusedBackground = ruledLine;
         TextArea field = new TextArea(changes.getNote(), style);
-        field.setMessageText(Forge.getLocalizer().getMessage("lblMapAddNote"));
         field.setMaxLength(200);
         field.setPrefRows(noteRows(changes.getNote()));
         field.addListener(new ChangeListener() {
@@ -376,6 +410,8 @@ public class MapViewScene extends UIScene {
                 if (newRows != rows) {
                     rows = newRows;
                     field.setPrefRows(rows);
+                    // setPrefRows does not invalidate, and the Stack around the field caches its height
+                    field.invalidateHierarchy();
                     onRowsChanged.run();
                 }
             }
@@ -423,6 +459,54 @@ public class MapViewScene extends UIScene {
             label.setPosition(poiMapX(poi) - label.getWidth() / 2, poiMapY(poi) - label.getHeight() / 2);
             label.skipToTheEnd();
         }
+    }
+
+    // The bouncing marker is where the overworld arrow points
+    private void drawQuestMarkers() {
+        for (TypingLabel label : labels)
+            label.remove();
+        labels.clear();
+        positions.clear();
+        if (destinationMarker != null)
+            destinationMarker.remove();
+        destinationMarker = null;
+        PointOfInterest arrowTarget = WorldStage.getInstance().getNavigationPOI();
+        for (AdventureQuestData adq : Current.player().getQuests()) {
+            for (AdventureQuestStage stage : adq.getActiveStages()) {
+                PointOfInterest poi = stage.getTargetPOI();
+                if (poi == null || positions.contains(poi.getPosition()))
+                    continue; //don't map duplicate position to prevent stacking
+                boolean isTarget = arrowTarget != null && poi.getID().equals(arrowTarget.getID());
+                labels.add(addMarker(poi, (isTarget ? BOUNCE + "[+GPS]{ENDJUMP}" : "[+GPS]") + "[%?BLACKEN] " + adq.name));
+            }
+        }
+        // Kept out of labels, which the quest button cycles through
+        if (arrowTarget != null && !positions.contains(arrowTarget.getPosition()))
+            destinationMarker = addMarker(arrowTarget, BOUNCE + "[+GPS]");
+        index = -1;
+        TextraButton questButton = ui.findActor("quest");
+        if (questButton != null) {
+            questButton.setDisabled(labels.isEmpty());
+            questButton.setVisible(!labels.isEmpty());
+        }
+    }
+
+    private static AdventureQuestData questFor(PointOfInterest poi) {
+        AdventureQuestData found = null;
+        for (AdventureQuestData adq : Current.player().getQuests()) {
+            if (adq.getActiveStages().stream().anyMatch(stage -> stage.hasValidPOI(poi)) && (found == null || adq.isTracked))
+                found = adq;
+        }
+        return found;
+    }
+
+    private TypingLabel addMarker(PointOfInterest poi, String text) {
+        TypingLabel label = Controls.newTypingLabel(text);
+        table.addActor(label);
+        label.setPosition(poiMapX(poi) - label.getWidth() / 2, poiMapY(poi) - label.getHeight() / 2);
+        label.skipToTheEnd();
+        positions.add(poi.getPosition());
+        return label;
     }
 
     @Override
@@ -659,19 +743,7 @@ public class MapViewScene extends UIScene {
         miniMapPlayer.setPosition(avatarX, avatarY);
         miniMapPlayer.layout();
         scroll.scrollTo(avatarX, avatarY, miniMapPlayer.getWidth(), miniMapPlayer.getHeight(), true, true);
-        for (AdventureQuestData adq : Current.player().getQuests()) {
-            PointOfInterest poi = adq.getTargetPOI();
-            if (poi != null) {
-                if (positions.contains(poi.getPosition()))
-                    continue; //don't map duplicate position to prevent stacking
-                TypingLabel label = Controls.newTypingLabel("[+GPS][%?BLACKEN] " + adq.name);
-                labels.add(label);
-                table.addActor(label);
-                label.setPosition(getMapX(poi.getPosition().x) - label.getWidth() / 2, getMapY(poi.getPosition().y) - label.getHeight() / 2);
-                label.skipToTheEnd();
-                positions.add(poi.getPosition());
-            }
-        }
+        drawQuestMarkers();
         drawBookmarks();
         for (PointOfInterest poi : cleared) {
             TypingLabel label = Controls.newTypingLabel("[%75][+Cleared]");
@@ -690,11 +762,6 @@ public class MapViewScene extends UIScene {
         if (zoomOutButton != null) {
             zoomOutButton.setVisible(true);
             zoomOutButton.setDisabled(false);
-        }
-        TextraButton questButton = ui.findActor("quest");
-        if (questButton != null) {
-            questButton.setDisabled(labels.isEmpty());
-            questButton.setVisible(!labels.isEmpty());
         }
         // Restore last overlay mode
         if (lastOverlayMode == 1) details();
