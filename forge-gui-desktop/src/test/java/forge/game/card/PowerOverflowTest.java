@@ -212,4 +212,32 @@ public class PowerOverflowTest extends AITest {
         AssertJUnit.assertEquals(1_000_000_000, bears.getNetToughness());
         AssertJUnit.assertEquals(1, listener.events);
     }
+
+    // ===================================================================================== toughness without temp boosts (AI)
+
+    @Test
+    public void toughnessWithoutTempBoostIsExactWhenBoostIsOutsideIntRange() {
+        Game game = initAndCreateGame();
+        Card bears = bearsFor(game);
+        // +3e9 toughness until end of turn, split over two boosts since each one is an int
+        bears.addPTBoost(0, 1_500_000_000, game.getNextTimestamp(), 0);
+        bears.addPTBoost(0, 1_500_000_000, game.getNextTimestamp(), 0);
+
+        AssertJUnit.assertEquals(Integer.MAX_VALUE, bears.getNetToughness());
+        AssertJUnit.assertEquals(Integer.MAX_VALUE, bears.getTempToughnessBoost());
+        // the old AI formula: MAX - MAX = 0, which made a safe -1 toughness look lethal
+        AssertJUnit.assertEquals(0, bears.getNetToughness() - bears.getTempToughnessBoost());
+        AssertJUnit.assertEquals(2L, bears.getNetToughnessWithoutTempBoost());
+    }
+
+    @Test
+    public void toughnessWithoutTempBoostKeepsHugeCounterBonus() {
+        Game game = initAndCreateGame();
+        Card bears = bearsFor(game);
+        bears.setCounters(CounterEnumType.P2P2, HUGE);
+        bears.addPTBoost(0, -2_000_000_000, game.getNextTimestamp(), 0);
+
+        // 2 + 3e9 from counters, exact and not clamped
+        AssertJUnit.assertEquals(3_000_000_002L, bears.getNetToughnessWithoutTempBoost());
+    }
 }

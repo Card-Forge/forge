@@ -4492,6 +4492,8 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         public final int bonusFromCounters;
         // the parts are clamped for display, the total is summed from the unclamped parts and clamped once
         private final int total;
+        // exact value without temporary boosts; subtracting the clamped tempBoost from the clamped total can't recover it
+        private final long totalWithoutTempBoost;
         public StatBreakdown() {
             this(0, 0, 0);
         }
@@ -4500,9 +4502,13 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
             this.tempBoost = saturatedInt(tempBoost);
             this.bonusFromCounters = saturatedInt(bonusFromCounters);
             this.total = saturatedInt(currentValue + tempBoost + bonusFromCounters);
+            this.totalWithoutTempBoost = currentValue + bonusFromCounters;
         }
         public int getTotal() {
             return total;
+        }
+        public long getTotalWithoutTempBoost() {
+            return totalWithoutTempBoost;
         }
         @Override
         public String toString() {
@@ -4544,6 +4550,14 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
     public final int getNetToughness() {
         return getNetToughnessBreakdown().getTotal();
+    }
+    /**
+     * Net toughness ignoring "until end of turn"-style P/T boosts, computed exactly in long.
+     * Use this instead of {@code getNetToughness() - getTempToughnessBoost()}: both of those saturate,
+     * so their difference is 0 when the boost is outside int range.
+     */
+    public final long getNetToughnessWithoutTempBoost() {
+        return getNetToughnessBreakdown().getTotalWithoutTempBoost();
     }
 
     public final boolean toughnessAssignsDamage() {
