@@ -11,6 +11,7 @@ import forge.gamemodes.rogue.RogueCustomDeckGenerator;
 import forge.gamemodes.rogue.RogueDeck;
 import forge.gamemodes.rogue.RoguePlanebound;
 import forge.gamemodes.rogue.RoguePlaneboundDeckGenerator;
+import forge.gamemodes.rogue.RoguePlaneboundDeckGenerator.ActConfiguration;
 import forge.gamemodes.rogue.RoguePlaneboundDeckGenerator.GeneratedDeck;
 import forge.gamemodes.rogue.RogueRun;
 import forge.gamemodes.rogue.path.NodeBazaar;
@@ -240,7 +241,8 @@ public enum CustomRunModification implements RogueEffect {
             return;
         }
         RoguePlanebound original = node.getRoguePlanebound();
-        GeneratedDeck generated = RoguePlaneboundDeckGenerator.generateRandom(commanderPool, randomPlane, assignedPlaneNames);
+        GeneratedDeck generated = RoguePlaneboundDeckGenerator.generateRandom(
+            commanderPool, ActConfiguration.ACT_2, randomPlane, assignedPlaneNames);
         if (generated != null) {
             node.setRoguePlanebound(RoguePlanebound.generated(generated.deck(), generated.planeName(),
                 original.deckPath(), original.type(), original.minRow()));

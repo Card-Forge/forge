@@ -5,7 +5,6 @@ import com.google.common.collect.Multiset;
 import forge.card.CardAiHints;
 import forge.card.ColorSet;
 import forge.card.DeckHints;
-import forge.card.ICardFace;
 import forge.deck.CommanderBracketCalculator;
 import forge.deck.Deck;
 import forge.deck.DeckFormat;
@@ -13,7 +12,6 @@ import forge.deck.DeckSection;
 import forge.item.PaperCard;
 import forge.localinstance.properties.ForgeConstants;
 import forge.util.Aggregates;
-import forge.util.FileSection;
 import forge.util.MyRandom;
 import java.io.IOException;
 import java.nio.file.FileAlreadyExistsException;
@@ -23,7 +21,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -37,36 +34,54 @@ import org.tinylog.Logger;
 
 /** Generates opponent decks in Rogue Commander's Planebound format. */
 public final class RoguePlaneboundDeckGenerator {
-    private static final Set<String> EXCLUDED_CARDS = Set.of(
-        "Sol Ring", "Arcane Signet", "Path to Exile", "Swords to Plowshares",
-        "Blood Crypt", "Breeding Pool", "Godless Shrine", "Hallowed Fountain", "Overgrown Tomb",
-        "Sacred Foundry", "Steam Vents", "Stomping Ground", "Temple Garden", "Watery Grave",
-        "Arid Mesa", "Bloodstained Mire", "Flooded Strand", "Marsh Flats", "Misty Rainforest",
-        "Polluted Delta", "Scalding Tarn", "Verdant Catacombs", "Windswept Heath", "Wooded Foothills");
-
     private RoguePlaneboundDeckGenerator() {
+    }
+
+    public enum ActConfiguration {
+        ACT_1("Act 1", 2, Set.of(
+            "Sol Ring", "Arcane Signet", "Path to Exile", "Swords to Plowshares",
+            "Blood Crypt", "Breeding Pool", "Godless Shrine", "Hallowed Fountain", "Overgrown Tomb",
+            "Sacred Foundry", "Steam Vents", "Stomping Ground", "Temple Garden", "Watery Grave",
+            "Arid Mesa", "Bloodstained Mire", "Flooded Strand", "Marsh Flats", "Misty Rainforest",
+            "Polluted Delta", "Scalding Tarn", "Verdant Catacombs", "Windswept Heath", "Wooded Foothills")),
+        ACT_2("Act 2", 3, Set.of("Sol Ring")),
+        ACT_3("Act 3", 4, Set.of());
+
+        private final String displayName;
+        private final int maxBracket;
+        private final Set<String> excludedCards;
+
+        ActConfiguration(String displayName, int maxBracket, Set<String> excludedCards) {
+            this.displayName = displayName;
+            this.maxBracket = maxBracket;
+            this.excludedCards = excludedCards;
+        }
+
+        public String getDisplayName() {
+            return displayName;
+        }
     }
 
     public record GeneratedDeck(Deck deck, String planeName) {
     }
 
-    public static Path generateAndSave(List<PaperCard> commanders) throws IOException {
-        GeneratedDeck generated = generate(commanders, 1);
+    public static Path generateAndSave(List<PaperCard> commanders, ActConfiguration act) throws IOException {
+        GeneratedDeck generated = generate(commanders, act);
         if (generated == null) {
-            throw new IllegalStateException("Could not fill a Bracket 1 Planebound deck for "
+            throw new IllegalStateException("Could not fill a Planebound deck in " + act.getDisplayName() + " for "
                 + commanders.get(0).getName() + ".");
         }
         return save(generated.deck(), generated.planeName());
     }
 
-    public static GeneratedDeck generate(List<PaperCard> commanders, int maxBracket) {
-        return generateWithPlane(commanders, maxBracket, false, Set.of());
+    public static GeneratedDeck generate(List<PaperCard> commanders, ActConfiguration act) {
+        return generateWithPlane(commanders, act, false, Set.of());
     }
 
     /** Tries different command zones from the eligible commander pool. */
-    public static GeneratedDeck generateRandom(List<PaperCard> commanderPool, boolean randomPlane,
+    public static GeneratedDeck generateRandom(List<PaperCard> commanderPool, ActConfiguration act, boolean randomPlane,
             Set<String> excludedPlaneNames) {
-        int maxBracket = 3;
+        int maxBracket = act.maxBracket;
         int attempts = 0;
         List<PaperCard> candidates = new ArrayList<>(commanderPool);
         Collections.shuffle(candidates, MyRandom.getRandom());
@@ -79,7 +94,7 @@ public final class RoguePlaneboundDeckGenerator {
                 .filter(partner -> isWithinBracket(List.of(commander, partner), maxBracket)).toList();
             PaperCard partner = Aggregates.random(partners);
             List<PaperCard> commanders = partner == null ? solo : List.of(commander, partner);
-            GeneratedDeck generated = generateWithPlane(commanders, maxBracket, randomPlane, excludedPlaneNames);
+            GeneratedDeck generated = generateWithPlane(commanders, act, randomPlane, excludedPlaneNames);
             if (generated != null) {
                 return generated;
             }
@@ -87,7 +102,7 @@ public final class RoguePlaneboundDeckGenerator {
                 break;
             }
         }
-        Logger.warn("Could not generate a random Bracket {} Planebound deck after {} attempts", maxBracket, attempts);
+        Logger.warn("Could not generate a random {} Planebound deck after {} attempts", act.getDisplayName(), attempts);
         return null;
     }
 
@@ -99,15 +114,16 @@ public final class RoguePlaneboundDeckGenerator {
         return CommanderBracketCalculator.calculate(names).getBracket() <= maxBracket;
     }
 
-    private static GeneratedDeck generateWithPlane(List<PaperCard> commanders, int maxBracket, boolean randomPlane,
+    private static GeneratedDeck generateWithPlane(List<PaperCard> commanders, ActConfiguration act, boolean randomPlane,
             Set<String> excludedPlaneNames) {
-        Deck deck = generateDeck(commanders, maxBracket);
+        Deck deck = generateDeck(commanders, act);
         return deck == null ? null : new GeneratedDeck(deck,
             randomPlane ? RogueConfig.getRandomPlaneName(excludedPlaneNames)
                 : selectPlane(commanders, RogueConfig.getEligiblePlanes(excludedPlaneNames)));
     }
 
-    private static Deck generateDeck(List<PaperCard> commanders, int maxBracket) {
+    private static Deck generateDeck(List<PaperCard> commanders, ActConfiguration act) {
+        int maxBracket = act.maxBracket;
         PaperCard commander = commanders.get(0);
         int colorMask = 0;
         Set<String> commanderNames = new HashSet<>();
@@ -121,12 +137,11 @@ public final class RoguePlaneboundDeckGenerator {
         Predicate<PaperCard> eligible = card -> DeckFormat.Commander.isLegalCard(card)
             && card.getRules().getColorIdentity().hasNoColorsExcept(colors)
             && !commanderNames.contains(card.getName())
-            && !EXCLUDED_CARDS.contains(card.getName())
+            && !act.excludedCards.contains(card.getName())
             && !CardAiHints.isRemovedFromAiDecks(card.getRules());
         List<PaperCard> candidates = RogueCustomDeckGenerator.getStartingPrints(
             RogueConfig.getRandomCardsForEdition(eligible, commander.getEdition()),
             eligible, commander.getEdition());
-        candidates.removeIf(RoguePlaneboundDeckGenerator::isOneManaRemoval);
         Collections.shuffle(candidates, MyRandom.getRandom());
         candidates.sort(Comparator.comparingInt(card -> card.getRules().getManaCost().getCMC()));
 
@@ -339,68 +354,6 @@ public final class RoguePlaneboundDeckGenerator {
             .map(word -> word.length() > 3 && word.endsWith("s") && !word.endsWith("ss")
                 ? word.substring(0, word.length() - 1) : word)
             .toList();
-    }
-
-    private static boolean isOneManaRemoval(PaperCard card) {
-        return card.getRules().getAllFaces().stream()
-            .filter(face -> face.getManaCost().getCMC() == 1)
-            .anyMatch(face -> {
-                Map<String, String> variables = new HashMap<>();
-                face.getVariables().forEach(entry -> variables.put(entry.getKey(), entry.getValue()));
-                for (String ability : face.getAbilities()) {
-                    if (removesPermanent(parseEffect(ability), variables, new HashSet<>())) {
-                        return true;
-                    }
-                }
-                for (String trigger : face.getTriggers()) {
-                    FileSection params = parseEffect(trigger);
-                    if ("ChangesZone".equals(params.get("Mode")) && "Battlefield".equals(params.get("Destination"))
-                            && "Card.Self".equals(params.get("ValidCard"))
-                            && removesPermanent(params, variables, new HashSet<>())) {
-                        return true;
-                    }
-                }
-                return false;
-            });
-    }
-
-    private static FileSection parseEffect(String script) {
-        return FileSection.parse(List.of(script.split("[|]")), FileSection.DOLLAR_SIGN_KV_SEPARATOR);
-    }
-
-    private static boolean removesPermanent(FileSection params, Map<String, String> variables,
-            Set<String> visited) {
-        String api = params.get("SP", params.get("AB", params.get("DB", "")));
-        String targets = params.get("ValidTgts", params.get("ValidCards", ""));
-        boolean canAffectOpponent = targets.isEmpty() ? !"Self".equals(params.get("Defined"))
-            : Stream.of(targets.split(",")).anyMatch(target -> !target.contains(".YouCtrl") && !target.contains(".Self"));
-        boolean removal = switch (api) {
-            case "Destroy", "DestroyAll", "Fight", "GainControl" -> canAffectOpponent;
-            case "ChangeZone", "ChangeZoneAll" -> canAffectOpponent
-                && "Battlefield".equals(params.get("Origin"))
-                && Set.of("Exile", "Graveyard", "Hand", "Library").contains(params.get("Destination", ""));
-            case "Sacrifice", "SacrificeAll" -> canAffectOpponent && !"You".equals(params.get("Defined"));
-            case "DealDamage", "DamageAll" -> canAffectOpponent && (targets.contains("Any")
-                || targets.contains("Creature") || targets.contains("Planeswalker") || targets.contains("Permanent")
-                || targets.contains("Battle"));
-            case "Pump", "PumpAll" -> canAffectOpponent && params.get("NumDef", "").startsWith("-");
-            case "PutCounter" -> canAffectOpponent && "M1M1".equals(params.get("CounterType"));
-            default -> false;
-        };
-        if (removal) {
-            return true;
-        }
-        for (String key : List.of("SubAbility", "Execute", "Choices")) {
-            for (String name : params.get(key, "").split(",")) {
-                String variable = name.trim();
-                String effect = variables.get(variable);
-                if (effect != null && visited.add(variable)
-                        && removesPermanent(parseEffect(effect), variables, visited)) {
-                    return true;
-                }
-            }
-        }
-        return false;
     }
 
     private static Path save(Deck deck, String planeName) throws IOException {

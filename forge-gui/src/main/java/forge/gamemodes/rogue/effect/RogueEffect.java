@@ -5,6 +5,7 @@ import org.apache.commons.lang3.StringUtils;
 
 import forge.deck.CardPool;
 import forge.gamemodes.rogue.*;
+import forge.gamemodes.rogue.RoguePlaneboundDeckGenerator.ActConfiguration;
 import forge.gamemodes.rogue.RoguePlaneboundDeckGenerator.GeneratedDeck;
 import forge.game.player.RegisteredPlayer;
 import forge.item.IPaperCard;
@@ -528,7 +529,7 @@ public interface RogueEffect {
 
     default void triggerPlanebound(EffectResultContext ctx, RoguePlaneboundType type) {
         GeneratedDeck generated = RoguePlaneboundDeckGenerator.generateRandom(
-            RogueCustomDeckGenerator.getEligibleCommanders(), true, Set.of());
+            RogueCustomDeckGenerator.getEligibleCommanders(), ActConfiguration.ACT_2, true, Set.of());
         if (generated == null) {
             return;
         }

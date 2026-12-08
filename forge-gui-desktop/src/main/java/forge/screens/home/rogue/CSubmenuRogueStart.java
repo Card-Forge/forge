@@ -5,6 +5,7 @@ import forge.util.Localizer;
 import forge.ImageCache;
 import forge.ImageKeys;
 import forge.gamemodes.rogue.*;
+import forge.gamemodes.rogue.RoguePlaneboundDeckGenerator.ActConfiguration;
 import forge.gamemodes.rogue.effect.*;
 import forge.gamemodes.rogue.flow.RogueStart;
 import forge.gamemodes.rogue.npc.NPC;
@@ -12,6 +13,7 @@ import forge.gui.FThreads;
 import forge.gui.GuiBase;
 import forge.gui.framework.EDocID;
 import forge.gui.framework.ICDoc;
+import forge.gui.util.SGuiChoose;
 import forge.item.PaperCard;
 import forge.localinstance.properties.ForgePreferences;
 import forge.screens.home.CHomeUI;
@@ -80,6 +82,12 @@ public enum CSubmenuRogueStart implements ICDoc {
   }
 
   private void generatePlanebound() {
+    ActConfiguration act = SGuiChoose.oneOrNone("Select an Act", ActConfiguration.values(),
+        null, ActConfiguration::getDisplayName);
+    if (act == null) {
+      return;
+    }
+
     List<PaperCard> commanders = new CommanderSelectionDialog().show();
     if (commanders.isEmpty()) {
       return;
@@ -88,7 +96,7 @@ public enum CSubmenuRogueStart implements ICDoc {
     view.getBtnGeneratePlanebound().setEnabled(false);
     FThreads.invokeInBackgroundThread(() -> {
       try {
-        Path saved = RoguePlaneboundDeckGenerator.generateAndSave(commanders);
+        Path saved = RoguePlaneboundDeckGenerator.generateAndSave(commanders, act);
         FThreads.invokeInEdtLater(() -> FOptionPane.showMessageDialog(
             "Saved " + saved.toAbsolutePath(), "Generate Planebound"));
       } catch (IOException | RuntimeException e) {
