@@ -12,6 +12,7 @@ import com.github.tommyettinger.textra.TextraButton;
 import com.github.tommyettinger.textra.TextraLabel;
 import forge.Forge;
 import forge.adventure.data.RewardData;
+import forge.adventure.stage.GameStage;
 import forge.adventure.util.AdventureBackgroundDownloader;
 import forge.adventure.util.Config;
 import forge.adventure.util.Controls;
@@ -36,6 +37,7 @@ import static java.nio.file.StandardCopyOption.REPLACE_EXISTING;
 public class SettingsScene extends UIScene {
     private final Table settingGroup;
     private boolean rebuildOnEnter;
+    private Slider worldScale;
     TextraButton backButton;
     TextraButton newPlane;
     ScrollPane scrollPane;
@@ -132,6 +134,7 @@ public class SettingsScene extends UIScene {
             rebuildOnEnter = false;
             fillSettings();
         }
+        worldScale.setValue(worldScalePercent());
         super.enter();
     }
 
@@ -179,14 +182,6 @@ public class SettingsScene extends UIScene {
         scaling.setValue(index);
         scaling.setDisabled(steps.size == 1);
         TextraLabel percent = Controls.newTextraLabel(steps.get(index) + "%");
-        // a vertical drift would let the settings pane take the drag over, ending it before the button is released
-        scaling.addListener(new InputListener() {
-            @Override
-            public boolean touchDown(InputEvent event, float x, float y, int pointer, int button) {
-                event.stop();
-                return false;
-            }
-        });
         scaling.addListener(new ChangeListener() {
             @Override
             public void changed(ChangeEvent event, Actor actor) {
@@ -200,11 +195,25 @@ public class SettingsScene extends UIScene {
                 ui.fitToUICanvas();
             }
         });
-        addLabel(localizer.getMessage("lblUIScaling"));
-        Table scalingBar = new Table();
-        scalingBar.add(scaling).width(90);
-        scalingBar.add(percent).padLeft(4).width(28);
-        settingGroup.add(scalingBar).align(Align.right).pad(2);
+        addSliderRow(localizer.getMessage("lblUIScaling"), scaling, percent);
+
+        int smallest = (int) Math.ceil(100 / GameStage.maximumScrollDistance / 5) * 5;
+        int largest = (int) (100 / GameStage.minimumScrollDistance / 5) * 5;
+        worldScale = Controls.newSlider(smallest, largest, 5, false);
+        worldScale.setValue(worldScalePercent());
+        TextraLabel worldPercent = Controls.newTextraLabel((int) worldScale.getValue() + "%");
+        worldScale.addListener(new ChangeListener() {
+            @Override
+            public void changed(ChangeEvent event, Actor actor) {
+                worldPercent.setText((int) worldScale.getValue() + "%");
+                // also fired when enter() shows a mouse-wheel zoom, which must not be rounded to a step
+                if (worldScale.isDragging() || worldScale.getValue() == worldScalePercent())
+                    return;
+                Config.instance().getSettingData().worldZoom = 100f / worldScale.getValue();
+                Config.instance().saveSettings();
+            }
+        });
+        addSliderRow(localizer.getMessage("lblWorldScale"), worldScale, worldPercent);
 
         addSettingField(localizer.getMessage("lblDay") + " | " + localizer.getMessage("lblNight") + " " + localizer.getMessage("lblBackgroundImage"), Config.instance().getSettingData().dayNightBG, new ChangeListener() {
             @Override
@@ -433,6 +442,26 @@ public class SettingsScene extends UIScene {
         text.addListener(change);
         addLabel(name);
         settingGroup.add(text).align(Align.right);
+    }
+
+    private static int worldScalePercent() {
+        return Math.round(100 / GameStage.getWorldZoom() / 5) * 5;
+    }
+
+    private void addSliderRow(String name, Slider slider, TextraLabel value) {
+        // a vertical drift would let the settings pane take the drag over, ending it before the button is released
+        slider.addListener(new InputListener() {
+            @Override
+            public boolean touchDown(InputEvent event, float x, float y, int pointer, int button) {
+                event.stop();
+                return false;
+            }
+        });
+        addLabel(name);
+        Table row = new Table();
+        row.add(slider).width(90);
+        row.add(value).padLeft(4).width(28);
+        settingGroup.add(row).align(Align.right).pad(2);
     }
 
     Cell<TextraLabel> addLabel(String name) {

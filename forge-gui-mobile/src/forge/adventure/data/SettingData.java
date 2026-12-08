@@ -22,6 +22,7 @@ public class SettingData {
     public Float rewardCardAdjLandscape;
     public Float cardTooltipAdjLandscape;
     public int uiScaling; // percent of the default UI size, 0 for the default
+    public float worldZoom; // world camera zoom, above 1 shows more of the map, 0 for the default
     public boolean dayNightBG;
     public boolean disableWinLose;
     public boolean disableNotForSale;
