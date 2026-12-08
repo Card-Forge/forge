@@ -5132,7 +5132,7 @@ public class AiReportScenarioTest extends AITest {
         addCard("Deadly Recluse", opponentTeammate);
         final AiController controller = new AiController(ai, game);
         AssertJUnit.assertFalse("a creature controlled by the defending player's teammate can kill the attacker",
-                controller.safeAgainstEveryBlock(attacker, opponent));
+                controller.safeAgainstEveryBlock(attacker, opponent, new Combat(ai)));
     }
 
     @Test
@@ -5154,7 +5154,7 @@ public class AiReportScenarioTest extends AITest {
 
         final AiController controller = new AiController(ai, game);
         AssertJUnit.assertFalse("prevented combat damage cannot make the attack lethal",
-                controller.safeAgainstEveryBlock(attacker, opponent));
+                controller.safeAgainstEveryBlock(attacker, opponent, new Combat(ai)));
     }
 
     @Test
@@ -5174,17 +5174,17 @@ public class AiReportScenarioTest extends AITest {
         game.getAction().checkStateEffects(true);
         final AiController controller = new AiController(ai, game);
         AssertJUnit.assertFalse("both teammates' creatures can gang block and kill the attacker",
-                controller.safeAgainstEveryBlock(attacker, opponent));
+                controller.safeAgainstEveryBlock(attacker, opponent, new Combat(ai)));
 
         addCard("Dueling Grounds", opponent);
         game.getAction().checkStateEffects(true);
         AssertJUnit.assertTrue("only one creature of the whole team can block",
-                controller.safeAgainstEveryBlock(attacker, opponent));
+                controller.safeAgainstEveryBlock(attacker, opponent, new Combat(ai)));
 
         addCard("Deadly Recluse", opponentTeammate);
         game.getAction().checkStateEffects(true);
         AssertJUnit.assertFalse("one of the legal single blocks kills the attacker",
-                controller.safeAgainstEveryBlock(attacker, opponent));
+                controller.safeAgainstEveryBlock(attacker, opponent, new Combat(ai)));
     }
 
     @Test
@@ -5198,12 +5198,75 @@ public class AiReportScenarioTest extends AITest {
         game.getAction().checkStateEffects(true);
         final AiController controller = new AiController(ai, game);
         AssertJUnit.assertFalse("the Flunkies can block together with the Wall",
-                controller.safeAgainstEveryBlock(attacker, opponent));
+                controller.safeAgainstEveryBlock(attacker, opponent, new Combat(ai)));
 
         addCard("Dueling Grounds", opponent);
         game.getAction().checkStateEffects(true);
         AssertJUnit.assertTrue("the Flunkies would have to block alone",
-                controller.safeAgainstEveryBlock(attacker, opponent));
+                controller.safeAgainstEveryBlock(attacker, opponent, new Combat(ai)));
+    }
+
+    @Test
+    public void flatMcAttackSafetyLeavesLuredBlockersOutOfOtherAttacks() {
+        final Game game = initAndCreateGame();
+        final Player opponent = game.getPlayers().get(0);
+        final Player ai = game.getPlayers().get(1);
+        final Card attacker = addCard("Grizzly Bears", ai);
+        final Card lure = addCard("Prized Unicorn", ai); // all creatures able to block it do so
+        addCard("Hill Giant", opponent);
+        game.getAction().checkStateEffects(true);
+        final AiController controller = new AiController(ai, game);
+        final Combat attack = new Combat(ai);
+        AssertJUnit.assertFalse("without the Unicorn the Giant is free to block",
+                controller.safeAgainstEveryBlock(attacker, opponent, attack));
+
+        attack.addAttacker(lure, opponent);
+        AssertJUnit.assertTrue("the Giant has to block the Unicorn",
+                controller.safeAgainstEveryBlock(attacker, opponent, attack));
+    }
+
+    @Test
+    public void flatMcAttackSafetyKeepsOneBlockerForAnAttackerThatMustBeBlocked() {
+        final Game game = initAndCreateGame();
+        final Player opponent = game.getPlayers().get(0);
+        final Player ai = game.getPlayers().get(1);
+        final Card attacker = addCard("Craw Wurm", ai); // 6/4: it takes two Giants to kill it
+        final Card brute = addCard("Inescapable Brute", ai); // must be blocked if able
+        addCard("Hill Giant", opponent);
+        addCard("Hill Giant", opponent);
+        game.getAction().checkStateEffects(true);
+        final AiController controller = new AiController(ai, game);
+        final Combat attack = new Combat(ai);
+        attack.addAttacker(brute, opponent);
+        AssertJUnit.assertTrue("one Giant has to block the Brute, leaving only one for the Wurm",
+                controller.safeAgainstEveryBlock(attacker, opponent, attack));
+
+        addCard("Hill Giant", opponent);
+        game.getAction().checkStateEffects(true);
+        AssertJUnit.assertFalse("a third Giant lets two block the Wurm",
+                controller.safeAgainstEveryBlock(attacker, opponent, attack));
+    }
+
+    @Test
+    public void flatMcAttackSafetyTriesOtherWaysOfMeetingBlockRequirements() {
+        final Game game = initAndCreateGame();
+        final Player opponent = game.getPlayers().get(0);
+        final Player ai = game.getPlayers().get(1);
+        final Card attacker = addCard("Wind Drake", ai); // 2/2 flyer
+        final Card brute = addCard("Inescapable Brute", ai); // must be blocked if able
+        final Card angel = addCard("Serra Angel", ai);
+        angel.addHiddenExtrinsicKeywords(game.getNextTimestamp(), 0, List.of("CARDNAME must be blocked if able."));
+        // the Spiders come first: giving one to the Brute must not be the only thing tried
+        addCard("Giant Spider", opponent);
+        addCard("Giant Spider", opponent);
+        addCard("Hill Giant", opponent);
+        game.getAction().checkStateEffects(true);
+        final AiController controller = new AiController(ai, game);
+        final Combat attack = new Combat(ai);
+        attack.addAttacker(brute, opponent);
+        attack.addAttacker(angel, opponent);
+        AssertJUnit.assertFalse("the Giant takes the Brute and one Spider the Angel, so the other can block the Drake",
+                controller.safeAgainstEveryBlock(attacker, opponent, attack));
     }
 
     @AfterClass
