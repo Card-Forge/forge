@@ -11781,14 +11781,14 @@
 			{
 				"id": 1,
 				"name": "Brokers Boots",
-				"description": "Take the Brokers Boots from Falco Spara at Spara's Headqurters.",
+				"description": "Take the Brokers Boots from Falco Spara at Spara's Headquarters.",
 				"objective": "Fetch",
 				"itemNames": [
 					"Brokers Boots"
 				],
 				"count1": 1,
 				"POITags": [
-					"Quest_SparasHeadqurters"
+					"Quest_SparasHeadquarters"
 				],
 				"allowInactivePOI": true
 			},

@@ -144,8 +144,8 @@
 			"Story", "Quest_OrzhovBasilica"]
 	},
 	{
-		"name": "Spara's Headqurters",
-		"displayName": "Spara's Headqurters",
+		"name": "Spara's Headquarters",
+		"displayName": "Spara's Headquarters",
 		"type": "sidebosseasy",
 		"count": 1,
 		"spriteAtlas": "../Realm of Legends/sprites/buildings.atlas",
@@ -153,7 +153,7 @@
 		"map": "../Realm of Legends/maps/map/fort/Sparas_Headquarters.tmx",
 		"radiusFactor": 0.8,
 		"questTags": [
-			"Story", "Quest_SparasHeadqurters"]
+			"Story", "Quest_SparasHeadquarters"]
 	},
 	{
 		"name": "Sphinx of Riddles White",
