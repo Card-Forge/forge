@@ -38,9 +38,9 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 public class QuestLogScene extends UIScene {
-    private static final String INK = "[#1f1b16]";
-    private static final String INK_SOFT = "[#5d5244]";
-    private static final String TRACKED = "[#12808f]";
+    static final String INK = "[#1f1b16]";
+    static final String INK_SOFT = "[#5d5244]";
+    static final String TRACKED = "[#12808f]";
     private static final Color INK_SOFT_COLOR = new Color(0.36f, 0.32f, 0.27f, 1);
     private static final String DONE = "[#3b8a33]";
     private static final Color DONE_COLOR = new Color(0.23f, 0.54f, 0.2f, 1);
@@ -141,6 +141,11 @@ public class QuestLogScene extends UIScene {
         if (lastGameScene != null)
             object.lastGameScene=lastGameScene;
         return object;
+    }
+
+    QuestLogScene showQuest(AdventureQuestData quest) {
+        selected = quest;
+        return this;
     }
 
     @Override
@@ -504,7 +509,9 @@ public class QuestLogScene extends UIScene {
     public boolean back(){
         Adventure.getInstance().renderTransitionScreen = true;
         //Needed so long as quest log and stats are separate scenes that link to each other
-        Forge.switchScene(lastGameScene==null ? GameScene.instance() : lastGameScene);
+        Scene target = lastGameScene == null ? GameScene.instance() : lastGameScene;
+        if (!Forge.switchBackTo(target))
+            Forge.switchScene(target);
         return true;
     }
 
