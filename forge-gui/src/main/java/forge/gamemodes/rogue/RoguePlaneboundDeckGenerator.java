@@ -28,6 +28,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
 import org.tinylog.Logger;
@@ -91,7 +92,8 @@ public final class RoguePlaneboundDeckGenerator {
                 continue;
             }
             List<PaperCard> partners = RogueCustomDeckGenerator.getEligiblePartnerCommanders(commander).stream()
-                .filter(partner -> isWithinBracket(List.of(commander, partner), maxBracket)).toList();
+                .filter(partner -> isWithinBracket(List.of(commander, partner), maxBracket))
+                .collect(Collectors.toList());
             PaperCard partner = Aggregates.random(partners);
             List<PaperCard> commanders = partner == null ? solo : List.of(commander, partner);
             GeneratedDeck generated = generateWithPlane(commanders, act, randomPlane, excludedPlaneNames);
@@ -158,20 +160,20 @@ public final class RoguePlaneboundDeckGenerator {
         }
         List<PaperCard> ordered = Stream.of(synergyCards.stream(),
             candidates.stream().filter(needs::contains), candidates.stream().filter(hints::contains),
-            candidates.stream()).flatMap(cards -> cards).distinct().toList();
+            candidates.stream()).flatMap(cards -> cards).distinct().collect(Collectors.toList());
 
         int landCount = 18;
         int spellCount = 43 - commanders.size() - landCount;
         // Use the full-deck builder for the creature mix only. All selected cards come from ordered.
         Deck template = RogueCustomDeckGenerator.buildCommanderDeck(commanders, new ArrayList<>(ordered));
         List<PaperCard> templateSpells = template == null ? List.of() : template.getMain().toFlatList()
-            .stream().filter(card -> !card.getRules().getType().isLand()).toList();
+            .stream().filter(card -> !card.getRules().getType().isLand()).collect(Collectors.toList());
         long creatures = templateSpells.stream().filter(card -> card.getRules().getType().isCreature()).count();
         int targetCreatures = templateSpells.isEmpty() ? -1
             : (int) Math.round((double) spellCount * creatures / templateSpells.size());
         List<PaperCard> spellCandidates = ordered.stream().filter(card -> !card.getRules().getType().isLand())
             .filter(card -> card.getRules().getManaCost().getCMC() <= RogueCustomDeckGenerator.MAX_STARTING_CMC)
-            .toList();
+            .collect(Collectors.toList());
         List<PaperCard> spells = new ArrayList<>();
         addSpells(spells, spellCandidates, deckNames, spellCount, targetCreatures, maxBracket);
         if (spells.size() < spellCount) {
@@ -190,7 +192,7 @@ public final class RoguePlaneboundDeckGenerator {
             .filter(card -> card.getRules().getType().isLand() && !card.getRules().getType().isBasicLand())
             .sorted(Comparator.comparingInt((PaperCard card) ->
                 RogueCustomDeckGenerator.fixingColors(card, colors)).reversed())
-            .toList();
+            .collect(Collectors.toList());
         List<PaperCard> lands = new ArrayList<>();
         for (PaperCard card : nonbasicCandidates) {
             if (lands.size() == nonbasicLimit) {
@@ -273,13 +275,14 @@ public final class RoguePlaneboundDeckGenerator {
             CardAiHints hints = plane.getRules().getAiHints();
             return Stream.of(hints.getDeckNeeds(), hints.getDeckHints())
                 .noneMatch(hint -> hint != null && hint.isValid());
-        }).toList();
+        }).collect(Collectors.toList());
         return Aggregates.random(untaggedPlanes.isEmpty() ? planes : untaggedPlanes).getName();
     }
 
     private static PaperCard matchPlaneByDeckTags(List<PaperCard> commanders, List<PaperCard> planes) {
         List<PaperCard> sortedPlanes = planes.stream()
-            .sorted(Comparator.comparing(PaperCard::getName, String.CASE_INSENSITIVE_ORDER)).toList();
+            .sorted(Comparator.comparing(PaperCard::getName, String.CASE_INSENSITIVE_ORDER))
+            .collect(Collectors.toList());
         PaperCard oneWayMatch = null;
         for (PaperCard plane : sortedPlanes) {
             List<PaperCard> singlePlane = List.of(plane);
@@ -338,7 +341,7 @@ public final class RoguePlaneboundDeckGenerator {
         List<PaperCard> matches = availablePlanes.stream().filter(plane -> {
             List<String> words = wordsByPlane.getOrDefault(plane.getName(), List.of());
             return commanderPhrases.stream().anyMatch(phrase -> Collections.indexOfSubList(words, phrase) >= 0);
-        }).toList();
+        }).collect(Collectors.toList());
         return Aggregates.random(matches);
     }
 
@@ -353,7 +356,7 @@ public final class RoguePlaneboundDeckGenerator {
         return Arrays.stream(text.split("[^\\p{L}\\p{N}+/|-]+"))
             .map(word -> word.length() > 3 && word.endsWith("s") && !word.endsWith("ss")
                 ? word.substring(0, word.length() - 1) : word)
-            .toList();
+            .collect(Collectors.toList());
     }
 
     private static Path save(Deck deck, String planeName) throws IOException {

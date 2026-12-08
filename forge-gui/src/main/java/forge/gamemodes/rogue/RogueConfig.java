@@ -275,7 +275,7 @@ public class RogueConfig {
         return getAllPlanes().toFlatList().stream()
             .filter(RogueConfig::passesRogueCardExclusions)
             .filter(card -> !excludedPlaneNames.contains(card.getName()))
-            .toList();
+            .collect(Collectors.toList());
     }
 
     public static String getRandomPlaneName(Set<String> excludedPlaneNames) {
