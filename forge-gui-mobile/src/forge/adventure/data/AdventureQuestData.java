@@ -247,11 +247,10 @@ public class AdventureQuestData implements Serializable {
         otherTokens.put("$(playerrace)", Current.player().raceName());
     }
 
-    /**
-     * Respawns the dungeons this quest sends the player to, so a dungeon cleared earlier can be done again.
-     * Skips the map the player is standing in, and a Fetch target whose items the player already holds.
-     */
+    /** Respawns the quest's target dungeons. A dialog quest does this once until completed, so abandoning it cannot farm a dungeon. */
     public void resetTargetDungeons() {
+        if (sourceID.isEmpty() && !Current.player().claimDungeonReset(getID()))
+            return;
         PointOfInterest here = MapStage.getInstance().isInMap() ? TileMapScene.instance().rootPoint : null;
         Set<String> resetIDs = new HashSet<>();
         for (AdventureQuestStage stage : stages) {
