@@ -1,5 +1,7 @@
 package forge.gamemodes.rogue;
 
+import com.google.common.collect.HashMultiset;
+import com.google.common.collect.Multiset;
 import forge.card.CardAiHints;
 import forge.card.ColorSet;
 import forge.card.DeckHints;
@@ -18,6 +20,7 @@ import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -26,6 +29,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
@@ -56,11 +60,12 @@ public final class RoguePlaneboundDeckGenerator {
     }
 
     public static GeneratedDeck generate(List<PaperCard> commanders, int maxBracket) {
-        return generateWithPlane(commanders, maxBracket, false);
+        return generateWithPlane(commanders, maxBracket, false, Set.of());
     }
 
     /** Tries different command zones from the eligible commander pool. */
-    public static GeneratedDeck generateRandom(List<PaperCard> commanderPool, boolean randomPlane) {
+    public static GeneratedDeck generateRandom(List<PaperCard> commanderPool, boolean randomPlane,
+            Set<String> excludedPlaneNames) {
         int maxBracket = 3;
         int attempts = 0;
         List<PaperCard> candidates = new ArrayList<>(commanderPool);
@@ -74,7 +79,7 @@ public final class RoguePlaneboundDeckGenerator {
                 .filter(partner -> isWithinBracket(List.of(commander, partner), maxBracket)).toList();
             PaperCard partner = Aggregates.random(partners);
             List<PaperCard> commanders = partner == null ? solo : List.of(commander, partner);
-            GeneratedDeck generated = generateWithPlane(commanders, maxBracket, randomPlane);
+            GeneratedDeck generated = generateWithPlane(commanders, maxBracket, randomPlane, excludedPlaneNames);
             if (generated != null) {
                 return generated;
             }
@@ -94,10 +99,12 @@ public final class RoguePlaneboundDeckGenerator {
         return CommanderBracketCalculator.calculate(names).getBracket() <= maxBracket;
     }
 
-    private static GeneratedDeck generateWithPlane(List<PaperCard> commanders, int maxBracket, boolean randomPlane) {
+    private static GeneratedDeck generateWithPlane(List<PaperCard> commanders, int maxBracket, boolean randomPlane,
+            Set<String> excludedPlaneNames) {
         Deck deck = generateDeck(commanders, maxBracket);
         return deck == null ? null : new GeneratedDeck(deck,
-            randomPlane ? RogueConfig.getRandomPlaneName() : selectPlane(deck));
+            randomPlane ? RogueConfig.getRandomPlaneName(excludedPlaneNames)
+                : selectPlane(commanders, RogueConfig.getEligiblePlanes(excludedPlaneNames)));
     }
 
     private static Deck generateDeck(List<PaperCard> commanders, int maxBracket) {
@@ -221,7 +228,7 @@ public final class RoguePlaneboundDeckGenerator {
         return true;
     }
 
-    private static Stream<PaperCard> matchingCards(DeckHints hint, List<PaperCard> cards, boolean includeColor) {
+    private static Stream<PaperCard> matchingCards(DeckHints hint, Iterable<PaperCard> cards, boolean includeColor) {
         if (hint == null || !hint.isValid()) {
             return Stream.empty();
         }
@@ -230,33 +237,108 @@ public final class RoguePlaneboundDeckGenerator {
             .flatMap(entry -> StreamSupport.stream(entry.getValue().spliterator(), false));
     }
 
-    private record PlaneMatch(PaperCard plane, boolean commanderMatch, long matchedSpells) {
+    private static Stream<PaperCard> matchingThemeCards(CardAiHints hints, Iterable<PaperCard> cards) {
+        return Stream.concat(matchingCards(hints.getDeckNeeds(), cards, false),
+            matchingCards(hints.getDeckHints(), cards, false));
     }
 
-    private static String selectPlane(Deck deck) {
-        List<PaperCard> planes = RogueConfig.getEligiblePlanes();
+    private static String selectPlane(List<PaperCard> commanders, List<PaperCard> planes) {
         if (planes.isEmpty()) {
             return null;
         }
-        List<PaperCard> spells = deck.getMain().toFlatList().stream()
-            .filter(card -> !card.getRules().getType().isLand()).toList();
-        Set<String> directMatches = new HashSet<>();
-        for (PaperCard commander : deck.getCommanders()) {
-            CardAiHints hints = commander.getRules().getAiHints();
-            Stream.concat(matchingCards(hints.getDeckNeeds(), planes, false),
-                matchingCards(hints.getDeckHints(), planes, false))
-                .map(PaperCard::getName).forEach(directMatches::add);
+        PaperCard matchedPlane = matchPlaneByDeckTags(commanders, planes);
+        if (matchedPlane == null) {
+            matchedPlane = matchPlaneByRulesText(commanders, planes);
         }
-        return planes.stream().map(plane -> {
+        if (matchedPlane != null) {
+            return matchedPlane.getName();
+        }
+
+        List<PaperCard> untaggedPlanes = planes.stream().filter(plane -> {
             CardAiHints hints = plane.getRules().getAiHints();
-            long matches = Stream.concat(matchingCards(hints.getDeckNeeds(), spells, true),
-                matchingCards(hints.getDeckHints(), spells, true)).map(PaperCard::getName).distinct().count();
-            return new PlaneMatch(plane, directMatches.contains(plane.getName()), matches);
-        }).filter(match -> match.commanderMatch() || match.matchedSpells() >= 3)
-            .min(Comparator.comparing(PlaneMatch::commanderMatch).reversed()
-                .thenComparing(Comparator.comparingLong(PlaneMatch::matchedSpells).reversed())
-                .thenComparing(match -> match.plane().getName(), String.CASE_INSENSITIVE_ORDER))
-            .map(match -> match.plane().getName()).orElseGet(() -> Aggregates.random(planes).getName());
+            return Stream.of(hints.getDeckNeeds(), hints.getDeckHints())
+                .noneMatch(hint -> hint != null && hint.isValid());
+        }).toList();
+        return Aggregates.random(untaggedPlanes.isEmpty() ? planes : untaggedPlanes).getName();
+    }
+
+    private static PaperCard matchPlaneByDeckTags(List<PaperCard> commanders, List<PaperCard> planes) {
+        List<PaperCard> sortedPlanes = planes.stream()
+            .sorted(Comparator.comparing(PaperCard::getName, String.CASE_INSENSITIVE_ORDER)).toList();
+        PaperCard oneWayMatch = null;
+        for (PaperCard plane : sortedPlanes) {
+            List<PaperCard> singlePlane = List.of(plane);
+            CardAiHints planeHints = plane.getRules().getAiHints();
+            for (PaperCard commander : commanders) {
+                boolean commanderMatch = matchingThemeCards(commander.getRules().getAiHints(), singlePlane)
+                    .findAny().isPresent();
+                boolean planeMatch = matchesCommander(planeHints, List.of(commander), commanderMatch);
+                if (commanderMatch && planeMatch) {
+                    return plane;
+                }
+                if (oneWayMatch == null && (commanderMatch || planeMatch)) {
+                    oneWayMatch = plane;
+                }
+            }
+        }
+        return oneWayMatch;
+    }
+
+    private static boolean matchesCommander(CardAiHints planeHints, List<PaperCard> commander, boolean commanderMatch) {
+        if (matchingCards(planeHints.getDeckNeeds(), commander, false).findAny().isPresent()) {
+            return true;
+        }
+        DeckHints hints = planeHints.getDeckHints();
+        if (hints == null || !hints.isValid()) {
+            return false;
+        }
+        // A broad type hint such as Legendary can reinforce the commander's tags.
+        return hints.filterByType(commander).entrySet().stream()
+            .filter(entry -> entry.getKey() != DeckHints.Type.COLOR)
+            .filter(entry -> commanderMatch || entry.getKey() != DeckHints.Type.TYPE)
+            .anyMatch(entry -> entry.getValue().iterator().hasNext());
+    }
+
+    private static PaperCard matchPlaneByRulesText(List<PaperCard> commanders, List<PaperCard> availablePlanes) {
+        // Count words across the full eligible pool, including Planes already assigned on the path.
+        Map<String, List<String>> wordsByPlane = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        for (PaperCard plane : RogueConfig.getEligiblePlanes(Set.of())) {
+            wordsByPlane.computeIfAbsent(plane.getName(), name -> getRulesWords(plane));
+        }
+        Multiset<String> wordOccurrences = HashMultiset.create();
+        wordsByPlane.values().forEach(words -> wordOccurrences.addAll(new HashSet<>(words)));
+        int maxWordOccurrences = wordsByPlane.size() / 4;
+
+        Set<List<String>> commanderPhrases = new HashSet<>();
+        for (PaperCard commander : commanders) {
+            List<String> words = getRulesWords(commander);
+            for (int i = 1; i < words.size(); i++) {
+                List<String> phrase = words.subList(i - 1, i + 1);
+                if (phrase.stream().allMatch(word -> word.length() >= 3
+                        && wordOccurrences.count(word) <= maxWordOccurrences)) {
+                    commanderPhrases.add(phrase);
+                }
+            }
+        }
+        List<PaperCard> matches = availablePlanes.stream().filter(plane -> {
+            List<String> words = wordsByPlane.getOrDefault(plane.getName(), List.of());
+            return commanderPhrases.stream().anyMatch(phrase -> Collections.indexOfSubList(words, phrase) >= 0);
+        }).toList();
+        return Aggregates.random(matches);
+    }
+
+    private static List<String> getRulesWords(PaperCard card) {
+        String oracleText = card.getRules().getOracleText();
+        if (oracleText == null || oracleText.isBlank()) {
+            return List.of();
+        }
+        // A short separator keeps word pairs within clauses and away from removed names and reminder text.
+        String text = oracleText.toLowerCase(Locale.ROOT).replace(card.getName().toLowerCase(Locale.ROOT), " | ")
+            .replace("\\n", "\n").replaceAll("\\([^)]*\\)|[.,;:!?\\r\\n]+", " | ");
+        return Arrays.stream(text.split("[^\\p{L}\\p{N}+/|-]+"))
+            .map(word -> word.length() > 3 && word.endsWith("s") && !word.endsWith("ss")
+                ? word.substring(0, word.length() - 1) : word)
+            .toList();
     }
 
     private static boolean isOneManaRemoval(PaperCard card) {

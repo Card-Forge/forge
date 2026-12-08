@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -527,7 +528,7 @@ public interface RogueEffect {
 
     default void triggerPlanebound(EffectResultContext ctx, RoguePlaneboundType type) {
         GeneratedDeck generated = RoguePlaneboundDeckGenerator.generateRandom(
-            RogueCustomDeckGenerator.getEligibleCommanders(), true);
+            RogueCustomDeckGenerator.getEligibleCommanders(), true, Set.of());
         if (generated == null) {
             return;
         }

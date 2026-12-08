@@ -271,12 +271,15 @@ public class RogueConfig {
         return cachedPlanarPool;
     }
 
-    static List<PaperCard> getEligiblePlanes() {
-        return getAllPlanes().toFlatList().stream().filter(RogueConfig::passesRogueCardExclusions).toList();
+    static List<PaperCard> getEligiblePlanes(Set<String> excludedPlaneNames) {
+        return getAllPlanes().toFlatList().stream()
+            .filter(RogueConfig::passesRogueCardExclusions)
+            .filter(card -> !excludedPlaneNames.contains(card.getName()))
+            .toList();
     }
 
-    public static String getRandomPlaneName() {
-        PaperCard plane = Aggregates.random(getEligiblePlanes());
+    public static String getRandomPlaneName(Set<String> excludedPlaneNames) {
+        PaperCard plane = Aggregates.random(getEligiblePlanes(excludedPlaneNames));
         return plane == null ? null : plane.getName();
     }
 

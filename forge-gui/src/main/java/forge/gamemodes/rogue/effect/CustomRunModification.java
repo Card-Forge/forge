@@ -16,6 +16,7 @@ import forge.gamemodes.rogue.RogueRun;
 import forge.gamemodes.rogue.path.NodeBazaar;
 import forge.gamemodes.rogue.path.NodeChest;
 import forge.gamemodes.rogue.path.NodePlanebound;
+import forge.gamemodes.rogue.path.RoguePath;
 import forge.gamemodes.rogue.path.RoguePathNode;
 import forge.item.PaperCard;
 import forge.item.PaperCardPredicates;
@@ -185,7 +186,7 @@ public enum CustomRunModification implements RogueEffect {
         @Override
         public void afterPathGeneration(RogueRun run) {
             if (!run.getActiveCustomRunModifications().contains(RANDOM_PLANEBOUNDS)) {
-                run.getPath().updatePlanebounds(node -> true, CustomRunModification::randomizePlane);
+                randomizePathPlanebounds(run, false);
             }
         }
 
@@ -193,7 +194,7 @@ public enum CustomRunModification implements RogueEffect {
         public void onPathNodeReroll(PathUpdateContext ctx, RogueRun run) {
             if (!run.getActiveCustomRunModifications().contains(RANDOM_PLANEBOUNDS)
                     && run.getCurrentNode() instanceof NodePlanebound node) {
-                randomizePlane(node);
+                randomizePlane(node, run.getPath().getAssignedPlaneNamesExcept(node));
             }
         }
     },
@@ -201,16 +202,15 @@ public enum CustomRunModification implements RogueEffect {
         "Replace Planebounds with generated Commander decks up to Bracket 3, with a matching Plane when possible.", true) {
         @Override
         public void afterPathGeneration(RogueRun run) {
-            List<PaperCard> commanders = RogueCustomDeckGenerator.getEligibleCommanders();
-            boolean randomPlane = run.getActiveCustomRunModifications().contains(RANDOM_PLANES);
-            run.getPath().updatePlanebounds(node -> true, node -> randomizePlanebound(node, commanders, randomPlane));
+            randomizePathPlanebounds(run, true);
         }
 
         @Override
         public void onPathNodeReroll(PathUpdateContext ctx, RogueRun run) {
             if (run.getCurrentNode() instanceof NodePlanebound node) {
                 randomizePlanebound(node, RogueCustomDeckGenerator.getEligibleCommanders(),
-                    run.getActiveCustomRunModifications().contains(RANDOM_PLANES));
+                    run.getActiveCustomRunModifications().contains(RANDOM_PLANES),
+                    run.getPath().getAssignedPlaneNamesExcept(node));
             }
         }
     },
@@ -235,18 +235,35 @@ public enum CustomRunModification implements RogueEffect {
         }
     };
 
-    private static void randomizePlane(NodePlanebound node) {
-        node.setRoguePlanebound(node.getRoguePlanebound().withPlane(RogueConfig.getRandomPlaneName()));
+    private static void randomizePathPlanebounds(RogueRun run, boolean generateDecks) {
+        RoguePath path = run.getPath();
+        List<PaperCard> commanders = generateDecks ? RogueCustomDeckGenerator.getEligibleCommanders() : List.of();
+        boolean randomPlane = run.getActiveCustomRunModifications().contains(RANDOM_PLANES);
+        for (int i = 0; i < path.getNodeCount(); i++) {
+            if (path.getNode(i) instanceof NodePlanebound node) {
+                Set<String> assignedPlanes = path.getAssignedPlaneNamesBefore(i);
+                if (generateDecks) {
+                    randomizePlanebound(node, commanders, randomPlane, assignedPlanes);
+                } else {
+                    randomizePlane(node, assignedPlanes);
+                }
+            }
+        }
     }
 
-    private static void randomizePlanebound(NodePlanebound node, List<PaperCard> commanders, boolean randomPlane) {
-        GeneratedDeck generated = RoguePlaneboundDeckGenerator.generateRandom(commanders, randomPlane);
+    private static void randomizePlane(NodePlanebound node, Set<String> assignedPlaneNames) {
+        node.setRoguePlanebound(node.getRoguePlanebound().withPlane(RogueConfig.getRandomPlaneName(assignedPlaneNames)));
+    }
+
+    private static void randomizePlanebound(NodePlanebound node, List<PaperCard> commanders, boolean randomPlane,
+            Set<String> assignedPlaneNames) {
+        RoguePlanebound original = node.getRoguePlanebound();
+        GeneratedDeck generated = RoguePlaneboundDeckGenerator.generateRandom(commanders, randomPlane, assignedPlaneNames);
         if (generated != null) {
-            RoguePlanebound original = node.getRoguePlanebound();
             node.setRoguePlanebound(RoguePlanebound.generated(generated.deck(), generated.planeName(),
                 original.deckPath(), original.type(), original.minRow()));
-        } else if (randomPlane) {
-            randomizePlane(node);
+        } else if (randomPlane || (original.planeName() != null && assignedPlaneNames.contains(original.planeName()))) {
+            randomizePlane(node, assignedPlaneNames);
         }
     }
 
