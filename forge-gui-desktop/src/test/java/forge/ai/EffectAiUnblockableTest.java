@@ -92,6 +92,48 @@ public class EffectAiUnblockableTest extends AITest {
                 ActivationGuard.problem(b.ai, b.unblockable));
     }
 
+    // ===================================================================================== multiplayer
+
+    /** Free-for-all: player 0 at {@code lifeA} with {@code bearsA} Grizzly Bears, player 2 at 20 with {@code bearsB}. */
+    private Board threePlayerBoard(int lifeA, int bearsA, int bearsB) {
+        Board b = new Board();
+        b.game = initAndCreateThreePlayerGame();
+        b.ai = b.game.getPlayers().get(1);
+        b.opp = b.game.getPlayers().get(0);
+        Player oppB = b.game.getPlayers().get(2);
+        b.ai.setTeam(0);
+        b.opp.setTeam(1);
+        oppB.setTeam(2);
+        b.opp.setLife(lifeA, null);
+        addCards("Island", 3, b.ai);
+        b.aetherling = addCard("Aetherling", b.ai);
+        b.aetherling.setSickness(false);
+        if (bearsA > 0) {
+            addCards("Grizzly Bears", bearsA, b.opp);
+        }
+        if (bearsB > 0) {
+            addCards("Grizzly Bears", bearsB, oppB);
+        }
+        b.game.getPhaseHandler().devModeSet(PhaseType.MAIN1, b.ai);
+        b.game.getAction().checkStateEffects(true);
+        b.unblockable = effectAbility(b.aetherling);
+        return b;
+    }
+
+    @Test
+    public void otherOpponentsBlockersDontCountForLethal() {
+        // the lethal opponent has no creatures; only the other opponent's Bears could block, and they can't block an
+        // attack on him: Aetherling just attacks, no mana spent
+        Board b = threePlayerBoard(4, 0, 2);
+        AssertJUnit.assertFalse(willPlay(b.ai, b.unblockable));
+    }
+
+    @Test
+    public void lethalOpponentsOwnBlockersCountInMultiplayer() {
+        Board b = threePlayerBoard(4, 2, 0);
+        AssertJUnit.assertTrue("the lethal opponent's own Bears would block", willPlay(b.ai, b.unblockable));
+    }
+
     @Test
     public void targetedMakeUnblockableStillWorks() {
         // Wormhole Serpent: "{3}{U}: Target creature can't be blocked this turn." (AILogic$ MakeUnblockable)

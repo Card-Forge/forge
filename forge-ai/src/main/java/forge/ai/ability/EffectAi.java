@@ -997,6 +997,17 @@ public class EffectAi extends SpellAbilityAi {
     }
 
     /**
+     * Whether a creature attacking {@code defender} could be blocked: only by creatures of the defender's team
+     * (CR 802.4a, and 805.10d for shared team turns), not by every opponent's creatures together.
+     */
+    private static boolean isBlockableBy(final Card attacker, final Player defender) {
+        final Game game = attacker.getGame();
+        final CardCollection blockers = CardLists.filter(game.getCardsIn(ZoneType.Battlefield),
+                c -> c.isCreature() && c.getController().sharesTeamWith(defender));
+        return !blockers.isEmpty() && CombatUtil.canBeBlocked(attacker, blockers, game.getCombat());
+    }
+
+    /**
      * Make one of {@code candidates} unblockable in the first main phase when that finishes the opponent off, or lets a
      * creature attack that would otherwise stay home. {@code addTarget} is false for "CARDNAME can't be blocked this
      * turn" (Aetherling, Gearseeker Serpent): the effect is not targeted, the candidate is the host itself.
@@ -1020,16 +1031,25 @@ public class EffectAi extends SpellAbilityAi {
                 predictedLife = ComputerUtil.predictNextCombatsRemainingLife(ai, false, false, 0, options);
             }
             ComputerUtilCard.sortByEvaluateCreature(options);
+            final Player preferred = AiAttackController.choosePreferredDefenderPlayer(ai);
             for (Card card : options) {
-                if (!CombatUtil.canBeBlocked(card, ai.getOpponents().getCreaturesInPlay(), phase.getCombat())) {
-                    continue;
-                }
-                if (card.getNetPower() >= ai.getWeakestOpponent().getLife() && ai.getWeakestOpponent().canLoseLife() && !ai.getWeakestOpponent().cantLoseForZeroOrLessLife()) {
-                    // try to finish off the opponent with an unblockable creature
-                    if (addTarget) {
-                        sa.getTargets().add(card);
+                // lethal: an opponent this creature can kill alone, judged against that opponent's own blockers
+                // (in multiplayer the creatures of another opponent can't block an attack on him)
+                for (Player opp : ai.getOpponents()) {
+                    if (card.getNetPower() < opp.getLife() || !opp.canLoseLife() || opp.cantLoseForZeroOrLessLife()
+                            || !CombatUtil.canAttack(card, opp)) {
+                        continue;
                     }
-                    return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+                    if (isBlockableBy(card, opp)) {
+                        // try to finish off the opponent with an unblockable creature
+                        if (addTarget) {
+                            sa.getTargets().add(card);
+                        }
+                        return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+                    }
+                }
+                if (preferred == null || !isBlockableBy(card, preferred)) {
+                    continue; // nothing on the defending side can block it anyway: just attack
                 }
                 final Card copy = CardCopyService.getLKICopy(card);
                 String cantBeBlocked = "Mode$ CantBlockBy | ValidAttacker$ Creature.Self";
