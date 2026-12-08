@@ -5,6 +5,7 @@ import org.testng.annotations.Test;
 
 import forge.game.Game;
 import forge.game.ability.AbilityUtils;
+import forge.ai.ability.EffectAi;
 import forge.game.ability.ApiType;
 import forge.ai.simulation.ActivationGuard;
 import forge.game.card.Card;
@@ -249,6 +250,22 @@ public class EffectAiUnblockableTest extends AITest {
     public void lethalOpponentsOwnBlockersCountInMultiplayer() {
         Board b = threePlayerBoard(4, 2, 0);
         AssertJUnit.assertTrue("the lethal opponent's own Bears would block", willPlay(b.ai, b.unblockable));
+    }
+
+    @Test
+    public void activationGuardChecksAllOpponentsForPotentialBlockers() {
+        // The first opponent has no blockers; the other opponent does. The guard must not depend on which one
+        // a separate random preferred-defender selection would choose.
+        Board b = threePlayerBoard(4, 0, 2);
+        b.unblockable.setActivatingPlayer(b.ai);
+        AssertJUnit.assertTrue("at least one opponent can block", EffectAi.canBeBlockedByAnyOpponent(b.aetherling));
+        AssertJUnit.assertNull("a potential blocker on any opponent's side keeps the activation useful",
+                ActivationGuard.problem(b.ai, b.unblockable));
+
+        AbilityUtils.resolve(b.unblockable);
+        AssertJUnit.assertFalse("once unblockable is applied, no opponent can block",
+                EffectAi.canBeBlockedByAnyOpponent(b.aetherling));
+        AssertJUnit.assertNotNull("a second activation is redundant", ActivationGuard.problem(b.ai, b.unblockable));
     }
 
     @Test

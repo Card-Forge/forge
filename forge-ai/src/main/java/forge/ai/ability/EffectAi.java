@@ -1015,14 +1015,18 @@ public class EffectAi extends SpellAbilityAi {
         return !blockers.isEmpty() && CombatUtil.canBeBlocked(attacker, blockers, attacker.getGame().getCombat());
     }
 
-    /** Uses the same preferred defender as {@link AiAttackController}'s single-attacker planner. */
-    public static boolean canBeBlockedByPreferredDefender(final Card attacker) {
+    /**
+     * Whether any opponent's team has a potential blocker. The activation guard must not make a second random
+     * preferred-defender selection: the attack planner may choose a different opponent in multiplayer.
+     */
+    public static boolean canBeBlockedByAnyOpponent(final Card attacker) {
         final Player ai = attacker.getController();
-        if (ai.getOpponents().isEmpty()) {
-            return false;
+        for (final Player defender : ai.getOpponents()) {
+            if (isBlockableBy(attacker, defender)) {
+                return true;
+            }
         }
-        final Player defender = AiAttackController.choosePreferredDefenderPlayer(ai, true);
-        return defender != null && isBlockableBy(attacker, defender);
+        return false;
     }
 
     /**

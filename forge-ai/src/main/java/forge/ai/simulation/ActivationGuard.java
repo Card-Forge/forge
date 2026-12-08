@@ -1027,9 +1027,9 @@ public final class ActivationGuard {
         if (alreadyAnimated(node, host)) {
             return true;
         }
-        // Share the attack heuristic's chosen defender and potential-blocker set (including animations/transforms).
+        // Check every opponent's potential blockers (including animations/transforms), not a second random defender.
         if (forge.ai.ability.EffectAi.isSelfUnblockableEffect(node)
-                && !forge.ai.ability.EffectAi.canBeBlockedByPreferredDefender(host)) {
+                && !forge.ai.ability.EffectAi.canBeBlockedByAnyOpponent(host)) {
             return true;
         }
         if (node.getApi() == ApiType.Pump && node.hasParam("KW")) {
