@@ -448,14 +448,16 @@ public class AdventureQuestData implements Serializable {
             if (s.getStatus() == INACTIVE){
                 s.checkPrerequisites(getCompletedStageIDs());
                 if (s.getStatus() == ACTIVE) {
-                    if (s.hasRequiredFetchItems()) {
-                        s.handleEvent(new AdventureQuestEvent());
-                    }
+                    s.completeIfConditionHolds();
                     AdventureQuestController.instance().addQuestSprites(s);
                     showNotification = true;
                 }
+            } else {
+                s.completeIfConditionHolds();
             }
         }
+        if (stages.length > 0 && getCompletedStageIDs().size() == stages.length)
+            completed = true;
         if (showNotification) {
             StringBuilder description = new StringBuilder();
             description.append("[!]").append(name).append("[]");

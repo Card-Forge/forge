@@ -1,6 +1,7 @@
 package forge.adventure.data;
 
 import forge.adventure.character.EnemySprite;
+import forge.adventure.player.AdventurePlayer;
 import forge.adventure.pointofintrest.PointOfInterest;
 import forge.adventure.scene.TileMapScene;
 import forge.adventure.stage.MapStage;
@@ -394,6 +395,34 @@ public class AdventureQuestStage implements Serializable {
                 break;
         }
         return status;
+    }
+
+    /** Completes an active stage whose condition holds, such as an item won somewhere other than the stage's target. */
+    public void completeIfConditionHolds() {
+        if (status == ACTIVE && conditionHolds()) {
+            status = COMPLETE;
+            unseen = true;
+        }
+    }
+
+    private boolean conditionHolds() {
+        AdventurePlayer player = Current.player();
+        boolean atTarget = MapStage.getInstance().isInMap() && checkIfTargetLocation();
+        switch (objective) {
+            case Fetch:
+                return hasRequiredFetchItems();
+            case QuestFlag:
+                return player.checkQuestFlag(mapFlag) && player.getQuestFlag(mapFlag) >= mapFlagValue;
+            case CharacterFlag:
+                return player.checkCharacterFlag(mapFlag) && player.getCharacterFlag(mapFlag) >= mapFlagValue;
+            case MapFlag:
+                return atTarget && MapStage.getInstance().checkQuestFlag(mapFlag) && MapStage.getInstance().getQuestFlag(mapFlag) >= mapFlagValue;
+            case HaveReputation:
+            case HaveReputationInCurrentLocation:
+                return atTarget && TileMapScene.instance().getPointOfInterestChanges().getMapReputation() >= count3;
+            default:
+                return false;
+        }
     }
 
     public boolean hasRequiredFetchItems() {
