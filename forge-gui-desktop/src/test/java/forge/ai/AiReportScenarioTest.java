@@ -5117,6 +5117,46 @@ public class AiReportScenarioTest extends AITest {
                 plays == null || plays.stream().noneMatch(sa -> glissa.equals(sa.getHostCard())));
     }
 
+    @Test
+    public void flatMcAttackSafetyIncludesSharedTeamBlockers() {
+        final Game game = initAndCreateThreePlayerGame();
+        game.getRules().addAppliedVariant(forge.game.GameType.TwoHeadedGiant);
+        final Player opponent = game.getPlayers().get(0);
+        final Player ai = game.getPlayers().get(1);
+        final Player opponentTeammate = game.getPlayers().get(2);
+        ai.setTeam(1);
+        opponent.setTeam(2);
+        opponentTeammate.setTeam(2);
+
+        final Card attacker = addCard("Grizzly Bears", ai);
+        addCard("Deadly Recluse", opponentTeammate);
+        final AiController controller = new AiController(ai, game);
+        AssertJUnit.assertFalse("a creature controlled by the defending player's teammate can kill the attacker",
+                controller.safeAgainstEveryBlock(attacker, opponent));
+    }
+
+    @Test
+    public void flatMcAttackSafetyDoesNotTreatPreventedTrampleDamageAsLethal() {
+        final Game game = initAndCreateGame();
+        final Player opponent = game.getPlayers().get(0);
+        final Player ai = game.getPlayers().get(1);
+        final Card attacker = addCard("Colossal Dreadmaw", ai);
+        attacker.setCounters(CounterEnumType.P1P1, 14); // 20/20 trample
+        final Card blocker = addCard("Deadly Recluse", opponent); // kills the trampler, leaving eighteen trample damage
+        addCard("Glacial Chasm", opponent); // prevents all damage to the defending player
+        opponent.setLife(18, null);
+        game.getAction().checkStateEffects(true);
+        final Combat combat = new Combat(ai);
+        combat.addAttacker(attacker, opponent);
+        combat.addBlocker(attacker, blocker);
+        AssertJUnit.assertEquals("the raw trample damage is lethal before prevention", 18,
+                AiAttackController.blockedTramplerDamage(attacker, List.of(blocker), combat));
+
+        final AiController controller = new AiController(ai, game);
+        AssertJUnit.assertFalse("prevented combat damage cannot make the attack lethal",
+                controller.safeAgainstEveryBlock(attacker, opponent));
+    }
+
     @AfterClass
     public void printSummary() {
         System.out.println("===== AI report scenarios (profile: " + (PROFILE.isEmpty() ? "default" : PROFILE) + ", FlatMC: " + FLAT_MC + ") =====");

@@ -11,9 +11,9 @@ import forge.game.spellability.SpellAbility;
 import forge.game.zone.ZoneType;
 
 /**
- * Activated abilities of permanents that are not Planeswalkers, for discovery: firebreathing, a pinger, an equip. They are
+ * Activated abilities of permanents that are not Planeswalkers, for discovery: firebreathing and a pinger. They are
  * offered to the rollouts when they are not idle and the mana they cost is spare; they never take the mana a card in hand
- * needs this turn.
+ * needs this turn. Equipment target selection remains with AttachAi, not broad Flat MC discovery.
  */
 public class FlatMonteCarloActivatedAbilityTest extends AITest {
     private Game game;
@@ -50,23 +50,24 @@ public class FlatMonteCarloActivatedAbilityTest extends AITest {
     }
 
     @Test
-    public void anEquipWaitsForACreatureInHand() {
+    public void anEquipWithACreatureInHandIsStillLeftToAttachAi() {
         setUp();
         addCards("Plains", 2, ai);
         final SpellAbility equip = mine("Short Sword");
         addCardToZone("Grizzly Bears", ai, ZoneType.Battlefield);
         addCardToZone("Silvercoat Lion", ai, ZoneType.Hand); // {1}{W}: costs the two
-        AssertJUnit.assertFalse("the mana is for the second Bears", FlatMonteCarloPicker.isDiscoverable(equip));
+        AssertJUnit.assertFalse("Equipment activation must stay on the AttachAi path", FlatMonteCarloPicker.isDiscoverable(equip));
     }
 
     @Test
-    public void anEquipIsDiscoveredWhenTheCreatureStillFits() {
+    public void anEquipIsNotDiscoveredWhenTheCreatureStillFits() {
         setUp();
         addCards("Plains", 3, ai);
         final SpellAbility equip = mine("Short Sword");
         addCardToZone("Grizzly Bears", ai, ZoneType.Battlefield);
         addCardToZone("Grizzly Bears", ai, ZoneType.Hand);
-        AssertJUnit.assertTrue("three lands: the Bears and the equip", FlatMonteCarloPicker.isDiscoverable(equip));
+        AssertJUnit.assertFalse("Equipment target selection belongs to AttachAi, not broad Flat MC discovery",
+                FlatMonteCarloPicker.isDiscoverable(equip));
     }
 
     @Test
@@ -76,14 +77,16 @@ public class FlatMonteCarloActivatedAbilityTest extends AITest {
     }
 
     @Test
-    public void anEquipIsDiscoveredAndAimedAtTheAisCreature() {
+    public void anEquipIsNotRediscoveredOrRetargetedByFlatMc() {
         setUp();
         addCards("Plains", 2, ai);
         final SpellAbility equip = mine("Short Sword");
-        final Card bears = addCardToZone("Grizzly Bears", ai, ZoneType.Battlefield);
+        addCardToZone("Grizzly Bears", ai, ZoneType.Battlefield);
         addCardToZone("Hill Giant", game.getPlayers().get(0), ZoneType.Battlefield);
-        AssertJUnit.assertTrue(FlatMonteCarloPicker.isDiscoverable(equip));
-        AssertJUnit.assertEquals(bears, FlatMonteCarloPicker.loyaltyTarget(ai, equip));
+        AssertJUnit.assertFalse("Flat MC must leave Equipment activations to AttachAi",
+                FlatMonteCarloPicker.isDiscoverable(equip));
+        AssertJUnit.assertTrue("Flat MC must not invent replacement Equipment targets",
+                FlatMonteCarloPicker.alternativeTargets(ai, equip, 5).isEmpty());
     }
 
     @Test

@@ -55,6 +55,7 @@ import forge.game.replacement.ReplacementLayer;
 import forge.game.replacement.ReplacementType;
 import forge.game.spellability.*;
 import forge.game.staticability.StaticAbility;
+import forge.game.staticability.StaticAbilityBlockRestrict;
 import forge.game.staticability.StaticAbilityCantAttackBlock;
 import forge.game.staticability.StaticAbilityDisableTriggers;
 import forge.game.staticability.StaticAbilityMode;
@@ -1753,7 +1754,7 @@ public class AiController {
     }
 
     /** Whether the most restrictive block by the actual defender leaves the attacker safe or trample damage through. */
-    private boolean safeAgainstEveryBlock(final Card attacker, final GameEntity defender) {
+    boolean safeAgainstEveryBlock(final Card attacker, final GameEntity defender) {
         if (AiAttackController.isLostByAttacking(attacker)) {
             return false;
         }
@@ -1774,10 +1775,18 @@ public class AiController {
         }
 
         final List<Card> blockers = new ArrayList<>();
-        for (final Card blocker : defendingPlayer.getCreaturesInPlay()) {
-            if (CombatUtil.canBlock(attacker, blocker)) {
-                blockers.add(blocker);
+        for (final Player blockingPlayer : defendingPlayer.getSharedTeam()) {
+            final List<Card> playerBlockers = new ArrayList<>();
+            for (final Card blocker : blockingPlayer.getCreaturesInPlay()) {
+                if (CombatUtil.canBlock(attacker, blocker)) {
+                    playerBlockers.add(blocker);
+                }
             }
+            // If this player has more potential blockers than the rules allow, do not assume they can all gang block.
+            if (playerBlockers.size() > StaticAbilityBlockRestrict.blockRestrictNum(blockingPlayer)) {
+                return false;
+            }
+            blockers.addAll(playerBlockers);
         }
         final int minBlockers = StaticAbilityCantAttackBlock.getMinMaxBlocker(attacker, defendingPlayer).getLeft();
         final int maxBlockers = StaticAbilityCantAttackBlock.getMinMaxBlocker(attacker, defendingPlayer).getRight();
@@ -1803,12 +1812,20 @@ public class AiController {
             return false;
         }
         final int damageThrough = AiAttackController.blockedTramplerDamage(attacker, blockers, worstCase);
+        if (damageThrough <= 0 || ComputerUtilCombat.isCombatDamagePrevented(attacker, defendingPlayer, damageThrough)) {
+            return false;
+        }
+        // Account for static damage replacement/prevention before calling the trample damage lethal.
+        final int actualDamageThrough = ComputerUtilCombat.predictDamageTo(defendingPlayer, damageThrough, attacker, true);
+        if (actualDamageThrough <= 0) {
+            return false;
+        }
         if (attacker.hasKeyword(Keyword.INFECT)) {
             return defendingPlayer.canReceiveCounters(CounterEnumType.POISON)
-                    && defendingPlayer.getPoisonCounters() + damageThrough >= game.getRules().getPoisonCountersToLose();
+                    && defendingPlayer.getPoisonCounters() + actualDamageThrough >= game.getRules().getPoisonCountersToLose();
         }
         return defendingPlayer.canLoseLife() && !defendingPlayer.cantLoseForZeroOrLessLife()
-                && damageThrough >= defendingPlayer.getLife();
+                && actualDamageThrough >= defendingPlayer.getLife();
     }
 
     /**
