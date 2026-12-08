@@ -9,6 +9,7 @@ import forge.gamemodes.rogue.effect.EventEffect;
 import forge.gamemodes.rogue.effect.NPCEffect;
 import forge.gamemodes.rogue.effect.SanctumContext;
 import forge.localinstance.achievements.RogueCommanderAchievements;
+import forge.util.Localizer;
 import forge.util.MyRandom;
 import java.util.Collections;
 import java.util.List;
@@ -34,6 +35,15 @@ public interface NPCEncounter {
     default NPCContext buildContext(String displayNameOverride, int avatarIndexOverride,
                                     List<String> flavorTextChunks, List<NPCContext.NPCChoice> choices) {
         return new NPCContext(getNpc(), flavorTextChunks, choices, displayNameOverride, avatarIndexOverride);
+    }
+
+    default List<String> localizeDialogue(String dialogueId, String... fallback) {
+        ImmutableList.Builder<String> localized = ImmutableList.builder();
+        String prefix = "rogue.npc." + getNpc().id + "." + dialogueId + ".";
+        for (int i = 0; i < fallback.length; i++) {
+            localized.add(Localizer.getInstance().getMessageorUseDefault(prefix + i, fallback[i]));
+        }
+        return localized.build();
     }
 
     /** Run-start boon monologues for NPCs that offer choices. */
