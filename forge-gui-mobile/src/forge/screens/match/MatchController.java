@@ -58,6 +58,7 @@ import forge.gamemodes.match.YieldMarker;
 import forge.gamemodes.net.NetworkGuiGame;
 import forge.gamemodes.match.HostedMatch;
 import forge.interfaces.IGameController;
+import forge.interfaces.IMacroSystem;
 import forge.gui.FThreads;
 import forge.gui.GuiBase;
 import forge.gui.util.SGuiChoose;
@@ -300,6 +301,15 @@ public class MatchController extends NetworkGuiGame {
         final VPrompt prompt = view.getPrompt(owner);
         final FButton btn1 = prompt.getBtnOk(), btn2 = prompt.getBtnCancel();
         prompt.setUndoAvailable(undoAvailable);
+        // during playback OK pauses or steps it and Cancel stops it, whatever the prompt is
+        final IMacroSystem macros = getGameController() == null ? null : getGameController().macros();
+        if (macros != null && macros.isReplaying()) {
+            btn1.setText(Forge.getLocalizer().getMessage(macros.isPaused() ? "lblMacroNextStepButton" : "lblMacroPause"));
+            btn2.setText(Forge.getLocalizer().getMessage("lblCancel"));
+            btn1.setEnabled(true);
+            btn2.setEnabled(true);
+            return;
+        }
         btn1.setText(label1);
         btn2.setText(label2);
         btn1.setEnabled(enable1);
