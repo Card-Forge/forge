@@ -10,6 +10,7 @@ import forge.Forge;
 import forge.adventure.character.CharacterSprite;
 import forge.adventure.character.EnemySprite;
 import forge.adventure.data.*;
+import forge.adventure.player.AdventurePlayer;
 import forge.adventure.pointofintrest.PointOfInterest;
 import forge.adventure.scene.*;
 import forge.adventure.util.*;
@@ -248,6 +249,7 @@ public class WorldStage extends GameStage implements SaveFileContent {
 
             // Lock this POI before any scene transition.
             collidingPoint = point;
+            clearReachedDestination(point.getPointOfInterest());
             WorldSave.getCurrentSave().autoSaveAsync();
             WorldSave.getCurrentSave().getPointOfInterestChanges(point.getPointOfInterest().getID()).visit();
             point.getMapSprite().checkOut();
@@ -261,7 +263,14 @@ public class WorldStage extends GameStage implements SaveFileContent {
     }
 
 
+    // A tracked quest keeps its objective until the stage is done, so only another destination ends here
+    private void clearReachedDestination(PointOfInterest poi) {
+        if (poi == Current.player().getNavigationTarget() && Current.player().getQuests().stream().noneMatch(q -> q.isTracked))
+            Current.player().setNavigationTarget(null);
+    }
+
     public void loadPOI(PointOfInterest poi) {
+        clearReachedDestination(poi);
         try {
             stop();
             TileMapScene.instance().load(poi);
@@ -579,17 +588,25 @@ public class WorldStage extends GameStage implements SaveFileContent {
         }
     }
 
+    /** The POI the arrow points at, or null when it follows an enemy or nothing. A tracked quest keeps one objective until it is done, then moves to the nearest left. */
+    public PointOfInterest getNavigationPOI() {
+        AdventurePlayer player = Current.player();
+        for (AdventureQuestData adq : player.getQuests()) {
+            if (!adq.isTracked)
+                continue;
+            PointOfInterest destination = player.getNavigationTarget();
+            if (destination == null || adq.getActiveStages().stream().noneMatch(stage -> stage.hasValidPOI(destination)))
+                player.setNavigationTarget(adq.getClosestValidPOI(getPlayerSprite().getCenter()));
+            break;
+        }
+        return player.getNavigationTarget();
+    }
+
     private void drawNavigationArrow() {
         Vector2 navDirection = null;
+        PointOfInterest destination = getNavigationPOI();
         for (AdventureQuestData adq : Current.player().getQuests()) {
-            if (adq.isTracked) {
-                PointOfInterest nearestValidPOI = adq.getClosestValidPOI(player.getCenter());
-                if (nearestValidPOI != null) {
-                    navDirectionVec.set(nearestValidPOI.getCenter()).sub(player.getCenter());
-                    navDirection = navDirectionVec;
-                    break;
-                }
-
+            if (adq.isTracked && destination == null) {
                 if (adq.getTargetEnemySprite() == null
                         && adq.getActiveStages().size() > 0
                         && adq.qualifiesForDetachedQuest(adq.getActiveStages().get(0))) {
@@ -614,6 +631,8 @@ public class WorldStage extends GameStage implements SaveFileContent {
                 break;
             }
         }
+        if (destination != null)
+            navDirection = navDirectionVec.set(destination.getCenter()).sub(player.getCenter());
         if (navDirection != null) {
             navArrow.navTargetAngle = navDirection.angleDeg();
             navArrow.setVisible(true);
