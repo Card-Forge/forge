@@ -1374,8 +1374,21 @@ public final class FlatMonteCarloPicker {
      */
     public static boolean sparesMana(final Player ai, final SpellAbility sa, final int extra) {
         try {
-            final int cost = (sa.getPayCosts() == null || sa.getPayCosts().getTotalMana() == null ? 0
-                    : sa.getPayCosts().getTotalMana().getCMC()) + extra;
+            final int cost;
+            if (sa.isEquip() && sa.getPayCosts() != null) {
+                // Use the adjusted cost: cost reducers can make a printed Equip {1} free or reduce it to {0}.
+                final Player previous = sa.getActivatingPlayer();
+                try {
+                    sa.setActivatingPlayer(ai);
+                    cost = ComputerUtilMana.calculateManaCost(sa.getPayCosts(), sa, ai, true, 0, false)
+                            .getConvertedManaCost() + extra;
+                } finally {
+                    sa.setActivatingPlayer(previous);
+                }
+            } else {
+                cost = (sa.getPayCosts() == null || sa.getPayCosts().getTotalMana() == null ? 0
+                        : sa.getPayCosts().getTotalMana().getCMC()) + extra;
+            }
             if (cost == 0) {
                 return true;
             }

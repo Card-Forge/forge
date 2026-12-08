@@ -500,18 +500,6 @@ public class AiReportScenarioTest extends AITest {
         throw new IllegalStateException(gear + " has no equip ability");
     }
 
-    /** All printed and granted equip abilities currently available on this Equipment. */
-    private static List<SpellAbility> equipAbilitiesOf(final Ctx c, final Card gear) {
-        final List<SpellAbility> result = new ArrayList<>();
-        for (final SpellAbility sa : gear.getSpellAbilities()) {
-            if (sa.isEquip()) {
-                sa.setActivatingPlayer(c.ai);
-                result.add(sa);
-            }
-        }
-        return result;
-    }
-
     /** Pay for and resolve a real equip activation, so its per-turn count is recorded by the normal game path. */
     private static void equipTo(final Ctx c, final Card gear, final SpellAbility equip, final Card creature) {
         equip.setActivatingPlayer(c.ai);
@@ -3483,7 +3471,7 @@ public class AiReportScenarioTest extends AITest {
                     }
                     return c.plays("Bonesplitter") ? "Flat MC re-offered the discounted free equip after its limit" : null;
                 }));
-        l.add(new Scenario("FMC-equip0", "a printed and a granted equip {0} share one Equipment activation count", Fid.APPROX, M1, true,
+        l.add(new Scenario("FMC-equip0", "Puresteel's granted Equip {0} is covered by the Equipment-wide activation limit", Fid.APPROX, M1, true,
                 c -> {
                     c.bf("Puresteel Paladin", c.ai);
                     final Card g = c.bf("Lightning Greaves", c.ai);
@@ -3493,44 +3481,51 @@ public class AiReportScenarioTest extends AITest {
                     final Card b = c.bf("Grizzly Bears", c.ai);
                     final Card d = c.bf("Grizzly Bears", c.ai);
                     g.attachToEntity(a, null);
-                    final List<SpellAbility> abilities = equipAbilitiesOf(c, g);
-                    if (abilities.size() < 2 || !RunawayLoop.isFreeEquip(c.ai, abilities.get(0))
-                            || !RunawayLoop.isFreeEquip(c.ai, abilities.get(1))) {
-                        throw new AssertionError("setup: Puresteel did not provide a second free equip ability: " + abilities);
+                    // Puresteel grants the Equipment's existing equip ability a zero cost; it does not
+                    // create a second SpellAbility on the Equipment.
+                    c.game.getAction().checkStateEffects(true);
+                    final SpellAbility equip = equipOf(c, g);
+                    if (!RunawayLoop.isFreeEquip(c.ai, equip)) {
+                        throw new AssertionError("setup: Puresteel did not reduce Lightning Greaves' equip cost to zero");
                     }
-                    equipTo(c, g, abilities.get(0), b);
-                    if (!RunawayLoop.exceededEquipByCard(c.ai, abilities.get(1), 1)) {
-                        throw new AssertionError("setup: the printed equip activation was not shared with the granted ability");
+                    equipTo(c, g, equip, b);
+                    if (!RunawayLoop.exceededEquipByCard(c.ai, equip, 1)) {
+                        throw new AssertionError("setup: the first free equip activation was not counted");
                     }
-                    equipTo(c, g, abilities.get(1), d);
+                    equipTo(c, g, equip, d);
+                    if (!RunawayLoop.exceededEquipByCard(c.ai, equip, 2)) {
+                        throw new AssertionError("setup: the second free equip activation was not counted");
+                    }
                 },
                 c -> {
                     final Card gear = c.ai.getCardsIn(ZoneType.Battlefield).stream()
                             .filter(card -> "Lightning Greaves".equals(card.getName())).findFirst().orElse(null);
                     if (gear == null) { return "Lightning Greaves left the battlefield"; }
-                    for (final SpellAbility equip : equipAbilitiesOf(c, gear)) {
-                        if (ActivationGuard.problem(c.ai, equip) == null) {
-                            return "Equipment's equip ability remained available after two free activations across separate abilities";
-                        }
+                    final SpellAbility equip = equipOf(c, gear);
+                    if (ActivationGuard.problem(c.ai, equip) == null) {
+                        return "Equipment's equip ability remained available after two free activations";
                     }
                     return c.plays("Lightning Greaves") ? "Flat MC re-offered the Equipment after two activations across its equip abilities" : null;
                 }));
         l.add(new Scenario("FMC-equip0", "Flat MC preserves AttachAi's target instead of trying an unusable high-value creature", Fid.APPROX, M1, true,
                 c -> {
                     c.game.AI_FLAT_MONTE_CARLO = true;
-                    c.bf("Auriok Steelshaper", c.ai);
-                    c.bf("Bonesplitter", c.ai);
-                    c.bf("Colossal Dreadmaw", c.ai);
-                    c.bf("Colossus of Akros", c.ai); // high-value 10/10, but Defender means AttachAi will not pump it
+                    final Card steelshaper = c.bf("Auriok Steelshaper", c.ai);
+                    steelshaper.setSickness(true); // Haste is useful here; Steelshaper is AttachAi's EquipMe:Once preference.
+                    c.bf("Lightning Greaves", c.ai);
+                    c.bf("Colossus of Akros", c.ai); // high-value 10/10, but Defender makes it an undesirable target
                     c.bf("Grizzly Bears", c.opp);
                 },
                 c -> {
-                    final SpellAbility equip = c.playOf("Bonesplitter");
-                    if (equip == null) { return "AI did not choose Bonesplitter" + c.why("Bonesplitter"); }
-                    final Card dreadmaw = c.ai.getCreaturesInPlay().stream()
-                            .filter(card -> "Colossal Dreadmaw".equals(card.getName())).findFirst().orElse(null);
-                    if (c.target(equip) != dreadmaw) {
-                        return "AttachAi's attacking-creature target was replaced with " + c.target(equip);
+                    final SpellAbility equip = c.playOf("Lightning Greaves");
+                    if (equip == null) { return "AI did not choose Lightning Greaves" + c.why("Lightning Greaves"); }
+                    final Card steelshaper = c.ai.getCreaturesInPlay().stream()
+                            .filter(card -> "Auriok Steelshaper".equals(card.getName())).findFirst().orElse(null);
+                    if (c.target(equip) != steelshaper) {
+                        return "AttachAi's preferred Steelshaper target was replaced with " + c.target(equip);
+                    }
+                    if (!RunawayLoop.isFreeEquip(c.ai, equip)) {
+                        return "setup did not provide a genuinely free Equip {0} activation";
                     }
                     if (!FlatMonteCarloPicker.alternativeTargets(c.ai, equip, 5).isEmpty()) {
                         return "Flat MC still generated alternate targets for an Equipment activation";
@@ -3543,10 +3538,10 @@ public class AiReportScenarioTest extends AITest {
                     }
                     c.resolveAll();
                     final Card gear = equip.getHostCard();
-                    if (gear.getEquipping() != dreadmaw) {
-                        return "the resolved equip did not leave Bonesplitter on the selected attacking creature: " + gear.getEquipping();
+                    if (gear.getEquipping() != steelshaper) {
+                        return "the resolved equip did not leave Lightning Greaves on the selected Steelshaper: " + gear.getEquipping();
                     }
-                    return c.plays("Bonesplitter") ? "Flat MC re-offered the free equip after its first successful activation" : null;
+                    return c.plays("Lightning Greaves") ? "Flat MC re-offered the free equip after its first successful activation" : null;
                 }));
         l.add(new Scenario("FMC-ozolith", "Ozolith, the Shattered Spire puts its counter on a creature, not on a noncreature artifact", Fid.APPROX, "MAIN1", true,
                 c -> { c.bf("Forest", 2, c.ai); c.bf("Ozolith, the Shattered Spire", c.ai); c.bf("Sol Ring", c.ai); c.bf("Darksteel Relic", c.ai); c.bf("Grizzly Bears", c.ai); },
