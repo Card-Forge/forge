@@ -327,7 +327,7 @@ public final class CardScriptLinter {
             for (Map.Entry<String, String> p : keys.entrySet()) {
                 if (!p.getKey().equals(declarer)) {
                     checkKey(p.getKey(), ln, kind, api, trigger, event);
-                    checkValue(p.getKey(), p.getValue(), ln, api);
+                    checkValue(p.getKey(), p.getValue(), ln, kind, api);
                 }
             }
 
@@ -396,8 +396,10 @@ public final class CardScriptLinter {
             return out;
         }
 
-        private void checkValue(String key, String val, int ln, ApiType api) {
-            if (AbilityFactory.additionalAbilityKeys.contains(key) || key.equals("SubAbility") || key.equals("ReplaceWith")) {
+        private void checkValue(String key, String val, int ln, Kind kind, ApiType api) {
+            // only a replacement effect reads ReplaceWith$ as an ability name
+            if (AbilityFactory.additionalAbilityKeys.contains(key) || key.equals("SubAbility")
+                    || (key.equals("ReplaceWith") && kind == Kind.REPLACEMENT)) {
                 checkRef(key, val, ln);
             }
             if (key.equals("Choices") && AbilityFactory.CHOICE_APIS.contains(api)) {
