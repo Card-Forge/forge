@@ -4581,10 +4581,20 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         return saturatedInt(getTempToughnessBoostExact());
     }
     private long getTempPowerBoostExact() {
-        return boostPT.values().stream().mapToLong(Pair::getLeft).sum();
+        // plain loop on purpose: Android's D8 desugars mapToLong(Pair::getLeft) on Integer values into a cast to Long (ClassCastException)
+        long total = 0;
+        for (final Pair<Integer, Integer> p : boostPT.values()) {
+            total += p.getLeft();
+        }
+        return total;
     }
     private long getTempToughnessBoostExact() {
-        return boostPT.values().stream().mapToLong(Pair::getRight).sum();
+        // plain loop on purpose: Android's D8 desugars mapToLong(Pair::getRight) on Integer values into a cast to Long (ClassCastException)
+        long total = 0;
+        for (final Pair<Integer, Integer> p : boostPT.values()) {
+            total += p.getRight();
+        }
+        return total;
     }
 
     /** Clamp a long to the int range instead of letting it wrap around (e.g. after repeated doubling). */
