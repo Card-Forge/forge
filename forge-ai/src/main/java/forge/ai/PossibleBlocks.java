@@ -13,6 +13,7 @@ import forge.game.combat.Combat;
 import forge.game.combat.CombatUtil;
 import forge.game.keyword.KeywordInterface;
 import forge.game.player.Player;
+import forge.game.staticability.StaticAbilityBlockRestrict;
 import forge.game.staticability.StaticAbilityMustBlock;
 
 /**
@@ -29,13 +30,17 @@ final class PossibleBlocks {
     private final List<Card> blockers = new ArrayList<>();
     /** For each of {@link #blockers}, the sets of attackers it can block at once, including none. */
     private final List<List<Set<Card>>> choices = new ArrayList<>();
+    private final int maxTeamBlockers;
     private final Set<Set<Card>> found = new LinkedHashSet<>();
     private int mostRequirements = -1;
+    private int assignmentsTried;
+    private boolean tooManyAssignments;
 
     private PossibleBlocks(final Combat combat, final Card attacker, final Player defendingPlayer) {
         this.combat = combat;
         this.attacker = attacker;
         this.defendingPlayer = defendingPlayer;
+        this.maxTeamBlockers = StaticAbilityBlockRestrict.blockRestrictNum(defendingPlayer);
     }
 
     /** Whether any attacker or defender has a rule that makes some blocks legal only along with others, or not at all. */
@@ -69,7 +74,6 @@ final class PossibleBlocks {
      */
     static Set<Set<Card>> against(final Card attacker, final Combat combat, final Player defendingPlayer) {
         final PossibleBlocks search = new PossibleBlocks(combat, attacker, defendingPlayer);
-        long assignments = 1;
         for (final Player p : defendingPlayer.getSharedTeam()) {
             for (final Card blocker : p.getCreaturesInPlay()) {
                 final Set<Card> able = new LinkedHashSet<>();
@@ -90,31 +94,42 @@ final class PossibleBlocks {
                 for (int size = 1; size <= Math.min(most, able.size()); size++) {
                     options.addAll(Sets.combinations(able, size));
                 }
-                assignments *= options.size();
-                if (assignments > MAX_ASSIGNMENTS) {
-                    return null;
-                }
                 search.blockers.add(blocker);
                 search.choices.add(options);
             }
         }
-        search.assign(0);
-        return search.found;
+        search.assign(0, 0);
+        return search.tooManyAssignments ? null : search.found;
     }
 
-    private void assign(final int index) {
+    private void assign(final int index, final int assignedBlockers) {
+        if (tooManyAssignments) {
+            return;
+        }
         if (index == blockers.size()) {
+            if (++assignmentsTried > MAX_ASSIGNMENTS) {
+                tooManyAssignments = true;
+                return;
+            }
             consider();
             return;
         }
         final Card blocker = blockers.get(index);
         for (final Set<Card> blocked : choices.get(index)) {
+            // A blocker assigned to multiple attackers is still only one creature in the defending team's block.
+            // Prune branches that would exceed the team-wide limit before exploring their remaining assignments.
+            if (!blocked.isEmpty() && assignedBlockers >= maxTeamBlockers) {
+                continue;
+            }
             for (final Card a : blocked) {
                 combat.addBlocker(a, blocker);
             }
-            assign(index + 1);
+            assign(index + 1, assignedBlockers + (blocked.isEmpty() ? 0 : 1));
             for (final Card a : blocked) {
                 combat.removeBlockAssignment(a, blocker);
+            }
+            if (tooManyAssignments) {
+                return;
             }
         }
     }

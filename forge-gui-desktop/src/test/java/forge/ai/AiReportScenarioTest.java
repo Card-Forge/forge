@@ -5377,6 +5377,24 @@ public class AiReportScenarioTest extends AITest {
                 controller.safeAgainstEveryBlock(attacker, opponent, new Combat(ai)));
     }
 
+    @Test
+    public void flatMcAttackSafetyKeepsRequiredBlocksWhenManyBlockersAreAvailable() {
+        final Game game = initAndCreateGame();
+        final Player opponent = game.getPlayers().get(0);
+        final Player ai = game.getPlayers().get(1);
+        final Card attacker = addCard("Talruum Piper", ai); // flying creatures able to block it must do so
+        addCard("Wind Drake", opponent); // the required flying blocker cannot kill the Piper
+        for (int i = 0; i < 12; i++) {
+            addCard("Deadly Recluse", opponent); // each can kill the Piper, but none satisfies its flying requirement
+        }
+        addCard("Dueling Grounds", opponent); // only one creature can block each combat
+        game.getAction().checkStateEffects(true);
+
+        final AiController controller = new AiController(ai, game);
+        AssertJUnit.assertTrue("the search must not fall back to requirement-blind blocks after exceeding its old assignment estimate",
+                controller.safeAgainstEveryBlock(attacker, opponent, new Combat(ai)));
+    }
+
     @AfterClass
     public void printSummary() {
         System.out.println("===== AI report scenarios (profile: " + (PROFILE.isEmpty() ? "default" : PROFILE) + ", FlatMC: " + FLAT_MC + ") =====");
