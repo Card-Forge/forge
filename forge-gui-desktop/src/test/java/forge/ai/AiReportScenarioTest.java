@@ -5358,6 +5358,25 @@ public class AiReportScenarioTest extends AITest {
                 controller.safeAgainstEveryBlock(attacker, opponent, attack));
     }
 
+    @Test
+    public void flatMcAttackSafetyHonorsTheAttackersOwnBlockRequirement() {
+        final Game game = initAndCreateGame();
+        final Player opponent = game.getPlayers().get(0);
+        final Player ai = game.getPlayers().get(1);
+        final Card attacker = addCard("Talruum Piper", ai); // 3/3, all creatures with flying able to block it do so
+        addCard("Wind Drake", opponent); // 2/2 flyer
+        addCard("Deadly Recluse", opponent); // reach and deathtouch, no flying
+        game.getAction().checkStateEffects(true);
+        final AiController controller = new AiController(ai, game);
+        AssertJUnit.assertFalse("the Recluse can block along with the Drake",
+                controller.safeAgainstEveryBlock(attacker, opponent, new Combat(ai)));
+
+        addCard("Dueling Grounds", opponent);
+        game.getAction().checkStateEffects(true);
+        AssertJUnit.assertTrue("the only block has to be the Drake",
+                controller.safeAgainstEveryBlock(attacker, opponent, new Combat(ai)));
+    }
+
     @AfterClass
     public void printSummary() {
         System.out.println("===== AI report scenarios (profile: " + (PROFILE.isEmpty() ? "default" : PROFILE) + ", FlatMC: " + FLAT_MC + ") =====");

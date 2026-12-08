@@ -18,7 +18,7 @@ import forge.game.staticability.StaticAbilityMustBlock;
 /**
  * Finds the blocks a defending team may declare against a whole attack, by trying every assignment of its creatures:
  * the block has to obey all restrictions (CR 509.1b) and, among those that do, meet as many requirements as any of
- * them (CR 509.1c). Needed where one attacker's block depends on what blocks the others.
+ * them (CR 509.1c). Needed where there are requirements to weigh, or one block depends on another.
  */
 final class PossibleBlocks {
     private static final int MAX_ASSIGNMENTS = 5000;
@@ -38,15 +38,12 @@ final class PossibleBlocks {
         this.defendingPlayer = defendingPlayer;
     }
 
-    /** Whether the other attackers or the defenders have rules that tie one creature's block to another's. */
-    static boolean dependOnOtherAttackers(final Card attacker, final Combat combat, final Player defendingPlayer) {
-        if (combat.getAttackers().size() < 2) {
-            return false;
-        }
-        for (final Card other : combat.getAttackers()) {
-            if (other != attacker && (other.hasStartOfKeyword("All creatures able to block CARDNAME do so.")
-                    || other.hasStartOfKeyword("CARDNAME must be blocked")
-                    || other.hasStartOfKeyword("MustBeBlockedBy"))) {
+    /** Whether any attacker or defender has a rule that makes some blocks legal only along with others, or not at all. */
+    static boolean isNeeded(final Combat combat, final Player defendingPlayer) {
+        for (final Card a : combat.getAttackers()) {
+            if (a.hasStartOfKeyword("All creatures able to block CARDNAME do so.")
+                    || a.hasStartOfKeyword("CARDNAME must be blocked")
+                    || a.hasStartOfKeyword("MustBeBlockedBy")) {
                 return true;
             }
         }

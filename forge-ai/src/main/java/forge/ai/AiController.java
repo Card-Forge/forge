@@ -1792,9 +1792,13 @@ public class AiController {
                 whole.addAttacker(other, attack.getDefenderByAttacker(other));
             }
         }
-        final Set<Set<Card>> blocks = PossibleBlocks.dependOnOtherAttackers(attacker, whole, defendingPlayer)
-                ? PossibleBlocks.against(attacker, whole, defendingPlayer)
-                : largestBlocks(attacker, defender, defendingPlayer);
+        final boolean search = PossibleBlocks.isNeeded(whole, defendingPlayer);
+        Set<Set<Card>> blocks = search ? PossibleBlocks.against(attacker, whole, defendingPlayer) : null;
+        // Without other attackers, the largest blocks stand in for a search that is too big: they can only include more
+        // blocks than are legal.
+        if (!search || blocks == null && whole.getAttackers().size() == 1) {
+            blocks = largestBlocks(attacker, defender, defendingPlayer);
+        }
         if (blocks == null) {
             return false; // too many to check, so leave the attacker where the rollouts put it
         }
@@ -1815,8 +1819,8 @@ public class AiController {
     }
 
     /**
-     * The largest legal blocks on an attacker whose blockers don't depend on the other attackers, or null if there are
-     * too many to check. Smaller ones don't matter: adding a blocker never makes such a block illegal.
+     * The largest blocks on the attacker that obey the restrictions, or null if there are too many to check. Smaller ones
+     * don't matter: adding a blocker never breaks a restriction that depends on the others. Requirements are ignored.
      */
     private Set<Set<Card>> largestBlocks(final Card attacker, final GameEntity defender, final Player defendingPlayer) {
         final Set<Card> blockers = new LinkedHashSet<>();
