@@ -1,5 +1,6 @@
 package forge.player;
 
+import com.google.common.collect.Iterables;
 import com.google.common.collect.Lists;
 import forge.card.MagicColor;
 import forge.game.GameEntity;
@@ -36,14 +37,18 @@ import forge.gamemodes.match.input.InputSelectEntitiesFromList;
 import forge.gamemodes.match.input.InputSelectTargets;
 import forge.gui.FThreads;
 import forge.interfaces.IMacroSystem;
-import forge.util.ITriggerEvent;
 import forge.util.Localizer;
+import forge.util.ThreadUtil;
 import org.apache.commons.lang3.tuple.ImmutablePair;
 
 import java.io.Serializable;
 import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import java.util.function.IntSupplier;
 
@@ -63,11 +68,17 @@ public class RecordActionsMacroSystem implements IMacroSystem {
 
     private final PlayerControllerHuman playerControllerHuman;
     private final Localizer localizer = Localizer.getInstance();
-    private final ITriggerEvent replayTriggerEvent = new DummyTriggerEvent();
+    /**
+     * Playback replays inputs on this thread, in order with the pause, resume and cancel requests. It may wait for
+     * the player at a chooser, as a tap does. It is not a game thread, so the game work an input starts runs on
+     * another thread and leaves this one free to answer the inputs that work asks for.
+     */
+    private final ThreadPoolExecutor playbackThread = newPlaybackThread();
 
     /** The loop iteration being played back. */
     private final List<PlayerAction> actions = Lists.newArrayList();
-    private final List<PlayerAction> playbackActions = Lists.newArrayList();
+    /** Read by the prompt on the UI thread while playback changes it. */
+    private final List<PlayerAction> playbackActions = new CopyOnWriteArrayList<>();
     private int repeatIteration;
     private volatile int repeatIterations;
     private int playbackRetries;
@@ -93,6 +104,16 @@ public class RecordActionsMacroSystem implements IMacroSystem {
 
     public RecordActionsMacroSystem(final PlayerControllerHuman playerControllerHuman) {
         this.playerControllerHuman = playerControllerHuman;
+    }
+
+    private static ThreadPoolExecutor newPlaybackThread() {
+        final ThreadPoolExecutor executor = new ThreadPoolExecutor(1, 1, 30, TimeUnit.SECONDS, new LinkedBlockingQueue<>(), r -> {
+            final Thread thread = new Thread(r, "Macro playback");
+            thread.setDaemon(true);
+            return thread;
+        });
+        executor.allowCoreThreadTimeOut(true);
+        return executor;
     }
 
     @Override
@@ -309,9 +330,8 @@ public class RecordActionsMacroSystem implements IMacroSystem {
     public String playbackText() {
         if (repeatIterations > 0) {
             final String progress = repeatIteration + " / " + repeatIterations;
-            return halted && !playbackActions.isEmpty()
-                    ? progress + "\n" + localizer.getMessage("lblMacroUpNext", describeStep(playbackActions.get(0)))
-                    : progress;
+            final PlayerAction next = halted ? Iterables.getFirst(playbackActions, null) : null;
+            return next != null ? progress + "\n" + localizer.getMessage("lblMacroUpNext", describeStep(next)) : progress;
         }
         if (playbackActions.isEmpty()) {
             return null;
@@ -381,7 +401,7 @@ public class RecordActionsMacroSystem implements IMacroSystem {
     @Override
     public void repeatRememberedActions() {
         if (isPaused()) {
-            FThreads.invokeInEdtLater(this::resumePlayback);
+            playbackThread.execute(this::resumePlayback);
             return;
         }
         // only at the player's own priority prompt, while the game thread waits and the history holds still
@@ -480,7 +500,7 @@ public class RecordActionsMacroSystem implements IMacroSystem {
             }
         }
         if (opponents.isEmpty()) {
-            FThreads.invokeInEdtLater(() -> startPlayback(loops));
+            playbackThread.execute(() -> startPlayback(loops));
             return;
         }
         proposalPending = true;
@@ -495,7 +515,7 @@ public class RecordActionsMacroSystem implements IMacroSystem {
                     allowing.add(opponent);
                 }
             }
-            FThreads.invokeInEdtLater(() -> {
+            playbackThread.execute(() -> {
                 proposalPending = false;
                 startPlayback(loops);
                 for (final PlayerControllerHuman opponent : allowing) {
@@ -592,15 +612,19 @@ public class RecordActionsMacroSystem implements IMacroSystem {
 
     @Override
     public void cancelPlayback() {
-        if (repeatIterations > 0 || !playbackActions.isEmpty()) {
-            debug("cancelled input=" + describeInput() + " remaining=" + describeActions(playbackActions));
-            finishPlayback();
-        }
+        // a step already queued then stops instead of acting
+        repeatIterations = 0;
+        playbackThread.execute(() -> {
+            if (repeatIterations > 0 || !playbackActions.isEmpty()) {
+                debug("cancelled input=" + describeInput() + " remaining=" + describeActions(playbackActions));
+                finishPlayback();
+            }
+        });
     }
 
     @Override
     public void pauseOrStepPlayback() {
-        FThreads.invokeInEdtLater(() -> {
+        playbackThread.execute(() -> {
             if (!isReplaying()) {
                 return;
             }
@@ -640,7 +664,7 @@ public class RecordActionsMacroSystem implements IMacroSystem {
         restartPlaybackActions();
         debug("start loops=" + loops + " actions=" + describeActions(playbackActions));
         stateChanged();
-        FThreads.delayInEDT(50, this::continuePlayback);
+        continuePlaybackAfterDelay();
     }
 
     private void continuePlayback() {
@@ -675,7 +699,7 @@ public class RecordActionsMacroSystem implements IMacroSystem {
             if (atPriority) {
                 stepping = false;
             }
-            FThreads.invokeInEdtLater(this::continuePlayback);
+            playbackThread.execute(this::continuePlayback);
             return;
         }
         if (actionIndex == WAIT_FOR_NEXT_INPUT) {
@@ -691,7 +715,11 @@ public class RecordActionsMacroSystem implements IMacroSystem {
             return;
         }
 
-        FThreads.delayInEDT(50, this::continuePlayback);
+        continuePlaybackAfterDelay();
+    }
+
+    private void continuePlaybackAfterDelay() {
+        ThreadUtil.delay(50, () -> playbackThread.execute(this::continuePlayback));
     }
 
     private int processNextAcceptedAction() {
@@ -1118,7 +1146,7 @@ public class RecordActionsMacroSystem implements IMacroSystem {
 
     private boolean activateRecordedManaSource(final Card card, final PlayerAction action) {
         if (card == null || card.isTapped() || card.getManaAbilities().isEmpty()
-                || !playerControllerHuman.selectCard(card.getView(), null, replayTriggerEvent)) {
+                || !playerControllerHuman.selectCard(card.getView(), null, null)) {
             return false;
         }
         debug("using future mana source " + action.describe());
@@ -1183,9 +1211,8 @@ public class RecordActionsMacroSystem implements IMacroSystem {
     private void stopPlayback(final String reason) {
         debug(reason + " input=" + describeInput() + " remaining=" + describeActions(playbackActions));
         finishPlayback();
-        // playback runs on the UI thread, and the mobile message waits for that thread to show it
-        FThreads.invokeInBackgroundThread(() -> playerControllerHuman.getGui().message(
-                localizer.getMessage("lblMacroPlaybackStopped"), localizer.getMessage("lblRepeatActionSequence")));
+        playerControllerHuman.getGui().message(
+                localizer.getMessage("lblMacroPlaybackStopped"), localizer.getMessage("lblRepeatActionSequence"));
     }
 
     public boolean processAction(PlayerAction action) {
@@ -1264,19 +1291,19 @@ public class RecordActionsMacroSystem implements IMacroSystem {
             return false;
         }
         final Player player = playerControllerHuman.getGame().getPlayer(playerView);
-        return player != null && targetInput.selectPlayerForMacro(player, replayTriggerEvent);
+        return player != null && targetInput.selectPlayerForMacro(player, null);
     }
 
     private boolean selectCard(final CardView cardView) {
         final Input inp = playerControllerHuman.getInputProxy().getInput();
         if (inp instanceof InputSelectEntitiesFromList<?> selectInput) {
             final Card choice = findListChoice(cardView, selectInput);
-            return choice != null && playerControllerHuman.selectCard(choice.getView(), null, replayTriggerEvent);
+            return choice != null && playerControllerHuman.selectCard(choice.getView(), null, null);
         }
 
         final Card directCard = findCard(cardView);
         if (inp instanceof InputSelectTargets targetInput) {
-            return directCard != null && targetInput.selectCardForMacro(directCard, replayTriggerEvent);
+            return directCard != null && targetInput.selectCardForMacro(directCard, null);
         }
 
         if (inp instanceof InputPassPriority passPriorityInput) {
@@ -1287,10 +1314,10 @@ public class RecordActionsMacroSystem implements IMacroSystem {
             if (abilities.size() == 1) {
                 return passPriorityInput.selectAbility(abilities.get(0));
             }
-            return playerControllerHuman.selectCard(directCard.getView(), null, replayTriggerEvent)
+            return playerControllerHuman.selectCard(directCard.getView(), null, null)
                     && passPriorityInput.getChosenSa() != null;
         }
-        if (directCard != null && playerControllerHuman.selectCard(directCard.getView(), null, replayTriggerEvent)) {
+        if (directCard != null && playerControllerHuman.selectCard(directCard.getView(), null, null)) {
             return true;
         }
 
@@ -1407,22 +1434,5 @@ public class RecordActionsMacroSystem implements IMacroSystem {
         }
         sb.append("]");
         return sb.toString();
-    }
-
-    private class DummyTriggerEvent implements ITriggerEvent {
-        @Override
-        public int getButton() {
-            return 1; // Emulate left mouse button
-        }
-
-        @Override
-        public int getX() {
-            return 0; // Hopefully this doesn't do anything wonky!
-        }
-
-        @Override
-        public int getY() {
-            return 0;
-        }
     }
 }
