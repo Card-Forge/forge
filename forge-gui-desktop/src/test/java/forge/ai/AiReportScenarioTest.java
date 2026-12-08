@@ -5269,6 +5269,51 @@ public class AiReportScenarioTest extends AITest {
                 controller.safeAgainstEveryBlock(attacker, opponent, attack));
     }
 
+    @Test
+    public void flatMcAttackSafetyCountsStandInsAgainstTheTeamBlockLimit() {
+        final Game game = initAndCreateThreePlayerGame();
+        game.getRules().addAppliedVariant(forge.game.GameType.TwoHeadedGiant);
+        final Player opponent = game.getPlayers().get(0);
+        final Player ai = game.getPlayers().get(1);
+        final Player opponentTeammate = game.getPlayers().get(2);
+        ai.setTeam(1);
+        opponent.setTeam(2);
+        opponentTeammate.setTeam(2);
+
+        final Card attacker = addCard("Grizzly Bears", ai);
+        final Card brute = addCard("Inescapable Brute", ai); // must be blocked if able
+        addCard("Deadly Recluse", opponent);
+        addCard("Hill Giant", opponentTeammate);
+        game.getAction().checkStateEffects(true);
+        final AiController controller = new AiController(ai, game);
+        final Combat attack = new Combat(ai);
+        attack.addAttacker(brute, opponent);
+        AssertJUnit.assertFalse("one teammate's creature takes the Brute, the other's blocks the Bears",
+                controller.safeAgainstEveryBlock(attacker, opponent, attack));
+
+        addCard("Dueling Grounds", opponent);
+        game.getAction().checkStateEffects(true);
+        AssertJUnit.assertTrue("the team's only block has to go to the Brute",
+                controller.safeAgainstEveryBlock(attacker, opponent, attack));
+    }
+
+    @Test
+    public void flatMcAttackSafetyLetsStandInsSatisfyGroupRestrictions() {
+        final Game game = initAndCreateGame();
+        final Player opponent = game.getPlayers().get(0);
+        final Player ai = game.getPlayers().get(1);
+        final Card attacker = addCard("Grizzly Bears", ai);
+        final Card brute = addCard("Inescapable Brute", ai); // must be blocked if able
+        addCard("Mogg Flunkies", opponent); // 3/3, can't attack or block alone
+        addCard("Wall of Wood", opponent); // 0/3
+        game.getAction().checkStateEffects(true);
+        final AiController controller = new AiController(ai, game);
+        final Combat attack = new Combat(ai);
+        attack.addAttacker(brute, opponent);
+        AssertJUnit.assertFalse("the Wall takes the Brute, so the Flunkies are not alone in blocking the Bears",
+                controller.safeAgainstEveryBlock(attacker, opponent, attack));
+    }
+
     @AfterClass
     public void printSummary() {
         System.out.println("===== AI report scenarios (profile: " + (PROFILE.isEmpty() ? "default" : PROFILE) + ", FlatMC: " + FLAT_MC + ") =====");
