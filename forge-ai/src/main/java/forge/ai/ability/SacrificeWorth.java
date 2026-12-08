@@ -9,6 +9,7 @@ import forge.game.card.CardCollection;
 import forge.game.card.CardCollectionView;
 import forge.game.card.CardLists;
 import forge.game.card.CardPredicates;
+import forge.game.keyword.Keyword;
 import forge.game.player.Player;
 import forge.game.player.PlayerCollection;
 import forge.game.spellability.SpellAbility;
@@ -43,6 +44,7 @@ public final class SacrificeWorth {
         return sa != null && (!sa.hasParam("AILogic")
                 || sa.hasParam("Optional") && "ExceptSelf".equals(sa.getParam("AILogic")))
                 && sa.getActivatingPlayer() != null
+                && !sa.isKeyword(Keyword.DEVOUR)
                 && !"Self".equals(sa.getParamOrDefault("SacValid", "Self"))
                 && (sa.getHostCard() == null || !"Scapeshift".equals(sa.getHostCard().getName()));
     }

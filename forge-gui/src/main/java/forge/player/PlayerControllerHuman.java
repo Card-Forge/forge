@@ -1136,6 +1136,8 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
                     arrangeForMove(localizer.getMessage("lblMoveCardsToTopOfLibraryOrGraveyard"), player.getCardsIn(ZoneType.Library), topN, ZoneType.Graveyard);
             toTop = result.getLeft();
             toGrave = result.getRight();
+            // The last card moved ends up on top of the graveyard, so the rightmost card is moved first to end up deepest
+            Collections.reverse(toGrave);
         } else if (topN.size() == 1) {
             final Card c = topN.getFirst();
             final CardView view = CardView.get(c);

@@ -2454,21 +2454,42 @@ public class ChangeZoneAi extends SpellAbilityAi {
     }
 
     private AiAbilityDecision doSacAndUpgradeLogic(final Player ai, final SpellAbility sa) {
-        Card source = sa.getHostCard();
-        PhaseHandler ph = ai.getGame().getPhaseHandler();
-        String logic = sa.getParam("AILogic");
-        boolean sacWorst = logic.contains("SacWorst");
-
-        if (!ph.is(PhaseType.MAIN2)) {
+        if (!ai.getGame().getPhaseHandler().is(PhaseType.MAIN2)) {
             // Should be given a chance to cast other spells as well as to use a previously upgraded creature
             return new AiAbilityDecision(0, AiPlayDecision.WaitForMain2);
         }
 
+        return planSacAndUpgrade(ai, sa) ? new AiAbilityDecision(100, AiPlayDecision.WillPlay)
+                : new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
+    }
+
+    /**
+     * Looks for something to sacrifice that has an upgrade in the library, and if there is one, makes the payment of the
+     * sacrifice cost choose among permanents of that mana value.
+     *
+     * @return false if nothing the AI can sacrifice leads to a card in its library
+     */
+    public static boolean planSacAndUpgrade(final Player ai, final SpellAbility sa) {
+        Card source = sa.getHostCard();
+        String logic = sa.getParam("AILogic");
+        boolean sacWorst = logic.contains("SacWorst");
+
         String definedSac = StringUtils.split(source.getSVar("AIPreference"), "$")[1];
-        String definedGoal = sa.getParam("ChangeType");
+        String definedGoal = sa.getParamOrDefault("ChangeType", sa.getParam("Type")); // Spawning Pod seeks a Type$
+        if (definedGoal == null) {
+            return false;
+        }
         boolean anyCMC = !definedGoal.contains(".cmc");
 
         CardCollection listToSac = CardLists.getValidCards(ai.getCardsIn(ZoneType.Battlefield), definedSac, ai, source, sa);
+        // only what the cost really accepts: "another artifact" is never Repurposing Bay itself
+        if (sa.getPayCosts() != null) {
+            for (final CostPart part : sa.getPayCosts().getCostParts()) {
+                if (part instanceof CostSacrifice && !part.payCostFromSource()) {
+                    listToSac = CardLists.getValidCards(listToSac, part.getType().split(";"), ai, source, sa);
+                }
+            }
+        }
         listToSac.sort(!sacWorst ? CardLists.CmcComparatorInv : CardLists.CmcComparator);
 
         for (Card sacCandidate : listToSac) {
@@ -2499,12 +2520,12 @@ public class ChangeZoneAi extends SpellAbilityAi {
 
             if (!listGoal.isEmpty()) {
                 // make sure we're upgrading sacCMC->goalCMC
-                source.setSVar("AIPreferenceOverride", "Creature.cmcEQ" + sacCMC);
-                return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+                source.setSVar("AIPreferenceOverride", definedSac + (definedSac.contains(".") ? "+" : ".") + "cmcEQ" + sacCMC);
+                return true;
             }
         }
 
-        return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
+        return false;
     }
 
     public AiAbilityDecision doReturnCommanderLogic(SpellAbility sa, Player ai) {

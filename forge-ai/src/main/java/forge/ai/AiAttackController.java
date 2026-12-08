@@ -1023,6 +1023,15 @@ public class AiAttackController {
         return prefDefender;
     }
 
+    /**
+     * Whom the attack logic would send its attackers at if it declared them now: the opponent, or the planeswalker or battle
+     * that {@link #chooseDefender} prefers over him when the AI is not making an all-out assault. For plans that count on combat
+     * damage to a player, which an attack on a planeswalker or a battle does not deal.
+     */
+    public GameEntity predictDefender() {
+        return chooseDefender(new Combat(ai), doAssault());
+    }
+
     final boolean LOG_AI_ATTACKS = false;
 
     /**

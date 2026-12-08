@@ -146,7 +146,8 @@ public class NodePlaneboundPanel extends NodePanel implements ImageFetcher.Callb
     }
 
     int planeboundLife = node.getPlaneboundLife(planeboundRowCount);
-    lblLifeTotal = new JLabel("\u2665 " + planeboundLife);
+    lblLifeTotal = new JLabel(Integer.toString(planeboundLife));
+    lblLifeTotal.setIcon(FSkin.getImage(FSkinProp.ICO_QUEST_LIFE).resize(14, 14).getIcon());
     lblLifeTotal.setFont(FSkin.getRelativeBoldFont(14).getBaseFont());
     lblLifeTotal.setForeground(FSkin.getColor(FSkin.Colors.CLR_TEXT).getColor());
     lblLifeTotal.setHorizontalAlignment(SwingConstants.CENTER);

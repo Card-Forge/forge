@@ -235,9 +235,7 @@ public class TileMapScene extends HudScene {
     }
 
     public PointOfInterestChanges getPointOfInterestChanges(String targetMap) {
-        if (rootPoint.getID().endsWith(targetMap))
-            return getPointOfInterestChanges();
-        return WorldSave.getCurrentSave().getPointOfInterestChanges(rootPoint.getID() + targetMap);
+        return WorldSave.getCurrentSave().getPointOfInterestChanges(PointOfInterestChanges.changesKey(rootPoint.getID(), targetMap));
     }
 
 
@@ -247,6 +245,7 @@ public class TileMapScene extends HudScene {
     }
 
     public void loadNext(String targetMap, int entryTargetObject) {
+        MapStage.getInstance().recordFloorProgress();
         nextMap = targetMap;
         nextSpawnPoint = entryTargetObject;
     }
