@@ -1027,10 +1027,9 @@ public final class ActivationGuard {
         if (alreadyAnimated(node, host)) {
             return true;
         }
-        // judged against the real blockers: StaticAbilityCantAttackBlock.cantBlockBy(host, null) is never true, its
-        // ValidDefender check needs a blocker. No creature that could still block it means the mana is wasted.
-        if (forge.ai.ability.EffectAi.isSelfUnblockableEffect(node) && !CombatUtil.canBeBlocked(host,
-                host.getController().getOpponents().getCreaturesInPlay(), host.getGame().getCombat())) {
+        // Share the attack heuristic's chosen defender and potential-blocker set (including animations/transforms).
+        if (forge.ai.ability.EffectAi.isSelfUnblockableEffect(node)
+                && !forge.ai.ability.EffectAi.canBeBlockedByPreferredDefender(host)) {
             return true;
         }
         if (node.getApi() == ApiType.Pump && node.hasParam("KW")) {

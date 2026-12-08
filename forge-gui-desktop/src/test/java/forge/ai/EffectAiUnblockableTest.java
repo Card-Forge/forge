@@ -62,6 +62,55 @@ public class EffectAiUnblockableTest extends AITest {
         return b;
     }
 
+    /** Aetherling facing a Mutavault that can pay to animate and block. */
+    private Board aetherlingVsMutavaultBoard() {
+        Board b = new Board();
+        b.game = initAndCreateGame();
+        b.ai = b.game.getPlayers().get(1);
+        b.ai.setTeam(0);
+        b.opp = b.game.getPlayers().get(0);
+        b.opp.setTeam(1);
+        b.opp.setLife(4, null);
+        addCards("Island", 3, b.ai);
+        b.aetherling = addCard("Aetherling", b.ai);
+        b.aetherling.setSickness(false);
+        addCard("Mutavault", b.opp);
+        addCard("Mountain", b.opp); // mana to animate Mutavault before blockers
+        b.game.getPhaseHandler().devModeSet(PhaseType.MAIN1, b.ai);
+        b.game.getAction().checkStateEffects(true);
+        b.unblockable = effectAbility(b.aetherling);
+        AssertJUnit.assertNotNull("Aetherling's unblockable ability", b.unblockable);
+        AssertJUnit.assertTrue("the attack planner sees the animated Mutavault as a potential blocker",
+                AiAttackController.getOpponentCreatures(b.opp).stream().anyMatch(c -> c.isCreature() && "Mutavault".equals(c.getName())));
+        return b;
+    }
+
+    /** Aetherling facing an Incubator token that can pay to transform into a creature. */
+    private Board aetherlingVsIncubatorBoard() {
+        Board b = new Board();
+        b.game = initAndCreateGame();
+        b.ai = b.game.getPlayers().get(1);
+        b.ai.setTeam(0);
+        b.opp = b.game.getPlayers().get(0);
+        b.opp.setTeam(1);
+        b.opp.setLife(4, null);
+        addCards("Island", 3, b.ai);
+        b.aetherling = addCard("Aetherling", b.ai);
+        b.aetherling.setSickness(false);
+        // addToken expects the registered token-script key, not the display name from the token script.
+        Card incubator = addToken("incubator_c_0_0_a_phyrexian", b.opp);
+        AssertJUnit.assertNotNull("Incubator token script must be registered", incubator);
+        incubator.setCounters(CounterEnumType.P1P1, 2);
+        addCards("Mountain", 2, b.opp); // mana to transform the Incubator token before blockers
+        b.game.getPhaseHandler().devModeSet(PhaseType.MAIN1, b.ai);
+        b.game.getAction().checkStateEffects(true);
+        b.unblockable = effectAbility(b.aetherling);
+        AssertJUnit.assertNotNull("Aetherling's unblockable ability", b.unblockable);
+        AssertJUnit.assertTrue("the attack planner sees the transformed Incubator as a potential blocker",
+                AiAttackController.getOpponentCreatures(b.opp).stream().anyMatch(c -> c.isCreature() && "Phyrexian Token".equals(c.getName())));
+        return b;
+    }
+
     @Test
     public void aetherlingBecomesUnblockableForLethal() {
         Board b = aetherlingBoard(4, PhaseType.MAIN1);
@@ -112,6 +161,28 @@ public class EffectAiUnblockableTest extends AITest {
         AssertJUnit.assertFalse("premise: Aetherling stays home while the Dreadmaw can block it",
                 ComputerUtilCard.doesCreatureAttackAI(ai, aetherling));
         AssertJUnit.assertTrue("unblockable makes the attack worthwhile", willPlay(ai, effectAbility(aetherling)));
+    }
+
+    @Test
+    public void aetherlingBecomesUnblockableAgainstAnimatedBlocker() {
+        Board b = aetherlingVsMutavaultBoard();
+        AssertJUnit.assertTrue("Mutavault can animate and block the lethal attack", willPlay(b.ai, b.unblockable));
+    }
+
+    @Test
+    public void activationGuardRecognizesAnimatedPotentialBlocker() {
+        Board b = aetherlingVsMutavaultBoard();
+        b.unblockable.setActivatingPlayer(b.ai);
+        AssertJUnit.assertNull("the animation means the first activation is useful", ActivationGuard.problem(b.ai, b.unblockable));
+
+        AbilityUtils.resolve(b.unblockable);
+        AssertJUnit.assertNotNull("after activation, even the animated blocker cannot block", ActivationGuard.problem(b.ai, b.unblockable));
+    }
+
+    @Test
+    public void aetherlingBecomesUnblockableAgainstTransformableBlocker() {
+        Board b = aetherlingVsIncubatorBoard();
+        AssertJUnit.assertTrue("the Incubator can transform and block the lethal attack", willPlay(b.ai, b.unblockable));
     }
 
     @Test

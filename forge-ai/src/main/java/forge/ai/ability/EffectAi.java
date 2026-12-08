@@ -1000,11 +1000,29 @@ public class EffectAi extends SpellAbilityAi {
      * Whether a creature attacking {@code defender} could be blocked: only by creatures of the defender's team
      * (CR 802.4a, and 805.10d for shared team turns), not by every opponent's creatures together.
      */
+    private static CardCollection getPotentialBlockers(final Player defender) {
+        final CardCollection blockers = new CardCollection();
+        // Use the same blocker discovery as the attack planner, which includes permanents that can
+        // become creatures by paying for an animation or transform ability.
+        for (final Player teammate : defender.getSharedTeam()) {
+            blockers.addAll(AiAttackController.getOpponentCreatures(teammate));
+        }
+        return blockers;
+    }
+
     private static boolean isBlockableBy(final Card attacker, final Player defender) {
-        final Game game = attacker.getGame();
-        final CardCollection blockers = CardLists.filter(game.getCardsIn(ZoneType.Battlefield),
-                c -> c.isCreature() && c.getController().sharesTeamWith(defender));
-        return !blockers.isEmpty() && CombatUtil.canBeBlocked(attacker, blockers, game.getCombat());
+        final CardCollection blockers = getPotentialBlockers(defender);
+        return !blockers.isEmpty() && CombatUtil.canBeBlocked(attacker, blockers, attacker.getGame().getCombat());
+    }
+
+    /** Uses the same preferred defender as {@link AiAttackController}'s single-attacker planner. */
+    public static boolean canBeBlockedByPreferredDefender(final Card attacker) {
+        final Player ai = attacker.getController();
+        if (ai.getOpponents().isEmpty()) {
+            return false;
+        }
+        final Player defender = AiAttackController.choosePreferredDefenderPlayer(ai, true);
+        return defender != null && isBlockableBy(attacker, defender);
     }
 
     /**
@@ -1014,7 +1032,7 @@ public class EffectAi extends SpellAbilityAi {
      */
     private static AiAbilityDecision makeUnblockable(final Player ai, final SpellAbility sa, CardCollection options, final boolean addTarget) {
         final PhaseHandler phase = ai.getGame().getPhaseHandler();
-        if (ai.getOpponents().getCreaturesInPlay().isEmpty()) {
+        if (ai.getOpponents().isEmpty()) {
             return new AiAbilityDecision(0, AiPlayDecision.AnotherTime);
         }
         options = CardLists.filterControlledBy(options, ai);
