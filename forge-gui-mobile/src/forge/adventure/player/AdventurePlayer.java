@@ -1642,6 +1642,7 @@ public class AdventurePlayer implements Serializable, SaveFileContent {
             }
         }
         quests.add(q);
+        q.resetTargetDungeons();
         if (noTrackedQuests || q.autoTrack)
             AdventureQuestController.trackQuest(q);
         q.activateNextStages();

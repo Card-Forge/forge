@@ -231,13 +231,6 @@ public class AdventureQuestData implements Serializable {
                 stage.setTargetPOI(poiTokens, this.name);
         }
 
-        if (stage.getTargetPOI() != null && stage.getTargetPOI().getData().isDungeon()) {
-            //todo: decide how to handle this in "anyPOI" scenarios
-            // Reset root and all connected floors so previously cleared dungeons respawn for the quest
-            PointOfInterest target = stage.getTargetPOI();
-            PointOfInterestChanges.resetDeletedObjectsRecursive(target.getID(), target.getData().map);
-        }
-
         PointOfInterest temp = stage.getTargetPOI();
         if (temp != null) {
             poiTokens.put("$(poi_" + stage.id + ")", temp);
@@ -252,6 +245,23 @@ public class AdventureQuestData implements Serializable {
         otherTokens.put("$(playername)", Current.player().getName());
         otherTokens.put("$(currentbiome)", GameScene.instance().getAdventurePlayerLocation(false,true));
         otherTokens.put("$(playerrace)", Current.player().raceName());
+    }
+
+    /**
+     * Respawns the dungeons this quest sends the player to, so a dungeon cleared earlier can be done again.
+     * Skips the map the player is standing in, and a Fetch target whose items the player already holds.
+     */
+    public void resetTargetDungeons() {
+        PointOfInterest here = MapStage.getInstance().isInMap() ? TileMapScene.instance().rootPoint : null;
+        Set<String> resetIDs = new HashSet<>();
+        for (AdventureQuestStage stage : stages) {
+            PointOfInterest target = stage.getTargetPOI();
+            if (target == null || !target.getData().isDungeon() || stage.hasRequiredFetchItems())
+                continue;
+            if (here != null && target.getID().equals(here.getID()) || !resetIDs.add(target.getID()))
+                continue;
+            PointOfInterestChanges.resetDeletedObjectsRecursive(target.getID(), target.getData().map);
+        }
     }
 
     public void replaceTokens(){
