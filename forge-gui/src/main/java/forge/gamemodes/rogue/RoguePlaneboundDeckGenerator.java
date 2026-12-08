@@ -363,7 +363,7 @@ public final class RoguePlaneboundDeckGenerator {
         String fileName = slug.isEmpty() ? "planebound" : slug;
         String separator = System.lineSeparator();
         List<String> lines = new ArrayList<>(List.of("[metadata]", "name=" + deck.getName(),
-            "avatarIndex=" + RoguePlanebound.DEFAULT_AVATAR_INDEX, "type=0", "minRow=0"));
+            "avatarIndex=" + RoguePlanebound.randomAvatarIndex(), "type=0", "minRow=0"));
         if (planeName != null) {
             lines.add("planeName=" + planeName);
         }

@@ -1,6 +1,7 @@
 package forge.gamemodes.rogue;
 
 import forge.deck.Deck;
+import java.util.concurrent.ThreadLocalRandom;
 
 /**
  * Data for a Planebound encounter. Represents a plane with its associated Planebound
@@ -37,7 +38,11 @@ public class RoguePlanebound {
 
     public static RoguePlanebound generated(Deck deck, String planeName, String deckPath,
                                             RoguePlaneboundType type, int minRow) {
-        return new RoguePlanebound(planeName, deck.getName(), deckPath, DEFAULT_AVATAR_INDEX, type, minRow, deck);
+        return new RoguePlanebound(planeName, deck.getName(), deckPath, randomAvatarIndex(), type, minRow, deck);
+    }
+
+    static int randomAvatarIndex() {
+        return ThreadLocalRandom.current().nextInt(125); // Index 125 is the question-mark avatar.
     }
 
     public RoguePlanebound withPlane(String planeName) {
