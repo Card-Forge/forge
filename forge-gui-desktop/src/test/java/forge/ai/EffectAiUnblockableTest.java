@@ -8,6 +8,7 @@ import forge.game.ability.AbilityUtils;
 import forge.game.ability.ApiType;
 import forge.ai.simulation.ActivationGuard;
 import forge.game.card.Card;
+import forge.game.card.CounterEnumType;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
@@ -111,6 +112,30 @@ public class EffectAiUnblockableTest extends AITest {
         AssertJUnit.assertFalse("premise: Aetherling stays home while the Dreadmaw can block it",
                 ComputerUtilCard.doesCreatureAttackAI(ai, aetherling));
         AssertJUnit.assertTrue("unblockable makes the attack worthwhile", willPlay(ai, effectAbility(aetherling)));
+    }
+
+    @Test
+    public void attackingPlaneswalkerIsNotMistakenForLethalDamageToPlayer() {
+        Game game = initAndCreateGame();
+        Player ai = game.getPlayers().get(1);
+        ai.setTeam(0);
+        Player opp = game.getPlayers().get(0);
+        opp.setTeam(1);
+        opp.setLife(4, null);
+        addCards("Island", 3, ai);
+        Card aetherling = addCard("Aetherling", ai);
+        aetherling.setSickness(false);
+        Card jace = addCard("Jace Beleren", opp);
+        jace.setCounters(CounterEnumType.LOYALTY, 3);
+        // An available Fog ability makes the attack planner prefer the planeswalker over an all-out attack at the player.
+        addCard("Spore Frog", opp);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN1, ai);
+        game.getAction().checkStateEffects(true);
+
+        AssertJUnit.assertTrue("Aetherling already attacks Jace", ComputerUtilCard.doesCreatureAttackAI(ai, aetherling));
+        SpellAbility sa = effectAbility(aetherling);
+        AssertJUnit.assertNotNull(sa);
+        AssertJUnit.assertFalse("damage to Jace is not lethal to its controller", willPlay(ai, sa));
     }
 
     // ===================================================================================== multiplayer

@@ -1042,11 +1042,13 @@ public class EffectAi extends SpellAbilityAi {
                 if (!simulated.isAttacking(copy)) {
                     continue; // it would not attack even unblockable
                 }
+                final GameEntity attackDefender = simulated.getDefenderByAttacker(copy);
                 final Player defender = simulated.getDefenderPlayerByAttacker(copy);
                 if (defender == null || !isBlockableBy(card, defender)) {
                     continue; // nothing on the defending side can block it anyway: just attack
                 }
-                if (card.getNetPower() >= defender.getLife() && defender.canLoseLife() && !defender.cantLoseForZeroOrLessLife()) {
+                // The helper maps planeswalkers and battles to their controller; only player attacks can be lethal.
+                if (attackDefender instanceof Player && card.getNetPower() >= defender.getLife() && defender.canLoseLife() && !defender.cantLoseForZeroOrLessLife()) {
                     // finish off the opponent the attack goes for with an unblockable creature
                     if (addTarget) {
                         sa.getTargets().add(card);
