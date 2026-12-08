@@ -1,0 +1,104 @@
+package forge.ai;
+
+import org.testng.AssertJUnit;
+import org.testng.annotations.Test;
+
+import forge.game.Game;
+import forge.game.ability.AbilityUtils;
+import forge.game.ability.ApiType;
+import forge.game.card.Card;
+import forge.game.phase.PhaseType;
+import forge.game.player.Player;
+import forge.game.spellability.SpellAbility;
+
+/**
+ * "CARDNAME can't be blocked this turn" (Aetherling, Gearseeker Serpent) has no AILogic: EffectAi used to skip it
+ * entirely, so the AI attacked into blockers instead of making Aetherling unblockable for lethal.
+ */
+public class EffectAiUnblockableTest extends AITest {
+
+    private boolean willPlay(Player p, SpellAbility sa) {
+        sa.setActivatingPlayer(p);
+        return SpellApiToAi.Converter.get(sa).canPlayWithSubs(p, sa).willingToPlay();
+    }
+
+    /** The card's activated Effect ability (Aetherling has exactly one: "can't be blocked this turn"). */
+    private static SpellAbility effectAbility(Card c) {
+        for (SpellAbility sa : c.getSpellAbilities()) {
+            if (sa.getApi() == ApiType.Effect && sa.isActivatedAbility()) {
+                return sa;
+            }
+        }
+        return null;
+    }
+
+    private static final class Board {
+        Game game;
+        Player ai;
+        Player opp;
+        Card aetherling;
+        SpellAbility unblockable;
+    }
+
+    /** Aetherling (4/5) ready to attack, two blockers on the other side, the opponent at {@code oppLife}. */
+    private Board aetherlingBoard(int oppLife, PhaseType phase) {
+        Board b = new Board();
+        b.game = initAndCreateGame();
+        b.ai = b.game.getPlayers().get(1);
+        b.ai.setTeam(0);
+        b.opp = b.game.getPlayers().get(0);
+        b.opp.setTeam(1);
+        b.opp.setLife(oppLife, null);
+        addCards("Island", 3, b.ai);
+        b.aetherling = addCard("Aetherling", b.ai);
+        b.aetherling.setSickness(false);
+        addCards("Grizzly Bears", 2, b.opp);
+        b.game.getPhaseHandler().devModeSet(phase, b.ai);
+        b.game.getAction().checkStateEffects(true);
+        b.unblockable = effectAbility(b.aetherling);
+        AssertJUnit.assertNotNull("Aetherling's unblockable ability", b.unblockable);
+        return b;
+    }
+
+    @Test
+    public void aetherlingBecomesUnblockableForLethal() {
+        Board b = aetherlingBoard(4, PhaseType.MAIN1);
+        AssertJUnit.assertTrue("4 power unblockable into 4 life is lethal", willPlay(b.ai, b.unblockable));
+    }
+
+    @Test
+    public void aetherlingNotMadeUnblockableAfterCombat() {
+        Board b = aetherlingBoard(4, PhaseType.MAIN2);
+        AssertJUnit.assertFalse("no attack left this turn", willPlay(b.ai, b.unblockable));
+    }
+
+    @Test
+    public void aetherlingNotMadeUnblockableTwice() {
+        Board b = aetherlingBoard(4, PhaseType.MAIN1);
+        b.unblockable.setActivatingPlayer(b.ai);
+        AbilityUtils.resolve(b.unblockable);
+        AssertJUnit.assertFalse("already can't be blocked", willPlay(b.ai, b.unblockable));
+    }
+
+    @Test
+    public void targetedMakeUnblockableStillWorks() {
+        // Wormhole Serpent: "{3}{U}: Target creature can't be blocked this turn." (AILogic$ MakeUnblockable)
+        Game game = initAndCreateGame();
+        Player ai = game.getPlayers().get(1);
+        ai.setTeam(0);
+        Player opp = game.getPlayers().get(0);
+        opp.setTeam(1);
+        opp.setLife(2, null);
+        addCards("Island", 4, ai);
+        Card serpent = addCard("Wormhole Serpent", ai);
+        serpent.setSickness(false);
+        addCard("Grizzly Bears", opp);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN1, ai);
+        game.getAction().checkStateEffects(true);
+
+        SpellAbility sa = effectAbility(serpent);
+        AssertJUnit.assertNotNull(sa);
+        AssertJUnit.assertTrue("a lethal attacker is made unblockable", willPlay(ai, sa));
+        AssertJUnit.assertEquals(1, sa.getTargets().size());
+    }
+}

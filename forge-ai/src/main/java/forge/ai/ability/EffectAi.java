@@ -315,46 +315,8 @@ public class EffectAi extends SpellAbilityAi {
                 }
                 return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
             } else if (logic.equals("MakeUnblockable")) {
-                if (ai.getOpponents().getCreaturesInPlay().isEmpty()) {
-                    return new AiAbilityDecision(0, AiPlayDecision.AnotherTime);
-                }
                 sa.resetTargets();
-                CardCollection options = new CardCollection(CardUtil.getValidCardsToTarget(sa));
-                options = CardLists.filterControlledBy(options, ai);
-                options = CardLists.filter(options, CombatUtil::canAttack);
-                if (sa.getPayCosts().hasTapCost()) {
-                    options.remove(sa.getHostCard());
-                }
-                if (options.isEmpty()) {
-                    return new AiAbilityDecision(0, AiPlayDecision.AnotherTime);
-                }
-                if (phase.is(PhaseType.MAIN1, ai)) {
-                    int predictedLife = ai.getLife();
-                    if (ai.canLoseLife() && !ai.cantLoseForZeroOrLessLife()) {
-                        predictedLife = ComputerUtil.predictNextCombatsRemainingLife(ai, false, false, 0, options);
-                    }
-                    ComputerUtilCard.sortByEvaluateCreature(options);
-                    for (Card card : options) {
-                        if (!CombatUtil.canBeBlocked(card, ai.getOpponents().getCreaturesInPlay(), phase.getCombat())) {
-                            continue;
-                        }
-                        if (card.getNetPower() >= ai.getWeakestOpponent().getLife() && ai.getWeakestOpponent().canLoseLife() && !ai.getWeakestOpponent().cantLoseForZeroOrLessLife()) {
-                            // try to finish off the opponent with an unblockable creature
-                            sa.getTargets().add(card);
-                            return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
-                        }
-                        final Card copy = CardCopyService.getLKICopy(card);
-                        String cantBeBlocked = "Mode$ CantBlockBy | ValidAttacker$ Creature.Self";
-                        copy.addStaticAbility(cantBeBlocked);
-                        copy.setSickness(false); // for some reason is copied as if having summoning sickness
-                        // TODO: also check the case where the AI would attack with the creature but it will be traded, to avoid trading unfavorably?
-                        if (predictedLife > 0 && ComputerUtilCard.doesSpecifiedCreatureAttackAI(ai, copy) && !ComputerUtilCard.doesCreatureAttackAI(ai, card)) {
-                            sa.getTargets().add(card);
-                            return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
-                        }
-                    }
-                }
-                return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
+                return makeUnblockable(ai, sa, new CardCollection(CardUtil.getValidCardsToTarget(sa)), true);
             } else if (logic.equals("Burn")) {
                 SpellAbility burn = sa.getSubAbility();
                 return SpellApiToAi.Converter.get(burn).canPlayWithSubs(ai, burn).willingToPlay() ? new AiAbilityDecision(100, AiPlayDecision.WillPlay) : new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
@@ -450,6 +412,7 @@ public class EffectAi extends SpellAbilityAi {
             boolean cantAttack = false;
             boolean cantBlock = false;
             boolean cantActivate = false;
+            boolean selfUnblockable = false;
             boolean hasMayPlayFromGrave = false;
             String duration = sa.getParam("Duration");
             String matchStr = "Card.IsRemembered";
@@ -466,6 +429,11 @@ public class EffectAi extends SpellAbilityAi {
                 }
                 if (modes.contains(StaticAbilityMode.CantBlockBy) && matchStr.equals(params.get("ValidBlocker"))) {
                     cantBlock = true;
+                }
+                // "CARDNAME can't be blocked this turn" (Aetherling): by any creature, not only some
+                if (modes.contains(StaticAbilityMode.CantBlockBy) && matchStr.equals(params.get("ValidAttacker"))
+                        && !params.containsKey("ValidBlocker") && "Self".equals(sa.getParam("RememberObjects"))) {
+                    selfUnblockable = true;
                 }
                 if (modes.contains(StaticAbilityMode.CantBeActivated) && matchStr.equals(params.get("ValidCard"))) {
                     cantActivate = true;
@@ -518,6 +486,10 @@ public class EffectAi extends SpellAbilityAi {
                     return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
                 }
                 return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+            }
+
+            if (selfUnblockable && !sa.usesTargeting() && !cantAttack && !cantBlock && !cantActivate) {
+                return makeUnblockable(ai, sa, new CardCollection(sa.getHostCard()), false);
             }
 
             // TODO add more cases later
@@ -1009,5 +981,56 @@ public class EffectAi extends SpellAbilityAi {
             }
         }
         return false;
+    }
+
+    /**
+     * Make one of {@code candidates} unblockable in the first main phase when that finishes the opponent off, or lets a
+     * creature attack that would otherwise stay home. {@code addTarget} is false for "CARDNAME can't be blocked this
+     * turn" (Aetherling, Gearseeker Serpent): the effect is not targeted, the candidate is the host itself.
+     */
+    private static AiAbilityDecision makeUnblockable(final Player ai, final SpellAbility sa, CardCollection options, final boolean addTarget) {
+        final PhaseHandler phase = ai.getGame().getPhaseHandler();
+        if (ai.getOpponents().getCreaturesInPlay().isEmpty()) {
+            return new AiAbilityDecision(0, AiPlayDecision.AnotherTime);
+        }
+        options = CardLists.filterControlledBy(options, ai);
+        options = CardLists.filter(options, CombatUtil::canAttack);
+        if (sa.getPayCosts().hasTapCost()) {
+            options.remove(sa.getHostCard());
+        }
+        if (options.isEmpty()) {
+            return new AiAbilityDecision(0, AiPlayDecision.AnotherTime);
+        }
+        if (phase.is(PhaseType.MAIN1, ai)) {
+            int predictedLife = ai.getLife();
+            if (ai.canLoseLife() && !ai.cantLoseForZeroOrLessLife()) {
+                predictedLife = ComputerUtil.predictNextCombatsRemainingLife(ai, false, false, 0, options);
+            }
+            ComputerUtilCard.sortByEvaluateCreature(options);
+            for (Card card : options) {
+                if (!CombatUtil.canBeBlocked(card, ai.getOpponents().getCreaturesInPlay(), phase.getCombat())) {
+                    continue;
+                }
+                if (card.getNetPower() >= ai.getWeakestOpponent().getLife() && ai.getWeakestOpponent().canLoseLife() && !ai.getWeakestOpponent().cantLoseForZeroOrLessLife()) {
+                    // try to finish off the opponent with an unblockable creature
+                    if (addTarget) {
+                        sa.getTargets().add(card);
+                    }
+                    return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+                }
+                final Card copy = CardCopyService.getLKICopy(card);
+                String cantBeBlocked = "Mode$ CantBlockBy | ValidAttacker$ Creature.Self";
+                copy.addStaticAbility(cantBeBlocked);
+                copy.setSickness(false); // for some reason is copied as if having summoning sickness
+                // TODO: also check the case where the AI would attack with the creature but it will be traded, to avoid trading unfavorably?
+                if (predictedLife > 0 && ComputerUtilCard.doesSpecifiedCreatureAttackAI(ai, copy) && !ComputerUtilCard.doesCreatureAttackAI(ai, card)) {
+                    if (addTarget) {
+                        sa.getTargets().add(card);
+                    }
+                    return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+                }
+            }
+        }
+        return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
     }
 }
