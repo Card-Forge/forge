@@ -130,7 +130,7 @@
     {
       "type": "TextButton",
       "name": "openmap",
-      "text": "[%80]tr(lblZoom)",
+      "text": "[%80]tr(lblMap)",
       "width": 80,
       "height": 20,
       "x": 0,
