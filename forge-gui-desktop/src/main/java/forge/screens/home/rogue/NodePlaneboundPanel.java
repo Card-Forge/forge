@@ -41,6 +41,7 @@ public class NodePlaneboundPanel extends NodePanel implements ImageFetcher.Callb
   private static final int CARD_WIDTH = 250;  // Wider (was height)
   private static final int CARD_HEIGHT = 180; // Shorter (was width)
   private static final int FACE_DOWN_PLANE_SLEEVE_INDEX = 18;
+  private static final int ELITE_MARKER_SIZE = 16;
 
   private static final ImageIcon FLAME_ICON = createFlameIcon(14, 18);
   private static final ImageIcon PENTAGRAM_ICON = createPentagramIcon(14, 18);
@@ -123,7 +124,8 @@ public class NodePlaneboundPanel extends NodePanel implements ImageFetcher.Callb
 
     RoguePlaneboundType type = node.getPlaneboundType();
     if (type == RoguePlaneboundType.ELITE) {
-      JLabel star = new JLabel(FSkin.getImage(FSkinProp.IMG_STAR_FILLED).resize(16, 16).getIcon());
+      JLabel star = new JLabel(FSkin.getImage(FSkinProp.IMG_STAR_FILLED)
+          .resize(ELITE_MARKER_SIZE, ELITE_MARKER_SIZE).getIcon());
       star.setBorder(javax.swing.BorderFactory.createEmptyBorder(0, 0, 5, 0));
       star.setToolTipText(Localizer.getInstance().getMessage("lblRogueElitePlanebound"));
       pnlNameRow.add(star);
@@ -243,8 +245,7 @@ public class NodePlaneboundPanel extends NodePanel implements ImageFetcher.Callb
       avatar = FSkin.getIcon(FSkinProp.ICO_QUESTION);
     }
 
-    int size = Math.min(16, lblPlaneboundName.getFont().getSize());
-    lblPlaneboundName.setIcon(avatar.resize(size, size).getIcon());
+    lblPlaneboundName.setIcon(avatar.resize(ELITE_MARKER_SIZE, ELITE_MARKER_SIZE).getIcon());
   }
 
   @Override
