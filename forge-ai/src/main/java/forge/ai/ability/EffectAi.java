@@ -1031,32 +1031,31 @@ public class EffectAi extends SpellAbilityAi {
                 predictedLife = ComputerUtil.predictNextCombatsRemainingLife(ai, false, false, 0, options);
             }
             ComputerUtilCard.sortByEvaluateCreature(options);
-            final Player preferred = AiAttackController.choosePreferredDefenderPlayer(ai);
             for (Card card : options) {
-                // lethal: an opponent this creature can kill alone, judged against that opponent's own blockers
-                // (in multiplayer the creatures of another opponent can't block an attack on him)
-                for (Player opp : ai.getOpponents()) {
-                    if (card.getNetPower() < opp.getLife() || !opp.canLoseLife() || opp.cantLoseForZeroOrLessLife()
-                            || !CombatUtil.canAttack(card, opp)) {
-                        continue;
-                    }
-                    if (isBlockableBy(card, opp)) {
-                        // try to finish off the opponent with an unblockable creature
-                        if (addTarget) {
-                            sa.getTargets().add(card);
-                        }
-                        return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
-                    }
+                // play the attack out with the creature already unblockable, and judge everything against the
+                // defender that attack goes for: the lethal check and the blockers both use that same player
+                final Card copy = CardCopyService.getLKICopy(card);
+                copy.addStaticAbility("Mode$ CantBlockBy | ValidAttacker$ Creature.Self");
+                copy.setSickness(false); // for some reason is copied as if having summoning sickness
+                final Combat simulated = new Combat(ai);
+                new AiAttackController(ai, copy).declareAttackers(simulated);
+                if (!simulated.isAttacking(copy)) {
+                    continue; // it would not attack even unblockable
                 }
-                if (preferred == null || !isBlockableBy(card, preferred)) {
+                final Player defender = simulated.getDefenderPlayerByAttacker(copy);
+                if (defender == null || !isBlockableBy(card, defender)) {
                     continue; // nothing on the defending side can block it anyway: just attack
                 }
-                final Card copy = CardCopyService.getLKICopy(card);
-                String cantBeBlocked = "Mode$ CantBlockBy | ValidAttacker$ Creature.Self";
-                copy.addStaticAbility(cantBeBlocked);
-                copy.setSickness(false); // for some reason is copied as if having summoning sickness
+                if (card.getNetPower() >= defender.getLife() && defender.canLoseLife() && !defender.cantLoseForZeroOrLessLife()) {
+                    // finish off the opponent the attack goes for with an unblockable creature
+                    if (addTarget) {
+                        sa.getTargets().add(card);
+                    }
+                    return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+                }
                 // TODO: also check the case where the AI would attack with the creature but it will be traded, to avoid trading unfavorably?
-                if (predictedLife > 0 && ComputerUtilCard.doesSpecifiedCreatureAttackAI(ai, copy) && !ComputerUtilCard.doesCreatureAttackAI(ai, card)) {
+                if (predictedLife > 0 && !ComputerUtilCard.doesCreatureAttackAI(ai, card)) {
+                    // it stays home as it is, and attacks once it can't be blocked
                     if (addTarget) {
                         sa.getTargets().add(card);
                     }

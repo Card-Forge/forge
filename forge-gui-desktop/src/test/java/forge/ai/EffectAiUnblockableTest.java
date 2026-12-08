@@ -92,6 +92,27 @@ public class EffectAiUnblockableTest extends AITest {
                 ActivationGuard.problem(b.ai, b.unblockable));
     }
 
+    @Test
+    public void aetherlingThatStaysHomeAttacksOnceUnblockable() {
+        // not lethal: the opponent is at 20, and a Colossal Dreadmaw (6/6) would kill a blocked Aetherling (4/5) and
+        // survive, so Aetherling stays home; unblockable it hits for 4 at no risk, which the attack simulation takes
+        Game game = initAndCreateGame();
+        Player ai = game.getPlayers().get(1);
+        ai.setTeam(0);
+        Player opp = game.getPlayers().get(0);
+        opp.setTeam(1);
+        addCards("Island", 3, ai);
+        Card aetherling = addCard("Aetherling", ai);
+        aetherling.setSickness(false);
+        addCard("Colossal Dreadmaw", opp);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN1, ai);
+        game.getAction().checkStateEffects(true);
+
+        AssertJUnit.assertFalse("premise: Aetherling stays home while the Dreadmaw can block it",
+                ComputerUtilCard.doesCreatureAttackAI(ai, aetherling));
+        AssertJUnit.assertTrue("unblockable makes the attack worthwhile", willPlay(ai, effectAbility(aetherling)));
+    }
+
     // ===================================================================================== multiplayer
 
     /** Free-for-all: player 0 at {@code lifeA} with {@code bearsA} Grizzly Bears, player 2 at 20 with {@code bearsB}. */
