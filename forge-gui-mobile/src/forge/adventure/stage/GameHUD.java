@@ -41,7 +41,6 @@ import java.util.EnumSet;
 import forge.Forge;
 import forge.adventure.character.EnemySprite;
 import forge.adventure.character.CharacterSprite;
-import forge.adventure.data.AdventureQuestData;
 import forge.adventure.data.ItemData;
 import forge.adventure.player.AdventurePlayer;
 import forge.adventure.scene.DeckSelectScene;
@@ -418,14 +417,9 @@ public class GameHUD extends Stage {
         updateAbility();
         restorePlayerCollision();
         if (openMapActor != null) {
-            String val = "[%80]" + Forge.getLocalizer().getMessageorUseDefault("lblZoom", "Zoom");
-            for (AdventureQuestData adq : Current.player().getQuests()) {
-                if (adq.getTargetPOI() != null) {
-                    val = "[%80][+GPS] " + Forge.getLocalizer().getMessageorUseDefault("lblZoom", "Zoom");
-                    break;
-                }
-            }
-            openMapActor.setText(val);
+            boolean hasTarget = Current.player().getNavigationTarget() != null
+                    || Current.player().getQuests().stream().anyMatch(adq -> adq.getTargetPOI() != null);
+            openMapActor.setText("[%80]" + (hasTarget ? "[+GPS] " : "") + Forge.getLocalizer().getMessageorUseDefault("lblZoom", "Zoom"));
             openMapActor.layout();
         }
         if (MapStage.getInstance().isInMap())

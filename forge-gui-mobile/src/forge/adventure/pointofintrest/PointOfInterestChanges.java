@@ -34,6 +34,7 @@ public class PointOfInterestChanges implements SaveFileContent  {
     private boolean hadEnemiesOrRewards;
     private Boolean isBookmarked;
     private Boolean isVisited;
+    private String note;
 
     public static class Map extends HashMap<String,PointOfInterestChanges> implements SaveFileContent {
         @Override
@@ -91,6 +92,7 @@ public class PointOfInterestChanges implements SaveFileContent  {
         hadEnemiesOrRewards = data.readBool("hadEnemiesOrRewards");
         isBookmarked = (Boolean) data.readObject("isBookmarked");
         isVisited = (Boolean) data.readObject("isVisited");
+        note = data.readString("note");
     }
 
     @Override
@@ -106,6 +108,8 @@ public class PointOfInterestChanges implements SaveFileContent  {
         data.store("hadEnemiesOrRewards", hadEnemiesOrRewards);
         data.storeObject("isBookmarked", isBookmarked);
         data.storeObject("isVisited", isVisited);
+        if (note != null)
+            data.store("note", note);
         return data;
     }
 
@@ -201,6 +205,12 @@ public class PointOfInterestChanges implements SaveFileContent  {
             return false;
         return isBookmarked;
     }
+    public String getNote() {
+        return note == null ? "" : note;
+    }
+    public void setNote(String val) {
+        note = val.isEmpty() ? null : val;
+    }
     public void setIsBookmarked(boolean val) {
         isBookmarked = val;
     }
@@ -218,6 +228,15 @@ public class PointOfInterestChanges implements SaveFileContent  {
             floorsCleared.putIfAbsent(exitKey, false);
         }
         this.hadEnemiesOrRewards |= hadEnemiesOrRewards;
+    }
+
+    // Floors found so far: a deeper floor is unknown until the player sees an exit to it
+    public int getFloorCount() {
+        return floorsCleared.size();
+    }
+
+    public int getClearedFloorCount() {
+        return (int) floorsCleared.values().stream().filter(cleared -> cleared).count();
     }
 
     public boolean isCleared() {

@@ -28,10 +28,12 @@ import static forge.adventure.util.AdventureQuestController.QuestStatus.*;
 
 public class AdventureQuestController implements Serializable {
 
+    /** Tracks one quest, or none when null. The arrow then points to the quest's nearest objective. */
     public static void trackQuest(AdventureQuestData quest) {
         for (AdventureQuestData q: Current.player().getQuests()){
             q.isTracked = q.equals(quest);
         }
+        Current.player().setNavigationTarget(null);
     }
 
     public List<EnemyData> getExtraQuestSpawns(float difficultyFactor){
