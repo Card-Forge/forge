@@ -2916,6 +2916,31 @@ public class GameSimulationTest extends SimulationTest {
         AssertJUnit.assertEquals(handSize, simGame.getPlayers().get(1).getCardsIn(ZoneType.Hand).size());
     }
 
+    @Test
+    public void testEntersWithCountersArePutByItsController() {
+        // CR 122.6a: the opponent's Planar Incision returns the Bear under its owner's control,
+        // so the owner puts the +1/+1 counter and Stocking the Pantry triggers
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(1);
+        Player opp = game.getPlayers().get(0);
+        addCards("Island", 2, p);
+        Card bear = addCard("Runeclaw Bear", opp);
+        addCard("Stocking the Pantry", opp);
+        Card incision = addCardToZone("Planar Incision", p, ZoneType.Hand);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN1, p);
+        game.getAction().checkStateEffects(true);
+
+        SpellAbility sa = incision.getFirstSpellAbility();
+        sa.setActivatingPlayer(p);
+        sa.getTargets().add(bear);
+        GameSimulator sim = createSimulator(p);
+        sim.simulateSpellAbility(sa);
+        Game simGame = sim.getSimulatedGameState();
+
+        AssertJUnit.assertEquals(1, findCardWithName(simGame, "Runeclaw Bear").getCounters(CounterEnumType.P1P1));
+        AssertJUnit.assertEquals(1, findCardWithName(simGame, "Stocking the Pantry").getCounters(CounterEnumType.SUPPLY));
+    }
+
 
     // CR 605.1a, as of the 2026-08-07 rules update: an activated ability is not a mana ability if
     // its cost or effect moves a card to or from a library.

@@ -636,17 +636,6 @@ public class ChangeZoneEffect extends SpellAbilityEffect {
                         continue;
                     }
                 }
-                if (sa.hasParam("WithCountersType")) {
-                    int cAmount = AbilityUtils.calculateAmount(hostCard, sa.getParamOrDefault("WithCountersAmount", "1"), sa);
-                    GameEntityCounterTable table = new GameEntityCounterTable();
-                    moveParams.put(AbilityKey.CounterTable, table);
-                    for (String type : sa.getParam("WithCountersType").split(",")) {
-                        CounterType cType = CounterType.getType(type);
-                        table.put(activator, gameCard, cType, cAmount);
-                    }
-                } else if (sa.hasParam("WithNotedCounters")) {
-                    CountersNoteEffect.loadCounters(gameCard, hostCard, chooser, sa, moveParams);
-                }
                 if (sa.hasParam("GainControl")) {
                     final String g = sa.getParam("GainControl");
                     Player newController = g.equals("True") ? activator :
@@ -657,6 +646,18 @@ public class ChangeZoneEffect extends SpellAbilityEffect {
                         }
                         gameCard.setController(newController, game.getNextTimestamp());
                     }
+                }
+                if (sa.hasParam("WithCountersType")) {
+                    int cAmount = AbilityUtils.calculateAmount(hostCard, sa.getParamOrDefault("WithCountersAmount", "1"), sa);
+                    GameEntityCounterTable table = new GameEntityCounterTable();
+                    moveParams.put(AbilityKey.CounterTable, table);
+                    for (String type : sa.getParam("WithCountersType").split(",")) {
+                        CounterType cType = CounterType.getType(type);
+                        // CR 122.6a the controller it enters under puts them
+                        table.put(gameCard.getController(), gameCard, cType, cAmount);
+                    }
+                } else if (sa.hasParam("WithNotedCounters")) {
+                    CountersNoteEffect.loadCounters(gameCard, hostCard, chooser, sa, moveParams);
                 }
                 if (sa.hasParam("AttachedTo")) {
                     CardCollection list = AbilityUtils.getDefinedCards(hostCard, sa.getParam("AttachedTo"), sa);
