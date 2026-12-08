@@ -55,6 +55,7 @@ import forge.game.replacement.ReplacementLayer;
 import forge.game.replacement.ReplacementType;
 import forge.game.spellability.*;
 import forge.game.staticability.StaticAbility;
+import forge.game.staticability.StaticAbilityCantAttackBlock;
 import forge.game.staticability.StaticAbilityDisableTriggers;
 import forge.game.staticability.StaticAbilityMode;
 import forge.game.staticability.StaticAbilityMustTarget;
@@ -1738,19 +1739,76 @@ public class AiController {
                 combat.addAttacker(e.getKey(), e.getValue());
             }
         }
-        // Sure damage is not called back: an attacker that no creature of theirs can block was weighed by the heuristics
-        // against staying home as a blocker already, and the rollouts value a point of damage far below a creature on
-        // the board (so they would withdraw any attacker whose attack costs it anything, or that is simply tapped).
+        // Keep the heuristics' attackers when every legal block is harmless, or lethal trample damage still gets through.
         final Integer max = combat.getAttackConstraints().getGlobalRestrictions().getMax();
         for (final Map.Entry<Card, GameEntity> e : before.entrySet()) {
             final Card c = e.getKey();
             if (combat.isAttacking(c) || max != null && combat.getAttackers().size() >= max
                     || !CombatUtil.canAttack(c, e.getValue())
-                    || AiAttackController.canBeBlockedByAnyOpponent(c) && !backedByATrick(c)) {
+                    || !backedByATrick(c) && !safeAgainstEveryBlock(c, e.getValue())) {
                 continue;
             }
             combat.addAttacker(c, e.getValue());
         }
+    }
+
+    /** Whether the most restrictive block by the actual defender leaves the attacker safe or trample damage through. */
+    private boolean safeAgainstEveryBlock(final Card attacker, final GameEntity defender) {
+        if (AiAttackController.isLostByAttacking(attacker)) {
+            return false;
+        }
+        final Player defendingPlayer;
+        if (defender instanceof Player) {
+            defendingPlayer = (Player) defender;
+            if (AiAttackController.isDamageProtected(defendingPlayer, attacker)) {
+                return false;
+            }
+        } else if (defender instanceof Card) {
+            final Card defenderCard = (Card) defender;
+            defendingPlayer = defenderCard.isBattle() ? defenderCard.getProtectingPlayer() : defenderCard.getController();
+        } else {
+            return false;
+        }
+        if (defendingPlayer == null || !defendingPlayer.isOpponentOf(player)) {
+            return false;
+        }
+
+        final List<Card> blockers = new ArrayList<>();
+        for (final Card blocker : defendingPlayer.getCreaturesInPlay()) {
+            if (CombatUtil.canBlock(attacker, blocker)) {
+                blockers.add(blocker);
+            }
+        }
+        final int minBlockers = StaticAbilityCantAttackBlock.getMinMaxBlocker(attacker, defendingPlayer).getLeft();
+        final int maxBlockers = StaticAbilityCantAttackBlock.getMinMaxBlocker(attacker, defendingPlayer).getRight();
+        if (blockers.size() < minBlockers) {
+            return true; // e.g. one potential blocker cannot block a creature with menace
+        }
+        if (blockers.size() > maxBlockers) {
+            return false; // conservatively defer when the defender cannot legally use every potential blocker
+        }
+
+        // A single combat containing every potential blocker is a conservative worst-case block for this defender.
+        final Combat worstCase = new Combat(player);
+        worstCase.addAttacker(attacker, defender);
+        for (final Card blocker : blockers) {
+            worstCase.addBlocker(attacker, blocker);
+        }
+        if (!ComputerUtilCombat.combatantWouldBeDestroyed(player, attacker, worstCase)) {
+            return true;
+        }
+        // Combat damage is assigned simultaneously: a normal-damage blocker can kill the trampler after lethal
+        // damage has been assigned to it. Preserve that attack only when the damage through is itself lethal.
+        if (!attacker.hasKeyword(Keyword.TRAMPLE) || !(defender instanceof Player)) {
+            return false;
+        }
+        final int damageThrough = AiAttackController.blockedTramplerDamage(attacker, blockers, worstCase);
+        if (attacker.hasKeyword(Keyword.INFECT)) {
+            return defendingPlayer.canReceiveCounters(CounterEnumType.POISON)
+                    && defendingPlayer.getPoisonCounters() + damageThrough >= game.getRules().getPoisonCountersToLose();
+        }
+        return defendingPlayer.canLoseLife() && !defendingPlayer.cantLoseForZeroOrLessLife()
+                && damageThrough >= defendingPlayer.getLife();
     }
 
     /**
@@ -3233,6 +3291,9 @@ public class AiController {
         }
 
         sa.setActivatingPlayer(player);
+        if (sa.isEquip()) {
+            return false; // Equipment activation and target choice must come from AttachAi, not broad MC discovery.
+        }
 
         if (!ComputerUtilCost.canPaySourceStateCost(sa, player)) {
             return false; // a tapped or summoning-sick source cannot pay its own {T}, whatever the heuristics said of the ability
