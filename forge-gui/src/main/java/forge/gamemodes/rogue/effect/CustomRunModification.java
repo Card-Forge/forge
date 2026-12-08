@@ -9,9 +9,13 @@ import forge.gamemodes.rogue.CodexHelper;
 import forge.gamemodes.rogue.RogueConfig;
 import forge.gamemodes.rogue.RogueCustomDeckGenerator;
 import forge.gamemodes.rogue.RogueDeck;
+import forge.gamemodes.rogue.RoguePlanebound;
+import forge.gamemodes.rogue.RoguePlaneboundDeckGenerator;
+import forge.gamemodes.rogue.RoguePlaneboundDeckGenerator.GeneratedDeck;
 import forge.gamemodes.rogue.RogueRun;
 import forge.gamemodes.rogue.path.NodeBazaar;
 import forge.gamemodes.rogue.path.NodeChest;
+import forge.gamemodes.rogue.path.NodePlanebound;
 import forge.gamemodes.rogue.path.RoguePathNode;
 import forge.item.PaperCard;
 import forge.item.PaperCardPredicates;
@@ -176,6 +180,40 @@ public enum CustomRunModification implements RogueEffect {
             }
         }
     },
+    RANDOM_PLANES("custom:random_planes", "Random Planes",
+        "Give each Planebound a random Plane, including when Random Planebounds is enabled.", true) {
+        @Override
+        public void afterPathGeneration(RogueRun run) {
+            if (!run.getActiveCustomRunModifications().contains(RANDOM_PLANEBOUNDS)) {
+                run.getPath().updatePlanebounds(node -> true, CustomRunModification::randomizePlane);
+            }
+        }
+
+        @Override
+        public void onPathNodeReroll(PathUpdateContext ctx, RogueRun run) {
+            if (!run.getActiveCustomRunModifications().contains(RANDOM_PLANEBOUNDS)
+                    && run.getCurrentNode() instanceof NodePlanebound node) {
+                randomizePlane(node);
+            }
+        }
+    },
+    RANDOM_PLANEBOUNDS("custom:random_planebounds", "Random Planebounds",
+        "Replace Planebounds with generated Commander decks up to Bracket 3, with a matching Plane when possible.", true) {
+        @Override
+        public void afterPathGeneration(RogueRun run) {
+            List<PaperCard> commanders = RogueCustomDeckGenerator.getEligibleCommanders();
+            boolean randomPlane = run.getActiveCustomRunModifications().contains(RANDOM_PLANES);
+            run.getPath().updatePlanebounds(node -> true, node -> randomizePlanebound(node, commanders, randomPlane));
+        }
+
+        @Override
+        public void onPathNodeReroll(PathUpdateContext ctx, RogueRun run) {
+            if (run.getCurrentNode() instanceof NodePlanebound node) {
+                randomizePlanebound(node, RogueCustomDeckGenerator.getEligibleCommanders(),
+                    run.getActiveCustomRunModifications().contains(RANDOM_PLANES));
+            }
+        }
+    },
     VOID("custom:void", "Void",
         "No Planes or Planar Die are added for any battle.", true) {
         @Override
@@ -196,6 +234,21 @@ public enum CustomRunModification implements RogueEffect {
             ctx.remainingRerolls = 0;
         }
     };
+
+    private static void randomizePlane(NodePlanebound node) {
+        node.setRoguePlanebound(node.getRoguePlanebound().withPlane(RogueConfig.getRandomPlaneName()));
+    }
+
+    private static void randomizePlanebound(NodePlanebound node, List<PaperCard> commanders, boolean randomPlane) {
+        GeneratedDeck generated = RoguePlaneboundDeckGenerator.generateRandom(commanders, randomPlane);
+        if (generated != null) {
+            RoguePlanebound original = node.getRoguePlanebound();
+            node.setRoguePlanebound(RoguePlanebound.generated(generated.deck(), generated.planeName(),
+                original.deckPath(), original.type(), original.minRow()));
+        } else if (randomPlane) {
+            randomizePlane(node);
+        }
+    }
 
     private final String id;
     private final String displayName;
