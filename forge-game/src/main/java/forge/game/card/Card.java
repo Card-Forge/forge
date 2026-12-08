@@ -4441,19 +4441,24 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         if (isInPlay() && !isCreature()) {
             return new StatBreakdown();
         }
-        return new StatBreakdown(getCurrentPower(), getTempPowerBoost(), getPowerBonusFromCounters());
+        return new StatBreakdown(getCurrentPower(), getTempPowerBoostExact(), getPowerBonusFromCountersExact());
     }
     public final int getUnswitchedPower() {
         return getUnswitchedPowerBreakdown().getTotal();
     }
 
     public final int getPowerBonusFromCounters() {
+        return saturatedInt(getPowerBonusFromCountersExact());
+    }
+    // unclamped, so the stat total can be summed exactly before it is clamped once
+    private long getPowerBonusFromCountersExact() {
         if (!hasCounters()) {
             return 0;
         }
-        return getCounters(CounterEnumType.P1P1) + getCounters(CounterEnumType.P1P2) + getCounters(CounterEnumType.P1P0)
-                - getCounters(CounterEnumType.M1M1) + 2 * getCounters(CounterEnumType.P2P2) - 2 * getCounters(CounterEnumType.M2M1)
-                - 2 * getCounters(CounterEnumType.M2M2) - getCounters(CounterEnumType.M1M0) + 2 * getCounters(CounterEnumType.P2P0);
+        // long arithmetic: 2 * a huge counter count must not wrap
+        return ((long) getCounters(CounterEnumType.P1P1) + getCounters(CounterEnumType.P1P2) + getCounters(CounterEnumType.P1P0)
+                - getCounters(CounterEnumType.M1M1) + 2L * getCounters(CounterEnumType.P2P2) - 2L * getCounters(CounterEnumType.M2M1)
+                - 2L * getCounters(CounterEnumType.M2M2) - getCounters(CounterEnumType.M1M0) + 2L * getCounters(CounterEnumType.P2P0));
     }
 
     public final StatBreakdown getNetPowerBreakdown() {
@@ -4483,18 +4488,19 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         public final int currentValue;
         public final int tempBoost;
         public final int bonusFromCounters;
+        // the parts are clamped for display, the total is summed from the unclamped parts and clamped once
+        private final int total;
         public StatBreakdown() {
-            this.currentValue = 0;
-            this.tempBoost = 0;
-            this.bonusFromCounters = 0;
+            this(0, 0, 0);
         }
-        public StatBreakdown(int currentValue, int tempBoost, int bonusFromCounters) {
-            this.currentValue = currentValue;
-            this.tempBoost = tempBoost;
-            this.bonusFromCounters = bonusFromCounters;
+        public StatBreakdown(long currentValue, long tempBoost, long bonusFromCounters) {
+            this.currentValue = saturatedInt(currentValue);
+            this.tempBoost = saturatedInt(tempBoost);
+            this.bonusFromCounters = saturatedInt(bonusFromCounters);
+            this.total = saturatedInt(currentValue + tempBoost + bonusFromCounters);
         }
         public int getTotal() {
-            return saturatedInt((long) currentValue + tempBoost + bonusFromCounters);
+            return total;
         }
         @Override
         public String toString() {
@@ -4507,20 +4513,25 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         if (isInPlay() && !isCreature()) {
             return new StatBreakdown();
         }
-        return new StatBreakdown(getCurrentToughness(), getTempToughnessBoost(), getToughnessBonusFromCounters());
+        return new StatBreakdown(getCurrentToughness(), getTempToughnessBoostExact(), getToughnessBonusFromCountersExact());
     }
     public final int getUnswitchedToughness() {
         return getUnswitchedToughnessBreakdown().getTotal();
     }
 
     public final int getToughnessBonusFromCounters() {
+        return saturatedInt(getToughnessBonusFromCountersExact());
+    }
+    // unclamped, so the stat total can be summed exactly before it is clamped once
+    private long getToughnessBonusFromCountersExact() {
         if (!hasCounters()) {
             return 0;
         }
-        return getCounters(CounterEnumType.P1P1) + 2 * getCounters(CounterEnumType.P1P2) - getCounters(CounterEnumType.M1M1)
-                + getCounters(CounterEnumType.P0P1) - 2 * getCounters(CounterEnumType.M0M2) + 2 * getCounters(CounterEnumType.P2P2)
-                - getCounters(CounterEnumType.M0M1) - getCounters(CounterEnumType.M2M1) - 2 * getCounters(CounterEnumType.M2M2)
-                + 2 * getCounters(CounterEnumType.P0P2);
+        // long arithmetic: 2 * a huge counter count must not wrap
+        return ((long) getCounters(CounterEnumType.P1P1) + 2L * getCounters(CounterEnumType.P1P2) - getCounters(CounterEnumType.M1M1)
+                + getCounters(CounterEnumType.P0P1) - 2L * getCounters(CounterEnumType.M0M2) + 2L * getCounters(CounterEnumType.P2P2)
+                - getCounters(CounterEnumType.M0M1) - getCounters(CounterEnumType.M2M1) - 2L * getCounters(CounterEnumType.M2M2)
+                + 2L * getCounters(CounterEnumType.P0P2));
     }
 
     public final StatBreakdown getNetToughnessBreakdown() {
@@ -4553,19 +4564,25 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
             return getNetToughnessBreakdown().getTotal();
         }
 
-        int multiple = 1;
+        final int power = getNetPowerBreakdown().getTotal();
         if (negateCombatAssignedDamage()) {
-            multiple = -1;
+            // -Integer.MIN_VALUE wraps back to Integer.MIN_VALUE, so negate in long and clamp
+            return saturatedInt(-(long) power);
         }
-
-        return getNetPowerBreakdown().getTotal() * multiple;
+        return power;
     }
 
     public final int getTempPowerBoost() {
-        return saturatedInt(boostPT.values().stream().mapToLong(Pair::getLeft).sum());
+        return saturatedInt(getTempPowerBoostExact());
     }
     public final int getTempToughnessBoost() {
-        return saturatedInt(boostPT.values().stream().mapToLong(Pair::getRight).sum());
+        return saturatedInt(getTempToughnessBoostExact());
+    }
+    private long getTempPowerBoostExact() {
+        return boostPT.values().stream().mapToLong(Pair::getLeft).sum();
+    }
+    private long getTempToughnessBoostExact() {
+        return boostPT.values().stream().mapToLong(Pair::getRight).sum();
     }
 
     /** Clamp a long to the int range instead of letting it wrap around (e.g. after repeated doubling). */
