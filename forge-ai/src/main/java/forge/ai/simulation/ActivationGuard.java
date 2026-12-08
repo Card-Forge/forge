@@ -999,7 +999,8 @@ public final class ActivationGuard {
      *   <li>Adapt (Emperor of Bones, Sharktocrab): nothing happens while the creature has a +1/+1 counter, unless a
      *   static ability lets it adapt anyway;</li>
      *   <li>Monstrosity: nothing happens to a creature that is already monstrous;</li>
-     *   <li>a keyword ability ("{1}: gains flying until end of turn") when the creature has all the keywords already.</li>
+     *   <li>a keyword ability ("{1}: gains flying until end of turn") when the creature has all the keywords already;</li>
+     *   <li>"CARDNAME can't be blocked this turn" (Aetherling) when no opposing creature can block it already.</li>
      * </ul>
      * The activation costs mana and gains nothing, and Flat Monte Carlo cannot tell a repeat from the first.
      */
@@ -1024,6 +1025,12 @@ public final class ActivationGuard {
             return true;
         }
         if (alreadyAnimated(node, host)) {
+            return true;
+        }
+        // judged against the real blockers: StaticAbilityCantAttackBlock.cantBlockBy(host, null) is never true, its
+        // ValidDefender check needs a blocker. No creature that could still block it means the mana is wasted.
+        if (forge.ai.ability.EffectAi.isSelfUnblockableEffect(node) && !CombatUtil.canBeBlocked(host,
+                host.getController().getOpponents().getCreaturesInPlay(), host.getGame().getCombat())) {
             return true;
         }
         if (node.getApi() == ApiType.Pump && node.hasParam("KW")) {

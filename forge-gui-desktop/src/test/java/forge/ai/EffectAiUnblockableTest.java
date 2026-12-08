@@ -6,6 +6,7 @@ import org.testng.annotations.Test;
 import forge.game.Game;
 import forge.game.ability.AbilityUtils;
 import forge.game.ability.ApiType;
+import forge.ai.simulation.ActivationGuard;
 import forge.game.card.Card;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
@@ -78,6 +79,17 @@ public class EffectAiUnblockableTest extends AITest {
         b.unblockable.setActivatingPlayer(b.ai);
         AbilityUtils.resolve(b.unblockable);
         AssertJUnit.assertFalse("already can't be blocked", willPlay(b.ai, b.unblockable));
+    }
+
+    @Test
+    public void activationGuardOffersItOnlyOnce() {
+        Board b = aetherlingBoard(4, PhaseType.MAIN1);
+        b.unblockable.setActivatingPlayer(b.ai);
+        AssertJUnit.assertNull("not unblockable yet: worth offering", ActivationGuard.problem(b.ai, b.unblockable));
+
+        AbilityUtils.resolve(b.unblockable);
+        AssertJUnit.assertNotNull("already can't be blocked: a second activation wastes the mana",
+                ActivationGuard.problem(b.ai, b.unblockable));
     }
 
     @Test

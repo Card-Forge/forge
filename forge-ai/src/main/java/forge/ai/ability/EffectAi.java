@@ -412,7 +412,6 @@ public class EffectAi extends SpellAbilityAi {
             boolean cantAttack = false;
             boolean cantBlock = false;
             boolean cantActivate = false;
-            boolean selfUnblockable = false;
             boolean hasMayPlayFromGrave = false;
             String duration = sa.getParam("Duration");
             String matchStr = "Card.IsRemembered";
@@ -429,11 +428,6 @@ public class EffectAi extends SpellAbilityAi {
                 }
                 if (modes.contains(StaticAbilityMode.CantBlockBy) && matchStr.equals(params.get("ValidBlocker"))) {
                     cantBlock = true;
-                }
-                // "CARDNAME can't be blocked this turn" (Aetherling): by any creature, not only some
-                if (modes.contains(StaticAbilityMode.CantBlockBy) && matchStr.equals(params.get("ValidAttacker"))
-                        && !params.containsKey("ValidBlocker") && "Self".equals(sa.getParam("RememberObjects"))) {
-                    selfUnblockable = true;
                 }
                 if (modes.contains(StaticAbilityMode.CantBeActivated) && matchStr.equals(params.get("ValidCard"))) {
                     cantActivate = true;
@@ -488,7 +482,7 @@ public class EffectAi extends SpellAbilityAi {
                 return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
             }
 
-            if (selfUnblockable && !sa.usesTargeting() && !cantAttack && !cantBlock && !cantActivate) {
+            if (isSelfUnblockableEffect(sa) && !cantAttack && !cantBlock && !cantActivate) {
                 return makeUnblockable(ai, sa, new CardCollection(sa.getHostCard()), false);
             }
 
@@ -978,6 +972,25 @@ public class EffectAi extends SpellAbilityAi {
                 if (term.equals("Creature")) {
                     return true;
                 }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * "CARDNAME can't be blocked this turn" (Aetherling, Gearseeker Serpent): an untargeted Effect that remembers its
+     * host and gives it a CantBlockBy static against every blocker (no ValidBlocker restriction).
+     */
+    public static boolean isSelfUnblockableEffect(final SpellAbility sa) {
+        if (sa == null || sa.getApi() != ApiType.Effect || sa.usesTargeting()
+                || !"Self".equals(sa.getParam("RememberObjects")) || !sa.hasParam("StaticAbilities")) {
+            return false;
+        }
+        for (String st : sa.getParam("StaticAbilities").split(",")) {
+            Map<String, String> params = FileSection.parseToMap(sa.getSVar(st), FileSection.DOLLAR_SIGN_KV_SEPARATOR);
+            if (StaticAbilityMode.setValueOf(params.get("Mode")).contains(StaticAbilityMode.CantBlockBy)
+                    && "Card.IsRemembered".equals(params.get("ValidAttacker")) && !params.containsKey("ValidBlocker")) {
+                return true;
             }
         }
         return false;
