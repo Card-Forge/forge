@@ -5157,6 +5157,55 @@ public class AiReportScenarioTest extends AITest {
                 controller.safeAgainstEveryBlock(attacker, opponent));
     }
 
+    @Test
+    public void flatMcAttackSafetyAppliesBlockLimitToTheWholeDefendingTeam() {
+        final Game game = initAndCreateThreePlayerGame();
+        game.getRules().addAppliedVariant(forge.game.GameType.TwoHeadedGiant);
+        final Player opponent = game.getPlayers().get(0);
+        final Player ai = game.getPlayers().get(1);
+        final Player opponentTeammate = game.getPlayers().get(2);
+        ai.setTeam(1);
+        opponent.setTeam(2);
+        opponentTeammate.setTeam(2);
+
+        final Card attacker = addCard("Craw Wurm", ai); // 6/4: either 3/3 alone cannot kill it, both together can
+        addCard("Hill Giant", opponent);
+        addCard("Hill Giant", opponentTeammate);
+        game.getAction().checkStateEffects(true);
+        final AiController controller = new AiController(ai, game);
+        AssertJUnit.assertFalse("both teammates' creatures can gang block and kill the attacker",
+                controller.safeAgainstEveryBlock(attacker, opponent));
+
+        addCard("Dueling Grounds", opponent);
+        game.getAction().checkStateEffects(true);
+        AssertJUnit.assertTrue("only one creature of the whole team can block",
+                controller.safeAgainstEveryBlock(attacker, opponent));
+
+        addCard("Deadly Recluse", opponentTeammate);
+        game.getAction().checkStateEffects(true);
+        AssertJUnit.assertFalse("one of the legal single blocks kills the attacker",
+                controller.safeAgainstEveryBlock(attacker, opponent));
+    }
+
+    @Test
+    public void flatMcAttackSafetyIgnoresBlocksThatBreakGroupRestrictions() {
+        final Game game = initAndCreateGame();
+        final Player opponent = game.getPlayers().get(0);
+        final Player ai = game.getPlayers().get(1);
+        final Card attacker = addCard("Grizzly Bears", ai);
+        addCard("Mogg Flunkies", opponent); // 3/3, can't attack or block alone
+        addCard("Wall of Wood", opponent); // 0/3
+        game.getAction().checkStateEffects(true);
+        final AiController controller = new AiController(ai, game);
+        AssertJUnit.assertFalse("the Flunkies can block together with the Wall",
+                controller.safeAgainstEveryBlock(attacker, opponent));
+
+        addCard("Dueling Grounds", opponent);
+        game.getAction().checkStateEffects(true);
+        AssertJUnit.assertTrue("the Flunkies would have to block alone",
+                controller.safeAgainstEveryBlock(attacker, opponent));
+    }
+
     @AfterClass
     public void printSummary() {
         System.out.println("===== AI report scenarios (profile: " + (PROFILE.isEmpty() ? "default" : PROFILE) + ", FlatMC: " + FLAT_MC + ") =====");

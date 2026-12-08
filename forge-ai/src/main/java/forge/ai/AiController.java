@@ -118,6 +118,8 @@ public class AiController {
     private static final int FLAT_MC_MAX_SLOW_TRIPS = 3;
     /** Good decisions in a row that give back one step of the search a slow spell took away. */
     private static final int FLAT_MC_RECOVER_DECISIONS = 25;
+    /** Above this many possible blocks, safeAgainstEveryBlock gives up rather than checking each one. */
+    private static final int MAX_BLOCKS_CHECKED = 100;
     /** Per player switch for comparisons and tests: null follows the game-wide setting. */
     private Boolean flatMcOverride;
     private Boolean flatMcMaxOverride;
@@ -1753,7 +1755,7 @@ public class AiController {
         }
     }
 
-    /** Whether the most restrictive block by the actual defender leaves the attacker safe or trample damage through. */
+    /** Whether every legal block by the actual defender leaves the attacker safe or lethal trample damage through. */
     boolean safeAgainstEveryBlock(final Card attacker, final GameEntity defender) {
         if (AiAttackController.isLostByAttacking(attacker)) {
             return false;
@@ -1776,34 +1778,43 @@ public class AiController {
 
         final List<Card> blockers = new ArrayList<>();
         for (final Player blockingPlayer : defendingPlayer.getSharedTeam()) {
-            final List<Card> playerBlockers = new ArrayList<>();
             for (final Card blocker : blockingPlayer.getCreaturesInPlay()) {
                 if (CombatUtil.canBlock(attacker, blocker)) {
-                    playerBlockers.add(blocker);
+                    blockers.add(blocker);
                 }
             }
-            // If this player has more potential blockers than the rules allow, do not assume they can all gang block.
-            if (playerBlockers.size() > StaticAbilityBlockRestrict.blockRestrictNum(blockingPlayer)) {
-                return false;
-            }
-            blockers.addAll(playerBlockers);
         }
-        final int minBlockers = StaticAbilityCantAttackBlock.getMinMaxBlocker(attacker, defendingPlayer).getLeft();
-        final int maxBlockers = StaticAbilityCantAttackBlock.getMinMaxBlocker(attacker, defendingPlayer).getRight();
-        if (blockers.size() < minBlockers) {
-            return true; // e.g. one potential blocker cannot block a creature with menace
-        }
-        if (blockers.size() > maxBlockers) {
-            return false; // conservatively defer when the defender cannot legally use every potential blocker
+        // Both limits apply to the defending team's combined block (CR 805.10d).
+        final int blockSize = Math.min(blockers.size(), Math.min(StaticAbilityBlockRestrict.blockRestrictNum(defendingPlayer),
+                StaticAbilityCantAttackBlock.getMinMaxBlocker(attacker, defendingPlayer).getRight()));
+        if (blockSize <= 0) {
+            return true;
         }
 
-        // A single combat containing every potential blocker is a conservative worst-case block for this defender.
-        final Combat worstCase = new Combat(player);
-        worstCase.addAttacker(attacker, defender);
-        for (final Card blocker : blockers) {
-            worstCase.addBlocker(attacker, blocker);
+        // Only the largest blocks need checking: adding a blocker never breaks a restriction that depends on the others.
+        final Set<Set<Card>> blocks = Sets.combinations(new LinkedHashSet<>(blockers), blockSize);
+        if (blocks.size() > MAX_BLOCKS_CHECKED) {
+            return false; // too many to check, so leave the attacker where the rollouts put it
         }
-        if (!ComputerUtilCombat.combatantWouldBeDestroyed(player, attacker, worstCase)) {
+        for (final Set<Card> block : blocks) {
+            final Combat combat = new Combat(player);
+            combat.addAttacker(attacker, defender);
+            for (final Card blocker : block) {
+                combat.addBlocker(attacker, blocker);
+            }
+            final List<Card> blocking = new ArrayList<>(block);
+            if (CombatUtil.validateBlockRestrictions(combat, defendingPlayer, blocking) == null
+                    && !safeAgainstBlock(attacker, defender, defendingPlayer, blocking, combat)) {
+                return false;
+            }
+        }
+        return true; // includes having no legal block at all, e.g. one potential blocker against menace
+    }
+
+    /** Whether the attacker survives this block, or tramples over it for lethal damage. */
+    private boolean safeAgainstBlock(final Card attacker, final GameEntity defender, final Player defendingPlayer,
+            final List<Card> blockers, final Combat combat) {
+        if (!ComputerUtilCombat.combatantWouldBeDestroyed(player, attacker, combat)) {
             return true;
         }
         // Combat damage is assigned simultaneously: a normal-damage blocker can kill the trampler after lethal
@@ -1811,7 +1822,7 @@ public class AiController {
         if (!attacker.hasKeyword(Keyword.TRAMPLE) || !(defender instanceof Player)) {
             return false;
         }
-        final int damageThrough = AiAttackController.blockedTramplerDamage(attacker, blockers, worstCase);
+        final int damageThrough = AiAttackController.blockedTramplerDamage(attacker, blockers, combat);
         if (damageThrough <= 0 || ComputerUtilCombat.isCombatDamagePrevented(attacker, defendingPlayer, damageThrough)) {
             return false;
         }
