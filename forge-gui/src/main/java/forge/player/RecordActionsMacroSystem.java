@@ -77,6 +77,8 @@ public class RecordActionsMacroSystem implements IMacroSystem {
 
     /** The loop iteration being played back. */
     private final List<PlayerAction> actions = Lists.newArrayList();
+    /** The recorded ability of the mana source playback is clicking, which the payment's chooser takes as its answer. */
+    private String replayedManaAbility;
     /** Read by the prompt on the UI thread while playback changes it. */
     private final List<PlayerAction> playbackActions = new CopyOnWriteArrayList<>();
     private int repeatIteration;
@@ -1145,12 +1147,29 @@ public class RecordActionsMacroSystem implements IMacroSystem {
     }
 
     private boolean activateRecordedManaSource(final Card card, final PlayerAction action) {
-        if (card == null || card.isTapped() || card.getManaAbilities().isEmpty()
-                || !playerControllerHuman.selectCard(card.getView(), null, null)) {
+        if (card == null || card.isTapped() || card.getManaAbilities().isEmpty()) {
             return false;
+        }
+        replayedManaAbility = action instanceof SelectCardAction select ? select.getAbilityDescription() : null;
+        try {
+            if (!playerControllerHuman.selectCard(card.getView(), null, null)) {
+                return false;
+            }
+        } finally {
+            replayedManaAbility = null;
         }
         debug("using future mana source " + action.describe());
         return true;
+    }
+
+    @Override
+    public SpellAbility rememberedManaAbility(final List<SpellAbility> choices) {
+        for (final SpellAbility choice : choices) {
+            if (choice.toUnsuppressedString().equals(replayedManaAbility)) {
+                return choice;
+            }
+        }
+        return null;
     }
 
     private boolean isControlledByPlayer(final Card card) {
@@ -1258,7 +1277,8 @@ public class RecordActionsMacroSystem implements IMacroSystem {
         } else {
             GameEntityView gev = action.getGameEntityView();
             if (gev instanceof CardView cardView) {
-                return debugResult(action, selectCard(cardView));
+                return debugResult(action, selectCard(cardView,
+                        action instanceof SelectCardAction select ? select.getAbilityDescription() : null));
             } else if (gev instanceof PlayerView playerView) {
                 return debugResult(action, selectPlayer(playerView));
             }
@@ -1273,12 +1293,12 @@ public class RecordActionsMacroSystem implements IMacroSystem {
         }
 
         final Card card = findCard(cardView);
-        return card != null && activateAbility(input, action, card);
+        return card != null && activateAbility(input, card, action.getAbilityDescription());
     }
 
-    private boolean activateAbility(final InputPassPriority input, final ActivateAbilityAction action, final Card card) {
+    private boolean activateAbility(final InputPassPriority input, final Card card, final String abilityDescription) {
         for (final SpellAbility ability : card.getAllPossibleAbilities(playerControllerHuman.getPlayer(), true)) {
-            if (ability.toUnsuppressedString().equals(action.getAbilityDescription())) {
+            if (ability.toUnsuppressedString().equals(abilityDescription)) {
                 return input.selectAbility(ability);
             }
         }
@@ -1294,7 +1314,7 @@ public class RecordActionsMacroSystem implements IMacroSystem {
         return player != null && targetInput.selectPlayerForMacro(player, null);
     }
 
-    private boolean selectCard(final CardView cardView) {
+    private boolean selectCard(final CardView cardView, final String abilityDescription) {
         final Input inp = playerControllerHuman.getInputProxy().getInput();
         if (inp instanceof InputSelectEntitiesFromList<?> selectInput) {
             final Card choice = findListChoice(cardView, selectInput);
@@ -1314,8 +1334,8 @@ public class RecordActionsMacroSystem implements IMacroSystem {
             if (abilities.size() == 1) {
                 return passPriorityInput.selectAbility(abilities.get(0));
             }
-            return playerControllerHuman.selectCard(directCard.getView(), null, null)
-                    && passPriorityInput.getChosenSa() != null;
+            return activateAbility(passPriorityInput, directCard, abilityDescription)
+                    || playerControllerHuman.selectCard(directCard.getView(), null, null) && passPriorityInput.getChosenSa() != null;
         }
         if (directCard != null && playerControllerHuman.selectCard(directCard.getView(), null, null)) {
             return true;

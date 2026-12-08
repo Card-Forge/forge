@@ -3012,9 +3012,13 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
     public boolean selectCard(final CardView cardView, final List<CardView> otherCardViewsToSelect,
                               final ITriggerEvent triggerEvent) {
         final PlayerAction.Prompt prompt = currentPrompt();
+        final Input input = inputQueue.getInput();
         final boolean selected = inputProxy.selectCard(cardView, otherCardViewsToSelect, triggerEvent);
-        if (selected) {
-            macros().addRememberedAction(new SelectCardAction(cardView, prompt));
+        // mana payment records each mana ability it activates itself
+        if (selected && !(input instanceof InputPayMana)) {
+            final List<SpellAbility> chosen = input instanceof InputPassPriority priorityInput ? priorityInput.getChosenSa() : null;
+            final String ability = chosen == null || chosen.isEmpty() ? null : chosen.get(0).toUnsuppressedString();
+            macros().addRememberedAction(new SelectCardAction(cardView, prompt, ability));
         }
         return selected;
     }
@@ -3051,7 +3055,8 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
         if (spellViewCache == null || spellViewCache.isEmpty()) {
             return;
         }
-        if (inputProxy.selectAbility(spellViewCache.get(sa))) {
+        final Input input = inputQueue.getInput();
+        if (inputProxy.selectAbility(spellViewCache.get(sa)) && !(input instanceof InputPayMana)) {
             macros().addRememberedAction(new ActivateAbilityAction(sa.getHostCard(), sa.getDescription()));
         }
     }
