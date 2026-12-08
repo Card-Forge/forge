@@ -1,0 +1,5 @@
+[format]
+Name:Puzzle
+Type:Internal
+DeckSize:0+
+Sideboard:0

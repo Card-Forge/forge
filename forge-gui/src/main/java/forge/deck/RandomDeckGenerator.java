@@ -150,13 +150,13 @@ public class RandomDeckGenerator extends DeckProxy implements Comparable<RandomD
         Iterable<DeckProxy> decks;
         final GameType gameType = lstDecks.getGameType();
         decks = switch (gameType) {
-            case CommanderGauntlet, Commander -> DeckProxy.getAllCommanderDecks(DeckFormat.Commander.isLegalDeckPredicate());
-            case Oathbreaker -> DeckProxy.getAllOathbreakerDecks(DeckFormat.Oathbreaker.isLegalDeckPredicate());
-            case TinyLeaders -> DeckProxy.getAllTinyLeadersDecks(DeckFormat.TinyLeaders.isLegalDeckPredicate());
-            case DuelCommander -> DeckProxy.getAllDuelCommanderDecks(DeckFormat.DuelCommander.isLegalDeckPredicate());
-            case Brawl -> DeckProxy.getAllBrawlDecks(DeckFormat.Brawl.isLegalDeckPredicate());
-            case Archenemy -> DeckProxy.getAllSchemeDecks(DeckFormat.Archenemy.isLegalDeckPredicate());
-            case Planechase -> DeckProxy.getAllPlanarDecks(DeckFormat.Planechase.isLegalDeckPredicate());
+            case CommanderGauntlet, Commander -> DeckProxy.getAllCommanderDecks(gameType.getDeckFormat().isLegalDeckPredicate());
+            case Oathbreaker -> DeckProxy.getAllOathbreakerDecks(gameType.getDeckFormat().isLegalDeckPredicate());
+            case TinyLeaders -> DeckProxy.getAllTinyLeadersDecks(gameType.getDeckFormat().isLegalDeckPredicate());
+            case DuelCommander -> DeckProxy.getAllDuelCommanderDecks(gameType.getDeckFormat().isLegalDeckPredicate());
+            case Brawl -> DeckProxy.getAllBrawlDecks(gameType.getDeckFormat().isLegalDeckPredicate());
+            case Archenemy -> DeckProxy.getAllSchemeDecks(gameType.getDeckFormat().isLegalDeckPredicate());
+            case Planechase -> DeckProxy.getAllPlanarDecks(gameType.getDeckFormat().isLegalDeckPredicate());
             default -> DeckProxy.getAllConstructedDecks(gameType.getDeckFormat().isLegalDeckPredicate());
         };
         if (Iterables.isEmpty(decks)) {

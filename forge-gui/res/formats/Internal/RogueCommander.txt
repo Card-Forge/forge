@@ -1,0 +1,5 @@
+[format]
+Name:RogueCommander
+Type:Internal
+Extends:Commander
+DeckSize:40+

@@ -64,7 +64,7 @@ public class Deck extends DeckBase implements Iterable<Entry<DeckSection, CardPo
     private final Map<String, String> draftNotes = new HashMap<>();
     private Map<String, List<String>> deferredSections = null;
     private Map<String, List<String>> loadedSections = null;
-    private DeckFormat deckFormat;
+    private String deckFormat;
     private String sourceUrl;
     private String lastCardArtPreferenceUsed = "";
     private Boolean lastCardArtOptimisationOptionUsed = null;
@@ -761,11 +761,11 @@ public class Deck extends DeckBase implements Iterable<Entry<DeckSection, CardPo
         return draftNotes;
     }
 
-    public void setDeckFormat(DeckFormat deckFormat0) {
+    public void setDeckFormat(String deckFormat0) {
         deckFormat = deckFormat0;
     }
 
-    public DeckFormat getDeckFormat() {
+    public String getDeckFormat() {
         return deckFormat;
     }
 

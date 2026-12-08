@@ -78,7 +78,7 @@ public final class DeckManager extends ItemManager<DeckProxy> implements IHasGam
         super(DeckProxy.class, cDetailPicture, true, false);
         this.gameType = gt;
 
-        if (gt.getDeckFormat() == DeckFormat.Commander) {
+        if (DeckFormat.COMMANDER.equals(gt.getDeckFormat().getName())) {
             this.addView(new CommanderBracketView(this));
         }
 

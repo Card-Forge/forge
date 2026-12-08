@@ -35,7 +35,7 @@ public class PlanarConquestGeneraterGAStandard extends PlanarConquestGeneraterGA
 
         PlanarConquestGeneraterGA ga = new PlanarConquestGeneraterGAStandard(new GameRules(GameType.Constructed),
                 FModel.getFormats().getStandard(),
-                DeckFormat.Constructed,
+                DeckFormat.named(DeckFormat.CONSTRUCTED),
                 80,
                 2,
                 20);

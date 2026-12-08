@@ -101,7 +101,7 @@ public class FDeckChooser extends JPanel implements IDecksComboBoxListener {
         isForCommander = forCommander;
         final UiCommand cmdViewDeck = () -> {
             if (selectedDeckType != DeckType.COLOR_DECK && selectedDeckType != DeckType.THEME_DECK) {
-                FDeckViewer.show(getDeck(), gameType.getDeckFormat() == DeckFormat.Commander);
+                FDeckViewer.show(getDeck(), DeckFormat.COMMANDER.equals(gameType.getDeckFormat().getName()));
             }
         };
         lstDecks.setItemActivateCommand(cmdViewDeck);
@@ -143,21 +143,20 @@ public class FDeckChooser extends JPanel implements IDecksComboBoxListener {
     }
 
     private void updateCustom() {
-        DeckFormat deckFormat = lstDecks.getGameType().getDeckFormat();
-        switch (deckFormat) {
-        case Commander:
+        switch (lstDecks.getGameType().getDeckFormat().getName()) {
+        case DeckFormat.COMMANDER:
             updateDecks(DeckProxy.getAllCommanderDecks(), ItemManagerConfig.COMMANDER_DECKS);
             break;
-        case Oathbreaker:
+        case DeckFormat.OATHBREAKER:
             updateDecks(DeckProxy.getAllOathbreakerDecks(), ItemManagerConfig.COMMANDER_DECKS);
             break;
-        case Brawl:
+        case DeckFormat.BRAWL:
             updateDecks(DeckProxy.getAllBrawlDecks(), ItemManagerConfig.COMMANDER_DECKS);
             break;
-        case TinyLeaders:
+        case DeckFormat.TINY_LEADERS:
             updateDecks(DeckProxy.getAllTinyLeadersDecks(), ItemManagerConfig.COMMANDER_DECKS);
             break;
-        case DuelCommander:
+        case DeckFormat.DUEL_COMMANDER:
             updateDecks(DeckProxy.getAllDuelCommanderDecks(), ItemManagerConfig.COMMANDER_DECKS);
             break;
         default:
