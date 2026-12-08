@@ -43,7 +43,6 @@ import forge.game.combat.Combat;
 import forge.game.combat.CombatUtil;
 import forge.game.cost.*;
 import forge.game.keyword.Keyword;
-import forge.game.keyword.KeywordInterface;
 import forge.game.mana.ManaCostBeingPaid;
 import forge.game.phase.PhaseHandler;
 import forge.game.phase.PhaseType;
@@ -70,7 +69,6 @@ import forge.util.*;
 
 import io.sentry.Breadcrumb;
 import io.sentry.Sentry;
-import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.*;
 import java.util.concurrent.*;
@@ -122,8 +120,6 @@ public class AiController {
     private static final int FLAT_MC_RECOVER_DECISIONS = 25;
     /** Above this many possible blocks, safeAgainstEveryBlock gives up rather than checking each one. */
     private static final int MAX_BLOCKS_CHECKED = 100;
-    /** Above this many tries at meeting the other attackers' blocking requirements, a block counts as allowed. */
-    private static final int MAX_STAND_IN_TRIES = 200;
     /** Per player switch for comparisons and tests: null follows the game-wide setting. */
     private Boolean flatMcOverride;
     private Boolean flatMcMaxOverride;
@@ -1789,179 +1785,70 @@ public class AiController {
             return false;
         }
 
-        final List<Card> defenders = new ArrayList<>();
-        for (final Player blockingPlayer : defendingPlayer.getSharedTeam()) {
-            defenders.addAll(blockingPlayer.getCreaturesInPlay());
-        }
-        final List<Card> blockers = new ArrayList<>();
-        for (final Card blocker : defenders) {
-            if (CombatUtil.canBlock(attacker, blocker)
-                    && requirementsAllow(attacker, defender, attack, List.of(blocker), defenders, false)) {
-                blockers.add(blocker);
+        final Combat whole = new Combat(player);
+        whole.addAttacker(attacker, defender);
+        for (final Card other : attack.getAttackers()) {
+            if (other != attacker) {
+                whole.addAttacker(other, attack.getDefenderByAttacker(other));
             }
         }
-        // Both limits apply to the defending team's combined block (CR 805.10d).
-        final int maxSize = Math.min(blockers.size(), Math.min(StaticAbilityBlockRestrict.blockRestrictNum(defendingPlayer),
-                StaticAbilityCantAttackBlock.getMinMaxBlocker(attacker, defendingPlayer).getRight()));
-
-        int checked = 0;
-        for (int size = maxSize; size > 0; size--) {
-            final Set<Set<Card>> blocks = Sets.combinations(new LinkedHashSet<>(blockers), size);
-            checked += Math.min(blocks.size(), MAX_BLOCKS_CHECKED + 1);
-            if (checked > MAX_BLOCKS_CHECKED) {
-                return false; // too many to check, so leave the attacker where the rollouts put it
+        final Set<Set<Card>> blocks = PossibleBlocks.dependOnOtherAttackers(attacker, whole, defendingPlayer)
+                ? PossibleBlocks.against(attacker, whole, defendingPlayer)
+                : largestBlocks(attacker, defender, defendingPlayer);
+        if (blocks == null) {
+            return false; // too many to check, so leave the attacker where the rollouts put it
+        }
+        for (final Set<Card> block : blocks) {
+            if (block.isEmpty()) {
+                continue;
             }
-            boolean heldElsewhere = false;
-            for (final Set<Card> block : blocks) {
-                final List<Card> blocking = new ArrayList<>(block);
-                if (!requirementsAllow(attacker, defender, attack, blocking, defenders, false)) {
-                    heldElsewhere = true;
-                    continue;
-                }
-                final Combat combat = new Combat(player);
-                combat.addAttacker(attacker, defender);
-                for (final Card blocker : blocking) {
-                    combat.addBlocker(attacker, blocker);
-                }
-                // checked again as a complete block, now that all the creatures blocking this attacker are in it
-                if (requirementsAllow(attacker, defender, attack, blocking, defenders, true)
-                        && !safeAgainstBlock(attacker, defender, defendingPlayer, blocking, combat)) {
-                    return false;
-                }
+            final Combat combat = new Combat(player);
+            combat.addAttacker(attacker, defender);
+            for (final Card blocker : block) {
+                combat.addBlocker(attacker, blocker);
             }
-            // Smaller blocks only matter if other attackers need some of these creatures: otherwise adding a blocker
-            // never makes a block illegal.
-            if (!heldElsewhere) {
-                break;
+            if (!safeAgainstBlock(attacker, defender, defendingPlayer, new ArrayList<>(block), combat)) {
+                return false;
             }
         }
         return true; // includes having no legal block at all, e.g. one potential blocker against menace
     }
 
     /**
-     * Whether the other attackers' blocking requirements leave all of these creatures free to block the attacker. With
-     * {@code complete}, these are all of its blockers, and the team's block as a whole has to be legal too.
+     * The largest legal blocks on an attacker whose blockers don't depend on the other attackers, or null if there are
+     * too many to check. Smaller ones don't matter: adding a blocker never makes such a block illegal.
      */
-    private boolean requirementsAllow(final Card attacker, final GameEntity defender, final Combat attack,
-            final List<Card> block, final List<Card> defenders, final boolean complete) {
-        final Combat combat = new Combat(player);
-        combat.addAttacker(attacker, defender);
-        for (final Card other : attack.getAttackers()) {
-            if (other != attacker) {
-                combat.addAttacker(other, attack.getDefenderByAttacker(other));
-            }
-        }
-
-        // Where other creatures can meet a requirement instead, let them: these are the ones that could stand in.
-        final List<Pair<Card, List<Card>>> standIns = new ArrayList<>();
-        final List<Integer> places = new ArrayList<>();
-        for (final Card other : combat.getAttackers()) {
-            if (other == attacker) {
-                continue;
-            }
-            final Player attacked = combat.getDefendingPlayerRelatedTo(other);
-            final Pair<Integer, Integer> minMax = StaticAbilityCantAttackBlock.getMinMaxBlocker(other, attacked);
-            String valid = null;
-            int needed = 0;
-            if (other.hasStartOfKeyword("All creatures able to block CARDNAME do so.")
-                    || other.hasStartOfKeyword("MustBeBlockedByAll")) {
-                // nobody can stand in for another, unless the attacker has room for only so many
-                needed = minMax.getRight() == Integer.MAX_VALUE ? 0 : minMax.getRight();
-            } else if (other.hasStartOfKeyword("CARDNAME must be blocked by two or more creatures if able.")) {
-                needed = 2;
-            } else if (other.hasStartOfKeyword("CARDNAME must be blocked if able.")
-                    || other.hasStartOfKeyword("CARDNAME must be blocked by exactly one creature if able.")) {
-                needed = 1;
-            } else {
-                for (final KeywordInterface inst : other.getKeywords()) {
-                    if (inst.getOriginal().startsWith("MustBeBlockedBy ")) {
-                        valid = inst.getOriginal().substring("MustBeBlockedBy ".length());
-                        needed = 1;
-                    }
+    private Set<Set<Card>> largestBlocks(final Card attacker, final GameEntity defender, final Player defendingPlayer) {
+        final Set<Card> blockers = new LinkedHashSet<>();
+        for (final Player blockingPlayer : defendingPlayer.getSharedTeam()) {
+            for (final Card blocker : blockingPlayer.getCreaturesInPlay()) {
+                if (CombatUtil.canBlock(attacker, blocker)) {
+                    blockers.add(blocker);
                 }
             }
-            if (needed > 0) {
-                needed = Math.max(needed, minMax.getLeft()); // e.g. menace
-            }
-            if (needed == 0) {
-                continue;
-            }
-            final List<Card> eligible = new ArrayList<>();
-            for (final Card blocker : defenders) {
-                if (!block.contains(blocker) && attacked.sharesTeamWith(blocker.getController())
-                        && (valid == null || blocker.isValid(valid, null, null, null))
-                        && CombatUtil.canBlock(other, blocker)) {
-                    eligible.add(blocker);
-                }
-            }
-            standIns.add(Pair.of(other, eligible));
-            places.add(needed);
         }
-        return allowedWithStandIns(attacker, block, complete, combat, standIns, places, 0, new HashSet<>(),
-                new int[] { MAX_STAND_IN_TRIES });
-    }
-
-    /**
-     * Tries the ways of putting stand-ins on the attackers from {@code index} on, until one leaves the block allowed.
-     * Taking the first creature that fits is not enough, as it may be the only one able to meet a later requirement.
-     */
-    private boolean allowedWithStandIns(final Card attacker, final List<Card> block, final boolean complete, final Combat combat,
-            final List<Pair<Card, List<Card>>> standIns, final List<Integer> places, final int index,
-            final Set<Card> used, final int[] tries) {
-        if (index == standIns.size()) {
-            // out of tries: call it allowed, which can only keep the attacker at home
-            return --tries[0] < 0 || allowedAlongside(attacker, block, complete, combat);
+        // Both limits apply to the defending team's combined block (CR 805.10d).
+        final int size = Math.min(blockers.size(), Math.min(StaticAbilityBlockRestrict.blockRestrictNum(defendingPlayer),
+                StaticAbilityCantAttackBlock.getMinMaxBlocker(attacker, defendingPlayer).getRight()));
+        if (size <= 0) {
+            return Set.of();
         }
-        final Card other = standIns.get(index).getLeft();
-        final Set<Card> free = new LinkedHashSet<>(standIns.get(index).getRight());
-        free.removeAll(used);
-        // too few to block it at all (e.g. menace): they can't meet its requirement without help
-        final int min = StaticAbilityCantAttackBlock.getMinMaxBlocker(other, combat.getDefenderPlayerByAttacker(other)).getLeft();
-        final int count = free.size() < min ? 0 : Math.min(places.get(index), free.size());
-        for (final Set<Card> chosen : Sets.combinations(free, count)) {
-            for (final Card blocker : chosen) {
-                combat.addBlocker(other, blocker);
-                used.add(blocker);
+        final Set<Set<Card>> blocks = Sets.combinations(blockers, size);
+        if (blocks.size() > MAX_BLOCKS_CHECKED) {
+            return null;
+        }
+        final Set<Set<Card>> legal = new LinkedHashSet<>();
+        for (final Set<Card> block : blocks) {
+            final Combat combat = new Combat(player);
+            combat.addAttacker(attacker, defender);
+            for (final Card blocker : block) {
+                combat.addBlocker(attacker, blocker);
             }
-            final boolean allowed = allowedWithStandIns(attacker, block, complete, combat, standIns, places, index + 1, used, tries);
-            for (final Card blocker : chosen) {
-                combat.removeBlockAssignment(other, blocker);
-                used.remove(blocker);
-            }
-            if (allowed || tries[0] < 0) {
-                return true;
+            if (CombatUtil.validateBlockRestrictions(combat, defendingPlayer, new ArrayList<>(block)) == null) {
+                legal.add(block);
             }
         }
-        // or leave this one out, saving its creatures for a later attacker that could use them
-        return count > 0 && standIns.subList(index + 1, standIns.size()).stream()
-                        .anyMatch(later -> !Collections.disjoint(later.getRight(), free))
-                && allowedWithStandIns(attacker, block, complete, combat, standIns, places, index + 1, used, tries);
-    }
-
-    private boolean allowedAlongside(final Card attacker, final List<Card> block, final boolean complete, final Combat combat) {
-        boolean allowed = true;
-        final List<Card> added = new ArrayList<>();
-        for (final Card blocker : block) {
-            // a creature that can block more than one attacker can meet its requirement and block this one too
-            if (!blocker.canBlockAny() && blocker.canBlockAdditional() == 0
-                    && !CombatUtil.canBlock(attacker, blocker, combat)) {
-                allowed = false;
-                break;
-            }
-            combat.addBlocker(attacker, blocker);
-            added.add(blocker);
-        }
-        if (allowed) {
-            // canBlock counts each player's blockers separately, but a team shares the limit (CR 805.10d)
-            final Player defendingPlayer = combat.getDefenderPlayerByAttacker(attacker);
-            allowed = CardLists.filterControlledBy(combat.getAllBlockers(), defendingPlayer.getSharedTeam()).size()
-                    <= StaticAbilityBlockRestrict.blockRestrictNum(defendingPlayer)
-                    && (!complete || CombatUtil.validateTeamBlock(combat, defendingPlayer) == null);
-        }
-        for (final Card blocker : added) {
-            combat.removeBlockAssignment(attacker, blocker);
-        }
-        return allowed;
+        return legal;
     }
 
     /** Whether the attacker survives this block, or tramples over it for lethal damage. */

@@ -5314,6 +5314,50 @@ public class AiReportScenarioTest extends AITest {
                 controller.safeAgainstEveryBlock(attacker, opponent, attack));
     }
 
+    @Test
+    public void flatMcAttackSafetyGivesTheOnlyBlockToTheLure() {
+        final Game game = initAndCreateGame();
+        final Player opponent = game.getPlayers().get(0);
+        final Player ai = game.getPlayers().get(1);
+        final Card attacker = addCard("Wind Drake", ai); // 2/2 flyer
+        final Card lure = addCard("Prized Unicorn", ai); // all creatures able to block it do so
+        addCard("Hill Giant", opponent); // can block the Unicorn only
+        addCard("Cloud Djinn", opponent); // can block only flyers
+        game.getAction().checkStateEffects(true);
+        final AiController controller = new AiController(ai, game);
+        final Combat attack = new Combat(ai);
+        attack.addAttacker(lure, opponent);
+        AssertJUnit.assertFalse("the Djinn blocks the Drake while the Giant blocks the Unicorn",
+                controller.safeAgainstEveryBlock(attacker, opponent, attack));
+
+        addCard("Dueling Grounds", opponent);
+        game.getAction().checkStateEffects(true);
+        AssertJUnit.assertTrue("the only block has to be the Giant on the Unicorn",
+                controller.safeAgainstEveryBlock(attacker, opponent, attack));
+    }
+
+    @Test
+    public void flatMcAttackSafetyLuresOnlyTheCreaturesNamed() {
+        final Game game = initAndCreateGame();
+        final Player opponent = game.getPlayers().get(0);
+        final Player ai = game.getPlayers().get(1);
+        final Card attacker = addCard("Grizzly Bears", ai);
+        final Card lure = addCard("Talruum Piper", ai); // all creatures with flying able to block it do so
+        addCard("Wind Drake", opponent);
+        addCard("Deadly Recluse", opponent); // no flying
+        game.getAction().checkStateEffects(true);
+        final AiController controller = new AiController(ai, game);
+        final Combat attack = new Combat(ai);
+        attack.addAttacker(lure, opponent);
+        AssertJUnit.assertFalse("the Recluse is free to block the Bears",
+                controller.safeAgainstEveryBlock(attacker, opponent, attack));
+
+        addCard("Dueling Grounds", opponent);
+        game.getAction().checkStateEffects(true);
+        AssertJUnit.assertTrue("the only block has to be the Drake on the Piper",
+                controller.safeAgainstEveryBlock(attacker, opponent, attack));
+    }
+
     @AfterClass
     public void printSummary() {
         System.out.println("===== AI report scenarios (profile: " + (PROFILE.isEmpty() ? "default" : PROFILE) + ", FlatMC: " + FLAT_MC + ") =====");
