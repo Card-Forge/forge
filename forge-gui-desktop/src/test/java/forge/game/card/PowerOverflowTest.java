@@ -1,12 +1,16 @@
 package forge.game.card;
 
+import com.google.common.eventbus.Subscribe;
+
 import org.testng.AssertJUnit;
 import org.testng.annotations.Test;
 
 import forge.ai.AITest;
 import forge.game.Game;
 import forge.game.ability.AbilityFactory;
+import forge.game.ability.AbilityKey;
 import forge.game.ability.AbilityUtils;
+import forge.game.event.GameEventCardStatsChanged;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
 
@@ -158,5 +162,54 @@ public class PowerOverflowTest extends AITest {
         pump(loot, "Double", 60);
         AssertJUnit.assertEquals(Integer.MIN_VALUE, loot.getNetPower());
         AssertJUnit.assertEquals(Integer.MAX_VALUE, loot.getNetCombatDamage());
+    }
+
+    // ===================================================================================== stats-changed event
+
+    public static final class StatsChangedCounter {
+        int events;
+
+        @Subscribe
+        public void onStatsChanged(final GameEventCardStatsChanged e) {
+            events++;
+        }
+    }
+
+    /** 2/2 with +3e9/+3e9 from counters (saturated getter: MAX) offset by a -2e9/-2e9 boost: net 1,000,000,002. */
+    private Card offsetHugeCounters(Game game) {
+        Card bears = bearsFor(game);
+        bears.setCounters(CounterEnumType.P2P2, HUGE);
+        bears.addPTBoost(-2_000_000_000, -2_000_000_000, game.getNextTimestamp(), 0);
+        AssertJUnit.assertEquals(Integer.MAX_VALUE, bears.getPowerBonusFromCounters());
+        AssertJUnit.assertEquals(1_000_000_002, bears.getNetPower());
+        return bears;
+    }
+
+    @Test
+    public void addingCounterBeyondIntRangeStillFiresStatsChanged() {
+        Game game = initAndCreateGame();
+        Card bears = offsetHugeCounters(game);
+        StatsChangedCounter listener = new StatsChangedCounter();
+        game.subscribeToEvents(listener);
+
+        bears.addCounterInternal(CounterEnumType.M1M1, 1, bears.getController(), true, null, AbilityKey.newMap());
+
+        AssertJUnit.assertEquals(1_000_000_001, bears.getNetPower());
+        AssertJUnit.assertEquals(1_000_000_001, bears.getNetToughness());
+        AssertJUnit.assertEquals(1, listener.events);
+    }
+
+    @Test
+    public void removingCounterBeyondIntRangeStillFiresStatsChanged() {
+        Game game = initAndCreateGame();
+        Card bears = offsetHugeCounters(game);
+        StatsChangedCounter listener = new StatsChangedCounter();
+        game.subscribeToEvents(listener);
+
+        bears.subtractCounter(CounterEnumType.P2P2, 1, bears.getController());
+
+        AssertJUnit.assertEquals(1_000_000_000, bears.getNetPower());
+        AssertJUnit.assertEquals(1_000_000_000, bears.getNetToughness());
+        AssertJUnit.assertEquals(1, listener.events);
     }
 }

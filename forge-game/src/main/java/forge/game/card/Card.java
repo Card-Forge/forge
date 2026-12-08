@@ -1786,8 +1786,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
 
             // Not sure why firing events wraps EVERYTHING ins
 
-            final int powerBonusBefore = getPowerBonusFromCounters();
-            final int toughnessBonusBefore = getToughnessBonusFromCounters();
+            // exact values: the saturated getters can stay at MAX/MIN while the real P/T still changes
+            final long powerBonusBefore = getPowerBonusFromCountersExact();
+            final long toughnessBonusBefore = getToughnessBonusFromCountersExact();
             final int loyaltyBefore = getCurrentLoyalty();
 
             int addedThisTurn = getGame().getCounterAddedThisTurn(counterType, this);
@@ -1796,7 +1797,7 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
             view.updateCounters(this);
 
             //fire card stats changed event if p/t bonuses or loyalty changed from added counters
-            if (powerBonusBefore != getPowerBonusFromCounters() || toughnessBonusBefore != getToughnessBonusFromCounters() || loyaltyBefore != getCurrentLoyalty()) {
+            if (powerBonusBefore != getPowerBonusFromCountersExact() || toughnessBonusBefore != getToughnessBonusFromCountersExact() || loyaltyBefore != getCurrentLoyalty()) {
                 getGame().fireEvent(new GameEventCardStatsChanged(this));
             }
 
@@ -1912,8 +1913,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         final int delta = oldValue - newValue;
         if (delta == 0) { return 0; }
 
-        int powerBonusBefore = getPowerBonusFromCounters();
-        int toughnessBonusBefore = getToughnessBonusFromCounters();
+        // exact values: the saturated getters can stay at MAX/MIN while the real P/T still changes
+        long powerBonusBefore = getPowerBonusFromCountersExact();
+        long toughnessBonusBefore = getToughnessBonusFromCountersExact();
         int loyaltyBefore = getCurrentLoyalty();
 
         setCounters(counterName, newValue);
@@ -1924,7 +1926,7 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         }
 
         //fire card stats changed event if p/t bonuses or loyalty changed from subtracted counters
-        if (powerBonusBefore != getPowerBonusFromCounters() || toughnessBonusBefore != getToughnessBonusFromCounters() || loyaltyBefore != getCurrentLoyalty()) {
+        if (powerBonusBefore != getPowerBonusFromCountersExact() || toughnessBonusBefore != getToughnessBonusFromCountersExact() || loyaltyBefore != getCurrentLoyalty()) {
             getGame().fireEvent(new GameEventCardStatsChanged(this));
         }
 
