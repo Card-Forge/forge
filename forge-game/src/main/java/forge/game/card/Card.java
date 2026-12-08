@@ -1773,6 +1773,11 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
             }
         }
 
+        // don't let huge counter doubling wrap around to a negative count
+        addAmount = Math.min(addAmount, Integer.MAX_VALUE - oldValue);
+        if (addAmount <= 0) {
+            return;
+        }
         final int newValue = addAmount + oldValue;
         if (fireEvents) {
             getGame().updateLastStateForCard(this);
@@ -4489,7 +4494,7 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
             this.bonusFromCounters = bonusFromCounters;
         }
         public int getTotal() {
-            return currentValue + tempBoost + bonusFromCounters;
+            return saturatedInt((long) currentValue + tempBoost + bonusFromCounters);
         }
         @Override
         public String toString() {
@@ -4557,10 +4562,15 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
 
     public final int getTempPowerBoost() {
-        return boostPT.values().stream().mapToInt(Pair::getLeft).sum();
+        return saturatedInt(boostPT.values().stream().mapToLong(Pair::getLeft).sum());
     }
     public final int getTempToughnessBoost() {
-        return boostPT.values().stream().mapToInt(Pair::getRight).sum();
+        return saturatedInt(boostPT.values().stream().mapToLong(Pair::getRight).sum());
+    }
+
+    /** Clamp a long to the int range instead of letting it wrap around (e.g. after repeated doubling). */
+    public static int saturatedInt(final long value) {
+        return (int) Math.max(Integer.MIN_VALUE, Math.min(Integer.MAX_VALUE, value));
     }
 
     public void addPTBoost(final int power, final int toughness, final long timestamp, final long staticId) {
