@@ -66,6 +66,10 @@ public enum CustomRunModification implements RogueEffect {
             return RogueCustomDeckGenerator.generateRewardPool(selectedDeck);
         }
     },
+    RANDOM_PLANEBOUNDS("custom:random_planebounds", "Random Planebounds",
+        "Replace default Planebounds with generated Commander decks up to Bracket 3, with a matching Plane when possible.", true),
+    RANDOM_PLANES("custom:random_planes", "Random Planes",
+        "Give each Planebound a random Plane, including when Random Planebounds is selected.", true),
     SEALED("custom:sealed", "Sealed",
         "Choose 25 out of 60 non-mythic cards from the Start and Reward Pool as your Start Deck. "
             + "(also works with automatically generated decks and pools)", true) {
@@ -181,39 +185,6 @@ public enum CustomRunModification implements RogueEffect {
             }
         }
     },
-    RANDOM_PLANES("custom:random_planes", "Random Planes",
-        "Give each Planebound a random Plane, including when Random Planebounds is enabled.", true) {
-        @Override
-        public void afterPathGeneration(RogueRun run) {
-            if (!run.getActiveCustomRunModifications().contains(RANDOM_PLANEBOUNDS)) {
-                randomizePathPlanebounds(run, false);
-            }
-        }
-
-        @Override
-        public void onPathNodeReroll(PathUpdateContext ctx, RogueRun run) {
-            if (!run.getActiveCustomRunModifications().contains(RANDOM_PLANEBOUNDS)
-                    && run.getCurrentNode() instanceof NodePlanebound node) {
-                randomizePlane(node, run.getPath().getAssignedPlaneNamesExcept(node));
-            }
-        }
-    },
-    RANDOM_PLANEBOUNDS("custom:random_planebounds", "Random Planebounds",
-        "Replace Planebounds with generated Commander decks up to Bracket 3, with a matching Plane when possible.", true) {
-        @Override
-        public void afterPathGeneration(RogueRun run) {
-            randomizePathPlanebounds(run, true);
-        }
-
-        @Override
-        public void onPathNodeReroll(PathUpdateContext ctx, RogueRun run) {
-            if (run.getCurrentNode() instanceof NodePlanebound node) {
-                randomizePlanebound(node, RogueCustomDeckGenerator.getEligibleCommanders(),
-                    run.getActiveCustomRunModifications().contains(RANDOM_PLANES),
-                    run.getPath().getAssignedPlaneNamesExcept(node));
-            }
-        }
-    },
     VOID("custom:void", "Void",
         "No Planes or Planar Die are added for any battle.", true) {
         @Override
@@ -235,18 +206,25 @@ public enum CustomRunModification implements RogueEffect {
         }
     };
 
-    private static void randomizePathPlanebounds(RogueRun run, boolean generateDecks) {
+    /** Applies the active Planebound mods to the rerolled node, or to the whole path when rerolledNode is null. */
+    static void applyPlaneboundModifications(RogueRun run, NodePlanebound rerolledNode) {
+        List<RogueEffect> activeMods = run.getActiveCustomRunModifications();
+        boolean generateDecks = activeMods.contains(RANDOM_PLANEBOUNDS);
+        boolean randomPlane = activeMods.contains(RANDOM_PLANES);
+        if (!generateDecks && !randomPlane) {
+            return;
+        }
+
         RoguePath path = run.getPath();
-        List<PaperCard> commanders = generateDecks ? RogueCustomDeckGenerator.getEligibleCommanders() : List.of();
-        boolean randomPlane = run.getActiveCustomRunModifications().contains(RANDOM_PLANES);
+        List<PaperCard> commanderPool = generateDecks ? RogueCustomDeckGenerator.getEligibleCommanders() : null;
+        if (rerolledNode != null) {
+            randomizePlanebound(rerolledNode, commanderPool, randomPlane, path.getAssignedPlaneNamesExcept(rerolledNode));
+            return;
+        }
+
         for (int i = 0; i < path.getNodeCount(); i++) {
             if (path.getNode(i) instanceof NodePlanebound node) {
-                Set<String> assignedPlanes = path.getAssignedPlaneNamesBefore(i);
-                if (generateDecks) {
-                    randomizePlanebound(node, commanders, randomPlane, assignedPlanes);
-                } else {
-                    randomizePlane(node, assignedPlanes);
-                }
+                randomizePlanebound(node, commanderPool, randomPlane, path.getAssignedPlaneNamesBefore(i));
             }
         }
     }
@@ -255,10 +233,14 @@ public enum CustomRunModification implements RogueEffect {
         node.setRoguePlanebound(node.getRoguePlanebound().withPlane(RogueConfig.getRandomPlaneName(assignedPlaneNames)));
     }
 
-    private static void randomizePlanebound(NodePlanebound node, List<PaperCard> commanders, boolean randomPlane,
+    private static void randomizePlanebound(NodePlanebound node, List<PaperCard> commanderPool, boolean randomPlane,
             Set<String> assignedPlaneNames) {
+        if (commanderPool == null) {
+            randomizePlane(node, assignedPlaneNames);
+            return;
+        }
         RoguePlanebound original = node.getRoguePlanebound();
-        GeneratedDeck generated = RoguePlaneboundDeckGenerator.generateRandom(commanders, randomPlane, assignedPlaneNames);
+        GeneratedDeck generated = RoguePlaneboundDeckGenerator.generateRandom(commanderPool, randomPlane, assignedPlaneNames);
         if (generated != null) {
             node.setRoguePlanebound(RoguePlanebound.generated(generated.deck(), generated.planeName(),
                 original.deckPath(), original.type(), original.minRow()));
