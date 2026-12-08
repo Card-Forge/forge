@@ -149,12 +149,15 @@ public class ComputerUtil {
         }
         // Spell Permanents inherit their cost from Mana Cost
         final Cost cost = sa.getPayCosts();
+        // Read the adjusted cost before payment: a reducer may be part of a cost that changes while it is paid.
+        final boolean freeEquip = RunawayLoop.isFreeEquip(ai, sa);
 
         final boolean refreeze = game.getStack().isFrozen();
         game.getStack().freezeStack(sa);
 
         final CostPayment pay = new CostPayment(cost, sa);
         if (pay.payComputerCosts(new AiCostDecision(ai, sa, false))) {
+            RunawayLoop.noteEquip(ai, sa, freeEquip);
             game.getStack().addAndUnfreeze(sa);
             if (sa.getSplicedCards() != null && !sa.getSplicedCards().isEmpty()) {
                 game.getAction().reveal(sa.getSplicedCards(), ai, true, "Computer reveals spliced cards from ");

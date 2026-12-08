@@ -1317,12 +1317,15 @@ public final class FlatMonteCarloPicker {
     }
 
     /**
-     * The activated abilities the rollouts can judge on their own in the main phase: an equip, damage, counters, tokens,
-     * discard and life loss. They are discovered when they are not idle (see {@link ActivationGuard}) and the mana they cost is spare
-     * ({@link #sparesMana}); the rollouts then say whether they beat doing nothing. The effects it does not list (draw, life,
-     * tokens, counters, removal, tapping) have their own rules above.
+     * The activated abilities the rollouts can judge on their own in the main phase: damage, counters, tokens, discard
+     * and life loss. Equipment is deliberately left to AttachAi because its target selection is part of the decision.
+     * Other abilities are discovered when they are not idle (see {@link ActivationGuard}) and their mana is spare
+     * ({@link #sparesMana}); the rollouts then say whether they beat doing nothing.
      */
     static boolean isMeaningfulActivation(final SpellAbility sa) {
+        if (sa.isEquip()) {
+            return false; // AttachAi owns the target filters and whether moving this Equipment is worth doing.
+        }
         final ApiType api = sa.getApi();
         // A pump is not offered in the main phase: the opponent would see it before he blocks. It is a combat trick, and
         // those are offered once the blocks are down (Mode.BLOCKED, isCombatTrick).
@@ -1371,8 +1374,21 @@ public final class FlatMonteCarloPicker {
      */
     public static boolean sparesMana(final Player ai, final SpellAbility sa, final int extra) {
         try {
-            final int cost = (sa.getPayCosts() == null || sa.getPayCosts().getTotalMana() == null ? 0
-                    : sa.getPayCosts().getTotalMana().getCMC()) + extra;
+            final int cost;
+            if (sa.isEquip() && sa.getPayCosts() != null) {
+                // Use the adjusted cost: cost reducers can make a printed Equip {1} free or reduce it to {0}.
+                final Player previous = sa.getActivatingPlayer();
+                try {
+                    sa.setActivatingPlayer(ai);
+                    cost = ComputerUtilMana.calculateManaCost(sa.getPayCosts(), sa, ai, true, 0, false)
+                            .getConvertedManaCost() + extra;
+                } finally {
+                    sa.setActivatingPlayer(previous);
+                }
+            } else {
+                cost = (sa.getPayCosts() == null || sa.getPayCosts().getTotalMana() == null ? 0
+                        : sa.getPayCosts().getTotalMana().getCMC()) + extra;
+            }
             if (cost == 0) {
                 return true;
             }
@@ -1635,6 +1651,9 @@ public final class FlatMonteCarloPicker {
      */
     public static List<GameObject> alternativeTargets(final Player player, final SpellAbility sa, final int max) {
         final List<GameObject> result = new ArrayList<>();
+        if (sa == null || sa.isEquip()) {
+            return result; // don't replace AttachAi's carefully filtered Equipment target with a rollout guess
+        }
         final SpellAbility ts = singleTargetingAbility(sa);
         if (ts == null || max <= 0 || ts.isDividedAsYouChoose() || ts.getTargets().size() != 1) {
             return result;
