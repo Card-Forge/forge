@@ -1202,7 +1202,7 @@ public final class ActivationGuard {
             for (final GameEntity e : tr.getAllCandidates(node)) {
                 if (e != current) {
                     // another creature to move to: worth a try, unless an equip {0} has already been round the table
-                    return freeEquipSpent(node) ? Verdict.IDLE_TARGETS : null;
+                    return freeEquipSpent(ai, node) ? Verdict.IDLE_TARGETS : null;
                 }
             }
             return Verdict.IDLE_TARGETS;
@@ -1216,13 +1216,12 @@ public final class ActivationGuard {
     /**
      * An equip that costs nothing (Lightning Greaves) moved from one creature to another and back is free every time,
      * so the rollouts keep finding a swap that beats doing nothing and the AI burns its turn on it. The moves of the
-     * equip are counted per turn and per Equipment permanent ({@link forge.ai.RunawayLoop#exceededByCard}, so a second
-     * copy of the card has its own); after the first move the Equipment stays where it is.
-     * An equip that costs mana is paid for, and the mana limits it already.
+     * equip are counted per turn and per Equipment permanent across all its equip abilities. The cost is checked after
+     * reductions, and only successful zero-mana activations count; an equip that still costs mana is not limited.
      */
-    private static boolean freeEquipSpent(final SpellAbility node) {
-        return node.getPayCosts() != null && node.getPayCosts().isFree()
-                && forge.ai.RunawayLoop.exceededByCard(node, FREE_EQUIP_ACTIVATIONS);
+    private static boolean freeEquipSpent(final Player ai, final SpellAbility node) {
+        return forge.ai.RunawayLoop.isFreeEquip(ai, node)
+                && forge.ai.RunawayLoop.exceededEquipByCard(ai, node, FREE_EQUIP_ACTIVATIONS);
     }
 
     /**

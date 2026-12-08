@@ -21,6 +21,7 @@ import org.testng.annotations.Test;
 
 import forge.ai.simulation.ActivationGuard;
 import forge.ai.simulation.DeckPlan;
+import forge.ai.simulation.FlatMonteCarloPicker;
 import forge.ai.simulation.OpeningHand;
 import forge.ai.simulation.PossibleTargetSelector;
 import forge.ai.simulation.SpellAbilityPicker;
@@ -499,11 +500,17 @@ public class AiReportScenarioTest extends AITest {
         throw new IllegalStateException(gear + " has no equip ability");
     }
 
-    /** What the AI has already done this turn with the Equipment: its equip activations, as the game notes them. */
-    private static void noteEquipActivations(final Ctx c, final Card gear, final int times) {
-        final SpellAbility equip = equipOf(c, gear);
-        for (int i = 0; i < times; i++) {
-            RunawayLoop.note(c.ai, equip);
+    /** Pay for and resolve a real equip activation, so its per-turn count is recorded by the normal game path. */
+    private static void equipTo(final Ctx c, final Card gear, final SpellAbility equip, final Card creature) {
+        equip.setActivatingPlayer(c.ai);
+        equip.resetTargets();
+        equip.getTargets().add(creature);
+        if (!equip.isTargetNumberValid() || !ComputerUtil.handlePlayingSpellAbility(c.ai, equip, null)) {
+            throw new AssertionError("setup: could not activate " + gear + " to equip " + creature);
+        }
+        c.resolveAll();
+        if (gear.getEquipping() != creature) {
+            throw new AssertionError("setup: " + gear + " did not equip " + creature + c.trace);
         }
     }
 
@@ -1681,6 +1688,41 @@ public class AiReportScenarioTest extends AITest {
         l.add(new Scenario("12927-control-harmless-blocker", "control: the only blocker is a 0/8 wall that cannot kill it, the Dryad Arbor still attacks", Fid.APPROX, "COMBAT_DECLARE_ATTACKERS", true,
                 c -> { c.bf("Dryad Arbor", c.ai); c.bf("Wall of Stone", c.opp); },
                 c -> c.attackers().stream().anyMatch(a -> a.getName().equals("Dryad Arbor")) ? null : "Dryad Arbor stayed home against a blocker that cannot hurt it"));
+        // Flat MC must not call back an attacker the basic heuristics chose when the full legal block is harmless.
+        l.add(new Scenario("FMC-attack-20-power", "Flat MC keeps a 20/20 that survives every legal block", Fid.APPROX, "COMBAT_DECLARE_ATTACKERS", true,
+                c -> {
+                    c.game.AI_FLAT_MONTE_CARLO = true;
+                    final Card giant = c.bf("Grizzly Bears", c.ai);
+                    c.counters(giant, CounterEnumType.P1P1, 18);
+                    c.bf("Grizzly Bears", c.opp);
+                },
+                c -> {
+                    final Card giant = c.ai.getCreaturesInPlay().stream()
+                            .filter(card -> "Grizzly Bears".equals(card.getName()) && card.getCounters(CounterEnumType.P1P1) == 18)
+                            .findFirst().orElse(null);
+                    final List<Card> attackers = c.attackers();
+                    return giant != null && attackers.contains(giant) ? null
+                            : "Flat MC withdrew the 20/20 even though no legal block can kill it: " + attackers;
+                }));
+        // A normal-damage deathtouch block kills the trampler only after its assigned excess damage has also been dealt.
+        l.add(new Scenario("FMC-attack-20-power-trample", "Flat MC keeps a 20/20 trampler that deals lethal damage through a deathtouch blocker", Fid.APPROX, "COMBAT_DECLARE_ATTACKERS", true,
+                c -> {
+                    c.game.AI_FLAT_MONTE_CARLO = true;
+                    final Card dreadmaw = c.bf("Colossal Dreadmaw", c.ai);
+                    c.counters(dreadmaw, CounterEnumType.P1P1, 14);
+                    c.bf("Savannah Lions", c.ai);
+                    final Card support = c.bf("Grizzly Bears", c.ai);
+                    c.counters(support, CounterEnumType.P1P1, 29);
+                    c.bf("Deadly Recluse", c.opp);
+                    c.opp.setLife(18, null); // two damage assigned to the blocker, eighteen trample damage is lethal
+                },
+                c -> {
+                    final Card dreadmaw = c.ai.getCreaturesInPlay().stream()
+                            .filter(card -> "Colossal Dreadmaw".equals(card.getName())).findFirst().orElse(null);
+                    final List<Card> attackers = c.attackers();
+                    return dreadmaw != null && attackers.contains(dreadmaw) ? null
+                            : "Flat MC withdrew the 20/20 trampler even though it assigns lethal trample damage: " + attackers;
+                }));
         // a creature with zero power and no effect of its own has no reason to attack: another attacker's "Whenever ~ attacks" must not make it one
         l.add(new Scenario("zero-power-attacker", "Spellskite (0/4) stays home when Goblin Guide, with an attack trigger of its own, attacks", Fid.EXACT, "COMBAT_DECLARE_ATTACKERS", true,
                 c -> { c.bf("Goblin Guide", c.ai); c.bf("Spellskite", c.ai); },
@@ -3336,10 +3378,25 @@ public class AiReportScenarioTest extends AITest {
                 c -> { c.bf("Lightning Greaves", c.ai); c.bf("Grizzly Bears", c.ai); c.bf("Grizzly Bears", c.opp); }));
         l.add(noPlay("FMC-equip0", "Lightning Greaves is not moved onto the creature it already equips", Fid.APPROX, M1, true, "Lightning Greaves",
                 c -> { final Card g = c.bf("Lightning Greaves", c.ai); final Card b = c.bf("Grizzly Bears", c.ai); g.attachToEntity(b, null); c.bf("Grizzly Bears", c.opp); }));
-        // an equip {0} is free to swap between two creatures: once it has moved this turn the Equipment stays (Greaves swapped for ~10s)
-        l.add(noPlay("FMC-equip0", "Lightning Greaves is not swapped between two creatures again after it has moved this turn", Fid.APPROX, M1, true, "Lightning Greaves",
-                c -> { final Card g = c.bf("Lightning Greaves", c.ai); final Card a = c.bf("Grizzly Bears", c.ai); c.bf("Grizzly Bears", c.ai); g.attachToEntity(a, null);
-                    c.bf("Grizzly Bears", c.opp); noteEquipActivations(c, g, 2); }));
+        // Exercise the cap through two successful payment/stack/resolution cycles, not hand-written counter increments.
+        l.add(new Scenario("FMC-equip0", "Lightning Greaves cannot move a third time after two real equip activations", Fid.APPROX, M1, true,
+                c -> {
+                    final Card g = c.bf("Lightning Greaves", c.ai);
+                    final Card first = c.bf("Grizzly Bears", c.ai);
+                    final Card second = c.bf("Grizzly Bears", c.ai);
+                    final Card third = c.bf("Grizzly Bears", c.ai);
+                    c.bf("Grizzly Bears", c.opp);
+                    g.attachToEntity(first, null);
+                    equipTo(c, g, equipOf(c, g), second);
+                    equipTo(c, g, equipOf(c, g), third);
+                },
+                c -> {
+                    final SpellAbility equip = equipOf(c, "Lightning Greaves");
+                    if (ActivationGuard.problem(c.ai, equip) == null) {
+                        return "guard still allows a third free equip after two successful activations";
+                    }
+                    return c.plays("Lightning Greaves") ? "Flat MC re-offered Lightning Greaves after the free-equip limit" : null;
+                }));
         l.add(new Scenario("FMC-equip0", "control: Lightning Greaves may still move to the other creature before it has moved this turn", Fid.APPROX, M1, true,
                 c -> { final Card g = c.bf("Lightning Greaves", c.ai); final Card a = c.bf("Grizzly Bears", c.ai); c.bf("Grizzly Bears", c.ai); g.attachToEntity(a, null); },
                 c -> {
@@ -3347,25 +3404,144 @@ public class AiReportScenarioTest extends AITest {
                     final String problem = ActivationGuard.problem(c.ai, equip);
                     return problem == null ? null : "the guard refused the first move of the Greaves: " + problem;
                 }));
-        // the limit is the Equipment permanent's own: a second Greaves has not moved this turn, whatever the first did
-        l.add(new Scenario("FMC-equip0", "two Lightning Greaves: the one that has not moved this turn may still move", Fid.APPROX, M1, true,
-                c -> { final Card g1 = c.bf("Lightning Greaves", c.ai); final Card g2 = c.bf("Lightning Greaves", c.ai);
-                    g1.attachToEntity(c.bf("Grizzly Bears", c.ai), null); g2.attachToEntity(c.bf("Grizzly Bears", c.ai), null); c.bf("Grizzly Bears", c.ai);
-                    noteEquipActivations(c, g1, 2); },
+        // Counts are per permanent, but shared by its printed and granted equip abilities.
+        l.add(new Scenario("FMC-equip0", "two Lightning Greaves: only the Equipment that actually moved twice is limited", Fid.APPROX, M1, true,
                 c -> {
-                    final List<Card> greaves = new ArrayList<>();
-                    for (final Card k : c.ai.getCardsIn(ZoneType.Battlefield)) { if ("Lightning Greaves".equals(k.getName())) { greaves.add(k); } }
-                    final String first = ActivationGuard.problem(c.ai, equipOf(c, greaves.get(0)));
-                    final String second = ActivationGuard.problem(c.ai, equipOf(c, greaves.get(1)));
+                    final Card g1 = c.bf("Lightning Greaves", c.ai);
+                    final Card g2 = c.bf("Lightning Greaves", c.ai);
+                    final Card a = c.bf("Grizzly Bears", c.ai);
+                    final Card b = c.bf("Serra Angel", c.ai);
+                    final Card d = c.bf("Gladecover Scout", c.ai);
+                    g1.attachToEntity(a, null);
+                    g2.attachToEntity(d, null);
+                    equipTo(c, g1, equipOf(c, g1), b);
+                    equipTo(c, g1, equipOf(c, g1), a);
+                },
+                c -> {
+                    final Card a = c.ai.getCardsIn(ZoneType.Battlefield).stream()
+                            .filter(card -> "Grizzly Bears".equals(card.getName())).findFirst().orElse(null);
+                    final Card d = c.ai.getCardsIn(ZoneType.Battlefield).stream()
+                            .filter(card -> "Gladecover Scout".equals(card.getName())).findFirst().orElse(null);
+                    final Card moved = c.ai.getCardsIn(ZoneType.Battlefield).stream()
+                            .filter(card -> "Lightning Greaves".equals(card.getName()) && card.getEquipping() == a)
+                            .findFirst().orElse(null);
+                    final Card untouched = c.ai.getCardsIn(ZoneType.Battlefield).stream()
+                            .filter(card -> "Lightning Greaves".equals(card.getName()) && card.getEquipping() == d)
+                            .findFirst().orElse(null);
+                    if (moved == null || untouched == null) { return "setup did not preserve the two distinct Greaves attachments"; }
+                    final String first = ActivationGuard.problem(c.ai, equipOf(c, moved));
+                    final String second = ActivationGuard.problem(c.ai, equipOf(c, untouched));
                     if (first == null) { return "the Greaves that moved twice may move again"; }
-                    return second == null ? null : "the second Greaves is refused after only the first one moved: " + second;
+                    return second == null ? null : "the second Greaves is refused although it never moved: " + second;
                 }));
-        l.add(new Scenario("FMC-equip0", "control: an equip that costs mana is not limited by the equip {0} rule", Fid.APPROX, M1, true,
-                c -> { final Card g = c.bf("Bonesplitter", c.ai); final Card a = c.bf("Grizzly Bears", c.ai); c.bf("Grizzly Bears", c.ai); g.attachToEntity(a, null);
-                    noteEquipActivations(c, g, 2); },
+        l.add(new Scenario("FMC-equip0", "control: two successful paid Bonesplitter equips are not subject to the free-equip cap", Fid.APPROX, M1, true,
+                c -> {
+                    final Card g = c.bf("Bonesplitter", c.ai);
+                    c.bf("Plains", 2, c.ai);
+                    final Card a = c.bf("Grizzly Bears", c.ai);
+                    final Card b = c.bf("Grizzly Bears", c.ai);
+                    final Card d = c.bf("Grizzly Bears", c.ai);
+                    g.attachToEntity(a, null);
+                    equipTo(c, g, equipOf(c, g), b);
+                    equipTo(c, g, equipOf(c, g), d);
+                },
                 c -> {
                     final String problem = ActivationGuard.problem(c.ai, equipOf(c, "Bonesplitter"));
                     return problem == null ? null : "the guard refused a paid equip: " + problem;
+                }));
+        l.add(new Scenario("FMC-equip0", "Auriok Steelshaper's reduction makes Equip {1} free for the Equipment-wide limit", Fid.APPROX, M1, true,
+                c -> {
+                    c.bf("Auriok Steelshaper", c.ai);
+                    final Card g = c.bf("Bonesplitter", c.ai);
+                    final Card a = c.bf("Grizzly Bears", c.ai);
+                    final Card b = c.bf("Grizzly Bears", c.ai);
+                    final Card d = c.bf("Grizzly Bears", c.ai);
+                    g.attachToEntity(a, null);
+                    final SpellAbility equip = equipOf(c, g);
+                    if (!RunawayLoop.isFreeEquip(c.ai, equip)) {
+                        throw new AssertionError("setup: Auriok Steelshaper did not reduce Equip {1} to zero");
+                    }
+                    equipTo(c, g, equip, b);
+                    equipTo(c, g, equip, d);
+                },
+                c -> {
+                    final SpellAbility equip = equipOf(c, "Bonesplitter");
+                    if (ActivationGuard.problem(c.ai, equip) == null) {
+                        return "two successful zero-mana equips discounted by Auriok Steelshaper were not counted";
+                    }
+                    return c.plays("Bonesplitter") ? "Flat MC re-offered the discounted free equip after its limit" : null;
+                }));
+        l.add(new Scenario("FMC-equip0", "Puresteel's granted Equip {0} is covered by the Equipment-wide activation limit", Fid.APPROX, M1, true,
+                c -> {
+                    c.bf("Puresteel Paladin", c.ai);
+                    final Card g = c.bf("Lightning Greaves", c.ai);
+                    c.bf("Sol Ring", c.ai);
+                    c.bf("Darksteel Relic", c.ai); // three artifacts enable Puresteel's granted equip {0}
+                    final Card a = c.bf("Grizzly Bears", c.ai);
+                    final Card b = c.bf("Grizzly Bears", c.ai);
+                    final Card d = c.bf("Grizzly Bears", c.ai);
+                    g.attachToEntity(a, null);
+                    // Puresteel grants the Equipment's existing equip ability a zero cost; it does not
+                    // create a second SpellAbility on the Equipment.
+                    c.game.getAction().checkStateEffects(true);
+                    final SpellAbility equip = equipOf(c, g);
+                    if (!RunawayLoop.isFreeEquip(c.ai, equip)) {
+                        throw new AssertionError("setup: Puresteel did not reduce Lightning Greaves' equip cost to zero");
+                    }
+                    equipTo(c, g, equip, b);
+                    if (!RunawayLoop.exceededEquipByCard(c.ai, equip, 1)) {
+                        throw new AssertionError("setup: the first free equip activation was not counted");
+                    }
+                    equipTo(c, g, equip, d);
+                    if (!RunawayLoop.exceededEquipByCard(c.ai, equip, 2)) {
+                        throw new AssertionError("setup: the second free equip activation was not counted");
+                    }
+                },
+                c -> {
+                    final Card gear = c.ai.getCardsIn(ZoneType.Battlefield).stream()
+                            .filter(card -> "Lightning Greaves".equals(card.getName())).findFirst().orElse(null);
+                    if (gear == null) { return "Lightning Greaves left the battlefield"; }
+                    final SpellAbility equip = equipOf(c, gear);
+                    if (ActivationGuard.problem(c.ai, equip) == null) {
+                        return "Equipment's equip ability remained available after two free activations";
+                    }
+                    return c.plays("Lightning Greaves") ? "Flat MC re-offered the Equipment after two activations across its equip abilities" : null;
+                }));
+        l.add(new Scenario("FMC-equip0", "Flat MC preserves AttachAi's target instead of trying an unusable high-value creature", Fid.APPROX, M1, true,
+                c -> {
+                    c.game.AI_FLAT_MONTE_CARLO = true;
+                    final Card steelshaper = c.bf("Auriok Steelshaper", c.ai);
+                    steelshaper.setSickness(true); // Haste is useful here; Steelshaper is AttachAi's EquipMe:Once preference.
+                    c.bf("Lightning Greaves", c.ai);
+                    c.bf("Colossus of Akros", c.ai); // high-value 10/10, but Defender makes it an undesirable target
+                    c.bf("Grizzly Bears", c.opp);
+                },
+                c -> {
+                    final SpellAbility equip = c.playOf("Lightning Greaves");
+                    if (equip == null) { return "AI did not choose Lightning Greaves" + c.why("Lightning Greaves"); }
+                    final Card steelshaper = c.ai.getCreaturesInPlay().stream()
+                            .filter(card -> "Auriok Steelshaper".equals(card.getName())).findFirst().orElse(null);
+                    if (c.target(equip) != steelshaper) {
+                        return "AttachAi's preferred Steelshaper target was replaced with " + c.target(equip);
+                    }
+                    if (!RunawayLoop.isFreeEquip(c.ai, equip)) {
+                        return "setup did not provide a genuinely free Equip {0} activation";
+                    }
+                    if (!FlatMonteCarloPicker.alternativeTargets(c.ai, equip, 5).isEmpty()) {
+                        return "Flat MC still generated alternate targets for an Equipment activation";
+                    }
+                    if (c.controller().isLegalDiscovery(equip, AiPlayDecision.CantPlayAi)) {
+                        return "Flat MC can still rediscover an equip ability rejected by AttachAi";
+                    }
+                    if (!ComputerUtil.handlePlayingSpellAbility(c.ai, equip, null)) {
+                        return "the AI selected the equip target but could not pay/put the activation on the stack";
+                    }
+                    c.resolveAll();
+                    final Card gear = equip.getHostCard();
+                    if (gear.getEquipping() != steelshaper) {
+                        return "the resolved equip did not leave Lightning Greaves on the selected Steelshaper: " + gear.getEquipping();
+                    }
+                    return c.plays("Lightning Greaves") ? "Flat MC re-offered the free equip after its first successful activation" : null;
                 }));
         l.add(new Scenario("FMC-ozolith", "Ozolith, the Shattered Spire puts its counter on a creature, not on a noncreature artifact", Fid.APPROX, "MAIN1", true,
                 c -> { c.bf("Forest", 2, c.ai); c.bf("Ozolith, the Shattered Spire", c.ai); c.bf("Sol Ring", c.ai); c.bf("Darksteel Relic", c.ai); c.bf("Grizzly Bears", c.ai); },
@@ -4939,6 +5115,284 @@ public class AiReportScenarioTest extends AITest {
         final List<SpellAbility> plays = ((PlayerControllerAi) ai.getController()).getAi().chooseSpellAbilityToPlay();
         AssertJUnit.assertTrue("Glissa Sunseeker is tapped for nothing: " + plays,
                 plays == null || plays.stream().noneMatch(sa -> glissa.equals(sa.getHostCard())));
+    }
+
+    @Test
+    public void flatMcAttackSafetyIncludesSharedTeamBlockers() {
+        final Game game = initAndCreateThreePlayerGame();
+        game.getRules().addAppliedVariant(forge.game.GameType.TwoHeadedGiant);
+        final Player opponent = game.getPlayers().get(0);
+        final Player ai = game.getPlayers().get(1);
+        final Player opponentTeammate = game.getPlayers().get(2);
+        ai.setTeam(1);
+        opponent.setTeam(2);
+        opponentTeammate.setTeam(2);
+
+        final Card attacker = addCard("Grizzly Bears", ai);
+        addCard("Deadly Recluse", opponentTeammate);
+        final AiController controller = new AiController(ai, game);
+        AssertJUnit.assertFalse("a creature controlled by the defending player's teammate can kill the attacker",
+                controller.safeAgainstEveryBlock(attacker, opponent, new Combat(ai)));
+    }
+
+    @Test
+    public void flatMcAttackSafetyDoesNotTreatPreventedTrampleDamageAsLethal() {
+        final Game game = initAndCreateGame();
+        final Player opponent = game.getPlayers().get(0);
+        final Player ai = game.getPlayers().get(1);
+        final Card attacker = addCard("Colossal Dreadmaw", ai);
+        attacker.setCounters(CounterEnumType.P1P1, 14); // 20/20 trample
+        final Card blocker = addCard("Deadly Recluse", opponent); // kills the trampler, leaving eighteen trample damage
+        addCard("Glacial Chasm", opponent); // prevents all damage to the defending player
+        opponent.setLife(18, null);
+        game.getAction().checkStateEffects(true);
+        final Combat combat = new Combat(ai);
+        combat.addAttacker(attacker, opponent);
+        combat.addBlocker(attacker, blocker);
+        AssertJUnit.assertEquals("the raw trample damage is lethal before prevention", 18,
+                AiAttackController.blockedTramplerDamage(attacker, List.of(blocker), combat));
+
+        final AiController controller = new AiController(ai, game);
+        AssertJUnit.assertFalse("prevented combat damage cannot make the attack lethal",
+                controller.safeAgainstEveryBlock(attacker, opponent, new Combat(ai)));
+    }
+
+    @Test
+    public void flatMcAttackSafetyAppliesBlockLimitToTheWholeDefendingTeam() {
+        final Game game = initAndCreateThreePlayerGame();
+        game.getRules().addAppliedVariant(forge.game.GameType.TwoHeadedGiant);
+        final Player opponent = game.getPlayers().get(0);
+        final Player ai = game.getPlayers().get(1);
+        final Player opponentTeammate = game.getPlayers().get(2);
+        ai.setTeam(1);
+        opponent.setTeam(2);
+        opponentTeammate.setTeam(2);
+
+        final Card attacker = addCard("Craw Wurm", ai); // 6/4: either 3/3 alone cannot kill it, both together can
+        addCard("Hill Giant", opponent);
+        addCard("Hill Giant", opponentTeammate);
+        game.getAction().checkStateEffects(true);
+        final AiController controller = new AiController(ai, game);
+        AssertJUnit.assertFalse("both teammates' creatures can gang block and kill the attacker",
+                controller.safeAgainstEveryBlock(attacker, opponent, new Combat(ai)));
+
+        addCard("Dueling Grounds", opponent);
+        game.getAction().checkStateEffects(true);
+        AssertJUnit.assertTrue("only one creature of the whole team can block",
+                controller.safeAgainstEveryBlock(attacker, opponent, new Combat(ai)));
+
+        addCard("Deadly Recluse", opponentTeammate);
+        game.getAction().checkStateEffects(true);
+        AssertJUnit.assertFalse("one of the legal single blocks kills the attacker",
+                controller.safeAgainstEveryBlock(attacker, opponent, new Combat(ai)));
+    }
+
+    @Test
+    public void flatMcAttackSafetyIgnoresBlocksThatBreakGroupRestrictions() {
+        final Game game = initAndCreateGame();
+        final Player opponent = game.getPlayers().get(0);
+        final Player ai = game.getPlayers().get(1);
+        final Card attacker = addCard("Grizzly Bears", ai);
+        addCard("Mogg Flunkies", opponent); // 3/3, can't attack or block alone
+        addCard("Wall of Wood", opponent); // 0/3
+        game.getAction().checkStateEffects(true);
+        final AiController controller = new AiController(ai, game);
+        AssertJUnit.assertFalse("the Flunkies can block together with the Wall",
+                controller.safeAgainstEveryBlock(attacker, opponent, new Combat(ai)));
+
+        addCard("Dueling Grounds", opponent);
+        game.getAction().checkStateEffects(true);
+        AssertJUnit.assertTrue("the Flunkies would have to block alone",
+                controller.safeAgainstEveryBlock(attacker, opponent, new Combat(ai)));
+    }
+
+    @Test
+    public void flatMcAttackSafetyLeavesLuredBlockersOutOfOtherAttacks() {
+        final Game game = initAndCreateGame();
+        final Player opponent = game.getPlayers().get(0);
+        final Player ai = game.getPlayers().get(1);
+        final Card attacker = addCard("Grizzly Bears", ai);
+        final Card lure = addCard("Prized Unicorn", ai); // all creatures able to block it do so
+        addCard("Hill Giant", opponent);
+        game.getAction().checkStateEffects(true);
+        final AiController controller = new AiController(ai, game);
+        final Combat attack = new Combat(ai);
+        AssertJUnit.assertFalse("without the Unicorn the Giant is free to block",
+                controller.safeAgainstEveryBlock(attacker, opponent, attack));
+
+        attack.addAttacker(lure, opponent);
+        AssertJUnit.assertTrue("the Giant has to block the Unicorn",
+                controller.safeAgainstEveryBlock(attacker, opponent, attack));
+    }
+
+    @Test
+    public void flatMcAttackSafetyKeepsOneBlockerForAnAttackerThatMustBeBlocked() {
+        final Game game = initAndCreateGame();
+        final Player opponent = game.getPlayers().get(0);
+        final Player ai = game.getPlayers().get(1);
+        final Card attacker = addCard("Craw Wurm", ai); // 6/4: it takes two Giants to kill it
+        final Card brute = addCard("Inescapable Brute", ai); // must be blocked if able
+        addCard("Hill Giant", opponent);
+        addCard("Hill Giant", opponent);
+        game.getAction().checkStateEffects(true);
+        final AiController controller = new AiController(ai, game);
+        final Combat attack = new Combat(ai);
+        attack.addAttacker(brute, opponent);
+        AssertJUnit.assertTrue("one Giant has to block the Brute, leaving only one for the Wurm",
+                controller.safeAgainstEveryBlock(attacker, opponent, attack));
+
+        addCard("Hill Giant", opponent);
+        game.getAction().checkStateEffects(true);
+        AssertJUnit.assertFalse("a third Giant lets two block the Wurm",
+                controller.safeAgainstEveryBlock(attacker, opponent, attack));
+    }
+
+    @Test
+    public void flatMcAttackSafetyTriesOtherWaysOfMeetingBlockRequirements() {
+        final Game game = initAndCreateGame();
+        final Player opponent = game.getPlayers().get(0);
+        final Player ai = game.getPlayers().get(1);
+        final Card attacker = addCard("Wind Drake", ai); // 2/2 flyer
+        final Card brute = addCard("Inescapable Brute", ai); // must be blocked if able
+        final Card angel = addCard("Serra Angel", ai);
+        angel.addHiddenExtrinsicKeywords(game.getNextTimestamp(), 0, List.of("CARDNAME must be blocked if able."));
+        // the Spiders come first: giving one to the Brute must not be the only thing tried
+        addCard("Giant Spider", opponent);
+        addCard("Giant Spider", opponent);
+        addCard("Hill Giant", opponent);
+        game.getAction().checkStateEffects(true);
+        final AiController controller = new AiController(ai, game);
+        final Combat attack = new Combat(ai);
+        attack.addAttacker(brute, opponent);
+        attack.addAttacker(angel, opponent);
+        AssertJUnit.assertFalse("the Giant takes the Brute and one Spider the Angel, so the other can block the Drake",
+                controller.safeAgainstEveryBlock(attacker, opponent, attack));
+    }
+
+    @Test
+    public void flatMcAttackSafetyCountsStandInsAgainstTheTeamBlockLimit() {
+        final Game game = initAndCreateThreePlayerGame();
+        game.getRules().addAppliedVariant(forge.game.GameType.TwoHeadedGiant);
+        final Player opponent = game.getPlayers().get(0);
+        final Player ai = game.getPlayers().get(1);
+        final Player opponentTeammate = game.getPlayers().get(2);
+        ai.setTeam(1);
+        opponent.setTeam(2);
+        opponentTeammate.setTeam(2);
+
+        final Card attacker = addCard("Grizzly Bears", ai);
+        final Card brute = addCard("Inescapable Brute", ai); // must be blocked if able
+        addCard("Deadly Recluse", opponent);
+        addCard("Hill Giant", opponentTeammate);
+        game.getAction().checkStateEffects(true);
+        final AiController controller = new AiController(ai, game);
+        final Combat attack = new Combat(ai);
+        attack.addAttacker(brute, opponent);
+        AssertJUnit.assertFalse("one teammate's creature takes the Brute, the other's blocks the Bears",
+                controller.safeAgainstEveryBlock(attacker, opponent, attack));
+
+        addCard("Dueling Grounds", opponent);
+        game.getAction().checkStateEffects(true);
+        AssertJUnit.assertTrue("the team's only block has to go to the Brute",
+                controller.safeAgainstEveryBlock(attacker, opponent, attack));
+    }
+
+    @Test
+    public void flatMcAttackSafetyLetsStandInsSatisfyGroupRestrictions() {
+        final Game game = initAndCreateGame();
+        final Player opponent = game.getPlayers().get(0);
+        final Player ai = game.getPlayers().get(1);
+        final Card attacker = addCard("Grizzly Bears", ai);
+        final Card brute = addCard("Inescapable Brute", ai); // must be blocked if able
+        addCard("Mogg Flunkies", opponent); // 3/3, can't attack or block alone
+        addCard("Wall of Wood", opponent); // 0/3
+        game.getAction().checkStateEffects(true);
+        final AiController controller = new AiController(ai, game);
+        final Combat attack = new Combat(ai);
+        attack.addAttacker(brute, opponent);
+        AssertJUnit.assertFalse("the Wall takes the Brute, so the Flunkies are not alone in blocking the Bears",
+                controller.safeAgainstEveryBlock(attacker, opponent, attack));
+    }
+
+    @Test
+    public void flatMcAttackSafetyGivesTheOnlyBlockToTheLure() {
+        final Game game = initAndCreateGame();
+        final Player opponent = game.getPlayers().get(0);
+        final Player ai = game.getPlayers().get(1);
+        final Card attacker = addCard("Wind Drake", ai); // 2/2 flyer
+        final Card lure = addCard("Prized Unicorn", ai); // all creatures able to block it do so
+        addCard("Hill Giant", opponent); // can block the Unicorn only
+        addCard("Cloud Djinn", opponent); // can block only flyers
+        game.getAction().checkStateEffects(true);
+        final AiController controller = new AiController(ai, game);
+        final Combat attack = new Combat(ai);
+        attack.addAttacker(lure, opponent);
+        AssertJUnit.assertFalse("the Djinn blocks the Drake while the Giant blocks the Unicorn",
+                controller.safeAgainstEveryBlock(attacker, opponent, attack));
+
+        addCard("Dueling Grounds", opponent);
+        game.getAction().checkStateEffects(true);
+        AssertJUnit.assertTrue("the only block has to be the Giant on the Unicorn",
+                controller.safeAgainstEveryBlock(attacker, opponent, attack));
+    }
+
+    @Test
+    public void flatMcAttackSafetyLuresOnlyTheCreaturesNamed() {
+        final Game game = initAndCreateGame();
+        final Player opponent = game.getPlayers().get(0);
+        final Player ai = game.getPlayers().get(1);
+        final Card attacker = addCard("Grizzly Bears", ai);
+        final Card lure = addCard("Talruum Piper", ai); // all creatures with flying able to block it do so
+        addCard("Wind Drake", opponent);
+        addCard("Deadly Recluse", opponent); // no flying
+        game.getAction().checkStateEffects(true);
+        final AiController controller = new AiController(ai, game);
+        final Combat attack = new Combat(ai);
+        attack.addAttacker(lure, opponent);
+        AssertJUnit.assertFalse("the Recluse is free to block the Bears",
+                controller.safeAgainstEveryBlock(attacker, opponent, attack));
+
+        addCard("Dueling Grounds", opponent);
+        game.getAction().checkStateEffects(true);
+        AssertJUnit.assertTrue("the only block has to be the Drake on the Piper",
+                controller.safeAgainstEveryBlock(attacker, opponent, attack));
+    }
+
+    @Test
+    public void flatMcAttackSafetyHonorsTheAttackersOwnBlockRequirement() {
+        final Game game = initAndCreateGame();
+        final Player opponent = game.getPlayers().get(0);
+        final Player ai = game.getPlayers().get(1);
+        final Card attacker = addCard("Talruum Piper", ai); // 3/3, all creatures with flying able to block it do so
+        addCard("Wind Drake", opponent); // 2/2 flyer
+        addCard("Deadly Recluse", opponent); // reach and deathtouch, no flying
+        game.getAction().checkStateEffects(true);
+        final AiController controller = new AiController(ai, game);
+        AssertJUnit.assertFalse("the Recluse can block along with the Drake",
+                controller.safeAgainstEveryBlock(attacker, opponent, new Combat(ai)));
+
+        addCard("Dueling Grounds", opponent);
+        game.getAction().checkStateEffects(true);
+        AssertJUnit.assertTrue("the only block has to be the Drake",
+                controller.safeAgainstEveryBlock(attacker, opponent, new Combat(ai)));
+    }
+
+    @Test
+    public void flatMcAttackSafetyKeepsRequiredBlocksWhenManyBlockersAreAvailable() {
+        final Game game = initAndCreateGame();
+        final Player opponent = game.getPlayers().get(0);
+        final Player ai = game.getPlayers().get(1);
+        final Card attacker = addCard("Talruum Piper", ai); // flying creatures able to block it must do so
+        addCard("Wind Drake", opponent); // the required flying blocker cannot kill the Piper
+        for (int i = 0; i < 12; i++) {
+            addCard("Deadly Recluse", opponent); // each can kill the Piper, but none satisfies its flying requirement
+        }
+        addCard("Dueling Grounds", opponent); // only one creature can block each combat
+        game.getAction().checkStateEffects(true);
+
+        final AiController controller = new AiController(ai, game);
+        AssertJUnit.assertTrue("the search must not fall back to requirement-blind blocks after exceeding its old assignment estimate",
+                controller.safeAgainstEveryBlock(attacker, opponent, new Combat(ai)));
     }
 
     @AfterClass
