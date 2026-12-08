@@ -102,7 +102,7 @@ public class GameHUD extends Stage {
     private String lifepointsTextColor = "";
     private final ScrollPane notificationPane;
     private final Group mapGroup = new Group();
-    private final float openMapY;
+    private float openMapY;
     private final Group hudGroup = new Group();
     private final Group menuGroup = new Group();
     private final Group avatarGroup = new Group();
@@ -113,7 +113,7 @@ public class GameHUD extends Stage {
     private int viewHeight = 150;
 
     private GameHUD(GameStage gameStage) {
-        super(new ScalingViewport(Scaling.stretch, Scene.getIntendedWidth(), Scene.getIntendedHeight()), Forge.getGraphics().getBatch());
+        super(new ScalingViewport(Scaling.stretch, Scene.getUIWidth(), Scene.getUIHeight()), Forge.getGraphics().getBatch());
         instance = this;
         this.gameStage = gameStage;
 
@@ -128,7 +128,6 @@ public class GameHUD extends Stage {
         avatarborder = ui.findActor("avatarborder");
         deckActor = ui.findActor("deck");
         openMapActor = ui.findActor("openmap");
-        openMapY = openMapActor.getY();
         ui.onButtonPress("openmap", this::openMap);
         menuActor = ui.findActor("menu");
         referenceX = menuActor.getX();
@@ -211,7 +210,6 @@ public class GameHUD extends Stage {
         addActor(enemyCounterBackground);
         addActor(enemyCounterText);
         console = new Console();
-        console.setBounds(0, GuiBase.isAndroid() ? getHeight() : 0, getWidth(), getHeight() / 2);
         console.setVisible(false);
         ui.addActor(console);
         avatar.addListener(new ConsoleToggleListener());
@@ -375,6 +373,11 @@ public class GameHUD extends Stage {
     public boolean fromWorldMap = false;
 
     public void enter() {
+        ui.fitToUICanvas();
+        // the layout puts the button back where it sits beside the minimap, so it is moved again inside a location
+        openMapY = openMapActor.getY();
+        placeOpenMap();
+        console.setBounds(0, GuiBase.isAndroid() ? getHeight() : 0, getWidth(), getHeight() / 2);
         updateKeys();
         Pixmap biomeImage = WorldSave.getCurrentSave().getWorld().getBiomeImage();
         miniMapTexture = Forge.getAssets().getNewMiniMapTexture(biomeImage);
@@ -551,9 +554,9 @@ public class GameHUD extends Stage {
         clearAbility();
         setAbilityButton(AdventurePlayer.current().getEquippedAbility1());
         setAbilityButton(AdventurePlayer.current().getEquippedAbility2());
-        float x = Forge.isLandscapeMode() ? 426f : 216f;
-        float y = Forge.isLandscapeMode() ? 10f : 60f;
         float w = 45f;
+        float x = getWidth() - w;
+        float y = Forge.isLandscapeMode() ? 10f : 60f;
         float h = 35f;
         for (TextraButton button : abilityButtonMap) {
             button.getColor().a = opacity;
@@ -856,12 +859,16 @@ public class GameHUD extends Stage {
         }
     }
 
+    private void placeOpenMap() {
+        // Inside a location the button moves up into the minimap's empty corner
+        openMapActor.setY(mapGroup.isVisible() ? openMapY : miniMap.getTop() - openMapActor.getHeight());
+    }
+
     public void showHideMap(boolean visible) {
         transluscent = !visible;
         setAlpha(mapGroup, visible);
         mapGroup.setVisible(visible);
-        // Inside a location the button moves up into the minimap's empty corner
-        openMapActor.setY(visible ? openMapY : miniMap.getTop() - openMapActor.getHeight());
+        placeOpenMap();
         setAlpha(hudGroup, visible);
         setAlpha(menuGroup, visible);
         setAlpha(avatarGroup, visible);

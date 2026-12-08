@@ -2,10 +2,12 @@ package forge.adventure.scene;
 
 import com.badlogic.gdx.scenes.scene2d.Actor;
 import com.badlogic.gdx.scenes.scene2d.InputEvent;
+import com.badlogic.gdx.scenes.scene2d.InputListener;
 import com.badlogic.gdx.scenes.scene2d.ui.*;
 import com.badlogic.gdx.scenes.scene2d.utils.ChangeListener;
 import com.badlogic.gdx.scenes.scene2d.utils.ClickListener;
 import com.badlogic.gdx.utils.Align;
+import com.badlogic.gdx.utils.Array;
 import com.github.tommyettinger.textra.TextraButton;
 import com.github.tommyettinger.textra.TextraLabel;
 import forge.Forge;
@@ -159,6 +161,50 @@ public class SettingsScene extends UIScene {
         settingGroup.add(plane).align(Align.right).pad(2);
         //addLabel(localizer.getMessage("lblCreate") + localizer.getMessage("lblWorld"));
         settingGroup.add(newPlane).align(Align.right).pad(2);
+
+        // one step per whole-number magnification, so each step changes the size and the pixel font stays sharp
+        float scale = Scene.getDefaultUIScale();
+        Array<Integer> steps = new Array<>();
+        // below about a third of the default size the pixel font is too small to read
+        for (int magnification = Math.max(1, (int) Math.ceil(scale * 0.35f)); magnification < scale; magnification++)
+            steps.add(Math.round(magnification * 100 / scale));
+        steps.add(100);
+        int saved = Config.instance().getSettingData().uiScaling;
+        int current = saved <= 0 ? 100 : saved;
+        int index = steps.size - 1;
+        for (int i = 0; i < steps.size; i++)
+            if (Math.abs(steps.get(i) - current) < Math.abs(steps.get(index) - current))
+                index = i;
+        Slider scaling = Controls.newSlider(0, steps.size - 1, 1, false);
+        scaling.setValue(index);
+        scaling.setDisabled(steps.size == 1);
+        TextraLabel percent = Controls.newTextraLabel(steps.get(index) + "%");
+        // a vertical drift would let the settings pane take the drag over, ending it before the button is released
+        scaling.addListener(new InputListener() {
+            @Override
+            public boolean touchDown(InputEvent event, float x, float y, int pointer, int button) {
+                event.stop();
+                return false;
+            }
+        });
+        scaling.addListener(new ChangeListener() {
+            @Override
+            public void changed(ChangeEvent event, Actor actor) {
+                int chosen = steps.get((int) scaling.getValue());
+                percent.setText(chosen + "%");
+                // applied when the drag ends, so the bar does not move under the pointer
+                if (scaling.isDragging())
+                    return;
+                Config.instance().getSettingData().uiScaling = chosen == 100 ? 0 : chosen;
+                Config.instance().saveSettings();
+                ui.fitToUICanvas();
+            }
+        });
+        addLabel(localizer.getMessage("lblUIScaling"));
+        Table scalingBar = new Table();
+        scalingBar.add(scaling).width(90);
+        scalingBar.add(percent).padLeft(4).width(28);
+        settingGroup.add(scalingBar).align(Align.right).pad(2);
 
         addSettingField(localizer.getMessage("lblDay") + " | " + localizer.getMessage("lblNight") + " " + localizer.getMessage("lblBackgroundImage"), Config.instance().getSettingData().dayNightBG, new ChangeListener() {
             @Override

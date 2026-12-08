@@ -21,6 +21,7 @@ public class SettingData {
     public Float cardTooltipAdj;
     public Float rewardCardAdjLandscape;
     public Float cardTooltipAdjLandscape;
+    public int uiScaling; // percent of the default UI size, 0 for the default
     public boolean dayNightBG;
     public boolean disableWinLose;
     public boolean disableNotForSale;
