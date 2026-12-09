@@ -656,6 +656,22 @@ public class OpeningHandTest extends AITest {
     }
 
     @Test
+    public void restrictedManaCannotPayManaAbilityActivationCosts() {
+        AssertJUnit.assertTrue("an unrestricted Island can pay a generic activation cost",
+                projectedManaPays(20, "1", "Island"));
+        AssertJUnit.assertFalse("Ancient Ziggurat mana cannot pay an activated ability's generic cost",
+                projectedManaPays(20, "1", "Ancient Ziggurat"));
+    }
+
+    @Test
+    public void creatureManaAbilitiesDisabledByCursedTotemAreNotProjected() {
+        AssertJUnit.assertTrue("Llanowar Elves can pay the generic activation cost without Cursed Totem",
+                projectedManaPays(20, "1", "Llanowar Elves"));
+        AssertJUnit.assertFalse("Cursed Totem prevents Llanowar Elves from paying the activation cost",
+                projectedManaPays(20, "1", "Cursed Totem", "Llanowar Elves"));
+    }
+
+    @Test
     public void twoOrWhiteSymbolIsPaidByWhiteOrByTwoOtherMana() {
         AssertJUnit.assertTrue("one white source pays {2/W}", projectedManaPays(20, "2/W", "Plains"));
         AssertJUnit.assertTrue("two sources of any colour pay {2/W}", projectedManaPays(20, "2/W", "Island", "Island"));

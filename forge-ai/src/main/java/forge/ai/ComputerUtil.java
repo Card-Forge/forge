@@ -2814,7 +2814,8 @@ public class ComputerUtil {
     private static boolean canActivateNonManaPartsForColorChoice(final SpellAbility mana, final Player ai) {
         final Card source = mana.getHostCard();
         mana.setActivatingPlayer(ai);
-        if (source.isDetained() || mana.isSuppressed() || !mana.getRestrictions().canPlay(source, mana)) {
+        if (source.isDetained() || mana.isSuppressed() || !mana.getRestrictions().canPlay(source, mana)
+                || !mana.checkRestrictions(source, ai)) {
             return false;
         }
 
@@ -2846,13 +2847,15 @@ public class ComputerUtil {
      * allows it. Each other permanent counts once, for the mana types its mana abilities can make, as long as its own
      * ability needs no mana (so two Signets do not count on each other) and its other costs are payable. Whether those
      * permanents are tapped right now is ignored. A source that makes more than one mana is counted as one, which can
-     * only make this check stricter.
+     * only make this check stricter. When {@code sa} is supplied, each source is also checked against the mana-spending
+     * restrictions for the ability whose activation cost is being projected.
      *
      * <p>Every symbol keeps its own payment alternatives: a hybrid or {C/W} symbol takes one mana of any of its types,
      * {2/W} takes one mana of its colour or two mana of any kind, {W/P} takes one mana of its colour or 2 life, {S}
      * takes snow mana and {X} is paid as 0.</p>
      *
-     * @param sa the mana ability being activated, used only for "can't pay life" effects (may be {@code null})
+     * @param sa the ability whose activation cost is being projected, used for mana-spending and life-payment restrictions
+     *            (may be {@code null})
      */
     public static boolean canPayProjectedMana(final ManaCost cost, final Card source, final Player ai,
             final SpellAbility sa) {
@@ -2867,7 +2870,8 @@ public class ComputerUtil {
                     continue;
                 }
                 for (int i = 0; i < ManaAtom.MANATYPES.length; i++) {
-                    if (ability.canProduce(MANA_TYPE_NAMES[i])) {
+                    if (sa == null ? ability.canProduce(MANA_TYPE_NAMES[i])
+                            : ability.canProduceManaFor(sa, ManaAtom.MANATYPES[i])) {
                         types |= ManaAtom.MANATYPES[i];
                     }
                 }
