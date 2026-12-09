@@ -743,6 +743,39 @@ public class PowerOverflowTest extends AITest {
     }
 
     @Test
+    public void cardSumPTUsesTheUnclampedStats() {
+        Game game = initAndCreateGame();
+        Card bears = bearsFor(game);
+        SpellAbility sa = AbilityFactory.getAbility("DB$ Pump | Defined$ Self | NumAtt$ 0", bears);
+        sa.setActivatingPlayer(bears.getController());
+
+        // power 2 - 3e9 = -2,999,999,998 and toughness 2 + 3e9 = 3,000,000,002: the real total is 4,
+        // while the clamped getters (MIN and MAX) would add up to -1
+        bears.setCounters(CounterEnumType.M1M0, 2_000_000_000);
+        bears.setCounters(CounterEnumType.M1M1, 1_000_000_000);
+        bears.setCounters(CounterEnumType.P0P2, 2_000_000_000);
+        AssertJUnit.assertEquals(Integer.MIN_VALUE, bears.getNetPower());
+        AssertJUnit.assertEquals(Integer.MAX_VALUE, bears.getNetToughness());
+
+        AssertJUnit.assertEquals(4, AbilityUtils.xCount(bears, "Count$CardSumPT", sa));
+        // the exact sum goes through the operators, only the final amount is clamped
+        AssertJUnit.assertEquals(8, AbilityUtils.xCount(bears, "Count$CardSumPT/Twice", sa));
+        AssertJUnit.assertEquals(5, AbilityUtils.xCount(bears, "Count$CardSumPT/Plus.1", sa));
+    }
+
+    @Test
+    public void cardSumPTStillSaturatesWhenTheRealTotalIsBeyondTheIntRange() {
+        Game game = initAndCreateGame();
+        Card bears = bearsFor(game);
+        SpellAbility sa = AbilityFactory.getAbility("DB$ Pump | Defined$ Self | NumAtt$ 0", bears);
+        sa.setActivatingPlayer(bears.getController());
+        bears.setCounters(CounterEnumType.P2P2, HUGE);
+
+        AssertJUnit.assertEquals(Integer.MAX_VALUE, AbilityUtils.xCount(bears, "Count$CardSumPT", sa));
+        AssertJUnit.assertEquals(Integer.MAX_VALUE, AbilityUtils.xCount(bears, "Count$CardSumPT/Twice", sa));
+    }
+
+    @Test
     public void totalPowerAndToughnessBeyondTheIntRangeIsComparedExactly() {
         Game game = initAndCreateGame();
         Player p = game.getPlayers().get(0);

@@ -2075,7 +2075,11 @@ public class AbilityUtils implements IHasForgeParams {
             return doXMath(c.getCurrentToughness(), expr, c, ctb);
         }
         if (sq[0].equals("CardSumPT")) {
-            return doXMath(SaturatingMath.add(c.getNetPower(), c.getNetToughness()), expr, c, ctb);
+            // getNetPower()/getNetToughness() are already clamped: sum the exact breakdown values, keep the exact
+            // sum through the operators and clamp only the final amount
+            final long sumPT = c.getNetPowerBreakdown().getExactTotal() + c.getNetToughnessBreakdown().getExactTotal();
+            final Long exactResult = doXMathExact(sumPT, expr, c, ctb);
+            return exactResult != null ? SaturatingMath.toInt(exactResult) : doXMath(SaturatingMath.toInt(sumPT), expr, c, ctb);
         }
 
         if (sq[0].equals("CardNumNotedTypes")) {
