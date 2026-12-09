@@ -9,9 +9,15 @@ import forge.gamemodes.rogue.CodexHelper;
 import forge.gamemodes.rogue.RogueConfig;
 import forge.gamemodes.rogue.RogueCustomDeckGenerator;
 import forge.gamemodes.rogue.RogueDeck;
+import forge.gamemodes.rogue.RoguePlanebound;
+import forge.gamemodes.rogue.RoguePlaneboundDeckGenerator;
+import forge.gamemodes.rogue.RoguePlaneboundDeckGenerator.ActConfiguration;
+import forge.gamemodes.rogue.RoguePlaneboundDeckGenerator.GeneratedDeck;
 import forge.gamemodes.rogue.RogueRun;
 import forge.gamemodes.rogue.path.NodeBazaar;
 import forge.gamemodes.rogue.path.NodeChest;
+import forge.gamemodes.rogue.path.NodePlanebound;
+import forge.gamemodes.rogue.path.RoguePath;
 import forge.gamemodes.rogue.path.RoguePathNode;
 import forge.item.PaperCard;
 import forge.item.PaperCardPredicates;
@@ -61,6 +67,10 @@ public enum CustomRunModification implements RogueEffect {
             return RogueCustomDeckGenerator.generateRewardPool(selectedDeck);
         }
     },
+    RANDOM_PLANEBOUNDS("custom:random_planebounds", "Random Planebounds",
+        "Replace default Planebounds with generated Commander decks up to Bracket 3, with a matching Plane when possible.", true),
+    RANDOM_PLANES("custom:random_planes", "Random Planes",
+        "Give each Planebound a random Plane, including when Random Planebounds is selected.", true),
     SEALED("custom:sealed", "Sealed",
         "Choose 25 out of 60 non-mythic cards from the Start and Reward Pool as your Start Deck. "
             + "(also works with automatically generated decks and pools)", true) {
@@ -196,6 +206,50 @@ public enum CustomRunModification implements RogueEffect {
             ctx.remainingRerolls = 0;
         }
     };
+
+    /** Applies the active Planebound mods to the rerolled node, or to the whole path when rerolledNode is null. */
+    static void applyPlaneboundModifications(RogueRun run, NodePlanebound rerolledNode) {
+        List<RogueEffect> activeMods = run.getActiveCustomRunModifications();
+        boolean generateDecks = activeMods.contains(RANDOM_PLANEBOUNDS);
+        boolean randomPlane = activeMods.contains(RANDOM_PLANES);
+        if (!generateDecks && !randomPlane) {
+            return;
+        }
+
+        RoguePath path = run.getPath();
+        List<PaperCard> commanderPool = generateDecks ? RogueCustomDeckGenerator.getEligibleCommanders() : null;
+        if (rerolledNode != null) {
+            randomizePlanebound(rerolledNode, commanderPool, randomPlane, path.getAssignedPlaneNamesExcept(rerolledNode));
+            return;
+        }
+
+        for (int i = 0; i < path.getNodeCount(); i++) {
+            if (path.getNode(i) instanceof NodePlanebound node) {
+                randomizePlanebound(node, commanderPool, randomPlane, path.getAssignedPlaneNamesBefore(i));
+            }
+        }
+    }
+
+    private static void randomizePlane(NodePlanebound node, Set<String> assignedPlaneNames) {
+        node.setRoguePlanebound(node.getRoguePlanebound().withPlane(RogueConfig.getRandomPlaneName(assignedPlaneNames)));
+    }
+
+    private static void randomizePlanebound(NodePlanebound node, List<PaperCard> commanderPool, boolean randomPlane,
+            Set<String> assignedPlaneNames) {
+        if (commanderPool == null) {
+            randomizePlane(node, assignedPlaneNames);
+            return;
+        }
+        RoguePlanebound original = node.getRoguePlanebound();
+        GeneratedDeck generated = RoguePlaneboundDeckGenerator.generateRandom(
+            commanderPool, ActConfiguration.ACT_2, randomPlane, assignedPlaneNames);
+        if (generated != null) {
+            node.setRoguePlanebound(RoguePlanebound.generated(generated.deck(), generated.planeName(),
+                original.deckPath(), original.type(), original.minRow()));
+        } else if (randomPlane || (original.planeName() != null && assignedPlaneNames.contains(original.planeName()))) {
+            randomizePlane(node, assignedPlaneNames);
+        }
+    }
 
     private final String id;
     private final String displayName;

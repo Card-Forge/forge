@@ -17,6 +17,7 @@ import forge.toolbox.FSkin.SkinnedLabel;
 @SuppressWarnings("serial")
 public final class DragTab extends SkinnedLabel implements ILocalRepaint {
     private boolean selected = false;
+    private boolean hidden = false;
     private int priority = 10;
     private float flashIntensity = 0f;
 
@@ -48,6 +49,17 @@ public final class DragTab extends SkinnedLabel implements ILocalRepaint {
     /** True when this is the active tab in its DragCell. */
     public boolean isSelected() {
         return selected;
+    }
+
+    /** Hidden tabs remain in the layout but cannot be selected or offered in overflow. */
+    public boolean isHidden() {
+        return hidden;
+    }
+
+    /** Refresh the parent cell after changing the hidden state of related tabs. */
+    public void setHidden(final boolean hidden0) {
+        hidden = hidden0;
+        setVisible(!hidden);
     }
 
     /** Decreases display priority of this tab in relation to its siblings in an overflow case. */
