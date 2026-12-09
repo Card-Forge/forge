@@ -11,6 +11,7 @@ import forge.web.console.ServerConsole;
 
 import java.io.File;
 import java.io.IOException;
+import java.lang.ProcessBuilder.Redirect;
 import java.net.URISyntaxException;
 import java.security.SecureRandom;
 import java.util.ArrayList;
@@ -18,6 +19,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 /** The program's entry point. It loads Forge, opens the server window, starts the web service with this launch's link token and opens the link. The token is new on each launch, so a link from an earlier launch no longer works. */
 public final class WebMain implements IHasForgeLog {
@@ -85,15 +87,12 @@ public final class WebMain implements IHasForgeLog {
     }
 
     public static void openBrowser(final String url, final WebGuiBase ui) {
-        for (final String exe : appModeBrowsers()) {
-            if (new File(exe).isFile()) {
-                try {
-                    // --app gives a window without tabs or an address bar
-                    new ProcessBuilder(exe, "--app=" + url).start();
-                    return;
-                } catch (final IOException e) {
-                    netLog.warn(e, "Could not start {}", exe);
-                }
+        final boolean mac = System.getProperty("os.name").toLowerCase(Locale.ROOT).contains("mac");
+        // --app gives a window without tabs or an address bar
+        for (final String browser : appModeBrowsers(mac)) {
+            final List<String> command = mac ? List.of("open", "-na", browser, "--args", "--app=" + url) : List.of(browser, "--app=" + url);
+            if ((mac || new File(browser).isFile()) && launch(command, mac)) {
+                return;
             }
         }
         try {
@@ -103,20 +102,38 @@ public final class WebMain implements IHasForgeLog {
         }
     }
 
-    private static List<String> appModeBrowsers() {
+    /**
+     * Starts a browser. On macOS the command is open, which starts the app through the system as a click would, wherever it is installed.
+     * open exits at once with a non-zero code when there is no such app. If it is still running after the wait, the app is starting.
+     */
+    private static boolean launch(final List<String> command, final boolean checkExit) {
+        try {
+            // Nothing reads the browser's output, and a browser that fills the pipe stops
+            final Process process = new ProcessBuilder(command).redirectOutput(Redirect.DISCARD).redirectError(Redirect.DISCARD).start();
+            return !checkExit || !process.waitFor(5, TimeUnit.SECONDS) || process.exitValue() == 0;
+        } catch (final IOException e) {
+            netLog.warn(e, "Could not start {}", command.get(0));
+            return false;
+        } catch (final InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
+    }
+
+    /** The browsers that have an app mode: app names on macOS, paths elsewhere. */
+    private static List<String> appModeBrowsers(final boolean mac) {
         final List<String> candidates = new ArrayList<>();
-        final String os = System.getProperty("os.name").toLowerCase(Locale.ROOT);
-        if (os.contains("win")) {
+        if (mac) {
+            candidates.add("Google Chrome");
+            candidates.add("Microsoft Edge");
+            candidates.add("Chromium");
+        } else if (System.getProperty("os.name").toLowerCase(Locale.ROOT).contains("win")) {
             for (final String base : new String[]{System.getenv("ProgramFiles(x86)"), System.getenv("ProgramFiles"), System.getenv("LOCALAPPDATA")}) {
                 if (base != null) {
                     candidates.add(base + "\\Microsoft\\Edge\\Application\\msedge.exe");
                     candidates.add(base + "\\Google\\Chrome\\Application\\chrome.exe");
                 }
             }
-        } else if (os.contains("mac")) {
-            candidates.add("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome");
-            candidates.add("/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge");
-            candidates.add("/Applications/Chromium.app/Contents/MacOS/Chromium");
         } else {
             for (final String dir : System.getenv().getOrDefault("PATH", "").split(File.pathSeparator)) {
                 for (final String name : new String[]{"chromium", "chromium-browser", "google-chrome", "microsoft-edge"}) {

@@ -240,7 +240,7 @@ public final class WebGuiBase implements IGuiBase, IHasForgeLog {
     @Override
     public void browseToUrl(final String url) throws IOException, URISyntaxException {
         final Desktop desktop = Desktop.isDesktopSupported() ? Desktop.getDesktop() : null;
-        if (desktop != null) {
+        if (desktop != null && desktop.isSupported(Desktop.Action.BROWSE)) {
             desktop.browse(new URI(url));
         }
     }
