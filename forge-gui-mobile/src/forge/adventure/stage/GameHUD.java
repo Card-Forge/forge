@@ -102,7 +102,6 @@ public class GameHUD extends Stage {
     private String lifepointsTextColor = "";
     private final ScrollPane notificationPane;
     private final Group mapGroup = new Group();
-    private float openMapY;
     private final Group hudGroup = new Group();
     private final Group menuGroup = new Group();
     private final Group avatarGroup = new Group();
@@ -374,9 +373,6 @@ public class GameHUD extends Stage {
 
     public void enter() {
         ui.fitToUICanvas();
-        // the layout puts the button back where it sits beside the minimap, so it is moved again inside a location
-        openMapY = openMapActor.getY();
-        placeOpenMap();
         console.setBounds(0, GuiBase.isAndroid() ? getHeight() : 0, getWidth(), getHeight() / 2);
         updateKeys();
         Pixmap biomeImage = WorldSave.getCurrentSave().getWorld().getBiomeImage();
@@ -859,16 +855,12 @@ public class GameHUD extends Stage {
         }
     }
 
-    private void placeOpenMap() {
-        // Inside a location the button moves up into the minimap's empty corner
-        openMapActor.setY(mapGroup.isVisible() ? openMapY : miniMap.getTop() - openMapActor.getHeight());
-    }
-
     public void showHideMap(boolean visible) {
         transluscent = !visible;
         setAlpha(mapGroup, visible);
         mapGroup.setVisible(visible);
-        placeOpenMap();
+        // under the minimap, or up in its empty corner inside a location
+        openMapActor.setY((visible ? miniMap.getY() : miniMap.getTop()) - openMapActor.getHeight());
         setAlpha(hudGroup, visible);
         setAlpha(menuGroup, visible);
         setAlpha(avatarGroup, visible);
