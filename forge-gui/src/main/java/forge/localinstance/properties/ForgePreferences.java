@@ -363,6 +363,7 @@ public class ForgePreferences extends AbstractPreferences<ForgePreferences.FPref
         SHORTCUT_AUTOYIELD_ALWAYS_NO ("78"),
         SHORTCUT_YIELD_OPTIONS ("17 89"),
         SHORTCUT_YIELD_AUTO_PASS ("80"),
+        SHORTCUT_IGNORE_FOR_AUTO_PASS ("73"),
         SHORTCUT_MACRO_REPEAT_ACTIONS ("16 51"),
         SHORTCUT_CARD_ZOOM("90"),
         SHORTCUT_SHOWHOTKEYS("72"),
