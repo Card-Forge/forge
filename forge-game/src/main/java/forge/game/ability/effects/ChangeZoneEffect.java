@@ -657,7 +657,7 @@ public class ChangeZoneEffect extends SpellAbilityEffect {
                         table.put(gameCard.getController(), gameCard, cType, cAmount);
                     }
                 } else if (sa.hasParam("WithNotedCounters")) {
-                    CountersNoteEffect.loadCounters(gameCard, hostCard, chooser, sa, moveParams);
+                    CountersNoteEffect.loadCounters(gameCard, hostCard, gameCard.getController(), sa, moveParams);
                 }
                 if (sa.hasParam("AttachedTo")) {
                     CardCollection list = AbilityUtils.getDefinedCards(hostCard, sa.getParam("AttachedTo"), sa);
@@ -1376,7 +1376,7 @@ public class ChangeZoneEffect extends SpellAbilityEffect {
                         CounterType cType = CounterType.getType(sa.getParam("WithCountersType"));
                         int cAmount = AbilityUtils.calculateAmount(source, sa.getParamOrDefault("WithCountersAmount", "1"), sa);
                         GameEntityCounterTable table = new GameEntityCounterTable();
-                        table.put(player, c, cType, cAmount);
+                        table.put(c.getController(), c, cType, cAmount);
                         moveParams.put(AbilityKey.CounterTable, table);
                     }
                     if (sa.hasParam("Transformed")) {
