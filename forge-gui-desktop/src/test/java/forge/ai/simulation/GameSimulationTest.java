@@ -2777,6 +2777,55 @@ public class GameSimulationTest extends SimulationTest {
     }
 
     @Test
+    public void testGameCopyPreservesOubliettePhasing() {
+        Game game = initAndCreateGame();
+        Player player = game.getPlayers().get(1);
+        Player opponent = game.getPlayers().get(0);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN1, player);
+
+        Card oubliette = addCard("Oubliette", player);
+        Card creature = addCard("Goblin Guide", opponent);
+        Card aura = addCard("Unstable Mutation", opponent);
+        aura.attachToEntity(creature, null);
+        creature.addRemembered(aura);
+
+        SpellAbility phaseOut = AbilityFactory.getAbility(oubliette.getSVar("TrigPhaseOut"), oubliette);
+        phaseOut.setActivatingPlayer(player);
+        phaseOut.getTargets().add(creature);
+        AbilityUtils.resolve(phaseOut);
+
+        AssertJUnit.assertTrue(creature.isPhasedOut());
+        AssertJUnit.assertTrue(aura.isPhasedOut());
+        Card effect = game.getCardsIn(ZoneType.Command).stream()
+                .filter(card -> card.isRemembered(creature))
+                .findFirst().orElseThrow();
+
+        GameCopier copier = new GameCopier(game);
+        Game copy = copier.makeCopy();
+        Card creatureCopy = (Card) copier.find(creature);
+        Card auraCopy = (Card) copier.find(aura);
+        Card effectCopy = (Card) copier.find(effect);
+
+        AssertJUnit.assertSame(creatureCopy, effectCopy.getRemembered().iterator().next());
+        AssertJUnit.assertSame(auraCopy, creatureCopy.getRemembered().iterator().next());
+        AssertJUnit.assertSame(copy.getPlayer(opponent.getId()), creatureCopy.getPhasedOut());
+        AssertJUnit.assertSame(creatureCopy.getPhasedOut(), auraCopy.getPhasedOut());
+        AssertJUnit.assertSame(creatureCopy, auraCopy.getEntityAttachedTo());
+        AssertJUnit.assertTrue(creatureCopy.isDirectlyPhasedOut());
+        AssertJUnit.assertFalse(auraCopy.isDirectlyPhasedOut());
+        AssertJUnit.assertFalse(copy.getCardsIn(ZoneType.Battlefield).contains(creatureCopy));
+        AssertJUnit.assertFalse(copy.getCardsIn(ZoneType.Battlefield).contains(auraCopy));
+
+        creatureCopy.phase(true);
+        AssertJUnit.assertTrue(creatureCopy.isPhasedOut());
+        creatureCopy.phase(false);
+        AssertJUnit.assertFalse(creatureCopy.isPhasedOut());
+        AssertJUnit.assertFalse(auraCopy.isPhasedOut());
+        AssertJUnit.assertSame(creatureCopy, auraCopy.getEntityAttachedTo());
+        AssertJUnit.assertTrue(creature.isPhasedOut());
+    }
+
+    @Test
     public void testGameCopyWiresPlayerEffectCards() {
         Game game = initAndCreateGame();
         Player p = game.getPlayers().get(1);
