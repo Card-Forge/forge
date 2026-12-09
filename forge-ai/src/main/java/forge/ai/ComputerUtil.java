@@ -2681,13 +2681,28 @@ public class ComputerUtil {
     /**
      * The basic land type whose colour the AI needs most. Spells in hand count more because they are the immediate
      * reason to choose a colour; spells in the library provide a longer-term signal. Existing battlefield mana
-     * sources reduce the need for a colour, regardless of whether the source is a land, creature or artifact.
+     * sources reduce the need for a colour only when their mana can be spent on a spell requiring that colour and
+     * their activation costs are currently payable.
      *
      * @return the most-needed valid basic land type, or {@code null} when the deck has no coloured requirements
      */
     public static String mostNeededBasicLandType(final Player ai, final Collection<String> validTypes) {
         if (ai == null || validTypes == null || validTypes.isEmpty()) {
             return null;
+        }
+        // Check activation costs once per ability. isManaAbilityFor below checks the actual spell restriction.
+        final List<List<SpellAbility>> payableManaSources = new ArrayList<>();
+        for (final Card source : ai.getCardsIn(ZoneType.Battlefield)) {
+            final List<SpellAbility> payableAbilities = new ArrayList<>();
+            for (final SpellAbility mana : source.getManaAbilities()) {
+                mana.setActivatingPlayer(ai);
+                if (mana.canPlay() && ComputerUtilCost.canPayCost(mana, ai, false)) {
+                    payableAbilities.add(mana);
+                }
+            }
+            if (!payableAbilities.isEmpty()) {
+                payableManaSources.add(payableAbilities);
+            }
         }
         String best = null;
         double bestScore = 0;
@@ -2698,27 +2713,57 @@ public class ComputerUtil {
             }
             final byte mask = color.getColorMask();
             int need = 0;
+            final List<Card> spellsNeedingColor = new ArrayList<>();
             for (final Card c : ai.getCardsIn(ZoneType.Hand)) {
-                need += 3 * coloredPips(c, mask);
+                final int pips = coloredPips(c, mask);
+                need += 3 * pips;
+                if (pips > 0) {
+                    spellsNeedingColor.add(c);
+                }
             }
             // A Commander is a guaranteed spell source too, even while it is in the command zone.
             for (final Card c : ai.getCardsIn(ZoneType.Command)) {
-                need += 3 * coloredPips(c, mask);
+                final int pips = coloredPips(c, mask);
+                need += 3 * pips;
+                if (pips > 0) {
+                    spellsNeedingColor.add(c);
+                }
             }
             for (final Card c : ai.getCardsIn(ZoneType.Library)) {
-                need += coloredPips(c, mask);
+                final int pips = coloredPips(c, mask);
+                need += pips;
+                if (pips > 0) {
+                    spellsNeedingColor.add(c);
+                }
             }
             if (need == 0) {
                 continue;
             }
 
             int have = 0;
-            for (final Card source : ai.getCardsIn(ZoneType.Battlefield)) {
-                for (final SpellAbility mana : source.getManaAbilities()) {
-                    if (mana.canProduce(color.getShortName())) {
-                        have++;
+            for (final List<SpellAbility> sourceAbilities : payableManaSources) {
+                boolean canPaySpell = false;
+                for (final SpellAbility mana : sourceAbilities) {
+                    if (!mana.canProduce(color.getShortName())) {
+                        continue;
+                    }
+                    for (final Card spell : spellsNeedingColor) {
+                        for (final SpellAbility spellAbility : spell.getSpellAbilities()) {
+                            if (spellAbility.isSpell() && mana.isManaAbilityFor(spellAbility, mask)) {
+                                canPaySpell = true;
+                                break;
+                            }
+                        }
+                        if (canPaySpell) {
+                            break;
+                        }
+                    }
+                    if (canPaySpell) {
                         break;
                     }
+                }
+                if (canPaySpell) {
+                    have++;
                 }
             }
             final double score = (double) need / (1 + have);

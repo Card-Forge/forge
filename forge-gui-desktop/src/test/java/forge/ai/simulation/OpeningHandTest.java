@@ -548,6 +548,37 @@ public class OpeningHandTest extends AITest {
     }
 
     @Test
+    public void ancientZigguratOnlyCountsForCreatureSpellRequirements() {
+        setUp(9, 8);
+        for (int i = 0; i < 2; i++) {
+            addCardToZone("Forest", ai, ZoneType.Battlefield);
+        }
+        addCardToZone("Ancient Ziggurat", ai, ZoneType.Battlefield);
+        final Card land = hand("Multiversal Passage").get(0);
+        hand("Wrath of God", "Grizzly Bears");
+
+        final SpellAbility chooseType = new SpellAbility.EmptySa(ApiType.ChooseType, land, ai);
+        AssertJUnit.assertEquals("Ancient Ziggurat helps pay for creatures, but not Wrath of God", "Plains",
+                ComputerUtil.chooseSomeType(ai, "Basic Land", chooseType, MagicColor.Constant.BASIC_LANDS));
+    }
+
+    @Test
+    public void unpayableManaAbilityCostDoesNotCountAsAColourSource() {
+        setUp(9, 8);
+        for (int i = 0; i < 3; i++) {
+            addCardToZone("Forest", ai, ZoneType.Battlefield);
+        }
+        addCardToZone("Treasonous Ogre", ai, ZoneType.Battlefield);
+        ai.setLife(2, null); // Treasonous Ogre's mana ability costs 3 life.
+        final Card land = hand("Multiversal Passage").get(0);
+        hand("Lightning Bolt", "Lightning Bolt", "Lightning Bolt");
+
+        final SpellAbility chooseType = new SpellAbility.EmptySa(ApiType.ChooseType, land, ai);
+        AssertJUnit.assertEquals("Treasonous Ogre's mana ability is not payable at 2 life", "Mountain",
+                ComputerUtil.chooseSomeType(ai, "Basic Land", chooseType, MagicColor.Constant.BASIC_LANDS));
+    }
+
+    @Test
     public void keepsThreeLandsAndFourSpells() {
         setUp(9, 8);
         AssertJUnit.assertTrue(keeps(DeckPlan.of(DeckPlan.Archetype.MIDRANGE), true,
