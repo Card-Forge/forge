@@ -34,6 +34,13 @@ public class OpeningHandTest extends AITest {
         }
     }
 
+    /** Removes the default library, whose Grizzly Bears would otherwise make green the most needed colour. */
+    private void emptyLibrary() {
+        for (final Card c : new CardCollection(ai.getCardsIn(ZoneType.Library))) {
+            ai.getGame().getAction().exile(c, null, forge.game.ability.AbilityKey.newMap());
+        }
+    }
+
     private CardCollection hand(final String... names) {
         final CardCollection hand = new CardCollection();
         for (final String n : names) {
@@ -594,6 +601,41 @@ public class OpeningHandTest extends AITest {
 
         final SpellAbility chooseType = new SpellAbility.EmptySa(ApiType.ChooseType, land, ai);
         AssertJUnit.assertEquals("A tapped Island still contributes to the long-term blue mana base", "Plains",
+                ComputerUtil.chooseSomeType(ai, "Basic Land", chooseType, MagicColor.Constant.BASIC_LANDS));
+    }
+
+    @Test
+    public void manaSourceWithAdditionalManaCostCountsWhenItsOnlyEnablerIsTapped() {
+        setUp(9, 8);
+        emptyLibrary();
+        // The Island was tapped for a spell this turn. It untaps next turn and then pays Izzet Signet's {1}, so the
+        // Signet is still part of the permanent red mana base.
+        final Card island = addCardToZone("Island", ai, ZoneType.Battlefield);
+        island.setTapped(true);
+        // The Signet is tapped too (as after a turn of mana use): it must not be able to pay its own {1} either.
+        final Card signet = addCardToZone("Izzet Signet", ai, ZoneType.Battlefield);
+        signet.setTapped(true);
+        final Card land = hand("Multiversal Passage").get(0);
+        hand("Lightning Bolt", "Lightning Bolt", "Lightning Bolt", "Serra Angel");
+
+        // Red need is 3 Bolts * 3 = 9 and white need is one Serra Angel ({3}{W}{W}) * 2 pips * 3 = 6. A Signet that
+        // counts halves red to 4.5, so white wins; a Signet that does not count leaves red at 9, so red wins.
+        final SpellAbility chooseType = new SpellAbility.EmptySa(ApiType.ChooseType, land, ai);
+        AssertJUnit.assertEquals("The Signet will make red once the tapped Island untaps, so white is needed more",
+                "Plains", ComputerUtil.chooseSomeType(ai, "Basic Land", chooseType, MagicColor.Constant.BASIC_LANDS));
+    }
+
+    @Test
+    public void manaSourceWithAdditionalManaCostDoesNotCountWithoutAnyOtherManaSource() {
+        setUp(9, 8);
+        emptyLibrary();
+        // Nothing, tapped or not, can ever pay the Signet's {1}: it is not a red source, so red is still needed most.
+        addCardToZone("Izzet Signet", ai, ZoneType.Battlefield);
+        final Card land = hand("Multiversal Passage").get(0);
+        hand("Lightning Bolt", "Lightning Bolt", "Lightning Bolt", "Serra Angel");
+
+        final SpellAbility chooseType = new SpellAbility.EmptySa(ApiType.ChooseType, land, ai);
+        AssertJUnit.assertEquals("An Izzet Signet with nothing to pay its {1} makes no red", "Mountain",
                 ComputerUtil.chooseSomeType(ai, "Basic Land", chooseType, MagicColor.Constant.BASIC_LANDS));
     }
 

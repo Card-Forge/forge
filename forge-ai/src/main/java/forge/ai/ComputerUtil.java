@@ -30,6 +30,7 @@ import forge.card.CardType;
 import forge.card.ColorSet;
 import forge.card.MagicColor;
 import forge.card.mana.ManaAtom;
+import forge.card.mana.ManaCost;
 import forge.card.mana.ManaCostShard;
 import forge.game.*;
 import forge.game.ability.AbilityKey;
@@ -2786,28 +2787,122 @@ public class ComputerUtil {
         return pips;
     }
 
+    private static final String[] COLOR_PRODUCTION_NAMES = {"W", "U", "B", "R", "G", "C"};
+    private static final int[] COLOR_PRODUCTION_MASKS = {ManaAtom.WHITE, ManaAtom.BLUE, ManaAtom.BLACK,
+            ManaAtom.RED, ManaAtom.GREEN, ManaAtom.COLORLESS};
+
     /**
      * Checks the ability's restrictions and additional costs for long-term colour evaluation. The source's own tap
      * cost is intentionally ignored: tapped permanents untap, and summoning-sick creatures can tap on a later turn.
+     *
+     * <p>An additional mana cost (the {1} of a Signet) is checked against the projected mana base, i.e. what the other
+     * mana sources can produce once they have untapped, and not against the mana that happens to be available right
+     * now. All other additional costs (life, sacrifice, ...) are checked as before.</p>
      */
     private static boolean canActivateManaForColorChoice(final SpellAbility mana, final Player ai) {
+        if (!canActivateNonManaPartsForColorChoice(mana, ai)) {
+            return false;
+        }
+        final Card source = mana.getHostCard();
+        ManaCost manaCost = ManaCost.NO_COST;
+        for (final CostPart part : mana.getPayCosts().getCostParts()) {
+            if (part instanceof CostPartMana) {
+                manaCost = ((CostPartMana) part).getMana();
+                break;
+            }
+        }
+        return manaCost.isNoCost() || canPayProjectedMana(manaCost, source, ai);
+    }
+
+    /** Restrictions and every additional cost except the source's own {T} and mana. */
+    private static boolean canActivateNonManaPartsForColorChoice(final SpellAbility mana, final Player ai) {
         final Card source = mana.getHostCard();
         mana.setActivatingPlayer(ai);
         if (source.isDetained() || mana.isSuppressed() || !mana.getRestrictions().canPlay(source, mana)) {
             return false;
         }
 
-        // Keep real additional costs (life, sacrifice, other permanents to tap, mana, etc.), but do not let the
-        // source's current tapped/summoning-sick state make it disappear from a permanent colour decision.
-        final Cost costWithoutSourceTap = new Cost("0", true);
-        costWithoutSourceTap.getCostParts().clear();
+        // Keep real additional costs (life, sacrifice, other permanents to tap, etc.), but do not let the source's
+        // current tapped/summoning-sick state make it disappear from a permanent colour decision. The mana part is
+        // judged separately against the projected mana base, since the mana available right now is temporary.
+        final Cost otherCosts = new Cost("0", true);
+        otherCosts.getCostParts().clear();
         for (final CostPart part : mana.getPayCosts().getCostParts()) {
-            if (!(part instanceof CostTap)) {
-                costWithoutSourceTap.getCostParts().add(part.copy());
+            if (!(part instanceof CostTap) && !(part instanceof CostPartMana)) {
+                otherCosts.getCostParts().add(part.copy());
             }
         }
-        costWithoutSourceTap.sort();
-        return ComputerUtilCost.canPayCost(costWithoutSourceTap, mana, ai, false);
+        otherCosts.sort();
+        return ComputerUtilCost.canPayCost(otherCosts, mana, ai, false);
+    }
+
+    /**
+     * Whether {@code cost} could be paid by the AI's other mana sources after they untap. Each other permanent counts
+     * once, for the colours its mana abilities can make, as long as its own ability needs no mana (so two Signets do not
+     * count on each other) and its other costs are payable. Whether those permanents are tapped right now is ignored.
+     * A source that makes more than one mana is counted as one, which can only make this check stricter.
+     */
+    private static boolean canPayProjectedMana(final ManaCost cost, final Card source, final Player ai) {
+        final List<Integer> producible = new ArrayList<>();
+        for (final Card c : ai.getCardsIn(ZoneType.Battlefield)) {
+            if (c == source) {
+                continue; // a source cannot pay for its own activation
+            }
+            int mask = 0;
+            for (final SpellAbility ability : c.getManaAbilities()) {
+                if (ability.getPayCosts().hasManaCost() || !canActivateNonManaPartsForColorChoice(ability, ai)) {
+                    continue;
+                }
+                for (int i = 0; i < COLOR_PRODUCTION_NAMES.length; i++) {
+                    if (ability.canProduce(COLOR_PRODUCTION_NAMES[i])) {
+                        mask |= COLOR_PRODUCTION_MASKS[i];
+                    }
+                }
+            }
+            if (mask != 0) {
+                producible.add(mask);
+            }
+        }
+
+        int generic = cost.getGenericCost();
+        final List<Integer> pips = new ArrayList<>();
+        for (final ManaCostShard shard : cost) {
+            if (shard.isPhyrexian() || shard.isOr2Generic() || shard.isOfKind(ManaAtom.IS_X)) {
+                // payable with life, two generic or nothing: the cheapest reading is one mana of any kind
+                generic++;
+            } else if (shard.isColorless()) {
+                pips.add(ManaAtom.COLORLESS);
+            } else if (shard.isOfKind(ManaAtom.GENERIC)) {
+                generic++;
+            } else {
+                pips.add((int) shard.getColorMask());
+            }
+        }
+
+        // match every coloured pip to its own source, then the rest of the sources pay the generic part
+        final int[] pipOf = new int[producible.size()];
+        Arrays.fill(pipOf, -1);
+        for (int pip = 0; pip < pips.size(); pip++) {
+            if (!matchPip(pip, pips, producible, pipOf, new boolean[producible.size()])) {
+                return false;
+            }
+        }
+        return producible.size() - pips.size() >= generic;
+    }
+
+    private static boolean matchPip(final int pip, final List<Integer> pips, final List<Integer> producible,
+            final int[] pipOf, final boolean[] seen) {
+        for (int s = 0; s < producible.size(); s++) {
+            if (seen[s] || (producible.get(s) & pips.get(pip)) == 0) {
+                continue;
+            }
+            seen[s] = true;
+            if (pipOf[s] < 0 || matchPip(pipOf[s], pips, producible, pipOf, seen)) {
+                pipOf[s] = pip;
+                return true;
+            }
+        }
+        return false;
     }
 
     public static String chooseSomeType(Player ai, String kindOfType, SpellAbility sa, Collection<String> validTypes) {
