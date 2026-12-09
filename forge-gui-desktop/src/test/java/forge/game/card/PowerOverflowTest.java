@@ -491,10 +491,14 @@ public class PowerOverflowTest extends AITest {
 
     public static final class LifeChangeCounter {
         int events;
+        int lastOld;
+        int lastNew;
 
         @Subscribe
         public void onLifeChanged(final GameEventPlayerLivesChanged e) {
             events++;
+            lastOld = e.oldLives();
+            lastNew = e.newLives();
         }
     }
 
@@ -573,8 +577,31 @@ public class PowerOverflowTest extends AITest {
         p.setLife(Integer.MAX_VALUE, null);
 
         AssertJUnit.assertEquals(Integer.MAX_VALUE, p.getLife());
-        // one gain, not one per int-sized chunk
+        // one gain, not one per int-sized chunk, and it reports the real transition, not an intermediate total
         AssertJUnit.assertEquals(1, listener.events);
+        AssertJUnit.assertEquals(Integer.MIN_VALUE, listener.lastOld);
+        AssertJUnit.assertEquals(Integer.MAX_VALUE, listener.lastNew);
+        // the life-gained statistic covers the whole change (capped at what an int can hold)
+        AssertJUnit.assertEquals(Integer.MAX_VALUE, p.getLifeGainedThisTurn());
+    }
+
+    @Test
+    public void setLifeDownAcrossTheWholeIntRangeIsASingleLifeChange() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(0);
+        p.gainLife(Integer.MAX_VALUE, bearsFor(game), null);
+        AssertJUnit.assertEquals(Integer.MAX_VALUE, p.getLife());
+        p.setLifeLostThisTurn(0);
+
+        LifeChangeCounter listener = new LifeChangeCounter();
+        game.subscribeToEvents(listener);
+        p.setLife(Integer.MIN_VALUE, null);
+
+        AssertJUnit.assertEquals(Integer.MIN_VALUE, p.getLife());
+        AssertJUnit.assertEquals(1, listener.events);
+        AssertJUnit.assertEquals(Integer.MAX_VALUE, listener.lastOld);
+        AssertJUnit.assertEquals(Integer.MIN_VALUE, listener.lastNew);
+        AssertJUnit.assertEquals(Integer.MAX_VALUE, p.getLifeLostThisTurn());
     }
 
     @Test

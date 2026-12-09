@@ -425,28 +425,16 @@ public class Player extends GameEntity implements Comparable<Player> {
     public final boolean setLife(final int newLife, final SpellAbility sa) {
         // CR 119.5
         boolean change = false;
-        final int before = life;
         // The difference can exceed the int range (e.g. Integer.MIN_VALUE -> Integer.MAX_VALUE). It is still exactly one
-        // gain or loss: one replacement pass, one trigger and one event, with the reported amount capped at the int limit.
-        final long diff = Math.abs((long) newLife - before);
+        // gain or loss: one replacement pass, one trigger and one event. The part that does not fit in the int amount
+        // travels along as "excess" and is applied in that same operation.
+        final long diff = Math.abs((long) newLife - life);
         final int step = SaturatingMath.toInt(diff);
+        final long excess = diff - step;
         if (life > newLife) {
-            change = loseLife(step, false, false, sa) > 0;
+            change = loseLife(step, excess, false, false, sa) > 0;
         } else if (newLife > life) {
-            change = gainLife(step, sa == null ? null : sa.getHostCard(), sa);
-        }
-        // Only if that single change went through unmodified, add the part that did not fit in an int so the total is
-        // exactly the requested one (CR 119.5). If a replacement changed the amount, its result stands, as it always did.
-        if (diff > step && (long) life == (long) before + (newLife > before ? step : -step)) {
-            final int excess = SaturatingMath.toInt(diff - step);
-            life = newLife;
-            view.updateLife(this);
-            shareLifeWithTeam();
-            if (newLife > before) {
-                lifeGainedThisTurn = SaturatingMath.add(lifeGainedThisTurn, excess);
-            } else {
-                lifeLostThisTurn = SaturatingMath.add(lifeLostThisTurn, excess);
-            }
+            change = gainLife(step, excess, sa == null ? null : sa.getHostCard(), sa);
         }
         return change;
     }
@@ -471,9 +459,18 @@ public class Player extends GameEntity implements Comparable<Player> {
     }
 
     public final boolean gainLife(int lifeGain, final Card source, final SpellAbility sa) {
+        return gainLife(lifeGain, 0L, source, sa);
+    }
+
+    /**
+     * @param excess part of the gain beyond what an int amount can carry (only set-life across the whole int range).
+     * It is applied together with lifeGain as a single gain, but only if no replacement effect changed the amount.
+     */
+    private boolean gainLife(int lifeGain, final long excess, final Card source, final SpellAbility sa) {
         if (!canGainLife() || lifeGain <= 0) {
             return false;
         }
+        final int requested = lifeGain;
 
         final Map<AbilityKey, Object> repParams = AbilityKey.mapFromAffected(this);
         repParams.put(AbilityKey.LifeGained, lifeGain);
@@ -498,9 +495,14 @@ public class Player extends GameEntity implements Comparable<Player> {
             return false;
         }
 
+        // a replacement that changed the amount decides the result on its own, the excess only completes an unmodified gain
+        final long total = lifeGain == requested ? lifeGain + excess : lifeGain;
+        // what stats and triggers can carry is capped at the int limit, the life total itself gets the full change
+        lifeGain = SaturatingMath.toInt(total);
+
         int oldLife = life;
         // a huge lifelink hit must not wrap the life total around to a negative value
-        life = SaturatingMath.add(life, lifeGain);
+        life = SaturatingMath.toInt((long) life + total);
         view.updateLife(this);
         shareLifeWithTeam();
         boolean firstGain = lifeGainedTimesThisTurn == 0;
@@ -541,12 +543,21 @@ public class Player extends GameEntity implements Comparable<Player> {
     }
 
     public final int loseLife(int toLose, final boolean damage, final boolean manaBurn, final SpellAbility cause) {
+        return loseLife(toLose, 0L, damage, manaBurn, cause);
+    }
+
+    /**
+     * @param excess part of the loss beyond what an int amount can carry (only set-life across the whole int range).
+     * It is applied together with toLose as a single loss, but only if no replacement effect changed the amount.
+     */
+    private int loseLife(int toLose, final long excess, final boolean damage, final boolean manaBurn, final SpellAbility cause) {
         // Rule 118.4
         // this is for players being able to pay 0 life nothing to do
         // no trigger for lost no life
         if (toLose <= 0 || !canLoseLife()) {
             return 0;
         }
+        final int requested = toLose;
         int oldLife = life;
 
         final Map<AbilityKey, Object> repParams = AbilityKey.mapFromAffected(this);
@@ -572,7 +583,11 @@ public class Player extends GameEntity implements Comparable<Player> {
             return 0;
         }
 
-        life = SaturatingMath.subtract(life, toLose);
+        // a replacement that changed the amount decides the result on its own, the excess only completes an unmodified loss
+        final long total = toLose == requested ? toLose + excess : toLose;
+        // what stats and triggers can carry is capped at the int limit, the life total itself gets the full change
+        toLose = SaturatingMath.toInt(total);
+        life = SaturatingMath.toInt((long) life - total);
         view.updateLife(this);
         shareLifeWithTeam();
         if (manaBurn) {
