@@ -3350,6 +3350,99 @@ public class AbilityUtils implements IHasForgeParams {
     }
 
     /**
+     * Same operators as {@link #doXMath(int, String, Card, CardTraitBase)}, on a value that can be beyond the int range.
+     * @return the exact result, or null for an operator (or an overflow) that is not handled exactly here;
+     * the caller then falls back to the int based result.
+     */
+    public static Long doXMathExact(final long num, final String operators, final Card c, final CardTraitBase ctb) {
+        if (operators == null || operators.equals("none")) {
+            return num;
+        }
+
+        final String[] s = operators.split("\\.", 2);
+        long secondaryNum = 0;
+
+        try {
+            if (s.length == 2) {
+                secondaryNum = Integer.parseInt(s[1]);
+            }
+        } catch (final Exception e) {
+            secondaryNum = calculateAmount(c, s[1], ctb);
+        }
+
+        // same order as doXMath: "NMinus" has to be tested before "Minus"
+        if (s[0].contains("Plus")) {
+            return num + secondaryNum;
+        } else if (s[0].contains("NMinus")) {
+            return secondaryNum - num;
+        } else if (s[0].contains("Minus")) {
+            return num - secondaryNum;
+        } else if (s[0].contains("Twice")) {
+            return num * 2;
+        } else if (s[0].contains("Thrice")) {
+            return num * 3;
+        } else if (s[0].contains("HalfUp")) {
+            return -Math.floorDiv(-num, 2L);
+        } else if (s[0].contains("HalfDown")) {
+            return Math.floorDiv(num, 2L);
+        } else if (s[0].contains("ThirdUp")) {
+            return -Math.floorDiv(-num, 3L);
+        } else if (s[0].contains("ThirdDown")) {
+            return Math.floorDiv(num, 3L);
+        } else if (s[0].contains("Negative")) {
+            return -num;
+        } else if (s[0].contains("Times")) {
+            try {
+                return Math.multiplyExact(num, secondaryNum);
+            } catch (final ArithmeticException e) {
+                return null;
+            }
+        } else if (s[0].contains("DivideEvenlyUp")) {
+            if (secondaryNum == 0) {
+                return 0L;
+            }
+            return num / secondaryNum + (num % secondaryNum == 0 ? 0 : 1);
+        } else if (s[0].contains("DivideEvenlyDown")) {
+            if (secondaryNum == 0) {
+                return 0L;
+            }
+            return num / secondaryNum;
+        } else if (s[0].contains("Abs")) {
+            return Math.abs(num);
+        } else if (s[0].contains("LimitMax")) {
+            return num < secondaryNum ? num : secondaryNum;
+        } else if (s[0].contains("LimitMin")) {
+            return num > secondaryNum ? num : secondaryNum;
+        }
+        // Mod, Pow and anything else: not handled exactly
+        return null;
+    }
+
+    /**
+     * Evaluates the amount of a ReplaceEffect on the exact value, for the usual
+     * {@code ReplaceCount$<VarName>/<operators>} scripts (e.g. "twice that much").
+     * @return the exact result, or null if the script is something else and can only be evaluated on the int amount
+     */
+    public static Long calculateExactReplacedAmount(final Card card, final String amount, final SpellAbility sa,
+                                                    final AbilityKey varName, final long exact) {
+        if (StringUtils.isBlank(amount)) {
+            return null;
+        }
+        String svarval = amount.indexOf('$') > 0 ? amount : sa.getSVar(amount);
+        if (StringUtils.isBlank(svarval)) {
+            svarval = card.getSVar(amount);
+        }
+        if (StringUtils.isBlank(svarval) || !svarval.startsWith("ReplaceCount$")) {
+            return null;
+        }
+        final String[] calcX = svarval.split("\\$", 2);
+        if (AbilityKey.fromString(calcX[1].split("/")[0]) != varName) {
+            return null;
+        }
+        return doXMathExact(exact, CardFactoryUtil.extractOperators(calcX[1]), card, sa);
+    }
+
+    /**
      * <p>
      * Parse player targeted X variables.
      * </p>

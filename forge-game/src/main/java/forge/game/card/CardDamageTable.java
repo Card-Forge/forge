@@ -112,31 +112,34 @@ public class CardDamageTable extends ForwardingTable<Card, GameEntity, Integer> 
     }
 
     public void triggerExcessDamage(boolean isCombat, Map<Card, Integer> lethalDamage, final Game game, final SpellAbility cause, final Map<Integer, Card> lkiCache) {
-        int storedExcess = 0;
+        // long throughout: the damage total and the lethal threshold are subtracted exactly, only the resulting
+        // excess is clamped where the int based trigger and storage APIs need it
+        long storedExcess = 0;
 
         CardCollection damagedList = new CardCollection();
         for (Entry<Card, Integer> damaged : lethalDamage.entrySet()) {
-            int sum = 0;
+            long sum = 0;
             for (Integer i : this.column(damaged.getKey()).values()) {
-                sum = SaturatingMath.add(sum, i);
+                sum += i;
             }
             if (sum == 0) {
                 continue;
             }
 
-            int excess = SaturatingMath.subtract(sum, damaged.getKey().hasBeenDealtDeathtouchDamage() ? 1 : damaged.getValue());
+            final long excessExact = sum - (damaged.getKey().hasBeenDealtDeathtouchDamage() ? 1 : damaged.getValue());
 
             // also update the DamageHistory, but overwrite previous excess outcomes
             // because Rith, Liberated Primeval cares about who controlled it at this moment
-            lkiCache.get(damaged.getKey().getId()).setHasBeenDealtExcessDamageThisTurn(excess > 0);
+            lkiCache.get(damaged.getKey().getId()).setHasBeenDealtExcessDamageThisTurn(excessExact > 0);
 
-            if (excess <= 0) {
+            if (excessExact <= 0) {
                 continue;
             }
+            final int excess = SaturatingMath.toInt(excessExact);
 
             if (cause != null && cause.hasParam("ExcessSVar")
                     && (!cause.hasParam("ExcessSVarCondition") || damaged.getKey().isValid(cause.getParam("ExcessSVarCondition"), cause.getActivatingPlayer(), cause.getHostCard(), cause))) {
-                storedExcess = SaturatingMath.add(storedExcess, excess);
+                storedExcess += excessExact;
             }
 
             damaged.getKey().setHasBeenDealtExcessDamageThisTurn(true);
@@ -152,7 +155,7 @@ public class CardDamageTable extends ForwardingTable<Card, GameEntity, Integer> 
         }
 
         if (cause != null && cause.hasParam("ExcessSVar")) {
-            cause.setSVar(cause.getParam("ExcessSVar"), Integer.toString(storedExcess));
+            cause.setSVar(cause.getParam("ExcessSVar"), Integer.toString(SaturatingMath.toInt(storedExcess)));
         }
 
         if (!damagedList.isEmpty()) {

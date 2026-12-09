@@ -670,6 +670,79 @@ public class PowerOverflowTest extends AITest {
     }
 
     @Test
+    public void excessDamageIsCalculatedFromTheExactDamageTotal() {
+        Game game = initAndCreateGame();
+        Player attackerOwner = game.getPlayers().get(0);
+        Player defender = game.getPlayers().get(1);
+        Card a = addCard("Grizzly Bears", attackerOwner);
+        Card b = addCard("Runeclaw Bear", attackerOwner);
+        Card victim = addCard("Grizzly Bears", defender);
+        victim.setCounters(CounterEnumType.P2P2, HUGE);
+        AssertJUnit.assertEquals(Integer.MAX_VALUE, victim.getNetToughness());
+
+        CardDamageTable dmg = new CardDamageTable();
+        dmg.put(a, victim, Integer.MAX_VALUE);
+        dmg.put(b, victim, Integer.MAX_VALUE);
+        dealDamage(game, dmg);
+
+        // lethal damage is MAX, the damage was 2 * MAX: the excess is MAX. Clamping the damage total to MAX first
+        // would calculate an excess of 0 and suppress the excess damage trigger.
+        AssertJUnit.assertTrue(victim.hasBeenDealtExcessDamageThisTurn());
+        AssertJUnit.assertEquals(Integer.MAX_VALUE, victim.getExcessDamageThisTurn());
+    }
+
+    @Test
+    public void lifelinkTotalBeyondTheIntRangeGoesThroughLifeGainReplacementExactly() {
+        Game game = initAndCreateGame();
+        Player owner = game.getPlayers().get(0);
+        Player defender = game.getPlayers().get(1);
+        Card lifelinker = addCard("Grizzly Bears", owner);
+        lifelinker.addIntrinsicKeyword("Lifelink");
+        Card victim = addCard("Runeclaw Bear", defender);
+        addCard("Boon Reflection", owner); // if you would gain life, you gain twice that much
+
+        owner.setLife(Integer.MIN_VALUE, null);
+        AssertJUnit.assertEquals(Integer.MIN_VALUE, owner.getLife());
+
+        CardDamageTable dmg = new CardDamageTable();
+        dmg.put(lifelinker, defender, Integer.MAX_VALUE);
+        dmg.put(lifelinker, victim, Integer.MAX_VALUE);
+        dealDamage(game, dmg);
+
+        // the gain is 2^32 - 2, doubled 2^33 - 4. Doubling the clamped int amount would saturate back to MAX, look
+        // like "no replacement happened" and leave the owner at MAX - 1 instead of reaching the maximum.
+        AssertJUnit.assertEquals(Integer.MAX_VALUE, owner.getLife());
+    }
+
+    @Test
+    public void exactReplacementMathKeepsValuesBeyondTheIntRange() {
+        final long beyond = 2L * Integer.MAX_VALUE;
+        AssertJUnit.assertEquals(Long.valueOf(2 * beyond), AbilityUtils.doXMathExact(beyond, "Twice", null, null));
+        AssertJUnit.assertEquals(Long.valueOf(beyond + 1), AbilityUtils.doXMathExact(beyond, "Plus.1", null, null));
+        AssertJUnit.assertEquals(Long.valueOf(beyond / 2), AbilityUtils.doXMathExact(beyond, "HalfDown", null, null));
+        AssertJUnit.assertEquals(Long.valueOf(beyond), AbilityUtils.doXMathExact(beyond, null, null, null));
+        // operators that are not handled exactly report that, so the caller falls back to the int math
+        AssertJUnit.assertNull(AbilityUtils.doXMathExact(beyond, "Mod.3", null, null));
+    }
+
+    @Test
+    public void totalPowerAndToughnessUsesTheUnclampedStats() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(0);
+        Card bears = bearsFor(game);
+        // power 2 + 2 * 1.5e9 = 3,000,000,002 and toughness 2 - 2 * 1.5e9 = -2,999,999,998: the real total is 4,
+        // while the clamped getters (MAX and MIN) would add up to -1
+        bears.setCounters(CounterEnumType.P2P0, HUGE);
+        bears.setCounters(CounterEnumType.M0M2, HUGE);
+        AssertJUnit.assertEquals(Integer.MAX_VALUE, bears.getNetPower());
+        AssertJUnit.assertEquals(Integer.MIN_VALUE, bears.getNetToughness());
+
+        AssertJUnit.assertFalse(bears.isValid("Creature.totalPT_LE0", p, bears, null));
+        AssertJUnit.assertTrue(bears.isValid("Creature.totalPT_EQ4", p, bears, null));
+        AssertJUnit.assertTrue(bears.isValid("Creature.totalPT_GE4", p, bears, null));
+    }
+
+    @Test
     public void totalPowerAndToughnessBeyondTheIntRangeIsComparedExactly() {
         Game game = initAndCreateGame();
         Player p = game.getPlayers().get(0);

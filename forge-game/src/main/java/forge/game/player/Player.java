@@ -477,10 +477,14 @@ public class Player extends GameEntity implements Comparable<Player> {
         if (!canGainLife() || lifeGain <= 0) {
             return false;
         }
-        final int requested = lifeGain;
 
         final Map<AbilityKey, Object> repParams = AbilityKey.mapFromAffected(this);
         repParams.put(AbilityKey.LifeGained, lifeGain);
+        // replacement scripts work on the int amount; the exact amount travels next to it and is updated by
+        // ReplaceEffect, so "was the amount changed" never has to be guessed from comparing clamped ints
+        if (excess != 0) {
+            repParams.put(AbilityKey.LifeGainedExact, (long) lifeGain + excess);
+        }
         repParams.put(AbilityKey.SourceSA, sa);
 
         switch (getGame().getReplacementHandler().run(ReplacementType.GainLife, repParams)) {
@@ -502,8 +506,9 @@ public class Player extends GameEntity implements Comparable<Player> {
             return false;
         }
 
-        // a replacement that changed the amount decides the result on its own, the excess only completes an unmodified gain
-        final long total = lifeGain == requested ? lifeGain + excess : lifeGain;
+        // the exact amount is the original total, or whatever the replacements made of it; without one the
+        // (possibly replaced) int amount is the whole gain
+        final long total = repParams.get(AbilityKey.LifeGainedExact) instanceof Long exact ? exact : lifeGain;
         // what stats and triggers can carry is capped at the int limit, the life total itself gets the full change
         lifeGain = SaturatingMath.toInt(total);
 
@@ -564,11 +569,14 @@ public class Player extends GameEntity implements Comparable<Player> {
         if (toLose <= 0 || !canLoseLife()) {
             return 0;
         }
-        final int requested = toLose;
         int oldLife = life;
 
         final Map<AbilityKey, Object> repParams = AbilityKey.mapFromAffected(this);
         repParams.put(AbilityKey.Amount, toLose);
+        // see gainLife: the exact amount travels next to the int amount instead of being inferred afterwards
+        if (excess != 0) {
+            repParams.put(AbilityKey.AmountExact, (long) toLose + excess);
+        }
         repParams.put(AbilityKey.IsDamage, damage);
 
         switch (getGame().getReplacementHandler().run(ReplacementType.LifeReduced, repParams)) {
@@ -590,8 +598,9 @@ public class Player extends GameEntity implements Comparable<Player> {
             return 0;
         }
 
-        // a replacement that changed the amount decides the result on its own, the excess only completes an unmodified loss
-        final long total = toLose == requested ? toLose + excess : toLose;
+        // the exact amount is the original total, or whatever the replacements made of it; without one the
+        // (possibly replaced) int amount is the whole loss
+        final long total = repParams.get(AbilityKey.AmountExact) instanceof Long exact ? exact : toLose;
         // what stats and triggers can carry is capped at the int limit, the life total itself gets the full change
         toLose = SaturatingMath.toInt(total);
         life = SaturatingMath.toInt((long) life - total);

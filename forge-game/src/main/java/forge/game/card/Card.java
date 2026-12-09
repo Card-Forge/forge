@@ -4494,6 +4494,8 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         private final int total;
         // exact value without temporary boosts; subtracting the clamped tempBoost from the clamped total can't recover it
         private final long totalWithoutTempBoost;
+        // exact value including temporary boosts, for callers that combine stats and must not see the clamped total
+        private final long exactTotal;
         public StatBreakdown() {
             this(0, 0, 0);
         }
@@ -4503,9 +4505,14 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
             this.bonusFromCounters = SaturatingMath.toInt(bonusFromCounters);
             this.total = SaturatingMath.toInt(currentValue + tempBoost + bonusFromCounters);
             this.totalWithoutTempBoost = currentValue + bonusFromCounters;
+            this.exactTotal = currentValue + tempBoost + bonusFromCounters;
         }
         public int getTotal() {
             return total;
+        }
+        /** The total before it is clamped to the int range. */
+        public long getExactTotal() {
+            return exactTotal;
         }
         public long getTotalWithoutTempBoost() {
             return totalWithoutTempBoost;

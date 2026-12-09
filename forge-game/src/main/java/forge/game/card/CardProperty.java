@@ -1446,7 +1446,8 @@ public class CardProperty {
                 y = card.getCMC();
             } else if (property.startsWith("totalPT")) {
                 rhs = property.substring(10);
-                y = (long) card.getNetPower() + card.getNetToughness();
+                // getNetPower()/getNetToughness() are already clamped: sum the exact values of the breakdowns instead
+                y = card.getNetPowerBreakdown().getExactTotal() + card.getNetToughnessBreakdown().getExactTotal();
             } else if (property.startsWith("numColors")) {
                 rhs = property.substring(11);
                 y = card.getColor().countColors();
