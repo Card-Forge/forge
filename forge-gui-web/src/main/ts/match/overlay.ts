@@ -353,7 +353,8 @@ const MARK_BELOW = 13.7;
 const charges = new Map<number, HTMLElement>();
 
 /** Places each chevron from its card's current box on screen, so a tapped card's chevron is over its rotated edge. */
-function placeCharges(keys: Set<number>, landed = false): void {
+function placeCharges(attackers: Set<number>, landed = false): void {
+  const keys = onePerCard(attackers);
   for (const [key, mark] of charges) {
     if (!keys.has(key)) {
       charges.delete(key);
@@ -403,6 +404,17 @@ function placeCharges(keys: Set<number>, landed = false): void {
       ], { duration: ARRIVE_MS, easing: 'cubic-bezier(.2, .8, .3, 1)' });
     }
   }
+}
+
+/** The attackers in a pile share its top card, so the pile gets one chevron. An attacker that already has one keeps it, so its halo does not restart. */
+function onePerCard(attackers: Set<number>): Set<number> {
+  const byCard = new Map<HTMLElement, number>();
+  for (const key of attackers) {
+    const card = elementFor(key);
+    const kept = card ? byCard.get(card) : undefined;
+    if (card && (kept === undefined || (!charges.has(kept) && charges.has(key)))) byCard.set(card, key);
+  }
+  return new Set(byCard.values());
 }
 
 const ARRIVE_MS = 220;

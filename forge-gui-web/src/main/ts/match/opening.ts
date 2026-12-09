@@ -19,8 +19,10 @@ const mulligans = new Map<number, number>();
 let open = false;
 /** The hand's cards at the end of the last frame. A card dealt since then is flown by its deal, not slid (motion.ts). */
 let lastHand = new Set<string>();
-/** The opening question the player last answered, and whether another follows: a mulligan deals a new hand, and keeping after a mulligan asks which cards go to the bottom. */
+/** The opening question the player last answered, and whether another follows: a mulligan deals a new hand, and the cards a London mulligan puts on the bottom are chosen before its next keep question. */
 let answered: { prompt: Prompt; more: boolean } | null = null;
+/** The player answered Mulligan this game. Their own mulligan event arrives only after a London mulligan's bottom question. */
+let tookMulligan = false;
 
 /**
  * Notes the player's answer to an opening question. After the last answer the hand goes down at once. The first turn's state arrives
@@ -29,12 +31,13 @@ let answered: { prompt: Prompt; more: boolean } | null = null;
 export function noteOpeningAnswer(model: Model, ok: boolean): void {
   const p = model.prompt;
   if (!p?.opening || !(ok ? p.ok.enabled : p.cancel.enabled)) return;
-  const mulliganed = (mulligans.get(me(model)?.$key ?? -1) ?? 0) > 0;
-  answered = { prompt: p, more: p.opening === 'keep' && (!ok || mulliganed) };
+  if (p.opening === 'keep' && !ok) tookMulligan = true;
+  answered = { prompt: p, more: p.opening === 'keep' ? !ok : tookMulligan };
 }
 
 export function resetOpening(): void {
   mulligans.clear();
+  tookMulligan = false;
   open = false;
   lastHand = new Set();
   answered = null;
@@ -48,7 +51,10 @@ export function resetOpening(): void {
  */
 export function renderOpening(model: Model, actions: Actions, events: readonly GameEvent[], wasHidden: boolean): void {
   for (const e of events) {
-    if (e.kind === 'gameStarted') mulligans.clear();
+    if (e.kind === 'gameStarted') {
+      mulligans.clear();
+      tookMulligan = false;
+    }
     if (e.kind === 'mulliganed') mulligans.set(e.player.ref, (mulligans.get(e.player.ref) ?? 0) + 1);
   }
   const p = model.prompt;
