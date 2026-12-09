@@ -8,10 +8,12 @@ import forge.ai.ComputerUtil;
 import forge.ai.PlayerControllerAi;
 import forge.card.MagicColor;
 import forge.game.Game;
+import forge.game.ability.ApiType;
 import forge.game.card.Card;
 import forge.game.card.CardCollection;
 import forge.game.mulligan.MulliganService;
 import forge.game.player.Player;
+import forge.game.spellability.SpellAbility;
 import forge.game.zone.ZoneType;
 
 /** Keeping and mulliganing opening hands by the deck's plan. */
@@ -41,6 +43,8 @@ public class OpeningHandTest extends AITest {
     }
 
     private static final String[] SPELLS = {"Grizzly Bears", "Hill Giant", "Shock", "Air Elemental"};
+    private static final String[] CHOSEN_BASIC_TYPE_LANDS = {
+            "Multiversal Passage", "Thran Portal", "A-Thran Portal"};
 
     private boolean keeps(final DeckPlan plan, final boolean onPlay, final String... names) {
         return OpeningHand.keep(ai, hand(names), 0, onPlay, plan, 5);
@@ -480,6 +484,67 @@ public class OpeningHandTest extends AITest {
         // one Mountain and the Temple: the Temple makes no mana before the fifth land, so this is a one-lander
         AssertJUnit.assertFalse(keeps(DeckPlan.of(DeckPlan.Archetype.MIDRANGE), true,
                 mix(SPELLS, "Mountain", "Temple of the False God", "Grizzly Bears")));
+    }
+
+    @Test
+    public void selfChoosingBasicTypeLandsAreManaSourcesBeforeTheyEnter() {
+        for (final String name : CHOSEN_BASIC_TYPE_LANDS) {
+            setUp(9, 8);
+            final Card inHand = hand(name).get(0);
+            AssertJUnit.assertTrue(name + " is a mana land in hand", OpeningHand.isManaLand(inHand));
+            AssertJUnit.assertEquals(name + " can choose any one colour", MagicColor.ALL_COLORS,
+                    OpeningHand.producedColors(inHand));
+            AssertJUnit.assertTrue(name + " remains eligible for the Dredge one-lander rule",
+                    OpeningHand.isDredgeManaLand(inHand));
+
+            final Card inLibrary = addCardToZone(name, ai, ZoneType.Library);
+            final CardCollection possibleLands = new CardCollection();
+            possibleLands.add(inLibrary);
+            AssertJUnit.assertEquals(name + " can produce a chosen colour after being drawn", MagicColor.ALL_COLORS,
+                    OpeningHand.potentialProducedColors(inLibrary, ai, possibleLands));
+        }
+    }
+
+    @Test
+    public void selfChoosingBasicTypeLandCountsTowardTheOpeningHandLandCount() {
+        for (final String name : CHOSEN_BASIC_TYPE_LANDS) {
+            setUp(9, 8);
+            AssertJUnit.assertTrue(name, OpeningHand.playable(hand("Island", name, "Grizzly Bears", "Hill Giant",
+                    "Shock", "Air Elemental", "Grizzly Bears"), 7));
+        }
+    }
+
+    @Test
+    public void selfChoosingBasicTypeLandCanCastAColouredSpellFromHand() {
+        for (final String name : CHOSEN_BASIC_TYPE_LANDS) {
+            setUp(0, 0);
+            AssertJUnit.assertTrue(name, OpeningHand.castsSomething(hand(name, "Dark Ritual"), ai));
+        }
+    }
+
+    @Test
+    public void selfChoosingBasicTypeLandIsOnlyOneManaSource() {
+        setUp(0, 0);
+        final Card charm = addCardToZone("Simic Charm", ai, ZoneType.Library);
+        AssertJUnit.assertFalse("one chosen-type land cannot pay both coloured pips",
+                OpeningHand.makesColorsOf(hand("Multiversal Passage"), ai, charm));
+        AssertJUnit.assertTrue("a second land can pay the other coloured pip",
+                OpeningHand.makesColorsOf(hand("Multiversal Passage", "Forest"), ai, charm));
+    }
+
+    @Test
+    public void selfChoosingBasicTypeLandsChooseTheMostNeededColour() {
+        for (final String name : CHOSEN_BASIC_TYPE_LANDS) {
+            setUp(9, 8);
+            for (int i = 0; i < 3; i++) {
+                addCardToZone("Forest", ai, ZoneType.Battlefield);
+            }
+            final Card land = hand(name).get(0);
+            hand("Serra Angel", "Serra Angel");
+            final SpellAbility chooseType = new SpellAbility.EmptySa(ApiType.ChooseType, land, ai);
+            AssertJUnit.assertEquals(name, "Plains", ComputerUtil.chooseSomeType(ai, "Basic Land", chooseType,
+                    MagicColor.Constant.BASIC_LANDS));
+        }
     }
 
     @Test

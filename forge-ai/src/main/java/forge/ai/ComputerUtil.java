@@ -30,6 +30,7 @@ import forge.card.CardType;
 import forge.card.ColorSet;
 import forge.card.MagicColor;
 import forge.card.mana.ManaAtom;
+import forge.card.mana.ManaCostShard;
 import forge.game.*;
 import forge.game.ability.AbilityKey;
 import forge.game.ability.AbilityUtils;
@@ -2677,6 +2678,72 @@ public class ComputerUtil {
         return getCardsToDiscardFromOpponent(aiChooser, p, sa, validCards, min, max);
     }
 
+    /**
+     * The basic land type whose colour the AI needs most. Spells in hand count more because they are the immediate
+     * reason to choose a colour; spells in the library provide a longer-term signal. Existing battlefield mana
+     * sources reduce the need for a colour, regardless of whether the source is a land, creature or artifact.
+     *
+     * @return the most-needed valid basic land type, or {@code null} when the deck has no coloured requirements
+     */
+    public static String mostNeededBasicLandType(final Player ai, final Collection<String> validTypes) {
+        if (ai == null || validTypes == null || validTypes.isEmpty()) {
+            return null;
+        }
+        String best = null;
+        double bestScore = 0;
+        for (final MagicColor.Color color : MagicColor.Color.values()) {
+            final String type = color.getBasicLandType();
+            if (type == null || !validTypes.contains(type)) {
+                continue;
+            }
+            final byte mask = color.getColorMask();
+            int need = 0;
+            for (final Card c : ai.getCardsIn(ZoneType.Hand)) {
+                need += 3 * coloredPips(c, mask);
+            }
+            // A Commander is a guaranteed spell source too, even while it is in the command zone.
+            for (final Card c : ai.getCardsIn(ZoneType.Command)) {
+                need += 3 * coloredPips(c, mask);
+            }
+            for (final Card c : ai.getCardsIn(ZoneType.Library)) {
+                need += coloredPips(c, mask);
+            }
+            if (need == 0) {
+                continue;
+            }
+
+            int have = 0;
+            for (final Card source : ai.getCardsIn(ZoneType.Battlefield)) {
+                for (final SpellAbility mana : source.getManaAbilities()) {
+                    if (mana.canProduce(color.getShortName())) {
+                        have++;
+                        break;
+                    }
+                }
+            }
+            final double score = (double) need / (1 + have);
+            if (score > bestScore) {
+                bestScore = score;
+                best = type;
+            }
+        }
+        return best;
+    }
+
+    private static int coloredPips(final Card c, final byte colorMask) {
+        if (c.isLand()) {
+            return 0;
+        }
+        int pips = 0;
+        for (final ManaCostShard shard : c.getManaCost()) {
+            if (!shard.isPhyrexian() && !shard.isOr2Generic() && !shard.isColorless()
+                    && (shard.getColorMask() & colorMask) != 0) {
+                pips++;
+            }
+        }
+        return pips;
+    }
+
     public static String chooseSomeType(Player ai, String kindOfType, SpellAbility sa, Collection<String> validTypes) {
         final String logic = sa.getParam("AILogic");
 
@@ -2822,6 +2889,13 @@ public class ComputerUtil {
                 }
             }
 
+            if (ComputerUtilCard.becomesChosenBasicLandType(sa.getHostCard())
+                    && (StringUtils.isBlank(logic) || "MostNeededType".equals(logic))) {
+                final String needed = mostNeededBasicLandType(ai, validTypes);
+                if (needed != null) {
+                    chosen = needed;
+                }
+            }
             if (!CardType.isABasicLandType(chosen) || !validTypes.contains(chosen)) {
                 chosen = "Island";
             }
