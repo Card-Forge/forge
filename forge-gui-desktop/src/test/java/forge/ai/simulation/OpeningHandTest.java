@@ -639,6 +639,59 @@ public class OpeningHandTest extends AITest {
                 ComputerUtil.chooseSomeType(ai, "Basic Land", chooseType, MagicColor.Constant.BASIC_LANDS));
     }
 
+    /**
+     * Whether the AI's other mana sources can pay {@code cost} once they untap. The permanents are all tapped, so only
+     * the projected mana base counts, and the host of the ability is in hand so that it is never one of the sources.
+     */
+    private boolean projectedManaPays(final int life, final String cost, final String... permanents) {
+        setUp(0, 0);
+        ai.setLife(life, null);
+        for (final String name : permanents) {
+            addCardToZone(name, ai, ZoneType.Battlefield).setTapped(true);
+        }
+        final Card host = addCardToZone("Izzet Signet", ai, ZoneType.Hand);
+        final SpellAbility ability = host.getManaAbilities().get(0);
+        ability.setActivatingPlayer(ai);
+        return ComputerUtil.canPayProjectedMana(new forge.card.mana.ManaCost(cost), host, ai, ability);
+    }
+
+    @Test
+    public void twoOrWhiteSymbolIsPaidByWhiteOrByTwoOtherMana() {
+        AssertJUnit.assertTrue("one white source pays {2/W}", projectedManaPays(20, "2/W", "Plains"));
+        AssertJUnit.assertTrue("two sources of any colour pay {2/W}", projectedManaPays(20, "2/W", "Island", "Island"));
+        AssertJUnit.assertFalse("one non-white source cannot pay {2/W}", projectedManaPays(20, "2/W", "Island"));
+        AssertJUnit.assertFalse("no source cannot pay {2/W}", projectedManaPays(20, "2/W"));
+        AssertJUnit.assertTrue("{W} takes the Plains, the Islands pay {2/W}",
+                projectedManaPays(20, "2/W W", "Plains", "Island", "Island"));
+        AssertJUnit.assertFalse("the one Plains cannot pay both {W} and the white side of {2/W}",
+                projectedManaPays(20, "2/W W", "Plains", "Island"));
+        AssertJUnit.assertTrue("two Plains pay {W} and the white side of {2/W}",
+                projectedManaPays(20, "2/W W", "Plains", "Plains"));
+    }
+
+    @Test
+    public void colorlessOrWhiteSymbolIsPaidByEitherColorlessOrWhite() {
+        AssertJUnit.assertTrue("white pays {C/W}", projectedManaPays(20, "C/W", "Plains"));
+        AssertJUnit.assertTrue("colorless pays {C/W}", projectedManaPays(20, "C/W", "Wastes"));
+        AssertJUnit.assertFalse("blue cannot pay {C/W}", projectedManaPays(20, "C/W", "Island"));
+        AssertJUnit.assertFalse("a green and a blue source cannot pay {C/W}",
+                projectedManaPays(20, "C/W", "Forest", "Island"));
+        AssertJUnit.assertFalse("a plain {C} is not paid by white", projectedManaPays(20, "C", "Plains"));
+        AssertJUnit.assertTrue("a plain {C} is paid by colorless", projectedManaPays(20, "C", "Wastes"));
+    }
+
+    @Test
+    public void phyrexianSymbolIsPaidByItsColourOrByLife() {
+        AssertJUnit.assertTrue("2 life pays {U/P} without any source", projectedManaPays(20, "U/P"));
+        AssertJUnit.assertTrue("exactly 2 life is enough", projectedManaPays(2, "U/P"));
+        AssertJUnit.assertFalse("1 life is not enough for {U/P}", projectedManaPays(1, "U/P"));
+        AssertJUnit.assertTrue("a blue source pays {U/P} without life", projectedManaPays(1, "U/P", "Island"));
+        AssertJUnit.assertFalse("a red source cannot pay {U/P} and 1 life is not enough",
+                projectedManaPays(1, "U/P", "Mountain"));
+        AssertJUnit.assertFalse("two {U/P} need 4 life when no source is blue", projectedManaPays(3, "U/P U/P"));
+        AssertJUnit.assertTrue("one blue source and 2 life pay two {U/P}", projectedManaPays(2, "U/P U/P", "Island"));
+    }
+
     @Test
     public void keepsThreeLandsAndFourSpells() {
         setUp(9, 8);

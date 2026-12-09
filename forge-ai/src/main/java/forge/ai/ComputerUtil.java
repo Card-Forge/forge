@@ -2787,10 +2787,6 @@ public class ComputerUtil {
         return pips;
     }
 
-    private static final String[] COLOR_PRODUCTION_NAMES = {"W", "U", "B", "R", "G", "C"};
-    private static final int[] COLOR_PRODUCTION_MASKS = {ManaAtom.WHITE, ManaAtom.BLUE, ManaAtom.BLACK,
-            ManaAtom.RED, ManaAtom.GREEN, ManaAtom.COLORLESS};
-
     /**
      * Checks the ability's restrictions and additional costs for long-term colour evaluation. The source's own tap
      * cost is intentionally ignored: tapped permanents untap, and summoning-sick creatures can tap on a later turn.
@@ -2811,7 +2807,7 @@ public class ComputerUtil {
                 break;
             }
         }
-        return manaCost.isNoCost() || canPayProjectedMana(manaCost, source, ai);
+        return manaCost.isNoCost() || canPayProjectedMana(manaCost, source, ai, mana);
     }
 
     /** Restrictions and every additional cost except the source's own {T} and mana. */
@@ -2836,69 +2832,122 @@ public class ComputerUtil {
         return ComputerUtilCost.canPayCost(otherCosts, mana, ai, false);
     }
 
+    /** The names of {@link ManaAtom#MANATYPES}, in the same order. */
+    private static final String[] MANA_TYPE_NAMES = {"W", "U", "B", "R", "G", "C"};
+
+    /** One other permanent that can pay for an activation: the mana types it can make, and whether that mana is snow. */
+    private record ProjectedSource(int types, boolean snow) { }
+
+    /** One mana the cost still needs: the mana types that can pay it, and whether it has to be snow mana. */
+    private record ManaRequirement(int types, boolean snow) { }
+
     /**
-     * Whether {@code cost} could be paid by the AI's other mana sources after they untap. Each other permanent counts
-     * once, for the colours its mana abilities can make, as long as its own ability needs no mana (so two Signets do not
-     * count on each other) and its other costs are payable. Whether those permanents are tapped right now is ignored.
-     * A source that makes more than one mana is counted as one, which can only make this check stricter.
+     * Whether {@code cost} could be paid by the AI's other mana sources after they untap, and by life where the cost
+     * allows it. Each other permanent counts once, for the mana types its mana abilities can make, as long as its own
+     * ability needs no mana (so two Signets do not count on each other) and its other costs are payable. Whether those
+     * permanents are tapped right now is ignored. A source that makes more than one mana is counted as one, which can
+     * only make this check stricter.
+     *
+     * <p>Every symbol keeps its own payment alternatives: a hybrid or {C/W} symbol takes one mana of any of its types,
+     * {2/W} takes one mana of its colour or two mana of any kind, {W/P} takes one mana of its colour or 2 life, {S}
+     * takes snow mana and {X} is paid as 0.</p>
+     *
+     * @param sa the mana ability being activated, used only for "can't pay life" effects (may be {@code null})
      */
-    private static boolean canPayProjectedMana(final ManaCost cost, final Card source, final Player ai) {
-        final List<Integer> producible = new ArrayList<>();
+    public static boolean canPayProjectedMana(final ManaCost cost, final Card source, final Player ai,
+            final SpellAbility sa) {
+        final List<ProjectedSource> sources = new ArrayList<>();
         for (final Card c : ai.getCardsIn(ZoneType.Battlefield)) {
             if (c == source) {
                 continue; // a source cannot pay for its own activation
             }
-            int mask = 0;
+            int types = 0;
             for (final SpellAbility ability : c.getManaAbilities()) {
                 if (ability.getPayCosts().hasManaCost() || !canActivateNonManaPartsForColorChoice(ability, ai)) {
                     continue;
                 }
-                for (int i = 0; i < COLOR_PRODUCTION_NAMES.length; i++) {
-                    if (ability.canProduce(COLOR_PRODUCTION_NAMES[i])) {
-                        mask |= COLOR_PRODUCTION_MASKS[i];
+                for (int i = 0; i < ManaAtom.MANATYPES.length; i++) {
+                    if (ability.canProduce(MANA_TYPE_NAMES[i])) {
+                        types |= ManaAtom.MANATYPES[i];
                     }
                 }
             }
-            if (mask != 0) {
-                producible.add(mask);
+            if (types != 0) {
+                sources.add(new ProjectedSource(types, c.isSnow()));
             }
         }
 
-        int generic = cost.getGenericCost();
-        final List<Integer> pips = new ArrayList<>();
+        final List<ManaRequirement> fixed = new ArrayList<>();
+        final List<ManaCostShard> flexible = new ArrayList<>();
         for (final ManaCostShard shard : cost) {
-            if (shard.isPhyrexian() || shard.isOr2Generic() || shard.isOfKind(ManaAtom.IS_X)) {
-                // payable with life, two generic or nothing: the cheapest reading is one mana of any kind
-                generic++;
-            } else if (shard.isColorless()) {
-                pips.add(ManaAtom.COLORLESS);
-            } else if (shard.isOfKind(ManaAtom.GENERIC)) {
-                generic++;
+            if (shard.isOfKind(ManaAtom.IS_X)) {
+                continue; // X can be 0
+            }
+            if (shard.isOr2Generic() || shard.isPhyrexian()) {
+                flexible.add(shard);
             } else {
-                pips.add((int) shard.getColorMask());
+                fixed.add(requirementOf(shard));
             }
         }
+        return canPayWithAlternatives(flexible, 0, fixed, cost.getGenericCost(), 0, sources, ai, sa);
+    }
 
-        // match every coloured pip to its own source, then the rest of the sources pay the generic part
-        final int[] pipOf = new int[producible.size()];
-        Arrays.fill(pipOf, -1);
-        for (int pip = 0; pip < pips.size(); pip++) {
-            if (!matchPip(pip, pips, producible, pipOf, new boolean[producible.size()])) {
+    /** The mana types that can pay this one symbol (its colours, or colorless too for {C}, {C/W}), or any for the rest. */
+    private static ManaRequirement requirementOf(final ManaCostShard shard) {
+        int types = 0;
+        for (final byte type : ManaAtom.MANATYPES) {
+            if (shard.isColor(type)) {
+                types |= type;
+            }
+        }
+        return new ManaRequirement(types == 0 ? ManaAtom.ALL_MANA_TYPES : types, shard.isSnow());
+    }
+
+    /** Tries both ways of paying each {2/W} or {W/P} symbol: with one mana of its colour, or the alternative. */
+    private static boolean canPayWithAlternatives(final List<ManaCostShard> flexible, final int next,
+            final List<ManaRequirement> required, final int generic, final int life,
+            final List<ProjectedSource> sources, final Player ai, final SpellAbility sa) {
+        if (next == flexible.size()) {
+            if (life > 0 && !(ai.getLife() >= life && (sa == null || ai.canPayLife(life, false, sa)))) {
+                return false;
+            }
+            return canMatchSources(required, generic, sources);
+        }
+        final ManaCostShard shard = flexible.get(next);
+        final List<ManaRequirement> withMana = new ArrayList<>(required);
+        withMana.add(requirementOf(shard));
+        if (canPayWithAlternatives(flexible, next + 1, withMana, generic, life, sources, ai, sa)) {
+            return true;
+        }
+        return shard.isPhyrexian()
+                ? canPayWithAlternatives(flexible, next + 1, required, generic, life + 2, sources, ai, sa)
+                : canPayWithAlternatives(flexible, next + 1, required, generic + 2, life, sources, ai, sa);
+    }
+
+    /** Gives every requirement its own source; the sources left over pay the generic part. */
+    private static boolean canMatchSources(final List<ManaRequirement> required, final int generic,
+            final List<ProjectedSource> sources) {
+        final int[] requirementOf = new int[sources.size()];
+        Arrays.fill(requirementOf, -1);
+        for (int r = 0; r < required.size(); r++) {
+            if (!matchRequirement(r, required, sources, requirementOf, new boolean[sources.size()])) {
                 return false;
             }
         }
-        return producible.size() - pips.size() >= generic;
+        return sources.size() - required.size() >= generic;
     }
 
-    private static boolean matchPip(final int pip, final List<Integer> pips, final List<Integer> producible,
-            final int[] pipOf, final boolean[] seen) {
-        for (int s = 0; s < producible.size(); s++) {
-            if (seen[s] || (producible.get(s) & pips.get(pip)) == 0) {
+    private static boolean matchRequirement(final int r, final List<ManaRequirement> required,
+            final List<ProjectedSource> sources, final int[] requirementOf, final boolean[] seen) {
+        final ManaRequirement need = required.get(r);
+        for (int s = 0; s < sources.size(); s++) {
+            final ProjectedSource source = sources.get(s);
+            if (seen[s] || (source.types() & need.types()) == 0 || (need.snow() && !source.snow())) {
                 continue;
             }
             seen[s] = true;
-            if (pipOf[s] < 0 || matchPip(pipOf[s], pips, producible, pipOf, seen)) {
-                pipOf[s] = pip;
+            if (requirementOf[s] < 0 || matchRequirement(requirementOf[s], required, sources, requirementOf, seen)) {
+                requirementOf[s] = r;
                 return true;
             }
         }
