@@ -3,9 +3,11 @@ package forge.screens.home.rogue;
 import forge.ImageCache;
 import forge.ImageKeys;
 import forge.deck.CardPool;
+import forge.deck.Deck;
 import forge.game.card.Card;
 import forge.game.card.CardView;
 import forge.gamemodes.rogue.RogueConfig;
+import forge.gamemodes.rogue.RoguePlanebound;
 import forge.gamemodes.rogue.RoguePlaneboundType;
 import forge.gamemodes.rogue.path.NodePlanebound;
 import forge.gui.CardPicturePanel;
@@ -19,10 +21,14 @@ import forge.toolbox.imaging.FImageUtil;
 import forge.util.ImageFetcher;
 import forge.util.Localizer;
 import java.awt.*;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.Path2D;
 import java.awt.image.BufferedImage;
+import java.util.List;
 import javax.swing.*;
+import net.miginfocom.swing.MigLayout;
 import org.tinylog.Logger;
 
 /**
@@ -35,6 +41,7 @@ public class NodePlaneboundPanel extends NodePanel implements ImageFetcher.Callb
   private static final int CARD_WIDTH = 250;  // Wider (was height)
   private static final int CARD_HEIGHT = 180; // Shorter (was width)
   private static final int FACE_DOWN_PLANE_SLEEVE_INDEX = 18;
+  private static final int ELITE_MARKER_SIZE = 16;
 
   private static final ImageIcon FLAME_ICON = createFlameIcon(14, 18);
   private static final ImageIcon PENTAGRAM_ICON = createPentagramIcon(14, 18);
@@ -50,6 +57,7 @@ public class NodePlaneboundPanel extends NodePanel implements ImageFetcher.Callb
 
   // Zoom utility
   private transient CardUtil zoomUtil; // Lazily initialized on first zoom
+  private transient RoguePreviewPopup commanderPreview;
   private transient BufferedImage cachedRotatedImage; // Cache rotated image to avoid recreating
 
   // Flip animation
@@ -104,18 +112,20 @@ public class NodePlaneboundPanel extends NodePanel implements ImageFetcher.Callb
       }
     });
 
-    // Name row: elite/boss marker + planebound name in a centered flow layout
-    pnlNameRow = new JPanel(new FlowLayout(FlowLayout.CENTER, 2, 0));
+    // Keep the marker and commander label on one row, even when the name is long.
+    pnlNameRow = new JPanel(new MigLayout("insets 0, gapx 2, alignx center", "", "[center]"));
     pnlNameRow.setOpaque(false);
 
-    String planeboundName = showFaceDown ? "???" : node.getRoguePlanebound().planeboundName();
-    lblPlaneboundName = new JLabel(planeboundName);
+    lblPlaneboundName = new JLabel();
     lblPlaneboundName.setFont(FSkin.getRelativeFont(13).getBaseFont());
     lblPlaneboundName.setForeground(FSkin.getColor(FSkin.Colors.CLR_TEXT).getColor());
+    lblPlaneboundName.setIconTextGap(3);
+    updatePlaneboundLabel();
 
     RoguePlaneboundType type = node.getPlaneboundType();
     if (type == RoguePlaneboundType.ELITE) {
-      JLabel star = new JLabel(FSkin.getImage(FSkinProp.IMG_STAR_FILLED).resize(16, 16).getIcon());
+      JLabel star = new JLabel(FSkin.getImage(FSkinProp.IMG_STAR_FILLED)
+          .resize(ELITE_MARKER_SIZE, ELITE_MARKER_SIZE).getIcon());
       star.setBorder(javax.swing.BorderFactory.createEmptyBorder(0, 0, 5, 0));
       star.setToolTipText(Localizer.getInstance().getMessage("lblRogueElitePlanebound"));
       pnlNameRow.add(star);
@@ -126,7 +136,7 @@ public class NodePlaneboundPanel extends NodePanel implements ImageFetcher.Callb
       pnlNameRow.add(skull);
     }
 
-    pnlNameRow.add(lblPlaneboundName);
+    pnlNameRow.add(lblPlaneboundName, "wmin 0");
     add(pnlNameRow);
 
     // Lower stat row: wrathful/cursed markers + life total
@@ -157,6 +167,30 @@ public class NodePlaneboundPanel extends NodePanel implements ImageFetcher.Callb
     add(pnlLifeRow);
   }
 
+  void attachCommanderPreview(RoguePreviewPopup preview) {
+    commanderPreview = preview;
+    preview.attachCards(lblPlaneboundName, () -> {
+      if (!isFaceUp) {
+        return List.of();
+      }
+      try {
+        Deck deck = RogueConfig.loadPlaneboundDeck(((NodePlanebound) node).getRoguePlanebound());
+        return deck == null ? List.of() : deck.getCommanders();
+      } catch (RuntimeException e) {
+        Logger.warn(e, "Could not load commander preview for {}", lblPlaneboundName.getText());
+        return List.of();
+      }
+    });
+
+    lblPlaneboundName.addMouseListener(new MouseAdapter() {
+      @Override
+      public void mouseClicked(MouseEvent e) {
+        NodePlaneboundPanel panel = NodePlaneboundPanel.this;
+        panel.dispatchEvent(SwingUtilities.convertMouseEvent(lblPlaneboundName, e, panel));
+      }
+    });
+  }
+
   private void loadFaceUpImage(PaperCard planeCard, String planeName, boolean animateReveal) {
     if (planeCard == null) {
       Logger.warn("Plane card not found in database: {}", planeName);
@@ -176,16 +210,42 @@ public class NodePlaneboundPanel extends NodePanel implements ImageFetcher.Callb
    * Animate flipping from face-down to face-up.
    */
   public void flipToReveal() {
-    if (isFaceUp || flipAnimation.isAnimating() || revealImage == null) {
+    if (isFaceUp || flipAnimation.isAnimating()) {
+      return;
+    }
+    if (revealImage == null) {
+      revealPlanebound();
       return;
     }
     SoundSystem.instance.play(SoundEffectType.FlipCard,
         SoundEffectType.FlipCard.isSynced());
-    flipAnimation.start(() -> {
-      isFaceUp = true;
+    flipAnimation.start(this::revealPlanebound);
+  }
+
+  private void revealPlanebound() {
+    isFaceUp = true;
+    if (revealImage != null) {
       cardImage.setItem(revealImage);
-      lblPlaneboundName.setText(((NodePlanebound) node).getRoguePlanebound().planeboundName());
-    });
+    }
+    updatePlaneboundLabel();
+  }
+
+  private void updatePlaneboundLabel() {
+    if (!isFaceUp) {
+      lblPlaneboundName.setText("???");
+      lblPlaneboundName.setIcon(null);
+      return;
+    }
+
+    RoguePlanebound planebound = ((NodePlanebound) node).getRoguePlanebound();
+    lblPlaneboundName.setText(planebound.planeboundName());
+    int avatarIndex = RogueUIHelper.getAvailableAvatarIndex(planebound.avatarIndex());
+    FSkin.SkinImage avatar = FSkin.getAvatars().get(avatarIndex);
+    if (avatar == null) {
+      avatar = FSkin.getIcon(FSkinProp.ICO_QUESTION);
+    }
+
+    lblPlaneboundName.setIcon(avatar.resize(ELITE_MARKER_SIZE, ELITE_MARKER_SIZE).getIcon());
   }
 
   @Override
@@ -348,6 +408,9 @@ public class NodePlaneboundPanel extends NodePanel implements ImageFetcher.Callb
 
     if (cachedRotatedImage != null) {
       zoomUtil.showZoom(cachedRotatedImage);
+      if (commanderPreview != null) {
+        commanderPreview.hideDuringZoom(zoomUtil);
+      }
     }
   }
 
