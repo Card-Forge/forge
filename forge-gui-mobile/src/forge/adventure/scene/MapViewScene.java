@@ -1001,6 +1001,10 @@ public class MapViewScene extends UIScene {
 
     @Override
     public void enter() {
+        ui.fitToUICanvas();
+        // the pane is added in code, so it follows the layout's map element after a UI scaling change
+        Actor map = ui.findActor("map");
+        scroll.setSize(map.getWidth(), map.getHeight());
         World world = WorldSave.getCurrentSave().getWorld();
         Pixmap biomeImage = world.getBiomeImage();
         List<PointOfInterest> cleared = Lists.newArrayList();
