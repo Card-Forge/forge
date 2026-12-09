@@ -4,6 +4,7 @@ import forge.card.MagicColor;
 import forge.game.card.CardCollection;
 import forge.game.card.CardView;
 import forge.game.player.actions.PlayerAction;
+import forge.game.spellability.SpellAbility;
 import org.apache.commons.lang3.tuple.ImmutablePair;
 
 import java.io.Serializable;
@@ -42,5 +43,7 @@ public interface IMacroSystem {
     }
     default List<String> consumeRememberedAbilityOrder(final List<String> choices) { return null; }
     default ImmutablePair<CardCollection, CardCollection> consumeRememberedScry(final CardCollection topN) { return null; }
+    /** While playback clicks a recorded mana source, the one of these mana abilities that was picked when it was recorded. */
+    default SpellAbility rememberedManaAbility(final List<SpellAbility> choices) { return null; }
     String playbackText();
 }

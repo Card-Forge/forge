@@ -32,6 +32,8 @@ import forge.game.card.CardCollection;
 import forge.game.card.CounterEnumType;
 import forge.game.card.CounterType;
 import forge.game.combat.Combat;
+import forge.game.keyword.Keyword;
+import forge.game.keyword.KeywordInterface;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
@@ -631,7 +633,7 @@ public class AiReportScenarioTest extends AITest {
                 c -> { c.bf("Plains", 3, c.ai); c.hand("Solitary Confinement", c.ai); c.hand("Grizzly Bears", c.ai); c.hand("Wurmcoil Engine", c.ai); c.bf("Grizzly Bears", c.opp); }));
         l.add(play("4279", "Forge Anew with an equipment in play", Fid.APPROX, "MAIN2", true, "Forge Anew",
                 c -> { c.bf("Plains", 4, c.ai); c.hand("Forge Anew", c.ai); c.gy("Bonesplitter", c.ai); /* its enter trigger needs an Equipment in the graveyard */ c.bf("Grizzly Bears", c.ai); }));
-        l.add(play("4279", "Springleaf Drum with a creature to tap", Fid.EXACT, M1, true, "Springleaf Drum",
+        l.add(play("4279", "Springleaf Drum with a creature to tap", Fid.EXACT, "MAIN2", true, "Springleaf Drum",
                 c -> { c.bf("Forest", 2, c.ai); c.hand("Springleaf Drum", c.ai); c.bf("Grizzly Bears", c.ai); }));
         l.add(play("4302", "Unmoored Ego against a full hand", Fid.EXACT, M1, true, "Unmoored Ego",
                 c -> { c.bf("Island", c.ai); c.bf("Swamp", 2, c.ai); /* {1}{U}{B} */ c.hand("Unmoored Ego", c.ai); c.hand("Lightning Bolt", c.opp); c.hand("Lightning Bolt", c.opp); }));
@@ -4342,6 +4344,97 @@ public class AiReportScenarioTest extends AITest {
                     }
                     return c.ai.getCardsIn(ZoneType.Battlefield).anyMatch(k -> k.getName().equals("Skullclamp"))
                             ? null : "Skullclamp was sacrificed: " + c.ai.getCardsIn(ZoneType.Battlefield);
+                }));
+        // ---------------- AI-dumb reports: combat timing, legendary copies, and multikicker payment
+        l.add(noPlay("ai-dumb-arachnogenesis-empty-end-step",
+                "Arachnogenesis is not cast in the opponent's end step when no creatures attacked", Fid.EXACT,
+                "END_OF_TURN", false, "Arachnogenesis",
+                c -> { c.bf("Forest", 3, c.ai); c.hand("Arachnogenesis", c.ai); }));
+        l.add(noPlay("ai-dumb-arachnogenesis-stale-combat",
+                "Arachnogenesis is not cast from an ended combat snapshot", Fid.EXACT,
+                "END_OF_TURN", false, "Arachnogenesis",
+                c -> {
+                    c.bf("Forest", 3, c.ai); c.hand("Arachnogenesis", c.ai);
+                    final Card staleAttacker = c.bf("Grizzly Bears", c.opp);
+                    final Combat staleCombat = new Combat(c.opp);
+                    staleCombat.addAttacker(staleAttacker, c.ai);
+                    c.game.getPhaseHandler().setCombat(staleCombat);
+                }));
+        l.add(play("ai-dumb-arachnogenesis-active-opponent-combat",
+                "Arachnogenesis is cast during the opponent's combat when a creature attacks", Fid.EXACT,
+                "COMBAT_DECLARE_ATTACKERS", false, "Arachnogenesis",
+                c -> {
+                    c.bf("Forest", 3, c.ai); c.hand("Arachnogenesis", c.ai);
+                    final Card attacker = c.bf("Grizzly Bears", c.opp);
+                    attacker.setTapped(true); // normal attacking creature, rather than an untapped combat placeholder
+                    final Combat combat = new Combat(c.opp);
+                    combat.addAttacker(attacker, c.ai);
+                    c.game.getPhaseHandler().setCombat(combat);
+                }));
+        l.add(new Scenario("ai-dumb-springheart-legendary",
+                "Springheart Nantuko declines to pay for a copy of its own legendary enchanted creature", Fid.EXACT, M1, true,
+                c -> {
+                    c.richMana();
+                    final Card ghalta = c.bf("Ghalta, Primal Hunger", c.ai);
+                    final Card springheart = c.bf("Springheart Nantuko", c.ai);
+                    springheart.animateBestow();
+                    springheart.attachToEntity(ghalta, null, true);
+                    c.game.getAction().checkStateEffects(true);
+                    final Card land = c.hand("Forest", c.ai);
+                    c.game.getAction().moveToPlay(land, c.ai, null, AbilityKey.newMap());
+                    c.game.getTriggerHandler().runWaitingTriggers();
+                },
+                c -> {
+                    c.resolveAll();
+                    final long insects = c.ai.getCardsIn(ZoneType.Battlefield).stream()
+                            .filter(k -> "Insect Token".equals(k.getName())).count();
+                    final long ghaltas = c.ai.getCardsIn(ZoneType.Battlefield).stream()
+                            .filter(k -> "Ghalta, Primal Hunger".equals(k.getName())).count();
+                    return insects == 1 && ghaltas == 1 ? null
+                            : "expected the Insect fallback and one Ghalta; found " + insects + " Insect token(s), "
+                                    + ghaltas + " Ghalta permanent(s)" + c.trace;
+                }));
+        l.add(new Scenario("ai-dumb-springheart-nonlegendary",
+                "Springheart Nantuko still pays to copy a nonlegendary enchanted creature", Fid.EXACT, M1, true,
+                c -> {
+                    c.richMana();
+                    final Card bear = c.bf("Grizzly Bears", c.ai);
+                    final Card springheart = c.bf("Springheart Nantuko", c.ai);
+                    springheart.animateBestow();
+                    springheart.attachToEntity(bear, null, true);
+                    c.game.getAction().checkStateEffects(true);
+                    final Card land = c.hand("Forest", c.ai);
+                    c.game.getAction().moveToPlay(land, c.ai, null, AbilityKey.newMap());
+                    c.game.getTriggerHandler().runWaitingTriggers();
+                },
+                c -> {
+                    c.resolveAll();
+                    final long bears = c.ai.getCardsIn(ZoneType.Battlefield).stream()
+                            .filter(k -> "Grizzly Bears".equals(k.getName())).count();
+                    final long insects = c.ai.getCardsIn(ZoneType.Battlefield).stream()
+                            .filter(k -> "Insect Token".equals(k.getName())).count();
+                    return bears == 2 && insects == 0 ? null
+                            : "expected a Grizzly Bears copy, found " + bears + " Grizzly Bears and " + insects + " Insect token(s)" + c.trace;
+                }));
+        l.add(noPlay("ai-dumb-everflowing-chalice-no-kicker",
+                "Everflowing Chalice is not cast when the AI cannot pay any multikicker", Fid.EXACT,
+                "MAIN2", true, "Everflowing Chalice",
+                c -> c.hand("Everflowing Chalice", c.ai)));
+        l.add(new Scenario("ai-dumb-everflowing-chalice-stale-zero",
+                "Everflowing Chalice's stale zero multikicker choice is recalculated when the cast is assembled", Fid.EXACT, "MAIN2", true,
+                c -> { c.bf("Plains", 4, c.ai); c.hand("Everflowing Chalice", c.ai); },
+                c -> {
+                    final SpellAbility cast = c.playOf("Everflowing Chalice");
+                    if (cast == null) { return "AI did not offer Everflowing Chalice despite having {2}" + c.why("Everflowing Chalice"); }
+                    final KeywordInterface multikicker = cast.getHostCard().getKeywords(Keyword.MULTIKICKER).iterator().next();
+                    // Model a zero amount retained from a prior feasibility pass. The actual cast-cost assembly must
+                    // re-evaluate it against the four untapped Plains instead of silently casting the Chalice for {0}.
+                    cast.setOptionalKeywordAmount(multikicker, 0);
+                    c.resolve(cast);
+                    final Card resolved = c.ai.getCardsIn(ZoneType.Battlefield).stream()
+                            .filter(k -> "Everflowing Chalice".equals(k.getName())).findFirst().orElse(null);
+                    final int charges = resolved == null ? 0 : resolved.getCounters(CounterEnumType.CHARGE);
+                    return charges == 2 ? null : "Chalice entered with " + charges + " charge counters instead of 2" + c.trace;
                 }));
         return l;
     }

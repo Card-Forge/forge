@@ -336,7 +336,7 @@ public final class CMatchUI
     @Override
     protected void updateCurrentPlayer(final PlayerView player) {
         // Update toggle buttons in dev mode panel
-        getCDev().update();
+        FThreads.invokeInEdtNowOrLater(() -> getCDev().update());
     }
 
     public CDev getCDev() {
