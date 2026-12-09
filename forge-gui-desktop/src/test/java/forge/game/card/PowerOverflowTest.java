@@ -722,7 +722,32 @@ public class PowerOverflowTest extends AITest {
         AssertJUnit.assertEquals(Long.valueOf(beyond / 2), AbilityUtils.doXMathExact(beyond, "HalfDown", null, null));
         AssertJUnit.assertEquals(Long.valueOf(beyond), AbilityUtils.doXMathExact(beyond, null, null, null));
         // operators that are not handled exactly report that, so the caller falls back to the int math
-        AssertJUnit.assertNull(AbilityUtils.doXMathExact(beyond, "Mod.3", null, null));
+        AssertJUnit.assertNull(AbilityUtils.doXMathExact(beyond, "Pow.2", null, null));
+    }
+
+    @Test
+    public void exactModuloUsesTheRealValueAndHandlesZero() {
+        // 3,000,000,004 % 5 is 4, while the clamped Integer.MAX_VALUE % 5 is 2
+        AssertJUnit.assertEquals(Long.valueOf(4), AbilityUtils.doXMathExact(3_000_000_004L, "Mod.5", null, null));
+        AssertJUnit.assertEquals(2, Integer.MAX_VALUE % 5);
+        // same as the int version: a remainder by zero is 0, and the sign follows the dividend
+        AssertJUnit.assertEquals(Long.valueOf(0), AbilityUtils.doXMathExact(3_000_000_004L, "Mod.0", null, null));
+        AssertJUnit.assertEquals(Long.valueOf(-4), AbilityUtils.doXMathExact(-3_000_000_004L, "Mod.5", null, null));
+    }
+
+    @Test
+    public void cardSumPTModuloUsesTheExactTotal() {
+        Game game = initAndCreateGame();
+        Card bears = bearsFor(game);
+        SpellAbility sa = AbilityFactory.getAbility("DB$ Pump | Defined$ Self | NumAtt$ 0", bears);
+        sa.setActivatingPlayer(bears.getController());
+
+        // power and toughness are 1,500,000,002 each: both fit an int, their total 3,000,000,004 does not.
+        // 3,000,000,004 % 5 is 4, the clamped Integer.MAX_VALUE % 5 would be 2
+        bears.setCounters(CounterEnumType.P1P1, 1_500_000_000);
+        AssertJUnit.assertEquals(1_500_000_002, bears.getNetPower());
+        AssertJUnit.assertEquals(1_500_000_002, bears.getNetToughness());
+        AssertJUnit.assertEquals(4, AbilityUtils.xCount(bears, "Count$CardSumPT/Mod.5", sa));
     }
 
     @Test

@@ -3411,6 +3411,11 @@ public class AbilityUtils implements IHasForgeParams {
                 return 0L;
             }
             return num / secondaryNum;
+        } else if (s[0].contains("Mod")) {
+            if (secondaryNum == 0) {
+                return 0L;
+            }
+            return num % secondaryNum;
         } else if (s[0].contains("Abs")) {
             return Math.abs(num);
         } else if (s[0].contains("LimitMax")) {
@@ -3418,7 +3423,7 @@ public class AbilityUtils implements IHasForgeParams {
         } else if (s[0].contains("LimitMin")) {
             return num > secondaryNum ? num : secondaryNum;
         }
-        // Mod, Pow and anything else: not handled exactly
+        // Pow and anything else: not handled exactly
         return null;
     }
 
