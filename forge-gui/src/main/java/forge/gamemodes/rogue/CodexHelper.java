@@ -3,6 +3,7 @@ package forge.gamemodes.rogue;
 import com.google.common.collect.ImmutableList;
 import java.util.stream.Collectors;
 import org.apache.commons.lang3.StringUtils;
+import org.tinylog.Logger;
 
 import forge.deck.Deck;
 import forge.game.card.Card;
@@ -312,6 +313,17 @@ public final class CodexHelper {
             }
         }
         return null;
+    }
+
+    /** Empty when the Planebound's deck can't be read. */
+    public static List<PaperCard> getPlaneboundCommanders(RoguePlanebound planebound) {
+        try {
+            Deck deck = RogueConfig.loadPlaneboundDeck(planebound);
+            return deck == null ? List.of() : deck.getCommanders();
+        } catch (RuntimeException e) {
+            Logger.warn(e, "Could not load the commanders of {}", planebound.planeboundName());
+            return List.of();
+        }
     }
 
     public static TraitCategory getTraitCategory(RogueEffect effect) {
