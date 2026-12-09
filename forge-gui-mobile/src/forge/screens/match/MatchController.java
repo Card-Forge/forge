@@ -126,11 +126,13 @@ public class MatchController extends NetworkGuiGame {
 
     @Override
     protected void updateCurrentPlayer(final PlayerView player) {
-        for (final PlayerView other : getLocalPlayers()) {
-            if (!other.equals(player)) {
-                updatePromptForAwait(other);
+        FThreads.invokeInEdtNowOrLater(() -> {
+            for (final PlayerView other : getLocalPlayers()) {
+                if (!other.equals(player)) {
+                    updatePromptForAwait(other);
+                }
             }
-        }
+        });
     }
 
     private VDrawOfferDialog drawOfferDialog;
