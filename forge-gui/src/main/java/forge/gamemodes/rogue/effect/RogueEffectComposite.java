@@ -2,6 +2,7 @@ package forge.gamemodes.rogue.effect;
 
 import forge.game.player.RegisteredPlayer;
 import forge.gamemodes.rogue.RogueRun;
+import forge.gamemodes.rogue.path.NodePlanebound;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
@@ -104,6 +105,11 @@ public enum RogueEffectComposite implements RogueEffect {
     }
 
     @Override
+    public void onCardOfferReroll(int goldCost, RogueRun run) {
+        forEachEffect(run, e -> e.onCardOfferReroll(goldCost, run));
+    }
+
+    @Override
     public void onBeforeNpcBoons(ChoiceRerollContext ctx, RogueRun run) {
         forEachEffect(run, e -> e.onBeforeNpcBoons(ctx, run));
     }
@@ -126,6 +132,7 @@ public enum RogueEffectComposite implements RogueEffect {
     @Override
     public void afterPathGeneration(RogueRun run) {
         forEachEffect(run, e -> e.afterPathGeneration(run));
+        CustomRunModification.applyPlaneboundModifications(run, null);
     }
 
     @Override
@@ -141,6 +148,9 @@ public enum RogueEffectComposite implements RogueEffect {
     @Override
     public void onPathNodeReroll(PathUpdateContext ctx, RogueRun run) {
         forEachEffect(run, e -> e.onPathNodeReroll(ctx, run));
+        if (run.getCurrentNode() instanceof NodePlanebound node) {
+            CustomRunModification.applyPlaneboundModifications(run, node);
+        }
     }
 
     @Override

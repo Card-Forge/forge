@@ -41,7 +41,6 @@ import java.util.EnumSet;
 import forge.Forge;
 import forge.adventure.character.EnemySprite;
 import forge.adventure.character.CharacterSprite;
-import forge.adventure.data.AdventureQuestData;
 import forge.adventure.data.ItemData;
 import forge.adventure.player.AdventurePlayer;
 import forge.adventure.scene.DeckSelectScene;
@@ -103,6 +102,7 @@ public class GameHUD extends Stage {
     private String lifepointsTextColor = "";
     private final ScrollPane notificationPane;
     private final Group mapGroup = new Group();
+    private final float openMapY;
     private final Group hudGroup = new Group();
     private final Group menuGroup = new Group();
     private final Group avatarGroup = new Group();
@@ -128,6 +128,7 @@ public class GameHUD extends Stage {
         avatarborder = ui.findActor("avatarborder");
         deckActor = ui.findActor("deck");
         openMapActor = ui.findActor("openmap");
+        openMapY = openMapActor.getY();
         ui.onButtonPress("openmap", this::openMap);
         menuActor = ui.findActor("menu");
         referenceX = menuActor.getX();
@@ -234,7 +235,6 @@ public class GameHUD extends Stage {
         //MAP (added before notificationPane so notifications are drawn over the minimap)
         mapGroup.addActor(miniMap);
         mapGroup.addActor(mapborder);
-        mapGroup.addActor(openMapActor);
         mapGroup.addActor(miniMapPlayer);
         ui.addActor(mapGroup);
         ui.addActor(notificationPane);
@@ -250,6 +250,8 @@ public class GameHUD extends Stage {
         hudGroup.addActor(blank);
         ui.addActor(hudGroup);
         //MENU
+        // In the menu group, so it stays visible inside a location where the minimap is hidden
+        menuGroup.addActor(openMapActor);
         menuGroup.addActor(deckActor);
         menuGroup.addActor(menuActor);
         menuGroup.addActor(logbookActor);
@@ -324,7 +326,7 @@ public class GameHUD extends Stage {
 
         float x = (touchDownDirection.x - miniMap.getX()) / miniMap.getWidth();
         float y = (touchDownDirection.y - miniMap.getY()) / miniMap.getHeight();
-        if (Controls.actorContainsVector(gamehud, touchDownDirection)) {
+        if (Controls.actorContainsVector(gamehud, touchDownDirection) || Controls.actorContainsVector(openMapActor, touchDownDirection)) {
             super.touchDown(screenX, screenY, pointer, button);
             return true;
         }
@@ -418,14 +420,9 @@ public class GameHUD extends Stage {
         updateAbility();
         restorePlayerCollision();
         if (openMapActor != null) {
-            String val = "[%80]" + Forge.getLocalizer().getMessageorUseDefault("lblZoom", "Zoom");
-            for (AdventureQuestData adq : Current.player().getQuests()) {
-                if (adq.getTargetPOI() != null) {
-                    val = "[%80][+GPS] " + Forge.getLocalizer().getMessageorUseDefault("lblZoom", "Zoom");
-                    break;
-                }
-            }
-            openMapActor.setText(val);
+            boolean hasTarget = Current.player().getNavigationTarget() != null
+                    || Current.player().getQuests().stream().anyMatch(adq -> adq.getTargetPOI() != null);
+            openMapActor.setText("[%80]" + (hasTarget ? "[+GPS] " : "") + Forge.getLocalizer().getMessageorUseDefault("lblMap", "Map"));
             openMapActor.layout();
         }
         if (MapStage.getInstance().isInMap())
@@ -863,6 +860,8 @@ public class GameHUD extends Stage {
         transluscent = !visible;
         setAlpha(mapGroup, visible);
         mapGroup.setVisible(visible);
+        // Inside a location the button moves up into the minimap's empty corner
+        openMapActor.setY(visible ? openMapY : miniMap.getTop() - openMapActor.getHeight());
         setAlpha(hudGroup, visible);
         setAlpha(menuGroup, visible);
         setAlpha(avatarGroup, visible);

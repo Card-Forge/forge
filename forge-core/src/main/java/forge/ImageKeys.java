@@ -1,5 +1,6 @@
 package forge;
 
+import com.google.common.collect.Iterables;
 import forge.card.CardEdition;
 import forge.item.PaperCard;
 import forge.util.FileUtil;
@@ -9,6 +10,7 @@ import org.apache.commons.lang3.StringUtils;
 
 import java.io.File;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 
 public final class ImageKeys {
     public static final String CARD_PREFIX           = "c:";
@@ -50,7 +52,7 @@ public final class ImageKeys {
 
     private static Map<String, Boolean> editionImageLookup = new HashMap<>();
 
-    private static Map<String, Set<String>> editionAlias = new HashMap<>();
+    private static final Map<String, Set<String>> editionAlias = new ConcurrentHashMap<>();
     private static Set<String> toFind = new HashSet<>();
 
     private static boolean isLibGDXPort = false;
@@ -235,8 +237,8 @@ public final class ImageKeys {
                     }
                 }
                 String setCode = filename.contains("/") ? filename.substring(0, filename.indexOf("/")) : "";
-                if (!setCode.isEmpty() && editionAlias.containsKey(setCode)) {
-                    for (String alias : editionAlias.get(setCode)) {
+                if (!setCode.isEmpty()) {
+                    for (String alias : getSetFolderAliases(setCode)) {
                         file = findFile(dir, TextUtil.fastReplace(filename, setCode + "/", alias + "/"));
                         if (file != null) {
                             cachedCards.put(filename, file);
@@ -301,8 +303,13 @@ public final class ImageKeys {
                         return file;
                     }
                     String setCode = filename.substring(0, filename.indexOf("/"));
-                    if (!setCode.isEmpty() && editionAlias.containsKey(setCode)) {
-                        for (String alias : editionAlias.get(setCode)) {
+                    if (!setCode.isEmpty()) {
+                        for (String alias : getSetFolderAliases(setCode)) {
+                            file = findFile(dir, TextUtil.fastReplace(filename, setCode + "/", alias + "/"));
+                            if (file != null) {
+                                cachedCards.put(filename, file);
+                                return file;
+                            }
                             file = findFile(dir, TextUtil.fastReplace(newFilename, setCode + "/", alias + "/"));
                             if (file != null) {
                                 cachedCards.put(filename, file);
@@ -330,6 +337,50 @@ public final class ImageKeys {
         return  !CACHE_CARD_PICS_SUBDIR.containsKey(edition)
                 ? StaticData.instance().getEditions().getCode2ByCode(edition) // by default 2-letter codes from MWS are used
                 : CACHE_CARD_PICS_SUBDIR.get(edition); // may use custom paths though
+    }
+
+    /** Other folders that may hold the set folder's pictures: its edition's code and alias. */
+    public static Set<String> getSetFolderAliases(String setFolder) {
+        return editionAlias.computeIfAbsent(setFolder, folder -> {
+            Set<String> aliases = new LinkedHashSet<>();
+            CardEdition ed = StaticData.instance().getEditions().get(folder);
+            if (ed != null) {
+                for (String alias : new String[] { ed.getAlias(), ed.getCode() }) {
+                    if (alias != null && !alias.equalsIgnoreCase(folder)) {
+                        aliases.add(alias);
+                    }
+                }
+            }
+            return aliases;
+        });
+    }
+
+    /**
+     * Whether a picture for this card key is saved in its set folder or an alias folder, skipping getImageFile's looser fallbacks.
+     * folderFiles holds the file names of each folder already listed, and is filled as folders are needed.
+     */
+    public static boolean hasSavedCardImage(String key, Map<String, Set<String>> folderFiles) {
+        int slash = key.indexOf('/');
+        String setFolder = key.substring(0, slash);
+        String name = key.substring(slash + 1);
+        // Plane and phenomenon keys have no .full infix, but their pictures may still be saved with one
+        List<String> names = name.contains(".full")
+                ? List.of(name, TextUtil.fastReplace(name, ".full", ".fullborder"))
+                : List.of(name, name + ".full", name + ".fullborder");
+        for (String folder : Iterables.concat(List.of(setFolder), getSetFolderAliases(setFolder))) {
+            Set<String> files = folderFiles.computeIfAbsent(folder, f -> {
+                String[] list = new File(CACHE_CARD_PICS_DIR, f).list();
+                return list == null ? Set.of() : new HashSet<>(Arrays.asList(list));
+            });
+            for (String candidate : names) {
+                for (String ext : FILE_EXTENSIONS) {
+                    if (!ext.isEmpty() && files.contains(candidate + ext)) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
     }
     public static boolean hasSetLookup(String filename) {
         if (filename == null)
@@ -417,37 +468,28 @@ public final class ImageKeys {
         Boolean editionHasImage = editionImageLookup.get(pc.getEdition());
         if (editionHasImage == null) {
             String setFolder = getSetFolder(pc.getEdition());
-            CardEdition ed = StaticData.instance().getEditions().get(setFolder);
-            if (ed != null && !editionAlias.containsKey(setFolder)) {
-                String alias = ed.getAlias();
-                Set<String> aliasSet = new HashSet<>();
-                if (alias != null) {
-                    if (!alias.equalsIgnoreCase(setFolder))
-                        aliasSet.add(alias);
-                }
-                String code = ed.getCode();
-                if (code != null) {
-                    if (!code.equalsIgnoreCase(setFolder))
-                        aliasSet.add(code);
-                }
-                if (!aliasSet.isEmpty())
-                    editionAlias.put(setFolder, aliasSet);
-            }
-            editionHasImage = FileUtil.isDirectoryWithFiles(CACHE_CARD_PICS_DIR + setFolder);
-            editionImageLookup.put(pc.getEdition(), editionHasImage);
-            if (editionHasImage) {
-                File f = new File(CACHE_CARD_PICS_DIR + setFolder);  // no need to check this, otherwise editionHasImage would be false!
-                HashSet<String> setFolderContent = new HashSet<>();
-                for (String filename : Arrays.asList(f.list())) {
+            editionHasImage = false;
+            HashSet<String> setFolderContent = new HashSet<>();
+            for (String folder : Iterables.concat(List.of(setFolder), getSetFolderAliases(setFolder))) {
+                if (!FileUtil.isDirectoryWithFiles(CACHE_CARD_PICS_DIR + folder))
+                    continue;
+                editionHasImage = true;
+                File f = new File(CACHE_CARD_PICS_DIR + folder);
+                for (String filename : f.list()) {
                     // TODO: should this use FILE_EXTENSIONS ?
                     if (!filename.endsWith(".jpg") && !filename.endsWith(".png"))
                         continue;  // not image - not interested
                     setFolderContent.add(filename.split("\\.")[0]);  // get rid of any full or fullborder
+                    if (!folder.equals(setFolder))
+                        continue;
                     //preload cachedCards at startUp
                     String key = setFolder + "/" + filename.replace(".fullborder", ".full").replace(".jpg", "").replace(".png", "");
                     File value = new File(CACHE_CARD_PICS_DIR + setFolder + "/" + filename);
                     cachedCards.put(key, value);
                 }
+            }
+            editionImageLookup.put(pc.getEdition(), editionHasImage);
+            if (editionHasImage) {
                 cachedContent.put(setFolder, setFolderContent);
             }
         }

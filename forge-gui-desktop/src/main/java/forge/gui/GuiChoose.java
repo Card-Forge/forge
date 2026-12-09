@@ -20,7 +20,6 @@ import forge.game.card.Card;
 import forge.game.card.CardFaceView;
 import forge.game.card.CardView;
 import forge.game.card.CardView.CardStateView;
-import forge.game.zone.ZoneType;
 import forge.item.InventoryItem;
 import forge.item.PaperCard;
 import forge.model.FModel;
@@ -29,7 +28,6 @@ import forge.toolbox.FOptionPane;
 import forge.util.FSerializableFunction;
 import forge.util.IHasName;
 import forge.util.Localizer;
-import forge.view.arcane.ListCardArea;
 
 public class GuiChoose {
 
@@ -270,25 +268,6 @@ public class GuiChoose {
             e.printStackTrace();
         }
         return new OrderResult<>(null, false);
-    }
-
-    public static List<CardView> manipulateCardList(final CMatchUI gui, final String title, final Iterable<CardView> cards, final Iterable<CardView> manipulable, final ZoneType secondPile) {
-        @SuppressWarnings("Convert2Lambda") // Avoid lambdas to maintain compatibility with Android 5 API
-        final Callable<List<CardView>> callable = new Callable<List<CardView>>() {
-            @Override
-            public List<CardView> call()  {
-                return ListCardArea.arrange(gui, title, cards, manipulable, secondPile);
-            }
-        };
-        final FutureTask<List<CardView>> ft = new FutureTask<>(callable);
-        FThreads.invokeInEdtAndWait(ft);
-        try {
-            List<CardView> result = ft.get();
-            return result;
-        } catch (final Exception e) { // we have waited enough
-            e.printStackTrace();
-        }
-        return null;
     }
 
 }

@@ -130,7 +130,7 @@ public class UIScene extends Scene {
         showDialog(errorDialog);
     }
 
-    private void requestTextInput(String text, KeyBoardDialog.ScreenKeyboardFinished e) {
+    protected void requestTextInput(String text, KeyBoardDialog.ScreenKeyboardFinished e) {
         KeyBoardDialog keyboardDialog=new KeyBoardDialog()
         {
             @Override

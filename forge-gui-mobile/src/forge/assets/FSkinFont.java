@@ -3,7 +3,10 @@ package forge.assets;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.concurrent.ConcurrentHashMap;
 
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.files.FileHandle;
@@ -18,12 +21,15 @@ import com.badlogic.gdx.graphics.g2d.freetype.FreeTypeFontGenerator.FreeTypeFont
 import com.badlogic.gdx.graphics.glutils.PixmapTextureData;
 import com.badlogic.gdx.utils.Align;
 import com.badlogic.gdx.utils.Array;
+import com.badlogic.gdx.utils.GdxRuntimeException;
 
-import com.badlogic.gdx.utils.IntSet;
 import forge.Forge;
 import forge.gui.FThreads;
 import forge.gui.GuiBase;
+import forge.gui.util.FontCharacters;
 import forge.localinstance.properties.ForgeConstants;
+import forge.localinstance.properties.ForgePreferences.FPref;
+import forge.model.FModel;
 import forge.util.FileUtil;
 import forge.util.Lang;
 import forge.util.LineReader;
@@ -38,10 +44,22 @@ public class FSkinFont {
     private static final int MAX_FONT_SIZE_MANY_GLYPHS = 36;
 
     private static final String TTF_FILE = "font1.ttf";
-    //always generated, on top of FreeTypeFontGenerator.DEFAULT_CHARS: bullet, dashes, Polish/Croatian/Czech letters and the Windows-1252 symbols (euro, curly quotes, ellipsis, ...)
-    private static final String EXTRA_CHARS = "\u2022\u2014\u0105\u0107\u0119\u0142\u0144\u00F3\u015B\u017A\u017C\u0104\u0106\u0118\u0141\u0143\u00D3\u015A\u0179\u017B\u010D\u010C\u0161\u0160\u0111\u0110\u017E\u017D\u2013\u20AC\u201A\u0192\u201E\u2026\u2020\u2021\u02C6\u2030\u2039\u0152\u2018\u2019\u201C\u201D\u02DC\u2122\u203A\u0153\u0178";
-    //kept next to the cached fonts, holds the fingerprint of the TTF_FILE they were made from
-    private static final String TTF_STAMP_FILE = TTF_FILE + ".stamp";
+    //the font of the card image renderer (the text drawn on a card without a picture), the rest of the UI uses TTF_FILE
+    private static final String CARD_TTF_FILE = "font2.ttf";
+    //cached fonts are named after their family, so the two never share (or overwrite) a file
+    private static final String UI_FONT_PREFIX = "f";
+    private static final String CARD_FONT_PREFIX = "c";
+    //kept next to the cached fonts, holds the fingerprint of the font file they were made from
+    private static final String STAMP_SUFFIX = ".stamp";
+    //The card font file that is used, null when there is none and the UI font has to be used for cards too.
+    //Looked up once, since it asks the file system, and again when the skin, the language or the fonts change.
+    private static volatile FileHandle cardTtfFile;
+    private static volatile boolean cardTtfFileChecked;
+    //scales the sizes of an installed card font towards the skin font's widths, see getSizeFactor
+    private static volatile float cardSizeFactor = 1;
+    //the card font found for a height, so drawing cards does not search the sizes again for every card
+    private static final ConcurrentHashMap<Integer, FSkinFont> CARD_HEIGHT_FONTS = new ConcurrentHashMap<>();
+    private static final int MAX_CACHED_CARD_HEIGHTS = 256;
     private static HashMap<String, String> langUniqueCharacterSet = new HashMap<>();
     private static final ThreadLocal<GlyphLayout> glyphLayoutThreadLocal =
             new ThreadLocal<GlyphLayout>() {
@@ -65,6 +83,141 @@ public class FSkinFont {
             Forge.getAssets().fonts().put(scaledSize, skinFont);
         }
         return skinFont;
+    }
+
+    //the font for the text of cards, it is the UI font when there is no card font file
+    public static FSkinFont card(final int unscaledSize) {
+        return _getCard((int)Utils.scale(unscaledSize));
+    }
+    public static FSkinFont _getCard(final int scaledSize) {
+        if (getCardTtfFile() == null) {
+            return _get(scaledSize);
+        }
+        FSkinFont skinFont = Forge.getAssets().cardFonts().get(scaledSize);
+        if (skinFont == null) {
+            skinFont = new FSkinFont(scaledSize, true);
+            Forge.getAssets().cardFonts().put(scaledSize, skinFont);
+        }
+        //not made (yet), do not leave the caller without a font
+        return skinFont.font != null ? skinFont : _get(scaledSize);
+    }
+
+    //Like forHeight for the card font. Card fonts are not all made at startup, and every size that is tried is made
+    //(and saved) when it does not exist yet, so the sizes are bisected instead of walked, and the answer is remembered.
+    public static FSkinFont forCardHeight(final float height) {
+        if (getCardTtfFile() == null) {
+            return forHeight(height);
+        }
+        final Integer key = Float.floatToIntBits(height);
+        FSkinFont skinFont = CARD_HEIGHT_FONTS.get(key);
+        if (skinFont != null && skinFont.font != null) {
+            return skinFont;
+        }
+        final float fitHeight = height * cardSizeFactor;
+        int low = MIN_FONT_SIZE, high = MAX_FONT_SIZE; //the biggest size that is not taller than fitHeight
+        while (low < high) {
+            final int middle = (low + high + 1) >>> 1;
+            if (_getCard(middle).getLineHeight() > fitHeight) {
+                high = middle - 1;
+            } else {
+                low = middle;
+            }
+        }
+        int size = low;
+        if (size == MAX_FONT_SIZE) { //bigger sizes are the biggest one scaled up
+            while (_getCard(size + 1).getLineHeight() <= fitHeight) {
+                size++;
+            }
+        }
+        skinFont = _getCard(size);
+        if (CARD_HEIGHT_FONTS.size() >= MAX_CACHED_CARD_HEIGHTS) {
+            CARD_HEIGHT_FONTS.clear();
+        }
+        CARD_HEIGHT_FONTS.put(key, skinFont);
+        return skinFont;
+    }
+
+    public static boolean usesCjkFont() {
+        return Lang.initInstance(Forge.locale).getFontFile() != null && !Forge.forcedEnglishonCJKMissing;
+    }
+
+    //the chosen installed font, else the font file of the skin or of the default skin, null for none or for a CJK language
+    private static FileHandle getCardTtfFile() {
+        if (usesCjkFont()) { //its font has to draw all the text, and the language can change after the skin is loaded
+            return null;
+        }
+        if (!cardTtfFileChecked) {
+            FileHandle skinFile = FSkin.getSkinFile(CARD_TTF_FILE);
+            if (!skinFile.exists()) {
+                skinFile = FSkin.getDefaultSkinFile(CARD_TTF_FILE);
+                if (!skinFile.exists()) {
+                    skinFile = null;
+                }
+            }
+            final FileHandle systemFile = getSystemFontFile(FPref.UI_CARD_IMAGE_RENDER_FONT_FAMILY);
+            final boolean useSystemFile = systemFile != null && systemFile.exists();
+            cardSizeFactor = useSystemFile && skinFile != null ? getSizeFactor(skinFile, systemFile) : 1;
+            cardTtfFile = useSystemFile ? systemFile : skinFile;
+            cardTtfFileChecked = true;
+        }
+        return cardTtfFile;
+    }
+
+    //Smaller for a wider font. Bigger for a narrower one, but only until its capitals are as tall as the skin font's,
+    //as some card boxes are sized from the cap height.
+    private static float getSizeFactor(final FileHandle skinFile, final FileHandle systemFile) {
+        try {
+            final float[] skin = getWidthAndCapPerLineHeight(skinFile);
+            final float[] system = getWidthAndCapPerLineHeight(systemFile);
+            return Math.min(skin[0] / system[0], Math.max(1f, skin[1] / system[1]));
+        } catch (Exception e) {
+            System.err.println("Could not compare the size of " + systemFile.name() + " with the skin font: " + e.getMessage());
+            return 1;
+        }
+    }
+
+    private static float[] getWidthAndCapPerLineHeight(final FileHandle ttfFile) {
+        final FreeTypeFontGenerator generator = new FreeTypeFontGenerator(ttfFile);
+        final PixmapPacker packer = new PixmapPacker(512, 512, Pixmap.Format.RGBA8888, 2, false);
+        try {
+            final FreeTypeFontParameter parameter = new FreeTypeFontParameter();
+            parameter.characters = FontCharacters.WIDTH_SAMPLE;
+            parameter.size = 40;
+            parameter.packer = packer;
+            final BitmapFontData data = generator.generateData(parameter);
+            float width = 0;
+            for (int i = 0; i < FontCharacters.WIDTH_SAMPLE.length(); i++) {
+                final Glyph glyph = data.getGlyph(FontCharacters.WIDTH_SAMPLE.charAt(i));
+                if (glyph != null) {
+                    width += glyph.xadvance;
+                }
+            }
+            return new float[] { width / data.lineHeight, data.capHeight / data.lineHeight };
+        } finally {
+            packer.dispose();
+            generator.dispose();
+        }
+    }
+
+    //the chosen installed font, else the font file of the skin; a CJK language keeps the skin's, as its own font draws the text
+    private static FileHandle getUiTtfFile() {
+        final FileHandle file = usesCjkFont() ? null : getSystemFontFile(FPref.UI_FONT_FAMILY);
+        return file != null ? file : FSkin.getSkinFile(TTF_FILE);
+    }
+
+    //the installed font chosen in a preference, null when none is chosen or it is not installed
+    private static FileHandle getSystemFontFile(final FPref pref) {
+        final String family = FModel.getPreferences().getPref(pref);
+        if (family.isEmpty()) {
+            return null; //spares the scan of the installed fonts
+        }
+        final String path = Forge.getDeviceAdapter().getSystemFonts().get(family);
+        return path == null ? null : Gdx.files.absolute(path);
+    }
+
+    private static void forgetCardFontState() {
+        cardTtfFileChecked = false;
+        CARD_HEIGHT_FONTS.clear();
     }
 
     public static FSkinFont forHeight(final float height) {
@@ -97,38 +250,44 @@ public class FSkinFont {
         }
     }
 
-    //Cached fonts are used as long as they exist, so they are deleted when the font file of the skin is not the one
+    //Cached fonts are used as long as they exist, so they are deleted when the font file in use is not the one
     //they were made from. Must run on the render thread, after the skin directory is chosen.
     static void clearCacheIfFontChanged() {
-        final FileHandle ttfFile = FSkin.getSkinFile(TTF_FILE);
+        forgetCardFontState(); //the skin may have another card font, or none
+        clearCacheIfFontChanged(getUiTtfFile(), TTF_FILE, UI_FONT_PREFIX);
+        final FileHandle cardTtf = getCardTtfFile();
+        if (cardTtf != null) {
+            clearCacheIfFontChanged(cardTtf, CARD_TTF_FILE, CARD_FONT_PREFIX);
+        }
+    }
+
+    private static void clearCacheIfFontChanged(final FileHandle ttfFile, final String role, final String prefix) {
         if (!ttfFile.exists()) {
             return; //nothing to make new fonts from, keep the cached ones
         }
         try {
             final String fingerprint = FontFingerprint.of(ttfFile);
             final FileHandle dir = Gdx.files.absolute(ForgeConstants.FONTS_DIR);
-            final FileHandle stampFile = dir.child(TTF_STAMP_FILE);
+            final FileHandle stampFile = dir.child(role + STAMP_SUFFIX); //named after the role, as an installed font can replace the skin's file
             if (stampFile.exists() && fingerprint.equals(stampFile.readString("UTF-8"))) {
                 return;
             }
             System.out.println("Clearing the font cache, it was not made from " + ttfFile.path());
-            unloadCachedFonts(dir); //or the asset manager would hand out the old fonts again
-            deleteCachedFiles();
-            final boolean deleted = !hasCachedFiles(dir);
-            if (!Forge.getAssets().fonts().isEmpty()) {
-                updateAll();
-            }
+            unloadCachedFonts(dir, prefix); //or the asset manager would hand out the old fonts again
+            deleteCachedFiles(prefix);
+            final boolean deleted = !hasCachedFiles(dir, prefix);
+            updateAll();
             if (deleted) { //else try again on the next start
                 stampFile.writeString(fingerprint, false, "UTF-8");
             }
         } catch (Exception e) {
-            System.err.println("Could not check the font cache for changes of " + TTF_FILE + ": " + e.getMessage());
+            System.err.println("Could not check the font cache for changes of " + ttfFile.name() + ": " + e.getMessage());
         }
     }
 
-    private static void unloadCachedFonts(FileHandle dir) {
+    private static void unloadCachedFonts(FileHandle dir, String prefix) {
         for (FileHandle file : dir.list()) {
-            if (!file.name().endsWith(".fnt")) {
+            if (!file.name().endsWith(".fnt") || !file.name().startsWith(prefix)) {
                 continue;
             }
             final String path = file.path();
@@ -138,14 +297,23 @@ public class FSkinFont {
         }
     }
 
+    private static void deleteCachedFiles(String prefix) {
+        final FileHandle dir = Gdx.files.absolute(ForgeConstants.FONTS_DIR);
+        for (FileHandle fontFile : dir.list()) {
+            if (isCachedFile(fontFile) && fontFile.name().startsWith(prefix)) {
+                fontFile.delete();
+            }
+        }
+    }
+
     private static boolean isCachedFile(FileHandle file) {
         final String name = file.name();
         return name.endsWith(".fnt") || name.endsWith(".png");
     }
 
-    private static boolean hasCachedFiles(FileHandle dir) {
+    private static boolean hasCachedFiles(FileHandle dir, String prefix) {
         for (FileHandle file : dir.list()) {
-            if (isCachedFile(file)) {
+            if (isCachedFile(file) && file.name().startsWith(prefix)) {
                 return true;
             }
         }
@@ -153,7 +321,11 @@ public class FSkinFont {
     }
 
     public static void updateAll() {
+        forgetCardFontState();
         for (FSkinFont skinFont : Forge.getAssets().fonts().values()) {
+            skinFont.updateFont();
+        }
+        for (FSkinFont skinFont : Forge.getAssets().cardFonts().values()) {
             skinFont.updateFont();
         }
     }
@@ -172,6 +344,7 @@ public class FSkinFont {
     private final int fontSize;
     private final float scale;
     private final FSkinFont base; //the regular font that owns the glyphs, this for the regular font itself
+    private final boolean cardFont; //made from the card font file instead of the UI font file, the styles of a font are too
     private final FSkinFontStyle style;
     private FSkinFont boldVariant, italicVariant, boldItalicVariant; //made when first asked for, kept on the base
     BitmapFont font;
@@ -182,10 +355,16 @@ public class FSkinFont {
         style = style0;
         fontSize = base0.fontSize;
         scale = base0.scale;
+        cardFont = base0.cardFont;
     }
 
     private FSkinFont(int fontSize0) {
+        this(fontSize0, false);
+    }
+
+    private FSkinFont(int fontSize0, boolean cardFont0) {
         base = this;
+        cardFont = cardFont0;
         style = FSkinFontStyle.REGULAR;
         if (fontSize0 > MAX_FONT_SIZE) {
             scale = (float)fontSize0 / MAX_FONT_SIZE;
@@ -561,66 +740,56 @@ public class FSkinFont {
     }
 
     public FSkinFont shrink() {
-        return _get(fontSize - 1).withStyle(style);
+        return (cardFont ? _getCard(fontSize - 1) : _get(fontSize - 1)).withStyle(style);
     }
 
     public FSkinFont increase() {
-        return _get(fontSize + 3).withStyle(style);
+        return (cardFont ? _getCard(fontSize + 3) : _get(fontSize + 3)).withStyle(style);
     }
 
     public String getCharacterSet(String langCode) {
-        if (langUniqueCharacterSet.containsKey(langCode)) {
-            return langUniqueCharacterSet.get(langCode);
+        String characters = langUniqueCharacterSet.get(langCode);
+        if (characters == null) {
+            final StringBuilder all = new StringBuilder(FreeTypeFontGenerator.DEFAULT_CHARS);
+            FontCharacters.get(langCode, FSkinFont::readLines).codePoints()
+                    .filter(c -> FreeTypeFontGenerator.DEFAULT_CHARS.indexOf(c) < 0).forEach(all::appendCodePoint);
+            characters = all.toString();
+            langUniqueCharacterSet.put(langCode, characters);
         }
-        StringBuilder characters = new StringBuilder(FreeTypeFontGenerator.DEFAULT_CHARS);
-        IntSet characterSet = new IntSet();
-        for (int offset = 0; offset < FreeTypeFontGenerator.DEFAULT_CHARS.length();) {
-            final int codePoint = FreeTypeFontGenerator.DEFAULT_CHARS.codePointAt(offset);
-            characterSet.add(codePoint);
-            offset += Character.charCount(codePoint);
-        }
-        //add the extra characters to default characters
-        for (int offset = 0; offset < EXTRA_CHARS.length();) {
-            final int codePoint = EXTRA_CHARS.codePointAt(offset);
-            if (characterSet.add(codePoint)) {
-                characters.append(Character.toChars(codePoint));
-            }
-            offset += Character.charCount(codePoint);
-        }
-        String[] translationFilePaths = { ForgeConstants.LANG_DIR + "cardnames-" + langCode + ".txt",
-                ForgeConstants.LANG_DIR + langCode + ".properties" };
-        for (String translationFilePath : translationFilePaths) {
-            FileHandle translationFileHandle = Forge.getAssets().getFileHandle(translationFilePath);
-            // Skip if file doesn't exist (e.g., cardnames-en-US.txt doesn't exist because English is the base language)
-            if (!translationFileHandle.exists()) {
-                continue;
-            }
-            try (LineReader translationFile = new LineReader(translationFileHandle.read(),
-                    StandardCharsets.UTF_8)) {
-                for (String fileLine : translationFile.readLines()) {
-                    final int stringLength = fileLine.length();
-                    for (int offset = 0; offset < stringLength; ) {
-                        final int codePoint = fileLine.codePointAt(offset);
-                        if (!characterSet.contains(codePoint)) {
-                            characterSet.add(codePoint);
-                            characters.append(Character.toChars(codePoint));
-                        }
-                        offset += Character.charCount(codePoint);
-                    }
-                }
-                translationFile.close();
-            } catch (IOException e) {
-                if (!"en-US".equalsIgnoreCase(langCode))
-                    System.err.println("Error reading translation file: " + translationFilePath);
-            }
-        }
-        langUniqueCharacterSet.put(langCode, characters.toString());
+        return characters;
+    }
 
-        return characters.toString();
+    //the lines of a file of the assets, none when it does not exist (cardnames-en-US.txt, as English is the base language)
+    private static Collection<String> readLines(String path) {
+        final FileHandle file = Forge.getAssets().getFileHandle(path);
+        if (!file.exists()) {
+            return Collections.emptyList();
+        }
+        try (LineReader reader = new LineReader(file.read(), StandardCharsets.UTF_8)) {
+            return reader.readLines();
+        } catch (IOException e) {
+            System.err.println("Error reading translation file: " + path);
+            return Collections.emptyList();
+        }
+    }
+
+    /** The warning to show before using an installed font file that lacks characters of the UI language, null when it has them all. */
+    public static String getMissingCharactersWarning(final String path) {
+        final FreeTypeFontGenerator generator;
+        try {
+            generator = new FreeTypeFontGenerator(Gdx.files.absolute(path));
+        } catch (GdxRuntimeException e) {
+            return null; //removed since the fonts were listed; it is not listed on the next start, and the skin's font is used
+        }
+        try {
+            return FontCharacters.getMissingWarning(Forge.locale, FSkinFont::readLines, generator::hasGlyph);
+        } finally {
+            generator.dispose();
+        }
     }
 
     private void updateFont() {
-        String fontName = "f";
+        String fontName = cardFont ? CARD_FONT_PREFIX : UI_FONT_PREFIX;
         if (scale != 1) {
             if (fontSize > MAX_FONT_SIZE)
                 fontName += MAX_FONT_SIZE;
@@ -630,7 +799,7 @@ public class FSkinFont {
             fontName += fontSize;
         }
         boolean useCjkFont = Lang.initInstance(Forge.locale).getFontFile() != null;
-        if (useCjkFont && !Forge.forcedEnglishonCJKMissing) {
+        if (!cardFont && useCjkFont && !Forge.forcedEnglishonCJKMissing) { //card fonts are never made for CJK languages
             fontName += Forge.locale;
         }
         FileHandle fontFile = Forge.getAssets().getFileHandle(ForgeConstants.FONTS_DIR + fontName + ".fnt");
@@ -655,19 +824,21 @@ public class FSkinFont {
         if (found[0])
             return;
         //not found generate
-        if (useCjkFont && !Forge.forcedEnglishonCJKMissing) {
+        if (cardFont) {
+            generateFont(getCardTtfFile(), fontName, fontSize);
+        } else if (useCjkFont && !Forge.forcedEnglishonCJKMissing) {
             String ttfName = Forge.CJK_Font;
             FileHandle ttfFile = Gdx.files.absolute(ForgeConstants.FONTS_DIR + ttfName + ".ttf");
             if (ttfFile != null && ttfFile.exists()) {
                 generateFont(ttfFile, fontName, fontSize);
             }
         } else {
-            generateFont(FSkin.getSkinFile(TTF_FILE), fontName, fontSize);
+            generateFont(getUiTtfFile(), fontName, fontSize);
         }
     }
 
     private void generateFont(final FileHandle ttfFile, final String fontName, final int fontSize) {
-        if (!ttfFile.exists()) { return; }
+        if (ttfFile == null || !ttfFile.exists()) { return; }
 
         final FreeTypeFontGenerator generator = new FreeTypeFontGenerator(ttfFile);
 
