@@ -4360,6 +4360,17 @@ public class AiReportScenarioTest extends AITest {
                     staleCombat.addAttacker(staleAttacker, c.ai);
                     c.game.getPhaseHandler().setCombat(staleCombat);
                 }));
+        l.add(play("ai-dumb-arachnogenesis-active-opponent-combat",
+                "Arachnogenesis is cast during the opponent's combat when a creature attacks", Fid.EXACT,
+                "COMBAT_DECLARE_ATTACKERS", false, "Arachnogenesis",
+                c -> {
+                    c.bf("Forest", 3, c.ai); c.hand("Arachnogenesis", c.ai);
+                    final Card attacker = c.bf("Grizzly Bears", c.opp);
+                    attacker.setTapped(true); // normal attacking creature, rather than an untapped combat placeholder
+                    final Combat combat = new Combat(c.opp);
+                    combat.addAttacker(attacker, c.ai);
+                    c.game.getPhaseHandler().setCombat(combat);
+                }));
         l.add(new Scenario("ai-dumb-springheart-legendary",
                 "Springheart Nantuko declines to pay for a copy of its own legendary enchanted creature", Fid.EXACT, M1, true,
                 c -> {
@@ -4423,7 +4434,7 @@ public class AiReportScenarioTest extends AITest {
                     final Card resolved = c.ai.getCardsIn(ZoneType.Battlefield).stream()
                             .filter(k -> "Everflowing Chalice".equals(k.getName())).findFirst().orElse(null);
                     final int charges = resolved == null ? 0 : resolved.getCounters(CounterEnumType.CHARGE);
-                    return charges > 0 ? null : "Chalice entered with " + charges + " charge counters" + c.trace;
+                    return charges == 2 ? null : "Chalice entered with " + charges + " charge counters instead of 2" + c.trace;
                 }));
         return l;
     }
