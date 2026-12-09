@@ -2252,8 +2252,9 @@ public class ChangeZoneAi extends SpellAbilityAi {
         if (ZoneType.Exile.equals(destination) || origin.contains(ZoneType.Battlefield)
                 || (ZoneType.Library.equals(destination) && origin.contains(ZoneType.Hand))) {
             // Exiling or bouncing
-            if (first.getController().isOpponentOf(decider)) {
-                c = ComputerUtilCard.getBestAI(fetchList);
+            final CardCollection theirs = CardLists.filter(fetchList, c1 -> c1.getController().isOpponentOf(decider));
+            if (!theirs.isEmpty()) {
+                c = ComputerUtilCard.getBestAI(theirs);
             } else {
                 if (!sa.hasParam("Mandatory") && origin.contains(ZoneType.Battlefield) && sa.hasParam("ChangeNum")) {
                     // exclude tokens, they won't come back, and enchanted stuff, since auras will go away

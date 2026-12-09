@@ -3822,6 +3822,19 @@ public class AiReportScenarioTest extends AITest {
                     final List<String> exiled = c.opp.getCardsIn(ZoneType.Exile).stream().map(Card::getName).collect(Collectors.toList());
                     return exiled.equals(List.of("Shivan Dragon")) ? null : "exiled " + exiled;
                 }));
+        // The same pick from a battlefield with cards of both players: the opponent's best card, never the AI's own,
+        // whichever card the shuffle puts first
+        l.add(new Scenario("mixed-controller-battlefield-pick", "Drake Familiar returns the opponent's Moat, not the AI's Doubling Season", Fid.EXACT, M1, true,
+                c -> { c.bf("Island", 2, c.ai); c.bf("Doubling Season", c.ai); c.bf("Moat", c.opp); c.bf("High Ground", c.opp); },
+                c -> {
+                    final SpellAbility cast = c.hand("Drake Familiar", c.ai).getFirstSpellAbility();
+                    cast.setActivatingPlayer(c.ai);
+                    c.decisions++; // the enter trigger's pick is the AI controller's
+                    c.resolve(cast);
+                    final List<String> returned = c.game.getPlayers().stream().flatMap(p -> p.getCardsIn(ZoneType.Hand).stream())
+                            .filter(Card::isEnchantment).map(Card::getName).collect(Collectors.toList());
+                    return returned.equals(List.of("Moat")) ? null : "returned " + returned;
+                }));
         return l;
     }
 
