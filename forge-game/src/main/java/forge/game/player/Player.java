@@ -425,11 +425,23 @@ public class Player extends GameEntity implements Comparable<Player> {
     public final boolean setLife(final int newLife, final SpellAbility sa) {
         // CR 119.5
         boolean change = false;
-        // the difference can exceed the int range (e.g. from a negative life total to a huge one), clamp instead of wrapping
-        if (life > newLife) {
-            change = loseLife(SaturatingMath.subtract(life, newLife), false, false, sa) > 0;
-        } else if (newLife > life) {
-            change = gainLife(SaturatingMath.subtract(newLife, life), sa == null ? null : sa.getHostCard(), sa);
+        // The difference can exceed the int range (e.g. Integer.MIN_VALUE -> Integer.MAX_VALUE). Applying it in int-sized
+        // steps still ends at exactly the requested total instead of silently stopping short. Anything that fits in
+        // one int is a single step, as before.
+        final boolean gain = newLife > life;
+        long remaining = Math.abs((long) newLife - life);
+        while (remaining > 0) {
+            final int before = life;
+            final int step = SaturatingMath.toInt(remaining);
+            if (gain) {
+                change |= gainLife(step, sa == null ? null : sa.getHostCard(), sa);
+            } else {
+                change |= loseLife(step, false, false, sa) > 0;
+            }
+            remaining -= step;
+            if (life == before) {
+                break; // prevented or replaced, don't keep trying
+            }
         }
         return change;
     }
@@ -898,11 +910,13 @@ public class Player extends GameEntity implements Comparable<Player> {
         }
 
         final int oldValue = getCounters(counterType);
-        // e.g. doubled poison/rad counters must not wrap around to a negative count
-        final int newValue = SaturatingMath.add(addAmount, oldValue);
-        if (newValue == oldValue) {
+        // e.g. doubled poison/rad counters must not wrap around to a negative count. Only what is really added counts
+        // from here on (triggers, counter amounts, the counter table), not the originally requested amount.
+        final int added = Math.min(addAmount, Integer.MAX_VALUE - oldValue);
+        if (added <= 0) {
             return;
         }
+        final int newValue = oldValue + added;
         this.setCounters(counterType, newValue, source, fireEvents);
 
         if (counterType.is(CounterEnumType.RAD) && newValue > 0) {
@@ -920,14 +934,14 @@ public class Player extends GameEntity implements Comparable<Player> {
         if (params != null) {
             runParams.putAll(params);
         }
-        for (int i = 0; i < addAmount; i++) {
+        for (int i = 0; i < added; i++) {
             runParams.put(AbilityKey.CounterAmount, oldValue + i + 1);
             getGame().getTriggerHandler().runTrigger(TriggerType.CounterAdded, AbilityKey.newMap(runParams), false);
         }
-        runParams.put(AbilityKey.CounterAmount, addAmount);
+        runParams.put(AbilityKey.CounterAmount, added);
         getGame().getTriggerHandler().runTrigger(TriggerType.CounterAddedOnce, AbilityKey.newMap(runParams), false);
         if (table != null) {
-            table.put(source, this, counterType, addAmount);
+            table.put(source, this, counterType, added);
         }
     }
 

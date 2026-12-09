@@ -60,23 +60,32 @@ public final class SaturatingMath {
     }
 
     /**
-     * {@code base ^ exponent}, clamped. Negative exponents follow integer semantics (0 unless base is 1 or -1).
+     * {@code base ^ exponent}, clamped. Matches {@code (int) Math.pow(base, exponent)}: negative exponents truncate
+     * to 0 (so do not give fractions), except that {@code 0^negative} is infinity and therefore {@link Integer#MAX_VALUE}.
      */
     public static int pow(final int base, final int exponent) {
+        if (exponent == 0) {
+            return 1;
+        }
+        // |base| <= 1 never grows, so answer directly: looping would take up to 2^31 iterations for a trivial result
+        if (base == 0) {
+            return exponent < 0 ? Integer.MAX_VALUE : 0;
+        }
+        if (base == 1) {
+            return 1;
+        }
+        if (base == -1) {
+            return (exponent & 1) == 0 ? 1 : -1;
+        }
         if (exponent < 0) {
-            if (base == 1) {
-                return 1;
-            }
-            if (base == -1) {
-                return (exponent & 1) == 0 ? 1 : -1;
-            }
             return 0;
         }
+        // |base| >= 2: the magnitude leaves the int range within 32 steps, so this loop is short
         long result = 1;
         for (int i = 0; i < exponent; i++) {
             result *= base;
             if (result > Integer.MAX_VALUE || result < Integer.MIN_VALUE) {
-                // |base| >= 2 here, so the magnitude only grows from now on; the final sign is known up front
+                // the magnitude only grows from now on; the final sign is known up front
                 return base < 0 && (exponent & 1) == 1 ? Integer.MIN_VALUE : Integer.MAX_VALUE;
             }
         }

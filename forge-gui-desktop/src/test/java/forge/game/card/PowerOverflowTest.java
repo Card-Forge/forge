@@ -343,10 +343,34 @@ public class PowerOverflowTest extends AITest {
         p.loseLife(Integer.MAX_VALUE, false, false, null);
         AssertJUnit.assertEquals(Integer.MIN_VALUE, p.getLife());
 
-        // MAX - MIN is 2^32 - 1: it must be treated as a (clamped) gain, not wrap to -1 and be applied as a loss.
-        // The gain itself is capped at MAX, so the total ends at MIN + MAX = -1.
-        p.setLife(Integer.MAX_VALUE, null);
-        AssertJUnit.assertEquals(-1, p.getLife());
+        // MAX - MIN is 2^32 - 1: it must be treated as a gain (not wrap to -1 and be applied as a loss),
+        // and the requested total must be reached exactly (CR 119.5)
+        AssertJUnit.assertTrue(p.setLife(Integer.MAX_VALUE, null));
+        AssertJUnit.assertEquals(Integer.MAX_VALUE, p.getLife());
+    }
+
+    @Test
+    public void settingLifeDownAcrossTheWholeIntRangeReachesTheRequestedTotal() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(0);
+
+        p.gainLife(Integer.MAX_VALUE, bearsFor(game), null);
+        AssertJUnit.assertEquals(Integer.MAX_VALUE, p.getLife());
+
+        AssertJUnit.assertTrue(p.setLife(Integer.MIN_VALUE, null));
+        AssertJUnit.assertEquals(Integer.MIN_VALUE, p.getLife());
+    }
+
+    @Test
+    public void settingLifeWithinIntRangeIsUnchanged() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(0);
+
+        p.setLife(7, null);
+        AssertJUnit.assertEquals(7, p.getLife());
+        p.setLife(50, null);
+        AssertJUnit.assertEquals(50, p.getLife());
+        AssertJUnit.assertFalse(p.setLife(50, null));
     }
 
     @Test
@@ -380,13 +404,24 @@ public class PowerOverflowTest extends AITest {
     }
 
     @Test
-    public void poisonCountersSaturate() {
+    public void poisonCountersSaturateAndOnlyReportWhatWasStored() {
         Game game = initAndCreateGame();
         Player p = game.getPlayers().get(1);
+        // start two below the limit: adding 5 stores only 2, without looping billions of times
+        p.setCounters(CounterEnumType.POISON, Integer.MAX_VALUE - 2, p, false);
+        GameEntityCounterTable table = new GameEntityCounterTable();
 
-        p.addCounterInternal(CounterEnumType.POISON, Integer.MAX_VALUE, p, false, null, AbilityKey.newMap());
-        p.addCounterInternal(CounterEnumType.POISON, Integer.MAX_VALUE, p, false, null, AbilityKey.newMap());
+        p.addCounterInternal(CounterEnumType.POISON, 5, p, false, table, AbilityKey.newMap());
+
         AssertJUnit.assertEquals(Integer.MAX_VALUE, p.getPoisonCounters());
+        // the table (used for "counters put" triggers) must report the real increase, not the requested 5
+        AssertJUnit.assertEquals(2, table.get(java.util.Optional.of(p), p).count(CounterEnumType.POISON));
+
+        // already full: nothing is added or reported
+        GameEntityCounterTable full = new GameEntityCounterTable();
+        p.addCounterInternal(CounterEnumType.POISON, 5, p, false, full, AbilityKey.newMap());
+        AssertJUnit.assertEquals(Integer.MAX_VALUE, p.getPoisonCounters());
+        AssertJUnit.assertTrue(full.isEmpty());
     }
 
     @Test

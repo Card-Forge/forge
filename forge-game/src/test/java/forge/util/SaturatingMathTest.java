@@ -104,6 +104,28 @@ public class SaturatingMathTest {
         Assert.assertEquals(SaturatingMath.pow(-1, -3), -1);
     }
 
+    @Test(timeOut = 2000)
+    public void powWithTrivialBasesIsInstantEvenForHugeExponents() {
+        Assert.assertEquals(SaturatingMath.pow(1, MAX), 1);
+        Assert.assertEquals(SaturatingMath.pow(0, MAX), 0);
+        Assert.assertEquals(SaturatingMath.pow(-1, MAX), -1); // odd
+        Assert.assertEquals(SaturatingMath.pow(-1, MAX - 1), 1); // even
+        Assert.assertEquals(SaturatingMath.pow(2, MAX), MAX);
+        Assert.assertEquals(SaturatingMath.pow(-2, MAX), MIN); // odd exponent
+        Assert.assertEquals(SaturatingMath.pow(-2, MAX - 1), MAX);
+    }
+
+    @Test
+    public void powMatchesMathPowForSmallInputs() {
+        for (int base = -4; base <= 4; base++) {
+            for (int exp = -4; exp <= 12; exp++) {
+                Assert.assertEquals(SaturatingMath.pow(base, exp), (int) Math.pow(base, exp), base + "^" + exp);
+            }
+        }
+        Assert.assertEquals(SaturatingMath.pow(0, -1), MAX); // infinity, as with Math.pow
+        Assert.assertEquals(SaturatingMath.pow(0, 0), 1);
+    }
+
     @Test
     public void sumIsExactUntilTheEnd() {
         Assert.assertEquals(SaturatingMath.sum(), 0);
