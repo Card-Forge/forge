@@ -318,22 +318,30 @@ public final class RogueCustomDeckGenerator {
         return names;
     }
 
+    record CommanderInfo(ColorSet colorIdentity, Set<String> commanderNames, Set<String> bracketNames) {
+        boolean isEligibleCard(PaperCard card) {
+            return DeckFormat.Commander.isLegalCard(card)
+                && card.getRules().getColorIdentity().hasNoColorsExcept(colorIdentity)
+                && !commanderNames.contains(card.getName());
+        }
+    }
+
+    static CommanderInfo getCommanderInfo(List<PaperCard> commanders) {
+        ColorSet colorIdentity = ColorSet.C;
+        Set<String> commanderNames = new HashSet<>();
+        Set<String> bracketNames = new HashSet<>();
+        for (PaperCard commander : commanders) {
+            colorIdentity = ColorSet.combine(colorIdentity, commander.getRules().getColorIdentity());
+            commanderNames.add(commander.getName());
+            bracketNames.addAll(CommanderBracketCalculator.getCardNames(commander));
+        }
+        return new CommanderInfo(colorIdentity, Set.copyOf(commanderNames), Set.copyOf(bracketNames));
+    }
+
     private static DeckGenerationContext prepareDeckGenerationContext(List<PaperCard> commanders,
             List<Map.Entry<PaperCard, Integer>> synergy) {
-        int colorMask = 0;
-        Set<String> commanderNames = new HashSet<>();
-        Set<String> completeNames = new HashSet<>();
-        for (PaperCard commander : commanders) {
-            colorMask |= commander.getRules().getColorIdentity().getColor();
-            commanderNames.add(commander.getName());
-            completeNames.addAll(CommanderBracketCalculator.getCardNames(commander));
-        }
-        ColorSet commanderColors = ColorSet.fromMask(colorMask);
-        Predicate<PaperCard> colorIdentity = card -> card.getRules().getColorIdentity()
-            .hasNoColorsExcept(commanderColors);
-        Predicate<PaperCard> eligible = card ->
-            DeckFormat.Commander.isLegalCard(card) && colorIdentity.test(card)
-                && !commanderNames.contains(card.getName());
+        CommanderInfo commanderInfo = getCommanderInfo(commanders);
+        Predicate<PaperCard> eligible = commanderInfo::isEligibleCard;
         String preferredEdition = commanders.get(0).getEdition();
         List<PaperCard> eligibleCards = new ArrayList<>(
             RogueConfig.getRandomCardsForEdition(eligible, preferredEdition));
@@ -351,7 +359,7 @@ public final class RogueCustomDeckGenerator {
         hints.removeAll(needs);
         ThemeMatches themeMatches = new ThemeMatches(needs, hints);
 
-        int commanderBracket = CommanderBracketCalculator.calculate(completeNames).getBracket();
+        int commanderBracket = CommanderBracketCalculator.calculate(commanderInfo.bracketNames()).getBracket();
         int maxBracket = Math.max(MAX_STARTING_SUPPORT_BRACKET, commanderBracket);
         List<Map.Entry<PaperCard, Integer>> rankedSynergy = new ArrayList<>(synergy);
         Collections.shuffle(rankedSynergy, MyRandom.getRandom());
@@ -378,7 +386,7 @@ public final class RogueCustomDeckGenerator {
                 generatedRewardCards, generatedLands);
         }
 
-        return new DeckGenerationContext(ImmutableList.copyOf(commanders), commanderColors,
+        return new DeckGenerationContext(ImmutableList.copyOf(commanders), commanderInfo.colorIdentity(),
             startingCards, startingByName, eligibleCards,
             eligibleByName, generatedSpells, generatedRewardCards, generatedLands,
             rankedSynergy, maxBracket, targetStartingCreatures, themeMatches);

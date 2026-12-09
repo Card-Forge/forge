@@ -7,8 +7,8 @@ import forge.card.ColorSet;
 import forge.card.DeckHints;
 import forge.deck.CommanderBracketCalculator;
 import forge.deck.Deck;
-import forge.deck.DeckFormat;
 import forge.deck.DeckSection;
+import forge.gamemodes.rogue.RogueCustomDeckGenerator.CommanderInfo;
 import forge.item.PaperCard;
 import forge.localinstance.properties.ForgeConstants;
 import forge.util.Aggregates;
@@ -127,25 +127,16 @@ public final class RoguePlaneboundDeckGenerator {
     private static Deck generateDeck(List<PaperCard> commanders, ActConfiguration act) {
         int maxBracket = act.maxBracket;
         PaperCard commander = commanders.get(0);
-        int colorMask = 0;
-        Set<String> commanderNames = new HashSet<>();
-        Set<String> deckNames = new HashSet<>();
-        for (PaperCard card : commanders) {
-            colorMask |= card.getRules().getColorIdentity().getColor();
-            commanderNames.add(card.getName());
-            deckNames.addAll(CommanderBracketCalculator.getCardNames(card));
-        }
-        ColorSet colors = ColorSet.fromMask(colorMask);
-        Predicate<PaperCard> eligible = card -> DeckFormat.Commander.isLegalCard(card)
-            && card.getRules().getColorIdentity().hasNoColorsExcept(colors)
-            && !commanderNames.contains(card.getName())
+        CommanderInfo commanderInfo = RogueCustomDeckGenerator.getCommanderInfo(commanders);
+        Set<String> deckNames = new HashSet<>(commanderInfo.bracketNames());
+        ColorSet colors = commanderInfo.colorIdentity();
+        Predicate<PaperCard> eligible = card -> commanderInfo.isEligibleCard(card)
             && !act.excludedCards.contains(card.getName())
             && !CardAiHints.isRemovedFromAiDecks(card.getRules());
         List<PaperCard> candidates = RogueCustomDeckGenerator.getStartingPrints(
             RogueConfig.getRandomCardsForEdition(eligible, commander.getEdition()),
             eligible, commander.getEdition());
         Collections.shuffle(candidates, MyRandom.getRandom());
-        candidates.sort(Comparator.comparingInt(card -> card.getRules().getManaCost().getCMC()));
 
         Map<String, PaperCard> byName = RogueCustomDeckGenerator.indexByName(candidates);
         List<Map.Entry<PaperCard, Integer>> synergy = RogueCustomDeckGenerator.getCommanderSynergy(
@@ -171,13 +162,32 @@ public final class RoguePlaneboundDeckGenerator {
         long creatures = templateSpells.stream().filter(card -> card.getRules().getType().isCreature()).count();
         int targetCreatures = templateSpells.isEmpty() ? -1
             : (int) Math.round((double) spellCount * creatures / templateSpells.size());
+        int maxFallbackManaValue = 6;
         List<PaperCard> spellCandidates = ordered.stream().filter(card -> !card.getRules().getType().isLand())
-            .filter(card -> card.getRules().getManaCost().getCMC() <= RogueCustomDeckGenerator.MAX_STARTING_CMC)
+            .collect(Collectors.toCollection(ArrayList::new));
+        List<PaperCard> expensiveSpells = spellCandidates.stream()
+            .filter(card -> card.getRules().getManaCost().getCMC() > maxFallbackManaValue)
             .collect(Collectors.toList());
+        Set<String> thematicFinishers = synergy.stream().filter(entry -> entry.getValue() > 0)
+            .map(entry -> entry.getKey().getName()).collect(Collectors.toSet());
+        for (PaperCard card : commanders) {
+            matchingThemeCards(card.getRules().getAiHints(), expensiveSpells)
+                .map(PaperCard::getName).forEach(thematicFinishers::add);
+        }
+        spellCandidates.removeIf(card -> card.getRules().getManaCost().getCMC() > maxFallbackManaValue
+            && !thematicFinishers.contains(card.getName()));
+
         List<PaperCard> spells = new ArrayList<>();
-        addSpells(spells, spellCandidates, deckNames, spellCount, targetCreatures, maxBracket);
+        // Index 1 covers mana values 0-1, and index 5 covers 5 and above.
+        int[] remainingCurveSlots = {0, 4, 7, 7, 4, 2};
+        addSpells(spells, spellCandidates, deckNames, spellCount, targetCreatures, maxBracket,
+            remainingCurveSlots, false);
         if (spells.size() < spellCount) {
-            addSpells(spells, spellCandidates, deckNames, spellCount, -1, maxBracket);
+            addSpells(spells, spellCandidates, deckNames, spellCount, -1, maxBracket, remainingCurveSlots, false);
+        }
+        if (spells.size() < spellCount) {
+            remainingCurveSlots[2] += remainingCurveSlots[3] + remainingCurveSlots[4];
+            addSpells(spells, spellCandidates, deckNames, spellCount, -1, maxBracket, remainingCurveSlots, true);
         }
 
         int nonbasicLimit = switch (colors.countColors()) {
@@ -213,21 +223,34 @@ public final class RoguePlaneboundDeckGenerator {
     }
 
     private static void addSpells(List<PaperCard> spells, List<PaperCard> candidates,
-            Set<String> deckNames, int spellCount, int targetCreatures, int maxBracket) {
+            Set<String> deckNames, int spellCount, int targetCreatures, int maxBracket,
+            int[] remainingCurveSlots, boolean shareMiddleSlots) {
         long creatures = spells.stream().filter(card -> card.getRules().getType().isCreature()).count();
         for (PaperCard card : candidates) {
             if (spells.size() == spellCount) {
                 return;
+            }
+            int manaGroup = getManaGroup(card, shareMiddleSlots);
+            if (remainingCurveSlots[manaGroup] == 0) {
+                continue;
             }
             boolean creature = card.getRules().getType().isCreature();
             if (targetCreatures >= 0 && (creature ? creatures >= targetCreatures
                     : spells.size() - creatures >= spellCount - targetCreatures)) {
                 continue;
             }
-            if (addWithinBracket(spells, card, deckNames, maxBracket) && creature) {
-                creatures++;
+            if (addWithinBracket(spells, card, deckNames, maxBracket)) {
+                remainingCurveSlots[manaGroup]--;
+                if (creature) {
+                    creatures++;
+                }
             }
         }
+    }
+
+    private static int getManaGroup(PaperCard card, boolean shareMiddleSlots) {
+        int manaGroup = Math.max(1, Math.min(5, card.getRules().getManaCost().getCMC()));
+        return shareMiddleSlots && manaGroup >= 2 && manaGroup <= 4 ? 2 : manaGroup;
     }
 
     private static boolean addWithinBracket(List<PaperCard> cards, PaperCard card, Set<String> deckNames,
