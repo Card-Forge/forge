@@ -34,6 +34,7 @@ import forge.localinstance.properties.ForgePreferences.FPref;
 import forge.model.FModel;
 import forge.sound.SoundEffectType;
 import forge.sound.SoundSystem;
+import forge.toolbox.FOverlay;
 
 /**
  * Plays queued 3D dice animations on the mobile match screen.
@@ -46,7 +47,7 @@ import forge.sound.SoundSystem;
  *          dice.update(delta);                      // BEFORE Classic.getInstance().render(screen)
  *          Classic.getInstance().render(screen);
  *          DiceOverlay.getInstance().render();          // AFTER it, so the dice are on top
- *   3. Optional: skipAll() on tap.
+ *   3. Planar rolls use FOverlay.tap() to skip tumbling; skipAll() cancels animations when leaving the match.
  *
  * onRollDie() runs on the GAME thread (the event bus is synchronous) and holds it on a latch until
  * the die has landed, so dialogs/messages that follow the roll show up after the animation.
@@ -86,6 +87,7 @@ public class DiceOverlay implements Disposable {
     // Render thread only:
     private final Queue<Pending> queue = new ArrayDeque<>();
     private Pending current;
+    private FOverlay inputOverlay;
     private final List<Dice3D> dice = new ArrayList<>();
     private Dice3D.Skin skin;   // shared by all dice of the current roll
     private int cols, rows;
@@ -230,6 +232,21 @@ public class DiceOverlay implements Disposable {
                 d.roll(face, ROLL_TIME);
                 dice.add(d);
                 prepareOutcome(p.planar);
+                inputOverlay = new FOverlay(null) {
+                    @Override
+                    protected void doLayout(final float width, final float height) {
+                        // Dice are rendered separately in back-buffer coordinates.
+                    }
+
+                    @Override
+                    public boolean tap(final float x, final float y, final int count) {
+                        if (current == p && !d.isSettled()) {
+                            d.settle();
+                        }
+                        return true;
+                    }
+                };
+                inputOverlay.show();
                 return;
             }
             skin = Dice3D.Skin.numbered(p.sides, cell);
@@ -247,6 +264,10 @@ public class DiceOverlay implements Disposable {
     }
 
     private void finishCurrent() {
+        if (inputOverlay != null) {
+            inputOverlay.hide();
+            inputOverlay = null;
+        }
         for (Dice3D d : dice) {
             d.dispose();
         }
