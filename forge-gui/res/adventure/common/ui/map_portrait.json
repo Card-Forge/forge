@@ -12,6 +12,7 @@
     {
       "type": "TextButton",
       "name": "done",
+      "anchor": "bottom,left",
       "text": "[%80]tr(lblBack)",
       "width": 60,
       "height": 20,
@@ -21,6 +22,7 @@
     {
       "type": "TextButton",
       "name": "quest",
+      "anchor": "bottom,right",
       "text": "[%80]tr(lblQuest)",
       "width": 60,
       "height": 20,
@@ -30,6 +32,7 @@
     {
       "type": "TextButton",
       "name": "details",
+      "anchor": "bottom",
       "text": "[%80] Details",
       "width": 60,
       "height": 20,
@@ -39,6 +42,7 @@
     {
       "type": "TextButton",
       "name": "events",
+      "anchor": "bottom",
       "text": "[%80] Events",
       "width": 60,
       "height": 20,
@@ -48,6 +52,7 @@
     {
       "type": "TextButton",
       "name": "reputation",
+      "anchor": "bottom",
       "text": "[%80] Reputation",
       "width": 60,
       "height": 20,
@@ -57,6 +62,7 @@
     {
       "type": "TextButton",
       "name": "names",
+      "anchor": "bottom",
       "text": "[%80] Names",
       "width": 60,
       "height": 20,
@@ -66,6 +72,7 @@
     {
       "type": "TextButton",
       "name": "search",
+      "anchor": "top",
       "text": "[%80]tr(lblSearch)",
       "binding": "Search",
       "width": 60,
@@ -76,6 +83,7 @@
     {
       "type": "TextButton",
       "name": "zoomIn",
+      "anchor": "top,left",
       "text": "[%80]+",
       "width": 20,
       "height": 20,
@@ -85,6 +93,7 @@
     {
       "type": "TextButton",
       "name": "zoomOut",
+      "anchor": "top,right",
       "text": "[%80]-",
       "width": 20,
       "height": 20,

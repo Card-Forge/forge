@@ -820,8 +820,8 @@ public class RewardActor extends Actor implements Disposable, ImageFetcher.Callb
         float origW = texture.getWidth();
         float origH = texture.getHeight();
         float mod = Forge.extrawide.equals("extrawide") ? 0.85f : 0.9f;
-        float boundW = GuiBase.isAndroid() ? Scene.getIntendedWidth() * mod : Scene.getIntendedWidth() * 0.7f; // Use smaller size for Desktop
-        float boundH = GuiBase.isAndroid() ? Scene.getIntendedHeight() * mod : Scene.getIntendedHeight() * 0.7f; // Use smaller size for Desktop
+        float boundW = GuiBase.isAndroid() ? Scene.getUIWidth() * mod : Scene.getUIWidth() * 0.7f; // Use smaller size for Desktop
+        float boundH = GuiBase.isAndroid() ? Scene.getUIHeight() * mod : Scene.getUIHeight() * 0.7f; // Use smaller size for Desktop
         float newW = origW;
         float newH = origH;
         if (origW > boundW) {
@@ -833,7 +833,7 @@ public class RewardActor extends Actor implements Disposable, ImageFetcher.Callb
             newW = (newH * origW) / origH;
         }
         // Undo the stretch of the UI viewport so the card keeps its real ratio on any window/screen size
-        float correction = ScreenAspectCorrection.widthCorrection(Scene.getIntendedWidth(), Scene.getIntendedHeight(),
+        float correction = ScreenAspectCorrection.widthCorrection(Scene.getUIWidth(), Scene.getUIHeight(),
                 Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
         if (Forge.isLandscapeMode())
             drawable.setMinSize(newW * correction, newH);
@@ -1501,17 +1501,17 @@ public class RewardActor extends Actor implements Disposable, ImageFetcher.Callb
     private void applyProjectionMatrix(Batch batch) {
         projDirectionVec.set(0, 0, -1);
         projUpVec.set(0, 1, 0);
-        projPosVec.set(Scene.getIntendedWidth() / 2f, Scene.getIntendedHeight() / 2f, 0);
+        projPosVec.set(Scene.getUIWidth() / 2f, Scene.getUIHeight() / 2f, 0);
 
         float fov = 67;
-        float hy = Scene.getIntendedHeight() / 2f;
+        float hy = Scene.getUIHeight() / 2f;
         float a = (float) ((hy) / Math.sin(MathUtils.degreesToRadians * (fov / 2f)));
         float height = (float) Math.sqrt((a * a) - (hy * hy));
         projPosVec.z = height * 1f;
         float far = height * 2f;
         float near = height * 0.8f;
 
-        float aspect = (float) Scene.getIntendedWidth() / (float) Scene.getIntendedHeight();
+        float aspect = (float) Scene.getUIWidth() / (float) Scene.getUIHeight();
 
         projectionMat.setToProjection(Math.abs(near), Math.abs(far), fov, aspect);
         viewMat.setToLookAt(projPosVec, projPosVec.cpy().add(projDirectionVec), projUpVec);

@@ -210,7 +210,7 @@ public class UIScene extends Scene {
     public UIScene(String uiFilePath) {
         textboxOpen = false;
         uiFile = uiFilePath;
-        stage = new Stage(new ScalingViewport(Scaling.stretch, getIntendedWidth(), getIntendedHeight()), Forge.getGraphics().getBatch()) {
+        stage = new Stage(new ScalingViewport(Scaling.stretch, getUIWidth(), getUIHeight()), Forge.getGraphics().getBatch()) {
             @Override
             public boolean keyUp(int keycode) {
                 keyReleased(keycode);
@@ -663,6 +663,7 @@ public class UIScene extends Scene {
 
     @Override
     public void enter() {
+        ui.fitToUICanvas();
         if (screenImage != null) {
             try {
                 if (Forge.lastPreview != null) {
