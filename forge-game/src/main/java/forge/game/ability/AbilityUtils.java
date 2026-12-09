@@ -1744,13 +1744,14 @@ public class AbilityUtils implements IHasForgeParams {
                     return sum;
                 }
                 if (sq[0].startsWith("TriggerRememberAmount")) {
-                    int count = 0;
+                    // values can be negative: sum exactly and clamp once, not per step
+                    long count = 0;
                     for (final Object o : sa.getTriggerRemembered()) {
                         if (o instanceof Integer) {
-                            count = SaturatingMath.add(count, (Integer) o);
+                            count += (Integer) o;
                         }
                     }
-                    return count;
+                    return SaturatingMath.toInt(count);
                 }
                 // Count$TriggeredManaCostGeneric
                 if (sq[0].startsWith("TriggeredManaCostGeneric")) {
@@ -2006,13 +2007,14 @@ public class AbilityUtils implements IHasForgeParams {
         }
 
         if (sq[0].startsWith("RememberedNumber")) {
-            int num = 0;
+            // values can be negative: sum exactly and clamp once, not per step
+            long num = 0;
             for (final Object o : c.getRemembered()) {
                 if (o instanceof Integer) {
-                    num = SaturatingMath.add(num, (Integer) o);
+                    num += (Integer) o;
                 }
             }
-            return doXMath(num, expr, c, ctb);
+            return doXMath(SaturatingMath.toInt(num), expr, c, ctb);
         }
 
         // might get called from editor
@@ -2416,13 +2418,13 @@ public class AbilityUtils implements IHasForgeParams {
 
         if (sq[0].contains("TotalDamageThisTurn")) {
             String[] props = l[0].split(" ");
-            int sum = 0;
+            long sum = 0;
             for (Pair<Integer, Boolean> p : c.getDamageReceivedThisTurn()) {
                 if (game.getDamageLKI(p).getLeft().isValid(props[1], player, c, ctb)) {
-                    sum = SaturatingMath.add(sum, p.getLeft());
+                    sum += p.getLeft();
                 }
             }
-            return doXMath(sum, expr, c, ctb);
+            return doXMath(SaturatingMath.toInt(sum), expr, c, ctb);
         }
 
         if (sq[0].equals("SingleMaxDamageThisTurn")) {
@@ -3476,19 +3478,19 @@ public class AbilityUtils implements IHasForgeParams {
         }
 
         if (l[0].contains("DamageThisTurn")) {
-            int totDmg = 0;
+            long totDmg = 0;
             for (Player p : players) {
-                totDmg = SaturatingMath.add(totDmg, p.getAssignedDamage());
+                totDmg += p.getAssignedDamage();
             }
-            return doXMath(totDmg, m, source, ctb);
+            return doXMath(SaturatingMath.toInt(totDmg), m, source, ctb);
         }
 
         if (players.size() > 0) {
-            int totCount = 0;
+            long totCount = 0;
             for (Player p : players) {
-                totCount = SaturatingMath.add(totCount, playerXProperty(p, s, source, ctb));
+                totCount += playerXProperty(p, s, source, ctb);
             }
-            return totCount;
+            return SaturatingMath.toInt(totCount);
         }
 
         return doXMath(n, m, source, ctb);

@@ -136,6 +136,16 @@ public class SaturatingMathTest {
     }
 
     @Test
+    public void aggregatesSumLongIsExact() {
+        // exact totals for callers that compare against a limit: no clamping, no order dependence
+        Assert.assertEquals(Aggregates.sumLong(Arrays.asList(MAX, MAX), i -> i), 2L * MAX);
+        Assert.assertEquals(Aggregates.sumLong(Arrays.asList(MAX, MAX, -MAX), i -> i), (long) MAX);
+        Assert.assertEquals(Aggregates.sumLong(Arrays.asList(-MAX, MAX, MAX), i -> i), (long) MAX);
+        Assert.assertEquals(Aggregates.sumLong(Arrays.asList(MAX, 1, MIN), i -> i), 0L);
+        Assert.assertEquals(Aggregates.sumLong((Iterable<Integer>) null, i -> i), 0L);
+    }
+
+    @Test
     public void aggregatesSumDoesNotWrap() {
         Assert.assertEquals(Aggregates.sum(Arrays.asList(MAX, MAX)), MAX);
         Assert.assertEquals(Aggregates.sum(Arrays.asList(MIN, MIN)), MIN);

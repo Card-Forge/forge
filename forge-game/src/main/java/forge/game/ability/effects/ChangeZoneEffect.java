@@ -1133,7 +1133,8 @@ public class ChangeZoneEffect extends SpellAbilityEffect {
             final String totalpower = sa.getParam("WithTotalPower");
             final String totalCardTypes = sa.getParam("WithTotalCardTypes");
             int totcmc = AbilityUtils.calculateAmount(source, totalcmc, sa);
-            int totpower = AbilityUtils.calculateAmount(source, totalpower, sa);
+            // long: the budget is reduced by chosen powers of either sign, so it must not be clamped step by step
+            long totpower = AbilityUtils.calculateAmount(source, totalpower, sa);
             int totCardTypes = AbilityUtils.calculateAmount(source, totalCardTypes, sa);
 
             CardCollection chosenCards = new CardCollection();
@@ -1226,7 +1227,7 @@ public class ChangeZoneEffect extends SpellAbilityEffect {
                     }
                     if (totalpower != null) {
                         if (totpower >= 0) {
-                            fetchList = CardLists.getValidCards(fetchList, "Card.powerLE" + totpower, source.getController(), source, sa);
+                            fetchList = CardLists.getValidCards(fetchList, "Card.powerLE" + SaturatingMath.toInt(totpower), source.getController(), source, sa);
                         }
                     }
 
@@ -1274,7 +1275,7 @@ public class ChangeZoneEffect extends SpellAbilityEffect {
                         totcmc -= c.getCMC();
                     }
                     if (totalpower != null) {
-                        totpower = SaturatingMath.subtract(totpower, c.getCurrentPower());
+                        totpower -= c.getCurrentPower();
                     }
                     if (totalCardTypes != null) {
                         totCardTypes -= Iterables.size(c.getType().getCoreTypes());

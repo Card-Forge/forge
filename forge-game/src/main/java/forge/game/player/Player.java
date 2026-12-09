@@ -425,22 +425,27 @@ public class Player extends GameEntity implements Comparable<Player> {
     public final boolean setLife(final int newLife, final SpellAbility sa) {
         // CR 119.5
         boolean change = false;
-        // The difference can exceed the int range (e.g. Integer.MIN_VALUE -> Integer.MAX_VALUE). Applying it in int-sized
-        // steps still ends at exactly the requested total instead of silently stopping short. Anything that fits in
-        // one int is a single step, as before.
-        final boolean gain = newLife > life;
-        long remaining = Math.abs((long) newLife - life);
-        while (remaining > 0) {
-            final int before = life;
-            final int step = SaturatingMath.toInt(remaining);
-            if (gain) {
-                change |= gainLife(step, sa == null ? null : sa.getHostCard(), sa);
+        final int before = life;
+        // The difference can exceed the int range (e.g. Integer.MIN_VALUE -> Integer.MAX_VALUE). It is still exactly one
+        // gain or loss: one replacement pass, one trigger and one event, with the reported amount capped at the int limit.
+        final long diff = Math.abs((long) newLife - before);
+        final int step = SaturatingMath.toInt(diff);
+        if (life > newLife) {
+            change = loseLife(step, false, false, sa) > 0;
+        } else if (newLife > life) {
+            change = gainLife(step, sa == null ? null : sa.getHostCard(), sa);
+        }
+        // Only if that single change went through unmodified, add the part that did not fit in an int so the total is
+        // exactly the requested one (CR 119.5). If a replacement changed the amount, its result stands, as it always did.
+        if (diff > step && (long) life == (long) before + (newLife > before ? step : -step)) {
+            final int excess = SaturatingMath.toInt(diff - step);
+            life = newLife;
+            view.updateLife(this);
+            shareLifeWithTeam();
+            if (newLife > before) {
+                lifeGainedThisTurn = SaturatingMath.add(lifeGainedThisTurn, excess);
             } else {
-                change |= loseLife(step, false, false, sa) > 0;
-            }
-            remaining -= step;
-            if (life == before) {
-                break; // prevented or replaced, don't keep trying
+                lifeLostThisTurn = SaturatingMath.add(lifeLostThisTurn, excess);
             }
         }
         return change;

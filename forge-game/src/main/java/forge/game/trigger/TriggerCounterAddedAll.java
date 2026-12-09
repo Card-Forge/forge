@@ -11,6 +11,7 @@ import forge.game.card.Card;
 import forge.game.card.CounterType;
 import forge.game.spellability.SpellAbility;
 import forge.util.Localizer;
+import forge.util.SaturatingMath;
 
 public class TriggerCounterAddedAll extends Trigger {
 
@@ -29,15 +30,16 @@ public class TriggerCounterAddedAll extends Trigger {
     public void setTriggeringObjects(Map<AbilityKey, Object> objects, Map<AbilityKey, Object> runParams) {
         final GameEntityCounterTable table = (GameEntityCounterTable) runParams.get(AbilityKey.Objects);
 
-        Map<GameEntity, Integer> all = this.filterTable(table);
+        Map<GameEntity, Long> all = this.filterTable(table);
 
-        int amount = 0;
-        for (final Integer v : all.values()) {
+        // exact total, clamped only where it becomes the int Amount
+        long amount = 0;
+        for (final Long v : all.values()) {
             amount += v;
         }
 
         objects.put(AbilityKey.Objects, Lists.newArrayList(all.keySet()));
-        objects.put(AbilityKey.Amount, amount);
+        objects.put(AbilityKey.Amount, SaturatingMath.toInt(amount));
     }
 
     @Override
@@ -47,7 +49,7 @@ public class TriggerCounterAddedAll extends Trigger {
         return sb.toString();
     }
 
-    private Map<GameEntity, Integer> filterTable(GameEntityCounterTable table) {
+    private Map<GameEntity, Long> filterTable(GameEntityCounterTable table) {
         CounterType counterType = CounterType.getType(getParam("CounterType"));
         String valid = getParam("Valid");
         String validSource = getParam("ValidSource");

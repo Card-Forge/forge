@@ -12,10 +12,13 @@ import forge.game.ability.AbilityFactory;
 import forge.game.ability.AbilityKey;
 import forge.game.ability.AbilityUtils;
 import forge.game.event.GameEventCardStatsChanged;
+import forge.game.event.GameEventPlayerLivesChanged;
+import forge.game.GameEntity;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
 
 import java.util.Arrays;
+import java.util.Map;
 
 /**
  * Power, toughness and combat damage saturate at the int limits instead of wrapping around.
@@ -482,5 +485,109 @@ public class PowerOverflowTest extends AITest {
         // power + toughness (SVar "CardPower + CardToughness" style) saturates too
         AssertJUnit.assertEquals(Integer.MAX_VALUE, AbilityUtils.doXMath(
                 forge.util.SaturatingMath.add(bears.getNetPower(), bears.getNetToughness()), "none", bears, null));
+    }
+
+    // ===================================================================================== review follow-ups
+
+    public static final class LifeChangeCounter {
+        int events;
+
+        @Subscribe
+        public void onLifeChanged(final GameEventPlayerLivesChanged e) {
+            events++;
+        }
+    }
+
+    @Test
+    public void totalTargetPowerLimitRejectsAnOverLimitSetAtTheIntLimit() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(0);
+        Card host = bearsFor(game);
+        Card a = addCard("Grizzly Bears", p);
+        Card b = addCard("Runeclaw Bear", p);
+        a.setCounters(CounterEnumType.P2P2, HUGE); // power Integer.MAX_VALUE
+        b.setCounters(CounterEnumType.P2P2, HUGE);
+
+        SpellAbility sa = AbilityFactory.getAbility("AB$ Pump | Cost$ 0 | ValidTgts$ Creature | TargetMin$ 0 | TargetMax$ 2"
+                + " | MaxTotalTargetPower$ 2147483647 | NumAtt$ 1", host);
+        sa.setActivatingPlayer(p);
+
+        AssertJUnit.assertTrue(sa.canTarget(a)); // MAX alone is within the limit
+        sa.getTargets().add(a);
+        // MAX + MAX exceeds the limit; a clamped partial total would have let this through
+        AssertJUnit.assertFalse(sa.canTarget(b));
+    }
+
+    @Test
+    public void exactSumKeepsCancellationAndOverflowInformation() {
+        java.util.List<Integer> powers = Arrays.asList(Integer.MAX_VALUE, Integer.MAX_VALUE, -Integer.MAX_VALUE);
+        // clamping MAX + MAX first would give 0 here; the exact total is MAX
+        AssertJUnit.assertEquals((long) Integer.MAX_VALUE, forge.util.Aggregates.sumLong(powers, i -> i));
+        AssertJUnit.assertEquals(2L * Integer.MAX_VALUE,
+                forge.util.Aggregates.sumLong(Arrays.asList(Integer.MAX_VALUE, Integer.MAX_VALUE), i -> i));
+    }
+
+    @Test
+    public void rememberedNumbersSumExactlyBeforeClamping() {
+        Game game = initAndCreateGame();
+        Card bears = bearsFor(game);
+        SpellAbility sa = AbilityFactory.getAbility("DB$ Pump | Defined$ Self | NumAtt$ 1", bears);
+
+        bears.addRemembered(Integer.MAX_VALUE);
+        bears.addRemembered(1);
+        bears.addRemembered(Integer.MIN_VALUE);
+        // exact: MAX + 1 + MIN = 0; clamping every step would give -1
+        AssertJUnit.assertEquals(0, AbilityUtils.calculateAmount(bears, "Count$RememberedNumber", sa));
+    }
+
+    @Test
+    public void counterAddedAllTotalsStayExactUntilTheFinalClamp() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(0);
+        Card host = bearsFor(game);
+        Card other = addCard("Runeclaw Bear", p);
+        GameEntityCounterTable table = new GameEntityCounterTable();
+        table.put(p, host, CounterEnumType.P1P1, Integer.MAX_VALUE);
+        table.put(p, other, CounterEnumType.P1P1, Integer.MAX_VALUE);
+
+        Map<GameEntity, Long> totals = table.filterTable(CounterEnumType.P1P1, "Card", null, host, null);
+        long sum = 0;
+        for (long v : totals.values()) {
+            sum += v;
+        }
+        // a plain int total would wrap to -2 here
+        AssertJUnit.assertEquals(2L * Integer.MAX_VALUE, sum);
+        AssertJUnit.assertEquals(Integer.MAX_VALUE, forge.util.SaturatingMath.toInt(sum));
+    }
+
+    @Test
+    public void setLifeAcrossTheWholeIntRangeIsASingleLifeChange() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(0);
+        p.loseLife(Integer.MAX_VALUE, false, false, null);
+        p.loseLife(Integer.MAX_VALUE, false, false, null);
+        AssertJUnit.assertEquals(Integer.MIN_VALUE, p.getLife());
+
+        LifeChangeCounter listener = new LifeChangeCounter();
+        game.subscribeToEvents(listener);
+        p.setLife(Integer.MAX_VALUE, null);
+
+        AssertJUnit.assertEquals(Integer.MAX_VALUE, p.getLife());
+        // one gain, not one per int-sized chunk
+        AssertJUnit.assertEquals(1, listener.events);
+    }
+
+    @Test
+    public void setLifeStillGoesThroughReplacementOnceInTheNormalRange() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(0);
+        addCard("Boon Reflection", p); // if you would gain life, you gain twice that much
+
+        LifeChangeCounter listener = new LifeChangeCounter();
+        game.subscribeToEvents(listener);
+        p.setLife(30, null); // a gain of 10, doubled to 20: one replacement pass, as before this change
+
+        AssertJUnit.assertEquals(40, p.getLife());
+        AssertJUnit.assertEquals(1, listener.events);
     }
 }

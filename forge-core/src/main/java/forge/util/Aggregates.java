@@ -101,6 +101,17 @@ public class Aggregates {
         return SaturatingMath.toInt(result);
     }
 
+    /** Exact sum, for callers that compare it against a limit and so must not lose the overflow to a clamp. */
+    public static <T> long sumLong(final Iterable<T> source, final Function<T, Integer> valueAccessor) {
+        long result = 0;
+        if (source != null) {
+            for (final T c : source) {
+                result += valueAccessor.apply(c);
+            }
+        }
+        return result;
+    }
+
     public static int sum(final Iterable<Integer> source) {
         long result = 0;
         if(source != null) {
