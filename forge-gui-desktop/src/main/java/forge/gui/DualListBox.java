@@ -229,7 +229,8 @@ public class DualListBox<T> extends FDialog {
         if (item instanceof CardView cv && cv.isFaceDown() && matchUI != null && matchUI.mayFlip(cv)) {
             final CardStateView realState = cv.getAlternateState();
             if (realState != null && !realState.getName().isEmpty()) {
-                return CardTranslation.getTranslatedName(realState.getName()) + " (face down, H" + cv.getHiddenId() + ")";
+                return Localizer.getInstance().getMessage("lblViewableFaceDownCard",
+                        CardTranslation.getTranslatedName(realState.getName()), String.valueOf(cv.getHiddenId()));
             }
         }
         return String.valueOf(item);
