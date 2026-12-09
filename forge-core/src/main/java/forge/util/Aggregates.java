@@ -90,24 +90,25 @@ public class Aggregates {
         return result;
     }
 
+    // summed in long and clamped once, so e.g. adding up huge powers can't wrap around to a negative total
     public static final <T> int sum(final Iterable<T> source, final Function<T, Integer> valueAccessor) {
-        int result = 0;
+        long result = 0;
         if (source != null) {
             for (final T c : source) {
                 result += valueAccessor.apply(c);
             }
         }
-        return result;
+        return SaturatingMath.toInt(result);
     }
 
     public static int sum(final Iterable<Integer> source) {
-        int result = 0;
+        long result = 0;
         if(source != null) {
             for(final Integer value : source) {
                 result += value;
             }
         }
-        return result;
+        return SaturatingMath.toInt(result);
     }
 
     public static final <T> T random(final T[] source) {

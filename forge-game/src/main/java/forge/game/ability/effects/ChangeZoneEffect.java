@@ -1274,7 +1274,7 @@ public class ChangeZoneEffect extends SpellAbilityEffect {
                         totcmc -= c.getCMC();
                     }
                     if (totalpower != null) {
-                        totpower -= c.getCurrentPower();
+                        totpower = SaturatingMath.subtract(totpower, c.getCurrentPower());
                     }
                     if (totalCardTypes != null) {
                         totCardTypes -= Iterables.size(c.getType().getCoreTypes());

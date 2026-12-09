@@ -47,6 +47,7 @@ import forge.game.staticability.StaticAbilityCantAttach;
 import forge.game.zone.ZoneType;
 import forge.trackable.TrackableProperty;
 import forge.util.Lang;
+import forge.util.SaturatingMath;
 
 public abstract class GameEntity implements GameObject, IIdentifiable {
     protected int id;
@@ -386,7 +387,7 @@ public abstract class GameEntity implements GameObject, IIdentifiable {
             if (source != null && !getGame().getDamageLKI(dmg).getLeft().equalsWithGameTimestamp(source)) {
                 continue;
             }
-            num += dmg.getLeft();
+            num = SaturatingMath.add(num, dmg.getLeft());
         }
         return num;
     }

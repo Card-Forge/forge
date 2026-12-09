@@ -1505,7 +1505,7 @@ public abstract class SpellAbility extends CardTraitBase implements ISpellAbilit
                 // only add if it isn't already targeting
                 if (!isTargeting(entity)) {
                     final Card c = (Card) entity;
-                    soFar += c.getNetPower();
+                    soFar = SaturatingMath.add(soFar, c.getNetPower());
                 }
 
                 if (soFar > tr.getMaxTotalPower(getHostCard(), this)) {

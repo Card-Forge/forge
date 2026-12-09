@@ -399,7 +399,7 @@ public class AbilityUtils implements IHasForgeParams {
             if (maxto) {
                 val = Math.max(val, 0);
             }
-            return val * multiplier;
+            return SaturatingMath.multiply(val, multiplier);
         }
 
         // Try to fetch variable, try ability first, then card.
@@ -433,7 +433,7 @@ public class AbilityUtils implements IHasForgeParams {
             if (maxto) {
                 val = Math.max(val, 0);
             }
-            return val * multiplier;
+            return SaturatingMath.multiply(val, multiplier);
         }
 
         // Parse Object$Property string
@@ -727,7 +727,7 @@ public class AbilityUtils implements IHasForgeParams {
             if (maxto) {
                 val = Math.max(val, 0);
             }
-            return val * multiplier;
+            return SaturatingMath.multiply(val, multiplier);
         }
         return 0;
     }
@@ -1747,7 +1747,7 @@ public class AbilityUtils implements IHasForgeParams {
                     int count = 0;
                     for (final Object o : sa.getTriggerRemembered()) {
                         if (o instanceof Integer) {
-                            count += (Integer) o;
+                            count = SaturatingMath.add(count, (Integer) o);
                         }
                     }
                     return count;
@@ -2009,7 +2009,7 @@ public class AbilityUtils implements IHasForgeParams {
             int num = 0;
             for (final Object o : c.getRemembered()) {
                 if (o instanceof Integer) {
-                    num += (Integer) o;
+                    num = SaturatingMath.add(num, (Integer) o);
                 }
             }
             return doXMath(num, expr, c, ctb);
@@ -2073,7 +2073,7 @@ public class AbilityUtils implements IHasForgeParams {
             return doXMath(c.getCurrentToughness(), expr, c, ctb);
         }
         if (sq[0].equals("CardSumPT")) {
-            return doXMath(c.getNetPower() + c.getNetToughness(), expr, c, ctb);
+            return doXMath(SaturatingMath.add(c.getNetPower(), c.getNetToughness()), expr, c, ctb);
         }
 
         if (sq[0].equals("CardNumNotedTypes")) {
@@ -2419,7 +2419,7 @@ public class AbilityUtils implements IHasForgeParams {
             int sum = 0;
             for (Pair<Integer, Boolean> p : c.getDamageReceivedThisTurn()) {
                 if (game.getDamageLKI(p).getLeft().isValid(props[1], player, c, ctb)) {
-                    sum += p.getLeft();
+                    sum = SaturatingMath.add(sum, p.getLeft());
                 }
             }
             return doXMath(sum, expr, c, ctb);
@@ -3277,6 +3277,8 @@ public class AbilityUtils implements IHasForgeParams {
             return num;
         }
 
+        // every operation saturates at the int limits instead of wrapping around,
+        // e.g. "Twice" on an already huge power must not turn into a negative number
         final String[] s = operators.split("\\.", 2);
         int secondaryNum = 0;
 
@@ -3289,15 +3291,15 @@ public class AbilityUtils implements IHasForgeParams {
         }
 
         if (s[0].contains("Plus")) {
-            return num + secondaryNum;
+            return SaturatingMath.add(num, secondaryNum);
         } else if (s[0].contains("NMinus")) {
-            return secondaryNum - num;
+            return SaturatingMath.subtract(secondaryNum, num);
         } else if (s[0].contains("Minus")) {
-            return num - secondaryNum;
+            return SaturatingMath.subtract(num, secondaryNum);
         } else if (s[0].contains("Twice")) {
-            return num * 2;
+            return SaturatingMath.multiply(num, 2);
         } else if (s[0].contains("Thrice")) {
-            return num * 3;
+            return SaturatingMath.multiply(num, 3);
         } else if (s[0].contains("HalfUp")) {
             return (int) Math.ceil(num / 2.0);
         } else if (s[0].contains("HalfDown")) {
@@ -3307,28 +3309,29 @@ public class AbilityUtils implements IHasForgeParams {
         } else if (s[0].contains("ThirdDown")) {
             return (int) Math.floor(num / 3.0);
         } else if (s[0].contains("Negative")) {
-            return num * -1;
+            return SaturatingMath.negate(num);
         } else if (s[0].contains("Times")) {
-            return num * secondaryNum;
+            return SaturatingMath.multiply(num, secondaryNum);
         } else if (s[0].contains("Pow")) {
-            return (int) Math.pow(num, secondaryNum);
+            return SaturatingMath.pow(num, secondaryNum);
         } else if (s[0].contains("DivideEvenlyUp")) {
             if (secondaryNum == 0) {
                 return 0;
             }
-            return num / secondaryNum + (num % secondaryNum == 0 ? 0 : 1);
+            return SaturatingMath.toInt((long) num / secondaryNum + (num % secondaryNum == 0 ? 0 : 1));
         } else if (s[0].contains("DivideEvenlyDown")) {
             if (secondaryNum == 0) {
                 return 0;
             }
-            return num / secondaryNum;
+            // Integer.MIN_VALUE / -1 overflows
+            return SaturatingMath.toInt((long) num / secondaryNum);
         } else if (s[0].contains("Mod")) {
             if (secondaryNum == 0) {
                 return 0;
             }
             return num % secondaryNum;
         } else if (s[0].contains("Abs")) {
-            return Math.abs(num);
+            return SaturatingMath.abs(num);
         } else if (s[0].contains("LimitMax")) {
             if (num < secondaryNum) {
                 return num;
@@ -3475,7 +3478,7 @@ public class AbilityUtils implements IHasForgeParams {
         if (l[0].contains("DamageThisTurn")) {
             int totDmg = 0;
             for (Player p : players) {
-                totDmg += p.getAssignedDamage();
+                totDmg = SaturatingMath.add(totDmg, p.getAssignedDamage());
             }
             return doXMath(totDmg, m, source, ctb);
         }
@@ -3483,7 +3486,7 @@ public class AbilityUtils implements IHasForgeParams {
         if (players.size() > 0) {
             int totCount = 0;
             for (Player p : players) {
-                totCount += playerXProperty(p, s, source, ctb);
+                totCount = SaturatingMath.add(totCount, playerXProperty(p, s, source, ctb));
             }
             return totCount;
         }

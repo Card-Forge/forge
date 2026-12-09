@@ -33,6 +33,7 @@ import forge.util.IterableUtil;
 import forge.util.TextUtil;
 import forge.util.collect.FCollection;
 import forge.util.collect.FCollectionView;
+import forge.util.SaturatingMath;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
@@ -1445,7 +1446,7 @@ public class CardProperty {
                 y = card.getCMC();
             } else if (property.startsWith("totalPT")) {
                 rhs = property.substring(10);
-                y = card.getNetPower() + card.getNetToughness();
+                y = SaturatingMath.add(card.getNetPower(), card.getNetToughness());
             } else if (property.startsWith("numColors")) {
                 rhs = property.substring(11);
                 y = card.getColor().countColors();

@@ -7,12 +7,15 @@ import org.testng.annotations.Test;
 
 import forge.ai.AITest;
 import forge.game.Game;
+import forge.game.GameEntityCounterTable;
 import forge.game.ability.AbilityFactory;
 import forge.game.ability.AbilityKey;
 import forge.game.ability.AbilityUtils;
 import forge.game.event.GameEventCardStatsChanged;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
+
+import java.util.Arrays;
 
 /**
  * Power, toughness and combat damage saturate at the int limits instead of wrapping around.
@@ -239,5 +242,210 @@ public class PowerOverflowTest extends AITest {
 
         // 2 + 3e9 from counters, exact and not clamped
         AssertJUnit.assertEquals(3_000_000_002L, bears.getNetToughnessWithoutTempBoost());
+    }
+
+    // ===================================================================================== downstream arithmetic on saturated P/T
+
+    private static int math(int num, String op) {
+        return AbilityUtils.doXMath(num, op, null, null);
+    }
+
+    @Test
+    public void xMathSaturatesInsteadOfWrapping() {
+        // the saturated getter hands out MAX/MIN; script math on top of it must not wrap
+        AssertJUnit.assertEquals(Integer.MAX_VALUE, math(Integer.MAX_VALUE, "Twice"));
+        AssertJUnit.assertEquals(Integer.MIN_VALUE, math(Integer.MIN_VALUE, "Twice"));
+        AssertJUnit.assertEquals(Integer.MAX_VALUE, math(Integer.MAX_VALUE, "Thrice"));
+        AssertJUnit.assertEquals(Integer.MIN_VALUE, math(Integer.MIN_VALUE, "Thrice"));
+        AssertJUnit.assertEquals(Integer.MAX_VALUE, math(Integer.MAX_VALUE, "Plus.1"));
+        AssertJUnit.assertEquals(Integer.MIN_VALUE, math(Integer.MIN_VALUE, "Minus.1"));
+        AssertJUnit.assertEquals(Integer.MAX_VALUE, math(HUGE, "Times.2"));
+        AssertJUnit.assertEquals(Integer.MIN_VALUE, math(HUGE, "Times.-2"));
+        AssertJUnit.assertEquals(Integer.MAX_VALUE, math(Integer.MIN_VALUE, "Negative"));
+        AssertJUnit.assertEquals(Integer.MAX_VALUE, math(Integer.MIN_VALUE, "Abs"));
+        AssertJUnit.assertEquals(Integer.MAX_VALUE, math(2, "Pow.40"));
+    }
+
+    @Test
+    public void xMathStillExactBelowTheLimit() {
+        AssertJUnit.assertEquals(14, math(7, "Twice"));
+        AssertJUnit.assertEquals(21, math(7, "Thrice"));
+        AssertJUnit.assertEquals(10, math(7, "Plus.3"));
+        AssertJUnit.assertEquals(4, math(7, "Minus.3"));
+        AssertJUnit.assertEquals(-7, math(7, "Negative"));
+        AssertJUnit.assertEquals(7, math(-7, "Abs"));
+        AssertJUnit.assertEquals(1024, math(2, "Pow.10"));
+    }
+
+    @Test
+    public void lethalDamageOfMinimumToughnessDoesNotWrapToHugePositive() {
+        Game game = initAndCreateGame();
+        Card bears = bearsFor(game);
+        bears.setCounters(CounterEnumType.M2M2, HUGE);
+        AssertJUnit.assertEquals(Integer.MIN_VALUE, bears.getNetToughness());
+
+        bears.setDamage(5);
+        // MIN - 5 would wrap to ~2.1e9 in int math, making a dead creature look impossible to kill
+        AssertJUnit.assertTrue(bears.getLethalDamage() <= 0);
+        AssertJUnit.assertEquals(Integer.MIN_VALUE, bears.getLethalDamage());
+    }
+
+    @Test
+    public void markedDamageFromSeveralSourcesSaturates() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(0);
+        Card victim = bearsFor(game);
+        Card a = addCard("Grizzly Bears", p);
+        Card b = addCard("Runeclaw Bear", p);
+
+        victim.addAssignedDamage(Integer.MAX_VALUE, a);
+        victim.addAssignedDamage(Integer.MAX_VALUE, b);
+        AssertJUnit.assertEquals(Integer.MAX_VALUE, victim.getTotalAssignedDamage());
+
+        // more from the same source must not wrap the per-source entry either
+        victim.addAssignedDamage(5, a);
+        AssertJUnit.assertEquals(Integer.MAX_VALUE, victim.getTotalAssignedDamage());
+    }
+
+    @Test
+    public void lifeGainSaturatesInsteadOfGoingNegative() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(0);
+        Card src = bearsFor(game);
+
+        p.gainLife(Integer.MAX_VALUE, src, null);
+        AssertJUnit.assertEquals(Integer.MAX_VALUE, p.getLife());
+
+        // a second huge lifelink hit
+        p.gainLife(Integer.MAX_VALUE, src, null);
+        AssertJUnit.assertEquals(Integer.MAX_VALUE, p.getLife());
+        AssertJUnit.assertTrue(p.getLifeGainedThisTurn() > 0);
+    }
+
+    @Test
+    public void lifeLossSaturatesInsteadOfWrappingPositive() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(0);
+
+        p.loseLife(Integer.MAX_VALUE, false, false, null);
+        p.loseLife(Integer.MAX_VALUE, false, false, null);
+        // 20 - MAX - MAX wraps to a positive number in int math, which would revive the player
+        AssertJUnit.assertEquals(Integer.MIN_VALUE, p.getLife());
+        AssertJUnit.assertTrue(p.getLifeLostThisTurn() > 0);
+    }
+
+    @Test
+    public void settingLifeAcrossTheWholeIntRangeDoesNotWrapTheDifference() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(0);
+
+        p.loseLife(Integer.MAX_VALUE, false, false, null);
+        p.loseLife(Integer.MAX_VALUE, false, false, null);
+        AssertJUnit.assertEquals(Integer.MIN_VALUE, p.getLife());
+
+        // MAX - MIN is 2^32 - 1: it must be treated as a (clamped) gain, not wrap to -1 and be applied as a loss.
+        // The gain itself is capped at MAX, so the total ends at MIN + MAX = -1.
+        p.setLife(Integer.MAX_VALUE, null);
+        AssertJUnit.assertEquals(-1, p.getLife());
+    }
+
+    @Test
+    public void damageTableSumsSaturateInsteadOfWrappingNegative() {
+        Game game = initAndCreateGame();
+        Player attackerOwner = game.getPlayers().get(0);
+        Player defender = game.getPlayers().get(1);
+        Card a = addCard("Grizzly Bears", attackerOwner);
+        Card b = addCard("Runeclaw Bear", attackerOwner);
+
+        CardDamageTable dmg = new CardDamageTable();
+        dmg.put(a, defender, Integer.MAX_VALUE);
+        dmg.put(b, defender, Integer.MAX_VALUE);
+        // same source again (e.g. double strike) must saturate its own cell too
+        dmg.put(a, defender, 10);
+
+        AssertJUnit.assertEquals(Integer.MAX_VALUE, (int) dmg.get(a, defender));
+        // a wrapped negative total makes triggers and lifelink skip the damage entirely
+        AssertJUnit.assertEquals(Integer.MAX_VALUE, dmg.totalAmount());
+    }
+
+    @Test
+    public void commanderDamageSaturates() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(0);
+        Card commander = bearsFor(game);
+
+        p.addCommanderDamage(commander, Integer.MAX_VALUE);
+        p.addCommanderDamage(commander, Integer.MAX_VALUE);
+        AssertJUnit.assertEquals(Integer.MAX_VALUE, p.getCommanderDamage(commander));
+    }
+
+    @Test
+    public void poisonCountersSaturate() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(1);
+
+        p.addCounterInternal(CounterEnumType.POISON, Integer.MAX_VALUE, p, false, null, AbilityKey.newMap());
+        p.addCounterInternal(CounterEnumType.POISON, Integer.MAX_VALUE, p, false, null, AbilityKey.newMap());
+        AssertJUnit.assertEquals(Integer.MAX_VALUE, p.getPoisonCounters());
+    }
+
+    @Test
+    public void counterTableCapsInsteadOfThrowingAtTheIntLimit() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(0);
+        Card bears = bearsFor(game);
+        GameEntityCounterTable table = new GameEntityCounterTable();
+
+        table.put(p, bears, CounterEnumType.P1P1, Integer.MAX_VALUE);
+        // Guava's Multiset.add throws IllegalArgumentException here, which crashed the game after repeated doubling
+        table.put(p, bears, CounterEnumType.P1P1, 5);
+        table.put(p, bears, CounterEnumType.P1P1, Integer.MAX_VALUE);
+
+        AssertJUnit.assertEquals(Integer.MAX_VALUE, table.get(java.util.Optional.of(p), bears).count(CounterEnumType.P1P1));
+        AssertJUnit.assertEquals(Integer.MAX_VALUE, table.totalValues());
+
+        // a second counter type pushes the total past int range: saturate, don't wrap negative
+        table.put(p, bears, CounterEnumType.M1M1, 5);
+        AssertJUnit.assertEquals(Integer.MAX_VALUE, table.totalValues());
+    }
+
+    @Test
+    public void totalPowerOfSeveralHugeCreaturesDoesNotWrapNegative() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(0);
+        Card a = addCard("Grizzly Bears", p);
+        Card b = addCard("Runeclaw Bear", p);
+        a.setCounters(CounterEnumType.P2P2, HUGE);
+        b.setCounters(CounterEnumType.P2P2, HUGE);
+
+        // used by "total power N or less" costs/targets; a wrapped negative sum would satisfy every limit
+        AssertJUnit.assertEquals(Integer.MAX_VALUE, CardLists.getTotalPower(Arrays.asList(a, b), null));
+    }
+
+    @Test
+    public void totalPowerOfOpposingExtremesStaysExact() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(0);
+        Card big = addCard("Grizzly Bears", p);
+        Card small = addCard("Runeclaw Bear", p);
+        big.setCounters(CounterEnumType.P2P2, HUGE);
+        small.setCounters(CounterEnumType.M2M2, HUGE);
+
+        // negative power counts as 0 in the total, so a hugely negative creature can't cancel a hugely positive one
+        AssertJUnit.assertEquals(Integer.MAX_VALUE, CardLists.getTotalPower(Arrays.asList(big, small), null));
+    }
+
+    @Test
+    public void lifeAndPowerCalculationsOnSaturatedValuesStaySane() {
+        Game game = initAndCreateGame();
+        Card bears = bearsFor(game);
+        bears.setCounters(CounterEnumType.P2P2, HUGE);
+
+        // "pump by the creature's own power": doubling MAX stays MAX, never negative
+        int twice = AbilityUtils.doXMath(bears.getNetPower(), "Twice", bears, null);
+        AssertJUnit.assertEquals(Integer.MAX_VALUE, twice);
+        // power + toughness (SVar "CardPower + CardToughness" style) saturates too
+        AssertJUnit.assertEquals(Integer.MAX_VALUE, AbilityUtils.doXMath(
+                forge.util.SaturatingMath.add(bears.getNetPower(), bears.getNetToughness()), "none", bears, null));
     }
 }

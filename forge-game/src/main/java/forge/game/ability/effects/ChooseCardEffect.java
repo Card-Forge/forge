@@ -22,6 +22,7 @@ import forge.game.zone.ZoneType;
 import forge.util.Aggregates;
 import forge.util.Lang;
 import forge.util.Localizer;
+import forge.util.SaturatingMath;
 
 public class ChooseCardEffect extends SpellAbilityEffect {
     @Override
@@ -146,23 +147,23 @@ public class ChooseCardEffect extends SpellAbilityEffect {
                 final int totP = AbilityUtils.calculateAmount(host, sa.getParam("WithTotalPower"), sa);
                 CardCollection negativeCreats = CardLists.filterLEPower(p.getCreaturesInPlay(), -1);
                 int negativeNum = Aggregates.sum(negativeCreats, Card::getNetPower);
-                CardCollection creature = CardLists.filterLEPower(p.getCreaturesInPlay(), totP - negativeNum);
+                CardCollection creature = CardLists.filterLEPower(p.getCreaturesInPlay(), SaturatingMath.subtract(totP, negativeNum));
                 CardCollection chosenPool = new CardCollection();
                 int chosenP = 0;
                 while (!creature.isEmpty()) {
                     Card c = p.getController().chooseSingleEntityForEffect(creature, sa,
-                            Localizer.getInstance().getMessage("lblSelectCreatureWithTotalPowerLessOrEqualTo", (totP - chosenP - negativeNum))
+                            Localizer.getInstance().getMessage("lblSelectCreatureWithTotalPowerLessOrEqualTo", SaturatingMath.toInt((long) totP - chosenP - negativeNum))
                                     + "\r\n(" + Localizer.getInstance().getMessage("lblSelected") + ":" + chosenPool + ")\r\n(" + Localizer.getInstance().getMessage("lblTotalPowerNum", chosenP) + ")", chosenP <= totP, null);
                     if (c == null) {
                         if (p.getController().confirmAction(sa, PlayerActionConfirmMode.OptionalChoose, Localizer.getInstance().getMessage("lblCancelChooseConfirm"), null)) {
                             break;
                         }
                     } else {
-                        chosenP += c.getNetPower();
+                        chosenP = SaturatingMath.add(chosenP, c.getNetPower());
                         chosenPool.add(c);
                         negativeCreats.remove(c);
                         negativeNum = Aggregates.sum(negativeCreats, Card::getNetPower);
-                        creature = CardLists.filterLEPower(p.getCreaturesInPlay(), totP - chosenP - negativeNum);
+                        creature = CardLists.filterLEPower(p.getCreaturesInPlay(), SaturatingMath.toInt((long) totP - chosenP - negativeNum));
                         creature.removeAll(chosenPool);
                     }
                 }

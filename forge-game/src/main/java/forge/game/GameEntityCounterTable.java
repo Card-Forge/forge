@@ -20,6 +20,7 @@ import forge.game.spellability.AbilityStatic;
 import forge.game.spellability.SpellAbility;
 import forge.game.trigger.TriggerType;
 import forge.game.zone.ZoneType;
+import forge.util.SaturatingMath;
 
 public class GameEntityCounterTable extends ForwardingTable<Optional<Player>, GameEntity, Multiset<CounterType>> {
 
@@ -49,7 +50,13 @@ public class GameEntityCounterTable extends ForwardingTable<Optional<Player>, Ga
             put(o, object, map);
         }
         if (value > 0) {
-            return map.add(type, value);
+            // Multiset.add throws once a count would pass Integer.MAX_VALUE (e.g. after repeated counter doubling),
+            // so cap the amount instead; the entity itself can't hold more than that anyway
+            final int room = Integer.MAX_VALUE - map.count(type);
+            if (room <= 0) {
+                return map.count(type);
+            }
+            return map.add(type, Math.min(value, room));
         }
         return map.remove(type, -value);
     }
@@ -64,7 +71,7 @@ public class GameEntityCounterTable extends ForwardingTable<Optional<Player>, Ga
     }
 
     public int totalValues() {
-        return values().stream().collect(Collectors.summingInt(Multiset::size));
+        return SaturatingMath.toInt(values().stream().collect(Collectors.summingLong(Multiset::size)));
     }
 
     /*

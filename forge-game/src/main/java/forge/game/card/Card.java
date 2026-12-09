@@ -1767,7 +1767,7 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
 
         Integer max = getCounterMax(counterType);
         if (max != null) {
-            addAmount = Math.min(addAmount, max - oldValue);
+            addAmount = Math.min(addAmount, SaturatingMath.subtract(max, oldValue));
             if (addAmount <= 0) {
                 return;
             }
@@ -1991,7 +1991,7 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
             for (Multiset.Entry<CounterType> e : m.entrySet()) {
                 CounterType ct = e.getElement();
                 if (canReceiveCounters(ct, params)) {
-                    setCounters(ct, getCounters(ct) + e.getCount());
+                    setCounters(ct, SaturatingMath.add(getCounters(ct), e.getCount()));
                 }
             }
         }
@@ -4450,7 +4450,7 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
 
     public final int getPowerBonusFromCounters() {
-        return saturatedInt(getPowerBonusFromCountersExact());
+        return SaturatingMath.toInt(getPowerBonusFromCountersExact());
     }
     // unclamped, so the stat total can be summed exactly before it is clamped once
     private long getPowerBonusFromCountersExact() {
@@ -4498,10 +4498,10 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
             this(0, 0, 0);
         }
         public StatBreakdown(long currentValue, long tempBoost, long bonusFromCounters) {
-            this.currentValue = saturatedInt(currentValue);
-            this.tempBoost = saturatedInt(tempBoost);
-            this.bonusFromCounters = saturatedInt(bonusFromCounters);
-            this.total = saturatedInt(currentValue + tempBoost + bonusFromCounters);
+            this.currentValue = SaturatingMath.toInt(currentValue);
+            this.tempBoost = SaturatingMath.toInt(tempBoost);
+            this.bonusFromCounters = SaturatingMath.toInt(bonusFromCounters);
+            this.total = SaturatingMath.toInt(currentValue + tempBoost + bonusFromCounters);
             this.totalWithoutTempBoost = currentValue + bonusFromCounters;
         }
         public int getTotal() {
@@ -4528,7 +4528,7 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
 
     public final int getToughnessBonusFromCounters() {
-        return saturatedInt(getToughnessBonusFromCountersExact());
+        return SaturatingMath.toInt(getToughnessBonusFromCountersExact());
     }
     // unclamped, so the stat total can be summed exactly before it is clamped once
     private long getToughnessBonusFromCountersExact() {
@@ -4582,17 +4582,17 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
 
         final int power = getNetPowerBreakdown().getTotal();
         if (negateCombatAssignedDamage()) {
-            // -Integer.MIN_VALUE wraps back to Integer.MIN_VALUE, so negate in long and clamp
-            return saturatedInt(-(long) power);
+            // -Integer.MIN_VALUE wraps back to Integer.MIN_VALUE
+            return SaturatingMath.negate(power);
         }
         return power;
     }
 
     public final int getTempPowerBoost() {
-        return saturatedInt(getTempPowerBoostExact());
+        return SaturatingMath.toInt(getTempPowerBoostExact());
     }
     public final int getTempToughnessBoost() {
-        return saturatedInt(getTempToughnessBoostExact());
+        return SaturatingMath.toInt(getTempToughnessBoostExact());
     }
     private long getTempPowerBoostExact() {
         // plain loop on purpose: Android's D8 desugars mapToLong(Pair::getLeft) on Integer values into a cast to Long (ClassCastException)
@@ -4609,11 +4609,6 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
             total += p.getRight();
         }
         return total;
-    }
-
-    /** Clamp a long to the int range instead of letting it wrap around (e.g. after repeated doubling). */
-    public static int saturatedInt(final long value) {
-        return (int) Math.max(Integer.MIN_VALUE, Math.min(Integer.MAX_VALUE, value));
     }
 
     public void addPTBoost(final int power, final int toughness, final long timestamp, final long staticId) {
@@ -6193,7 +6188,8 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
                 return 0;
             }
         }
-        return getLethal() - getDamage() - getTotalAssignedDamage();
+        // long: a clamped MIN_VALUE toughness minus marked damage would otherwise wrap to a huge positive value
+        return SaturatingMath.toInt((long) getLethal() - getDamage() - getTotalAssignedDamage());
     }
 
     public final int getExcessDamageValue(boolean withDeathtouch) {
@@ -6223,11 +6219,11 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
 
     public final int getDamage() {
-        int sum = 0;
+        long sum = 0;
         for (int i : damage.values()) {
             sum += i;
         }
-        return sum;
+        return SaturatingMath.toInt(sum);
     }
     public final void setDamage(int damage0) {
         if (getDamage() == damage0) { return; }
@@ -6263,7 +6259,7 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         this.hasBeenDealtExcessDamageThisTurn = bool;
     }
     public final void logExcessDamage(final int n) {
-        excessDamageThisTurnAmount += n;
+        excessDamageThisTurnAmount = SaturatingMath.add(excessDamageThisTurnAmount, n);
     }
     public final int getExcessDamageThisTurn() {
         return excessDamageThisTurnAmount;
@@ -6286,7 +6282,7 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
             return;
         }
         Logger.debug("{} was assigned {} damage by {}", this, assignedDamage0, sourceCard);
-        assignedDamageMap.merge(sourceCard, assignedDamage0, Integer::sum);
+        assignedDamageMap.merge(sourceCard, assignedDamage0, SaturatingMath::add);
         view.updateAssignedDamage(this);
     }
     public final void clearAssignedDamage() {
@@ -6296,11 +6292,11 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
 
     public final int getTotalAssignedDamage() {
-        int total = 0;
+        long total = 0;
         for (Integer assignedDamage : assignedDamageMap.values()) {
             total += assignedDamage;
         }
-        return total;
+        return SaturatingMath.toInt(total);
     }
 
     public final boolean canDamagePrevented(final GameEntity target, final boolean isCombat) {
@@ -6310,7 +6306,8 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     // This is used by the AI to forecast an effect (so it must not change the game state)
     @Override
     public final int staticReplaceDamage(final int damage, final Card source, final boolean isCombat) {
-        int restDamage = damage;
+        // long so stacked doublers can't wrap the forecast around
+        long restDamage = damage;
         for (Card c : getGame().getCardsIn(ZoneType.Battlefield)) {
             if (c.getName().equals("Sulfuric Vapors")) {
                 if (source.isSpell() && source.isRed()) {
@@ -6383,7 +6380,7 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         if (getName().equals("Phytohydra")) {
             return 0;
         }
-        return restDamage;
+        return SaturatingMath.toInt(restDamage);
     }
 
     /**
@@ -6429,7 +6426,7 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
                 damageType = DamageType.M1M1Counters;
             }
             else { // 120.3e
-                damage.merge(Objects.hash(source.getId(), source.getGameTimestamp()), damageIn, Integer::sum);
+                damage.merge(Objects.hash(source.getId(), source.getGameTimestamp()), damageIn, SaturatingMath::add);
                 view.updateDamage(this);
             }
 

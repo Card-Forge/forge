@@ -425,10 +425,11 @@ public class Player extends GameEntity implements Comparable<Player> {
     public final boolean setLife(final int newLife, final SpellAbility sa) {
         // CR 119.5
         boolean change = false;
+        // the difference can exceed the int range (e.g. from a negative life total to a huge one), clamp instead of wrapping
         if (life > newLife) {
-            change = loseLife(life - newLife, false, false, sa) > 0;
+            change = loseLife(SaturatingMath.subtract(life, newLife), false, false, sa) > 0;
         } else if (newLife > life) {
-            change = gainLife(newLife - life, sa == null ? null : sa.getHostCard(), sa);
+            change = gainLife(SaturatingMath.subtract(newLife, life), sa == null ? null : sa.getHostCard(), sa);
         }
         return change;
     }
@@ -481,11 +482,12 @@ public class Player extends GameEntity implements Comparable<Player> {
         }
 
         int oldLife = life;
-        life += lifeGain;
+        // a huge lifelink hit must not wrap the life total around to a negative value
+        life = SaturatingMath.add(life, lifeGain);
         view.updateLife(this);
         shareLifeWithTeam();
         boolean firstGain = lifeGainedTimesThisTurn == 0;
-        lifeGainedThisTurn += lifeGain;
+        lifeGainedThisTurn = SaturatingMath.add(lifeGainedThisTurn, lifeGain);
         lifeGainedTimesThisTurn++;
 
         // team mates need to be notified about life gained
@@ -553,7 +555,7 @@ public class Player extends GameEntity implements Comparable<Player> {
             return 0;
         }
 
-        life -= toLose;
+        life = SaturatingMath.subtract(life, toLose);
         view.updateLife(this);
         shareLifeWithTeam();
         if (manaBurn) {
@@ -563,7 +565,7 @@ public class Player extends GameEntity implements Comparable<Player> {
         }
 
         boolean firstLost = lifeLostThisTurn == 0;
-        lifeLostThisTurn += toLose;
+        lifeLostThisTurn = SaturatingMath.add(lifeLostThisTurn, toLose);
         // a chain of triggers that costs life ends by itself
         game.getStack().clearTriggerRepeats();
 
@@ -696,15 +698,16 @@ public class Player extends GameEntity implements Comparable<Player> {
 
         int poisonCounters = 0;
         if (infect) {
-            poisonCounters += amount;
+            poisonCounters = amount;
         }
         else {
             // rule 118.2. Damage dealt to a player normally causes that player to lose that much life.
-            simultaneousDamage += amount;
+            // several huge combat damage hits at once must not wrap around to a negative total
+            simultaneousDamage = SaturatingMath.add(simultaneousDamage, amount);
         }
 
         if (isCombat) {
-            poisonCounters += source.getKeywordMagnitude(Keyword.TOXIC);
+            poisonCounters = SaturatingMath.add(poisonCounters, source.getKeywordMagnitude(Keyword.TOXIC));
         }
 
         if (poisonCounters > 0) {
@@ -751,7 +754,8 @@ public class Player extends GameEntity implements Comparable<Player> {
     // TODO make this more generic in looking at the ReplacementEffects
     @Override
     public final int staticReplaceDamage(final int damage, final Card source, final boolean isCombat) {
-        int restDamage = damage;
+        // long so stacked doublers can't wrap the forecast around
+        long restDamage = damage;
 
         // TODO handle life loss replacement
 
@@ -837,7 +841,7 @@ public class Player extends GameEntity implements Comparable<Player> {
             }
         }
 
-        return restDamage;
+        return SaturatingMath.toInt(restDamage);
     }
 
     public final int processDamage() {
@@ -894,7 +898,11 @@ public class Player extends GameEntity implements Comparable<Player> {
         }
 
         final int oldValue = getCounters(counterType);
-        final int newValue = addAmount + oldValue;
+        // e.g. doubled poison/rad counters must not wrap around to a negative count
+        final int newValue = SaturatingMath.add(addAmount, oldValue);
+        if (newValue == oldValue) {
+            return;
+        }
         this.setCounters(counterType, newValue, source, fireEvents);
 
         if (counterType.is(CounterEnumType.RAD) && newValue > 0) {
@@ -2411,7 +2419,7 @@ public class Player extends GameEntity implements Comparable<Player> {
         return lifeGainedByTeamThisTurn;
     }
     public final void addLifeGainedByTeamThisTurn(int val) {
-        lifeGainedByTeamThisTurn += val;
+        lifeGainedByTeamThisTurn = SaturatingMath.add(lifeGainedByTeamThisTurn, val);
     }
 
     public final int getLifeGainedThisTurn() {
@@ -2957,7 +2965,7 @@ public class Player extends GameEntity implements Comparable<Player> {
         return damage == null ? 0 : damage;
     }
     public void addCommanderDamage(Card commander, int damage) {
-        commanderDamage.merge(commander, damage, Integer::sum);
+        commanderDamage.merge(commander, damage, SaturatingMath::add);
     }
 
     public ColorSet getCommanderColorID() {

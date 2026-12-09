@@ -7,6 +7,7 @@ import forge.game.card.Card;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
 import forge.util.Expressions;
+import forge.util.SaturatingMath;
 
 /**
  * TODO: Write javadoc for this type.
@@ -46,7 +47,7 @@ public class ReplaceLifeReduced extends ReplacementEffect {
         }
 
         if (hasParam("Result")) {
-            final int n = affected.getLife() - amount;
+            final int n = SaturatingMath.subtract(affected.getLife(), amount);
             String comparator = getParam("Result");
             final String operator = comparator.substring(0, 2);
             final int operandValue = Integer.parseInt(comparator.substring(2));

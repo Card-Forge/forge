@@ -236,7 +236,7 @@ public final class InputSelectTargets extends InputSyncronizedBase {
             if (maxTotalPower > 0) {
                 int soFar = Aggregates.sum(sa.getTargets().getTargetCards(), Card::getNetPower);
                 if (!sa.isTargeting(card)) {
-                    soFar += card.getNetPower();
+                    soFar = SaturatingMath.add(soFar, card.getNetPower());
                 }
                 if (soFar > maxTotalPower) {
                     showMessage(sa.getHostCard() + " - Cannot target this card (power limit exceeded)");
