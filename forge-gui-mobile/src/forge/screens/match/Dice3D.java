@@ -481,6 +481,15 @@ public class Dice3D implements Disposable {
         return rolling && time >= duration + hold;
     }
 
+    public boolean isSettled() {
+        return settled;
+    }
+
+    public void holdResult(float seconds) {
+        hold = seconds;
+        time = duration;
+    }
+
     public float getAlpha() {
         if (!rolling) {
             return 1f;

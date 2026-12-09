@@ -199,7 +199,7 @@ public class FDialog extends SkinnedDialog implements ITitleBarOwner, KeyEventDi
         else {
             KeyboardFocusManager.getCurrentKeyboardFocusManager().removeKeyEventDispatcher(this);
             if (isModal()) {
-                openModals.pop();
+                openModals.remove(this);
                 if (openModals.isEmpty()) {
                     backdropPanel.setVisible(false);
                     Singletons.getView().getNavigationBar().setMenuShortcutsEnabled(true);

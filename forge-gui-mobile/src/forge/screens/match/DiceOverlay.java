@@ -4,20 +4,27 @@ import java.lang.ref.WeakReference;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Queue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.assets.AssetManager;
+import com.badlogic.gdx.graphics.Color;
+import com.badlogic.gdx.graphics.GL20;
 import com.badlogic.gdx.graphics.Pixmap;
+import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.graphics.g2d.Batch;
+import com.badlogic.gdx.graphics.g2d.TextureRegion;
+import com.badlogic.gdx.math.Interpolation;
 import com.badlogic.gdx.math.Matrix4;
 import com.badlogic.gdx.math.MathUtils;
 import com.badlogic.gdx.utils.Disposable;
 import com.google.common.eventbus.Subscribe;
 
 import forge.Forge;
+import forge.assets.FSkinFont;
 import forge.game.Game;
 import forge.game.PlanarDice;
 import forge.game.event.GameEventRollDice;
@@ -25,6 +32,8 @@ import forge.game.event.GameEventRollDie;
 import forge.localinstance.properties.ForgeConstants;
 import forge.localinstance.properties.ForgePreferences.FPref;
 import forge.model.FModel;
+import forge.sound.SoundEffectType;
+import forge.sound.SoundSystem;
 
 /**
  * Plays queued 3D dice animations on the mobile match screen.
@@ -51,6 +60,7 @@ public class DiceOverlay implements Disposable {
     private static final String PLANAR_CHAOS = ForgeConstants.RES_DIR + "skins/default/planar_chaos.png";
     private static final int MAX_QUEUE = 4;      // extra rolls beyond this are skipped
     private static final float ROLL_TIME = 1.2f; // seconds of tumbling (plus Dice3D hold time)
+    private static final float OUTCOME_TIME = 1.2f;
     /** Safety net so a stalled render thread (app in background, etc.) can never freeze the game. */
     private static final long MAX_WAIT_MS = 4500;
 
@@ -68,6 +78,11 @@ public class DiceOverlay implements Disposable {
         }
     }
 
+    private record OutcomeParticle(float x, float y, float vx, float vy, float size, float life,
+            float delay, boolean streak) {}
+
+    private record OutcomeStyle(Color effect, Color face, Color outline) {}
+
     // Render thread only:
     private final Queue<Pending> queue = new ArrayDeque<>();
     private Pending current;
@@ -77,6 +92,15 @@ public class DiceOverlay implements Disposable {
     private float dieSize;      // on-screen size of one die in pixels
     private final Matrix4 savedProjection = new Matrix4();
     private final Matrix4 projection = new Matrix4();
+    private final Matrix4 savedTransform = new Matrix4();
+    private final Matrix4 labelTransform = new Matrix4();
+    private final List<OutcomeParticle> particles = new ArrayList<>();
+    private OutcomeStyle outcomeStyle;
+    private Texture softTexture;
+    private TextureRegion softRegion;
+    private FSkinFont outcomeFont;
+    private String outcomeLabel;
+    private float outcomeTime = -1f;
 
     private volatile Thread renderThread;
     private WeakReference<Game> attached = new WeakReference<>(null);
@@ -205,6 +229,7 @@ public class DiceOverlay implements Disposable {
                 }
                 d.roll(face, ROLL_TIME);
                 dice.add(d);
+                prepareOutcome(p.planar);
                 return;
             }
             skin = Dice3D.Skin.numbered(p.sides, cell);
@@ -226,6 +251,9 @@ public class DiceOverlay implements Disposable {
             d.dispose();
         }
         dice.clear();
+        particles.clear();
+        outcomeLabel = null;
+        outcomeTime = -1f;
         if (skin != null) {
             skin.dispose();
             skin = null;
@@ -251,6 +279,9 @@ public class DiceOverlay implements Disposable {
             if (dice.isEmpty()) {
                 return;
             }
+        }
+        if (outcomeTime >= 0f) {
+            outcomeTime += dt;
         }
         // the dice are rendered into FrameBuffers, which must not happen while Forge's batch is open
         final Batch fb = Forge.getGraphics().getBatch();
@@ -290,26 +321,208 @@ public class DiceOverlay implements Disposable {
 
         // borrow the batch: own pixel projection and colour, restored afterwards
         savedProjection.set(b.getProjectionMatrix());
+        savedTransform.set(b.getTransformMatrix());
         final float oldColor = b.getPackedColor();
+        final int srcColor = b.getBlendSrcFunc(), dstColor = b.getBlendDstFunc();
+        final int srcAlpha = b.getBlendSrcFuncAlpha(), dstAlpha = b.getBlendDstFuncAlpha();
+        final boolean wasBlending = b.isBlendingEnabled();
         projection.setToOrtho2D(0, 0, w, h);
         b.setProjectionMatrix(projection);
+        b.setTransformMatrix(labelTransform.idt());
         if (!wasDrawing) {
             b.begin();
         }
-        for (int i = 0; i < n; i++) {
-            Dice3D d = dice.get(i);
-            int row = i / cols;
-            int inRow = Math.min(cols, n - row * cols);
-            float x = (w - size * inRow) / 2f + (i % cols) * size; // short rows are centred
-            float y = top - row * size;
-            b.setColor(1f, 1f, 1f, d.getAlpha());
-            b.draw(d.getRegion(), x, y, size, size);
+        try {
+            for (int i = 0; i < n; i++) {
+                Dice3D d = dice.get(i);
+                int row = i / cols;
+                int inRow = Math.min(cols, n - row * cols);
+                float x = (w - size * inRow) / 2f + (i % cols) * size; // short rows are centred
+                float y = top - row * size;
+                b.setColor(1f, 1f, 1f, d.getAlpha());
+                b.draw(d.getRegion(), x, y, size, size);
+            }
+            if (current.planar != null) {
+                drawPlanarOutcome(b, w, top, size);
+            }
+        } finally {
+            if (!wasDrawing) {
+                b.end();
+            }
+            b.setPackedColor(oldColor);
+            b.setTransformMatrix(savedTransform);
+            b.setProjectionMatrix(savedProjection);
+            b.setBlendFunctionSeparate(srcColor, dstColor, srcAlpha, dstAlpha);
+            if (!wasBlending) {
+                b.disableBlending();
+            }
         }
-        if (!wasDrawing) {
-            b.end();
+    }
+
+    private void drawPlanarOutcome(Batch b, float width, float dieBottom, float size) {
+        Dice3D d = dice.get(0);
+        if (outcomeTime < 0f && d.isSettled() && !d.isDone()) {
+            // This frame shows the settled face. Reveal the label starting with the next frame.
+            d.holdResult(OUTCOME_TIME);
+            outcomeTime = 0f;
+            SoundEffectType sound = switch (current.planar) {
+                case Chaos -> SoundEffectType.ManaBurn;
+                case Planeswalk -> SoundEffectType.Planeswalker;
+                case Blank -> SoundEffectType.Discard;
+            };
+            SoundSystem.instance.play(sound, sound.isSynced());
         }
-        b.setPackedColor(oldColor);
-        b.setProjectionMatrix(savedProjection);
+        if (outcomeTime > 0f) {
+            drawOutcome(b, width, dieBottom, size, d.getAlpha());
+        }
+    }
+
+    private void prepareOutcome(PlanarDice result) {
+        outcomeLabel = Forge.getLocalizer().getMessageorUseDefault("lbl" + result.name(), result.name())
+            .toUpperCase(Locale.ROOT);
+        outcomeFont = FSkinFont.card(48).bold();
+        if (softTexture == null) {
+            createSoftTexture();
+        }
+        switch (result) {
+            case Chaos:
+                outcomeStyle = new OutcomeStyle(new Color(1f, 0.22f, 0.06f, 1f),
+                    new Color(1f, 0.88f, 0.55f, 1f), new Color(0.35f, 0.025f, 0.01f, 1f));
+                for (int i = 0; i < 44; i++) {
+                    float angle = MathUtils.random(0f, MathUtils.PI2);
+                    float speed = MathUtils.random(0.3f, 0.75f);
+                    particles.add(new OutcomeParticle(MathUtils.random(-0.2f, 0.2f), 0f,
+                        MathUtils.cos(angle) * speed, MathUtils.sin(angle) * speed,
+                        MathUtils.random(0.03f, 0.065f), MathUtils.random(0.55f, 1.1f),
+                        MathUtils.random(0f, 0.08f), true));
+                }
+                break;
+            case Planeswalk:
+                outcomeStyle = new OutcomeStyle(new Color(0.15f, 0.65f, 1f, 1f),
+                    new Color(0.9f, 0.98f, 1f, 1f), new Color(0.015f, 0.12f, 0.35f, 1f));
+                for (int i = 0; i < 32; i++) {
+                    float side = i % 2 == 0 ? -1f : 1f;
+                    boolean ray = i < 12;
+                    particles.add(new OutcomeParticle(side * MathUtils.random(0.2f, 0.35f),
+                        MathUtils.random(-0.12f, 0.12f), side * MathUtils.random(0.2f, 0.45f),
+                        MathUtils.random(-0.04f, 0.04f), ray ? MathUtils.random(0.35f, 0.65f) : 0.035f,
+                        MathUtils.random(0.75f, 1.1f), MathUtils.random(0f, 0.15f), ray));
+                }
+                break;
+            default:
+                outcomeStyle = new OutcomeStyle(new Color(0.6f, 0.65f, 0.72f, 1f),
+                    new Color(0.95f, 0.96f, 0.98f, 1f), new Color(0.07f, 0.08f, 0.1f, 1f));
+                for (int i = 0; i < 20; i++) {
+                    particles.add(new OutcomeParticle(MathUtils.random(-0.32f, 0.32f), MathUtils.random(-0.08f, 0.08f),
+                        MathUtils.random(-0.12f, 0.12f), MathUtils.random(0.04f, 0.14f),
+                        MathUtils.random(0.2f, 0.35f), 0.9f, i * 0.015f, false));
+                }
+                break;
+        }
+    }
+
+    private void createSoftTexture() {
+        int textureSize = 64;
+        float center = (textureSize - 1) / 2f;
+        Pixmap glow = new Pixmap(textureSize, textureSize, Pixmap.Format.RGBA8888);
+        glow.setBlending(Pixmap.Blending.None);
+        try {
+            for (int y = 0; y < textureSize; y++) {
+                for (int x = 0; x < textureSize; x++) {
+                    float radius = MathUtils.clamp(1f - (float)Math.hypot(x - center, y - center) / center, 0f, 1f);
+                    glow.setColor(1f, 1f, 1f, Interpolation.smooth.apply(radius));
+                    glow.drawPixel(x, y);
+                }
+            }
+            softTexture = new Texture(glow);
+            softTexture.setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear);
+            softRegion = new TextureRegion(softTexture);
+        } finally {
+            glow.dispose();
+        }
+    }
+
+    private void drawOutcome(Batch b, float width, float dieBottom, float size, float alpha) {
+        float intro = Interpolation.smooth.apply(Math.min(1f, outcomeTime / 0.18f));
+        float scale = Math.min(size * 0.14f / outcomeFont.getCapHeight(),
+            width * 0.82f / outcomeFont.getBounds(outcomeLabel).width);
+        float cx = width / 2f;
+        float cy = Math.max(size * 0.18f, dieBottom - size * 0.09f);
+        float opacity = intro * alpha;
+        b.enableBlending();
+        b.setBlendFunction(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+        drawGlow(b, Color.BLACK, opacity * 0.85f, cx, cy, size * 1.15f, size * 0.38f, 0f);
+        b.setBlendFunction(GL20.GL_SRC_ALPHA,
+            current.planar == PlanarDice.Blank ? GL20.GL_ONE_MINUS_SRC_ALPHA : GL20.GL_ONE);
+        float pulse = Math.max(0f, 1f - outcomeTime / 0.35f);
+        float expansion = Interpolation.pow3Out.apply(Math.min(1f, outcomeTime / 0.5f));
+        drawGlow(b, outcomeStyle.effect(), opacity * (0.25f + pulse), cx, cy,
+            size * (0.5f + expansion * 0.9f), size * (0.15f + expansion * 0.3f), 0f);
+        drawOutcomeParticles(b, cx, cy, size, opacity);
+        b.setBlendFunction(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+        drawOutcomeLabel(b, cx, cy, scale, intro, opacity);
+    }
+
+    private void drawOutcomeLabel(Batch b, float cx, float cy, float scale, float intro, float opacity) {
+        float labelScale = scale * (0.85f + 0.15f * intro);
+        labelTransform.idt().translate(cx, cy, 0f).scale(labelScale, labelScale, 1f);
+        b.setTransformMatrix(labelTransform);
+        float textWidth = outcomeFont.getBounds(outcomeLabel).width;
+        float x = -textWidth / 2f;
+        float y = outcomeFont.getCapHeight() / 2f;
+        float outline = 2.2f / labelScale;
+        outcomeStyle.outline().a = opacity;
+        // Follow Graphics.drawOutlinedText's offset passes, with a stroke sized in screen pixels.
+        for (int i = 0; i < 8; i++) {
+            float angle = i * MathUtils.PI / 4f;
+            outcomeFont.draw(b, outcomeLabel, outcomeStyle.outline(), x + MathUtils.cos(angle) * outline,
+                y + MathUtils.sin(angle) * outline, textWidth, false, 0);
+        }
+        outcomeStyle.face().a = opacity;
+        outcomeFont.draw(b, outcomeLabel, outcomeStyle.face(), x, y, textWidth, false, 0);
+    }
+
+    private void drawGlow(Batch b, Color color, float alpha, float x, float y, float w, float h, float angle) {
+        b.setColor(color.r, color.g, color.b, alpha);
+        b.draw(softRegion, x - w / 2f, y - h / 2f, w / 2f, h / 2f, w, h, 1f, 1f, angle);
+    }
+
+    private void drawOutcomeParticles(Batch b, float cx, float cy, float size, float alpha) {
+        for (OutcomeParticle p : particles) {
+            float age = outcomeTime - p.delay();
+            if (age <= 0f || age >= p.life()) {
+                continue;
+            }
+            float t = age / p.life();
+            float x = cx + size * (p.x() + p.vx() * age);
+            float y = cy + size * (p.y() + p.vy() * age);
+            float w = size * p.size();
+            float h = w;
+            float opacity = (1f - t * t) * alpha;
+            float angle = 0f;
+            switch (current.planar) {
+                case Chaos:
+                    y -= size * 0.18f * age * age;
+                    angle = MathUtils.atan2(p.vy() - 0.36f * age, p.vx()) * MathUtils.radiansToDegrees;
+                    h = w * (1f - t * 0.5f);
+                    w = h * 3f;
+                    break;
+                case Planeswalk:
+                    w *= 0.6f + t;
+                    h = p.streak() ? size * 0.035f : w;
+                    break;
+                default:
+                    x += size * 0.035f * MathUtils.sin(age * 5f + p.x() * 12f);
+                    w *= 0.5f + t * 1.8f;
+                    h = w * 0.7f;
+                    opacity *= 0.85f;
+                    break;
+            }
+            drawGlow(b, outcomeStyle.effect(), opacity, x, y, w, h, angle);
+            if (current.planar != PlanarDice.Blank) {
+                drawGlow(b, outcomeStyle.face(), opacity * 0.9f, x, y, w * 0.55f, h * 0.45f, angle);
+            }
+        }
     }
 
     public boolean isActive() {
@@ -328,6 +541,11 @@ public class DiceOverlay implements Disposable {
     public void dispose() {
         releaseQueue();
         finishCurrent();
+        if (softTexture != null) {
+            softTexture.dispose();
+            softTexture = null;
+            softRegion = null;
+        }
         Dice3D.releaseShared();
     }
 }

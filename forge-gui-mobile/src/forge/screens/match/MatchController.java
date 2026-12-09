@@ -693,6 +693,7 @@ public class MatchController extends NetworkGuiGame {
     public void afterGameEnd() {
         super.afterGameEnd();
         FThreads.invokeInEdtNowOrLater(() -> {
+            DiceOverlay.getInstance().skipAll();
             CardZoom.resetForMatchEnd();
             Forge.back(true);
             if (Forge.disposeTextures)
@@ -752,6 +753,12 @@ public class MatchController extends NetworkGuiGame {
     @Override
     public void message(final String message, final String title) {
         SOptionPane.showMessageDialog(message, title);
+    }
+
+    @Override
+    public boolean showPlanarDiceResult(final CardView source, final String message, final String title) {
+        // DiceOverlay presents the result as part of the roll animation.
+        return true;
     }
 
     @Override

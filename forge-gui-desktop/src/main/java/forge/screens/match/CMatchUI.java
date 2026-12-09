@@ -1520,6 +1520,11 @@ public final class CMatchUI
     }
 
     @Override
+    public boolean showPlanarDiceResult(final CardView source, final String message, final String title) {
+        return FOptionPane.showTimedMessageDialog(message, title, PLANAR_DICE_RESULT_TIMEOUT_MS);
+    }
+
+    @Override
     public void showErrorDialog(final String message, final String title) {
         SOptionPane.showErrorDialog(message, title);
     }
