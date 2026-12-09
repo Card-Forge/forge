@@ -134,7 +134,7 @@
     {
       "type": "TextButton",
       "name": "openmap",
-      "text": "[%80]tr(lblZoom)",
+      "text": "[%80]tr(lblMap)",
       "binding": "Map",
       "width": 80,
       "height": 20,

@@ -2155,7 +2155,14 @@ public class PlayerControllerAi extends PlayerController {
     @Override
     public int chooseNumberForKeywordCost(SpellAbility sa, Cost cost, KeywordInterface keyword, String prompt, int max) {
         if (sa.hasOptionalKeywordAmount(keyword)) {
-            return Math.min(sa.getOptionalKeywordAmount(keyword), max);
+            final int selectedAmount = sa.getOptionalKeywordAmount(keyword);
+            if (keyword.getKeyword() != Keyword.MULTIKICKER || selectedAmount > 0) {
+                return Math.min(selectedAmount, max);
+            }
+            // A zero multikicker amount can be left on the selected ability by an earlier
+            // feasibility check. Re-evaluate it now, while the real cast cost is being assembled,
+            // so a zero-mana permanent such as Everflowing Chalice is not cast without a charge.
+            max = Math.min(max, 10); // keep the same bound used by PermanentAi's multikicker probe
         }
         // TODO: improve the logic depending on the keyword and the playability of the cost-modified SA (enough targets present etc.)
         if (keyword.getKeyword() == Keyword.CASUALTY
