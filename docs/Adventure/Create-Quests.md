@@ -56,6 +56,8 @@ Most objectives happen at one point of interest (POI), which the game picks when
 
 If no POI matches `POITags`, the stage has no target.
 
+A POI in `points_of_interest.json` can list `questFlagsToActivate`, for example `[{ "key": "mainQuest", "op": "!=", "val": 1 }]`. It stays off the map until every entry holds. `op` takes the same values as dialog flag conditions and defaults to `>=`.
+
 When the player accepts a quest, the dungeons its stages target are restored, so a cleared dungeon can be done again. The map the player is in, and the target of a `Fetch` stage whose items the player holds, are left alone. A quest from a dialog does this once until it is completed.
 
 # Objectives
