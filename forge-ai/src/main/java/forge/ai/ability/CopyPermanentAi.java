@@ -7,6 +7,7 @@ import forge.game.GameEntity;
 import forge.game.ability.AbilityKey;
 import forge.game.ability.AbilityUtils;
 import forge.game.card.*;
+import forge.game.cost.Cost;
 import forge.game.phase.PhaseHandler;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
@@ -14,6 +15,7 @@ import forge.game.player.PlayerActionConfirmMode;
 import forge.game.player.PlayerCollection;
 import forge.game.spellability.SpellAbility;
 import forge.game.zone.ZoneType;
+import forge.util.collect.FCollectionView;
 
 import java.util.Collection;
 import java.util.List;
@@ -223,6 +225,25 @@ public class CopyPermanentAi extends SpellAbilityAi {
         }
 
         return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+    }
+
+    /**
+     * Do not pay for a copy that would immediately be lost to the legend rule. This matters for
+     * non-targeted copy effects such as Springheart Nantuko, whose copy target is supplied through
+     * Defined$ rather than the targeting logic above. Respect effects that currently ignore the
+     * legend rule (for example, Mirror Gallery).
+     */
+    @Override
+    public boolean willPayUnlessCost(Player payer, SpellAbility sa, Cost cost, boolean alreadyPaid,
+                                     FCollectionView<Player> payers) {
+        if (!alreadyPaid && !sa.hasParam("NonLegendary") && sa.hasParam("Defined")) {
+            for (final Card defined : AbilityUtils.getDefinedCards(sa.getHostCard(), sa.getParam("Defined"), sa)) {
+                if (!defined.ignoreLegendRule() && payer.isCardInPlay(defined.getName())) {
+                    return false;
+                }
+            }
+        }
+        return super.willPayUnlessCost(payer, sa, cost, alreadyPaid, payers);
     }
     
     /* (non-Javadoc)
