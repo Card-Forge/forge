@@ -128,7 +128,9 @@ public class Player extends GameEntity implements Comparable<Player> {
     private List<Card> sacrificedThisTurn = new ArrayList<>();
     private List<Card> playedLandsThisTurn = new ArrayList<>();
 
-    private int simultaneousDamage = 0;
+    // kept as long: several huge damage packets can add up beyond the int range, and the full total still matters
+    // for the resulting life total (e.g. two Integer.MAX_VALUE hits on a player at Integer.MAX_VALUE life)
+    private long simultaneousDamage = 0;
 
     private int lastTurnNr = 0;
 
@@ -458,8 +460,13 @@ public class Player extends GameEntity implements Comparable<Player> {
         return life;
     }
 
-    public final boolean gainLife(int lifeGain, final Card source, final SpellAbility sa) {
-        return gainLife(lifeGain, 0L, source, sa);
+    /**
+     * @param lifeGain may exceed the int range (e.g. a lifelink source that dealt damage to several recipients);
+     * it is still a single gain and is only clamped where the resulting life total or an int amount needs it.
+     */
+    public final boolean gainLife(final long lifeGain, final Card source, final SpellAbility sa) {
+        final int step = SaturatingMath.toInt(lifeGain);
+        return gainLife(step, lifeGain - step, source, sa);
     }
 
     /**
@@ -734,8 +741,8 @@ public class Player extends GameEntity implements Comparable<Player> {
         }
         else {
             // rule 118.2. Damage dealt to a player normally causes that player to lose that much life.
-            // several huge combat damage hits at once must not wrap around to a negative total
-            simultaneousDamage = SaturatingMath.add(simultaneousDamage, amount);
+            // several huge damage hits at once must not wrap around, and must not be cut off at the int limit either
+            simultaneousDamage += amount;
         }
 
         if (isCombat) {
@@ -877,9 +884,12 @@ public class Player extends GameEntity implements Comparable<Player> {
     }
 
     public final int processDamage() {
-        int lost = loseLife(simultaneousDamage, true, false, null);
+        // the accumulated damage can exceed the int range: it is still one life loss, the part that does not fit
+        // into the int amount travels along as "excess" and is applied in that same operation
+        final long total = simultaneousDamage;
         simultaneousDamage = 0;
-        return lost;
+        final int step = SaturatingMath.toInt(total);
+        return loseLife(step, total - step, true, false, null);
     }
 
     /**

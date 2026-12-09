@@ -2817,7 +2817,9 @@ public class GameAction {
         // Actually deal damage according to replaced damage map
         for (Map.Entry<Card, Map<GameEntity, Integer>> et : damageMap.rowMap().entrySet()) {
             final Card sourceLKI = et.getKey();
-            int sum = 0;
+            // one source can hit several recipients: the combined damage may exceed the int range and the whole
+            // amount is needed for the lifelink gain
+            long sum = 0;
             for (Map.Entry<GameEntity, Integer> e : et.getValue().entrySet()) {
                 if (e.getValue() <= 0) {
                     continue;

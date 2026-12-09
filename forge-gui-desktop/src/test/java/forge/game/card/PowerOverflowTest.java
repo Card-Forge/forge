@@ -617,4 +617,77 @@ public class PowerOverflowTest extends AITest {
         AssertJUnit.assertEquals(40, p.getLife());
         AssertJUnit.assertEquals(1, listener.events);
     }
+
+    // ===================================================================================== beyond the int range
+
+    private void dealDamage(Game game, CardDamageTable dmg) {
+        game.getAction().dealDamage(false, dmg, new CardDamageTable(), new GameEntityCounterTable(), null);
+    }
+
+    @Test
+    public void simultaneousDamageBeyondTheIntRangeStillReducesLife() {
+        Game game = initAndCreateGame();
+        Player attackerOwner = game.getPlayers().get(0);
+        Player defender = game.getPlayers().get(1);
+        Card a = addCard("Grizzly Bears", attackerOwner);
+        Card b = addCard("Runeclaw Bear", attackerOwner);
+
+        defender.gainLife(Integer.MAX_VALUE, a, null);
+        AssertJUnit.assertEquals(Integer.MAX_VALUE, defender.getLife());
+
+        CardDamageTable dmg = new CardDamageTable();
+        dmg.put(a, defender, Integer.MAX_VALUE);
+        dmg.put(b, defender, Integer.MAX_VALUE);
+        dealDamage(game, dmg);
+
+        // the total damage (2^32 - 2) does not fit an int, but the resulting life total does:
+        // MAX - (2 * MAX) = -MAX. A damage accumulator clamped at MAX would leave the player at 0 instead.
+        AssertJUnit.assertEquals(-Integer.MAX_VALUE, defender.getLife());
+        // what a statistic or trigger can carry is still capped at the int limit
+        AssertJUnit.assertEquals(Integer.MAX_VALUE, defender.getLifeLostThisTurn());
+    }
+
+    @Test
+    public void lifelinkTotalOverSeveralRecipientsBeyondTheIntRangeIsGained() {
+        Game game = initAndCreateGame();
+        Player owner = game.getPlayers().get(0);
+        Player defender = game.getPlayers().get(1);
+        Card lifelinker = addCard("Grizzly Bears", owner);
+        lifelinker.addIntrinsicKeyword("Lifelink");
+        Card victim = addCard("Runeclaw Bear", defender);
+
+        owner.setLife(Integer.MIN_VALUE, null);
+        AssertJUnit.assertEquals(Integer.MIN_VALUE, owner.getLife());
+
+        CardDamageTable dmg = new CardDamageTable();
+        dmg.put(lifelinker, defender, Integer.MAX_VALUE);
+        dmg.put(lifelinker, victim, Integer.MAX_VALUE);
+        dealDamage(game, dmg);
+
+        // the combined damage is 2^32 - 2: as an int it wraps to -2 (lifelink skipped) and clamped to MAX it
+        // would only get the owner to -1. The whole amount gives MIN + (2^32 - 2) = MAX - 1.
+        AssertJUnit.assertEquals(Integer.MAX_VALUE - 1, owner.getLife());
+    }
+
+    @Test
+    public void totalPowerAndToughnessBeyondTheIntRangeIsComparedExactly() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(0);
+        Card bears = bearsFor(game);
+        bears.setCounters(CounterEnumType.P2P2, HUGE);
+
+        AssertJUnit.assertEquals(Integer.MAX_VALUE, bears.getNetPower());
+        AssertJUnit.assertEquals(Integer.MAX_VALUE, bears.getNetToughness());
+
+        // the real total is 2^32 - 2, which is more than Integer.MAX_VALUE
+        AssertJUnit.assertFalse(bears.isValid("Creature.totalPT_LE2147483647", p, bears, null));
+        AssertJUnit.assertFalse(bears.isValid("Creature.totalPT_EQ2147483647", p, bears, null));
+        AssertJUnit.assertTrue(bears.isValid("Creature.totalPT_GT2147483647", p, bears, null));
+        AssertJUnit.assertTrue(bears.isValid("Creature.totalPT_GE2147483647", p, bears, null));
+
+        // ordinary totals are unchanged
+        Card small = addCard("Grizzly Bears", p);
+        AssertJUnit.assertTrue(small.isValid("Creature.totalPT_LE4", p, small, null));
+        AssertJUnit.assertFalse(small.isValid("Creature.totalPT_LE3", p, small, null));
+    }
 }
