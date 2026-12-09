@@ -8,6 +8,7 @@ import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.graphics.g2d.Batch;
 import com.badlogic.gdx.graphics.g2d.BitmapFont;
 import com.badlogic.gdx.graphics.g2d.GlyphLayout;
+import com.badlogic.gdx.graphics.g2d.Sprite;
 import com.badlogic.gdx.graphics.g2d.TextureRegion;
 import com.badlogic.gdx.math.Vector2;
 import com.badlogic.gdx.scenes.scene2d.Actor;
@@ -89,6 +90,7 @@ public class MapViewScene extends UIScene {
     private boolean tooltipPinned;
     private TextArea noteField;
     private static final float NOTE_WIDTH = 180;
+    private static final float INSET_SIZE = 44;
     private final IntSet swallowKeyUp = new IntSet();
     private static final int SEARCH_RESULTS = 5;
     // Height of a row of map buttons plus a margin
@@ -99,6 +101,7 @@ public class MapViewScene extends UIScene {
     private final Table searchBox = new Table();
     private final Table searchResults = new Table();
     private final Drawable searchShade = Controls.getSkin().newDrawable("white-pixel", new Color(0, 0, 0, 0.12f));
+    private final Drawable insetFrame = Controls.getSkin().newDrawable("pressedMap", new Color(0.85f, 0.85f, 0.85f, 1));
     private final TextraLabel searchTagLabel = Controls.newTextraLabel("");
     private final Container<Container<TextraLabel>> searchTag = new Container<>(new Container<>(searchTagLabel));
     private final List<PointOfInterest> searchMatches = Lists.newArrayList();
@@ -236,7 +239,22 @@ public class MapViewScene extends UIScene {
         tooltip.setTouchable(pinned ? Touchable.enabled : Touchable.disabled);
         String title = changes.isVisited() ? poi.getDisplayName() : "[/]" + Forge.getLocalizer().getMessage("lblMapUnexplored");
         TextraLabel titleLabel = Controls.newTextraLabel("[BLACK]" + title);
-        tooltip.add(titleLabel).left();
+        Actor heading = titleLabel;
+        float insetWidth = 0;
+        if (changes.isVisited()) {
+            Sprite sprite = poi.getSprite();
+            float largest = Math.max(sprite.getRegionWidth(), sprite.getRegionHeight());
+            // whole-number scales keep the pixel art even
+            float scale = largest <= 16 ? 2 : largest > INSET_SIZE - 8 ? 0.5f : 1;
+            Container<Image> inset = new Container<>(new Image(sprite)).size(sprite.getRegionWidth() * scale, sprite.getRegionHeight() * scale);
+            inset.setBackground(insetFrame);
+            Table row = new Table();
+            row.add(inset).size(INSET_SIZE);
+            row.add(titleLabel).padLeft(6);
+            heading = row;
+            insetWidth = INSET_SIZE + 6;
+        }
+        tooltip.add(heading).left();
         TextraLabel star = null;
         if (pinned || changes.isBookmarked()) {
             star = Controls.newTextraLabel(changes.isBookmarked() ? "[+Star]" : "[#7a7a7a][+Star]");
@@ -265,7 +283,7 @@ public class MapViewScene extends UIScene {
             track.pack();
         }
         TextraLabel starLabel = star, trackLabel = track;
-        float minWidth = 8 + titleLabel.getPrefWidth() + 8 + (star == null ? 0 : star.getWidth() + 2) + (track == null ? 0 : track.getWidth() + 2) + 8;
+        float minWidth = 8 + insetWidth + titleLabel.getPrefWidth() + 8 + (star == null ? 0 : star.getWidth() + 2) + (track == null ? 0 : track.getWidth() + 2) + 8;
         boolean cleared = WorldSave.getCurrentSave().isPointOfInterestCleared(poi.getID());
         if (cleared) {
             tooltip.row();
@@ -983,6 +1001,10 @@ public class MapViewScene extends UIScene {
 
     @Override
     public void enter() {
+        ui.fitToUICanvas();
+        // the pane is added in code, so it follows the layout's map element after a UI scaling change
+        Actor map = ui.findActor("map");
+        scroll.setSize(map.getWidth(), map.getHeight());
         World world = WorldSave.getCurrentSave().getWorld();
         Pixmap biomeImage = world.getBiomeImage();
         List<PointOfInterest> cleared = Lists.newArrayList();

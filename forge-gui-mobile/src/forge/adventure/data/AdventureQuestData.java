@@ -231,13 +231,6 @@ public class AdventureQuestData implements Serializable {
                 stage.setTargetPOI(poiTokens, this.name);
         }
 
-        if (stage.getTargetPOI() != null && stage.getTargetPOI().getData().isDungeon()) {
-            //todo: decide how to handle this in "anyPOI" scenarios
-            // Reset root and all connected floors so previously cleared dungeons respawn for the quest
-            PointOfInterest target = stage.getTargetPOI();
-            PointOfInterestChanges.resetDeletedObjectsRecursive(target.getID(), target.getData().map);
-        }
-
         PointOfInterest temp = stage.getTargetPOI();
         if (temp != null) {
             poiTokens.put("$(poi_" + stage.id + ")", temp);
@@ -252,6 +245,22 @@ public class AdventureQuestData implements Serializable {
         otherTokens.put("$(playername)", Current.player().getName());
         otherTokens.put("$(currentbiome)", GameScene.instance().getAdventurePlayerLocation(false,true));
         otherTokens.put("$(playerrace)", Current.player().raceName());
+    }
+
+    /** Respawns the quest's target dungeons. A dialog quest does this once until completed, so abandoning it cannot farm a dungeon. */
+    public void resetTargetDungeons() {
+        if (sourceID.isEmpty() && !Current.player().claimDungeonReset(getID()))
+            return;
+        PointOfInterest here = MapStage.getInstance().isInMap() ? TileMapScene.instance().rootPoint : null;
+        Set<String> resetIDs = new HashSet<>();
+        for (AdventureQuestStage stage : stages) {
+            PointOfInterest target = stage.getTargetPOI();
+            if (target == null || !target.getData().isDungeon() || stage.hasRequiredFetchItems())
+                continue;
+            if (here != null && target.getID().equals(here.getID()) || !resetIDs.add(target.getID()))
+                continue;
+            PointOfInterestChanges.resetDeletedObjectsRecursive(target.getID(), target.getData().map);
+        }
     }
 
     public void replaceTokens(){
@@ -438,14 +447,16 @@ public class AdventureQuestData implements Serializable {
             if (s.getStatus() == INACTIVE){
                 s.checkPrerequisites(getCompletedStageIDs());
                 if (s.getStatus() == ACTIVE) {
-                    if (s.hasRequiredFetchItems()) {
-                        s.handleEvent(new AdventureQuestEvent());
-                    }
+                    s.completeIfConditionHolds();
                     AdventureQuestController.instance().addQuestSprites(s);
                     showNotification = true;
                 }
+            } else {
+                s.completeIfConditionHolds();
             }
         }
+        if (stages.length > 0 && getCompletedStageIDs().size() == stages.length)
+            completed = true;
         if (showNotification) {
             StringBuilder description = new StringBuilder();
             description.append("[!]").append(name).append("[]");
