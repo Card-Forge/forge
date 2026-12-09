@@ -331,7 +331,9 @@ public class PlayerStatisticScene extends UIScene {
     @Override
     public boolean back(){
         Adventure.getInstance().renderTransitionScreen = true;
-        Forge.switchScene(lastGameScene==null?GameScene.instance():lastGameScene);
+        Scene target = lastGameScene == null ? GameScene.instance() : lastGameScene;
+        if (!Forge.switchBackTo(target))
+            Forge.switchScene(target);
         return true;
     }
 

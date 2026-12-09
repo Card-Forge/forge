@@ -5,20 +5,27 @@ import forge.util.Localizer;
 import forge.ImageCache;
 import forge.ImageKeys;
 import forge.gamemodes.rogue.*;
+import forge.gamemodes.rogue.RoguePlaneboundDeckGenerator.ActConfiguration;
 import forge.gamemodes.rogue.effect.*;
 import forge.gamemodes.rogue.flow.RogueStart;
 import forge.gamemodes.rogue.npc.NPC;
+import forge.gui.FThreads;
 import forge.gui.GuiBase;
 import forge.gui.framework.EDocID;
 import forge.gui.framework.ICDoc;
+import forge.gui.util.SGuiChoose;
+import forge.item.PaperCard;
 import forge.localinstance.properties.ForgePreferences;
 import forge.screens.home.CHomeUI;
 import forge.toolbox.FOptionPane;
+import java.io.IOException;
+import java.nio.file.Path;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import javax.swing.SwingUtilities;
+import org.tinylog.Logger;
 
 /**
  * Controls the Rogue Commander start screen. Handles commander selection via card carousel and new run
@@ -45,6 +52,7 @@ public enum CSubmenuRogueStart implements ICDoc {
     view.getBtnStats().addActionListener(e -> openStats());
     view.getBtnAether().addActionListener(e -> openAether());
     view.getBtnHistory().addActionListener(e -> openHistory());
+    view.getBtnGeneratePlanebound().addActionListener(e -> generatePlanebound());
     view.getChkCustomRuns().addItemListener(e -> onCustomRunsToggled());
     for (CustomRunModification modification : CustomRunModification.values()) {
       view.getChkCustomModification(modification).addItemListener(
@@ -71,6 +79,34 @@ public enum CSubmenuRogueStart implements ICDoc {
 
   private void openHistory() {
     CHomeUI.SINGLETON_INSTANCE.itemClick(EDocID.HOME_ROGUEHISTORY);
+  }
+
+  private void generatePlanebound() {
+    ActConfiguration act = SGuiChoose.oneOrNone("Select an Act", ActConfiguration.values(),
+        null, ActConfiguration::getDisplayName);
+    if (act == null) {
+      return;
+    }
+
+    List<PaperCard> commanders = new CommanderSelectionDialog().show();
+    if (commanders.isEmpty()) {
+      return;
+    }
+
+    view.getBtnGeneratePlanebound().setEnabled(false);
+    FThreads.invokeInBackgroundThread(() -> {
+      try {
+        Path saved = RoguePlaneboundDeckGenerator.generateAndSave(commanders, act);
+        FThreads.invokeInEdtLater(() -> FOptionPane.showMessageDialog(
+            "Saved " + saved.toAbsolutePath(), "Generate Planebound"));
+      } catch (IOException | RuntimeException e) {
+        Logger.warn(e, "Could not generate Planebound deck for {}", commanders.get(0).getName());
+        FThreads.invokeInEdtLater(() -> FOptionPane.showErrorDialog(
+            "Could not generate the Planebound deck. " + e.getMessage(), "Generate Planebound"));
+      } finally {
+        FThreads.invokeInEdtLater(() -> view.getBtnGeneratePlanebound().setEnabled(true));
+      }
+    });
   }
 
   private void devToggleUnlockAll() {

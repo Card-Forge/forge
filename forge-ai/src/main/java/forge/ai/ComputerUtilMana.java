@@ -173,7 +173,11 @@ public class ComputerUtilMana {
                 // TODO check TriggersWhenSpent: decrease score depending on context
             }
             else if (!ability.isTrigger() && ability.isPossible()) {
-                score += 13; //add 13 for any non-mana activated abilities
+                // don't bother leaving up non-mana abilities of cards like Ugin's Labyrinth or the cycle-lrw-hideaway-land cards
+                // if there's nothing exiled with them anymore
+                if (!"ExiledWith".equals(ability.getParam("Defined")) || card.hasExiledCard()) {
+                    score += 13; //add 13 for any non-mana activated abilities
+                }
             }
         }
 

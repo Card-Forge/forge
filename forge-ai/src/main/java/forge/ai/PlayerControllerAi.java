@@ -1257,7 +1257,7 @@ public class PlayerControllerAi extends PlayerController {
     @Override
     public List<AbilitySub> chooseModeForAbility(SpellAbility sa, List<AbilitySub> possible, int min, int num, boolean allowRepeat) {
         AbilitySub untapMode = null;
-        if (forge.ai.simulation.FlickerLoopPlan.untapsMana(sa.getHostCard()) > 0 && forge.ai.simulation.FlickerLoopPlan.lotusLoop(player)) {
+        if (forge.ai.simulation.FlickerLoopPlan.untapGoal(player, sa.getHostCard()) != null) {
             for (final AbilitySub mode : possible) {
                 if (mode.getApi() == ApiType.Untap) {
                     untapMode = mode; // untap the Gilded Lotus
@@ -1309,6 +1309,10 @@ public class PlayerControllerAi extends PlayerController {
         // You may switch on sa.getApi() here and use sa.getParam("AILogic")
         CardCollectionView hand = player.getCardsIn(ZoneType.Hand);
         if (sa.getApi() == ApiType.Mana) {
+            final byte wantedColor = forge.ai.simulation.AuraUntapLoopPlan.wantedColor(player, sa);
+            if (wantedColor != 0 && (colors.getColor() & wantedColor) != 0) {
+                return wantedColor; // the colour that the untap of an Aura on this creature asks for
+            }
             final byte flickerColor = forge.ai.simulation.FlickerLoopPlan.flickerColor(player);
             // a coloured shard (the {R} of a Fireball) is paid with its own colour; only a generic one takes the flicker's colour
             if (flickerColor != 0 && (shardBeingPaid == null || shardBeingPaid.isGeneric()) && sa.getHostCard() != null && sa.getHostCard().equals(forge.ai.simulation.FlickerLoopPlan.lotus(player))
@@ -1652,9 +1656,10 @@ public class PlayerControllerAi extends PlayerController {
             if (!CharmEffect.makeChoices(sa)) {
                 return false;
             }
-            if (forge.ai.simulation.FlickerLoopPlan.untapsMana(host) > 0 && forge.ai.simulation.FlickerLoopPlan.lotusLoop(player)) {
-                // the flicker loop: the chosen Untap mode is aimed at the big mana source right here
-                final Card lotus = forge.ai.simulation.FlickerLoopPlan.lotus(player);
+            final Card untapGoal = forge.ai.simulation.FlickerLoopPlan.untapGoal(player, host);
+            if (untapGoal != null) {
+                // the flicker and copy loops: the chosen Untap mode is aimed at the big mana source or the copy engine right here
+                final Card lotus = untapGoal;
                 for (SpellAbility sub = sa.getSubAbility(); sub != null; sub = sub.getSubAbility()) {
                     if (sub.getApi() == ApiType.Untap && sub.usesTargeting()) {
                         sub.resetTargets();
@@ -2150,7 +2155,14 @@ public class PlayerControllerAi extends PlayerController {
     @Override
     public int chooseNumberForKeywordCost(SpellAbility sa, Cost cost, KeywordInterface keyword, String prompt, int max) {
         if (sa.hasOptionalKeywordAmount(keyword)) {
-            return Math.min(sa.getOptionalKeywordAmount(keyword), max);
+            final int selectedAmount = sa.getOptionalKeywordAmount(keyword);
+            if (keyword.getKeyword() != Keyword.MULTIKICKER || selectedAmount > 0) {
+                return Math.min(selectedAmount, max);
+            }
+            // A zero multikicker amount can be left on the selected ability by an earlier
+            // feasibility check. Re-evaluate it now, while the real cast cost is being assembled,
+            // so a zero-mana permanent such as Everflowing Chalice is not cast without a charge.
+            max = Math.min(max, 10); // keep the same bound used by PermanentAi's multikicker probe
         }
         // TODO: improve the logic depending on the keyword and the playability of the cost-modified SA (enough targets present etc.)
         if (keyword.getKeyword() == Keyword.CASUALTY

@@ -98,8 +98,6 @@ public enum ProtocolMethod implements IHasForgeLog {
     reorderHand               (Mode.CLIENT, Void.TYPE, CardView.class, Integer.TYPE),
     requestResync             (Mode.CLIENT, Void.TYPE),
     sendYieldUpdate           (Mode.CLIENT, Void.TYPE, YieldUpdate.class),
-    setRememberedActions      (Mode.MACRO, Void.TYPE),
-    nextRememberedAction      (Mode.MACRO, Void.TYPE),
     repeatRememberedActions   (Mode.MACRO, Void.TYPE);
 
     private enum Mode {

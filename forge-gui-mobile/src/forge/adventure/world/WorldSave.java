@@ -90,6 +90,17 @@ public class WorldSave {
         return changes;
     }
 
+    // Read-only lookup: a POI with no saved changes gets an empty object that is not stored
+    public PointOfInterestChanges peekPointOfInterestChanges(String id) {
+        PointOfInterestChanges changes = pointOfInterestChanges.get(id);
+        return changes != null ? changes : new PointOfInterestChanges();
+    }
+
+    public boolean isPointOfInterestCleared(String id) {
+        PointOfInterestChanges changes = pointOfInterestChanges.get(id);
+        return changes != null && changes.isCleared();
+    }
+
     static public boolean load(int currentSlot) {
         JSONStringLoader.clearCache();
         CardUtil.clearPriceCache();

@@ -198,7 +198,7 @@
 				{
 					&quot;name&quot;: &quot;Your chickens are saved. The cows and pigs had already been made meals of, I'm afraid.&quot;,
                     &quot;text&quot;: &quot;'Well, we'll take what we can get! Better than starving, that's for sure! Thank you, hero. Not everyone would take the time to help the littlefolk like you have.'&quot;,
-					&quot;action&quot;: [ { &quot;deleteMapObject&quot;: -1 },
+					&quot;action&quot;: [{&quot;setQuestFlag&quot;: {&quot;key&quot;: &quot;RoL_Quest114_TurnedIn&quot;, &quot;val&quot;: 1}},  { &quot;deleteMapObject&quot;: -1 },
                     {&quot;grantRewards&quot;: [
 						{&quot;type&quot;: &quot;life&quot;, &quot;count&quot;: 1},
 						{ &quot;type&quot;: &quot;card&quot;, &quot;cardName&quot;: &quot;Chicken Egg&quot;, &quot;count&quot;: 1 },
@@ -220,7 +220,7 @@
 					&quot;text&quot;: &quot;'The other day when we brought the animals out of the walls to graze a big ol' nasty dragon by the name of Prossh the skyraider dived in and slaughtered our guards. Then a whole mess'a little kobolds swarmed in an kidnapped all our livestock!'&quot;,
 					&quot;options&quot;: [ { &quot;name&quot;: &quot;So, what, I'm to rescue chickens?&quot;,
 					&quot;text&quot;: &quot;'Look, in case you haven't noticed, this region doesn't have much in the way of arable land. Without the livestock returned, a lot of us will starve. Rescue what animals you can and slay the dragon-thief and you'll have the city's favor and some coin for your trouble. Rumor has it the dragon's lair looks like a dark building pouring out lava.'&quot;,
-					&quot;options&quot;: [ { &quot;name&quot;: &quot;I can manage that.&quot; } ]
+					&quot;options&quot;: [ { &quot;name&quot;: &quot;I can manage that.&quot;, &quot;action&quot;: [{&quot;issueQuest&quot;: &quot;114&quot;}] } ]
 					 }]
 				},
                 {
@@ -244,7 +244,7 @@
 				{
 					&quot;name&quot;: &quot;Urabrask has been ended.&quot;,
                     &quot;text&quot;: &quot;Some of the mages seem elated, while other ones are oddly upset. 'We had a bit of a betting pool on whether you'd succeed, but you should be certain that your victory means that we've all won the prize of safety, at least for now. Fine work.'&quot;,
-					&quot;action&quot;: [ { &quot;deleteMapObject&quot;: -1 },
+					&quot;action&quot;: [{&quot;setQuestFlag&quot;: {&quot;key&quot;: &quot;RoL_Quest115_TurnedIn&quot;, &quot;val&quot;: 1}},  { &quot;deleteMapObject&quot;: -1 },
                     {&quot;grantRewards&quot;: [
 						{&quot;type&quot;: &quot;life&quot;, &quot;count&quot;: 1},
 						{ &quot;type&quot;: &quot;card&quot;, &quot;cardName&quot;: &quot;Frontline Heroism&quot;, &quot;count&quot;: 1 },
@@ -261,7 +261,7 @@
 					&quot;text&quot;: &quot;'The one threatening our city is the phyrexian praetor Urabrask himself. Some say he's the weakest of the five praetors, but his unmatchable speed and the devastating heat of the unnatural flames he wields makes us think otherwise.'&quot;,
 					&quot;options&quot;: [ { &quot;name&quot;: &quot;I think I can take him.&quot;,
 					&quot;text&quot;: &quot;'Well, someone needs to, so for our sakes you better be right. We'll fight him if it comes to it, but we've already lost some of our best mages holding him off as it is. Find him in a place that looks like a furnace straight from your nightmares. Kill him and you'll have the city's favor and a pile of gold to boot.'&quot;,
-					&quot;options&quot;: [ { &quot;name&quot;: &quot;I'll face him with all my might.&quot; } ]
+					&quot;options&quot;: [ { &quot;name&quot;: &quot;I'll face him with all my might.&quot;, &quot;action&quot;: [{&quot;issueQuest&quot;: &quot;115&quot;}] } ]
 					 }]
 				},
                 {
@@ -285,7 +285,7 @@
 				{
 					&quot;name&quot;: &quot;Here's your flag, and I suppose your honor along with it.&quot;,
                     &quot;text&quot;: &quot;'You've done us all a fine favor this day! We may not have won it back ourselves, but knowing that our fallen comrades have been avenged is a great solace. We will sing of your heroism for a long time to come!'&quot;,
-					&quot;action&quot;: [ { &quot;deleteMapObject&quot;: -1 },
+					&quot;action&quot;: [{&quot;setQuestFlag&quot;: {&quot;key&quot;: &quot;RoL_Quest116_TurnedIn&quot;, &quot;val&quot;: 1}},  { &quot;deleteMapObject&quot;: -1 },
                     {&quot;grantRewards&quot;: [
 						{&quot;type&quot;: &quot;life&quot;, &quot;count&quot;: 1},
 						{ &quot;type&quot;: &quot;card&quot;, &quot;cardName&quot;: &quot;Chronicle of Victory&quot;, &quot;count&quot;: 1 },
@@ -304,7 +304,7 @@
 					&quot;text&quot;: &quot;'Excellent! The full tale is shameful but to cut things short, we suffered a great loss in battle against the Zendikari alliance not long ago. They felled many of our brave warriors, but worse still, they took our precious flag!'&quot;,
 					&quot;options&quot;: [ { &quot;name&quot;: &quot;Kind of feel like the flag isn't the important part here.&quot;,
 					&quot;text&quot;: &quot;'You sound like the city council. We've been forbidden from retrieving it, but its a matter of honor! Our morale is in shambles without it. If you could claim revenge on that damned General Tazri and retrieve it, we'd grant you our favor and a fine reward as well! The camp you seek looks like a hill of grey stone topped by the very flag they stole.'&quot;,
-					&quot;options&quot;: [ { &quot;name&quot;: &quot;Time to capture the flag.&quot; } ]
+					&quot;options&quot;: [ { &quot;name&quot;: &quot;Time to capture the flag.&quot;, &quot;action&quot;: [{&quot;issueQuest&quot;: &quot;116&quot;}] } ]
 					 }]
 				},
                 {
@@ -328,7 +328,7 @@
 				{
 					&quot;name&quot;: &quot;The three great threats are ended.&quot;,
                     &quot;text&quot;: &quot;'I have to say, little one, you've impressed me! You've more than earned these rewards, and the gratitude of all the mountainfolk.'&quot;,
-					&quot;action&quot;: [ { &quot;deleteMapObject&quot;: -1 },
+					&quot;action&quot;: [{&quot;setQuestFlag&quot;: {&quot;key&quot;: &quot;RoL_Quest117_TurnedIn&quot;, &quot;val&quot;: 1}},  { &quot;deleteMapObject&quot;: -1 },
                     {&quot;grantRewards&quot;: [
 		      {&quot;type&quot;: &quot;item&quot;, &quot;count&quot;: 1, &quot;itemName&quot;: &quot;War Helm&quot;},
                         {&quot;type&quot;: &quot;card&quot;, &quot;count&quot;: 1, &quot;cardName&quot;: &quot;Gamble&quot;},
@@ -344,7 +344,7 @@
 					&quot;text&quot;: &quot;'These mountains are being ravaged by legends of terrifying strength. If you can defeat the three strongest, I will reward you three truly legendary treasures.'&quot;,
 					&quot;options&quot;: [ { &quot;name&quot;: &quot;Which three are we speaking of?&quot;,
 					&quot;text&quot;: &quot;'The threefold priestess Kaalia. The mob boss Krenko. The hellspur gang leader, Akul. Show me the relics they once carried and you will get my finest spells and relics.'&quot;,
-					&quot;options&quot;: [ { &quot;name&quot;: &quot;I will see what I can do.&quot; } ]
+					&quot;options&quot;: [ { &quot;name&quot;: &quot;I will see what I can do.&quot;, &quot;action&quot;: [{&quot;issueQuest&quot;: &quot;117&quot;}] } ]
 					 }]
 				},
                 {
