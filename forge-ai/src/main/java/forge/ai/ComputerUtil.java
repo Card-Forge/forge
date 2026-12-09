@@ -2682,7 +2682,8 @@ public class ComputerUtil {
      * The basic land type whose colour the AI needs most. Spells in hand count more because they are the immediate
      * reason to choose a colour; spells in the library provide a longer-term signal. Existing battlefield mana
      * sources reduce the need for a colour only when their mana can be spent on a spell requiring that colour and
-     * their activation costs are currently payable.
+     * their non-tap activation costs are payable. A source that is tapped or summoning sick is still part of the
+     * long-term mana base and should not be discarded from this calculation.
      *
      * @return the most-needed valid basic land type, or {@code null} when the deck has no coloured requirements
      */
@@ -2690,13 +2691,12 @@ public class ComputerUtil {
         if (ai == null || validTypes == null || validTypes.isEmpty()) {
             return null;
         }
-        // Check activation costs once per ability. isManaAbilityFor below checks the actual spell restriction.
+        // Check activation costs once per ability. canProduceManaFor below checks the actual spell restriction.
         final List<List<SpellAbility>> payableManaSources = new ArrayList<>();
         for (final Card source : ai.getCardsIn(ZoneType.Battlefield)) {
             final List<SpellAbility> payableAbilities = new ArrayList<>();
             for (final SpellAbility mana : source.getManaAbilities()) {
-                mana.setActivatingPlayer(ai);
-                if (mana.canPlay() && ComputerUtilCost.canPayCost(mana, ai, false)) {
+                if (canActivateManaForColorChoice(mana, ai)) {
                     payableAbilities.add(mana);
                 }
             }
@@ -2744,12 +2744,9 @@ public class ComputerUtil {
             for (final List<SpellAbility> sourceAbilities : payableManaSources) {
                 boolean canPaySpell = false;
                 for (final SpellAbility mana : sourceAbilities) {
-                    if (!mana.canProduce(color.getShortName())) {
-                        continue;
-                    }
                     for (final Card spell : spellsNeedingColor) {
                         for (final SpellAbility spellAbility : spell.getSpellAbilities()) {
-                            if (spellAbility.isSpell() && mana.isManaAbilityFor(spellAbility, mask)) {
+                            if (spellAbility.isSpell() && mana.canProduceManaFor(spellAbility, mask)) {
                                 canPaySpell = true;
                                 break;
                             }
@@ -2787,6 +2784,30 @@ public class ComputerUtil {
             }
         }
         return pips;
+    }
+
+    /**
+     * Checks the ability's restrictions and additional costs for long-term colour evaluation. The source's own tap
+     * cost is intentionally ignored: tapped permanents untap, and summoning-sick creatures can tap on a later turn.
+     */
+    private static boolean canActivateManaForColorChoice(final SpellAbility mana, final Player ai) {
+        final Card source = mana.getHostCard();
+        mana.setActivatingPlayer(ai);
+        if (source.isDetained() || mana.isSuppressed() || !mana.getRestrictions().canPlay(source, mana)) {
+            return false;
+        }
+
+        // Keep real additional costs (life, sacrifice, other permanents to tap, mana, etc.), but do not let the
+        // source's current tapped/summoning-sick state make it disappear from a permanent colour decision.
+        final Cost costWithoutSourceTap = new Cost("0", true);
+        costWithoutSourceTap.getCostParts().clear();
+        for (final CostPart part : mana.getPayCosts().getCostParts()) {
+            if (!(part instanceof CostTap)) {
+                costWithoutSourceTap.getCostParts().add(part.copy());
+            }
+        }
+        costWithoutSourceTap.sort();
+        return ComputerUtilCost.canPayCost(costWithoutSourceTap, mana, ai, false);
     }
 
     public static String chooseSomeType(Player ai, String kindOfType, SpellAbility sa, Collection<String> validTypes) {

@@ -322,22 +322,26 @@ public abstract class SpellAbility extends CardTraitBase implements ISpellAbilit
         return this.subAbility != null && this.subAbility.canProduce(s);
     }
 
-    public boolean isManaAbilityFor(SpellAbility saPaidFor, byte colorNeeded) {
-        // is root ability
-        if (this.getParent() == null) {
-            if (!canPlay()) {
-                return false;
-            }
-            if (isAbility() && getRestrictions().isInstantSpeed()) {
-                return false;
-            }
+    public boolean canProduceManaFor(SpellAbility saPaidFor, byte colorNeeded) {
+        if (this.getParent() == null && isAbility() && getRestrictions().isInstantSpeed()) {
+            return false;
         }
 
         AbilityManaPart mp = getManaPart();
-        if (mp != null && metConditions() && mp.meetsManaRestrictions(saPaidFor) && mp.abilityProducesManaColor(this, colorNeeded) && saPaidFor.allowsPayingWithShard(mp.getSourceCard(), colorNeeded)) {
+        if (mp != null && metConditions() && mp.meetsManaRestrictions(saPaidFor)
+                && mp.abilityProducesManaColor(this, colorNeeded)
+                && saPaidFor.allowsPayingWithShard(mp.getSourceCard(), colorNeeded)) {
             return true;
         }
-        return this.subAbility != null && this.subAbility.isManaAbilityFor(saPaidFor, colorNeeded);
+        return this.subAbility != null && this.subAbility.canProduceManaFor(saPaidFor, colorNeeded);
+    }
+
+    public boolean isManaAbilityFor(SpellAbility saPaidFor, byte colorNeeded) {
+        // is root ability
+        if (this.getParent() == null && !canPlay()) {
+            return false;
+        }
+        return canProduceManaFor(saPaidFor, colorNeeded);
     }
 
     public boolean isManaCannotCounter(SpellAbility saPaidFor) {

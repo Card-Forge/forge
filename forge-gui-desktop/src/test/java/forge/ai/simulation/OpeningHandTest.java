@@ -579,6 +579,25 @@ public class OpeningHandTest extends AITest {
     }
 
     @Test
+    public void tappedManaSourceStillCountsForLongTermColorNeed() {
+        setUp(9, 8);
+        for (int i = 0; i < 3; i++) {
+            addCardToZone("Forest", ai, ZoneType.Battlefield);
+        }
+        final Card island = addCardToZone("Island", ai, ZoneType.Battlefield);
+        island.setTapped(true);
+        for (int i = 0; i < 15; i++) {
+            addCardToZone("Ponder", ai, ZoneType.Library);
+        }
+        final Card land = hand("Multiversal Passage").get(0);
+        hand("Serra Angel", "Serra Angel");
+
+        final SpellAbility chooseType = new SpellAbility.EmptySa(ApiType.ChooseType, land, ai);
+        AssertJUnit.assertEquals("A tapped Island still contributes to the long-term blue mana base", "Plains",
+                ComputerUtil.chooseSomeType(ai, "Basic Land", chooseType, MagicColor.Constant.BASIC_LANDS));
+    }
+
+    @Test
     public void keepsThreeLandsAndFourSpells() {
         setUp(9, 8);
         AssertJUnit.assertTrue(keeps(DeckPlan.of(DeckPlan.Archetype.MIDRANGE), true,
