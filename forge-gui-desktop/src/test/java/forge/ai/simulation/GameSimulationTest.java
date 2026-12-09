@@ -2826,6 +2826,35 @@ public class GameSimulationTest extends SimulationTest {
     }
 
     @Test
+    public void testPhasedOutEquipmentWithAMissingHostPhasesInUnattachedInCopy() {
+        final Game game = initAndCreateGame();
+        final Player player = game.getPlayers().get(1);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN1, player);
+
+        final Card token = addToken("w_1_1_soldier", player);
+        final Card equipment = addCard("Short Sword", player);
+        equipment.attachToEntity(token, null);
+        equipment.phase(false);
+        game.getAction().moveToGraveyard(token, null);
+        game.getAction().checkStateEffects(true);
+
+        AssertJUnit.assertTrue(game.getCardsIn(ZoneType.Graveyard).isEmpty());
+        AssertJUnit.assertSame(token, equipment.getEntityAttachedTo());
+
+        final GameCopier copier = new GameCopier(game);
+        final Game copy = copier.makeCopy();
+        final Card equipmentCopy = copier.find(equipment);
+        AssertJUnit.assertTrue(equipmentCopy.isPhasedOut());
+        AssertJUnit.assertTrue(equipmentCopy.isDirectlyPhasedOut());
+
+        equipmentCopy.phase(true);
+        AssertJUnit.assertTrue(copy.getCardsIn(ZoneType.Battlefield).contains(equipmentCopy));
+        AssertJUnit.assertFalse(equipmentCopy.isAttachedToEntity());
+        AssertJUnit.assertTrue(equipment.isPhasedOut());
+        AssertJUnit.assertSame(token, equipment.getEntityAttachedTo());
+    }
+
+    @Test
     public void testGameCopyWiresPlayerEffectCards() {
         Game game = initAndCreateGame();
         Player p = game.getPlayers().get(1);

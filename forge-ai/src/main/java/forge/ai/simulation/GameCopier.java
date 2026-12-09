@@ -322,9 +322,14 @@ public class GameCopier {
             otherCard.setSickness(card.hasSickness());
             otherCard.setState(card.getCurrentStateName(), false);
             if (card.isAttachedToEntity()) {
-                GameEntity ge = gameObjectMap.map(card.getEntityAttachedTo());
-                otherCard.setEntityAttachedTo(ge);
-                ge.addAttachedCard(otherCard);
+                final GameEntity host = card.getEntityAttachedTo();
+                // A phased-out attachment can still point to a token that ceased to exist.
+                final GameEntity copiedHost = card.isPhasedOut() && host instanceof Card
+                        ? cardMap.get(host) : gameObjectMap.map(host);
+                if (copiedHost != null) {
+                    otherCard.setEntityAttachedTo(copiedHost);
+                    copiedHost.addAttachedCard(otherCard);
+                }
             }
             if (card.getCrewedByThisTurn() != null) {
                 otherCard.setCrewedByThisTurn(card.getCrewedByThisTurn());
