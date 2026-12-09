@@ -299,7 +299,11 @@ Cards prefixed with (P) are playtest cards. Cards prefixed with (Uk) were exclus
 1. (Uk) The Crab Queen
 1. (Uk) The Scholar of Seas
 1. (Uk) The Wise Sable
-
+1. Clam-I-Am
+1. Wall of Fortune
+1. Snickering Squirrel
+1. Squirrel-Powered Scheme
+1. Socketed Sprocketer
 
 #### Functional Variants
 1. Sly Spy F
@@ -425,7 +429,7 @@ Cards prefixed with (P) are playtest cards. Cards prefixed with (Uk) were exclus
 1. (Uk) The Battle of Dragon Brothers // Fate Reforged - Notes choices by card name similar to a draft choice.
 1. (P) Bolshack Dragon - Using the relevant HTML tags, strikethrough does work for the Card Detail. However it doesn't display properly on the generated card image, showing the tags verbatim with no line over text (as of 2025-05-27). Thus, the relevant bits of text were removed pending suitable game engine changes. The Armored type wasn't added to TypesList.txt on the convenient assumption that an editorial lapse prevented it from being printed struck through.
 1. (P) Liliana's Other Contract // Liliana's Undead Minion - The back face is assumed, lacking any other information, to be colorless. May need some hack to display the front face image as the back face when it transforms.
-
+1. Pippa, Duchess of Dice - the dice reroll effect is worded as a activated ability, which doesn't make sense, it is implemented as a static ability instead. The ruling that you can reroll dice creatures at any time is not implemented.
 
 #### Banned and Restricted as an effect
 (These cards "ban" themselves or other cards via their text, but won't register alongside format bans. Can matter for wish effects.)
@@ -673,14 +677,6 @@ Cards prefixed with (P) are playtest cards. Cards prefixed with (Uk) were exclus
 1. (Uk) Phoenix Nest - (Plane)
 1. (Uk) Serra's Jace's Realm - (Plane)
 
-#### Rerolling Dice (statically)
-(Difficult, but feature is needed for some legal UNF like Monitor Monitor and Xenosquirrels)
-1. Clam-I-Am - Option to reroll threes.
-1. Wall of Fortune
-1. Snickering Squirrel
-1. (See also: "Socketed Sprocketer", tier 2)
-1. (See also: Rerolling Dice (using the stack), tier 4.)
-
 #### Card Packs
 (We have Booster Tutor. MakeCard can probably support these?)
 1. Summon the Pack
@@ -719,9 +715,7 @@ Cards prefixed with (P) are playtest cards. Cards prefixed with (Uk) were exclus
 1. By Gnome Means - "Choose any kind of counter a printed card refers to"
 1. Rules Lawyer - Think there are a few complications to just skipping over SBA's, but seemed doable.
 1. Kindly Cognician - Text matters, but only the Oracle text, not the printed text like most Un-cards.
-1. Socketed Sprocketer - Already have diceroll storage from Centaur of Attention; need uninstall as a cost and a Monitor Monitor-esque dice replacement that uses the uninstalled die as the replacement value.
 1. Spike, Tournament Grinder - Wishes for banned cards.
-1. Squirrel-Powered Scheme - +2 to all dice rolls. Might be possible with current replacement effects?
 1. Far Out - Makes Modal Choices into "Choose one or more". Maybe just a replacement effect on Charm?
 1. Animate Object - Effect doesn't really care what the object is. Could just be a token. Might be fun to have a selection of images of random household items to represent the token. (But also Stickers)
 1. Pie-Eating Contest - Can't physically eat food to pay the X-cost, but can still sacrifice food tokens.
@@ -1584,7 +1578,6 @@ Cards prefixed with (P) are playtest cards. Cards prefixed with (Uk) were exclus
 #### Rerolling Dice (using the stack)
 (Would probably be best to approximate these as static abilities)
 1. Goblin Bookie - Also reflip coin.
-1. Pippa, Duchess of Dice
 1. Scooch - Even the rulings have no idea how this works.
 
 #### Between Games
