@@ -17,7 +17,6 @@
  */
 package forge.deck;
 
-import java.io.IOException;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
@@ -193,8 +192,8 @@ public class FDeckImportDialog extends FDialog {
             try {
                 final String deckText = DeckUrlLoader.loadImportText(url);
                 FThreads.invokeInEdtLater(() -> clipboardLoaded(deckText));
-            } catch (IOException e) {
-                final String error = Forge.getLocalizer().getMessage("lblUnableToLoadDeckUrl") + "\n\n" + e.getMessage();
+            } catch (Exception e) {
+                final String error = Forge.getLocalizer().getMessage("lblUnableToLoadDeckUrl") + "\n\n" + StringUtils.defaultString(e.getMessage());
                 FThreads.invokeInEdtLater(() -> {
                     txtInput.setText(error);
                     revalidate();
