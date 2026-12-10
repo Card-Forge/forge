@@ -3,6 +3,7 @@ package forge.deck;
 import forge.card.CardEdition;
 import forge.card.CardRules;
 import forge.card.CardRulesPredicates;
+import forge.card.ColorSet;
 import forge.deck.generation.DeckGeneratorBase;
 import forge.item.PaperCard;
 import forge.item.PaperCardPredicates;
@@ -104,6 +105,17 @@ public class CommanderDeckGenerator extends DeckProxy implements Comparable<Comm
     @Override
     public Deck getDeck() {
         return DeckgenUtil.generateRandomCommanderDeck(legend, format, isForAi, isCardgen);
+    }
+
+    @Override
+    public ColorSet getColor() {
+        //the generated deck is built within the commander's color identity
+        return legend.getRules().getColorIdentity();
+    }
+
+    @Override
+    public ColorSet getColorIdentity() {
+        return legend.getRules().getColorIdentity();
     }
 
     @Override
