@@ -36,6 +36,7 @@ public class VAutoYieldsAndTriggers extends FDialog {
     private static final String YIELD_PREFIX = "[" + Localizer.getInstance().getMessage("lblYield") + "] ";
     private static final String ACCEPT_PREFIX = "[" + Localizer.getInstance().getMessage("lblAlwaysYes") + "] ";
     private static final String DECLINE_PREFIX = "[" + Localizer.getInstance().getMessage("lblAlwaysNo") + "] ";
+    private static final String SUGGEST_PREFIX = "[" + Localizer.getInstance().getMessage("lblSuggestDefault") + "] ";
     private static final String IGNORED_PREFIX = "[" + Localizer.getInstance().getMessage("lblIgnored") + "] ";
 
     /** Sort by the post-tag substring so same-card entries sit adjacent regardless of tag. */
@@ -69,7 +70,8 @@ public class VAutoYieldsAndTriggers extends FDialog {
             allEntries.add(YIELD_PREFIX + key);
         }
         for (final Map.Entry<String, AutoYieldStore.TriggerDecision> e : matchUI.getGameController().getYieldController().getAutoTriggers()) {
-            String prefix = e.getValue() == AutoYieldStore.TriggerDecision.ACCEPT ? ACCEPT_PREFIX : DECLINE_PREFIX;
+            String prefix = e.getValue() == AutoYieldStore.TriggerDecision.ACCEPT ? ACCEPT_PREFIX
+                    : e.getValue() == AutoYieldStore.TriggerDecision.SUGGEST ? SUGGEST_PREFIX : DECLINE_PREFIX;
             allEntries.add(prefix + e.getKey());
         }
         for (final int cardId : matchUI.getGameController().getYieldController().getIgnoredForAutoPass()) {
@@ -128,6 +130,9 @@ public class VAutoYieldsAndTriggers extends FDialog {
                 matchUI.getGameController().setTriggerDecision(key, AutoYieldStore.TriggerDecision.ASK, abilityScope);
             } else if (selected.startsWith(DECLINE_PREFIX)) {
                 String key = selected.substring(DECLINE_PREFIX.length());
+                matchUI.getGameController().setTriggerDecision(key, AutoYieldStore.TriggerDecision.ASK, abilityScope);
+            } else if (selected.startsWith(SUGGEST_PREFIX)) {
+                String key = selected.substring(SUGGEST_PREFIX.length());
                 matchUI.getGameController().setTriggerDecision(key, AutoYieldStore.TriggerDecision.ASK, abilityScope);
             } else if (ignoredCardIds.containsKey(selected)) {
                 matchUI.getGameController().sendYieldUpdate(new YieldUpdate.IgnoreForAutoPass(ignoredCardIds.get(selected), false));
@@ -189,6 +194,7 @@ public class VAutoYieldsAndTriggers extends FDialog {
         if (s.startsWith(YIELD_PREFIX)) return s.substring(YIELD_PREFIX.length());
         if (s.startsWith(ACCEPT_PREFIX)) return s.substring(ACCEPT_PREFIX.length());
         if (s.startsWith(DECLINE_PREFIX)) return s.substring(DECLINE_PREFIX.length());
+        if (s.startsWith(SUGGEST_PREFIX)) return s.substring(SUGGEST_PREFIX.length());
         if (s.startsWith(IGNORED_PREFIX)) return s.substring(IGNORED_PREFIX.length());
         return s;
     }

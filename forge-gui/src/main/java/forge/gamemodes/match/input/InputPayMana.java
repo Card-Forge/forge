@@ -431,7 +431,9 @@ public abstract class InputPayMana extends InputSyncronizedBase {
         if (supportAutoPay()) {
             ensureAutoPayManaSources();
             if (autoPayManaSources != null) { //enabled Auto button if mana cost can be paid
-                getController().getGui().updateButtons(getOwner(), Localizer.getInstance().getMessage("lblAuto"), Localizer.getInstance().getMessage("lblCancel"), true, !mandatory, true);
+                // Auto has focus, unless the AI suggested declining this optional trigger's cost
+                final boolean focusAuto = mandatory || !getController().isPaymentDeclineSuggested(saPaidFor);
+                getController().getGui().updateButtons(getOwner(), Localizer.getInstance().getMessage("lblAuto"), Localizer.getInstance().getMessage("lblCancel"), true, !mandatory, focusAuto);
             }
         }
         // Just-tapped sources leave the highlights, and the AI's auto-tap plan is emphasized
