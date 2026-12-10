@@ -143,6 +143,8 @@ public class TriggerHandler {
      * Runs the CounterAdded trigger once for each counter put on, but only for the running counter amounts
      * (oldValue + 1 ... oldValue + added) that some trigger could accept for these params, so a trigger such as
      * "CounterAmount$ EQ12" gets its one event without going through every amount, and no trigger at all costs nothing.
+     * Broad ranges (an unrestricted listener, NE, GE ...) are limited to {@link #COUNTER_ADDED_EVENT_BUDGET} events
+     * per addition; CounterAddedOnce still reports the whole addition.
      */
     public void runCounterAddedPerCounter(final Map<AbilityKey, Object> runParams, final int oldValue, final int added) {
         if (added <= 0 || isTriggerSuppressed(TriggerType.CounterAdded)) {
@@ -151,26 +153,77 @@ public class TriggerHandler {
         final Map<AbilityKey, Object> probe = AbilityKey.newMap(runParams);
         probe.remove(AbilityKey.CounterAmount);
         final long lo = (long) oldValue + 1, hi = (long) oldValue + added;
-        final java.util.List<long[]> ranges = new java.util.ArrayList<>();
+        final List<long[]> ranges = new ArrayList<>();
         collectCounterRanges(activeTriggers, probe, lo, hi, ranges);
         collectCounterRanges(delayedTriggers, probe, lo, hi, ranges);
         collectCounterRanges(playerDefinedDelayedTriggers.values(), probe, lo, hi, ranges);
         if (ranges.isEmpty()) {
             return;
         }
-        ranges.sort((a, b) -> Long.compare(a[0], b[0]));
-        long next = lo; // first amount not dispatched yet
-        for (final long[] r : ranges) {
-            for (long amount = Math.max(r[0], next); amount <= r[1]; amount++) {
-                runParams.put(AbilityKey.CounterAmount, (int) amount);
-                runTrigger(TriggerType.CounterAdded, AbilityKey.newMap(runParams), false);
-            }
-            next = Math.max(next, r[1] + 1);
+        for (final long amount : counterAmountsToDispatch(ranges)) {
+            runParams.put(AbilityKey.CounterAmount, (int) amount);
+            runTrigger(TriggerType.CounterAdded, AbilityKey.newMap(runParams), false);
         }
     }
 
+    /** Most individual CounterAdded events dispatched for the broad (not exact) amount ranges of one addition. */
+    public static final int COUNTER_ADDED_EVENT_BUDGET = 256;
+
+    /**
+     * Picks the counter amounts to dispatch: every exact milestone (a range of one amount, as from "CounterAmount$ EQ12")
+     * is always kept, however large the amount, while the broad ranges (unrestricted, NE, GE, LE ...) share a fixed
+     * budget. Their first and last amounts are always kept and the rest of a range's share is spread evenly over it,
+     * so the result is deterministic and the same on every platform.
+     */
+    public static SortedSet<Long> counterAmountsToDispatch(final List<long[]> ranges) {
+        final SortedSet<Long> result = new TreeSet<>();
+        final List<long[]> broad = new ArrayList<>();
+        for (final long[] r : ranges) {
+            if (r[0] == r[1]) {
+                result.add(r[0]);
+            } else {
+                broad.add(r);
+            }
+        }
+        // merge the broad ranges so overlapping triggers don't split the budget twice
+        broad.sort((x, y) -> Long.compare(x[0], y[0]));
+        final List<long[]> merged = new ArrayList<>();
+        for (final long[] r : broad) {
+            final long[] last = merged.isEmpty() ? null : merged.get(merged.size() - 1);
+            if (last != null && r[0] <= last[1] + 1) {
+                last[1] = Math.max(last[1], r[1]);
+            } else {
+                merged.add(new long[] { r[0], r[1] });
+            }
+        }
+        long total = 0;
+        for (final long[] r : merged) {
+            total += r[1] - r[0] + 1;
+        }
+        for (final long[] r : merged) {
+            final long length = r[1] - r[0] + 1;
+            if (total <= COUNTER_ADDED_EVENT_BUDGET) {
+                for (long x = r[0]; x <= r[1]; x++) {
+                    result.add(x);
+                }
+                continue;
+            }
+            final long share = Math.max(2, (long) ((double) COUNTER_ADDED_EVENT_BUDGET * length / total));
+            if (share >= length) {
+                for (long x = r[0]; x <= r[1]; x++) {
+                    result.add(x);
+                }
+            } else {
+                for (long i = 0; i < share; i++) { // i = 0 is the first amount, i = share - 1 the last
+                    result.add(r[0] + (length - 1) * i / (share - 1));
+                }
+            }
+        }
+        return result;
+    }
+
     private static void collectCounterRanges(final Iterable<Trigger> triggers, final Map<AbilityKey, Object> probe,
-            final long lo, final long hi, final java.util.List<long[]> ranges) {
+            final long lo, final long hi, final List<long[]> ranges) {
         for (final Trigger t : triggers) {
             if (t.getMode() != TriggerType.CounterAdded || !t.performTest(probe)) {
                 continue;

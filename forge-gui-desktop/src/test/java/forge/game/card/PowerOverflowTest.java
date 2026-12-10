@@ -23,9 +23,7 @@ import forge.game.trigger.TriggerHandler;
 import forge.game.trigger.TriggerType;
 import forge.util.SaturatingMath;
 
-import java.util.Arrays;
-import java.util.HashMap;
-import java.util.Map;
+import java.util.*;
 
 /**
  * Power, toughness, damage, life and counters never wrap around: from 100,000,000 on a value is "infinite" and is
@@ -429,7 +427,7 @@ public class PowerOverflowTest extends AITest {
 
         AssertJUnit.assertEquals(INF, p.getPoisonCounters());
         // the table (used for "counters put" triggers) must report the real increase, not the requested 5
-        AssertJUnit.assertEquals(2, table.get(java.util.Optional.of(p), p).count(CounterEnumType.POISON));
+        AssertJUnit.assertEquals(2, table.get(Optional.of(p), p).count(CounterEnumType.POISON));
 
         // already full: nothing is added or reported
         GameEntityCounterTable full = new GameEntityCounterTable();
@@ -450,7 +448,7 @@ public class PowerOverflowTest extends AITest {
         table.put(p, bears, CounterEnumType.P1P1, 5);
         table.put(p, bears, CounterEnumType.P1P1, Integer.MAX_VALUE);
 
-        AssertJUnit.assertEquals(INF, table.get(java.util.Optional.of(p), bears).count(CounterEnumType.P1P1));
+        AssertJUnit.assertEquals(INF, table.get(Optional.of(p), bears).count(CounterEnumType.P1P1));
         AssertJUnit.assertEquals(INF, table.totalValues());
 
         // a second counter type pushes the total past int range: saturate, don't wrap negative
@@ -535,7 +533,7 @@ public class PowerOverflowTest extends AITest {
 
     @Test
     public void exactSumKeepsCancellationAndOverflowInformation() {
-        java.util.List<Integer> powers = Arrays.asList(Integer.MAX_VALUE, Integer.MAX_VALUE, -Integer.MAX_VALUE);
+        List<Integer> powers = Arrays.asList(Integer.MAX_VALUE, Integer.MAX_VALUE, -Integer.MAX_VALUE);
         // clamping MAX + MAX first would give 0 here; the exact total is MAX
         AssertJUnit.assertEquals((long) Integer.MAX_VALUE, forge.util.Aggregates.sumLong(powers, i -> i));
         AssertJUnit.assertEquals(2L * Integer.MAX_VALUE,
@@ -1087,6 +1085,60 @@ public class PowerOverflowTest extends AITest {
         p.addCounterInternal(CounterEnumType.POISON, 1_000_000_000, p, true, null, AbilityKey.newMap());
         game.getStack().addAllTriggeredAbilitiesToStack();
         AssertJUnit.assertEquals(1, game.getStack().size());
+    }
+
+    @Test
+    public void counterAmountsToDispatchKeepMilestonesAndBoundBroadRanges() {
+        final int budget = TriggerHandler.COUNTER_ADDED_EVENT_BUDGET;
+        // small ranges are dispatched completely
+        List<long[]> small = new ArrayList<>();
+        small.add(new long[] { 1, 10 });
+        AssertJUnit.assertEquals(10, TriggerHandler.counterAmountsToDispatch(small).size());
+
+        // an unrestricted listener over 200M amounts is bounded, keeps both ends and is deterministic
+        List<long[]> broad = new ArrayList<>();
+        broad.add(new long[] { 1, INF });
+        SortedSet<Long> picked = TriggerHandler.counterAmountsToDispatch(broad);
+        AssertJUnit.assertTrue(picked.size() <= budget);
+        AssertJUnit.assertTrue(picked.size() >= 2);
+        AssertJUnit.assertEquals(1L, (long) picked.first());
+        AssertJUnit.assertEquals((long) INF, (long) picked.last());
+        AssertJUnit.assertEquals(picked, TriggerHandler.counterAmountsToDispatch(broad));
+
+        // exact milestones are always kept on top of the budget, wherever they are
+        List<long[]> mixed = new ArrayList<>();
+        mixed.add(new long[] { 1, INF });
+        mixed.add(new long[] { 12, 12 });
+        mixed.add(new long[] { 123_456_789, 123_456_789 });
+        picked = TriggerHandler.counterAmountsToDispatch(mixed);
+        AssertJUnit.assertTrue(picked.contains(12L));
+        AssertJUnit.assertTrue(picked.contains(123_456_789L));
+        AssertJUnit.assertTrue(picked.size() <= budget + 2);
+
+        // several overlapping broad ranges share one budget
+        List<long[]> overlapping = new ArrayList<>();
+        overlapping.add(new long[] { 1, INF });
+        overlapping.add(new long[] { 100, INF - 100 });
+        overlapping.add(new long[] { 5, 150_000_000 });
+        AssertJUnit.assertTrue(TriggerHandler.counterAmountsToDispatch(overlapping).size() <= budget);
+    }
+
+    @Test(timeOut = 20000)
+    public void unrestrictedCounterListenerGetsABoundedNumberOfEvents() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(0);
+        Card host = bearsFor(game);
+        Card target = addCard("Runeclaw Bear", p);
+        host.setSVar("Foo", "DB$ PutCounter | Defined$ Self | CounterType$ P1P1 | CounterNum$ 1");
+        host.addTrigger(TriggerHandler.parseTrigger(
+                "Mode$ CounterAdded | ValidCard$ Card.Other | CounterType$ P1P1 | Execute$ Foo", host, true));
+        game.getTriggerHandler().resetActiveTriggers();
+
+        target.addCounterInternal(CounterEnumType.P1P1, 1_000_000_000, p, true, null, AbilityKey.newMap());
+        AssertJUnit.assertEquals(INF, target.getCounters(CounterEnumType.P1P1));
+        game.getStack().addAllTriggeredAbilitiesToStack();
+        int events = game.getStack().size();
+        AssertJUnit.assertTrue(events >= 2 && events <= TriggerHandler.COUNTER_ADDED_EVENT_BUDGET);
     }
 
     @Test
