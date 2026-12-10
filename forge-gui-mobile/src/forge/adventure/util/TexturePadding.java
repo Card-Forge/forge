@@ -6,6 +6,7 @@ import com.badlogic.gdx.graphics.TextureData;
 import com.badlogic.gdx.graphics.g2d.TextureRegion;
 import com.badlogic.gdx.math.GridPoint2;
 import com.badlogic.gdx.utils.Array;
+import com.badlogic.gdx.utils.GdxRuntimeException;
 import com.badlogic.gdx.utils.LongMap;
 import com.badlogic.gdx.utils.ObjectMap;
 
@@ -82,7 +83,9 @@ public final class TexturePadding {
         String key = "padded:" + name + ":" + slots.size + ":" + signature;
         Texture padded = cache.get(key);
         if (padded == null) {
-            padded = copy(source, slots, width, height);
+            padded = new Texture(new PaddedTextureData(source.getTextureData(), slots, width, height));
+            padded.setFilter(source.getMinFilter() == Texture.TextureFilter.Linear ? Texture.TextureFilter.Linear : Texture.TextureFilter.Nearest,
+                    source.getMagFilter());
             cache.put(key, padded);
         }
 
@@ -108,29 +111,6 @@ public final class TexturePadding {
         return (int) (rect >>> 16 & 0xffff);
     }
 
-    private static Texture copy(Texture source, LongMap<GridPoint2> slots, int width, int height) {
-        TextureData data = source.getTextureData();
-        if (!data.isPrepared())
-            data.prepare();
-        Pixmap from = data.consumePixmap();
-        Pixmap to = new Pixmap(width, height, Pixmap.Format.RGBA8888);
-        to.setBlending(Pixmap.Blending.None);
-        for (LongMap.Entry<GridPoint2> slot : slots) {
-            long rect = slot.key;
-            copyExtruded(from, to, (int) (rect >>> 32 & 0xffff), (int) (rect >>> 48), width(rect), height(rect),
-                    slot.value.x, slot.value.y);
-        }
-        if (data.disposePixmap())
-            from.dispose();
-
-        Texture padded = new Texture(to);
-        to.dispose();
-        padded.setFilter(source.getMinFilter() == Texture.TextureFilter.Linear ? Texture.TextureFilter.Linear : Texture.TextureFilter.Nearest,
-                source.getMagFilter());
-
-        return padded;
-    }
-
     private static void copyExtruded(Pixmap from, Pixmap to, int sx, int sy, int w, int h, int dx, int dy) {
         to.drawPixmap(from, dx, dy, sx, sy, w, h);
         // edges
@@ -143,5 +123,96 @@ public final class TexturePadding {
         to.drawPixmap(from, dx + w, dy - PAD, sx + w - PAD, sy, PAD, PAD);
         to.drawPixmap(from, dx - PAD, dy + h, sx, sy + h - PAD, PAD, PAD);
         to.drawPixmap(from, dx + w, dy + h, sx + w - PAD, sy + h - PAD, PAD, PAD);
+    }
+
+    /**
+     * Builds the padded image from the source file whenever it is uploaded. Being managed, libGDX uploads it again
+     * after a lost GL context, and no copy of the pixels has to be kept in memory for that.
+     */
+    private static final class PaddedTextureData implements TextureData {
+        private final TextureData source;
+        private final LongMap<GridPoint2> slots;
+        private final int width;
+        private final int height;
+        private Pixmap pixmap;
+
+        PaddedTextureData(TextureData source, LongMap<GridPoint2> slots, int width, int height) {
+            this.source = source;
+            this.slots = slots;
+            this.width = width;
+            this.height = height;
+        }
+
+        @Override
+        public void prepare() {
+            if (pixmap != null)
+                throw new GdxRuntimeException("Already prepared");
+            if (!source.isPrepared())
+                source.prepare();
+            Pixmap from = source.consumePixmap();
+            pixmap = new Pixmap(width, height, Pixmap.Format.RGBA8888);
+            pixmap.setBlending(Pixmap.Blending.None);
+            for (LongMap.Entry<GridPoint2> slot : slots) {
+                long rect = slot.key;
+                copyExtruded(from, pixmap, (int) (rect >>> 32 & 0xffff), (int) (rect >>> 48), width(rect), height(rect),
+                        slot.value.x, slot.value.y);
+            }
+            if (source.disposePixmap())
+                from.dispose();
+        }
+
+        @Override
+        public boolean isPrepared() {
+            return pixmap != null;
+        }
+
+        @Override
+        public Pixmap consumePixmap() {
+            if (pixmap == null)
+                throw new GdxRuntimeException("Call prepare() first");
+            Pixmap result = pixmap;
+            pixmap = null;
+            return result;
+        }
+
+        @Override
+        public boolean disposePixmap() {
+            return true;
+        }
+
+        @Override
+        public boolean isManaged() {
+            return true;
+        }
+
+        @Override
+        public TextureDataType getType() {
+            return TextureDataType.Pixmap;
+        }
+
+        @Override
+        public void consumeCustomData(int target) {
+            throw new GdxRuntimeException("This TextureData uses a Pixmap");
+        }
+
+        @Override
+        public int getWidth() {
+            return width;
+        }
+
+        @Override
+        public int getHeight() {
+            return height;
+        }
+
+        @Override
+        public Pixmap.Format getFormat() {
+            return Pixmap.Format.RGBA8888;
+        }
+
+        @Override
+        public boolean useMipMaps() {
+            return false;
+        }
     }
 }
