@@ -16,18 +16,22 @@ import forge.game.event.GameEventPlayerLivesChanged;
 import forge.game.GameEntity;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
+import forge.util.SaturatingMath;
 
 import java.util.Arrays;
 import java.util.Map;
 
 /**
- * Power, toughness and combat damage saturate at the int limits instead of wrapping around.
+ * Power, toughness, damage, life and counters never wrap around: from 100,000,000 on a value is "infinite" and is
+ * stored as 200,000,000 (or -200,000,000), while intermediate sums stay exact until they are stored.
  * Doubling 260 power 120 times (Exponential Growth with X=120) used to leave the creature at 0 power.
  */
 public class PowerOverflowTest extends AITest {
 
     /** More than Integer.MAX_VALUE / 2, so 2 * count overflows int. */
     private static final int HUGE = 1_500_000_000;
+    /** What a value of 100,000,000 or more is stored as. */
+    private static final int INF = SaturatingMath.INFINITY;
 
     private Card bearsFor(Game game) {
         Player p = game.getPlayers().get(0);
@@ -50,10 +54,10 @@ public class PowerOverflowTest extends AITest {
         Card bears = bearsFor(game);
         bears.setCounters(CounterEnumType.P2P2, HUGE);
 
-        AssertJUnit.assertEquals(Integer.MAX_VALUE, bears.getPowerBonusFromCounters());
-        AssertJUnit.assertEquals(Integer.MAX_VALUE, bears.getToughnessBonusFromCounters());
-        AssertJUnit.assertEquals(Integer.MAX_VALUE, bears.getNetPower());
-        AssertJUnit.assertEquals(Integer.MAX_VALUE, bears.getNetToughness());
+        AssertJUnit.assertEquals(INF, bears.getPowerBonusFromCounters());
+        AssertJUnit.assertEquals(INF, bears.getToughnessBonusFromCounters());
+        AssertJUnit.assertEquals(INF, bears.getNetPower());
+        AssertJUnit.assertEquals(INF, bears.getNetToughness());
     }
 
     @Test
@@ -62,10 +66,10 @@ public class PowerOverflowTest extends AITest {
         Card bears = bearsFor(game);
         bears.setCounters(CounterEnumType.M2M2, HUGE);
 
-        AssertJUnit.assertEquals(Integer.MIN_VALUE, bears.getPowerBonusFromCounters());
-        AssertJUnit.assertEquals(Integer.MIN_VALUE, bears.getToughnessBonusFromCounters());
-        AssertJUnit.assertEquals(Integer.MIN_VALUE, bears.getNetPower());
-        AssertJUnit.assertEquals(Integer.MIN_VALUE, bears.getNetToughness());
+        AssertJUnit.assertEquals(-INF, bears.getPowerBonusFromCounters());
+        AssertJUnit.assertEquals(-INF, bears.getToughnessBonusFromCounters());
+        AssertJUnit.assertEquals(-INF, bears.getNetPower());
+        AssertJUnit.assertEquals(-INF, bears.getNetToughness());
     }
 
     @Test
@@ -102,8 +106,8 @@ public class PowerOverflowTest extends AITest {
         bears.setCounters(CounterEnumType.P1P1, 258); // 260/260, as in the original report
 
         pump(bears, "Double", 120);
-        AssertJUnit.assertEquals(Integer.MAX_VALUE, bears.getNetPower());
-        AssertJUnit.assertEquals(Integer.MAX_VALUE, bears.getNetToughness());
+        AssertJUnit.assertEquals(INF, bears.getNetPower());
+        AssertJUnit.assertEquals(INF, bears.getNetToughness());
     }
 
     @Test
@@ -115,8 +119,8 @@ public class PowerOverflowTest extends AITest {
         AssertJUnit.assertEquals(6, bears.getNetPower());
 
         pump(bears, "Triple", 40);
-        AssertJUnit.assertEquals(Integer.MAX_VALUE, bears.getNetPower());
-        AssertJUnit.assertEquals(Integer.MAX_VALUE, bears.getNetToughness());
+        AssertJUnit.assertEquals(INF, bears.getNetPower());
+        AssertJUnit.assertEquals(INF, bears.getNetToughness());
     }
 
     @Test
@@ -129,7 +133,7 @@ public class PowerOverflowTest extends AITest {
         AssertJUnit.assertEquals(-10, bears.getNetPower());
 
         pump(bears, "Double", 60);
-        AssertJUnit.assertEquals(Integer.MIN_VALUE, bears.getNetPower());
+        AssertJUnit.assertEquals(-INF, bears.getNetPower());
     }
 
     // ===================================================================================== CombatDamageNegatePower
@@ -153,9 +157,9 @@ public class PowerOverflowTest extends AITest {
         zimone.setCounters(CounterEnumType.M2M2, HUGE);
         game.getAction().checkStaticAbilities();
 
-        AssertJUnit.assertEquals(Integer.MIN_VALUE, zimone.getNetPower());
-        // -Integer.MIN_VALUE in int arithmetic is Integer.MIN_VALUE again
-        AssertJUnit.assertEquals(Integer.MAX_VALUE, zimone.getNetCombatDamage());
+        AssertJUnit.assertEquals(-INF, zimone.getNetPower());
+        // negating -INF gives +INF
+        AssertJUnit.assertEquals(INF, zimone.getNetCombatDamage());
     }
 
     @Test
@@ -166,8 +170,8 @@ public class PowerOverflowTest extends AITest {
         game.getAction().checkStaticAbilities();
 
         pump(loot, "Double", 60);
-        AssertJUnit.assertEquals(Integer.MIN_VALUE, loot.getNetPower());
-        AssertJUnit.assertEquals(Integer.MAX_VALUE, loot.getNetCombatDamage());
+        AssertJUnit.assertEquals(-INF, loot.getNetPower());
+        AssertJUnit.assertEquals(INF, loot.getNetCombatDamage());
     }
 
     // ===================================================================================== stats-changed event
@@ -181,13 +185,14 @@ public class PowerOverflowTest extends AITest {
         }
     }
 
-    /** 2/2 with +3e9/+3e9 from counters (saturated getter: MAX) offset by a -2e9/-2e9 boost: net 1,000,000,002. */
+    /** 2/2 with +3e9/+3e9 from counters (normalized getter: INF) offset by -3e9/-3e9 from boosts: net 2/2. */
     private Card offsetHugeCounters(Game game) {
         Card bears = bearsFor(game);
         bears.setCounters(CounterEnumType.P2P2, HUGE);
-        bears.addPTBoost(-2_000_000_000, -2_000_000_000, game.getNextTimestamp(), 0);
-        AssertJUnit.assertEquals(Integer.MAX_VALUE, bears.getPowerBonusFromCounters());
-        AssertJUnit.assertEquals(1_000_000_002, bears.getNetPower());
+        bears.addPTBoost(-HUGE, -HUGE, game.getNextTimestamp(), 0);
+        bears.addPTBoost(-HUGE, -HUGE, game.getNextTimestamp(), 0);
+        AssertJUnit.assertEquals(INF, bears.getPowerBonusFromCounters());
+        AssertJUnit.assertEquals(2, bears.getNetPower());
         return bears;
     }
 
@@ -200,8 +205,8 @@ public class PowerOverflowTest extends AITest {
 
         bears.addCounterInternal(CounterEnumType.M1M1, 1, bears.getController(), true, null, AbilityKey.newMap());
 
-        AssertJUnit.assertEquals(1_000_000_001, bears.getNetPower());
-        AssertJUnit.assertEquals(1_000_000_001, bears.getNetToughness());
+        AssertJUnit.assertEquals(1, bears.getNetPower());
+        AssertJUnit.assertEquals(1, bears.getNetToughness());
         AssertJUnit.assertEquals(1, listener.events);
     }
 
@@ -214,8 +219,8 @@ public class PowerOverflowTest extends AITest {
 
         bears.subtractCounter(CounterEnumType.P2P2, 1, bears.getController());
 
-        AssertJUnit.assertEquals(1_000_000_000, bears.getNetPower());
-        AssertJUnit.assertEquals(1_000_000_000, bears.getNetToughness());
+        AssertJUnit.assertEquals(0, bears.getNetPower());
+        AssertJUnit.assertEquals(0, bears.getNetToughness());
         AssertJUnit.assertEquals(1, listener.events);
     }
 
@@ -229,8 +234,8 @@ public class PowerOverflowTest extends AITest {
         bears.addPTBoost(0, 1_500_000_000, game.getNextTimestamp(), 0);
         bears.addPTBoost(0, 1_500_000_000, game.getNextTimestamp(), 0);
 
-        AssertJUnit.assertEquals(Integer.MAX_VALUE, bears.getNetToughness());
-        AssertJUnit.assertEquals(Integer.MAX_VALUE, bears.getTempToughnessBoost());
+        AssertJUnit.assertEquals(INF, bears.getNetToughness());
+        AssertJUnit.assertEquals(INF, bears.getTempToughnessBoost());
         // the old AI formula: MAX - MAX = 0, which made a safe -1 toughness look lethal
         AssertJUnit.assertEquals(0, bears.getNetToughness() - bears.getTempToughnessBoost());
         AssertJUnit.assertEquals(2L, bears.getNetToughnessWithoutTempBoost());
@@ -256,17 +261,17 @@ public class PowerOverflowTest extends AITest {
     @Test
     public void xMathSaturatesInsteadOfWrapping() {
         // the saturated getter hands out MAX/MIN; script math on top of it must not wrap
-        AssertJUnit.assertEquals(Integer.MAX_VALUE, math(Integer.MAX_VALUE, "Twice"));
-        AssertJUnit.assertEquals(Integer.MIN_VALUE, math(Integer.MIN_VALUE, "Twice"));
-        AssertJUnit.assertEquals(Integer.MAX_VALUE, math(Integer.MAX_VALUE, "Thrice"));
-        AssertJUnit.assertEquals(Integer.MIN_VALUE, math(Integer.MIN_VALUE, "Thrice"));
-        AssertJUnit.assertEquals(Integer.MAX_VALUE, math(Integer.MAX_VALUE, "Plus.1"));
-        AssertJUnit.assertEquals(Integer.MIN_VALUE, math(Integer.MIN_VALUE, "Minus.1"));
-        AssertJUnit.assertEquals(Integer.MAX_VALUE, math(HUGE, "Times.2"));
-        AssertJUnit.assertEquals(Integer.MIN_VALUE, math(HUGE, "Times.-2"));
-        AssertJUnit.assertEquals(Integer.MAX_VALUE, math(Integer.MIN_VALUE, "Negative"));
-        AssertJUnit.assertEquals(Integer.MAX_VALUE, math(Integer.MIN_VALUE, "Abs"));
-        AssertJUnit.assertEquals(Integer.MAX_VALUE, math(2, "Pow.40"));
+        AssertJUnit.assertEquals(INF, math(Integer.MAX_VALUE, "Twice"));
+        AssertJUnit.assertEquals(-INF, math(Integer.MIN_VALUE, "Twice"));
+        AssertJUnit.assertEquals(INF, math(Integer.MAX_VALUE, "Thrice"));
+        AssertJUnit.assertEquals(-INF, math(Integer.MIN_VALUE, "Thrice"));
+        AssertJUnit.assertEquals(INF, math(Integer.MAX_VALUE, "Plus.1"));
+        AssertJUnit.assertEquals(-INF, math(Integer.MIN_VALUE, "Minus.1"));
+        AssertJUnit.assertEquals(INF, math(HUGE, "Times.2"));
+        AssertJUnit.assertEquals(-INF, math(HUGE, "Times.-2"));
+        AssertJUnit.assertEquals(INF, math(Integer.MIN_VALUE, "Negative"));
+        AssertJUnit.assertEquals(INF, math(Integer.MIN_VALUE, "Abs"));
+        AssertJUnit.assertEquals(INF, math(2, "Pow.40"));
     }
 
     @Test
@@ -285,12 +290,12 @@ public class PowerOverflowTest extends AITest {
         Game game = initAndCreateGame();
         Card bears = bearsFor(game);
         bears.setCounters(CounterEnumType.M2M2, HUGE);
-        AssertJUnit.assertEquals(Integer.MIN_VALUE, bears.getNetToughness());
+        AssertJUnit.assertEquals(-INF, bears.getNetToughness());
 
         bears.setDamage(5);
         // MIN - 5 would wrap to ~2.1e9 in int math, making a dead creature look impossible to kill
         AssertJUnit.assertTrue(bears.getLethalDamage() <= 0);
-        AssertJUnit.assertEquals(Integer.MIN_VALUE, bears.getLethalDamage());
+        AssertJUnit.assertEquals(-INF, bears.getLethalDamage());
     }
 
     @Test
@@ -303,11 +308,11 @@ public class PowerOverflowTest extends AITest {
 
         victim.addAssignedDamage(Integer.MAX_VALUE, a);
         victim.addAssignedDamage(Integer.MAX_VALUE, b);
-        AssertJUnit.assertEquals(Integer.MAX_VALUE, victim.getTotalAssignedDamage());
+        AssertJUnit.assertEquals(INF, victim.getTotalAssignedDamage());
 
         // more from the same source must not wrap the per-source entry either
         victim.addAssignedDamage(5, a);
-        AssertJUnit.assertEquals(Integer.MAX_VALUE, victim.getTotalAssignedDamage());
+        AssertJUnit.assertEquals(INF, victim.getTotalAssignedDamage());
     }
 
     @Test
@@ -317,11 +322,11 @@ public class PowerOverflowTest extends AITest {
         Card src = bearsFor(game);
 
         p.gainLife(Integer.MAX_VALUE, src, null);
-        AssertJUnit.assertEquals(Integer.MAX_VALUE, p.getLife());
+        AssertJUnit.assertEquals(INF, p.getLife());
 
         // a second huge lifelink hit
         p.gainLife(Integer.MAX_VALUE, src, null);
-        AssertJUnit.assertEquals(Integer.MAX_VALUE, p.getLife());
+        AssertJUnit.assertEquals(INF, p.getLife());
         AssertJUnit.assertTrue(p.getLifeGainedThisTurn() > 0);
     }
 
@@ -333,7 +338,7 @@ public class PowerOverflowTest extends AITest {
         p.loseLife(Integer.MAX_VALUE, false, false, null);
         p.loseLife(Integer.MAX_VALUE, false, false, null);
         // 20 - MAX - MAX wraps to a positive number in int math, which would revive the player
-        AssertJUnit.assertEquals(Integer.MIN_VALUE, p.getLife());
+        AssertJUnit.assertEquals(-INF, p.getLife());
         AssertJUnit.assertTrue(p.getLifeLostThisTurn() > 0);
     }
 
@@ -344,12 +349,12 @@ public class PowerOverflowTest extends AITest {
 
         p.loseLife(Integer.MAX_VALUE, false, false, null);
         p.loseLife(Integer.MAX_VALUE, false, false, null);
-        AssertJUnit.assertEquals(Integer.MIN_VALUE, p.getLife());
+        AssertJUnit.assertEquals(-INF, p.getLife());
 
         // MAX - MIN is 2^32 - 1: it must be treated as a gain (not wrap to -1 and be applied as a loss),
         // and the requested total must be reached exactly (CR 119.5)
         AssertJUnit.assertTrue(p.setLife(Integer.MAX_VALUE, null));
-        AssertJUnit.assertEquals(Integer.MAX_VALUE, p.getLife());
+        AssertJUnit.assertEquals(INF, p.getLife());
     }
 
     @Test
@@ -358,10 +363,10 @@ public class PowerOverflowTest extends AITest {
         Player p = game.getPlayers().get(0);
 
         p.gainLife(Integer.MAX_VALUE, bearsFor(game), null);
-        AssertJUnit.assertEquals(Integer.MAX_VALUE, p.getLife());
+        AssertJUnit.assertEquals(INF, p.getLife());
 
         AssertJUnit.assertTrue(p.setLife(Integer.MIN_VALUE, null));
-        AssertJUnit.assertEquals(Integer.MIN_VALUE, p.getLife());
+        AssertJUnit.assertEquals(-INF, p.getLife());
     }
 
     @Test
@@ -390,9 +395,9 @@ public class PowerOverflowTest extends AITest {
         // same source again (e.g. double strike) must saturate its own cell too
         dmg.put(a, defender, 10);
 
-        AssertJUnit.assertEquals(Integer.MAX_VALUE, (int) dmg.get(a, defender));
+        AssertJUnit.assertEquals(INF, (int) dmg.get(a, defender));
         // a wrapped negative total makes triggers and lifelink skip the damage entirely
-        AssertJUnit.assertEquals(Integer.MAX_VALUE, dmg.totalAmount());
+        AssertJUnit.assertEquals(INF, dmg.totalAmount());
     }
 
     @Test
@@ -403,7 +408,7 @@ public class PowerOverflowTest extends AITest {
 
         p.addCommanderDamage(commander, Integer.MAX_VALUE);
         p.addCommanderDamage(commander, Integer.MAX_VALUE);
-        AssertJUnit.assertEquals(Integer.MAX_VALUE, p.getCommanderDamage(commander));
+        AssertJUnit.assertEquals(INF, p.getCommanderDamage(commander));
     }
 
     @Test
@@ -411,19 +416,19 @@ public class PowerOverflowTest extends AITest {
         Game game = initAndCreateGame();
         Player p = game.getPlayers().get(1);
         // start two below the limit: adding 5 stores only 2, without looping billions of times
-        p.setCounters(CounterEnumType.POISON, Integer.MAX_VALUE - 2, p, false);
+        p.setCounters(CounterEnumType.POISON, INF - 2, p, false);
         GameEntityCounterTable table = new GameEntityCounterTable();
 
         p.addCounterInternal(CounterEnumType.POISON, 5, p, false, table, AbilityKey.newMap());
 
-        AssertJUnit.assertEquals(Integer.MAX_VALUE, p.getPoisonCounters());
+        AssertJUnit.assertEquals(INF, p.getPoisonCounters());
         // the table (used for "counters put" triggers) must report the real increase, not the requested 5
         AssertJUnit.assertEquals(2, table.get(java.util.Optional.of(p), p).count(CounterEnumType.POISON));
 
         // already full: nothing is added or reported
         GameEntityCounterTable full = new GameEntityCounterTable();
         p.addCounterInternal(CounterEnumType.POISON, 5, p, false, full, AbilityKey.newMap());
-        AssertJUnit.assertEquals(Integer.MAX_VALUE, p.getPoisonCounters());
+        AssertJUnit.assertEquals(INF, p.getPoisonCounters());
         AssertJUnit.assertTrue(full.isEmpty());
     }
 
@@ -439,12 +444,12 @@ public class PowerOverflowTest extends AITest {
         table.put(p, bears, CounterEnumType.P1P1, 5);
         table.put(p, bears, CounterEnumType.P1P1, Integer.MAX_VALUE);
 
-        AssertJUnit.assertEquals(Integer.MAX_VALUE, table.get(java.util.Optional.of(p), bears).count(CounterEnumType.P1P1));
-        AssertJUnit.assertEquals(Integer.MAX_VALUE, table.totalValues());
+        AssertJUnit.assertEquals(INF, table.get(java.util.Optional.of(p), bears).count(CounterEnumType.P1P1));
+        AssertJUnit.assertEquals(INF, table.totalValues());
 
         // a second counter type pushes the total past int range: saturate, don't wrap negative
         table.put(p, bears, CounterEnumType.M1M1, 5);
-        AssertJUnit.assertEquals(Integer.MAX_VALUE, table.totalValues());
+        AssertJUnit.assertEquals(INF, table.totalValues());
     }
 
     @Test
@@ -457,7 +462,7 @@ public class PowerOverflowTest extends AITest {
         b.setCounters(CounterEnumType.P2P2, HUGE);
 
         // used by "total power N or less" costs/targets; a wrapped negative sum would satisfy every limit
-        AssertJUnit.assertEquals(Integer.MAX_VALUE, CardLists.getTotalPower(Arrays.asList(a, b), null));
+        AssertJUnit.assertEquals(INF, CardLists.getTotalPower(Arrays.asList(a, b), null));
     }
 
     @Test
@@ -470,7 +475,7 @@ public class PowerOverflowTest extends AITest {
         small.setCounters(CounterEnumType.M2M2, HUGE);
 
         // negative power counts as 0 in the total, so a hugely negative creature can't cancel a hugely positive one
-        AssertJUnit.assertEquals(Integer.MAX_VALUE, CardLists.getTotalPower(Arrays.asList(big, small), null));
+        AssertJUnit.assertEquals(INF, CardLists.getTotalPower(Arrays.asList(big, small), null));
     }
 
     @Test
@@ -481,9 +486,9 @@ public class PowerOverflowTest extends AITest {
 
         // "pump by the creature's own power": doubling MAX stays MAX, never negative
         int twice = AbilityUtils.doXMath(bears.getNetPower(), "Twice", bears, null);
-        AssertJUnit.assertEquals(Integer.MAX_VALUE, twice);
+        AssertJUnit.assertEquals(INF, twice);
         // power + toughness (SVar "CardPower + CardToughness" style) saturates too
-        AssertJUnit.assertEquals(Integer.MAX_VALUE, AbilityUtils.doXMath(
+        AssertJUnit.assertEquals(INF, AbilityUtils.doXMath(
                 forge.util.SaturatingMath.add(bears.getNetPower(), bears.getNetToughness()), "none", bears, null));
     }
 
@@ -509,16 +514,16 @@ public class PowerOverflowTest extends AITest {
         Card host = bearsFor(game);
         Card a = addCard("Grizzly Bears", p);
         Card b = addCard("Runeclaw Bear", p);
-        a.setCounters(CounterEnumType.P2P2, HUGE); // power Integer.MAX_VALUE
+        a.setCounters(CounterEnumType.P2P2, HUGE); // power INF
         b.setCounters(CounterEnumType.P2P2, HUGE);
 
         SpellAbility sa = AbilityFactory.getAbility("AB$ Pump | Cost$ 0 | ValidTgts$ Creature | TargetMin$ 0 | TargetMax$ 2"
-                + " | MaxTotalTargetPower$ 2147483647 | NumAtt$ 1", host);
+                + " | MaxTotalTargetPower$ 200000000 | NumAtt$ 1", host);
         sa.setActivatingPlayer(p);
 
-        AssertJUnit.assertTrue(sa.canTarget(a)); // MAX alone is within the limit
+        AssertJUnit.assertTrue(sa.canTarget(a)); // INF alone is within the limit
         sa.getTargets().add(a);
-        // MAX + MAX exceeds the limit; a clamped partial total would have let this through
+        // INF + INF exceeds the limit; a clamped partial total would have let this through
         AssertJUnit.assertFalse(sa.canTarget(b));
     }
 
@@ -551,17 +556,17 @@ public class PowerOverflowTest extends AITest {
         Card host = bearsFor(game);
         Card other = addCard("Runeclaw Bear", p);
         GameEntityCounterTable table = new GameEntityCounterTable();
-        table.put(p, host, CounterEnumType.P1P1, Integer.MAX_VALUE);
-        table.put(p, other, CounterEnumType.P1P1, Integer.MAX_VALUE);
+        table.put(p, host, CounterEnumType.P1P1, INF);
+        table.put(p, other, CounterEnumType.P1P1, INF);
 
         Map<GameEntity, Long> totals = table.filterTable(CounterEnumType.P1P1, "Card", null, host, null);
         long sum = 0;
         for (long v : totals.values()) {
             sum += v;
         }
-        // a plain int total would wrap to -2 here
-        AssertJUnit.assertEquals(2L * Integer.MAX_VALUE, sum);
-        AssertJUnit.assertEquals(Integer.MAX_VALUE, forge.util.SaturatingMath.toInt(sum));
+        // the exact total of two infinite amounts is kept; only the final amount is normalized
+        AssertJUnit.assertEquals(2L * INF, sum);
+        AssertJUnit.assertEquals(INF, forge.util.SaturatingMath.toInt(sum));
     }
 
     @Test
@@ -570,19 +575,19 @@ public class PowerOverflowTest extends AITest {
         Player p = game.getPlayers().get(0);
         p.loseLife(Integer.MAX_VALUE, false, false, null);
         p.loseLife(Integer.MAX_VALUE, false, false, null);
-        AssertJUnit.assertEquals(Integer.MIN_VALUE, p.getLife());
+        AssertJUnit.assertEquals(-INF, p.getLife());
 
         LifeChangeCounter listener = new LifeChangeCounter();
         game.subscribeToEvents(listener);
         p.setLife(Integer.MAX_VALUE, null);
 
-        AssertJUnit.assertEquals(Integer.MAX_VALUE, p.getLife());
+        AssertJUnit.assertEquals(INF, p.getLife());
         // one gain, not one per int-sized chunk, and it reports the real transition, not an intermediate total
         AssertJUnit.assertEquals(1, listener.events);
-        AssertJUnit.assertEquals(Integer.MIN_VALUE, listener.lastOld);
-        AssertJUnit.assertEquals(Integer.MAX_VALUE, listener.lastNew);
+        AssertJUnit.assertEquals(-INF, listener.lastOld);
+        AssertJUnit.assertEquals(INF, listener.lastNew);
         // the life-gained statistic covers the whole change (capped at what an int can hold)
-        AssertJUnit.assertEquals(Integer.MAX_VALUE, p.getLifeGainedThisTurn());
+        AssertJUnit.assertEquals(INF, p.getLifeGainedThisTurn());
     }
 
     @Test
@@ -590,18 +595,18 @@ public class PowerOverflowTest extends AITest {
         Game game = initAndCreateGame();
         Player p = game.getPlayers().get(0);
         p.gainLife(Integer.MAX_VALUE, bearsFor(game), null);
-        AssertJUnit.assertEquals(Integer.MAX_VALUE, p.getLife());
+        AssertJUnit.assertEquals(INF, p.getLife());
         p.setLifeLostThisTurn(0);
 
         LifeChangeCounter listener = new LifeChangeCounter();
         game.subscribeToEvents(listener);
         p.setLife(Integer.MIN_VALUE, null);
 
-        AssertJUnit.assertEquals(Integer.MIN_VALUE, p.getLife());
+        AssertJUnit.assertEquals(-INF, p.getLife());
         AssertJUnit.assertEquals(1, listener.events);
-        AssertJUnit.assertEquals(Integer.MAX_VALUE, listener.lastOld);
-        AssertJUnit.assertEquals(Integer.MIN_VALUE, listener.lastNew);
-        AssertJUnit.assertEquals(Integer.MAX_VALUE, p.getLifeLostThisTurn());
+        AssertJUnit.assertEquals(INF, listener.lastOld);
+        AssertJUnit.assertEquals(-INF, listener.lastNew);
+        AssertJUnit.assertEquals(INF, p.getLifeLostThisTurn());
     }
 
     @Test
@@ -633,18 +638,18 @@ public class PowerOverflowTest extends AITest {
         Card b = addCard("Runeclaw Bear", attackerOwner);
 
         defender.gainLife(Integer.MAX_VALUE, a, null);
-        AssertJUnit.assertEquals(Integer.MAX_VALUE, defender.getLife());
+        AssertJUnit.assertEquals(INF, defender.getLife());
 
         CardDamageTable dmg = new CardDamageTable();
         dmg.put(a, defender, Integer.MAX_VALUE);
         dmg.put(b, defender, Integer.MAX_VALUE);
         dealDamage(game, dmg);
 
-        // the total damage (2^32 - 2) does not fit an int, but the resulting life total does:
-        // MAX - (2 * MAX) = -MAX. A damage accumulator clamped at MAX would leave the player at 0 instead.
-        AssertJUnit.assertEquals(-Integer.MAX_VALUE, defender.getLife());
+        // the total damage (2^32 - 2) is far beyond infinity: INF - (2 * MAX) is -INF. A damage accumulator
+        // that was normalized to INF before it is applied would leave the player at INF - INF = 0 instead.
+        AssertJUnit.assertEquals(-INF, defender.getLife());
         // what a statistic or trigger can carry is still capped at the int limit
-        AssertJUnit.assertEquals(Integer.MAX_VALUE, defender.getLifeLostThisTurn());
+        AssertJUnit.assertEquals(INF, defender.getLifeLostThisTurn());
     }
 
     @Test
@@ -657,16 +662,16 @@ public class PowerOverflowTest extends AITest {
         Card victim = addCard("Runeclaw Bear", defender);
 
         owner.setLife(Integer.MIN_VALUE, null);
-        AssertJUnit.assertEquals(Integer.MIN_VALUE, owner.getLife());
+        AssertJUnit.assertEquals(-INF, owner.getLife());
 
         CardDamageTable dmg = new CardDamageTable();
         dmg.put(lifelinker, defender, Integer.MAX_VALUE);
         dmg.put(lifelinker, victim, Integer.MAX_VALUE);
         dealDamage(game, dmg);
 
-        // the combined damage is 2^32 - 2: as an int it wraps to -2 (lifelink skipped) and clamped to MAX it
-        // would only get the owner to -1. The whole amount gives MIN + (2^32 - 2) = MAX - 1.
-        AssertJUnit.assertEquals(Integer.MAX_VALUE - 1, owner.getLife());
+        // the combined damage is 2^32 - 2: as an int it wraps to -2 (lifelink skipped) and normalized to INF first it
+        // would only get the owner from -INF to 0. The whole amount takes the owner back up to INF.
+        AssertJUnit.assertEquals(INF, owner.getLife());
     }
 
     @Test
@@ -678,17 +683,17 @@ public class PowerOverflowTest extends AITest {
         Card b = addCard("Runeclaw Bear", attackerOwner);
         Card victim = addCard("Grizzly Bears", defender);
         victim.setCounters(CounterEnumType.P2P2, HUGE);
-        AssertJUnit.assertEquals(Integer.MAX_VALUE, victim.getNetToughness());
+        AssertJUnit.assertEquals(INF, victim.getNetToughness());
 
         CardDamageTable dmg = new CardDamageTable();
         dmg.put(a, victim, Integer.MAX_VALUE);
         dmg.put(b, victim, Integer.MAX_VALUE);
         dealDamage(game, dmg);
 
-        // lethal damage is MAX, the damage was 2 * MAX: the excess is MAX. Clamping the damage total to MAX first
-        // would calculate an excess of 0 and suppress the excess damage trigger.
+        // lethal damage is INF, the damage was 2 * MAX: the excess is far beyond infinity. Normalizing the damage
+        // total to INF first would calculate an excess of 0 and suppress the excess damage trigger.
         AssertJUnit.assertTrue(victim.hasBeenDealtExcessDamageThisTurn());
-        AssertJUnit.assertEquals(Integer.MAX_VALUE, victim.getExcessDamageThisTurn());
+        AssertJUnit.assertEquals(INF, victim.getExcessDamageThisTurn());
     }
 
     @Test
@@ -702,16 +707,16 @@ public class PowerOverflowTest extends AITest {
         addCard("Boon Reflection", owner); // if you would gain life, you gain twice that much
 
         owner.setLife(Integer.MIN_VALUE, null);
-        AssertJUnit.assertEquals(Integer.MIN_VALUE, owner.getLife());
+        AssertJUnit.assertEquals(-INF, owner.getLife());
 
         CardDamageTable dmg = new CardDamageTable();
         dmg.put(lifelinker, defender, Integer.MAX_VALUE);
         dmg.put(lifelinker, victim, Integer.MAX_VALUE);
         dealDamage(game, dmg);
 
-        // the gain is 2^32 - 2, doubled 2^33 - 4. Doubling the clamped int amount would saturate back to MAX, look
-        // like "no replacement happened" and leave the owner at MAX - 1 instead of reaching the maximum.
-        AssertJUnit.assertEquals(Integer.MAX_VALUE, owner.getLife());
+        // the gain is 2^32 - 2, doubled 2^33 - 4: still infinite, and the life total ends at INF. Whether a
+        // replacement changed the amount is never guessed from the normalized int amount.
+        AssertJUnit.assertEquals(INF, owner.getLife());
     }
 
     @Test
@@ -742,11 +747,11 @@ public class PowerOverflowTest extends AITest {
         SpellAbility sa = AbilityFactory.getAbility("DB$ Pump | Defined$ Self | NumAtt$ 0", bears);
         sa.setActivatingPlayer(bears.getController());
 
-        // power and toughness are 1,500,000,002 each: both fit an int, their total 3,000,000,004 does not.
-        // 3,000,000,004 % 5 is 4, the clamped Integer.MAX_VALUE % 5 would be 2
+        // power and toughness are 1,500,000,002 each, which the getters report as INF; the exact total is 3,000,000,004.
+        // 3,000,000,004 % 5 is 4, while the normalized INF % 5 would be 0
         bears.setCounters(CounterEnumType.P1P1, 1_500_000_000);
-        AssertJUnit.assertEquals(1_500_000_002, bears.getNetPower());
-        AssertJUnit.assertEquals(1_500_000_002, bears.getNetToughness());
+        AssertJUnit.assertEquals(INF, bears.getNetPower());
+        AssertJUnit.assertEquals(INF, bears.getNetToughness());
         AssertJUnit.assertEquals(4, AbilityUtils.xCount(bears, "Count$CardSumPT/Mod.5", sa));
     }
 
@@ -759,8 +764,8 @@ public class PowerOverflowTest extends AITest {
         // while the clamped getters (MAX and MIN) would add up to -1
         bears.setCounters(CounterEnumType.P2P0, HUGE);
         bears.setCounters(CounterEnumType.M0M2, HUGE);
-        AssertJUnit.assertEquals(Integer.MAX_VALUE, bears.getNetPower());
-        AssertJUnit.assertEquals(Integer.MIN_VALUE, bears.getNetToughness());
+        AssertJUnit.assertEquals(INF, bears.getNetPower());
+        AssertJUnit.assertEquals(-INF, bears.getNetToughness());
 
         AssertJUnit.assertFalse(bears.isValid("Creature.totalPT_LE0", p, bears, null));
         AssertJUnit.assertTrue(bears.isValid("Creature.totalPT_EQ4", p, bears, null));
@@ -779,8 +784,8 @@ public class PowerOverflowTest extends AITest {
         bears.setCounters(CounterEnumType.M1M0, 2_000_000_000);
         bears.setCounters(CounterEnumType.M1M1, 1_000_000_000);
         bears.setCounters(CounterEnumType.P0P2, 2_000_000_000);
-        AssertJUnit.assertEquals(Integer.MIN_VALUE, bears.getNetPower());
-        AssertJUnit.assertEquals(Integer.MAX_VALUE, bears.getNetToughness());
+        AssertJUnit.assertEquals(-INF, bears.getNetPower());
+        AssertJUnit.assertEquals(INF, bears.getNetToughness());
 
         AssertJUnit.assertEquals(4, AbilityUtils.xCount(bears, "Count$CardSumPT", sa));
         // the exact sum goes through the operators, only the final amount is clamped
@@ -796,8 +801,8 @@ public class PowerOverflowTest extends AITest {
         sa.setActivatingPlayer(bears.getController());
         bears.setCounters(CounterEnumType.P2P2, HUGE);
 
-        AssertJUnit.assertEquals(Integer.MAX_VALUE, AbilityUtils.xCount(bears, "Count$CardSumPT", sa));
-        AssertJUnit.assertEquals(Integer.MAX_VALUE, AbilityUtils.xCount(bears, "Count$CardSumPT/Twice", sa));
+        AssertJUnit.assertEquals(INF, AbilityUtils.xCount(bears, "Count$CardSumPT", sa));
+        AssertJUnit.assertEquals(INF, AbilityUtils.xCount(bears, "Count$CardSumPT/Twice", sa));
     }
 
     @Test
@@ -807,10 +812,10 @@ public class PowerOverflowTest extends AITest {
         Card bears = bearsFor(game);
         bears.setCounters(CounterEnumType.P2P2, HUGE);
 
-        AssertJUnit.assertEquals(Integer.MAX_VALUE, bears.getNetPower());
-        AssertJUnit.assertEquals(Integer.MAX_VALUE, bears.getNetToughness());
+        AssertJUnit.assertEquals(INF, bears.getNetPower());
+        AssertJUnit.assertEquals(INF, bears.getNetToughness());
 
-        // the real total is 2^32 - 2, which is more than Integer.MAX_VALUE
+        // the real total is 6,000,000,004, which is more than Integer.MAX_VALUE even though each stat is just INF
         AssertJUnit.assertFalse(bears.isValid("Creature.totalPT_LE2147483647", p, bears, null));
         AssertJUnit.assertFalse(bears.isValid("Creature.totalPT_EQ2147483647", p, bears, null));
         AssertJUnit.assertTrue(bears.isValid("Creature.totalPT_GT2147483647", p, bears, null));
@@ -820,5 +825,89 @@ public class PowerOverflowTest extends AITest {
         Card small = addCard("Grizzly Bears", p);
         AssertJUnit.assertTrue(small.isValid("Creature.totalPT_LE4", p, small, null));
         AssertJUnit.assertFalse(small.isValid("Creature.totalPT_LE3", p, small, null));
+    }
+
+    // ===================================================================================== infinity
+
+    @Test
+    public void valuesFromTheThresholdOnAreInfinite() {
+        Game game = initAndCreateGame();
+        Card bears = bearsFor(game);
+
+        // 2 + 99,999,997 = 99,999,999: still an ordinary number
+        bears.setCounters(CounterEnumType.P1P1, 99_999_997);
+        AssertJUnit.assertEquals(99_999_999, bears.getNetPower());
+        AssertJUnit.assertEquals(99_999_999, bears.getNetToughness());
+
+        // 2 + 99,999,998 = 100,000,000: the threshold
+        bears.setCounters(CounterEnumType.P1P1, 99_999_998);
+        AssertJUnit.assertEquals(INF, bears.getNetPower());
+        AssertJUnit.assertEquals(INF, bears.getNetToughness());
+    }
+
+    @Test
+    public void infiniteValuesStayInfiniteUnderFiniteMath() {
+        AssertJUnit.assertEquals(INF, math(INF, "Plus.1"));
+        AssertJUnit.assertEquals(INF, math(INF, "Minus.1"));
+        AssertJUnit.assertEquals(INF, math(INF, "Minus.1000"));
+        AssertJUnit.assertEquals(INF, math(INF, "Twice"));
+        AssertJUnit.assertEquals(INF, math(INF, "Thrice"));
+        AssertJUnit.assertEquals(INF, math(INF, "HalfDown"));
+        AssertJUnit.assertEquals(INF, math(INF, "HalfUp"));
+        AssertJUnit.assertEquals(INF, math(INF, "ThirdDown"));
+        AssertJUnit.assertEquals(INF, math(INF, "ThirdUp"));
+        AssertJUnit.assertEquals(INF, math(INF, "DivideEvenlyDown.3"));
+        AssertJUnit.assertEquals(INF, math(INF, "DivideEvenlyUp.3"));
+        AssertJUnit.assertEquals(-INF, math(INF, "DivideEvenlyDown.-3"));
+        AssertJUnit.assertEquals(-INF, math(-INF, "HalfDown"));
+        AssertJUnit.assertEquals(-INF, math(-INF, "Plus.1"));
+        AssertJUnit.assertEquals(INF, math(-INF, "DivideEvenlyDown.-3"));
+        AssertJUnit.assertEquals(-INF, math(INF, "Negative"));
+        // right below the threshold a number is still an ordinary number, one more makes it infinite
+        AssertJUnit.assertEquals(99_999_998, math(99_999_999, "Minus.1"));
+        AssertJUnit.assertEquals(INF, math(99_999_999, "Plus.1"));
+    }
+
+    @Test
+    public void infinityMinusInfinityIsZero() {
+        // not rules accurate, but easy to understand: both sides are the same constant
+        AssertJUnit.assertEquals(0, math(INF, "Minus." + INF));
+        AssertJUnit.assertEquals(0, math(-INF, "Plus." + INF));
+    }
+
+    @Test
+    public void lifeAtInfinityIsNotChangedByFiniteAmounts() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(0);
+        Card src = bearsFor(game);
+
+        p.gainLife(Integer.MAX_VALUE, src, null);
+        AssertJUnit.assertEquals(INF, p.getLife());
+
+        p.loseLife(5, true, false, null);
+        AssertJUnit.assertEquals(INF, p.getLife());
+        p.gainLife(5, src, null);
+        AssertJUnit.assertEquals(INF, p.getLife());
+
+        // the documented exception: losing "infinite" life from "infinite" life leaves 0
+        p.loseLife(INF, false, false, null);
+        AssertJUnit.assertEquals(0, p.getLife());
+    }
+
+    @Test
+    public void counterAmountsBeyondTheThresholdBecomeInfinite() {
+        Game game = initAndCreateGame();
+        Card bears = bearsFor(game);
+
+        bears.addCounterInternal(CounterEnumType.P1P1, 99_999_999, bears.getController(), true, null, AbilityKey.newMap());
+        AssertJUnit.assertEquals(99_999_999, bears.getCounters(CounterEnumType.P1P1));
+
+        bears.addCounterInternal(CounterEnumType.P1P1, 1, bears.getController(), true, null, AbilityKey.newMap());
+        AssertJUnit.assertEquals(INF, bears.getCounters(CounterEnumType.P1P1));
+
+        // more counters can't push it further: nothing is added
+        bears.addCounterInternal(CounterEnumType.P1P1, 1_000_000_000, bears.getController(), true, null, AbilityKey.newMap());
+        AssertJUnit.assertEquals(INF, bears.getCounters(CounterEnumType.P1P1));
+        AssertJUnit.assertEquals(INF, bears.getNetPower());
     }
 }

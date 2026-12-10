@@ -1773,12 +1773,12 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
             }
         }
 
-        // don't let huge counter doubling wrap around to a negative count
-        addAmount = Math.min(addAmount, Integer.MAX_VALUE - oldValue);
+        // a count can't grow past "infinity": that keeps huge counter doubling from wrapping around to a negative count
+        addAmount = Math.min(addAmount, SaturatingMath.INFINITY - oldValue);
         if (addAmount <= 0) {
             return;
         }
-        final int newValue = addAmount + oldValue;
+        final int newValue = SaturatingMath.add(addAmount, oldValue);
         if (fireEvents) {
             getGame().updateLastStateForCard(this);
 

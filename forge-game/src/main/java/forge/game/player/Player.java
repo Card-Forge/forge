@@ -129,7 +129,7 @@ public class Player extends GameEntity implements Comparable<Player> {
     private List<Card> playedLandsThisTurn = new ArrayList<>();
 
     // kept as long: several huge damage packets can add up beyond the int range, and the full total still matters
-    // for the resulting life total (e.g. two Integer.MAX_VALUE hits on a player at Integer.MAX_VALUE life)
+    // for the resulting life total (e.g. two huge hits on a player at "infinite" life)
     private long simultaneousDamage = 0;
 
     private int lastTurnNr = 0;
@@ -427,9 +427,10 @@ public class Player extends GameEntity implements Comparable<Player> {
     public final boolean setLife(final int newLife, final SpellAbility sa) {
         // CR 119.5
         boolean change = false;
-        // The difference can exceed the int range (e.g. Integer.MIN_VALUE -> Integer.MAX_VALUE). It is still exactly one
+        // The difference can be beyond "infinity" (e.g. -INFINITY -> Integer.MAX_VALUE). It is still exactly one
         // gain or loss: one replacement pass, one trigger and one event. The part that does not fit in the int amount
-        // travels along as "excess" and is applied in that same operation.
+        // travels along as "excess" (it can be negative for amounts between the threshold and INFINITY) and is
+        // applied in that same operation.
         final long diff = Math.abs((long) newLife - life);
         final int step = SaturatingMath.toInt(diff);
         final long excess = diff - step;
@@ -470,8 +471,8 @@ public class Player extends GameEntity implements Comparable<Player> {
     }
 
     /**
-     * @param excess part of the gain beyond what an int amount can carry (only set-life across the whole int range).
-     * It is applied together with lifeGain as a single gain, but only if no replacement effect changed the amount.
+     * @param excess difference between the exact gain and the (normalized) int amount, zero for an ordinary gain.
+     * Together with lifeGain it is the exact gain, which stays exact through replacement effects that can handle it.
      */
     private boolean gainLife(int lifeGain, final long excess, final Card source, final SpellAbility sa) {
         if (!canGainLife() || lifeGain <= 0) {
@@ -559,8 +560,8 @@ public class Player extends GameEntity implements Comparable<Player> {
     }
 
     /**
-     * @param excess part of the loss beyond what an int amount can carry (only set-life across the whole int range).
-     * It is applied together with toLose as a single loss, but only if no replacement effect changed the amount.
+     * @param excess difference between the exact loss and the (normalized) int amount, zero for an ordinary loss.
+     * Together with toLose it is the exact loss, which stays exact through replacement effects that can handle it.
      */
     private int loseLife(int toLose, final long excess, final boolean damage, final boolean manaBurn, final SpellAbility cause) {
         // Rule 118.4
@@ -951,11 +952,11 @@ public class Player extends GameEntity implements Comparable<Player> {
         final int oldValue = getCounters(counterType);
         // e.g. doubled poison/rad counters must not wrap around to a negative count. Only what is really added counts
         // from here on (triggers, counter amounts, the counter table), not the originally requested amount.
-        final int added = Math.min(addAmount, Integer.MAX_VALUE - oldValue);
+        final int added = Math.min(addAmount, SaturatingMath.INFINITY - oldValue);
         if (added <= 0) {
             return;
         }
-        final int newValue = oldValue + added;
+        final int newValue = SaturatingMath.add(oldValue, added);
         this.setCounters(counterType, newValue, source, fireEvents);
 
         if (counterType.is(CounterEnumType.RAD) && newValue > 0) {

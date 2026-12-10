@@ -3279,11 +3279,17 @@ public class AbilityUtils implements IHasForgeParams {
     }
 
     public static int doXMath(final int num, final String operators, final Card c, CardTraitBase ctb) {
+        // plain int operations below (Mod, limits) can leave a value just below or above the "infinity"
+        // threshold: normalize the final result so an infinite value stays infinite
+        return SaturatingMath.toInt((long) doXMathUnnormalized(num, operators, c, ctb));
+    }
+
+    private static int doXMathUnnormalized(final int num, final String operators, final Card c, CardTraitBase ctb) {
         if (operators == null || operators.equals("none")) {
             return num;
         }
 
-        // every operation saturates at the int limits instead of wrapping around,
+        // every operation goes to "infinity" instead of wrapping around,
         // e.g. "Twice" on an already huge power must not turn into a negative number
         final String[] s = operators.split("\\.", 2);
         int secondaryNum = 0;
@@ -3307,13 +3313,14 @@ public class AbilityUtils implements IHasForgeParams {
         } else if (s[0].contains("Thrice")) {
             return SaturatingMath.multiply(num, 3);
         } else if (s[0].contains("HalfUp")) {
-            return (int) Math.ceil(num / 2.0);
+            // an infinite value stays infinite when divided by a finite amount
+            return SaturatingMath.isInfinite(num) ? num : (int) Math.ceil(num / 2.0);
         } else if (s[0].contains("HalfDown")) {
-            return (int) Math.floor(num / 2.0);
+            return SaturatingMath.isInfinite(num) ? num : (int) Math.floor(num / 2.0);
         } else if (s[0].contains("ThirdUp")) {
-            return (int) Math.ceil(num / 3.0);
+            return SaturatingMath.isInfinite(num) ? num : (int) Math.ceil(num / 3.0);
         } else if (s[0].contains("ThirdDown")) {
-            return (int) Math.floor(num / 3.0);
+            return SaturatingMath.isInfinite(num) ? num : (int) Math.floor(num / 3.0);
         } else if (s[0].contains("Negative")) {
             return SaturatingMath.negate(num);
         } else if (s[0].contains("Times")) {
@@ -3324,10 +3331,16 @@ public class AbilityUtils implements IHasForgeParams {
             if (secondaryNum == 0) {
                 return 0;
             }
+            if (SaturatingMath.isInfinite(num) && !SaturatingMath.isInfinite(secondaryNum)) {
+                return (num < 0) == (secondaryNum < 0) ? SaturatingMath.INFINITY : -SaturatingMath.INFINITY;
+            }
             return SaturatingMath.toInt((long) num / secondaryNum + (num % secondaryNum == 0 ? 0 : 1));
         } else if (s[0].contains("DivideEvenlyDown")) {
             if (secondaryNum == 0) {
                 return 0;
+            }
+            if (SaturatingMath.isInfinite(num) && !SaturatingMath.isInfinite(secondaryNum)) {
+                return (num < 0) == (secondaryNum < 0) ? SaturatingMath.INFINITY : -SaturatingMath.INFINITY;
             }
             // Integer.MIN_VALUE / -1 overflows
             return SaturatingMath.toInt((long) num / secondaryNum);

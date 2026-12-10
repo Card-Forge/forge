@@ -51,8 +51,8 @@ public class GameEntityCounterTable extends ForwardingTable<Optional<Player>, Ga
         }
         if (value > 0) {
             // Multiset.add throws once a count would pass Integer.MAX_VALUE (e.g. after repeated counter doubling),
-            // so cap the amount instead; the entity itself can't hold more than that anyway
-            final int room = Integer.MAX_VALUE - map.count(type);
+            // so cap the amount instead; the entity itself can't hold more than "infinity" anyway
+            final int room = SaturatingMath.INFINITY - map.count(type);
             if (room <= 0) {
                 return map.count(type);
             }
