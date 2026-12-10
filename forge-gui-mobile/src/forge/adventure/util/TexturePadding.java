@@ -58,7 +58,9 @@ public final class TexturePadding {
 
         // shelf layout, regions covering the same pixels share one slot
         LongMap<GridPoint2> slots = new LongMap<>();
-        int x = 0, y = 0, shelf = 0, signature = 1;
+        int x = 0, y = 0, shelf = 0;
+        // lists every region in layout order, so that different layouts of one image never share a cache entry
+        StringBuilder layout = new StringBuilder();
         for (long rect : rects) {
             if (slots.containsKey(rect))
                 continue;
@@ -72,7 +74,7 @@ public final class TexturePadding {
                 shelf = 0;
             }
             slots.put(rect, new GridPoint2(x + PAD, y + PAD));
-            signature = 31 * signature + Long.hashCode(rect);
+            layout.append(':').append(Long.toString(rect, Character.MAX_RADIX));
             x += w;
             shelf = Math.max(shelf, h);
         }
@@ -80,7 +82,7 @@ public final class TexturePadding {
         if (height > MAX_SIZE)
             return null;
 
-        String key = "padded:" + name + ":" + slots.size + ":" + signature;
+        String key = "padded:" + name + layout;
         Texture padded = cache.get(key);
         if (padded == null) {
             padded = new Texture(new PaddedTextureData(source.getTextureData(), slots, width, height));
