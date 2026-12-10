@@ -596,17 +596,24 @@ public class ImageView<T extends InventoryItem> extends ItemView<T> {
                 //use TreeMap to build pile set so iterating below sorts on key
                 ColumnDef groupPileBy = groupBy == null ? pileBy : groupBy.getGroupPileBy(i, pileBy);
                 Map<Comparable<?>, Pile> piles = new TreeMap<>();
+                Pile unkeyedPile = null;
                 for (ItemInfo itemInfo : group.items) {
                     Comparable<?> key = groupPileBy.fnSort.apply(itemInfo);
-                    if (key != null && !piles.containsKey(key)) {
-                        piles.put(key, new Pile());
+                    if (key == null) {
+                        //items without a pile key (e.g. generated decks with no known color) go in a trailing pile
+                        if (unkeyedPile == null) {
+                            unkeyedPile = new Pile();
+                        }
+                        unkeyedPile.items.add(itemInfo);
+                        continue;
                     }
-                    Pile p = key == null ? null : piles.getOrDefault(key, null);
-                    if (p != null)
-                        p.items.add(itemInfo);
+                    piles.computeIfAbsent(key, k -> new Pile()).items.add(itemInfo);
                 }
                 group.piles.clear();
                 group.piles.addAll(piles.values());
+                if (unkeyedPile != null) {
+                    group.piles.add(unkeyedPile);
+                }
             }
 
             groupY = y;

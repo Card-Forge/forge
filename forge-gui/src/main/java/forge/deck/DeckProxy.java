@@ -219,7 +219,8 @@ public class DeckProxy implements InventoryItem {
     }
 
     public ColorSet getColorIdentity() {
-        if (colorIdentity == null) {
+        if (colorIdentity == null && !isGeneratedDeck()) {
+            //generated decks have no fixed card list; computing this would build a whole new random deck
             colorIdentity = getColorIdentity(getDeck());
         }
         return colorIdentity;
