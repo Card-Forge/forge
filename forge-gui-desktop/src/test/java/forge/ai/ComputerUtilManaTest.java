@@ -16,8 +16,12 @@ import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
 import forge.game.zone.ZoneType;
 import forge.gamesimulationtests.util.PlayerControllerForTests;
+import org.mockito.MockedStatic;
 import org.testng.annotations.Test;
 
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.times;
 import static org.testng.Assert.assertEquals;
 import static org.testng.Assert.assertFalse;
 import static org.testng.Assert.assertNull;
@@ -54,6 +58,24 @@ public class ComputerUtilManaTest extends SimulationTest {
         sa.setActivatingPlayer(p);
         final ManaCostBeingPaid cost = new ManaCostBeingPaid(new ManaCost(new ManaCostParser(manaCost)));
         assertTrue(ComputerUtilMana.payManaCost(cost, sa, p, false) && cost.isPaid());
+    }
+
+    @Test
+    public void rejectedLotusesShareOneManaSourceScan() {
+        final Player player = sacrificeBoard(0, "Black Lotus", "Black Lotus");
+        final Card bloom = addCard("Lotus Bloom", player);
+        final SpellAbility wheel = addCardToZone("Wheel of Fortune", player, ZoneType.Hand).getFirstSpellAbility();
+        wheel.setActivatingPlayer(player);
+
+        try (MockedStatic<ComputerUtilMana> mana = mockStatic(ComputerUtilMana.class, CALLS_REAL_METHODS)) {
+            assertFalse(ComputerUtilMana.canPayManaCost(wheel, player, 0, false));
+            // One scan to find payment candidates and one to decide whether to spend a Lotus.
+            mana.verify(() -> ComputerUtilMana.getAvailableManaSources(player, true), times(2));
+        }
+
+        bloom.setTapped(true);
+        assertTrue(ComputerUtilMana.canPayManaCost(wheel, player, 0, false),
+                "a new payment reevaluates the heuristic with two available sources");
     }
 
     @Test
