@@ -8,10 +8,10 @@ import forge.card.CardRarity;
 import forge.card.CardRules;
 import forge.card.CardType;
 import forge.card.CardStateName;
+import forge.card.GamePieceType;
 import forge.game.*;
 import forge.game.ability.effects.DetachedCardEffect;
 import forge.game.card.*;
-import forge.game.card.token.TokenInfo;
 import forge.game.combat.Combat;
 import forge.game.mana.Mana;
 import forge.game.phase.PhaseHandler;
@@ -414,16 +414,19 @@ public class GameCopier {
     private static final boolean USE_FROM_PAPER_CARD = true;
     private Card createCardCopy(Game newGame, Player newOwner, Card c, Player aiPlayer) {
         if (c.isToken() && !c.isImmutable()) {
-            Card result = new TokenInfo(c).makeOneToken(newOwner, c.getId());
-            new CardCopyService(c).copyCopiableCharacteristics(result, null, null);
-            // a token copy of a transforming (or otherwise multi-faced) permanent has its other faces too, and may be
-            // showing one of them: without them it cannot be put back in the state it is in
+            Card result = new Card(c.getId(), newGame);
+            result.setOwner(newOwner);
+            result.setGamePieceType(GamePieceType.TOKEN);
+            result.setText(c.getSpellText());
+            // a token copy of a transforming (or otherwise multi-faced) card has its other faces too, and may be showing
+            // one of them; outside the battlefield only a prepared spell's face keeps a token in its zone
             for (final CardStateName state : c.getStates()) {
                 if (!result.hasState(state)) {
                     result.addAlternateState(state, false);
-                    result.getState(state).copyFrom(c.getState(state), false);
                 }
+                result.getState(state).copyFrom(c.getState(state), false);
             }
+            result.setState(c.getCurrentStateName(), false);
             result.setBackSide(c.isBackSide());
             return result;
         }
