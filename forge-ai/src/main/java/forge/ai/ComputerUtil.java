@@ -2836,11 +2836,11 @@ public class ComputerUtil {
     /** The names of {@link ManaAtom#MANATYPES}, in the same order. */
     private static final String[] MANA_TYPE_NAMES = {"W", "U", "B", "R", "G", "C"};
 
-    /** One other permanent that can pay for an activation: the mana types it can make, and whether that mana is snow. */
-    private record ProjectedSource(int types, boolean snow) { }
+    /** One other permanent's available mana types, including the subset that can pay generic costs. */
+    private record ProjectedSource(int types, int genericTypes, boolean snow) { }
 
-    /** One mana the cost still needs: the mana types that can pay it, and whether it has to be snow mana. */
-    private record ManaRequirement(int types, boolean snow) { }
+    /** One mana the cost still needs: the mana types that can pay it and its payment restrictions. */
+    private record ManaRequirement(int types, boolean snow, boolean generic) { }
 
     /**
      * Whether {@code cost} could be paid by the AI's other mana sources after they untap, and by life where the cost
@@ -2865,19 +2865,23 @@ public class ComputerUtil {
                 continue; // a source cannot pay for its own activation
             }
             int types = 0;
+            int genericTypes = 0;
             for (final SpellAbility ability : c.getManaAbilities()) {
                 if (ability.getPayCosts().hasManaCost() || !canActivateNonManaPartsForColorChoice(ability, ai)) {
                     continue;
                 }
                 for (int i = 0; i < ManaAtom.MANATYPES.length; i++) {
-                    if (sa == null ? ability.canProduce(MANA_TYPE_NAMES[i])
-                            : ability.canProduceManaFor(sa, ManaAtom.MANATYPES[i])) {
-                        types |= ManaAtom.MANATYPES[i];
+                    final byte manaType = ManaAtom.MANATYPES[i];
+                    if (ability.canProduceManaFor(sa, manaType)) {
+                        types |= manaType;
+                    }
+                    if (ability.canProduceManaFor(sa, ManaCostShard.GENERIC, manaType)) {
+                        genericTypes |= manaType;
                     }
                 }
             }
-            if (types != 0) {
-                sources.add(new ProjectedSource(types, c.isSnow()));
+            if (types != 0 || genericTypes != 0) {
+                sources.add(new ProjectedSource(types, genericTypes, c.isSnow()));
             }
         }
 
@@ -2904,7 +2908,7 @@ public class ComputerUtil {
                 types |= type;
             }
         }
-        return new ManaRequirement(types == 0 ? ManaAtom.ALL_MANA_TYPES : types, shard.isSnow());
+        return new ManaRequirement(types == 0 ? ManaAtom.ALL_MANA_TYPES : types, shard.isSnow(), false);
     }
 
     /** Tries both ways of paying each {2/W} or {W/P} symbol: with one mana of its colour, or the alternative. */
@@ -2928,17 +2932,24 @@ public class ComputerUtil {
                 : canPayWithAlternatives(flexible, next + 1, required, generic + 2, life, sources, ai, sa);
     }
 
-    /** Gives every requirement its own source; the sources left over pay the generic part. */
+    /** Gives every requirement its own source, including generic requirements with their own mana restrictions. */
     private static boolean canMatchSources(final List<ManaRequirement> required, final int generic,
             final List<ProjectedSource> sources) {
+        if (generic < 0 || generic > sources.size() - required.size()) {
+            return false;
+        }
+        final List<ManaRequirement> allRequirements = new ArrayList<>(required);
+        for (int i = 0; i < generic; i++) {
+            allRequirements.add(new ManaRequirement(ManaAtom.ALL_MANA_TYPES, false, true));
+        }
         final int[] requirementOf = new int[sources.size()];
         Arrays.fill(requirementOf, -1);
-        for (int r = 0; r < required.size(); r++) {
-            if (!matchRequirement(r, required, sources, requirementOf, new boolean[sources.size()])) {
+        for (int r = 0; r < allRequirements.size(); r++) {
+            if (!matchRequirement(r, allRequirements, sources, requirementOf, new boolean[sources.size()])) {
                 return false;
             }
         }
-        return sources.size() - required.size() >= generic;
+        return true;
     }
 
     private static boolean matchRequirement(final int r, final List<ManaRequirement> required,
@@ -2946,7 +2957,8 @@ public class ComputerUtil {
         final ManaRequirement need = required.get(r);
         for (int s = 0; s < sources.size(); s++) {
             final ProjectedSource source = sources.get(s);
-            if (seen[s] || (source.types() & need.types()) == 0 || (need.snow() && !source.snow())) {
+            final int availableTypes = need.generic() ? source.genericTypes() : source.types();
+            if (seen[s] || (availableTypes & need.types()) == 0 || (need.snow() && !source.snow())) {
                 continue;
             }
             seen[s] = true;

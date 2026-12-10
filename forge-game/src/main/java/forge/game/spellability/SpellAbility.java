@@ -35,6 +35,7 @@ import forge.card.CardStateName;
 import forge.card.ColorSet;
 import forge.card.MagicColor;
 import forge.card.mana.ManaAtom;
+import forge.card.mana.ManaCostShard;
 import forge.game.CardTraitBase;
 import forge.game.Game;
 import forge.game.GameActionUtil;
@@ -323,17 +324,26 @@ public abstract class SpellAbility extends CardTraitBase implements ISpellAbilit
     }
 
     public boolean canProduceManaFor(SpellAbility saPaidFor, byte colorNeeded) {
+        return canProduceManaFor(saPaidFor, null, colorNeeded);
+    }
+
+    /**
+     * Checks whether this ability can produce the requested colour for a particular mana-cost shard.
+     * This also observes shard-level restrictions such as mana that cannot pay generic costs.
+     */
+    public boolean canProduceManaFor(SpellAbility saPaidFor, ManaCostShard shard, byte colorNeeded) {
         if (this.getParent() == null && isAbility() && getRestrictions().isInstantSpeed()) {
             return false;
         }
 
         AbilityManaPart mp = getManaPart();
-        if (mp != null && metConditions() && mp.meetsManaRestrictions(saPaidFor)
+        if (mp != null && metConditions() && (saPaidFor == null || mp.meetsManaRestrictions(saPaidFor))
+                && (shard == null || mp.meetsManaShardRestrictions(shard, colorNeeded))
                 && mp.abilityProducesManaColor(this, colorNeeded)
-                && saPaidFor.allowsPayingWithShard(mp.getSourceCard(), colorNeeded)) {
+                && (saPaidFor == null || saPaidFor.allowsPayingWithShard(mp.getSourceCard(), colorNeeded))) {
             return true;
         }
-        return this.subAbility != null && this.subAbility.canProduceManaFor(saPaidFor, colorNeeded);
+        return this.subAbility != null && this.subAbility.canProduceManaFor(saPaidFor, shard, colorNeeded);
     }
 
     public boolean isManaAbilityFor(SpellAbility saPaidFor, byte colorNeeded) {

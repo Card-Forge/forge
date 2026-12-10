@@ -672,6 +672,16 @@ public class OpeningHandTest extends AITest {
     }
 
     @Test
+    public void manaThatCannotPayGenericCostsIsNotProjectedForGenericRequirements() {
+        AssertJUnit.assertFalse("Jegantha mana cannot pay a generic activation cost",
+                projectedManaPays(20, "1", "Jegantha, the Wellspring"));
+        AssertJUnit.assertTrue("Jegantha mana can still pay a coloured activation requirement",
+                projectedManaPays(20, "U", "Jegantha, the Wellspring"));
+        AssertJUnit.assertTrue("an unrestricted source can pay generic while Jegantha pays blue",
+                projectedManaPays(20, "U 1", "Jegantha, the Wellspring", "Island"));
+    }
+
+    @Test
     public void twoOrWhiteSymbolIsPaidByWhiteOrByTwoOtherMana() {
         AssertJUnit.assertTrue("one white source pays {2/W}", projectedManaPays(20, "2/W", "Plains"));
         AssertJUnit.assertTrue("two sources of any colour pay {2/W}", projectedManaPays(20, "2/W", "Island", "Island"));
