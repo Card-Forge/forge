@@ -19,7 +19,7 @@ import forge.game.zone.ZoneType;
 /**
  * Tests for "other targets as candidates": for a play with a single target, the Monte Carlo AI also samples aiming it
  * somewhere else than where the heuristics aimed it (the face instead of a creature, the next best creature), on the
- * same side only, so that a burn spell is never tried on the AI's own creature.
+ * usually on the same side, so that a burn spell is never tried on the AI's own creature.
  */
 public class FlatMonteCarloTargetTest extends AITest {
     private static final int LONG_TIMEOUT_MS = 180_000;
@@ -42,6 +42,31 @@ public class FlatMonteCarloTargetTest extends AITest {
     }
 
     // ------------------------------------------------------------------ which targets are offered
+
+    @Test(timeOut = LONG_TIMEOUT_MS)
+    public void millCantripOffersBothPlayerTargetsWhenSafe() {
+        final Game game = newGame();
+        final Player ai = game.getPlayers().get(1);
+        final Player opp = game.getPlayers().get(0);
+        fillLibrary(ai, 40);
+        fillLibrary(opp, 40);
+        final SpellAbility scour = spellOf(addCardToZone("Thought Scour", ai, ZoneType.Hand));
+        scour.setActivatingPlayer(ai);
+        AssertJUnit.assertTrue(FlatMonteCarloPicker.applyTarget(scour, opp));
+        AssertJUnit.assertTrue(FlatMonteCarloPicker.alternativeTargets(ai, scour, 4).contains(ai));
+        AssertJUnit.assertTrue(FlatMonteCarloPicker.applyTarget(scour, ai));
+        AssertJUnit.assertTrue(FlatMonteCarloPicker.alternativeTargets(ai, scour, 4).contains(opp));
+        while (ai.getCardsIn(ZoneType.Library).size() > 12) {
+            ai.getZone(ZoneType.Library).remove(ai.getCardsIn(ZoneType.Library).get(0));
+        }
+        AssertJUnit.assertTrue(FlatMonteCarloPicker.applyTarget(scour, opp));
+        AssertJUnit.assertFalse(FlatMonteCarloPicker.alternativeTargets(ai, scour, 4).contains(ai));
+        fillLibrary(ai, 28);
+        while (opp.getCardsIn(ZoneType.Library).size() > 2) {
+            opp.getZone(ZoneType.Library).remove(opp.getCardsIn(ZoneType.Library).get(0));
+        }
+        AssertJUnit.assertFalse(FlatMonteCarloPicker.alternativeTargets(ai, scour, 4).contains(ai));
+    }
 
     @Test(timeOut = LONG_TIMEOUT_MS)
     public void testAlternativesStayOnTheSideTheHeuristicsAimedAt() {

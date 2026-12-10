@@ -61,6 +61,7 @@ final class StrategicEvaluator {
         try {
             adj += handTerm(simAi);
             adj += reanimationTargetTerm(simAi);
+            adj += forge.ai.GraveyardPlan.fuelValue(simAi);
             adj += answerTerm(simAi);
             adj += threatQualityTerm(simAi);
             adj += planTerm(simAi, cfg.plan);

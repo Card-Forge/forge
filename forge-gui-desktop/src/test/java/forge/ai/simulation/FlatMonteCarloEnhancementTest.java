@@ -63,6 +63,19 @@ public class FlatMonteCarloEnhancementTest extends AITest {
     }
 
     @Test
+    public void graveyardSpellsImproveTerrorPlanScore() {
+        final Game game = strategicGame();
+        final Player ai = game.getPlayers().get(1);
+        addCardToZone("Tolarian Terror", ai, ZoneType.Hand);
+        final int empty = strategic(ai);
+        final Card land = addCardToZone("Island", ai, ZoneType.Graveyard);
+        AssertJUnit.assertEquals(empty, strategic(ai));
+        ai.getZone(ZoneType.Graveyard).remove(land);
+        addCardToZone("Counterspell", ai, ZoneType.Graveyard);
+        AssertJUnit.assertTrue(strategic(ai) > empty);
+    }
+
+    @Test
     public void extraCardInHandIsAGainAndAnExtraCardForTheOpponentADebt() {
         final Game g = strategicGame();
         final Player ai = g.getPlayers().get(1);

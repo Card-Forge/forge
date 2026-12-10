@@ -4,20 +4,16 @@ import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import forge.ai.*;
 import forge.game.ability.AbilityUtils;
-import forge.game.ability.ApiType;
 import forge.game.card.Card;
 import forge.game.card.CardCollectionView;
 import forge.game.card.CardLists;
 import forge.game.card.CardPredicates;
-import forge.game.keyword.Keyword;
 import forge.game.phase.PhaseHandler;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
 import forge.game.player.PlayerActionConfirmMode;
 import forge.game.player.PlayerPredicates;
 import forge.game.spellability.SpellAbility;
-import forge.game.staticability.StaticAbility;
-import forge.game.staticability.StaticAbilityMode;
 import forge.game.zone.ZoneType;
 
 import java.util.Collections;
@@ -166,49 +162,14 @@ public class MillAi extends SpellAbilityAi {
     }
 
     private boolean shouldSelfMill(final Player ai, final SpellAbility sa) {
-        final SpellAbility draw = sa.getSubAbility();
-        if (!sa.isSpell() || sa.getMaxTargets() != 1 || !sa.canTarget(ai)
-                || draw == null || draw.getApi() != ApiType.Draw || draw.usesTargeting()
-                || draw.getSubAbility() != null
-                || draw.hasParam("Defined") && !"You".equals(draw.getParam("Defined"))
-                || sa.hasParam("Destination") && !"Graveyard".equals(sa.getParam("Destination"))
-                || !sa.hasParam("NumCards") || !sa.getParam("NumCards").matches("[0-9]+")
-                || !draw.getParamOrDefault("NumCards", "1").matches("[0-9]+")) {
+        if (!GraveyardPlan.isSafeCantrip(ai, sa)) {
             return false;
         }
-        final int amount = AbilityUtils.calculateAmount(sa.getHostCard(), sa.getParam("NumCards"), sa);
-        final int draws = AbilityUtils.calculateAmount(sa.getHostCard(), draw.getParamOrDefault("NumCards", "1"), draw);
-        if (amount <= 0 || draws <= 0 || (long) ai.getCardsIn(ZoneType.Library).size() - amount - draws < 10) {
-            return false;
-        }
-        for (ZoneType zone : new ZoneType[] { ZoneType.Hand, ZoneType.Library, ZoneType.Graveyard, ZoneType.Battlefield }) {
-            for (Card card : ai.getCardsIn(zone)) {
-                if (hasGraveyardPayoff(card)) {
-                    return true;
-                }
-            }
-        }
-        for (Player opponent : ai.getOpponents()) {
-            for (ZoneType zone : new ZoneType[] { ZoneType.Battlefield, ZoneType.Graveyard }) {
-                for (Card card : opponent.getCardsIn(zone)) {
-                    if (hasGraveyardPayoff(card)) {
-                        return true;
-                    }
-                }
-            }
-        }
-        return false;
-    }
-
-    private boolean hasGraveyardPayoff(final Card card) {
-        if (card.hasKeyword(Keyword.DELVE) || card.hasKeyword(Keyword.DREDGE)
-                || card.hasKeyword(Keyword.FLASHBACK) || card.hasKeyword(Keyword.ESCAPE)) {
+        if (GraveyardPlan.wantsFuel(ai)) {
             return true;
         }
-        for (StaticAbility ability : card.getStaticAbilities()) {
-            if (ability.getMode().contains(StaticAbilityMode.ReduceCost) && ability.hasParam("Amount")
-                    && ability.getSVar(ability.getParam("Amount")).startsWith("Count$ValidGraveyard ")
-                    && ability.getSVar(ability.getParam("Amount")).contains("YouOwn")) {
+        for (Player opponent : ai.getOpponents()) {
+            if (GraveyardPlan.hasEscapeFuelPayoff(opponent)) {
                 return true;
             }
         }
