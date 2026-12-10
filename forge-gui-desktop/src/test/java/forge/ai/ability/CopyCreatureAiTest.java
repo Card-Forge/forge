@@ -43,6 +43,47 @@ public class CopyCreatureAiTest extends AITest {
     }
 
     @Test
+    public void givesAnOpponentATokenCopyOncePerTurn() {
+        Game game = initAndCreateGame();
+        Player ai = game.getPlayers().get(1);
+        Player opp = game.getPlayers().get(0);
+        fillLibrary(ai, 10);
+        fillLibrary(opp, 10);
+        addCard("Lucy MacLean, Positively Armed", ai);
+        addCards("Illustrious Wanderglyph", 2, ai);
+        game.getPhaseHandler().devModeSet(PhaseType.END_OF_TURN, ai);
+        game.getAction().checkStateEffects(true);
+
+        run(game);
+
+        assertEquals(1, opp.getCreaturesInPlay().size());
+        assertEquals(1, ai.getCardsIn(ZoneType.Hand).size());
+
+        game.getPhaseHandler().devModeSet(PhaseType.END_OF_TURN, opp);
+        run(game);
+
+        assertEquals(2, opp.getCreaturesInPlay().size());
+    }
+
+    @Test
+    public void keepsACopyOfAnOpponentsTokenWithoutDrawing() {
+        Game game = initAndCreateGame();
+        Player ai = game.getPlayers().get(1);
+        Player opp = game.getPlayers().get(0);
+        fillLibrary(ai, 10);
+        fillLibrary(opp, 10);
+        addCard("Lucy MacLean, Positively Armed", ai);
+        addCard("Illustrious Wanderglyph", opp);
+        game.getPhaseHandler().devModeSet(PhaseType.END_OF_TURN, ai);
+        game.getAction().checkStateEffects(true);
+
+        run(game);
+
+        assertTrue(ai.getCreaturesInPlay().anyMatch(Card::isToken));
+        assertEquals(0, ai.getCardsIn(ZoneType.Hand).size());
+    }
+
+    @Test
     public void doesNotCopyABodyThatOnlyExistsOnTheirBoard() {
         Game game = initAndCreateGame();
         Player ai = game.getPlayers().get(1);
