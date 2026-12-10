@@ -977,8 +977,12 @@ public class Player extends GameEntity implements Comparable<Player> {
         if (params != null) {
             runParams.putAll(params);
         }
-        // each counter is its own event, but with nothing listening there is no point in allocating one per counter
-        final boolean perCounter = getGame().getTriggerHandler().hasTriggerOfMode(TriggerType.CounterAdded);
+        // each counter is its own event, but unless a trigger could match this player and counter type there is no
+        // point in allocating one per counter
+        final Map<AbilityKey, Object> probe = AbilityKey.newMap(runParams);
+        probe.remove(AbilityKey.CounterAmount); // differs per counter, so it is left to the real dispatch
+        final boolean perCounter = added > 0
+                && getGame().getTriggerHandler().hasTriggerOfMode(TriggerType.CounterAdded, probe);
         for (int i = 0; perCounter && i < added; i++) {
             runParams.put(AbilityKey.CounterAmount, oldValue + i + 1);
             getGame().getTriggerHandler().runTrigger(TriggerType.CounterAdded, AbilityKey.newMap(runParams), false);

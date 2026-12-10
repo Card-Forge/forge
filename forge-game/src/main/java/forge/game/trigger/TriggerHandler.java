@@ -119,21 +119,30 @@ public class TriggerHandler {
      * delayed ones) and does not check their conditions, so a "true" can still end up with nothing triggering.
      */
     public boolean hasTriggerOfMode(final TriggerType mode) {
+        return hasTriggerOfMode(mode, null);
+    }
+
+    /**
+     * Like {@link #hasTriggerOfMode(TriggerType)}, but additionally asks every registered trigger of that mode whether
+     * its own parameter test could accept these run params (valid card/player/source, counter type and so on).
+     * Only the trigger's parameter test is used, never its more expensive or stateful conditions, so this can
+     * return true for a trigger that would not end up running, but never false for one that would. Params that
+     * change from event to event within one batch (like the running counter amount) must be left out of the map:
+     * tests that depend on a missing value are skipped by the triggers themselves.
+     */
+    public boolean hasTriggerOfMode(final TriggerType mode, final Map<AbilityKey, Object> probeParams) {
         if (isTriggerSuppressed(mode)) {
             return false;
         }
-        for (final Trigger t : activeTriggers) {
-            if (t.getMode() == mode) {
-                return true;
-            }
-        }
-        for (final Trigger t : delayedTriggers) {
-            if (t.getMode() == mode) {
-                return true;
-            }
-        }
-        for (final Trigger t : playerDefinedDelayedTriggers.values()) {
-            if (t.getMode() == mode) {
+        return anyMayMatch(activeTriggers, mode, probeParams)
+                || anyMayMatch(delayedTriggers, mode, probeParams)
+                || anyMayMatch(playerDefinedDelayedTriggers.values(), mode, probeParams);
+    }
+
+    private static boolean anyMayMatch(final Iterable<Trigger> triggers, final TriggerType mode,
+            final Map<AbilityKey, Object> probeParams) {
+        for (final Trigger t : triggers) {
+            if (t.getMode() == mode && (probeParams == null || t.performTest(probeParams))) {
                 return true;
             }
         }

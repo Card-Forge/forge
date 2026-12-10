@@ -379,7 +379,14 @@ public abstract class GameEntity implements GameObject, IIdentifiable {
         return getAssignedDamage(isCombat, source, false);
     }
     public final int getAssignedDamage(Boolean isCombat, final Card source, final boolean lastTurn) {
-        int num = 0;
+        return SaturatingMath.toInt(getAssignedDamageExact(isCombat, source, lastTurn));
+    }
+    /** the damage total without normalization, for comparisons that must not see two "infinite" totals as equal */
+    public final long getAssignedDamageExact(Boolean isCombat) {
+        return getAssignedDamageExact(isCombat, null, false);
+    }
+    private long getAssignedDamageExact(Boolean isCombat, final Card source, final boolean lastTurn) {
+        long num = 0;
         for (Pair<Integer, Boolean> dmg : (lastTurn ? damageReceivedLastTurn : damageReceivedThisTurn)) {
             if (isCombat != null && dmg.getRight() != isCombat) {
                 continue;
@@ -387,7 +394,7 @@ public abstract class GameEntity implements GameObject, IIdentifiable {
             if (source != null && !getGame().getDamageLKI(dmg).getLeft().equalsWithGameTimestamp(source)) {
                 continue;
             }
-            num = SaturatingMath.add(num, dmg.getLeft());
+            num += dmg.getLeft();
         }
         return num;
     }

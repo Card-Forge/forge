@@ -16,10 +16,13 @@ import forge.game.event.GameEventPlayerLivesChanged;
 import forge.game.GameEntity;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
+import forge.game.trigger.TriggerDamageDoneOnce;
+import forge.game.trigger.TriggerHandler;
 import forge.game.trigger.TriggerType;
 import forge.util.SaturatingMath;
 
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.Map;
 
 /**
@@ -967,5 +970,73 @@ public class PowerOverflowTest extends AITest {
         AssertJUnit.assertTrue(p.setLife(20, null));
         AssertJUnit.assertEquals(20, p.getLife());
         AssertJUnit.assertEquals(1, listener.events);
+    }
+
+    @Test(timeOut = 20000)
+    public void counterListenersThatCannotMatchDoNotCauseTheLoop() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(0);
+        Card bears = bearsFor(game);
+        Card hoplite = addCard("Bloodcrazed Hoplite", p); // "whenever a +1/+1 counter is put on CARDNAME"
+        game.getTriggerHandler().resetActiveTriggers();
+        AssertJUnit.assertTrue(game.getTriggerHandler().hasTriggerOfMode(TriggerType.CounterAdded));
+
+        // the only listener is about the Hoplite itself: for the bears nothing can match ...
+        Map<AbilityKey, Object> probe = AbilityKey.mapFromCard(bears);
+        probe.put(AbilityKey.Source, p);
+        probe.put(AbilityKey.CounterType, CounterEnumType.P1P1);
+        AssertJUnit.assertFalse(game.getTriggerHandler().hasTriggerOfMode(TriggerType.CounterAdded, probe));
+
+        // ... for the Hoplite it can, but only for the right counter type
+        probe = AbilityKey.mapFromCard(hoplite);
+        probe.put(AbilityKey.Source, p);
+        probe.put(AbilityKey.CounterType, CounterEnumType.P1P1);
+        AssertJUnit.assertTrue(game.getTriggerHandler().hasTriggerOfMode(TriggerType.CounterAdded, probe));
+        probe.put(AbilityKey.CounterType, CounterEnumType.M1M1);
+        AssertJUnit.assertFalse(game.getTriggerHandler().hasTriggerOfMode(TriggerType.CounterAdded, probe));
+
+        // so a huge addition to an unrelated creature is cheap even though a listener exists
+        bears.addCounterInternal(CounterEnumType.P1P1, 1_000_000_000, p, true, null, AbilityKey.newMap());
+        AssertJUnit.assertEquals(INF, bears.getCounters(CounterEnumType.P1P1));
+    }
+
+    @Test
+    public void firstTimeDamageIsNotMistakenForRepeatedInfiniteDamage() {
+        Game game = initAndCreateGame();
+        Player attackerOwner = game.getPlayers().get(0);
+        Player defender = game.getPlayers().get(1);
+        Card a = addCard("Grizzly Bears", attackerOwner);
+        defender.gainLife(Integer.MAX_VALUE, a, null);
+
+        CardDamageTable first = new CardDamageTable();
+        first.put(a, defender, 150_000_000);
+        dealDamage(game, first);
+        // the damage a player takes is normalized when it is dealt, so the event's total (INF) is exactly what the
+        // target received so far: that is the first damage of the turn
+        AssertJUnit.assertEquals((long) INF, defender.getAssignedDamageExact(null));
+
+        CardDamageTable second = new CardDamageTable();
+        second.put(a, defender, 150_000_000);
+        dealDamage(game, second);
+        // the normalized totals are both INF and would compare equal, but the exact total is twice the second
+        // event's: that is not the first damage of the turn
+        AssertJUnit.assertEquals(INF, defender.getAssignedDamage());
+        AssertJUnit.assertEquals(2L * INF, defender.getAssignedDamageExact(null));
+    }
+
+    @Test
+    public void damageDoneOnceAmountSumsManySourcesWithoutWrapping() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(0);
+        Card host = bearsFor(game);
+        host.setSVar("Foo", "DB$ GainLife | Defined$ You | LifeAmount$ 1");
+
+        Map<Card, Integer> sources = new HashMap<>();
+        for (int i = 0; i < 11; i++) { // 11 * 200M is beyond the int range
+            sources.put(addCard("Grizzly Bears", p), INF);
+        }
+        TriggerDamageDoneOnce done = (TriggerDamageDoneOnce) TriggerHandler.parseTrigger(
+                "Mode$ DamageDoneOnce | ValidTarget$ Card.Self | Execute$ Foo", host, true);
+        AssertJUnit.assertEquals(INF, done.getDamageAmount(sources));
     }
 }

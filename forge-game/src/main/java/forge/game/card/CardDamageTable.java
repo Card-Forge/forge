@@ -77,11 +77,11 @@ public class CardDamageTable extends ForwardingTable<Card, GameEntity, Integer> 
 
         // Targets -> Source
         for (Map.Entry<GameEntity, Map<Card, Integer>> e : columnMap().entrySet()) {
-            int sum = 0;
+            long sum = 0;
             // controller list
             PlayerCollection controllers = new PlayerCollection();
             for (Entry<Card, Integer> ec : e.getValue().entrySet()) {
-                sum = SaturatingMath.add(sum, ec.getValue());
+                sum += ec.getValue();
                 controllers.add(ec.getKey().getController());
             }
             if (sum > 0) {
@@ -90,7 +90,7 @@ public class CardDamageTable extends ForwardingTable<Card, GameEntity, Integer> 
                 runParams.put(AbilityKey.DamageTarget, ge);
                 runParams.put(AbilityKey.DamageMap, Maps.newHashMap(e.getValue()));
                 runParams.put(AbilityKey.IsCombatDamage, isCombat);
-                runParams.put(AbilityKey.FirstTime, sum == ge.getAssignedDamage(isCombat, null));
+                runParams.put(AbilityKey.FirstTime, sum == ge.getAssignedDamageExact(isCombat));
 
                 game.getTriggerHandler().runTrigger(TriggerType.DamageDoneOnce, runParams, false);
             }
