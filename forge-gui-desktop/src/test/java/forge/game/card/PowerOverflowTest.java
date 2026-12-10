@@ -16,6 +16,7 @@ import forge.game.event.GameEventPlayerLivesChanged;
 import forge.game.GameEntity;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
+import forge.game.trigger.TriggerType;
 import forge.util.SaturatingMath;
 
 import java.util.Arrays;
@@ -899,15 +900,72 @@ public class PowerOverflowTest extends AITest {
         Game game = initAndCreateGame();
         Card bears = bearsFor(game);
 
-        bears.addCounterInternal(CounterEnumType.P1P1, 99_999_999, bears.getController(), true, null, AbilityKey.newMap());
+        bears.addCounterInternal(CounterEnumType.P1P1, 99_999_999, bears.getController(), false, null, AbilityKey.newMap());
         AssertJUnit.assertEquals(99_999_999, bears.getCounters(CounterEnumType.P1P1));
 
-        bears.addCounterInternal(CounterEnumType.P1P1, 1, bears.getController(), true, null, AbilityKey.newMap());
+        bears.addCounterInternal(CounterEnumType.P1P1, 1, bears.getController(), false, null, AbilityKey.newMap());
         AssertJUnit.assertEquals(INF, bears.getCounters(CounterEnumType.P1P1));
 
         // more counters can't push it further: nothing is added
-        bears.addCounterInternal(CounterEnumType.P1P1, 1_000_000_000, bears.getController(), true, null, AbilityKey.newMap());
+        bears.addCounterInternal(CounterEnumType.P1P1, 1_000_000_000, bears.getController(), false, null, AbilityKey.newMap());
         AssertJUnit.assertEquals(INF, bears.getCounters(CounterEnumType.P1P1));
         AssertJUnit.assertEquals(INF, bears.getNetPower());
+    }
+
+    @Test(timeOut = 20000)
+    public void hugeCounterAdditionsDoNotDispatchPerCounterWithoutListeners() {
+        Game game = initAndCreateGame();
+        Card bears = bearsFor(game);
+        Player p = bears.getController();
+
+        // nothing in this game reacts to counters being added, so even with events on this must not loop per counter
+        AssertJUnit.assertFalse(game.getTriggerHandler().hasTriggerOfMode(TriggerType.CounterAdded));
+        bears.addCounterInternal(CounterEnumType.P1P1, 1_000_000_000, p, true, null, AbilityKey.newMap());
+        AssertJUnit.assertEquals(INF, bears.getCounters(CounterEnumType.P1P1));
+
+        p.addCounterInternal(CounterEnumType.POISON, 1_000_000_000, p, true, null, AbilityKey.newMap());
+        AssertJUnit.assertEquals(INF, p.getCounters(CounterEnumType.POISON));
+    }
+
+    @Test
+    public void counterAddedListenersAreDetectedAndStillSeeNormalAmounts() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(0);
+        Card bears = bearsFor(game);
+        addCard("Bloodcrazed Hoplite", p); // has a "whenever a +1/+1 counter is put on" trigger
+        // the test helper puts the card in play directly, so the handler's list of active triggers has to be rebuilt
+        game.getTriggerHandler().resetActiveTriggers();
+
+        AssertJUnit.assertTrue(game.getTriggerHandler().hasTriggerOfMode(TriggerType.CounterAdded));
+        bears.addCounterInternal(CounterEnumType.P1P1, 5, p, true, null, AbilityKey.newMap());
+        AssertJUnit.assertEquals(5, bears.getCounters(CounterEnumType.P1P1));
+    }
+
+    @Test
+    public void setLifeToAnotherValueBeyondTheThresholdIsNoChangeAtInfinity() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(0);
+        Card host = bearsFor(game);
+        p.gainLife(Integer.MAX_VALUE, host, null);
+        AssertJUnit.assertEquals(INF, p.getLife());
+
+        final int gained = p.getLifeGainedThisTurn();
+        final int gainedTimes = p.getLifeGainedTimesThisTurn();
+        final int lost = p.getLifeLostThisTurn();
+        LifeChangeCounter listener = new LifeChangeCounter();
+        game.subscribeToEvents(listener);
+
+        // 150,000,000 is normalized to INF, which already is the life total: no gain, no loss, no event
+        AssertJUnit.assertFalse(p.setLife(150_000_000, null));
+        AssertJUnit.assertEquals(INF, p.getLife());
+        AssertJUnit.assertEquals(gained, p.getLifeGainedThisTurn());
+        AssertJUnit.assertEquals(gainedTimes, p.getLifeGainedTimesThisTurn());
+        AssertJUnit.assertEquals(lost, p.getLifeLostThisTurn());
+        AssertJUnit.assertEquals(0, listener.events);
+
+        // a target below the threshold is still a real change
+        AssertJUnit.assertTrue(p.setLife(20, null));
+        AssertJUnit.assertEquals(20, p.getLife());
+        AssertJUnit.assertEquals(1, listener.events);
     }
 }

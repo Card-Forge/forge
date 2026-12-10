@@ -424,9 +424,12 @@ public class Player extends GameEntity implements Comparable<Player> {
         return isOpponentOf(otherPlayer);
     }
 
-    public final boolean setLife(final int newLife, final SpellAbility sa) {
+    public final boolean setLife(final int requestedLife, final SpellAbility sa) {
         // CR 119.5
         boolean change = false;
+        // the stored life total is always normalized, so the target is too: asking for 150,000,000 when the life total
+        // already is "infinite" is no change at all, and must not fire a loss, its statistics, triggers or events
+        final int newLife = SaturatingMath.toInt((long) requestedLife);
         // The difference can be beyond "infinity" (e.g. -INFINITY -> Integer.MAX_VALUE). It is still exactly one
         // gain or loss: one replacement pass, one trigger and one event. The part that does not fit in the int amount
         // travels along as "excess" (it can be negative for amounts between the threshold and INFINITY) and is
@@ -974,7 +977,9 @@ public class Player extends GameEntity implements Comparable<Player> {
         if (params != null) {
             runParams.putAll(params);
         }
-        for (int i = 0; i < added; i++) {
+        // each counter is its own event, but with nothing listening there is no point in allocating one per counter
+        final boolean perCounter = getGame().getTriggerHandler().hasTriggerOfMode(TriggerType.CounterAdded);
+        for (int i = 0; perCounter && i < added; i++) {
             runParams.put(AbilityKey.CounterAmount, oldValue + i + 1);
             getGame().getTriggerHandler().runTrigger(TriggerType.CounterAdded, AbilityKey.newMap(runParams), false);
         }

@@ -1811,7 +1811,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
             if (params != null) {
                 runParams.putAll(params);
             }
-            for (int i = 0; i < addAmount; i++) {
+            // each counter is its own event, but with nothing listening there is no point in allocating one per counter
+            final boolean perCounter = getGame().getTriggerHandler().hasTriggerOfMode(TriggerType.CounterAdded);
+            for (int i = 0; perCounter && i < addAmount; i++) {
                 runParams.put(AbilityKey.CounterAmount, oldValue + i + 1);
                 getGame().getTriggerHandler().runTrigger(
                         TriggerType.CounterAdded, AbilityKey.newMap(runParams), false);

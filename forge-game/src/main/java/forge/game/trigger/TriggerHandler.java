@@ -112,6 +112,34 @@ public class TriggerHandler {
         return allSuppressed || suppressedModes.contains(mode);
     }
 
+    /**
+     * Cheap pre-check for callers that would otherwise fire a very large number of events of the same mode
+     * (e.g. one "counter added" event per counter): can anything possibly react to this mode right now?
+     * It is deliberately conservative: it only looks at registered triggers (active, delayed and player-defined
+     * delayed ones) and does not check their conditions, so a "true" can still end up with nothing triggering.
+     */
+    public boolean hasTriggerOfMode(final TriggerType mode) {
+        if (isTriggerSuppressed(mode)) {
+            return false;
+        }
+        for (final Trigger t : activeTriggers) {
+            if (t.getMode() == mode) {
+                return true;
+            }
+        }
+        for (final Trigger t : delayedTriggers) {
+            if (t.getMode() == mode) {
+                return true;
+            }
+        }
+        for (final Trigger t : playerDefinedDelayedTriggers.values()) {
+            if (t.getMode() == mode) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public static Trigger parseTrigger(final String trigParse, final Card host, final boolean intrinsic) {
         return parseTrigger(trigParse, host, intrinsic, host.getCurrentState());
     }
