@@ -26,6 +26,7 @@ public enum KeyBinding {
     Back("Back", new int[]{Input.Keys.ESCAPE, Input.Keys.BUTTON_B, Input.Keys.BACK}),
     ScrollUp("ScrollUp", new int[]{Input.Keys.PAGE_UP, Input.Keys.BUTTON_L1}),
     ScrollDown("ScrollDown", new int[]{Input.Keys.PAGE_DOWN, Input.Keys.BUTTON_R1}),
+    Search("Search", new int[]{Input.Keys.F, Input.Keys.BUTTON_Y}),
     ;
     final String name;
     final int[] bindings;

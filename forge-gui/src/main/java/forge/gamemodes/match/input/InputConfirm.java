@@ -76,6 +76,11 @@ public class InputConfirm extends InputSyncronizedBase {
      }
      private static boolean confirm(final PlayerControllerHuman controller, final CardView card, final SpellAbility sa, final String message, final boolean defaultIsYes, final List<String> options, final List<CardView> affectedCards) {
          if (controller.getGui().isLibgdxPort()) {
+             // macro playback can only answer an InputConfirm, not this dialog
+             final Boolean remembered = controller.macros().consumeRememberedConfirm(card != null ? card : sa == null ? null : sa.getCardView());
+             if (remembered != null) {
+                 return remembered;
+             }
              if (!affectedCards.isEmpty()) {
                  return controller.getGui().confirmWithCards(CardView.get(sa.getHostCard()), affectedCards, message, defaultIsYes, options);
              }

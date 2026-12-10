@@ -1217,6 +1217,16 @@ public class Forge implements ApplicationListener {
         }
     }
 
+    /** Returns to a scene already in the back history, dropping the scenes opened after it. False if it is not there. */
+    public static boolean switchBackTo(Scene scene) {
+        int i = lastScene.indexOf(scene, false);
+        if (i < 0)
+            return false;
+        lastScene.setSize(i + 1);
+        switchToLast();
+        return true;
+    }
+
     public static Scene switchToLast() {
         if (lastScene.size != 0) {
             storeScreen();
