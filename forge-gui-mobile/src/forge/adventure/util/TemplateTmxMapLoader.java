@@ -2,9 +2,12 @@ package forge.adventure.util;
 
 import com.badlogic.gdx.files.FileHandle;
 import com.badlogic.gdx.graphics.Texture;
+import com.badlogic.gdx.graphics.g2d.TextureRegion;
 import com.badlogic.gdx.maps.ImageResolver;
 import com.badlogic.gdx.maps.MapObjects;
 import com.badlogic.gdx.maps.tiled.TiledMap;
+import com.badlogic.gdx.maps.tiled.TiledMapTile;
+import com.badlogic.gdx.maps.tiled.TiledMapTileSet;
 import com.badlogic.gdx.maps.tiled.TmxMapLoader;
 import com.badlogic.gdx.utils.*;
 import forge.Forge;
@@ -39,6 +42,33 @@ public class TemplateTmxMapLoader extends TmxMapLoader {
         TiledMap map = loadTiledMap(tmxFile, parameter, new ImageResolver.DirectImageResolver(Forge.getAssets().tmxMap()));
         map.setOwnedResources(Forge.getAssets().tmxMap().values().toArray());
         return map;
+    }
+
+    /** Gives every tileset of a map that is going to be rendered a padded texture, see {@link TexturePadding}. */
+    public static void padTilesets(TiledMap map) {
+        // grouped by image rather than tileset, as several tilesets can share one (main and main-nocollide)
+        ObjectMap<Texture, Array<TextureRegion>> sheets = new ObjectMap<>();
+        for (TiledMapTileSet tileSet : map.getTileSets()) {
+            for (TiledMapTile tile : tileSet) {
+                TextureRegion region = tile.getTextureRegion();
+                Array<TextureRegion> regions = sheets.get(region.getTexture());
+                if (regions == null)
+                    sheets.put(region.getTexture(), regions = new Array<>());
+                regions.add(region);
+            }
+        }
+        for (ObjectMap.Entry<Texture, Array<TextureRegion>> sheet : sheets) {
+            // an image collection tile has its own texture and nothing to bleed into
+            if (sheet.value.size < 2)
+                continue;
+            String key = "padded:" + sheet.key.getTextureData();
+            Texture padded = TexturePadding.pad(sheet.value);
+            if (padded != null) {
+                // the copy made for the previous map is no longer drawn
+                Forge.safeDispose(Forge.getAssets().tmxMap().put(key, padded));
+            }
+        }
+        map.setOwnedResources(Forge.getAssets().tmxMap().values().toArray());
     }
 
     @Override
