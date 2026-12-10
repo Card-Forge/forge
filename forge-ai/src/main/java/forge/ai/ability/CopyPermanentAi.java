@@ -126,6 +126,22 @@ public class CopyPermanentAi extends SpellAbilityAi {
         if (sa.usesTargeting()) {
             sa.resetTargets();
 
+            String controller = sa.getParam("Controller");
+            if (sa.getTargetRestrictions().canTgtPlayer()
+                    && ("Targeted".equals(controller) || "TargetedPlayer".equals(controller))) {
+                // The target receives the copy; the permanent to copy is defined separately.
+                for (Player p : Iterables.concat(aiPlayer.getYourTeam(), aiPlayer.getOpponents())) {
+                    if (sa.canAddMoreTarget() && sa.canTarget(p)) {
+                        sa.getTargets().add(p);
+                        if (sa.isTargetNumberValid()) {
+                            return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+                        }
+                    }
+                }
+                sa.resetTargets();
+                return new AiAbilityDecision(0, AiPlayDecision.TargetingFailed);
+            }
+
             CardCollection list = CardUtil.getValidCardsToTarget(sa);
 
             if (aiLogic.equals("Different")) {

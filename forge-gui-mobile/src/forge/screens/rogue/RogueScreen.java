@@ -22,7 +22,7 @@ import java.util.function.Supplier;
  */
 public abstract class RogueScreen extends FScreen {
     private FDisplayObject hoverSource;
-    private PaperCard hoverCard;
+    private List<PaperCard> hoverCards = List.of();
     private String hoverTitle;
     private String hoverText;
     private static final float TRANSITION_SECONDS = 0.5f;
@@ -214,16 +214,21 @@ public abstract class RogueScreen extends FScreen {
 
     /** Desktop: while the pointer rests on a card, shows it large beside it, as Adventure's reward tooltips do. */
     public static void hover(FDisplayObject source, boolean hovered, PaperCard card) {
+        hoverCards(source, hovered, card == null ? List.of() : List.of(card));
+    }
+
+    /** Desktop: while the pointer rests on something that stands for cards, such as an opponent, shows them side by side. */
+    public static void hoverCards(FDisplayObject source, boolean hovered, List<PaperCard> cards) {
         if (!(Forge.getCurrentScreen() instanceof RogueScreen screen)) {
             return;
         }
-        if (hovered && card != null) {
+        if (hovered && !cards.isEmpty()) {
             screen.hoverSource = source;
-            screen.hoverCard = card;
+            screen.hoverCards = cards;
             screen.hoverText = null;
         } else if (screen.hoverSource == source) {
             screen.hoverSource = null;
-            screen.hoverCard = null;
+            screen.hoverCards = List.of();
             screen.hoverText = null;
         }
     }
@@ -232,7 +237,7 @@ public abstract class RogueScreen extends FScreen {
     public static void hoverNote(FDisplayObject source, String title, String text) {
         if (Forge.getCurrentScreen() instanceof RogueScreen screen && text != null) {
             screen.hoverSource = source;
-            screen.hoverCard = null;
+            screen.hoverCards = List.of();
             screen.hoverTitle = title;
             screen.hoverText = text;
         }
@@ -246,23 +251,33 @@ public abstract class RogueScreen extends FScreen {
             RogueTermPopup.draw(g, hoverTitle, hoverText, Forge.mouseMovedX - screenPos.x, Forge.mouseMovedY - screenPos.y, getWidth(), getHeight());
             return;
         }
-        if (hoverCard == null) {
+        if (hoverCards.isEmpty()) {
             return;
         }
         float gap = 8 * RogueLook.unit();
         float h = Math.min(getHeight() * 0.62f, getHeight() - 2 * gap);
         float w = h / RogueLook.CARD_RATIO;
+        int n = hoverCards.size();
+        float row = n * w + (n - 1) * gap;
+        if (row > getWidth() - 2 * gap) {
+            float k = (getWidth() - 2 * gap) / row;
+            w *= k;
+            h *= k;
+            row = n * w + (n - 1) * gap;
+        }
         float sx = hoverSource.screenPos.x - screenPos.x;
         float sy = hoverSource.screenPos.y - screenPos.y;
         float x = sx + hoverSource.screenPos.width + gap;
-        if (x + w > getWidth()) {
-            x = sx - gap - w;
+        if (x + row > getWidth()) {
+            x = sx - gap - row;
         }
         if (x < 0) {
-            x = (getWidth() - w) / 2;
+            x = (getWidth() - row) / 2;
         }
         float y = Math.max(gap, Math.min(sy + hoverSource.screenPos.height / 2 - h / 2, getHeight() - h - gap));
-        RogueLook.card(g, hoverCard, x, y, w, h, 1);
+        for (int i = 0; i < n; i++) {
+            RogueLook.card(g, hoverCards.get(i), x + i * (w + gap), y, w, h, 1);
+        }
     }
 
     @Override

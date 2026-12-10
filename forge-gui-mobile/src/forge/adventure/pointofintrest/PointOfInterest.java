@@ -70,7 +70,7 @@ public class PointOfInterest implements Serializable, SaveFileContent {
     String oldMapId="";
     boolean active = true;
     private String displayName;
-    public ArrayList<DialogData.ActionData.QuestFlag> questFlagsToActivate=new ArrayList<>();
+    public ArrayList<DialogData.ConditionData.QueryQuestFlag> questFlagsToActivate=new ArrayList<>();
     public PointOfInterest() {
     }
     public PointOfInterest(PointOfInterestData d, Vector2 pos, Random rand) {
@@ -129,8 +129,8 @@ public class PointOfInterest implements Serializable, SaveFileContent {
     }
 
     public boolean getActive() {
-        for (DialogData.ActionData.QuestFlag flag : questFlagsToActivate) {
-            if (Current.player().getQuestFlag(flag.key) < flag.val){
+        for (DialogData.ConditionData.QueryQuestFlag flag : questFlagsToActivate) {
+            if (!MapDialog.checkFlagCondition(Current.player().getQuestFlag(flag.key), flag.op == null ? ">=" : flag.op, flag.val)) {
                 return false;
             }
         }

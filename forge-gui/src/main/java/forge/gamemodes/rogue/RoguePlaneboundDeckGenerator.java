@@ -61,6 +61,11 @@ public final class RoguePlaneboundDeckGenerator {
         public String getDisplayName() {
             return displayName;
         }
+
+        @Override
+        public String toString() {
+            return displayName;
+        }
     }
 
     public record GeneratedDeck(Deck deck, String planeName) {

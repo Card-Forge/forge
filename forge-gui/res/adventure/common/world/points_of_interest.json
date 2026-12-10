@@ -151,7 +151,8 @@
 		"questFlagsToActivate": [
 			{
 				"key": "mainQuest",
-				"val": 2
+				"op": "!=",
+				"val": 1
 			}
 		]
 	},
@@ -178,7 +179,8 @@
 		"questFlagsToActivate": [
 			{
 				"key": "mainQuest",
-				"val": 2
+				"op": "!=",
+				"val": 1
 			}
 		]
 	},
@@ -1551,7 +1553,8 @@
 		"questFlagsToActivate": [
 			{
 				"key": "mainQuest",
-				"val": 2
+				"op": "!=",
+				"val": 1
 			}
 		]
 	},
@@ -2151,7 +2154,8 @@
 		"questFlagsToActivate": [
 			{
 				"key": "mainQuest",
-				"val": 2
+				"op": "!=",
+				"val": 1
 			}
 		]
 	},
@@ -3473,7 +3477,7 @@
 		"questFlagsToActivate": [
 			{
 				"key": "exploreShand1",
-				"val": 9
+				"val": 7
 			}
 		]
 	},
@@ -3511,7 +3515,7 @@
 		"questFlagsToActivate": [
 			{
 				"key": "exploreShand1",
-				"val": 8
+				"val": 6
 			}
 		]
 	},
@@ -3557,7 +3561,8 @@
 		"questFlagsToActivate": [
 			{
 				"key": "mainQuest",
-				"val": 2
+				"op": "!=",
+				"val": 1
 			}
 		]
 	},
@@ -3937,7 +3942,8 @@
 		"questFlagsToActivate": [
 			{
 				"key": "mainQuest",
-				"val": 2
+				"op": "!=",
+				"val": 1
 			}
 		]
 	},
@@ -3961,7 +3967,8 @@
 		"questFlagsToActivate": [
 			{
 				"key": "mainQuest",
-				"val": 2
+				"op": "!=",
+				"val": 1
 			}
 		]
 	},
@@ -4138,7 +4145,8 @@
 		"questFlagsToActivate": [
 			{
 				"key": "mainQuest",
-				"val": 2
+				"op": "!=",
+				"val": 1
 			}
 		]
 	},
