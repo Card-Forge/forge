@@ -139,6 +139,49 @@ public class TriggerHandler {
                 || anyMayMatch(playerDefinedDelayedTriggers.values(), mode, probeParams);
     }
 
+    /**
+     * Runs the CounterAdded trigger once for each counter put on, but only for the running counter amounts
+     * (oldValue + 1 ... oldValue + added) that some trigger could accept for these params, so a trigger such as
+     * "CounterAmount$ EQ12" gets its one event without going through every amount, and no trigger at all costs nothing.
+     */
+    public void runCounterAddedPerCounter(final Map<AbilityKey, Object> runParams, final int oldValue, final int added) {
+        if (added <= 0 || isTriggerSuppressed(TriggerType.CounterAdded)) {
+            return;
+        }
+        final Map<AbilityKey, Object> probe = AbilityKey.newMap(runParams);
+        probe.remove(AbilityKey.CounterAmount);
+        final long lo = (long) oldValue + 1, hi = (long) oldValue + added;
+        final java.util.List<long[]> ranges = new java.util.ArrayList<>();
+        collectCounterRanges(activeTriggers, probe, lo, hi, ranges);
+        collectCounterRanges(delayedTriggers, probe, lo, hi, ranges);
+        collectCounterRanges(playerDefinedDelayedTriggers.values(), probe, lo, hi, ranges);
+        if (ranges.isEmpty()) {
+            return;
+        }
+        ranges.sort((a, b) -> Long.compare(a[0], b[0]));
+        long next = lo; // first amount not dispatched yet
+        for (final long[] r : ranges) {
+            for (long amount = Math.max(r[0], next); amount <= r[1]; amount++) {
+                runParams.put(AbilityKey.CounterAmount, (int) amount);
+                runTrigger(TriggerType.CounterAdded, AbilityKey.newMap(runParams), false);
+            }
+            next = Math.max(next, r[1] + 1);
+        }
+    }
+
+    private static void collectCounterRanges(final Iterable<Trigger> triggers, final Map<AbilityKey, Object> probe,
+            final long lo, final long hi, final java.util.List<long[]> ranges) {
+        for (final Trigger t : triggers) {
+            if (t.getMode() != TriggerType.CounterAdded || !t.performTest(probe)) {
+                continue;
+            }
+            final long[] r = t instanceof TriggerCounterAdded ? ((TriggerCounterAdded) t).possibleCounterAmounts(lo, hi) : new long[] { lo, hi };
+            if (r != null) {
+                ranges.add(r);
+            }
+        }
+    }
+
     private static boolean anyMayMatch(final Iterable<Trigger> triggers, final TriggerType mode,
             final Map<AbilityKey, Object> probeParams) {
         for (final Trigger t : triggers) {

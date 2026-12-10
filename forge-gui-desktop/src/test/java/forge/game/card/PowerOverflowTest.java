@@ -6,6 +6,7 @@ import org.testng.AssertJUnit;
 import org.testng.annotations.Test;
 
 import forge.ai.AITest;
+import forge.card.CardStateName;
 import forge.game.Game;
 import forge.game.GameEntityCounterTable;
 import forge.game.ability.AbilityFactory;
@@ -16,6 +17,7 @@ import forge.game.event.GameEventPlayerLivesChanged;
 import forge.game.GameEntity;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
+import forge.game.trigger.Trigger;
 import forge.game.trigger.TriggerDamageDoneOnce;
 import forge.game.trigger.TriggerHandler;
 import forge.game.trigger.TriggerType;
@@ -1008,9 +1010,17 @@ public class PowerOverflowTest extends AITest {
         Card a = addCard("Grizzly Bears", attackerOwner);
         defender.gainLife(Integer.MAX_VALUE, a, null);
 
+        // a real "first time this turn" trigger: it must fire for the first damage event only
+        a.setSVar("Foo", "DB$ PutCounter | Defined$ Self | CounterType$ P1P1 | CounterNum$ 1");
+        a.addTrigger(TriggerHandler.parseTrigger(
+                "Mode$ DamageDoneOnce | ValidTarget$ Player | FirstTime$ True | Execute$ Foo", a, true));
+        game.getTriggerHandler().resetActiveTriggers();
+
         CardDamageTable first = new CardDamageTable();
         first.put(a, defender, 150_000_000);
         dealDamage(game, first);
+        game.getStack().addAllTriggeredAbilitiesToStack();
+        AssertJUnit.assertEquals(1, game.getStack().size());
         // the damage a player takes is normalized when it is dealt, so the event's total (INF) is exactly what the
         // target received so far: that is the first damage of the turn
         AssertJUnit.assertEquals((long) INF, defender.getAssignedDamageExact(null));
@@ -1018,10 +1028,65 @@ public class PowerOverflowTest extends AITest {
         CardDamageTable second = new CardDamageTable();
         second.put(a, defender, 150_000_000);
         dealDamage(game, second);
+        game.getStack().addAllTriggeredAbilitiesToStack();
         // the normalized totals are both INF and would compare equal, but the exact total is twice the second
-        // event's: that is not the first damage of the turn
+        // event's: that is not the first damage of the turn, so nothing more fires
+        AssertJUnit.assertEquals(1, game.getStack().size());
         AssertJUnit.assertEquals(INF, defender.getAssignedDamage());
         AssertJUnit.assertEquals(2L * INF, defender.getAssignedDamageExact(null));
+    }
+
+    @Test
+    public void lifeReplacementUsesTheExactAmountOfALargeSetLifeReduction() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(0);
+        Card host = bearsFor(game);
+        Card angel = addCard("Enduring Angel", p); // if you would lose life and your life total would be 0 or less ...
+        game.getTriggerHandler().resetActiveTriggers();
+        p.gainLife(Integer.MAX_VALUE, host, null);
+        AssertJUnit.assertEquals(INF, p.getLife());
+
+        // a loss of 150M from INF (200M) is represented as the normalized amount INF with the exact amount 150M:
+        // comparing INF - INF = 0 would wrongly satisfy "Result$ LE0"
+        AssertJUnit.assertTrue(p.setLife(50_000_000, null));
+        AssertJUnit.assertEquals(50_000_000, p.getLife());
+        AssertJUnit.assertEquals(CardStateName.Original, angel.getCurrentStateName());
+        AssertJUnit.assertFalse(p.hasLost());
+    }
+
+    @Test(timeOut = 20000)
+    public void amountSpecificCounterTriggerOnlyGetsTheMatchingEvent() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(0);
+        Card clock = addCard("Midnight Clock", p); // "when the twelfth hour counter is put on" (CounterAmount$ EQ12)
+        game.getTriggerHandler().resetActiveTriggers();
+
+        clock.addCounterInternal(CounterEnumType.HOUR, 1_000_000_000, p, true, null, AbilityKey.newMap());
+        game.getStack().addAllTriggeredAbilitiesToStack();
+        // the twelfth counter's event only: no loop over 200M amounts
+        AssertJUnit.assertEquals(1, game.getStack().size());
+        game.getStack().clear();
+
+        // already past twelve: no event can match
+        clock.addCounterInternal(CounterEnumType.HOUR, 1_000, p, true, null, AbilityKey.newMap());
+        game.getStack().addAllTriggeredAbilitiesToStack();
+        AssertJUnit.assertEquals(0, game.getStack().size());
+    }
+
+    @Test(timeOut = 20000)
+    public void amountSpecificCounterTriggerForPlayersOnlyGetsTheMatchingEvent() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(0);
+        Card host = bearsFor(game);
+        host.setSVar("Foo", "DB$ PutCounter | Defined$ Self | CounterType$ P1P1 | CounterNum$ 1");
+        Trigger t = TriggerHandler.parseTrigger(
+                "Mode$ CounterAdded | ValidPlayer$ You | CounterType$ POISON | CounterAmount$ EQ5 | Execute$ Foo", host, true);
+        host.addTrigger(t);
+        game.getTriggerHandler().resetActiveTriggers();
+
+        p.addCounterInternal(CounterEnumType.POISON, 1_000_000_000, p, true, null, AbilityKey.newMap());
+        game.getStack().addAllTriggeredAbilitiesToStack();
+        AssertJUnit.assertEquals(1, game.getStack().size());
     }
 
     @Test
