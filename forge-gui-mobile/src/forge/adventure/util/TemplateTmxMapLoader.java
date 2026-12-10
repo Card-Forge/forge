@@ -34,13 +34,15 @@ public class TemplateTmxMapLoader extends TmxMapLoader {
         parameter.textureMagFilter = Texture.TextureFilter.Nearest;
         final Array<FileHandle> textureFiles = getDependencyFileHandles(tmxFile);
         for (FileHandle textureFile : textureFiles) {
+            // maps share their tileset images; the asset manager keeps one copy of each and disposes it
+            if (Forge.getAssets().tmxMap().containsKey(textureFile.path()))
+                continue;
             Texture texture = new Texture(textureFile, parameter.generateMipMaps);
             texture.setFilter(parameter.textureMinFilter, parameter.textureMagFilter);
             Forge.getAssets().tmxMap().put(textureFile.path(), texture);
         }
 
         TiledMap map = loadTiledMap(tmxFile, parameter, new ImageResolver.DirectImageResolver(Forge.getAssets().tmxMap()));
-        map.setOwnedResources(Forge.getAssets().tmxMap().values().toArray());
         return map;
     }
 
@@ -61,14 +63,9 @@ public class TemplateTmxMapLoader extends TmxMapLoader {
             // an image collection tile has its own texture and nothing to bleed into
             if (sheet.value.size < 2)
                 continue;
-            String key = "padded:" + sheet.key.getTextureData();
-            Texture padded = TexturePadding.pad(sheet.value);
-            if (padded != null) {
-                // the copy made for the previous map is no longer drawn
-                Forge.safeDispose(Forge.getAssets().tmxMap().put(key, padded));
-            }
+            // a file texture's data is described by its path
+            TexturePadding.pad(sheet.value, Forge.getAssets().tmxMap(), sheet.key.getTextureData().toString());
         }
-        map.setOwnedResources(Forge.getAssets().tmxMap().values().toArray());
     }
 
     @Override

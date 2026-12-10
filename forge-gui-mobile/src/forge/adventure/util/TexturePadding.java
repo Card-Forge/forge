@@ -4,8 +4,12 @@ import com.badlogic.gdx.graphics.Pixmap;
 import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.graphics.TextureData;
 import com.badlogic.gdx.graphics.g2d.TextureRegion;
+import com.badlogic.gdx.math.GridPoint2;
 import com.badlogic.gdx.utils.Array;
-import com.badlogic.gdx.utils.ObjectIntMap;
+import com.badlogic.gdx.utils.LongMap;
+import com.badlogic.gdx.utils.ObjectMap;
+
+import java.util.Arrays;
 
 /**
  * Copies tightly packed regions of a texture into a new texture, surrounding each one with a copy of its own
@@ -25,31 +29,40 @@ public final class TexturePadding {
      * @return the new texture, owned by the caller, or null if the regions were left unchanged
      */
     public static Texture pad(Array<TextureRegion> regions) {
+        return pad(regions, new ObjectMap<>(), "");
+    }
+
+    /**
+     * Like {@link #pad(Array)}, but reuses the copy made by an earlier call for the same part of the same image.
+     *
+     * @param cache owns the padded textures and is responsible for disposing them
+     * @param name  identifies the source image across loads, such as its file path
+     */
+    public static Texture pad(Array<TextureRegion> regions, ObjectMap<String, Texture> cache, String name) {
         if (regions.isEmpty())
             return null;
         Texture source = regions.first().getTexture();
+
+        // remembered up front: an animated tile hands out the same region object as its current frame
+        long[] original = new long[regions.size];
+        for (int i = 0; i < regions.size; i++)
+            original[i] = rect(regions.get(i));
+        // the layout must not depend on the order of the regions, which differs between maps
+        long[] rects = original.clone();
+        Arrays.sort(rects);
+
         // wide enough for a grid sheet to keep its column count
-        int cell = regions.first().getRegionWidth();
+        int cell = width(rects[0]);
         int width = Math.min(MAX_SIZE, Math.max(source.getWidth() / cell * (cell + 2 * PAD), cell + 2 * PAD));
 
         // shelf layout, regions covering the same pixels share one slot
-        ObjectIntMap<String> slots = new ObjectIntMap<>();
-        String[] keys = new String[regions.size];
-        int[] left = new int[regions.size];
-        int[] top = new int[regions.size];
-        int x = 0, y = 0, shelf = 0;
-        for (int i = 0; i < regions.size; i++) {
-            TextureRegion r = regions.get(i);
-            keys[i] = r.getRegionX() + "," + r.getRegionY() + "," + r.getRegionWidth() + "," + r.getRegionHeight();
-            int slot = slots.get(keys[i], -1);
-            if (slot >= 0) {
-                left[i] = left[slot];
-                top[i] = top[slot];
+        LongMap<GridPoint2> slots = new LongMap<>();
+        int x = 0, y = 0, shelf = 0, signature = 1;
+        for (long rect : rects) {
+            if (slots.containsKey(rect))
                 continue;
-            }
-            slots.put(keys[i], i);
-            int w = r.getRegionWidth() + 2 * PAD;
-            int h = r.getRegionHeight() + 2 * PAD;
+            int w = width(rect) + 2 * PAD;
+            int h = height(rect) + 2 * PAD;
             if (w > width)
                 return null;
             if (x + w > width) {
@@ -57,8 +70,8 @@ public final class TexturePadding {
                 y += shelf;
                 shelf = 0;
             }
-            left[i] = x + PAD;
-            top[i] = y + PAD;
+            slots.put(rect, new GridPoint2(x + PAD, y + PAD));
+            signature = 31 * signature + Long.hashCode(rect);
             x += w;
             shelf = Math.max(shelf, h);
         }
@@ -66,15 +79,46 @@ public final class TexturePadding {
         if (height > MAX_SIZE)
             return null;
 
+        String key = "padded:" + name + ":" + slots.size + ":" + signature;
+        Texture padded = cache.get(key);
+        if (padded == null) {
+            padded = copy(source, slots, width, height);
+            cache.put(key, padded);
+        }
+
+        for (int i = 0; i < regions.size; i++) {
+            TextureRegion r = regions.get(i);
+            GridPoint2 slot = slots.get(original[i]);
+            r.setTexture(padded);
+            r.setRegion(slot.x, slot.y, width(original[i]), height(original[i]));
+        }
+        return padded;
+    }
+
+    /** Packs a region's bounds into one value, ordered top to bottom and then left to right. */
+    private static long rect(TextureRegion r) {
+        return (long) r.getRegionY() << 48 | (long) r.getRegionX() << 32 | (long) r.getRegionHeight() << 16 | r.getRegionWidth();
+    }
+
+    private static int width(long rect) {
+        return (int) (rect & 0xffff);
+    }
+
+    private static int height(long rect) {
+        return (int) (rect >>> 16 & 0xffff);
+    }
+
+    private static Texture copy(Texture source, LongMap<GridPoint2> slots, int width, int height) {
         TextureData data = source.getTextureData();
         if (!data.isPrepared())
             data.prepare();
         Pixmap from = data.consumePixmap();
         Pixmap to = new Pixmap(width, height, Pixmap.Format.RGBA8888);
         to.setBlending(Pixmap.Blending.None);
-        for (int i = 0; i < regions.size; i++) {
-            TextureRegion r = regions.get(i);
-            copyExtruded(from, to, r.getRegionX(), r.getRegionY(), r.getRegionWidth(), r.getRegionHeight(), left[i], top[i]);
+        for (LongMap.Entry<GridPoint2> slot : slots) {
+            long rect = slot.key;
+            copyExtruded(from, to, (int) (rect >>> 32 & 0xffff), (int) (rect >>> 48), width(rect), height(rect),
+                    slot.value.x, slot.value.y);
         }
         if (data.disposePixmap())
             from.dispose();
@@ -84,13 +128,6 @@ public final class TexturePadding {
         padded.setFilter(source.getMinFilter() == Texture.TextureFilter.Linear ? Texture.TextureFilter.Linear : Texture.TextureFilter.Nearest,
                 source.getMagFilter());
 
-        for (int i = 0; i < regions.size; i++) {
-            TextureRegion r = regions.get(i);
-            int w = r.getRegionWidth();
-            int h = r.getRegionHeight();
-            r.setTexture(padded);
-            r.setRegion(left[i], top[i], w, h);
-        }
         return padded;
     }
 

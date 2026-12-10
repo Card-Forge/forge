@@ -1045,6 +1045,8 @@ public class World implements Disposable, SaveFileContent {
 
     public void dispose() {
         drawingInfoCache.clear();
+        if (data != null)
+            data.disposeSprites();
         Forge.safeDispose(biomeImage, globalTileDrawing, globalTexture, emptyTile);
     }
 

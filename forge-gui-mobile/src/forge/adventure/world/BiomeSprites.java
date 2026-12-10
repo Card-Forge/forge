@@ -5,6 +5,7 @@ import com.badlogic.gdx.graphics.g2d.Sprite;
 import com.badlogic.gdx.graphics.g2d.TextureAtlas;
 import com.badlogic.gdx.graphics.g2d.TextureRegion;
 import com.badlogic.gdx.utils.Array;
+import com.badlogic.gdx.utils.Disposable;
 import com.badlogic.gdx.utils.ObjectMap;
 import forge.adventure.data.BiomeSpriteData;
 import forge.adventure.util.Config;
@@ -13,7 +14,7 @@ import forge.adventure.util.TexturePadding;
 /**
  * class to load and buffer map sprites
  */
-public class BiomeSprites {
+public class BiomeSprites implements Disposable {
     private final ObjectMap<String, Array<Sprite>> spriteBuffer = new ObjectMap<>();
     public String textureAtlas;
     public BiomeSpriteData[] sprites;
@@ -56,6 +57,15 @@ public class BiomeSprites {
             return null;
         }
         return sprites.get(index);
+    }
+
+    @Override
+    public void dispose() {
+        // only the padded copy belongs to this atlas, the source stays with the asset manager
+        if (paddedAtlas != null)
+            paddedAtlas.dispose();
+        paddedAtlas = null;
+        spriteBuffer.clear();
     }
 
     public BiomeSpriteData getSpriteData(String name) {
