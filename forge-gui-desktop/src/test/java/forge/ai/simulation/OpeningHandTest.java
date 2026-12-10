@@ -8,10 +8,12 @@ import forge.ai.ComputerUtil;
 import forge.ai.PlayerControllerAi;
 import forge.card.MagicColor;
 import forge.game.Game;
+import forge.game.ability.ApiType;
 import forge.game.card.Card;
 import forge.game.card.CardCollection;
 import forge.game.mulligan.MulliganService;
 import forge.game.player.Player;
+import forge.game.spellability.SpellAbility;
 import forge.game.zone.ZoneType;
 
 /** Keeping and mulliganing opening hands by the deck's plan. */
@@ -32,6 +34,13 @@ public class OpeningHandTest extends AITest {
         }
     }
 
+    /** Removes the default library, whose Grizzly Bears would otherwise make green the most needed colour. */
+    private void emptyLibrary() {
+        for (final Card c : new CardCollection(ai.getCardsIn(ZoneType.Library))) {
+            ai.getGame().getAction().exile(c, null, forge.game.ability.AbilityKey.newMap());
+        }
+    }
+
     private CardCollection hand(final String... names) {
         final CardCollection hand = new CardCollection();
         for (final String n : names) {
@@ -41,6 +50,8 @@ public class OpeningHandTest extends AITest {
     }
 
     private static final String[] SPELLS = {"Grizzly Bears", "Hill Giant", "Shock", "Air Elemental"};
+    private static final String[] CHOSEN_BASIC_TYPE_LANDS = {
+            "Multiversal Passage", "Thran Portal", "A-Thran Portal"};
 
     private boolean keeps(final DeckPlan plan, final boolean onPlay, final String... names) {
         return OpeningHand.keep(ai, hand(names), 0, onPlay, plan, 5);
@@ -480,6 +491,231 @@ public class OpeningHandTest extends AITest {
         // one Mountain and the Temple: the Temple makes no mana before the fifth land, so this is a one-lander
         AssertJUnit.assertFalse(keeps(DeckPlan.of(DeckPlan.Archetype.MIDRANGE), true,
                 mix(SPELLS, "Mountain", "Temple of the False God", "Grizzly Bears")));
+    }
+
+    @Test
+    public void selfChoosingBasicTypeLandsAreManaSourcesBeforeTheyEnter() {
+        for (final String name : CHOSEN_BASIC_TYPE_LANDS) {
+            setUp(9, 8);
+            final Card inHand = hand(name).get(0);
+            AssertJUnit.assertTrue(name + " is a mana land in hand", OpeningHand.isManaLand(inHand));
+            AssertJUnit.assertEquals(name + " can choose any one colour", MagicColor.ALL_COLORS,
+                    OpeningHand.producedColors(inHand));
+            AssertJUnit.assertTrue(name + " remains eligible for the Dredge one-lander rule",
+                    OpeningHand.isDredgeManaLand(inHand));
+
+            final Card inLibrary = addCardToZone(name, ai, ZoneType.Library);
+            final CardCollection possibleLands = new CardCollection();
+            possibleLands.add(inLibrary);
+            AssertJUnit.assertEquals(name + " can produce a chosen colour after being drawn", MagicColor.ALL_COLORS,
+                    OpeningHand.potentialProducedColors(inLibrary, ai, possibleLands));
+        }
+    }
+
+    @Test
+    public void selfChoosingBasicTypeLandCountsTowardTheOpeningHandLandCount() {
+        for (final String name : CHOSEN_BASIC_TYPE_LANDS) {
+            setUp(9, 8);
+            AssertJUnit.assertTrue(name, OpeningHand.playable(hand("Island", name, "Grizzly Bears", "Hill Giant",
+                    "Shock", "Air Elemental", "Grizzly Bears"), 7));
+        }
+    }
+
+    @Test
+    public void selfChoosingBasicTypeLandCanCastAColouredSpellFromHand() {
+        for (final String name : CHOSEN_BASIC_TYPE_LANDS) {
+            setUp(0, 0);
+            AssertJUnit.assertTrue(name, OpeningHand.castsSomething(hand(name, "Dark Ritual"), ai));
+        }
+    }
+
+    @Test
+    public void selfChoosingBasicTypeLandIsOnlyOneManaSource() {
+        setUp(0, 0);
+        final Card charm = addCardToZone("Simic Charm", ai, ZoneType.Library);
+        AssertJUnit.assertFalse("one chosen-type land cannot pay both coloured pips",
+                OpeningHand.makesColorsOf(hand("Multiversal Passage"), ai, charm));
+        AssertJUnit.assertTrue("a second land can pay the other coloured pip",
+                OpeningHand.makesColorsOf(hand("Multiversal Passage", "Forest"), ai, charm));
+    }
+
+    @Test
+    public void selfChoosingBasicTypeLandsChooseTheMostNeededColour() {
+        for (final String name : CHOSEN_BASIC_TYPE_LANDS) {
+            setUp(9, 8);
+            for (int i = 0; i < 3; i++) {
+                addCardToZone("Forest", ai, ZoneType.Battlefield);
+            }
+            final Card land = hand(name).get(0);
+            hand("Serra Angel", "Serra Angel");
+            final SpellAbility chooseType = new SpellAbility.EmptySa(ApiType.ChooseType, land, ai);
+            AssertJUnit.assertEquals(name, "Plains", ComputerUtil.chooseSomeType(ai, "Basic Land", chooseType,
+                    MagicColor.Constant.BASIC_LANDS));
+        }
+    }
+
+    @Test
+    public void ancientZigguratOnlyCountsForCreatureSpellRequirements() {
+        setUp(9, 8);
+        for (int i = 0; i < 2; i++) {
+            addCardToZone("Forest", ai, ZoneType.Battlefield);
+        }
+        addCardToZone("Ancient Ziggurat", ai, ZoneType.Battlefield);
+        final Card land = hand("Multiversal Passage").get(0);
+        hand("Wrath of God", "Grizzly Bears");
+
+        final SpellAbility chooseType = new SpellAbility.EmptySa(ApiType.ChooseType, land, ai);
+        AssertJUnit.assertEquals("Ancient Ziggurat helps pay for creatures, but not Wrath of God", "Plains",
+                ComputerUtil.chooseSomeType(ai, "Basic Land", chooseType, MagicColor.Constant.BASIC_LANDS));
+    }
+
+    @Test
+    public void unpayableManaAbilityCostDoesNotCountAsAColourSource() {
+        setUp(9, 8);
+        for (int i = 0; i < 3; i++) {
+            addCardToZone("Forest", ai, ZoneType.Battlefield);
+        }
+        addCardToZone("Treasonous Ogre", ai, ZoneType.Battlefield);
+        ai.setLife(2, null); // Treasonous Ogre's mana ability costs 3 life.
+        final Card land = hand("Multiversal Passage").get(0);
+        hand("Lightning Bolt", "Lightning Bolt", "Lightning Bolt");
+
+        final SpellAbility chooseType = new SpellAbility.EmptySa(ApiType.ChooseType, land, ai);
+        AssertJUnit.assertEquals("Treasonous Ogre's mana ability is not payable at 2 life", "Mountain",
+                ComputerUtil.chooseSomeType(ai, "Basic Land", chooseType, MagicColor.Constant.BASIC_LANDS));
+    }
+
+    @Test
+    public void tappedManaSourceStillCountsForLongTermColorNeed() {
+        setUp(9, 8);
+        for (int i = 0; i < 3; i++) {
+            addCardToZone("Forest", ai, ZoneType.Battlefield);
+        }
+        final Card island = addCardToZone("Island", ai, ZoneType.Battlefield);
+        island.setTapped(true);
+        for (int i = 0; i < 15; i++) {
+            addCardToZone("Ponder", ai, ZoneType.Library);
+        }
+        final Card land = hand("Multiversal Passage").get(0);
+        hand("Serra Angel", "Serra Angel");
+
+        final SpellAbility chooseType = new SpellAbility.EmptySa(ApiType.ChooseType, land, ai);
+        AssertJUnit.assertEquals("A tapped Island still contributes to the long-term blue mana base", "Plains",
+                ComputerUtil.chooseSomeType(ai, "Basic Land", chooseType, MagicColor.Constant.BASIC_LANDS));
+    }
+
+    @Test
+    public void manaSourceWithAdditionalManaCostCountsWhenItsOnlyEnablerIsTapped() {
+        setUp(9, 8);
+        emptyLibrary();
+        // The Island was tapped for a spell this turn. It untaps next turn and then pays Izzet Signet's {1}, so the
+        // Signet is still part of the permanent red mana base.
+        final Card island = addCardToZone("Island", ai, ZoneType.Battlefield);
+        island.setTapped(true);
+        // The Signet is tapped too (as after a turn of mana use): it must not be able to pay its own {1} either.
+        final Card signet = addCardToZone("Izzet Signet", ai, ZoneType.Battlefield);
+        signet.setTapped(true);
+        final Card land = hand("Multiversal Passage").get(0);
+        hand("Lightning Bolt", "Lightning Bolt", "Lightning Bolt", "Serra Angel");
+
+        // Red need is 3 Bolts * 3 = 9 and white need is one Serra Angel ({3}{W}{W}) * 2 pips * 3 = 6. A Signet that
+        // counts halves red to 4.5, so white wins; a Signet that does not count leaves red at 9, so red wins.
+        final SpellAbility chooseType = new SpellAbility.EmptySa(ApiType.ChooseType, land, ai);
+        AssertJUnit.assertEquals("The Signet will make red once the tapped Island untaps, so white is needed more",
+                "Plains", ComputerUtil.chooseSomeType(ai, "Basic Land", chooseType, MagicColor.Constant.BASIC_LANDS));
+    }
+
+    @Test
+    public void manaSourceWithAdditionalManaCostDoesNotCountWithoutAnyOtherManaSource() {
+        setUp(9, 8);
+        emptyLibrary();
+        // Nothing, tapped or not, can ever pay the Signet's {1}: it is not a red source, so red is still needed most.
+        addCardToZone("Izzet Signet", ai, ZoneType.Battlefield);
+        final Card land = hand("Multiversal Passage").get(0);
+        hand("Lightning Bolt", "Lightning Bolt", "Lightning Bolt", "Serra Angel");
+
+        final SpellAbility chooseType = new SpellAbility.EmptySa(ApiType.ChooseType, land, ai);
+        AssertJUnit.assertEquals("An Izzet Signet with nothing to pay its {1} makes no red", "Mountain",
+                ComputerUtil.chooseSomeType(ai, "Basic Land", chooseType, MagicColor.Constant.BASIC_LANDS));
+    }
+
+    /**
+     * Whether the AI's other mana sources can pay {@code cost} once they untap. The permanents are all tapped, so only
+     * the projected mana base counts, and the host of the ability is in hand so that it is never one of the sources.
+     */
+    private boolean projectedManaPays(final int life, final String cost, final String... permanents) {
+        setUp(0, 0);
+        ai.setLife(life, null);
+        for (final String name : permanents) {
+            addCardToZone(name, ai, ZoneType.Battlefield).setTapped(true);
+        }
+        final Card host = addCardToZone("Izzet Signet", ai, ZoneType.Hand);
+        final SpellAbility ability = host.getManaAbilities().get(0);
+        ability.setActivatingPlayer(ai);
+        return ComputerUtil.canPayProjectedMana(new forge.card.mana.ManaCost(cost), host, ai, ability);
+    }
+
+    @Test
+    public void restrictedManaCannotPayManaAbilityActivationCosts() {
+        AssertJUnit.assertTrue("an unrestricted Island can pay a generic activation cost",
+                projectedManaPays(20, "1", "Island"));
+        AssertJUnit.assertFalse("Ancient Ziggurat mana cannot pay an activated ability's generic cost",
+                projectedManaPays(20, "1", "Ancient Ziggurat"));
+    }
+
+    @Test
+    public void creatureManaAbilitiesDisabledByCursedTotemAreNotProjected() {
+        AssertJUnit.assertTrue("Llanowar Elves can pay the generic activation cost without Cursed Totem",
+                projectedManaPays(20, "1", "Llanowar Elves"));
+        AssertJUnit.assertFalse("Cursed Totem prevents Llanowar Elves from paying the activation cost",
+                projectedManaPays(20, "1", "Cursed Totem", "Llanowar Elves"));
+    }
+
+    @Test
+    public void manaThatCannotPayGenericCostsIsNotProjectedForGenericRequirements() {
+        AssertJUnit.assertFalse("Jegantha mana cannot pay a generic activation cost",
+                projectedManaPays(20, "1", "Jegantha, the Wellspring"));
+        AssertJUnit.assertTrue("Jegantha mana can still pay a coloured activation requirement",
+                projectedManaPays(20, "U", "Jegantha, the Wellspring"));
+        AssertJUnit.assertTrue("an unrestricted source can pay generic while Jegantha pays blue",
+                projectedManaPays(20, "U 1", "Jegantha, the Wellspring", "Island"));
+    }
+
+    @Test
+    public void twoOrWhiteSymbolIsPaidByWhiteOrByTwoOtherMana() {
+        AssertJUnit.assertTrue("one white source pays {2/W}", projectedManaPays(20, "2/W", "Plains"));
+        AssertJUnit.assertTrue("two sources of any colour pay {2/W}", projectedManaPays(20, "2/W", "Island", "Island"));
+        AssertJUnit.assertFalse("one non-white source cannot pay {2/W}", projectedManaPays(20, "2/W", "Island"));
+        AssertJUnit.assertFalse("no source cannot pay {2/W}", projectedManaPays(20, "2/W"));
+        AssertJUnit.assertTrue("{W} takes the Plains, the Islands pay {2/W}",
+                projectedManaPays(20, "2/W W", "Plains", "Island", "Island"));
+        AssertJUnit.assertFalse("the one Plains cannot pay both {W} and the white side of {2/W}",
+                projectedManaPays(20, "2/W W", "Plains", "Island"));
+        AssertJUnit.assertTrue("two Plains pay {W} and the white side of {2/W}",
+                projectedManaPays(20, "2/W W", "Plains", "Plains"));
+    }
+
+    @Test
+    public void colorlessOrWhiteSymbolIsPaidByEitherColorlessOrWhite() {
+        AssertJUnit.assertTrue("white pays {C/W}", projectedManaPays(20, "C/W", "Plains"));
+        AssertJUnit.assertTrue("colorless pays {C/W}", projectedManaPays(20, "C/W", "Wastes"));
+        AssertJUnit.assertFalse("blue cannot pay {C/W}", projectedManaPays(20, "C/W", "Island"));
+        AssertJUnit.assertFalse("a green and a blue source cannot pay {C/W}",
+                projectedManaPays(20, "C/W", "Forest", "Island"));
+        AssertJUnit.assertFalse("a plain {C} is not paid by white", projectedManaPays(20, "C", "Plains"));
+        AssertJUnit.assertTrue("a plain {C} is paid by colorless", projectedManaPays(20, "C", "Wastes"));
+    }
+
+    @Test
+    public void phyrexianSymbolIsPaidByItsColourOrByLife() {
+        AssertJUnit.assertTrue("2 life pays {U/P} without any source", projectedManaPays(20, "U/P"));
+        AssertJUnit.assertTrue("exactly 2 life is enough", projectedManaPays(2, "U/P"));
+        AssertJUnit.assertFalse("1 life is not enough for {U/P}", projectedManaPays(1, "U/P"));
+        AssertJUnit.assertTrue("a blue source pays {U/P} without life", projectedManaPays(1, "U/P", "Island"));
+        AssertJUnit.assertFalse("a red source cannot pay {U/P} and 1 life is not enough",
+                projectedManaPays(1, "U/P", "Mountain"));
+        AssertJUnit.assertFalse("two {U/P} need 4 life when no source is blue", projectedManaPays(3, "U/P U/P"));
+        AssertJUnit.assertTrue("one blue source and 2 life pay two {U/P}", projectedManaPays(2, "U/P U/P", "Island"));
     }
 
     @Test

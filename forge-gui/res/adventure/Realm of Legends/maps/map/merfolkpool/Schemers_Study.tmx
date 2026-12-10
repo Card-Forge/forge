@@ -70,7 +70,7 @@
 				{
 					&quot;name&quot;: &quot;The five families have fallen.&quot;,
                     &quot;text&quot;: &quot;'Your actions will bring a new dawn of justice to my people. I thank you.'&quot;,
-					&quot;action&quot;: [ { &quot;deleteMapObject&quot;: -1 },
+					&quot;action&quot;: [{&quot;setQuestFlag&quot;: {&quot;key&quot;: &quot;RoL_Quest126_TurnedIn&quot;, &quot;val&quot;: 1}},  { &quot;deleteMapObject&quot;: -1 },
                     {&quot;grantRewards&quot;: [
 		      {&quot;type&quot;: &quot;item&quot;, &quot;count&quot;: 1, &quot;itemName&quot;: &quot;Scroll of the Masters&quot;},
                         {&quot;type&quot;: &quot;gold&quot;, &quot;count&quot;: 500},
@@ -88,7 +88,7 @@
 					&quot;text&quot;: &quot;'Quite simply, the khans of Tarkir's five clans have arrived on this blasted world, bereft of most of their defenses. I would like them all dead.'&quot;,
 					&quot;options&quot;: [ { &quot;name&quot;: &quot;What's in it for me?&quot;,
 					&quot;text&quot;: &quot;'A chunk of gold and a powerful ancient scroll with the magical might of the ancient masters. Take the gauntlet from each khan's corpse and show me them for your reward.'&quot;,
-					&quot;options&quot;: [ { &quot;name&quot;: &quot;I'll see what I can do.&quot; } ]
+					&quot;options&quot;: [ { &quot;name&quot;: &quot;I'll see what I can do.&quot;, &quot;action&quot;: [{&quot;issueQuest&quot;: &quot;126&quot;}] } ]
 					 }]
 				},
                 {

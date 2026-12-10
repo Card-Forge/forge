@@ -30,7 +30,8 @@ Loot is also defined as enemy without a deck, then the player will receive the r
 Properties:  
 `enemy` name of the enemies  
 `effect` duel effect for this enemy. Replaces the `effect` from the enemy's data.  
-`ignoreGlobalEffect`, `ignoreBiomeEffect`, `ignoreDungeonEffect` true to skip that layer in duels with this enemy. Each replaces the same field from the enemy's data.
+`ignoreGlobalEffect`, `ignoreBiomeEffect`, `ignoreDungeonEffect` true to skip that layer in duels with this enemy. Each replaces the same field from the enemy's data.  
+`dialog`, `defeatDialog` dialogs to show in place of the duel and after the player wins. See [Create Dialogs](Create-Dialogs.md).
 
 # shop
 Will spawn an shop on the map. On collide the player will enter the shop.
@@ -51,3 +52,17 @@ Properties:
 `direction` the position where to spawn. up means the player will be teleported to the upper edge of the object rectangle.
 `teleport` The map where the player gets teleported. If the property is empty, then the player will be teleported to the over world. 
 `teleportObjectId` the object id where the player will be teleported. If empty then it will search for an entry object, that would teleport the player back to the source map.
+
+# dialog
+Shows a dialog when the player walks into it. See [Create Dialogs](Create-Dialogs.md).
+
+Properties:  
+`dialog` the dialog, as JSON.  
+`hidden` true to make the object invisible.  
+`sprite` a sprite to show in place of the object's tile.  
+
+# quest
+A job board that offers side quests. See [Create Quests](Create-Quests.md).
+
+Properties:  
+`questtype` the board's name. Quests list the boards that can offer them in `questSourceTags`.

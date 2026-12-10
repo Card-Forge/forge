@@ -60,6 +60,7 @@ import forge.game.zone.ZoneType;
 import forge.gui.CardContainer;
 import forge.gui.FThreads;
 import forge.gui.GuiBase;
+import forge.interfaces.IGameController;
 import forge.item.PaperCard;
 import forge.localinstance.properties.ForgeConstants;
 import forge.localinstance.properties.ForgeConstants.CounterDisplayType;
@@ -736,6 +737,7 @@ public class CardPanel extends SkinnedPanel implements CardContainer, IDisposabl
         int abiY = cardWidth < 200 ? cardYOffset + 25 : cardYOffset + 50;
         hasFlash = false;
         if (!showAbilityIcons()) {
+            drawIgnoredForAutoPass(g, abiX, abiY, abiScale);
             return;
         }
         if (ZoneType.Battlefield.equals(card.getZone())) {
@@ -750,12 +752,22 @@ public class CardPanel extends SkinnedPanel implements CardContainer, IDisposabl
                             && (abilityText.contains("and as though it has flash")))) {
                     hasFlash = !card.isFaceDown() && ((!ZoneType.Library.equals(card.getZone()) && !ZoneType.Hand.equals(card.getZone())) || matchUI.mayView(card));
                     if (hasFlash) {
-                        FSkin.drawImage(g, FSkin.getImage(FSkinProp.IMG_ABILITY_FLASH), cardXOffset + (cardWidth / 2) + (cardWidth / 3), cardWidth < 200 ? cardYOffset + 25 : cardYOffset + 50, cardWidth / 7, cardWidth / 7);
+                        FSkin.drawImage(g, FSkin.getImage(FSkinProp.IMG_ABILITY_FLASH), abiX, abiY, abiScale, abiScale);
+                        abiY += abiSpace;
                 }
             }
         }
+        drawIgnoredForAutoPass(g, abiX, abiY, abiScale);
         if (ghost) {
             drawGhostOverlay(g);
+        }
+    }
+
+    /** Drawn below the keyword icons, and even when they are hidden, so the mark is never lost. */
+    private void drawIgnoredForAutoPass(final Graphics g, final int x, final int y, final int size) {
+        final IGameController controller = matchUI.getGameController();
+        if (controller != null && controller.getYieldController().isIgnoredForAutoPass(card.getId())) {
+            FSkin.drawImage(g, FSkin.getImage(FSkinProp.IMG_IGNORED_FOR_AUTO_PASS), x, y, size, size);
         }
     }
 
