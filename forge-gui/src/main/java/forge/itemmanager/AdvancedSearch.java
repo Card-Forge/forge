@@ -21,6 +21,7 @@ import forge.card.CardRarity;
 import forge.card.CardRules;
 import forge.card.CardSplitType;
 import forge.card.CardType;
+import forge.card.ColorSet;
 import forge.card.MagicColor;
 import forge.deck.CardPool;
 import forge.deck.DeckProxy;
@@ -640,7 +641,9 @@ public class AdvancedSearch {
 
             @Override
             protected Set<MagicColor.Color> getItemValues(DeckProxy input) {
-                return input.getColor().toEnumSet();
+                // generated decks (e.g. Theme Decks) have no fixed card list, so no color
+                ColorSet color = input.getColor();
+                return color == null ? new HashSet<>() : color.toEnumSet();
             }
         }),
         DECK_COLOR_IDENTITY("lblColorIdentity", DeckProxy.class, FilterOperator.COMBINATION_OPS, new ColorEvaluator<DeckProxy>() {
@@ -651,13 +654,15 @@ public class AdvancedSearch {
 
             @Override
             protected Set<MagicColor.Color> getItemValues(DeckProxy input) {
-                return input.getColorIdentity().toEnumSet();
+                ColorSet colorIdentity = input.getColorIdentity();
+                return colorIdentity == null ? new HashSet<>() : colorIdentity.toEnumSet();
             }
         }),
         DECK_COLOR_COUNT("lblColorCount", DeckProxy.class, FilterOperator.NUMBER_OPS, new NumericEvaluator<DeckProxy>(0, 5) {
             @Override
             protected Integer getItemValue(DeckProxy input) {
-                return input.getColor().countColors();
+                ColorSet color = input.getColor();
+                return color == null ? 0 : color.countColors();
             }
         }),
         DECK_AVERAGE_CMC("lblAverageCMC", DeckProxy.class, FilterOperator.NUMBER_OPS, new NumericEvaluator<DeckProxy>(0, 20) {
