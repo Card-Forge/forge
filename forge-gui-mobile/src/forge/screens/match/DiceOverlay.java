@@ -392,9 +392,9 @@ public class DiceOverlay implements Disposable {
             d.holdResult(OUTCOME_TIME);
             outcomeTime = 0f;
             SoundEffectType sound = switch (current.planar) {
-                case Chaos -> SoundEffectType.ManaBurn;
-                case Planeswalk -> SoundEffectType.Planeswalker;
-                case Blank -> SoundEffectType.Discard;
+                case Chaos -> SoundEffectType.Daytime;
+                case Planeswalk -> SoundEffectType.TakeShard;
+                case Blank -> SoundEffectType.Sorcery;
             };
             SoundSystem.instance.play(sound, sound.isSynced());
         }
