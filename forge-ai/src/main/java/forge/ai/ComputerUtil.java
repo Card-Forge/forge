@@ -2833,9 +2833,6 @@ public class ComputerUtil {
         return ComputerUtilCost.canPayCost(otherCosts, mana, ai, false);
     }
 
-    /** The names of {@link ManaAtom#MANATYPES}, in the same order. */
-    private static final String[] MANA_TYPE_NAMES = {"W", "U", "B", "R", "G", "C"};
-
     /** One other permanent's available mana types, including the subset that can pay generic costs. */
     private record ProjectedSource(int types, int genericTypes, boolean snow) { }
 
