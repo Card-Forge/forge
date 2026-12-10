@@ -11,7 +11,9 @@ import forge.game.ability.AbilityUtils;
 import forge.game.ability.ApiType;
 import forge.game.card.*;
 import forge.game.cost.Cost;
+import forge.game.cost.CostAdjustment;
 import forge.game.keyword.Keyword;
+import forge.game.mana.ManaCostBeingPaid;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
 import forge.game.replacement.ReplacementEffect;
@@ -3171,6 +3173,25 @@ public class GameSimulationTest extends SimulationTest {
         // a negative maximum means the whole hand is discarded, never more cards than are in it
         AssertJUnit.assertEquals(List.of(2), asked);
         AssertJUnit.assertEquals(0, p.getCardsIn(ZoneType.Hand).size());
+    }
+
+    @Test
+    public void testColoredCostReductionPaysHybridPip() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(1);
+        Card aang = addCard("Avatar Aang", p);
+        aang.setState(CardStateName.Backside, true);
+        aang.setBackSide(true);
+        Card teachings = addCardToZone("Waterlogged Teachings", p, ZoneType.Hand);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN1, p);
+        game.getAction().checkStateEffects(true);
+
+        // {3}{U/B} minus {W}{U}{B}{R}{G}: the U or B reduction pays the hybrid pip
+        SpellAbility sa = teachings.getFirstSpellAbility();
+        sa.setActivatingPlayer(p);
+        ManaCostBeingPaid cost = new ManaCostBeingPaid(sa.getPayCosts().getTotalMana());
+        CostAdjustment.adjust(cost, sa, p, null, true, false);
+        AssertJUnit.assertTrue(cost.toString(), cost.isPaid());
     }
 
     @DataProvider(name = "costLibraryMovement")
