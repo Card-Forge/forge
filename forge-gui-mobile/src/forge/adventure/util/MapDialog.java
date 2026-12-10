@@ -661,7 +661,7 @@ public class MapDialog {
         return true;
     }
 
-    private boolean checkFlagCondition(int flag, String condition, int value) {
+    public static boolean checkFlagCondition(int flag, String condition, int value) {
         if (condition == null) return false;
 
         String upperCondition = upperCaseMap.get(condition);
@@ -675,6 +675,9 @@ public class MapDialog {
             case "EQUAL":
             case "=":
                 return flag == value;
+            case "NOTEQUAL":
+            case "!=":
+                return flag != value;
             case "LESSTHAN":
             case "<":
                 return flag < value;
