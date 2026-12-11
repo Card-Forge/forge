@@ -214,7 +214,11 @@ public class RogueShopScreen extends RogueScreen {
         public boolean longPress(float x, float y) {
             PaperCard card = item.card();
             if (card != null) {
-                CardZoom.show(card);
+                List<PaperCard> previews = new ArrayList<>();
+                for (Tile tile : items.tiles) {
+                    previews.add(tile.item.card());
+                }
+                CardZoom.show(previews, index, null);
             }
             return true;
         }

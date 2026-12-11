@@ -63,7 +63,7 @@ final class RogueNodeQuestions {
                 String reason = choice.effect().isChoiceAvailable(run) ? null : choice.effect().getUnavailableReason(run);
                 choices.add(new RogueChoiceList.Choice(choice.label(), choice.effect().getRawDescription(),
                     choice.effect().isChoiceAvailable(run) ? null : reason == null ? "" : reason,
-                    choice.effect().getEffectCardReference()));
+                    choice.effect().getEffectCardReference(), null));
             }
             List<RogueButton> buttons = new ArrayList<>(List.of(viewMap(event.getDisplayName()), viewDeck(run)));
             if (rerolls.remainingRerolls > 0) {
@@ -88,7 +88,8 @@ final class RogueNodeQuestions {
                     for (NPCContext.NPCChoice choice : choices) {
                         NPCEffect effect = choice.npcEffect();
                         list.add(new RogueChoiceList.Choice(choice.label(), effect == null ? "" : effect.getRawDescription(), null,
-                            effect == null ? null : effect.getEffectCardReference()));
+                            effect == null ? null : effect.getEffectCardReference(),
+                            effect == null ? null : effect.getPreviewReferences()));
                     }
                     List<RogueButton> buttons = new ArrayList<>();
                     if (rerolls.remainingRerolls > 0) {
@@ -137,7 +138,7 @@ final class RogueNodeQuestions {
             List<RogueChoiceList.Choice> choices = new ArrayList<>();
             for (SanctumOption option : options) {
                 String reason = option.disabledReason() == null ? "" : option.disabledReason();
-                choices.add(new RogueChoiceList.Choice(option.label(), option.description(), option.enabled() ? null : reason, null));
+                choices.add(new RogueChoiceList.Choice(option.label(), option.description(), option.enabled() ? null : reason, null, null));
             }
             String title = localizer.getMessage("lblRogueSanctum");
             List<RogueButton> buttons = List.of(viewMap(title), viewDeck(run), new RogueButton(localizer.getMessage("lblSkip"), null,
@@ -171,7 +172,7 @@ final class RogueNodeQuestions {
             for (T item : all) {
                 RogueEffect effect = item instanceof RogueEffect e ? e : null;
                 choices.add(new RogueChoiceList.Choice(nameOf(item), effect == null ? "" : effect.getRawDescription(), null,
-                    effect == null ? null : effect.getEffectCardReference()));
+                    effect == null ? null : effect.getEffectCardReference(), null));
             }
             RogueButton[] okHolder = new RogueButton[1];
             Runnable update = () -> {
@@ -210,13 +211,13 @@ final class RogueNodeQuestions {
         RogueDecisions.Heading heading = RogueDecisions.planeboundEffects(wrathful, cursed);
         List<RogueChoiceList.Choice> lines = new ArrayList<>();
         for (WrathfulEffect effect : wrathful) {
-            lines.add(new RogueChoiceList.Choice(effect.getDisplayName(), effect.getRawDescription(), null, effect.getEffectCardReference()));
+            lines.add(new RogueChoiceList.Choice(effect.getDisplayName(), effect.getRawDescription(), null, effect.getEffectCardReference(), null));
         }
         for (CursedEffect effect : cursed) {
-            lines.add(new RogueChoiceList.Choice(effect.getDisplayName(), effect.getRawDescription(), null, effect.getEffectCardReference()));
+            lines.add(new RogueChoiceList.Choice(effect.getDisplayName(), effect.getRawDescription(), null, effect.getEffectCardReference(), null));
         }
         RogueQuestion.<Integer>ask(q -> new RogueSceneScreen(runOf(run), "title_bg", heading.title(), heading.text(),
-            RogueSceneScreen.building(304, 288, 16), new RogueChoiceList(lines, 0, i -> { }),
+            RogueSceneScreen.building(304, 288, 16), new RogueChoiceList(lines, 0, i -> { }, i -> false),
             List.of(new RogueButton(Localizer.getInstance().getMessage("lblOK"), null, RogueButton.State.MAIN, () -> q.answer(CONTINUE)))));
     }
 
