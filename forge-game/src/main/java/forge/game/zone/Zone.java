@@ -238,11 +238,7 @@ public class Zone implements java.io.Serializable, Iterable<Card> {
             return Lists.newArrayList(cardsAdded.get(origin));
         }
 
-        if (cardsAdded.isEmpty()) {
-            return List.of();
-        }
-
-        // all cards if key == null
+        // all cards if key == null; a fresh list either way, so callers may sort it
         return Lists.newArrayList(cardsAdded.values());
     }
 
