@@ -124,8 +124,7 @@ public class Combat {
         for (Table.Cell<Card, GameEntity, Integer> entry : combat.damageMap.get().cellSet()) {
             damageMap.get().put(map.map(entry.getRowKey()), map.map(entry.getColumnKey()), entry.getValue());
         }
-
-        attackConstraints = new AttackConstraints(this);
+        // attackConstraints is not built here: the copied game may not have its continuous effects applied yet
     }
 
     private boolean isRealCombat() {
@@ -212,6 +211,9 @@ public class Combat {
     }
 
     public final AttackConstraints getAttackConstraints() {
+        if (attackConstraints == null) { // a copied combat builds them when first needed
+            attackConstraints = new AttackConstraints(this);
+        }
         return attackConstraints;
     }
     public final FCollectionView<GameEntity> getDefenders() {
