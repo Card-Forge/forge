@@ -2887,6 +2887,27 @@ public class GameSimulationTest extends SimulationTest {
     }
 
     @Test
+    public void testGameCopyAfterMonarchAndInitiativeChangePlayers() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(1);
+        Player opp = game.getPlayers().get(0);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN1, p);
+
+        // p keeps its old effect cards, but they are no longer in its command zone
+        game.getAction().becomeMonarch(p, null);
+        game.getAction().becomeMonarch(opp, null);
+        game.getAction().takeInitiative(p, null);
+        game.getAction().takeInitiative(opp, null);
+
+        Game copy = new GameCopier(game).makeCopy();
+
+        AssertJUnit.assertEquals(opp.getId(), copy.getMonarch().getId());
+        AssertJUnit.assertEquals(opp.getId(), copy.getHasInitiative().getId());
+        AssertJUnit.assertEquals(1, countCardsWithName(copy, "The Monarch", ZoneType.Command));
+        AssertJUnit.assertEquals(1, countCardsWithName(copy, "The Initiative", ZoneType.Command));
+    }
+
+    @Test
     public void testGameCopyPreservesCardIds() {
         Game game = initAndCreateGame();
         Player p = game.getPlayers().get(1);
