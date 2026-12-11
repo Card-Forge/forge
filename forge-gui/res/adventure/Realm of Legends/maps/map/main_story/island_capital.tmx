@@ -201,7 +201,7 @@
 				{
 					&quot;name&quot;: &quot;Jin-Gitaxias has been slain.&quot;,
                     &quot;text&quot;: &quot;'Incredible! Your magic is extremely powerful indeed! We and the city thank you heartily for saving us from becoming more of his metallic minions.'&quot;,
-					&quot;action&quot;: [ { &quot;deleteMapObject&quot;: -1 },
+					&quot;action&quot;: [{&quot;setQuestFlag&quot;: {&quot;key&quot;: &quot;RoL_Quest110_TurnedIn&quot;, &quot;val&quot;: 1}},  { &quot;deleteMapObject&quot;: -1 },
                     {&quot;grantRewards&quot;: [
 						{&quot;type&quot;: &quot;life&quot;, &quot;count&quot;: 1},
 						{ &quot;type&quot;: &quot;card&quot;, &quot;cardName&quot;: &quot;Stroke of Genius&quot;, &quot;count&quot;: 1 },
@@ -218,7 +218,7 @@
 					&quot;text&quot;: &quot;'The threat to our capitol is none other than the Phyrexian Praetor Jin-Gitaxias himself. His glistening oil spreads across our land, and our wards that keep it from the capitol's water supply are already beginning to fray. If they fail, we are all doomed.'&quot;,
 					&quot;options&quot;: [ { &quot;name&quot;: &quot;Definitely a fearsome foe&quot;,
 					&quot;text&quot;: &quot;'Certainly. If you manage to eliminate him, the city would be in your debt and give you its blessing and a bounty as well, of course. Look for him in a strange turquoise colored laboratory.'&quot;,
-					&quot;options&quot;: [ { &quot;name&quot;: &quot;I'll see what I can do.&quot; } ]
+					&quot;options&quot;: [ { &quot;name&quot;: &quot;I'll see what I can do.&quot;, &quot;action&quot;: [{&quot;issueQuest&quot;: &quot;110&quot;}] } ]
 					 }]
 				},
                 {
@@ -242,7 +242,7 @@
 				{
 					&quot;name&quot;: &quot;Teferi is defeated. Hopefully, just in time.&quot;,
                     &quot;text&quot;: &quot;'Well done! Now we can begin to reverse the temporal damage he wrought, and maybe even succeed where he failed... though we may not attempt such spells again given the risks. In any case, your help was much appreciated.'&quot;,
-					&quot;action&quot;: [ { &quot;deleteMapObject&quot;: -1 },
+					&quot;action&quot;: [{&quot;setQuestFlag&quot;: {&quot;key&quot;: &quot;RoL_Quest111_TurnedIn&quot;, &quot;val&quot;: 1}},  { &quot;deleteMapObject&quot;: -1 },
                     {&quot;grantRewards&quot;: [
 						{&quot;type&quot;: &quot;life&quot;, &quot;count&quot;: 1},
 						{ &quot;type&quot;: &quot;card&quot;, &quot;cardName&quot;: &quot;Temporal Mastery&quot;, &quot;count&quot;: 1 },
@@ -260,7 +260,7 @@
 					&quot;text&quot;: &quot;'Well I certainly hope so, because this task would have you facing the legendary time mage Teferi himself. You see, he has been weaving a spell to try and reverse time and return us all to our home planes. The problem is, his spell is wreaking havoc all across the islands and doesn't seem to be working.'&quot;,
 					&quot;options&quot;: [ { &quot;name&quot;: &quot;Sounds like I'd be in for quite the time.&quot;,
 					&quot;text&quot;: &quot;'Indeed. We've tried to get him to listen to reason, but he just hid away in his hideout. It looks like a blue and white building like you might find in town. Defeat him and retrieve his tome of temporal repair so we can fix the damage he's wrought and you'll get our blessing and a reward to boot.'&quot;,
-					&quot;options&quot;: [ { &quot;name&quot;: &quot;I'll see when I can make time for this task.&quot; } ]
+					&quot;options&quot;: [ { &quot;name&quot;: &quot;I'll see when I can make time for this task.&quot;, &quot;action&quot;: [{&quot;issueQuest&quot;: &quot;111&quot;}] } ]
 					 }]
 				},
                 {
@@ -284,7 +284,7 @@
 				{
 					&quot;name&quot;: &quot;Here's the map. This will lead you to your loved ones.&quot;,
                     &quot;text&quot;: &quot;The families weep with joy. 'Thank you! Oh, thank you! Our reward is hardly enough for your heroism but know you will always be a hero to us.'&quot;,
-					&quot;action&quot;: [ { &quot;deleteMapObject&quot;: -1 },
+					&quot;action&quot;: [{&quot;setQuestFlag&quot;: {&quot;key&quot;: &quot;RoL_Quest112_TurnedIn&quot;, &quot;val&quot;: 1}},  { &quot;deleteMapObject&quot;: -1 },
                     {&quot;grantRewards&quot;: [
 						{&quot;type&quot;: &quot;life&quot;, &quot;count&quot;: 1},
 						{ &quot;type&quot;: &quot;card&quot;, &quot;cardName&quot;: &quot;Rescue&quot;, &quot;count&quot;: 1 },
@@ -304,7 +304,7 @@
 					&quot;text&quot;: &quot;'A few days ago, some of our family members went out to the ocean to fish. They never returned - instead, we received an outrageous ransom demand from none other than the legendary pirate admiral Beckett Brass herself!'&quot;,
 					&quot;options&quot;: [ { &quot;name&quot;: &quot;A scallywag if ever there was one.&quot;,
 					&quot;text&quot;: &quot;'We pooled our wealth but its not enough to meet her exoribitant demands. We'd happily give you the money we gathered and the town's blessing if you got us the map to where she's keeping her hostages, though we fear you may need to defeat her to get it. She's holed up in a place called High and Dry. We don't know where it is, but it looks like a set of normal docks, despite being home to a fearsome collection of pirates.'&quot;,
-					&quot;options&quot;: [ { &quot;name&quot;: &quot;I'll rescue your loved ones, don't you worry.&quot;} ]
+					&quot;options&quot;: [ { &quot;name&quot;: &quot;I'll rescue your loved ones, don't you worry.&quot;, &quot;action&quot;: [{&quot;issueQuest&quot;: &quot;112&quot;}]} ]
 					 }]
 				},
                 {
@@ -328,7 +328,7 @@
 				{
 					&quot;name&quot;: &quot;The three great threats are ended.&quot;,
                     &quot;text&quot;: &quot;'Truly, your magical ability knows no equal!'&quot;,
-					&quot;action&quot;: [ { &quot;deleteMapObject&quot;: -1 },
+					&quot;action&quot;: [{&quot;setQuestFlag&quot;: {&quot;key&quot;: &quot;RoL_Quest113_TurnedIn&quot;, &quot;val&quot;: 1}},  { &quot;deleteMapObject&quot;: -1 },
                     {&quot;grantRewards&quot;: [
 	               {&quot;type&quot;: &quot;item&quot;, &quot;count&quot;: 1, &quot;itemName&quot;: &quot;Helm of Contemplation&quot;},
                         {&quot;type&quot;: &quot;card&quot;, &quot;count&quot;: 1, &quot;cardName&quot;: &quot;Ancestral Recall&quot;},
@@ -344,7 +344,7 @@
 					&quot;text&quot;: &quot;'A fine attitude! There are several truly awesome threats that have made their home in these islands. Defeat the three greatest and I have three legendary treasures for you.'&quot;,
 					&quot;options&quot;: [ { &quot;name&quot;: &quot;Which three are we speaking of?&quot;,
 					&quot;text&quot;: &quot;'The lord high artificer, Urza. The mad enchanter, Zur. The sovereign of the deep, Kiora. If you can defeat them all and show me the relics they once had, I will give you knowledge and power untold.'&quot;,
-					&quot;options&quot;: [ { &quot;name&quot;: &quot;I will see what I can do.&quot; } ]
+					&quot;options&quot;: [ { &quot;name&quot;: &quot;I will see what I can do.&quot;, &quot;action&quot;: [{&quot;issueQuest&quot;: &quot;113&quot;}] } ]
 					 }]
 				},
                 {

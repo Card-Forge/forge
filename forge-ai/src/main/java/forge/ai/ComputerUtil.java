@@ -22,6 +22,7 @@ import com.google.common.collect.*;
 import forge.ai.AiCardMemory.MemorySet;
 import forge.ai.ability.ProtectAi;
 import forge.ai.ability.TokenAi;
+import forge.ai.simulation.ElfLoop;
 import forge.ai.simulation.OpeningHand;
 import forge.ai.simulation.RampPlan;
 import forge.card.CardStateName;
@@ -29,6 +30,8 @@ import forge.card.CardType;
 import forge.card.ColorSet;
 import forge.card.MagicColor;
 import forge.card.mana.ManaAtom;
+import forge.card.mana.ManaCost;
+import forge.card.mana.ManaCostShard;
 import forge.game.*;
 import forge.game.ability.AbilityKey;
 import forge.game.ability.AbilityUtils;
@@ -41,6 +44,7 @@ import forge.game.combat.Combat;
 import forge.game.combat.CombatUtil;
 import forge.game.cost.*;
 import forge.game.keyword.Keyword;
+import forge.game.keyword.KeywordWithTypeInterface;
 import forge.game.phase.PhaseHandler;
 import forge.game.phase.PhaseType;
 import forge.game.player.GameLossReason;
@@ -81,6 +85,7 @@ import java.util.stream.Collectors;
  * @version $Id$
  */
 public class ComputerUtil {
+    private static final double DEVOUR_SACRIFICE_VALUE_FACTOR = 0.8;
 
     public static boolean handlePlayingSpellAbility(final Player ai, SpellAbility sa, Consumer<SpellAbility> chooseTargets) {
         final Card source = sa.getHostCard();
@@ -146,12 +151,15 @@ public class ComputerUtil {
         }
         // Spell Permanents inherit their cost from Mana Cost
         final Cost cost = sa.getPayCosts();
+        // Read the adjusted cost before payment: a reducer may be part of a cost that changes while it is paid.
+        final boolean freeEquip = RunawayLoop.isFreeEquip(ai, sa);
 
         final boolean refreeze = game.getStack().isFrozen();
         game.getStack().freezeStack(sa);
 
         final CostPayment pay = new CostPayment(cost, sa);
         if (pay.payComputerCosts(new AiCostDecision(ai, sa, false))) {
+            RunawayLoop.noteEquip(ai, sa, freeEquip);
             game.getStack().addAndUnfreeze(sa);
             if (sa.getSplicedCards() != null && !sa.getSplicedCards().isEmpty()) {
                 game.getAction().reveal(sa.getSplicedCards(), ai, true, "Computer reveals spliced cards from ");
@@ -969,56 +977,25 @@ public class ComputerUtil {
         boolean exceptSelf = "ExceptSelf".equals(source.getParam("AILogic"));
         boolean removedSelf = false;
 
-        if (isOptional && (source.isKeyword(Keyword.DEVOUR) || source.isKeyword(Keyword.EXPLOIT))) {
-            if (source.isKeyword(Keyword.EXPLOIT)) {
-                for (Trigger t : host.getTriggers()) {
-                    if (t.getMode() == TriggerType.Exploited) {
-                        final SpellAbility exSA = t.ensureAbility().copy(ai);
+        if (isOptional && source.isKeyword(Keyword.DEVOUR)) {
+            return chooseDevourSacrifices(source, remaining, ai, amount, considerSacThreshold);
+        }
+        if (isOptional && source.isKeyword(Keyword.EXPLOIT)) {
+            for (Trigger t : host.getTriggers()) {
+                if (t.getMode() == TriggerType.Exploited) {
+                    final SpellAbility exSA = t.ensureAbility().copy(ai);
 
-                        exSA.setTrigger(t);
+                    exSA.setTrigger(t);
 
-                        // Run non-mandatory trigger.
-                        // These checks only work if the Executing SpellAbility is an Ability_Sub.
-                        if (exSA instanceof AbilitySub && !SpellApiToAi.Converter.get(exSA).doTrigger(ai, exSA, false)) {
-                            // AI would not run this trigger if given the chance
-                            return sacrificed;
-                        }
+                    // Run non-mandatory trigger.
+                    // These checks only work if the Executing SpellAbility is an Ability_Sub.
+                    if (exSA instanceof AbilitySub && !SpellApiToAi.Converter.get(exSA).doTrigger(ai, exSA, false)) {
+                        // AI would not run this trigger if given the chance
+                        return sacrificed;
                     }
                 }
             }
-            remaining = CardLists.filter(remaining, c -> {
-                int sacThreshold = 190;
-
-                String logic = source.getParamOrDefault("AILogic", "");
-                if (logic.startsWith("SacForDamage")) {
-                    final int damageAmt = logic.contains("cmc") ? c.getManaCost().getCMC() : c.getNetPower();
-                    if (damageAmt <= 0) {
-                        return false;
-                    } else if (damageAmt >= ai.getOpponentsSmallestLifeTotal()) {
-                        return true;
-                    } else if (logic.endsWith(".GiantX2") && c.getType().hasCreatureType("Giant")
-                            && damageAmt * 2 >= ai.getOpponentsSmallestLifeTotal()) {
-                        return true; // TODO: generalize this for any type and actually make the AI prefer giants?
-                    }
-                }
-
-                if ("DesecrationDemon".equals(logic)) {
-                    sacThreshold = SpecialCardAi.DesecrationDemon.getSacThreshold();
-                } else if (considerSacThreshold != -1) {
-                    sacThreshold = considerSacThreshold;
-                }
-
-                if (c.hasSVar("SacMe") || ComputerUtilCard.evaluateCreature(c) < sacThreshold
-                        || source.isKeyword(Keyword.DEVOUR) && forge.ai.simulation.ElfLoop.devourAll(ai, source.getHostCard())) {
-                    return true; // a Predator Dragon that kills this turn eats the whole board
-                }
-
-                if (ComputerUtilCard.hasActiveUndyingOrPersist(c)) {
-                    return true;
-                }
-
-                return false;
-            });
+            remaining = filterOptionalSacrificeCandidates(source, remaining, ai, considerSacThreshold);
         }
 
         int max = Math.min(remaining.size(), amount);
@@ -1043,6 +1020,172 @@ public class ComputerUtil {
         }
 
         return sacrificed;
+    }
+
+    private static CardCollection chooseDevourSacrifices(final SpellAbility source, final CardCollection remaining,
+            final Player ai, final int amount, final int considerSacThreshold) {
+        final Card host = source.getHostCard();
+        final String valid = source.getKeyword() instanceof KeywordWithTypeInterface typed
+                ? typed.getValidType() + ".Other" : source.getParamOrDefault("SacValid", "Creature.Other");
+        final CardCollection legal = CardLists.getValidCards(remaining, valid, ai, host, source);
+        legal.removeIf(c -> !c.canBeSacrificedBy(source, true));
+        if (host.isCreature() && ElfLoop.devourAll(ai, host)) {
+            final CardCollection sacrificed = new CardCollection();
+            for (final Card card : legal) {
+                if (sacrificed.size() >= amount) {
+                    break;
+                }
+                if (card.isCreature() && !card.equals(host)) {
+                    sacrificed.add(card);
+                }
+            }
+            return sacrificed;
+        }
+        final CardCollection creatureFodder = filterOptionalSacrificeCandidates(source, legal, ai, considerSacThreshold);
+        final CardCollection candidates = CardLists.filter(legal, c -> c.isLand() || creatureFodder.contains(c)
+                || (!c.isCreature() && (c.isToken() || getCardPreference(ai, host, "SacCost", new CardCollection(c), source) != null)));
+        final CardCollection sacrificed = new CardCollection();
+
+        if (!host.isCreature() || candidates.isEmpty()) {
+            return sacrificed;
+        }
+
+        final CardCollection nonlands = CardLists.getNotType(ai.getCardsIn(ZoneType.Hand), "Land");
+        nonlands.addAll(CardLists.getNotType(ai.getCardsIn(ZoneType.Library), "Land"));
+        final int landReserve = Math.max(6, Aggregates.max(nonlands, Card::getCMC));
+        final int landsInHand = Math.min(2, CardLists.getType(ai.getCardsIn(ZoneType.Hand), "Land").size());
+        int landBudget = Math.max(0, ai.getLandsInPlay().size() + landsInHand - landReserve);
+        if (landBudget == 0 && host.getNetToughness() <= 0) {
+            landBudget = 1; // A single land can keep an otherwise dead Devour creature alive.
+        }
+
+        final int searchLandBudget = landBudget;
+        final CardCollection rankedCandidates = new CardCollection(candidates);
+        final Map<Card, Integer> sacrificeValues = new HashMap<>();
+        for (final Card card : candidates) {
+            sacrificeValues.put(card, ManaSacrifice.sacrificeValue(ai, card));
+        }
+
+        final int initialScore = evaluateDevourCreature(source, sacrificed);
+        final CardCollection prefix = new CardCollection();
+        double sacrificeValue = 0;
+        double bestGain = 0;
+        final int max = Math.min(candidates.size(), amount);
+
+        while (prefix.size() < max && !candidates.isEmpty()) {
+            if (landBudget == 0) {
+                candidates.removeIf(Card::isLand);
+            }
+            if (candidates.isEmpty()) {
+                break;
+            }
+            final Card next = chooseCardToSacrifice(source, candidates, ai, false);
+            if (next == null) {
+                break;
+            }
+            candidates.remove(next);
+            prefix.add(next);
+            if (next.isLand()) {
+                landBudget--;
+            }
+            sacrificeValue += sacrificeValues.get(next);
+            final double gain = evaluateDevourCreature(source, prefix) - initialScore
+                    - sacrificeValue * DEVOUR_SACRIFICE_VALUE_FACTOR;
+            if (gain > bestGain) {
+                sacrificed.clear();
+                sacrificed.addAll(prefix);
+                bestGain = gain;
+            }
+        }
+
+        final int searchCandidateLimit = 6; // At most 63 additional bundle evaluations.
+        rankedCandidates.sort(Comparator.comparingInt(sacrificeValues::get));
+        final CardCollection searchCandidates = new CardCollection(searchCandidateLimit);
+        int searchLands = 0;
+        for (final Card card : rankedCandidates) {
+            if (card.isLand() && searchLands >= searchLandBudget) {
+                continue;
+            }
+            searchCandidates.add(card);
+            if (card.isLand()) {
+                searchLands++;
+            }
+            if (searchCandidates.size() == searchCandidateLimit) {
+                break;
+            }
+        }
+
+        for (int mask = 1; mask < (1 << searchCandidates.size()); mask++) {
+            if (Integer.bitCount(mask) > max) {
+                continue;
+            }
+            final CardCollection combination = new CardCollection();
+            double combinationValue = 0;
+            for (int i = 0; i < searchCandidates.size(); i++) {
+                if ((mask & (1 << i)) != 0) {
+                    final Card card = searchCandidates.get(i);
+                    combination.add(card);
+                    combinationValue += sacrificeValues.get(card);
+                }
+            }
+            final double gain = evaluateDevourCreature(source, combination) - initialScore
+                    - combinationValue * DEVOUR_SACRIFICE_VALUE_FACTOR;
+            if (gain > bestGain) {
+                sacrificed.clear();
+                sacrificed.addAll(combination);
+                bestGain = gain;
+            }
+        }
+
+        return sacrificed;
+    }
+
+    private static int evaluateDevourCreature(final SpellAbility source, final CardCollection sacrifices) {
+        final Card host = source.getHostCard();
+        final Card copy = CardCopyService.getLKICopy(host);
+        copy.clearRemembered();
+        copy.addRemembered(sacrifices);
+        final SpellAbility counter = source.findSubAbilityByType(ApiType.PutCounter).copy(copy, true);
+        final int addedCounters = AbilityUtils.calculateAmount(copy, counter.getParam("CounterNum"), counter);
+        copy.setCounters(CounterEnumType.P1P1, copy.getCounters(CounterEnumType.P1P1) + addedCounters);
+        copy.setZone(host.getZone());
+        return copy.getNetToughness() <= 0 ? 0 : ComputerUtilCard.evaluateCreature(copy, true, false);
+    }
+
+    private static CardCollection filterOptionalSacrificeCandidates(final SpellAbility source, final CardCollection remaining,
+            final Player ai, final int considerSacThreshold) {
+        return CardLists.filter(remaining, c -> {
+            int sacThreshold = 190;
+
+            String logic = source == null ? "" : source.getParamOrDefault("AILogic", "");
+            if (logic.startsWith("SacForDamage")) {
+                final int damageAmt = logic.contains("cmc") ? c.getManaCost().getCMC() : c.getNetPower();
+                if (damageAmt <= 0) {
+                    return false;
+                } else if (damageAmt >= ai.getOpponentsSmallestLifeTotal()) {
+                    return true;
+                } else if (logic.endsWith(".GiantX2") && c.getType().hasCreatureType("Giant")
+                        && damageAmt * 2 >= ai.getOpponentsSmallestLifeTotal()) {
+                    return true; // TODO: generalize this for any type and actually make the AI prefer giants?
+                }
+            }
+
+            if ("DesecrationDemon".equals(logic)) {
+                sacThreshold = SpecialCardAi.DesecrationDemon.getSacThreshold();
+            } else if (considerSacThreshold != -1) {
+                sacThreshold = considerSacThreshold;
+            }
+
+            if (c.hasSVar("SacMe") || (c.isCreature() && ComputerUtilCard.evaluateCreature(c) < sacThreshold)) {
+                return true;
+            }
+
+            if (ComputerUtilCard.hasActiveUndyingOrPersist(c)) {
+                return true;
+            }
+
+            return false;
+        });
     }
 
     // Precondition it wants: remaining are reverse-sorted by CMC
@@ -2536,6 +2679,294 @@ public class ComputerUtil {
         return getCardsToDiscardFromOpponent(aiChooser, p, sa, validCards, min, max);
     }
 
+    /**
+     * The basic land type whose colour the AI needs most. Spells in hand count more because they are the immediate
+     * reason to choose a colour; spells in the library provide a longer-term signal. Existing battlefield mana
+     * sources reduce the need for a colour only when their mana can be spent on a spell requiring that colour and
+     * their non-tap activation costs are payable. A source that is tapped or summoning sick is still part of the
+     * long-term mana base and should not be discarded from this calculation.
+     *
+     * @return the most-needed valid basic land type, or {@code null} when the deck has no coloured requirements
+     */
+    public static String mostNeededBasicLandType(final Player ai, final Collection<String> validTypes) {
+        if (ai == null || validTypes == null || validTypes.isEmpty()) {
+            return null;
+        }
+        // Check activation costs once per ability. canProduceManaFor below checks the actual spell restriction.
+        final List<List<SpellAbility>> payableManaSources = new ArrayList<>();
+        for (final Card source : ai.getCardsIn(ZoneType.Battlefield)) {
+            final List<SpellAbility> payableAbilities = new ArrayList<>();
+            for (final SpellAbility mana : source.getManaAbilities()) {
+                if (canActivateManaForColorChoice(mana, ai)) {
+                    payableAbilities.add(mana);
+                }
+            }
+            if (!payableAbilities.isEmpty()) {
+                payableManaSources.add(payableAbilities);
+            }
+        }
+        String best = null;
+        double bestScore = 0;
+        for (final MagicColor.Color color : MagicColor.Color.values()) {
+            final String type = color.getBasicLandType();
+            if (type == null || !validTypes.contains(type)) {
+                continue;
+            }
+            final byte mask = color.getColorMask();
+            int need = 0;
+            final List<Card> spellsNeedingColor = new ArrayList<>();
+            for (final Card c : ai.getCardsIn(ZoneType.Hand)) {
+                final int pips = coloredPips(c, mask);
+                need += 3 * pips;
+                if (pips > 0) {
+                    spellsNeedingColor.add(c);
+                }
+            }
+            // A Commander is a guaranteed spell source too, even while it is in the command zone.
+            for (final Card c : ai.getCardsIn(ZoneType.Command)) {
+                final int pips = coloredPips(c, mask);
+                need += 3 * pips;
+                if (pips > 0) {
+                    spellsNeedingColor.add(c);
+                }
+            }
+            for (final Card c : ai.getCardsIn(ZoneType.Library)) {
+                final int pips = coloredPips(c, mask);
+                need += pips;
+                if (pips > 0) {
+                    spellsNeedingColor.add(c);
+                }
+            }
+            if (need == 0) {
+                continue;
+            }
+
+            int have = 0;
+            for (final List<SpellAbility> sourceAbilities : payableManaSources) {
+                boolean canPaySpell = false;
+                for (final SpellAbility mana : sourceAbilities) {
+                    for (final Card spell : spellsNeedingColor) {
+                        for (final SpellAbility spellAbility : spell.getSpellAbilities()) {
+                            if (spellAbility.isSpell() && mana.canProduceManaFor(spellAbility, mask)) {
+                                canPaySpell = true;
+                                break;
+                            }
+                        }
+                        if (canPaySpell) {
+                            break;
+                        }
+                    }
+                    if (canPaySpell) {
+                        break;
+                    }
+                }
+                if (canPaySpell) {
+                    have++;
+                }
+            }
+            final double score = (double) need / (1 + have);
+            if (score > bestScore) {
+                bestScore = score;
+                best = type;
+            }
+        }
+        return best;
+    }
+
+    private static int coloredPips(final Card c, final byte colorMask) {
+        if (c.isLand()) {
+            return 0;
+        }
+        int pips = 0;
+        for (final ManaCostShard shard : c.getManaCost()) {
+            if (!shard.isPhyrexian() && !shard.isOr2Generic() && !shard.isColorless()
+                    && (shard.getColorMask() & colorMask) != 0) {
+                pips++;
+            }
+        }
+        return pips;
+    }
+
+    /**
+     * Checks the ability's restrictions and additional costs for long-term colour evaluation. The source's own tap
+     * cost is intentionally ignored: tapped permanents untap, and summoning-sick creatures can tap on a later turn.
+     *
+     * <p>An additional mana cost (the {1} of a Signet) is checked against the projected mana base, i.e. what the other
+     * mana sources can produce once they have untapped, and not against the mana that happens to be available right
+     * now. All other additional costs (life, sacrifice, ...) are checked as before.</p>
+     */
+    private static boolean canActivateManaForColorChoice(final SpellAbility mana, final Player ai) {
+        if (!canActivateNonManaPartsForColorChoice(mana, ai)) {
+            return false;
+        }
+        final Card source = mana.getHostCard();
+        ManaCost manaCost = ManaCost.NO_COST;
+        for (final CostPart part : mana.getPayCosts().getCostParts()) {
+            if (part instanceof CostPartMana) {
+                manaCost = ((CostPartMana) part).getMana();
+                break;
+            }
+        }
+        return manaCost.isNoCost() || canPayProjectedMana(manaCost, source, ai, mana);
+    }
+
+    /** Restrictions and every additional cost except the source's own {T} and mana. */
+    private static boolean canActivateNonManaPartsForColorChoice(final SpellAbility mana, final Player ai) {
+        final Card source = mana.getHostCard();
+        mana.setActivatingPlayer(ai);
+        if (source.isDetained() || mana.isSuppressed() || !mana.getRestrictions().canPlay(source, mana)
+                || !mana.checkRestrictions(source, ai)) {
+            return false;
+        }
+
+        // Keep real additional costs (life, sacrifice, other permanents to tap, etc.), but do not let the source's
+        // current tapped/summoning-sick state make it disappear from a permanent colour decision. The mana part is
+        // judged separately against the projected mana base, since the mana available right now is temporary.
+        final Cost otherCosts = new Cost("0", true);
+        otherCosts.getCostParts().clear();
+        for (final CostPart part : mana.getPayCosts().getCostParts()) {
+            if (!(part instanceof CostTap) && !(part instanceof CostPartMana)) {
+                otherCosts.getCostParts().add(part.copy());
+            }
+        }
+        otherCosts.sort();
+        return ComputerUtilCost.canPayCost(otherCosts, mana, ai, false);
+    }
+
+    /** One other permanent's available mana types, including the subset that can pay generic costs. */
+    private record ProjectedSource(int types, int genericTypes, boolean snow) { }
+
+    /** One mana the cost still needs: the mana types that can pay it and its payment restrictions. */
+    private record ManaRequirement(int types, boolean snow, boolean generic) { }
+
+    /**
+     * Whether {@code cost} could be paid by the AI's other mana sources after they untap, and by life where the cost
+     * allows it. Each other permanent counts once, for the mana types its mana abilities can make, as long as its own
+     * ability needs no mana (so two Signets do not count on each other) and its other costs are payable. Whether those
+     * permanents are tapped right now is ignored. A source that makes more than one mana is counted as one, which can
+     * only make this check stricter. When {@code sa} is supplied, each source is also checked against the mana-spending
+     * restrictions for the ability whose activation cost is being projected.
+     *
+     * <p>Every symbol keeps its own payment alternatives: a hybrid or {C/W} symbol takes one mana of any of its types,
+     * {2/W} takes one mana of its colour or two mana of any kind, {W/P} takes one mana of its colour or 2 life, {S}
+     * takes snow mana and {X} is paid as 0.</p>
+     *
+     * @param sa the ability whose activation cost is being projected, used for mana-spending and life-payment restrictions
+     *            (may be {@code null})
+     */
+    public static boolean canPayProjectedMana(final ManaCost cost, final Card source, final Player ai,
+            final SpellAbility sa) {
+        final List<ProjectedSource> sources = new ArrayList<>();
+        for (final Card c : ai.getCardsIn(ZoneType.Battlefield)) {
+            if (c == source) {
+                continue; // a source cannot pay for its own activation
+            }
+            int types = 0;
+            int genericTypes = 0;
+            for (final SpellAbility ability : c.getManaAbilities()) {
+                if (ability.getPayCosts().hasManaCost() || !canActivateNonManaPartsForColorChoice(ability, ai)) {
+                    continue;
+                }
+                for (int i = 0; i < ManaAtom.MANATYPES.length; i++) {
+                    final byte manaType = ManaAtom.MANATYPES[i];
+                    if (ability.canProduceManaFor(sa, manaType)) {
+                        types |= manaType;
+                    }
+                    if (ability.canProduceManaFor(sa, ManaCostShard.GENERIC, manaType)) {
+                        genericTypes |= manaType;
+                    }
+                }
+            }
+            if (types != 0 || genericTypes != 0) {
+                sources.add(new ProjectedSource(types, genericTypes, c.isSnow()));
+            }
+        }
+
+        final List<ManaRequirement> fixed = new ArrayList<>();
+        final List<ManaCostShard> flexible = new ArrayList<>();
+        for (final ManaCostShard shard : cost) {
+            if (shard.isOfKind(ManaAtom.IS_X)) {
+                continue; // X can be 0
+            }
+            if (shard.isOr2Generic() || shard.isPhyrexian()) {
+                flexible.add(shard);
+            } else {
+                fixed.add(requirementOf(shard));
+            }
+        }
+        return canPayWithAlternatives(flexible, 0, fixed, cost.getGenericCost(), 0, sources, ai, sa);
+    }
+
+    /** The mana types that can pay this one symbol (its colours, or colorless too for {C}, {C/W}), or any for the rest. */
+    private static ManaRequirement requirementOf(final ManaCostShard shard) {
+        int types = 0;
+        for (final byte type : ManaAtom.MANATYPES) {
+            if (shard.isColor(type)) {
+                types |= type;
+            }
+        }
+        return new ManaRequirement(types == 0 ? ManaAtom.ALL_MANA_TYPES : types, shard.isSnow(), false);
+    }
+
+    /** Tries both ways of paying each {2/W} or {W/P} symbol: with one mana of its colour, or the alternative. */
+    private static boolean canPayWithAlternatives(final List<ManaCostShard> flexible, final int next,
+            final List<ManaRequirement> required, final int generic, final int life,
+            final List<ProjectedSource> sources, final Player ai, final SpellAbility sa) {
+        if (next == flexible.size()) {
+            if (life > 0 && !(ai.getLife() >= life && (sa == null || ai.canPayLife(life, false, sa)))) {
+                return false;
+            }
+            return canMatchSources(required, generic, sources);
+        }
+        final ManaCostShard shard = flexible.get(next);
+        final List<ManaRequirement> withMana = new ArrayList<>(required);
+        withMana.add(requirementOf(shard));
+        if (canPayWithAlternatives(flexible, next + 1, withMana, generic, life, sources, ai, sa)) {
+            return true;
+        }
+        return shard.isPhyrexian()
+                ? canPayWithAlternatives(flexible, next + 1, required, generic, life + 2, sources, ai, sa)
+                : canPayWithAlternatives(flexible, next + 1, required, generic + 2, life, sources, ai, sa);
+    }
+
+    /** Gives every requirement its own source, including generic requirements with their own mana restrictions. */
+    private static boolean canMatchSources(final List<ManaRequirement> required, final int generic,
+            final List<ProjectedSource> sources) {
+        if (generic < 0 || generic > sources.size() - required.size()) {
+            return false;
+        }
+        final List<ManaRequirement> allRequirements = new ArrayList<>(required);
+        for (int i = 0; i < generic; i++) {
+            allRequirements.add(new ManaRequirement(ManaAtom.ALL_MANA_TYPES, false, true));
+        }
+        final int[] requirementOf = new int[sources.size()];
+        Arrays.fill(requirementOf, -1);
+        for (int r = 0; r < allRequirements.size(); r++) {
+            if (!matchRequirement(r, allRequirements, sources, requirementOf, new boolean[sources.size()])) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean matchRequirement(final int r, final List<ManaRequirement> required,
+            final List<ProjectedSource> sources, final int[] requirementOf, final boolean[] seen) {
+        final ManaRequirement need = required.get(r);
+        for (int s = 0; s < sources.size(); s++) {
+            final ProjectedSource source = sources.get(s);
+            final int availableTypes = need.generic() ? source.genericTypes() : source.types();
+            if (seen[s] || (availableTypes & need.types()) == 0 || (need.snow() && !source.snow())) {
+                continue;
+            }
+            seen[s] = true;
+            if (requirementOf[s] < 0 || matchRequirement(requirementOf[s], required, sources, requirementOf, seen)) {
+                requirementOf[s] = r;
+                return true;
+            }
+        }
+        return false;
+    }
+
     public static String chooseSomeType(Player ai, String kindOfType, SpellAbility sa, Collection<String> validTypes) {
         final String logic = sa.getParam("AILogic");
 
@@ -2681,6 +3112,13 @@ public class ComputerUtil {
                 }
             }
 
+            if (ComputerUtilCard.becomesChosenBasicLandType(sa.getHostCard())
+                    && (StringUtils.isBlank(logic) || "MostNeededType".equals(logic))) {
+                final String needed = mostNeededBasicLandType(ai, validTypes);
+                if (needed != null) {
+                    chosen = needed;
+                }
+            }
             if (!CardType.isABasicLandType(chosen) || !validTypes.contains(chosen)) {
                 chosen = "Island";
             }

@@ -82,6 +82,37 @@ public abstract class Scene implements Disposable {
         return Forge.isLandscapeMode() ? Config.instance().getConfigData().screenHeight : Config.instance().getConfigData().screenWidth;
     }
 
+    /** Width of the canvas UI scenes and the HUD are laid out on. The world keeps the intended size. */
+    public static float getUIWidth() {
+        int magnification = getUIMagnification();
+        return magnification == 0 ? getIntendedWidth() : (float) Forge.getScreenWidth() / magnification;
+    }
+
+    public static float getUIHeight() {
+        int magnification = getUIMagnification();
+        return magnification == 0 ? getIntendedHeight() : (float) Forge.getScreenHeight() / magnification;
+    }
+
+    /** Screen pixels per canvas unit at the default UI size, where the intended size fills the screen. */
+    public static float getDefaultUIScale() {
+        return Math.min((float) Forge.getScreenWidth() / getIntendedWidth(), (float) Forge.getScreenHeight() / getIntendedHeight());
+    }
+
+    /**
+     * The whole number of screen pixels per canvas unit that comes closest to the chosen UI scaling, so the pixel
+     * font stays sharp, and never so many that a layout no longer fits. 0 means the canvas is the intended size.
+     */
+    private static int getUIMagnification() {
+        int scaling = Config.instance().getSettingData().uiScaling;
+        if (scaling <= 0 || scaling >= 100)
+            return 0;
+        float scale = getDefaultUIScale();
+        int fits = (int) scale;
+        if (fits < 1)
+            return 0;
+        return Math.max(1, Math.min(fits, Math.round(scale * scaling / 100f)));
+    }
+
     public abstract void act(float delta);
 
     public abstract void render();

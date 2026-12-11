@@ -10,6 +10,7 @@ import com.google.common.collect.Lists;
 
 import forge.Forge;
 import forge.adventure.data.*;
+import forge.adventure.pointofintrest.PointOfInterest;
 import forge.adventure.pointofintrest.PointOfInterestChanges;
 import forge.adventure.scene.AdventureDeckEditor;
 import forge.adventure.scene.DeckEditScene;
@@ -69,6 +70,7 @@ public class AdventurePlayer implements Serializable, SaveFileContent {
     private final Map<String, Byte> questFlags = new HashMap<>();
     private final Map<String, Byte> characterFlags = new HashMap<>();
     private final Map<String, Byte> tutorialFlags = new HashMap<>();
+    private final Set<Integer> questsThatResetDungeons = new HashSet<>();
 
     private final ArrayList<ItemData> inventoryItems = new ArrayList<>();
     private final Array<Deck> boostersOwned = new Array<>();
@@ -77,6 +79,8 @@ public class AdventurePlayer implements Serializable, SaveFileContent {
     private final List<AdventureQuestData> quests = new ArrayList<>();
     private final List<AdventureQuestData> unseenFinishedQuests = new ArrayList<>();
     private final List<AdventureEventData> events = new ArrayList<>();
+    private String navigationTargetId;
+    private PointOfInterest navigationTarget;
     private final Set<PaperCard> unsupportedCards = new HashSet<>();
     private final Predicate<PaperCard> isUnsupported = pc -> pc != null && pc.getRules() != null && pc.getRules().isUnsupported();
     private final Predicate<PaperCard> isValid = pc -> pc != null && pc.getRules() != null && !pc.getRules().isUnsupported();
@@ -139,9 +143,11 @@ public class AdventurePlayer implements Serializable, SaveFileContent {
         deckLoadouts.clear();
         characterFlags.clear();
         questFlags.clear();
+        questsThatResetDungeons.clear();
         quests.clear();
         unseenFinishedQuests.clear();
         events.clear();
+        setNavigationTarget(null);
         cards.clear();
         statistic.clear();
         newCards.clear();
@@ -692,6 +698,8 @@ public class AdventurePlayer implements Serializable, SaveFileContent {
                 questFlags.put(keys[i], values[i]);
             }
         }
+        if (data.containsKey("questsThatResetDungeons"))
+            questsThatResetDungeons.addAll(Arrays.asList((Integer[]) data.readObject("questsThatResetDungeons")));
         if (data.containsKey("quests")) {
             quests.clear();
             Object[] q = (Object[]) data.readObject("quests");
@@ -700,6 +708,7 @@ public class AdventurePlayer implements Serializable, SaveFileContent {
                     quests.add((AdventureQuestData) itsReallyAQuest);
             }
         }
+        navigationTargetId = data.readString("navigationTarget");
         if (data.containsKey("unseenFinishedQuests")) {
             Object[] q = (Object[]) data.readObject("unseenFinishedQuests");
             if (q != null) {
@@ -979,8 +988,11 @@ public class AdventurePlayer implements Serializable, SaveFileContent {
         }
         data.storeObject("questFlagsKey", questFlagsKey.toArray(new String[0]));
         data.storeObject("questFlagsValue", questFlagsValue.toArray(new Byte[0]));
+        data.storeObject("questsThatResetDungeons", questsThatResetDungeons.toArray(new Integer[0]));
         data.storeObject("quests", quests.toArray());
         data.storeObject("unseenFinishedQuests", unseenFinishedQuests.toArray());
+        if (navigationTargetId != null)
+            data.store("navigationTarget", navigationTargetId);
         data.storeObject("events", events.toArray());
 
         data.storeObject("deckCards", deck.getMain().toCardList("\n").split("\n"));
@@ -1566,6 +1578,7 @@ public class AdventurePlayer implements Serializable, SaveFileContent {
         } else {
             characterFlags.put(key, (byte) 1);
         }
+        AdventureQuestController.instance().updateQuestsCharacterFlag(key, characterFlags.get(key));
     }
 
     public boolean checkCharacterFlag(String key) {
@@ -1591,6 +1604,7 @@ public class AdventurePlayer implements Serializable, SaveFileContent {
         } else {
             questFlags.put(key, (byte) 1);
         }
+        AdventureQuestController.instance().updateQuestsQuestFlag(key, questFlags.get(key));
     }
 
     public boolean checkQuestFlag(String key) {
@@ -1612,6 +1626,7 @@ public class AdventurePlayer implements Serializable, SaveFileContent {
     /** Forget all global quest progress so every quest can be offered again (New Game+, resetQuests) */
     public void resetQuestFlags() {
         questFlags.clear();
+        questsThatResetDungeons.clear();
         for (String flag : QUEST_GATE_CHARACTER_FLAGS) {
             setCharacterFlag(flag, 0);
         }
@@ -1640,6 +1655,7 @@ public class AdventurePlayer implements Serializable, SaveFileContent {
             }
         }
         quests.add(q);
+        q.resetTargetDungeons();
         if (noTrackedQuests || q.autoTrack)
             AdventureQuestController.trackQuest(q);
         q.activateNextStages();
@@ -1676,8 +1692,39 @@ public class AdventurePlayer implements Serializable, SaveFileContent {
         return deckNumber;
     }
 
+    /** Records a dialog quest resetting its dungeons. False if it already did, and the player has not completed it since. */
+    public boolean claimDungeonReset(int questID) {
+        return questsThatResetDungeons.add(questID);
+    }
+
+    public void releaseDungeonReset(int questID) {
+        questsThatResetDungeons.remove(questID);
+    }
+
     public void removeQuest(AdventureQuestData quest) {
         quests.remove(quest);
+        if (Arrays.stream(quest.stages).anyMatch(stage -> stage.hasValidPOI(getNavigationTarget())))
+            setNavigationTarget(null);
+    }
+
+    /** The world's POI the arrow points to, or null. Use WorldStage.getNavigationPOI, which also picks a tracked quest's next objective. Looked up by ID, because the player loads before the world and quests hold copies of POIs. */
+    public PointOfInterest getNavigationTarget() {
+        if (navigationTarget == null && navigationTargetId != null) {
+            for (PointOfInterest poi : Current.world().getAllPointOfInterest()) {
+                if (poi.getID().equals(navigationTargetId)) {
+                    navigationTarget = poi;
+                    break;
+                }
+            }
+            if (navigationTarget == null)
+                navigationTargetId = null;
+        }
+        return navigationTarget;
+    }
+
+    public void setNavigationTarget(PointOfInterest poi) {
+        navigationTarget = null;
+        navigationTargetId = poi == null ? null : poi.getID();
     }
 
     public List<AdventureQuestData> getUnseenFinishedQuests() {

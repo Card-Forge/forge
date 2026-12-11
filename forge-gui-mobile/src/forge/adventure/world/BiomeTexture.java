@@ -24,6 +24,7 @@ public class BiomeTexture implements Serializable {
     ArrayList<ArrayList<Pixmap>> images = new ArrayList<>();
     ArrayList<ArrayList<Pixmap>> smallImages = new ArrayList<>();
     ArrayList<IntMap<Pixmap>> edgeImages = new ArrayList<>();
+    private final IntMap<Boolean> opaque = new IntMap<>();
 
     public BiomeTexture(BiomeData data, int tileSize) {
         this.data = data;
@@ -75,6 +76,7 @@ public class BiomeTexture implements Serializable {
                 edgeImages.clear();
             }
             edgeImages = new ArrayList<>();
+            opaque.clear();
 
             ArrayList<TextureAtlas.AtlasRegion> regions =new ArrayList<>();
             ArrayList<TextureAtlas> source =new ArrayList<>();
@@ -154,6 +156,22 @@ public class BiomeTexture implements Serializable {
             return emptyPixmap;
         }
         return images.get(biomeSubIndex).get(BigPictures.Center.value);
+    }
+
+    /** Whether the full tile of this terrain completely hides whatever is drawn below it. */
+    public boolean isOpaque(int biomeSubIndex) {
+        if (biomeSubIndex >= images.size() || biomeSubIndex < 0)
+            return false;
+        Boolean result = opaque.get(biomeSubIndex);
+        if (result == null) {
+            Pixmap center = images.get(biomeSubIndex).get(BigPictures.Center.value);
+            result = true;
+            for (int x = 0; x < center.getWidth() && result; x++)
+                for (int y = 0; y < center.getHeight() && result; y++)
+                    result = (center.getPixel(x, y) & 0xff) == 0xff;
+            opaque.put(biomeSubIndex, result);
+        }
+        return result;
     }
 
     public void drawPixmapOn(int biomeSubIndex, int neighbors, Pixmap subPixmap) {

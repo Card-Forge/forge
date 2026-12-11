@@ -167,8 +167,9 @@ public class GameCopier {
         }
         newGame.getTriggerHandler().clearSuppression(TriggerType.ChangesZone);
 
-        for (Card c : newGame.getCardsInGame()) {
-            Card origCard = (Card) reverseFind(c);
+        for (Map.Entry<Card, Card> entry : cardMap.entrySet()) {
+            Card origCard = entry.getKey();
+            Card c = entry.getValue();
             if (origCard.hasRemembered()) {
                 for (Object o : origCard.getRemembered()) {
                     if (o instanceof GameObject) {
@@ -216,6 +217,12 @@ public class GameCopier {
 
         newGame.getAction().checkStateEffects(true); //ensure state based effects and triggers are updated
         newGame.getTriggerHandler().resetActiveTriggers();
+
+        // The combat was copied while continuous effects were still undone, so a card that is not a creature right now
+        // (a god without devotion) was listed as a possible attacker. Rebuild the constraints now they are applied.
+        if (newGame.getPhaseHandler().getCombat() != null) {
+            newGame.getPhaseHandler().getCombat().refreshAttackConstraints();
+        }
 
         if (copyStack)
             copyStack(origGame, newGame, gameObjectMap);
@@ -304,24 +311,31 @@ public class GameCopier {
             newGame.setDayTime(origGame.getDayTime());
         }
 
+        final CardCollectionView battlefield = origGame.getCardsIncludePhasingIn(ZoneType.Battlefield);
         for (ZoneType zone : ZONES) {
-            for (Card card : origGame.getCardsIn(zone)) {
+            final CardCollectionView cards = zone == ZoneType.Battlefield ? battlefield : origGame.getCardsIn(zone);
+            for (Card card : cards) {
                 addCard(newGame, zone, card, aiPlayer);
             }
             // TODO CardsAddedThisTurn is now messed up
         }
         gameObjectMap = new CopiedGameObjectMap(newGame);
 
-        for (Card card : origGame.getCardsIn(ZoneType.Battlefield)) {
+        for (Card card : battlefield) {
             Card otherCard = cardMap.get(card);
             otherCard.setGameTimestamp(card.getGameTimestamp());
             otherCard.setLayerTimestamp(card.getLayerTimestamp());
             otherCard.setSickness(card.hasSickness());
             otherCard.setState(card.getCurrentStateName(), false);
             if (card.isAttachedToEntity()) {
-                GameEntity ge = gameObjectMap.map(card.getEntityAttachedTo());
-                otherCard.setEntityAttachedTo(ge);
-                ge.addAttachedCard(otherCard);
+                final GameEntity host = card.getEntityAttachedTo();
+                // A phased-out attachment can still point to a token that ceased to exist.
+                final GameEntity copiedHost = card.isPhasedOut() && host instanceof Card
+                        ? cardMap.get(host) : gameObjectMap.map(host);
+                if (copiedHost != null) {
+                    otherCard.setEntityAttachedTo(copiedHost);
+                    copiedHost.addAttachedCard(otherCard);
+                }
             }
             if (card.getCrewedByThisTurn() != null) {
                 otherCard.setCrewedByThisTurn(card.getCrewedByThisTurn());
@@ -475,6 +489,12 @@ public class GameCopier {
             // TODO: Controllers' list with timestamps should be copied.
             zoneOwner = playerMap.get(c.getController());
             newCard.setController(zoneOwner, 0);
+
+            if (c.isPhasedOut()) {
+                newCard.setPhasedOut(playerMap.get(c.getPhasedOut()));
+                newCard.setDirectlyPhasedOut(c.isDirectlyPhasedOut());
+                newCard.setWontPhaseInNormal(c.isWontPhaseInNormal());
+            }
 
             if (c.isBattle()) {
                 newCard.setProtectingPlayer(playerMap.get(c.getProtectingPlayer()));

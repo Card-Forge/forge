@@ -128,8 +128,6 @@ public class RewardScene extends UIScene {
         stage.addActor(cardScroller);
         stage.addActor(cardArrow);
         deckSlotLabel = Controls.newTypingLabel("");
-        deckSlotLabel.setX(cachedCardsContainerActor.getX());
-        deckSlotLabel.setWidth(cachedCardsContainerActor.getWidth());
         deckSlotLabel.setWrap(true);
         deckSlotLabel.setAlignment(Align.center);
         deckSlotLabel.setVisible(false);
@@ -512,6 +510,13 @@ public class RewardScene extends UIScene {
     }
 
     public void loadRewards(Array<Reward> newRewards, Type type, ShopActor shopActor) {
+        // the header may still sit on the restock button, so it is put back before a UI Scaling change moves it
+        headerLabel.setPosition(headerLabelOrigPos.x, headerLabelOrigPos.y);
+        // called before enter(), and the cards are laid out from the layout's card area
+        ui.fitToUICanvas();
+        headerLabelOrigPos.set(headerLabel.getX(), headerLabel.getY());
+        deckSlotLabel.setX(cachedCardsContainerActor.getX());
+        deckSlotLabel.setWidth(cachedCardsContainerActor.getWidth());
         // a shop's own warning covers its stock
         exclusionNoticePending = type != Type.Shop && RewardData.takeRewardChangedByExclusions();
         if (Forge.getCurrentScene() == this)
@@ -578,8 +583,6 @@ public class RewardScene extends UIScene {
         generated.clear();
 
         Actor card = this.cachedCardsContainerActor;
-        //reset pos
-        headerLabel.setPosition(headerLabelOrigPos.x, headerLabelOrigPos.y);
         headerLabel.addListener(new ClickListener() {
             @Override
             public void clicked(InputEvent event, float x, float y) {
@@ -680,7 +683,7 @@ public class RewardScene extends UIScene {
         }
         // The stage is stretched over the window, so compensate to keep the card's real ratio at any screen size.
         // Needed before the grid search so rows and columns are counted with the final card width.
-        float correction = ScreenAspectCorrection.widthCorrection(Scene.getIntendedWidth(), Scene.getIntendedHeight(),
+        float correction = ScreenAspectCorrection.widthCorrection(Scene.getUIWidth(), Scene.getUIHeight(),
                 Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
         boolean sellsDeck = false;
         if (type == Type.Shop) {

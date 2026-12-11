@@ -23,6 +23,7 @@ import forge.item.PaperCard;
 import forge.item.PaperCardPredicates;
 import forge.localinstance.properties.ForgeConstants;
 import forge.model.FModel;
+import forge.util.Aggregates;
 import forge.util.FileSection;
 import forge.util.FileUtil;
 import java.io.File;
@@ -246,24 +247,40 @@ public class RogueConfig {
     }
 
     /**
-     * Get all plane cards from the variant cards collection.
+     * Get all supported plane cards from the variant cards collection.
      * Returns a cached CardPool to avoid reloading planes repeatedly.
      * This method is thread-safe and lazy-loads the planes on first call.
      *
      * @return CardPool containing all available plane cards
      */
-    public static CardPool getAllPlanes() {
+    public static synchronized CardPool getAllPlanes() {
         if (cachedPlanarPool == null) {
-            cachedPlanarPool = new CardPool();
-
-            // Search variant cards for planes
-            for (PaperCard card : db().getVariantCards().getAllCards()) {
-                if (card.getRules().getType().isPlane()) {
-                    cachedPlanarPool.add(card);
+            CardPool planes = new CardPool();
+            StaticData data = db();
+            for (PaperCard card : data.getVariantCards().getAllCards()) {
+                if (!card.getRules().getType().isPlane() || "PSSC".equals(card.getEdition())) {
+                    continue;
+                }
+                CardEdition edition = data.getCardEdition(card.getEdition());
+                if (edition == null || edition.getType() != CardEdition.Type.FUNNY) {
+                    planes.add(card);
                 }
             }
+            cachedPlanarPool = planes;
         }
         return cachedPlanarPool;
+    }
+
+    static List<PaperCard> getEligiblePlanes(Set<String> excludedPlaneNames) {
+        return getAllPlanes().toFlatList().stream()
+            .filter(RogueConfig::passesRogueCardExclusions)
+            .filter(card -> !excludedPlaneNames.contains(card.getName()))
+            .collect(Collectors.toList());
+    }
+
+    public static String getRandomPlaneName(Set<String> excludedPlaneNames) {
+        PaperCard plane = Aggregates.random(getEligiblePlanes(excludedPlaneNames));
+        return plane == null ? null : plane.getName();
     }
 
     /** Load Gamechangers from Forge's shared Commander bracket list. */
@@ -436,7 +453,7 @@ public class RogueConfig {
         // Extract required metadata
         String planeboundName = metadata.get("name", "Unknown Planebound");
         String planeName = metadata.get("planeName", "Unknown Plane");
-        int avatarIndex = metadata.getInt("avatarIndex", 1);
+        int avatarIndex = metadata.getInt("avatarIndex", RoguePlanebound.DEFAULT_AVATAR_INDEX);
         int typeIndex = metadata.getInt("type", 0); // Default to NORMAL (0)
         RoguePlaneboundType type = RoguePlaneboundType.fromIndex(typeIndex);
         int minRow = metadata.getInt("minRow", 0);
@@ -448,7 +465,14 @@ public class RogueConfig {
     }
 
     public static Deck loadPlaneboundDeck(RoguePlanebound planebound) {
-        if (planebound == null || StringUtils.isBlank(planebound.deckPath())) {
+        if (planebound == null) {
+            return null;
+        }
+        Deck generated = planebound.generatedDeck();
+        if (generated != null) {
+            return new Deck(generated);
+        }
+        if (StringUtils.isBlank(planebound.deckPath())) {
             return null;
         }
 
