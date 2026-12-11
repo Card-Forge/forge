@@ -6,6 +6,7 @@ import forge.ai.PlayerControllerAi;
 import forge.card.CardStateName;
 import forge.card.MagicColor;
 import forge.game.Game;
+import forge.game.ability.AbilityKey;
 import forge.game.ability.AbilityFactory;
 import forge.game.ability.AbilityUtils;
 import forge.game.ability.ApiType;
@@ -681,6 +682,55 @@ public class GameSimulationTest extends SimulationTest {
         AssertJUnit.assertEquals(1, scionCopy.getNetToughness());
         AssertJUnit.assertTrue(scionCopy.isSick());
         AssertJUnit.assertNotNull(findSAWithPrefix(scionCopy, "Sacrifice CARDNAME: Add {C}."));
+    }
+
+    @Test
+    public void testCopyTokenWithKeywordUsingSVar() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(1);
+
+        addCards("Island", 3, p);
+        Card sage = addCard("Sage of Fables", p);
+        Card counterpart = addCardToZone("Cackling Counterpart", p, ZoneType.Hand);
+
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN1, p);
+        game.getAction().checkStateEffects(true);
+
+        SpellAbility counterpartSA = counterpart.getSpellAbilities().get(0);
+        counterpartSA.getTargets().add(sage);
+
+        GameSimulator sim = createSimulator(p);
+        sim.simulateSpellAbility(counterpartSA);
+        Game simGame = sim.getSimulatedGameState();
+        AssertJUnit.assertEquals(2, countCardsWithName(simGame, "Sage of Fables"));
+
+        // the token's keyword is built from an SVar, which the copy needs before it adds the keyword
+        Game copy = new GameCopier(simGame).makeCopy();
+        Card tokenCopy = null;
+        for (Card c : copy.getCardsIn(ZoneType.Battlefield)) {
+            if (c.isToken() && c.getName().equals("Sage of Fables")) {
+                tokenCopy = c;
+            }
+        }
+        AssertJUnit.assertNotNull(tokenCopy);
+        AssertJUnit.assertTrue(tokenCopy.hasSVar("AddExtraCounter"));
+        AssertJUnit.assertEquals(1, tokenCopy.getReplacementEffects().size());
+    }
+
+    @Test
+    public void testCopyKeepsAPreparedSpellInExile() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(1);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN1, p);
+
+        Card emeritus = addCardToZone("Emeritus of Ideation", p, ZoneType.Hand);
+        game.getAction().moveToPlay(emeritus, p, null, AbilityKey.newMap());
+        AssertJUnit.assertEquals(1, p.getCardsIn(ZoneType.Exile).size());
+
+        // the prepared spell is a token, and a token outside the battlefield stays only while it shows that face
+        Game copy = new GameCopier(game).makeCopy();
+        AssertJUnit.assertEquals(1, copy.getPlayers().get(1).getCardsIn(ZoneType.Exile).size());
+        AssertJUnit.assertNotNull(new GameCopier(copy).makeCopy());
     }
 
     @Test
