@@ -29,6 +29,7 @@ import forge.util.MyRandom;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 
 /** Choosing the commander, Descension level and custom run for a new run. */
@@ -174,9 +175,17 @@ public class RogueNewRunScreen extends RogueScreen {
     void reloadRoster() {
         RogueDeck current = roster.isEmpty() ? null : deck();
         roster = RogueStart.roster(custom && modifications.contains(CustomRunModification.EXPERIMENT));
-        index = Math.max(0, current == null ? 0 : roster.indexOf(current));
-        if (index >= roster.size()) {
-            index = 0;
+        index = 0;
+        if (current != null) {
+            for (int i = 0; i < roster.size(); i++) {
+                RogueDeck candidate = roster.get(i);
+                if (candidate.isExperimental() == current.isExperimental()
+                    && Objects.equals(candidate.getCommanderCardName(), current.getCommanderCardName())
+                    && Objects.equals(candidate.getName(), current.getName())) {
+                    index = i;
+                    break;
+                }
+            }
         }
     }
 
