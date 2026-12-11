@@ -702,8 +702,8 @@ public class ChangeZoneEffect extends SpellAbilityEffect {
                 }
 
                 movedCard = game.getAction().moveTo(gameCard.getController().getZone(destination), gameCard, sa, moveParams);
-                // below stuff only if it changed zones
-                if (movedCard.getZone().equals(originZone)) {
+                // below stuff only if it changed zones to the intended destination
+                if (movedCard.getZone().equals(originZone) || !didMoveToDestination(movedCard, destination, moveParams)) {
                     continue;
                 }
                 if (sa.isKeyword(Keyword.UNEARTH) && movedCard.isInPlay()) {
@@ -764,6 +764,16 @@ public class ChangeZoneEffect extends SpellAbilityEffect {
                 }
 
                 movedCard = game.getAction().moveTo(destination, gameCard, libPos, sa, moveParams);
+                if (!didMoveToDestination(movedCard, destination, moveParams)) {
+                    if (destination.equals(ZoneType.Exile)) {
+                        if (gameCard.getExiledWith() != null) {
+                            gameCard.getExiledWith().removeExiledCard(gameCard);
+                        }
+                        hostCard.removeExiledCard(gameCard);
+                        gameCard.cleanupExiledWith();
+                    }
+                    continue;
+                }
 
                 if (destination.equals(ZoneType.Exile) && lastStateBattlefield.contains(gameCard) && hostCard.equals(gameCard)) {
                     // support Parallax Wave returning itself
@@ -1350,11 +1360,13 @@ public class ChangeZoneEffect extends SpellAbilityEffect {
                 moveParams.put(AbilityKey.FoundSearchingLibrary, searchedLibrary);
                 AbilityKey.addCardZoneTableParams(moveParams, triggerList);
 
+                boolean moved = destination == null;
                 if (destination == null) {
                     movedCard = c;
                 }
                 else if (destination.equals(ZoneType.Library)) {
                     movedCard = game.getAction().moveToLibrary(c, libraryPos, sa, moveParams);
+                    moved = didMoveToDestination(movedCard, destination, moveParams);
                 }
                 else if (destination.equals(ZoneType.Battlefield)) {
                     moveParams.put(AbilityKey.SimultaneousETB, chosenCards);
@@ -1440,8 +1452,9 @@ public class ChangeZoneEffect extends SpellAbilityEffect {
                         CardFactoryUtil.setFaceDownState(c, sa);
                     }
                     movedCard = game.getAction().moveToPlay(c, c.getController(), sa, moveParams);
+                    moved = didMoveToDestination(movedCard, destination, moveParams);
 
-                    if (sa.hasParam("AttachAfter") && movedCard.isAttachment() && movedCard.isInPlay()) {
+                    if (moved && sa.hasParam("AttachAfter") && movedCard.isAttachment() && movedCard.isInPlay()) {
                         CardCollection list = AbilityUtils.getDefinedCards(source, sa.getParam("AttachAfter"), sa);
                         if (list.isEmpty()) {
                             list = CardLists.getValidCards(game.getCardsIn(ZoneType.Battlefield), sa.getParam("AttachAfter"), c.getController(), c, sa);
@@ -1460,32 +1473,40 @@ public class ChangeZoneEffect extends SpellAbilityEffect {
                         continue;
                     }
                     movedCard = game.getAction().exile(c, sa, moveParams);
+                    moved = didMoveToDestination(movedCard, destination, moveParams);
 
-                    handleExiledWith(movedCard, sa);
-                    final CardCollectionView lastStateBattlefield = triggerList.getLastStateBattlefield();
-                    if (destination.equals(ZoneType.Exile) && lastStateBattlefield.contains(c) && source.equals(c)) {
-                        // support Wormfang Newt returning itself
-                        handleExiledWith(movedCard, sa, lastStateBattlefield.get(c));
-                    }
-
-                    if (sa.hasParam("ExileFaceDown")) {
-                        movedCard.turnFaceDown(true);
-                    }
-
-                    if (sa.hasParam("Foretold")) {
-                        movedCard.setForetold(true);
-                        if (sa.hasParam("ForetoldCost")) {
-                            movedCard.setForetoldCostByEffect(true);
+                    if (moved) {
+                        handleExiledWith(movedCard, sa);
+                        final CardCollectionView lastStateBattlefield = triggerList.getLastStateBattlefield();
+                        if (lastStateBattlefield.contains(c) && source.equals(c)) {
+                            // support Wormfang Newt returning itself
+                            handleExiledWith(movedCard, sa, lastStateBattlefield.get(c));
                         }
-                    }
 
-                    // look at the exiled card
-                    if (sa.hasParam("WithMayLook") || sa.hasParam("Foretold")) {
-                        movedCard.addMayLookFaceDownExile(sa.getActivatingPlayer());
+                        if (sa.hasParam("ExileFaceDown")) {
+                            movedCard.turnFaceDown(true);
+                        }
+
+                        if (sa.hasParam("Foretold")) {
+                            movedCard.setForetold(true);
+                            if (sa.hasParam("ForetoldCost")) {
+                                movedCard.setForetoldCostByEffect(true);
+                            }
+                        }
+
+                        // look at the exiled card
+                        if (sa.hasParam("WithMayLook") || sa.hasParam("Foretold")) {
+                            movedCard.addMayLookFaceDownExile(sa.getActivatingPlayer());
+                        }
                     }
                 }
                 else {
                     movedCard = game.getAction().moveTo(destination, c, 0, sa, moveParams);
+                    moved = didMoveToDestination(movedCard, destination, moveParams);
+                }
+
+                if (!moved) {
+                    continue;
                 }
 
                 movedCards.add(movedCard);
@@ -1661,7 +1682,9 @@ public class ChangeZoneEffect extends SpellAbilityEffect {
                     return;
                 }
                 movedCard = game.getAction().exile(tgtHost, srcSA, params);
-                handleExiledWith(movedCard, srcSA);
+                if (didMoveToDestination(movedCard, destination, params)) {
+                    handleExiledWith(movedCard, srcSA);
+                }
             } else if (destination == ZoneType.Hand) {
                 movedCard = game.getAction().moveToHand(tgtHost, srcSA, params);
             } else if (destination == ZoneType.Library) {
@@ -1674,22 +1697,24 @@ public class ChangeZoneEffect extends SpellAbilityEffect {
                         + srcSA.getHostCard().getName());
             }
 
-            if (srcSA.hasParam("WithCountersType")) {
-                Player placer = srcSA.getActivatingPlayer();
-                if (srcSA.hasParam("WithCountersPlacer")) {
-                    placer = AbilityUtils.getDefinedPlayers(srcSA.getHostCard(), srcSA.getParam("WithCountersPlacer"), srcSA).get(0);
+            if (didMoveToDestination(movedCard, destination, params)) {
+                if (srcSA.hasParam("WithCountersType")) {
+                    Player placer = srcSA.getActivatingPlayer();
+                    if (srcSA.hasParam("WithCountersPlacer")) {
+                        placer = AbilityUtils.getDefinedPlayers(srcSA.getHostCard(), srcSA.getParam("WithCountersPlacer"), srcSA).get(0);
+                    }
+                    CounterType cType = CounterType.getType(srcSA.getParam("WithCountersType"));
+                    int cAmount = AbilityUtils.calculateAmount(srcSA.getHostCard(), srcSA.getParamOrDefault("WithCountersAmount", "1"), srcSA);
+                    movedCard.addCounter(cType, cAmount, placer, counterTable);
                 }
-                CounterType cType = CounterType.getType(srcSA.getParam("WithCountersType"));
-                int cAmount = AbilityUtils.calculateAmount(srcSA.getHostCard(), srcSA.getParamOrDefault("WithCountersAmount", "1"), srcSA);
-                movedCard.addCounter(cType, cAmount, placer, counterTable);
-            }
 
-            if (remember) {
-                srcSA.getHostCard().addRemembered(tgtHost);
-                // TODO or remember moved?
-            }
-            if (imprint) {
-                srcSA.getHostCard().addImprintedCard(tgtHost);
+                if (remember) {
+                    srcSA.getHostCard().addRemembered(tgtHost);
+                    // TODO or remember moved?
+                }
+                if (imprint) {
+                    srcSA.getHostCard().addImprintedCard(tgtHost);
+                }
             }
 
             if (!tgtSA.isAbility()) {
