@@ -5,14 +5,18 @@ import forge.ai.ComputerUtilAbility;
 import forge.ai.PlayerControllerAi;
 import forge.card.CardStateName;
 import forge.card.MagicColor;
+import forge.card.mana.ManaCost;
 import forge.game.Game;
 import forge.game.ability.AbilityFactory;
 import forge.game.ability.AbilityUtils;
 import forge.game.ability.ApiType;
 import forge.game.card.*;
 import forge.game.cost.Cost;
+import forge.game.cost.CostPartMana;
 import forge.game.keyword.Keyword;
+import forge.game.mana.ManaConversionMatrix;
 import forge.game.phase.PhaseType;
+import forge.game.player.PlaySpellAbility;
 import forge.game.player.Player;
 import forge.game.replacement.ReplacementEffect;
 import forge.game.spellability.SpellAbility;
@@ -3210,5 +3214,78 @@ public class GameSimulationTest extends SimulationTest {
         }
         AssertJUnit.fail("no mana-adding activated ability found on " + c.getName());
         return null;
+    }
+
+    @Test
+    public void testCancelledMultiTargetSpellClearsTargets() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(0);
+        Player opp = game.getPlayers().get(1);
+
+        Card bogle = addCard("Slippery Bogle", p);
+        Card bear = addCard("Grizzly Bears", opp);
+        addCards("Forest", 2, p);
+        Card ramThrough = addCardToZone("Ram Through", p, ZoneType.Hand);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN1, p);
+
+        SpellAbility ramSA = ramThrough.getFirstSpellAbility();
+        ramSA.setActivatingPlayer(p);
+        SpellAbility subSA = ramSA.getSubAbility();
+        AssertJUnit.assertNotNull(subSA);
+
+        final boolean[] cancelSubTarget = {true};
+        final boolean[] cancelMana = {false};
+        p.dangerouslySetController(new PlayerControllerAi(game, p, p.getLobbyPlayer()) {
+            @Override
+            public boolean chooseTargetsFor(SpellAbility currentAbility) {
+                if (currentAbility == ramSA) {
+                    currentAbility.getTargets().add(bogle);
+                    return true;
+                }
+                if (currentAbility == subSA) {
+                    if (cancelSubTarget[0]) {
+                        return false;
+                    }
+                    currentAbility.getTargets().add(bear);
+                    return true;
+                }
+                return super.chooseTargetsFor(currentAbility);
+            }
+
+            @Override
+            public boolean payManaCost(ManaCost toPay, CostPartMana costPartMana, SpellAbility sa,
+                    String prompt, ManaConversionMatrix matrix, boolean effect) {
+                if (cancelMana[0]) {
+                    return false;
+                }
+                return super.payManaCost(toPay, costPartMana, sa, prompt, matrix, effect);
+            }
+        });
+
+        // 1. Cancel on second target (SoulsDamage sub-ability): first target must be cleared
+        AssertJUnit.assertFalse(PlaySpellAbility.playSpellAbility(p.getController(), p, ramSA));
+        AssertJUnit.assertTrue(ramThrough.isInZone(ZoneType.Hand));
+        AssertJUnit.assertTrue("Parent target should be cleared after cancelling sub-ability target",
+                ramSA.getTargets().isEmpty());
+        AssertJUnit.assertTrue("Ram Through should still see Slippery Bogle as a candidate",
+                ramSA.getTargetRestrictions().hasCandidates(ramSA));
+        AssertJUnit.assertTrue(ComputerUtilAbility.isFullyTargetable(ramSA));
+
+        // 2. Choose both targets, then cancel during mana payment: both targets must be cleared
+        cancelSubTarget[0] = false;
+        cancelMana[0] = true;
+        AssertJUnit.assertFalse(PlaySpellAbility.playSpellAbility(p.getController(), p, ramSA));
+        AssertJUnit.assertTrue(ramThrough.isInZone(ZoneType.Hand));
+        AssertJUnit.assertTrue("Parent target should be cleared on mana payment rollback",
+                ramSA.getTargets().isEmpty());
+        AssertJUnit.assertTrue("Sub-ability target should be cleared on mana payment rollback",
+                subSA.getTargets().isEmpty());
+        AssertJUnit.assertTrue(ramSA.getTargetRestrictions().hasCandidates(ramSA));
+        AssertJUnit.assertTrue(subSA.getTargetRestrictions().hasCandidates(subSA));
+
+        // 3. Cast succeeds cleanly once not cancelled
+        cancelMana[0] = false;
+        AssertJUnit.assertTrue(PlaySpellAbility.playSpellAbility(p.getController(), p, ramSA));
+        AssertJUnit.assertFalse(game.getStack().isEmpty());
     }
 }

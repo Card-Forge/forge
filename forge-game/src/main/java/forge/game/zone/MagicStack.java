@@ -282,7 +282,7 @@ public class MagicStack /* extends MyObservable */ implements Iterable<SpellAbil
             SpellAbility original = sp;
             sp = sp.copy(sp.getHostCard(), activator, false, true);
             sp.setOriginalAbility(original);
-            original.clearTargets();
+            original.clearAllTargets();
             original.setXManaCostPaid(null);
             if (original.getApi() == ApiType.Charm) {
                 // reset chain
