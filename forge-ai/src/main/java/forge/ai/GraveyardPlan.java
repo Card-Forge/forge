@@ -1,9 +1,11 @@
 package forge.ai;
 
 import forge.game.ability.AbilityUtils;
+import forge.game.ability.AbilityFactory;
 import forge.game.ability.ApiType;
 import forge.game.ability.AbilityKey;
 import forge.game.CardTraitBase;
+import forge.game.GameActionUtil;
 import forge.game.card.Card;
 import forge.game.card.CardCollection;
 import forge.game.card.CardCollectionView;
@@ -31,16 +33,12 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * Graveyard resources relevant to inexpensive self-mill. Evaluated from the current position so that
  * cards leaving the library or graveyard, including in simulated games, immediately change the result.
  */
 public final class GraveyardPlan {
-    private static final Pattern TYPE_COUNT_COST = Pattern.compile("\\+withTypesGE(\\d+)");
-
     private GraveyardPlan() {}
 
     public static boolean isSafeCantrip(final Player ai, final SpellAbility sa) {
@@ -134,7 +132,7 @@ public final class GraveyardPlan {
                     || descend && canAdvanceDescend(player)
                     || graveyardReanimation && canAdvanceReanimation(player)
                     || collectEvidence && canAdvanceCollectEvidence(player)
-                    || leavingGraveyard && !player.getCardsIn(ZoneType.Graveyard).isEmpty()
+                    || leavingGraveyard && canUseLeavingGraveyardPayoff(player, true)
                     || delirium && canAdvanceDelirium(player) || threshold && !player.hasThreshold();
         }
     }
@@ -190,6 +188,46 @@ public final class GraveyardPlan {
                 || !player.getCardsIn(ZoneType.Graveyard).isEmpty();
     }
 
+    private static boolean canUseLeavingGraveyardPayoff(final Player player, final boolean includePrivateZones) {
+        if (player.getCardsIn(ZoneType.Graveyard).isEmpty()) {
+            return false;
+        }
+        final ZoneType[] zones = includePrivateZones
+                ? new ZoneType[] { ZoneType.Hand, ZoneType.Battlefield }
+                : new ZoneType[] { ZoneType.Battlefield };
+        for (ZoneType zone : zones) {
+            for (Card card : player.getCardsIn(zone)) {
+                for (SpellAbility ability : card.getSpellAbilities()) {
+                    if (zone == ZoneType.Hand && !ability.isSpell()
+                            || zone == ZoneType.Battlefield && !ability.isActivatedAbility()) {
+                        continue;
+                    }
+                    for (SpellAbility sub = ability; sub != null; sub = sub.getSubAbility()) {
+                        if (ComputerUtilAbility.isZoneChange(sub, ZoneType.Graveyard, ZoneType.Exile)
+                                || ComputerUtilAbility.isZoneChange(sub, ZoneType.Graveyard, ZoneType.Hand)
+                                || ComputerUtilAbility.isZoneChange(sub, ZoneType.Graveyard, ZoneType.Battlefield)) {
+                            SpellAbility copy = sub.copy(player);
+                            if (!copy.usesTargeting() || player.getCardsIn(ZoneType.Graveyard).stream()
+                                    .anyMatch(copy::canTarget)) {
+                                return true;
+                            }
+                        }
+                    }
+                    if (ability.getPayCosts() != null) {
+                        for (CostPart part : ability.getPayCosts().getCostParts()) {
+                            if (part instanceof CostCollectEvidence
+                                    || part instanceof CostExile
+                                    && ((CostExile) part).getFrom().contains(ZoneType.Graveyard)) {
+                                return true;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
     /** Whether the player has a payoff that can benefit from more cards in the graveyard. */
     public static boolean wantsFuel(final Player ai) {
         return new Payoffs(ai, true).any(ai);
@@ -201,7 +239,8 @@ public final class GraveyardPlan {
         return (payoffs.escape || payoffs.delirium && !player.hasDelirium()
                 || payoffs.threshold && !player.hasThreshold()
                 || payoffs.spellMastery || payoffs.undergrowth || payoffs.descend
-                || payoffs.graveyardReanimation || payoffs.collectEvidence || payoffs.leavingGraveyard)
+                || payoffs.graveyardReanimation || payoffs.collectEvidence
+                || payoffs.leavingGraveyard && canUseLeavingGraveyardPayoff(player, false))
                 && opponentMillCanReachGraveyard(player);
     }
 
@@ -302,7 +341,7 @@ public final class GraveyardPlan {
         params.put(AbilityKey.Destination, ZoneType.Graveyard.name());
         int loss = 0;
         for (Trigger trigger : hazards) {
-            if (trigger.performTest(params)) {
+            if (card.getGame().getTriggerHandler().canRunTrigger(trigger, TriggerType.ChangesZone, params)) {
                 loss += Integer.parseInt(trigger.ensureAbility().getParam("LifeAmount"));
             }
         }
@@ -352,10 +391,9 @@ public final class GraveyardPlan {
     }
 
     private static boolean isReusable(final Card card) {
-        return card.hasKeyword(Keyword.FLASHBACK) || card.hasKeyword(Keyword.DREDGE)
-                || card.hasKeyword(Keyword.ESCAPE) || card.hasKeyword(Keyword.JUMP_START)
+        return ComputerUtilAbility.hasGraveyardReuseKeyword(card) || card.hasKeyword(Keyword.JUMP_START)
                 || card.hasKeyword(Keyword.RETRACE) || card.hasKeyword(Keyword.AFTERMATH)
-                || card.hasKeyword(Keyword.UNEARTH) || card.hasKeyword(Keyword.ENCORE)
+                || card.hasKeyword(Keyword.ENCORE)
                 || card.hasKeyword(Keyword.EMBALM) || card.hasKeyword(Keyword.ETERNALIZE)
                 || card.hasKeyword(Keyword.DISTURB);
     }
@@ -402,9 +440,9 @@ public final class GraveyardPlan {
 
     private static boolean hasLeavingGraveyardTrigger(final Card card) {
         for (Trigger trigger : card.getTriggers()) {
-            if (trigger.getMode() == TriggerType.ChangesZone
-                    && ("Graveyard".equals(trigger.getParam("Origin"))
-                    || trigger.getParam("Origin") != null && trigger.getParam("Origin").contains("Graveyard"))) {
+            if ((trigger.getMode() == TriggerType.ChangesZone || trigger.getMode() == TriggerType.ChangesZoneAll)
+                    && trigger.hasParam("Origin") && !"Any".equals(trigger.getParam("Origin"))
+                    && ZoneType.listValueOf(trigger.getParam("Origin")).contains(ZoneType.Graveyard)) {
                 return true;
             }
         }
@@ -452,17 +490,13 @@ public final class GraveyardPlan {
     }
 
     private static boolean hasGraveyardCount(final CardTraitBase trait, final String valid, final int minimum) {
-        for (String value : trait.getMapParams().values()) {
-            if (value.contains(valid) && (value.contains("GE" + minimum)
-                    || value.contains("GE" + (minimum == 2 ? 2 : minimum)))) {
-                return true;
-            }
-        }
         final String isPresent = trait.getParam("IsPresent");
         final String presentCompare = trait.getParam("PresentCompare");
         if (isPresent != null && presentCompare != null
+                && trait.hasParam("PresentZone")
+                && ZoneType.listValueOf(trait.getParam("PresentZone")).contains(ZoneType.Graveyard)
                 && isPresent.contains(valid)
-                && presentCompare.startsWith("GE")
+                && presentCompare.matches("GE[0-9]+")
                 && Integer.parseInt(presentCompare.substring(2)) >= minimum) {
             return true;
         }
@@ -489,19 +523,57 @@ public final class GraveyardPlan {
                     && ability.getPayCosts().hasSpecificCostType(CostCollectEvidence.class)) {
                 return true;
             }
+            if (ability.isSpell() && !card.isInZone(ZoneType.Battlefield)) {
+                for (StaticAbility staticAbility : card.getStaticAbilities()) {
+                    if (!staticAbility.getMode().contains(StaticAbilityMode.OptionalCost)) {
+                        continue;
+                    }
+                    final Cost optional = GameActionUtil.getOptionalStaticCost(
+                            staticAbility, card, ability.copy(card.getController()));
+                    if (optional != null && optional.hasSpecificCostType(CostCollectEvidence.class)) {
+                        return true;
+                    }
+                }
+            }
+        }
+        for (Trigger trigger : card.getTriggers()) {
+            if (card.isInZone(ZoneType.Battlefield) && trigger.getMode() == TriggerType.ChangesZone
+                    && "Battlefield".equals(trigger.getParam("Destination"))) {
+                continue;
+            }
+            final SpellAbility ability = trigger.ensureAbility();
+            if (ability != null && ability.getPayCosts() != null
+                    && ability.getPayCosts().hasSpecificCostType(CostCollectEvidence.class)) {
+                return true;
+            }
         }
         return false;
     }
 
     private static boolean hasReanimationEffect(final Card card) {
         for (SpellAbility ability : card.getSpellAbilities()) {
-            for (SpellAbility sub = ability; sub != null; sub = sub.getSubAbility()) {
-                if (sub.getApi() == ApiType.ChangeZone
-                        && "Graveyard".equals(sub.getParam("Origin"))
-                        && ("Battlefield".equals(sub.getParam("Destination"))
-                        || "Hand".equals(sub.getParam("Destination")))) {
+            if (hasGraveyardReturn(ability)) {
+                return true;
+            }
+        }
+        if (!card.isInZone(ZoneType.Battlefield)) {
+            for (Trigger trigger : card.getTriggers()) {
+                if (trigger.getMode() == TriggerType.ChangesZone
+                        && "Battlefield".equals(trigger.getParam("Destination"))
+                        && "Card.Self".equals(trigger.getParam("ValidCard"))
+                        && hasGraveyardReturn(trigger.ensureAbility())) {
                     return true;
                 }
+            }
+        }
+        return false;
+    }
+
+    private static boolean hasGraveyardReturn(final SpellAbility ability) {
+        for (SpellAbility sub = ability; sub != null; sub = sub.getSubAbility()) {
+            if (ComputerUtilAbility.isZoneChange(sub, ZoneType.Graveyard, ZoneType.Battlefield)
+                    || ComputerUtilAbility.isZoneChange(sub, ZoneType.Graveyard, ZoneType.Hand)) {
+                return true;
             }
         }
         return false;
@@ -528,10 +600,9 @@ public final class GraveyardPlan {
                         continue;
                     }
                     final CostExile exile = (CostExile) part;
-                    final Matcher types = TYPE_COUNT_COST.matcher(exile.getType());
-                    final boolean needsTypes = types.find();
-                    final int requiredTypes = needsTypes ? Integer.parseInt(types.group(1)) : 0;
-                    final String valid = needsTypes ? types.replaceFirst("") : exile.getType();
+                    final int requiredTypes = exile.getCardTypesRequirement();
+                    final boolean needsTypes = requiredTypes >= 0;
+                    final String valid = exile.getTypeWithoutCardTypesRequirement();
                     CardCollection eligible = CardLists.getValidCards(player.getCardsIn(ZoneType.Graveyard),
                             valid.split(";"), player, card, spell);
                     eligible = CardLists.filter(eligible, CardPredicates.canExiledBy(spell, false));
@@ -572,15 +643,9 @@ public final class GraveyardPlan {
             if ("Threshold".equals(condition) && comparesThresholdCount(card, value)) {
                 return true;
             }
-            if (value.contains(condition)) {
-                for (String param : value.split("\\|")) {
-                    final String trimmed = param.trim();
-                    if (trimmed.equals("Condition$ " + condition) || trimmed.equals("Activation$ " + condition)
-                            || trimmed.equals(condition + "$ True")
-                            || value.contains("Type$ Count")
-                            && trimmed.startsWith("Expression$ " + condition + ".")) {
-                        return true;
-                    }
+            if (value.contains(condition) && isAbilityScript(value)) {
+                if (hasCondition(AbilityFactory.getMapParams(value), condition, true)) {
+                    return true;
                 }
             }
         }
@@ -609,13 +674,16 @@ public final class GraveyardPlan {
 
     private static boolean hasCondition(final CardTraitBase trait, final String condition) {
         return trait.getMapParams().values().stream().anyMatch(value -> value.startsWith("Count$" + condition + "."))
-                || "True".equalsIgnoreCase(trait.getParam(condition))
-                || condition.equals(trait.getParam("Condition"))
-                || condition.equals(trait.getParam("Activation"))
-                || trait instanceof SpellAbility
-                && "Count".equals(((SpellAbility) trait).getParam("Type"))
-                && ((SpellAbility) trait).getParamOrDefault("Expression", "").startsWith(condition + ".")
+                || hasCondition(trait.getMapParams(), condition, trait instanceof SpellAbility)
                 || "Threshold".equals(condition) && comparesThresholdCount(trait);
+    }
+
+    private static boolean hasCondition(final Map<String, String> params, final String condition,
+            final boolean ability) {
+        return "True".equalsIgnoreCase(params.get(condition))
+                || condition.equals(params.get("Condition")) || condition.equals(params.get("Activation"))
+                || ability && "Count".equals(params.get("Type"))
+                && params.getOrDefault("Expression", "").startsWith(condition + ".");
     }
 
     private static boolean comparesDeliriumTypes(final Card card, final String value) {
@@ -648,25 +716,27 @@ public final class GraveyardPlan {
     }
 
     private static boolean comparesThresholdCount(final Card card, final String script) {
-        if (!script.contains("SVarCompare$")) {
+        if (!script.contains("SVarCompare$") || !isAbilityScript(script)) {
             return false;
         }
-        String name = null;
-        String comparison = null;
-        for (String param : script.split("\\|")) {
-            final String[] pair = param.trim().split("\\$ ", 2);
-            if (pair.length != 2) {
-                continue;
-            }
-            if ("BranchConditionSVar".equals(pair[0]) || "ConditionCheckSVar".equals(pair[0])
-                    || "CheckSVar".equals(pair[0])) {
-                name = pair[1];
-            } else if ("BranchConditionSVarCompare".equals(pair[0]) || "ConditionSVarCompare".equals(pair[0])
-                    || "SVarCompare".equals(pair[0])) {
-                comparison = pair[1];
+        final Map<String, String> params = AbilityFactory.getMapParams(script);
+        final String[][] pairs = {
+                { "BranchConditionSVar", "BranchConditionSVarCompare" },
+                { "ConditionCheckSVar", "ConditionSVarCompare" },
+                { "CheckSVar", "SVarCompare" }
+        };
+        for (String[] pair : pairs) {
+            String name = params.get(pair[0]);
+            if (name != null && isThresholdCount(card.getSVar(name), params.get(pair[1]))) {
+                return true;
             }
         }
-        return name != null && isThresholdCount(card.getSVar(name), comparison);
+        return false;
+    }
+
+    private static boolean isAbilityScript(final String value) {
+        return value.startsWith("AB$") || value.startsWith("DB$") || value.startsWith("SP$")
+                || value.startsWith("Mode$");
     }
 
     private static boolean isThresholdCount(final String count, final String comparison) {
@@ -711,7 +781,7 @@ public final class GraveyardPlan {
                 + (payoffs.descend ? Math.min(permanents, 8) * 10 : 0)
                 + (payoffs.graveyardReanimation ? Math.min(creatures, 4) * 20 : 0)
                 + (payoffs.collectEvidence ? Math.min(totalCmc, 12) * 5 : 0)
-                + (payoffs.leavingGraveyard ? Math.min(cards, 6) * 10 : 0)
+                + (payoffs.leavingGraveyard && canUseLeavingGraveyardPayoff(ai, true) ? Math.min(cards, 6) * 10 : 0)
                 + (payoffs.threshold ? Math.min(cards, 7) * 5 : 0)
                 + (payoffs.delirium ? Math.min(AbilityUtils.countCardTypesFromList(ai.getCardsIn(ZoneType.Graveyard), false), 4) * 10 : 0)
                 + Math.min(reusable, 3) * 12;

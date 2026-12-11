@@ -44,6 +44,20 @@ import forge.util.ComparatorUtil;
 import forge.util.IterableUtil;
 
 public class ComputerUtilAbility {
+    /** Keywords used both by dredge planning and by graveyard fuel evaluation. */
+    public static boolean hasGraveyardReuseKeyword(final Card card) {
+        return card.hasKeyword(Keyword.DREDGE) || card.hasKeyword(Keyword.FLASHBACK)
+                || card.hasKeyword(Keyword.UNEARTH) || card.hasKeyword(Keyword.ESCAPE);
+    }
+
+    /** Whether this ability moves cards between the specified zones. */
+    public static boolean isZoneChange(final SpellAbility ability, final ZoneType origin, final ZoneType destination) {
+        return ability.getApi() == ApiType.ChangeZone && ability.hasParam("Origin")
+                && !"All".equals(ability.getParam("Origin"))
+                && ZoneType.listValueOf(ability.getParam("Origin")).contains(origin)
+                && destination.name().equals(ability.getParam("Destination"));
+    }
+
     public static CardCollection getAvailableLandsToPlay(final Game game, final Player player) {
         if (!game.getStack().isEmpty() || !game.getPhaseHandler().getPhase().isMain()) {
             return null;

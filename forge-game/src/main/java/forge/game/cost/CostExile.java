@@ -56,6 +56,37 @@ public class CostExile extends CostPartWithList {
         return this.from;
     }
 
+    private static final String CARD_TYPES_REQUIREMENT = "+withTypesGE";
+
+    private static int cardTypesRequirementEnd(final String type, final int index) {
+        int end = index + CARD_TYPES_REQUIREMENT.length();
+        while (end < type.length() && type.charAt(end) >= '0' && type.charAt(end) <= '9') {
+            end++;
+        }
+        return end;
+    }
+
+    private static int cardTypesRequirement(final String type) {
+        int index = type.indexOf(CARD_TYPES_REQUIREMENT);
+        return index < 0 ? -1 : Integer.parseInt(type.substring(
+                index + CARD_TYPES_REQUIREMENT.length(), cardTypesRequirementEnd(type, index)));
+    }
+
+    private static String withoutCardTypesRequirement(final String type) {
+        int index = type.indexOf(CARD_TYPES_REQUIREMENT);
+        return index < 0 ? type : type.substring(0, index) + type.substring(cardTypesRequirementEnd(type, index));
+    }
+
+    /** Minimum distinct card types required across the cards, or -1 if there is no such requirement. */
+    public int getCardTypesRequirement() {
+        return cardTypesRequirement(getType());
+    }
+
+    /** Card validity expression without the distinct-card-types payment requirement. */
+    public String getTypeWithoutCardTypesRequirement() {
+        return withoutCardTypesRequirement(getType());
+    }
+
     public CostExile(final String amount, final String type, final String description, final ZoneType from) {
         this(amount, type, description, from, Lists.newArrayList(), 1);
     }
@@ -212,12 +243,8 @@ public class CostExile extends CostPartWithList {
             type = TextUtil.fastReplace(type, "+withSharedCardType", "");
         }
 
-        int nTypes = -1;
-        if (type.contains("+withTypesGE")) {
-            String num = type.split("withTypesGE")[1];
-            type = TextUtil.fastReplace(type, TextUtil.concatNoSpace("+withTypesGE", num), "");
-            nTypes = Integer.parseInt(num);
-        }
+        int nTypes = cardTypesRequirement(type);
+        type = withoutCardTypesRequirement(type);
 
         if (!type.contains("X") || ability.getXManaCostPaid() != null) {
             list = CardLists.getValidCards(list, type.split(";"), payer, source, ability);

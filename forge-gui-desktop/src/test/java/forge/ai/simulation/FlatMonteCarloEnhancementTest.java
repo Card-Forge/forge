@@ -14,6 +14,7 @@ import forge.ai.GraveyardPlan;
 import forge.ai.PlayerControllerAi;
 import forge.game.Game;
 import forge.game.card.Card;
+import forge.game.cost.CostExile;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
 import forge.game.zone.ZoneType;
@@ -126,6 +127,20 @@ public class FlatMonteCarloEnhancementTest extends AITest {
         AssertJUnit.assertEquals(oneType, GraveyardPlan.fuelValue(ai));
         addCardToZone("Counterspell", ai, ZoneType.Graveyard);
         AssertJUnit.assertTrue(GraveyardPlan.fuelValue(ai) > oneType);
+    }
+
+    @Test
+    public void exileCostRequiresDistinctEligibleTypes() {
+        final Player ai = strategicGame().getPlayers().get(1);
+        final Card source = addCardToZone("Runeclaw Bear", ai, ZoneType.Graveyard);
+        final SpellAbility ability = source.getFirstSpellAbility().copy(ai);
+        final CostExile cost = new CostExile("1", "Card.Other+withTypesGE4", "other cards", ZoneType.Graveyard);
+        addCardToZone("Island", ai, ZoneType.Graveyard);
+        addCardToZone("Counterspell", ai, ZoneType.Graveyard);
+        addCardToZone("Mind Stone", ai, ZoneType.Graveyard);
+        AssertJUnit.assertFalse(cost.canPay(ability, ai, false));
+        addCardToZone("Divination", ai, ZoneType.Graveyard);
+        AssertJUnit.assertTrue(cost.canPay(ability, ai, false));
     }
 
     @Test

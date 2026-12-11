@@ -4,6 +4,7 @@ import java.util.*;
 
 import forge.ai.ComputerUtilCard;
 import forge.ai.ComputerUtilCost;
+import forge.ai.ComputerUtilAbility;
 import forge.card.mana.ManaCost;
 import forge.game.ability.ApiType;
 import forge.game.card.Card;
@@ -1245,8 +1246,7 @@ public final class ComboPlan {
         if (c == null || c.isLand()) {
             return false;
         }
-        if (c.hasKeyword(Keyword.DREDGE) || c.hasKeyword(Keyword.FLASHBACK) || c.hasKeyword(Keyword.UNEARTH)
-                || c.hasKeyword(Keyword.ESCAPE)) {
+        if (ComputerUtilAbility.hasGraveyardReuseKeyword(c)) {
             return true;
         }
         for (final Trigger t : c.getTriggers()) {
@@ -4001,8 +4001,7 @@ public final class ComboPlan {
         }
         for (final SpellAbility sa : c.getSpellAbilities()) {
             for (SpellAbility a = sa; a != null; a = a.getSubAbility()) {
-                if (a.getApi() == ApiType.ChangeZone && a.getParamOrDefault("Origin", "").contains("Graveyard")
-                        && a.getParamOrDefault("Destination", "").equals("Battlefield")) {
+                if (ComputerUtilAbility.isZoneChange(a, ZoneType.Graveyard, ZoneType.Battlefield)) {
                     return true;
                 }
             }

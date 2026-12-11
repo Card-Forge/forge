@@ -89,22 +89,110 @@ public class MillAiTest extends AITest {
         }
         assertTarget(scour, ai);
 
-        Card tormod = addCard("Tormod, the Desecrator", ai);
-        assertTarget(scour, ai);
-        ai.getZone(ZoneType.Battlefield).remove(tormod);
     }
 
     @Test
-    public void recognizesReusableAndReanimationGraveyardPayoffs() {
+    public void recognizesReusableGraveyardPayoffs() {
         SpellAbility scour = setupScour(40, 40);
         addCardToZone("Amphin Mutineer", ai, ZoneType.Library);
         assertTarget(scour, ai);
-        addCardToZone("Animate Dead", ai, ZoneType.Hand);
-        assertTarget(scour, ai);
         addCardToZone("Farm", ai, ZoneType.Library);
         assertTarget(scour, ai);
+    }
+
+    @Test
+    public void recognizesOptionalCollectEvidence() {
+        SpellAbility scour = setupScour(40, 40);
         addCardToZone("Spotlight Falcon", ai, ZoneType.Hand);
         assertTarget(scour, ai);
+    }
+
+    @Test
+    public void recognizesLeavingGraveyardBatchTrigger() {
+        SpellAbility scour = setupScour(40, 40);
+        addCard("Tormod, the Desecrator", ai);
+        assertTarget(scour, opponent);
+        addCardToZone("Island", ai, ZoneType.Graveyard);
+        assertTarget(scour, opponent);
+        addCard("Scavenging Ooze", ai);
+        assertTarget(scour, ai);
+    }
+
+    @Test
+    public void opponentLeavingGraveyardPayoffUsesOnlyVisibleOutlets() {
+        SpellAbility scour = setupScour(40, 40);
+        addCard("Tormod, the Desecrator", opponent);
+        addCardToZone("Island", opponent, ZoneType.Graveyard);
+        addCardToZone("Scavenging Ooze", opponent, ZoneType.Hand);
+        assertTarget(scour, opponent);
+        addCard("Scavenging Ooze", opponent);
+        assertTarget(scour, ai);
+    }
+
+    @Test
+    public void recognizesCollectEvidenceInTriggeredAbility() {
+        SpellAbility scour = setupScour(40, 40);
+        addCard("Sample Collector", ai);
+        assertTarget(scour, ai);
+    }
+
+    @Test
+    public void doesNotTreatOtherZonesAsGraveyardCountPayoffs() {
+        SpellAbility scour = setupScour(40, 40);
+        Card bear = addCardToZone("Runeclaw Bear", ai, ZoneType.Hand);
+        bear.addStaticAbility("Mode$ Continuous | AffectedDefined$ Self | AddPower$ 1"
+                + " | IsPresent$ Creature.YouOwn | PresentZone$ Hand | PresentCompare$ GE2");
+        assertTarget(scour, opponent);
+        bear.addStaticAbility("Mode$ Continuous | AffectedDefined$ Self | AddPower$ 1"
+                + " | IsPresent$ Creature.YouOwn | PresentZone$ Graveyard | PresentCompare$ GEX");
+        assertTarget(scour, opponent);
+    }
+
+    @Test
+    public void recognizesCanonicalConditionScriptWithoutDelimiterSpaces() {
+        SpellAbility scour = setupScour(40, 40);
+        Card bear = addCardToZone("Runeclaw Bear", ai, ZoneType.Hand);
+        bear.setSVar("TestCondition", "DB$ Pump | Condition$Threshold | Defined$ Self | NumAtt$ 1");
+        assertTarget(scour, ai);
+        for (int i = 0; i < 7; i++) {
+            addCardToZone("Island", ai, ZoneType.Graveyard);
+        }
+        assertTarget(scour, opponent);
+    }
+
+    @Test
+    public void recognizesSpellMasteryWithSpellsToMill() {
+        SpellAbility scour = setupScour(40, 40);
+        addCardToZone("Ghitu Lavarunner", ai, ZoneType.Hand);
+        assertTarget(scour, opponent);
+        addCardToZone("Counterspell", ai, ZoneType.Library);
+        assertTarget(scour, ai);
+        addCardToZone("Counterspell", ai, ZoneType.Graveyard);
+        addCardToZone("Counterspell", ai, ZoneType.Graveyard);
+        assertTarget(scour, opponent);
+    }
+
+    @Test
+    public void reanimationEntryTriggerIsOnlyAPayoffBeforeEntering() {
+        SpellAbility scour = setupScour(40, 40);
+        Card animateDead = addCardToZone("Animate Dead", ai, ZoneType.Hand);
+        assertTarget(scour, ai);
+        ai.getZone(ZoneType.Hand).remove(animateDead);
+        addCard("Animate Dead", ai);
+        assertTarget(scour, opponent);
+    }
+
+    @Test
+    public void reanimationDoesNotHelpWithoutCreaturesInLibrary() {
+        SpellAbility scour = setupScour(40, 40);
+        while (!ai.getCardsIn(ZoneType.Library).isEmpty()) {
+            ai.getZone(ZoneType.Library).remove(ai.getCardsIn(ZoneType.Library).get(0));
+        }
+        for (int i = 0; i < 40; i++) {
+            addCardToZone("Island", ai, ZoneType.Library);
+        }
+        addCardToZone("Animate Dead", ai, ZoneType.Hand);
+        assertTarget(scour, opponent);
     }
 
     @Test

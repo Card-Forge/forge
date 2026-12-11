@@ -602,6 +602,11 @@ public class TriggerHandler {
     public List<Trigger> getActiveTrigger(final TriggerType mode, final Map<AbilityKey, Object> runParams) {
         return getActiveTrigger(new TriggerWaiting(mode, runParams));
     }
+
+    /** Test one trigger against an event using the same checks as active-trigger collection. */
+    public boolean canRunTrigger(final Trigger trigger, final TriggerType mode, final Map<AbilityKey, Object> runParams) {
+        return canRunTrigger(trigger, new TriggerWaiting(mode, runParams));
+    }
     private List<Trigger> getActiveTrigger(final TriggerWaiting wt) {
         List<Trigger> trigger = Lists.newArrayList();
         for (final Trigger t : activeTriggers) {
