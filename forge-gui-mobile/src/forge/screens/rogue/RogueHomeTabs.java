@@ -8,7 +8,7 @@ import forge.util.Localizer;
 import java.util.List;
 import java.util.function.Supplier;
 
-/** The tabs between runs: Back, Runs, Aether, Codex, History. Runs stays below the others, so they replace each other. */
+/** The tabs between runs: Back, Embark, Aether, Codex, History. Embark stays below the others, so they replace each other. */
 final class RogueHomeTabs {
     static final int AETHER = 2;
     static final int CODEX = 3;
@@ -17,14 +17,14 @@ final class RogueHomeTabs {
     private RogueHomeTabs() {
     }
 
-    /** Adds the tabs to a screen other than Runs, with this one selected. */
+    /** Adds the tabs to a screen other than Embark, with this one selected. */
     static List<RogueButton> add(RogueScreen screen, int selected) {
         Localizer localizer = Localizer.getInstance();
         RogueButton.State open = RogueStart.tabsUnlocked(RogueMetaProgress.getInstance())
             ? RogueButton.State.NORMAL : RogueButton.State.DISABLED;
         return List.of(
             screen.add(new RogueButton(localizer.getMessage("lblBack"), null, RogueButton.State.NORMAL, Forge::back)),
-            screen.add(new RogueButton(localizer.getMessage("lblRogueRuns"), null, RogueButton.State.NORMAL, Forge::back)),
+            screen.add(new RogueButton(localizer.getMessage("lblRogueEmbark"), null, RogueButton.State.NORMAL, Forge::back)),
             tab(screen, localizer.getMessage("lblRogueAether"), selected == AETHER, open, RogueAetherScreen::new),
             tab(screen, localizer.getMessage("lblRogueCodex"), selected == CODEX, open, RogueCodexScreen::new),
             tab(screen, localizer.getMessage("lblRogueHistory"), selected == HISTORY, open, RogueHistoryScreen::new));

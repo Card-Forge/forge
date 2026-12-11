@@ -217,7 +217,7 @@ final class RogueNodeQuestions {
             lines.add(new RogueChoiceList.Choice(effect.getDisplayName(), effect.getRawDescription(), null, effect.getEffectCardReference(), null));
         }
         RogueQuestion.<Integer>ask(q -> new RogueSceneScreen(runOf(run), "title_bg", heading.title(), heading.text(),
-            RogueSceneScreen.building(304, 288, 16), new RogueChoiceList(lines, 0, i -> { }),
+            RogueSceneScreen.building(304, 288, 16), new RogueChoiceList(lines, 0, i -> { }, i -> false),
             List.of(new RogueButton(Localizer.getInstance().getMessage("lblOK"), null, RogueButton.State.MAIN, () -> q.answer(CONTINUE)))));
     }
 

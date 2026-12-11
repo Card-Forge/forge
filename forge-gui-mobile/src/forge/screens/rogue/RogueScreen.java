@@ -17,7 +17,7 @@ import java.util.function.Supplier;
 
 /**
  * A full-width Rogue Commander screen with its buttons at the bottom. Upright, the buttons stand in rows and a run
- * screen's run bar sits directly above them. Sideways, every button stands in one row, a run screen's menu button
+ * screen's run bar sits directly above them. Sideways, buttons normally stand in one row, a run screen's menu button
  * first.
  */
 public abstract class RogueScreen extends FScreen {
@@ -66,6 +66,11 @@ public abstract class RogueScreen extends FScreen {
             row.addAll(buttons);
         }
         return row;
+    }
+
+    /** Keeps separate button rows sideways when the screen needs its full navigation. */
+    protected boolean stackButtonsInLandscape() {
+        return false;
     }
 
     protected abstract void layoutBody(float x, float y, float w, float h);
@@ -324,7 +329,7 @@ public abstract class RogueScreen extends FScreen {
     @Override
     protected void doLayout(float startY, float width, float height) {
         float u = RogueLook.unit();
-        if (Forge.isLandscapeMode()) {
+        if (Forge.isLandscapeMode() && !stackButtonsInLandscape()) {
             if (menuButton != null) {
                 menuButton.setVisible(true);
                 runBar.setVisible(false);
