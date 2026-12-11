@@ -14,7 +14,6 @@ import forge.ai.GraveyardPlan;
 import forge.ai.PlayerControllerAi;
 import forge.game.Game;
 import forge.game.card.Card;
-import forge.game.cost.CostExile;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
 import forge.game.zone.ZoneType;
@@ -118,29 +117,48 @@ public class FlatMonteCarloEnhancementTest extends AITest {
     }
 
     @Test
-    public void variableEscapeCostValuesDifferentCardTypes() {
+    public void variableEscapeIsValuedAsReusableWithoutTypeSpecificFuelScoring() {
         final Player ai = strategicGame().getPlayers().get(1);
+        final int empty = GraveyardPlan.fuelValue(ai);
         addCardToZone("Nethergoyf", ai, ZoneType.Graveyard);
+        final int reusable = GraveyardPlan.fuelValue(ai);
+        AssertJUnit.assertTrue(reusable > empty);
         addCardToZone("Island", ai, ZoneType.Graveyard);
-        final int oneType = GraveyardPlan.fuelValue(ai);
-        addCardToZone("Island", ai, ZoneType.Graveyard);
-        AssertJUnit.assertEquals(oneType, GraveyardPlan.fuelValue(ai));
         addCardToZone("Counterspell", ai, ZoneType.Graveyard);
-        AssertJUnit.assertTrue(GraveyardPlan.fuelValue(ai) > oneType);
+        AssertJUnit.assertEquals(reusable, GraveyardPlan.fuelValue(ai));
     }
 
     @Test
-    public void exileCostRequiresDistinctEligibleTypes() {
+    public void animateDeadValuesTheBestGraveyardCreature() {
         final Player ai = strategicGame().getPlayers().get(1);
-        final Card source = addCardToZone("Runeclaw Bear", ai, ZoneType.Graveyard);
-        final SpellAbility ability = source.getFirstSpellAbility().copy(ai);
-        final CostExile cost = new CostExile("1", "Card.Other+withTypesGE4", "other cards", ZoneType.Graveyard);
-        addCardToZone("Island", ai, ZoneType.Graveyard);
-        addCardToZone("Counterspell", ai, ZoneType.Graveyard);
-        addCardToZone("Mind Stone", ai, ZoneType.Graveyard);
-        AssertJUnit.assertFalse(cost.canPay(ability, ai, false));
-        addCardToZone("Divination", ai, ZoneType.Graveyard);
-        AssertJUnit.assertTrue(cost.canPay(ability, ai, false));
+        addCardToZone("Animate Dead", ai, ZoneType.Hand);
+        final int empty = strategic(ai);
+        addCardToZone("Runeclaw Bear", ai, ZoneType.Graveyard);
+        final int bear = strategic(ai);
+        AssertJUnit.assertTrue(bear > empty);
+        addCardToZone("Griselbrand", ai, ZoneType.Graveyard);
+        final int griselbrand = strategic(ai);
+        AssertJUnit.assertTrue(griselbrand > bear);
+        addCardToZone("Runeclaw Bear", ai, ZoneType.Graveyard);
+        AssertJUnit.assertEquals(griselbrand, strategic(ai));
+    }
+
+    @Test
+    public void returnToHandIsNotScoredAsBattlefieldReanimation() {
+        final Player ai = strategicGame().getPlayers().get(1);
+        addCardToZone("Raise Dead", ai, ZoneType.Hand);
+        final int empty = strategic(ai);
+        addCardToZone("Griselbrand", ai, ZoneType.Graveyard);
+        AssertJUnit.assertEquals(empty, strategic(ai));
+    }
+
+    @Test
+    public void graveyardOnlySelfReturnInHandIsNotAReanimationSpell() {
+        final Player ai = strategicGame().getPlayers().get(1);
+        addCardToZone("Reassembling Skeleton", ai, ZoneType.Hand);
+        final int empty = strategic(ai);
+        addCardToZone("Griselbrand", ai, ZoneType.Graveyard);
+        AssertJUnit.assertEquals(empty, strategic(ai));
     }
 
     @Test

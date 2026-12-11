@@ -82,7 +82,8 @@ public final class GraveyardPlan {
                     if (zone != ZoneType.Battlefield) {
                         spellCount = spellCount || countsOwnSpells(card);
                         delve = delve || card.hasKeyword(Keyword.DELVE);
-                        libraryEnabler = libraryEnabler || zone == ZoneType.Library && isReusable(card);
+                        libraryEnabler = libraryEnabler || zone == ZoneType.Library
+                                && ComputerUtilAbility.hasGraveyardReuseKeyword(card);
                         collectEvidence = collectEvidence || hasCollectEvidence(card);
                         graveyardReanimation = graveyardReanimation || hasReanimationEffect(card);
                     }
@@ -390,14 +391,6 @@ public final class GraveyardPlan {
         return true;
     }
 
-    private static boolean isReusable(final Card card) {
-        return ComputerUtilAbility.hasGraveyardReuseKeyword(card) || card.hasKeyword(Keyword.JUMP_START)
-                || card.hasKeyword(Keyword.RETRACE) || card.hasKeyword(Keyword.AFTERMATH)
-                || card.hasKeyword(Keyword.ENCORE)
-                || card.hasKeyword(Keyword.EMBALM) || card.hasKeyword(Keyword.ETERNALIZE)
-                || card.hasKeyword(Keyword.DISTURB);
-    }
-
     private static boolean hasLiveBattlefieldCondition(final Card card, final String condition) {
         if ("Threshold".equals(condition)) {
             for (String value : card.getSVars().values()) {
@@ -551,8 +544,17 @@ public final class GraveyardPlan {
     }
 
     private static boolean hasReanimationEffect(final Card card) {
+        return hasGraveyardReturn(card, ZoneType.Battlefield, false)
+                || hasGraveyardReturn(card, ZoneType.Hand, false);
+    }
+
+    public static boolean hasBattlefieldReanimation(final Card card) {
+        return hasGraveyardReturn(card, ZoneType.Battlefield, true);
+    }
+
+    private static boolean hasGraveyardReturn(final Card card, final ZoneType destination, final boolean castOnly) {
         for (SpellAbility ability : card.getSpellAbilities()) {
-            if (hasGraveyardReturn(ability)) {
+            if ((!castOnly || ability.isSpell()) && hasGraveyardReturn(ability, destination)) {
                 return true;
             }
         }
@@ -561,7 +563,7 @@ public final class GraveyardPlan {
                 if (trigger.getMode() == TriggerType.ChangesZone
                         && "Battlefield".equals(trigger.getParam("Destination"))
                         && "Card.Self".equals(trigger.getParam("ValidCard"))
-                        && hasGraveyardReturn(trigger.ensureAbility())) {
+                        && hasGraveyardReturn(trigger.ensureAbility(), destination)) {
                     return true;
                 }
             }
@@ -569,10 +571,9 @@ public final class GraveyardPlan {
         return false;
     }
 
-    private static boolean hasGraveyardReturn(final SpellAbility ability) {
+    private static boolean hasGraveyardReturn(final SpellAbility ability, final ZoneType destination) {
         for (SpellAbility sub = ability; sub != null; sub = sub.getSubAbility()) {
-            if (ComputerUtilAbility.isZoneChange(sub, ZoneType.Graveyard, ZoneType.Battlefield)
-                    || ComputerUtilAbility.isZoneChange(sub, ZoneType.Graveyard, ZoneType.Hand)) {
+            if (ComputerUtilAbility.isZoneChange(sub, ZoneType.Graveyard, destination)) {
                 return true;
             }
         }
@@ -600,18 +601,14 @@ public final class GraveyardPlan {
                         continue;
                     }
                     final CostExile exile = (CostExile) part;
-                    final int requiredTypes = exile.getCardTypesRequirement();
-                    final boolean needsTypes = requiredTypes >= 0;
-                    final String valid = exile.getTypeWithoutCardTypesRequirement();
-                    CardCollection eligible = CardLists.getValidCards(player.getCardsIn(ZoneType.Graveyard),
-                            valid.split(";"), player, card, spell);
-                    eligible = CardLists.filter(eligible, CardPredicates.canExiledBy(spell, false));
                     final Integer amount = exile.convertAmount();
-                    if (amount != null) {
-                        value += Math.min(amount, eligible.size()) * 12;
-                    } else if (needsTypes && "X".equals(exile.getAmount())) {
-                        value += Math.min(requiredTypes, AbilityUtils.countCardTypesFromList(eligible, false)) * 12;
+                    if (amount == null) {
+                        continue;
                     }
+                    CardCollection eligible = CardLists.getValidCards(player.getCardsIn(ZoneType.Graveyard),
+                            exile.getType().split(";"), player, card, spell);
+                    eligible = CardLists.filter(eligible, CardPredicates.canExiledBy(spell, false));
+                    value += Math.min(amount, eligible.size()) * 12;
                 }
                 best = Math.max(best, value);
             }
@@ -769,7 +766,7 @@ public final class GraveyardPlan {
                 permanents++;
             }
             totalCmc += card.getCMC();
-            if (isReusable(card)) {
+            if (ComputerUtilAbility.hasGraveyardReuseKeyword(card)) {
                 reusable++;
             }
         }
@@ -779,7 +776,6 @@ public final class GraveyardPlan {
                 + (payoffs.spellMastery ? Math.min(spells, 2) * 10 : 0)
                 + (payoffs.undergrowth ? Math.min(creatures, 6) * 15 : 0)
                 + (payoffs.descend ? Math.min(permanents, 8) * 10 : 0)
-                + (payoffs.graveyardReanimation ? Math.min(creatures, 4) * 20 : 0)
                 + (payoffs.collectEvidence ? Math.min(totalCmc, 12) * 5 : 0)
                 + (payoffs.leavingGraveyard && canUseLeavingGraveyardPayoff(ai, true) ? Math.min(cards, 6) * 10 : 0)
                 + (payoffs.threshold ? Math.min(cards, 7) * 5 : 0)

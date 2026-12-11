@@ -179,7 +179,7 @@ final class StrategicEvaluator {
     private static int reanimationTargetTerm(final Player simAi) {
         boolean spellInHand = false;
         for (final Card c : simAi.getCardsIn(ZoneType.Hand)) {
-            if (ComboPlan.isReanimationSpell(c)) {
+            if (ComboPlan.isReanimationSpell(c) || forge.ai.GraveyardPlan.hasBattlefieldReanimation(c)) {
                 spellInHand = true;
                 break;
             }

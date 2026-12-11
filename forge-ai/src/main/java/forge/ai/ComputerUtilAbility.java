@@ -44,10 +44,14 @@ import forge.util.ComparatorUtil;
 import forge.util.IterableUtil;
 
 public class ComputerUtilAbility {
-    /** Keywords used both by dredge planning and by graveyard fuel evaluation. */
+    /** Keywords that let a card be used from the graveyard. */
     public static boolean hasGraveyardReuseKeyword(final Card card) {
         return card.hasKeyword(Keyword.DREDGE) || card.hasKeyword(Keyword.FLASHBACK)
-                || card.hasKeyword(Keyword.UNEARTH) || card.hasKeyword(Keyword.ESCAPE);
+                || card.hasKeyword(Keyword.UNEARTH) || card.hasKeyword(Keyword.ESCAPE)
+                || card.hasKeyword(Keyword.JUMP_START) || card.hasKeyword(Keyword.RETRACE)
+                || card.hasKeyword(Keyword.AFTERMATH) || card.hasKeyword(Keyword.ENCORE)
+                || card.hasKeyword(Keyword.EMBALM) || card.hasKeyword(Keyword.ETERNALIZE)
+                || card.hasKeyword(Keyword.DISTURB);
     }
 
     /** Whether this ability moves cards between the specified zones. */
