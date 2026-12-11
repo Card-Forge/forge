@@ -15,6 +15,8 @@ import org.robovm.apple.foundation.NSBundle;
 import org.robovm.apple.foundation.NSProcessInfo;
 import org.robovm.apple.uikit.UIApplication;
 import org.robovm.apple.uikit.UIPasteboard;
+import org.robovm.apple.uikit.UIScreen;
+import org.robovm.apple.coregraphics.CGRect;
 import java.io.File;
 
 import com.badlogic.gdx.ApplicationListener;
@@ -130,6 +132,13 @@ public class Main extends IOSApplication.Delegate {
             config.overrideRingerSwitch = true;
             config.preferredFramesPerSecond = 60;  // Smooth 60 FPS rendering
             config.preventScreenDimming = true;  // Keep screen on during gameplay
+
+            // Forge picks portrait or landscape layouts once at startup, so stay in the launch orientation.
+            CGRect screen = UIScreen.getMainScreen().getBounds();
+            boolean launchedLandscape = screen.getWidth() > screen.getHeight();
+            config.orientationLandscape = launchedLandscape;
+            config.orientationPortrait = !launchedLandscape;
+            log("Orientation locked to " + (launchedLandscape ? "landscape" : "portrait"));
 
             // Detect if running on iPad
             boolean isTablet = org.robovm.apple.uikit.UIDevice.getCurrentDevice().getUserInterfaceIdiom()
