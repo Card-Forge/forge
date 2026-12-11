@@ -4,7 +4,10 @@ import forge.ai.AITest;
 import forge.ai.GraveyardPlan;
 import forge.ai.SpellApiToAi;
 import forge.game.Game;
+import forge.game.ability.AbilityUtils;
+import forge.game.ability.ApiType;
 import forge.game.card.Card;
+import forge.game.card.CounterEnumType;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
@@ -49,6 +52,62 @@ public class MillAiTest extends AITest {
     }
 
     @Test
+    public void entryTriggerDeliriumDoesNotRemainAFuturePayoff() {
+        SpellAbility scour = setupScour(40, 40);
+        Card ishkanah = addCardToZone("Ishkanah, Grafwidow", ai, ZoneType.Hand);
+        assertTarget(scour, ai);
+        ai.getZone(ZoneType.Hand).remove(ishkanah);
+        addCard("Ishkanah, Grafwidow", ai);
+        assertTarget(scour, opponent);
+    }
+
+    @Test
+    public void recognizesSpellMasteryAndUndergrowthPayoffs() {
+        SpellAbility scour = setupScour(40, 40);
+        addCardToZone("Ghitu Lavarunner", ai, ZoneType.Hand);
+        assertTarget(scour, opponent);
+        addCardToZone("Counterspell", ai, ZoneType.Graveyard);
+        assertTarget(scour, opponent);
+        addCardToZone("Counterspell", ai, ZoneType.Graveyard);
+        assertTarget(scour, opponent);
+
+        Card lavarunner = addCardToZone("Ghitu Lavarunner", ai, ZoneType.Hand);
+        ai.getZone(ZoneType.Hand).remove(lavarunner);
+        addCardToZone("Splinterfright", ai, ZoneType.Hand);
+        assertTarget(scour, ai);
+        addCardToZone("Runeclaw Bear", ai, ZoneType.Library);
+        assertTarget(scour, ai);
+    }
+
+    @Test
+    public void recognizesDescendAndLeavingGraveyardPayoffs() {
+        SpellAbility scour = setupScour(40, 40);
+        addCardToZone("Akawalli, the Seething Tower", ai, ZoneType.Hand);
+        assertTarget(scour, ai);
+        for (int i = 0; i < 4; i++) {
+            addCardToZone("Runeclaw Bear", ai, ZoneType.Graveyard);
+        }
+        assertTarget(scour, ai);
+
+        Card tormod = addCard("Tormod, the Desecrator", ai);
+        assertTarget(scour, ai);
+        ai.getZone(ZoneType.Battlefield).remove(tormod);
+    }
+
+    @Test
+    public void recognizesReusableAndReanimationGraveyardPayoffs() {
+        SpellAbility scour = setupScour(40, 40);
+        addCardToZone("Amphin Mutineer", ai, ZoneType.Library);
+        assertTarget(scour, ai);
+        addCardToZone("Animate Dead", ai, ZoneType.Hand);
+        assertTarget(scour, ai);
+        addCardToZone("Farm", ai, ZoneType.Library);
+        assertTarget(scour, ai);
+        addCardToZone("Spotlight Falcon", ai, ZoneType.Hand);
+        assertTarget(scour, ai);
+    }
+
+    @Test
     public void recognizesDelveInHandAndFlashbackInLibrary() {
         SpellAbility scour = setupScour(40, 40);
         Card angler = addCardToZone("Gurmag Angler", ai, ZoneType.Hand);
@@ -56,6 +115,16 @@ public class MillAiTest extends AITest {
         ai.getZone(ZoneType.Hand).remove(angler);
         assertTarget(scour, opponent);
         addCardToZone("Deep Analysis", ai, ZoneType.Library);
+        assertTarget(scour, ai);
+    }
+
+    @Test
+    public void recognizesJumpStartAndRetraceInLibrary() {
+        SpellAbility scour = setupScour(40, 40);
+        Card jumpStart = addCardToZone("Radical Idea", ai, ZoneType.Library);
+        assertTarget(scour, ai);
+        ai.getZone(ZoneType.Library).remove(jumpStart);
+        addCardToZone("Raven's Crime", ai, ZoneType.Library);
         assertTarget(scour, ai);
     }
 
@@ -97,6 +166,81 @@ public class MillAiTest extends AITest {
         addCard("Leyline of the Void", opponent);
         addCardToZone("Sleep of the Dead", opponent, ZoneType.Graveyard);
         assertTarget(scour, ai);
+    }
+
+    @Test
+    public void doesNotAvoidMillingOpponentWhenTheirCardsAreExiled() {
+        SpellAbility scour = setupScour(40, 40);
+        addCard("Anurid Barkripper", opponent);
+        assertTarget(scour, ai);
+        Card leyline = addCard("Leyline of the Void", ai);
+        assertTarget(scour, opponent);
+        ai.getZone(ZoneType.Battlefield).remove(leyline);
+        Card rest = addCard("Rest in Peace", opponent);
+        assertTarget(scour, opponent);
+        opponent.getZone(ZoneType.Battlefield).remove(rest);
+        Card wheel = addCard("Wheel of Sun and Moon", opponent);
+        wheel.attachToEntity(opponent, null);
+        assertTarget(scour, opponent);
+        opponent.getZone(ZoneType.Battlefield).remove(wheel);
+        addCard("Anafenza, the Foremost", ai);
+        assertTarget(scour, ai);
+        while (!opponent.getCardsIn(ZoneType.Library).isEmpty()) {
+            opponent.getZone(ZoneType.Library).remove(opponent.getCardsIn(ZoneType.Library).get(0));
+        }
+        for (int i = 0; i < 40; i++) {
+            addCardToZone("Island", opponent, ZoneType.Library);
+        }
+        assertTarget(scour, ai);
+    }
+
+    @Test
+    public void doesNotSelfMillIntoLethalLifeLossTriggers() {
+        SpellAbility scour = setupScour(40, 40);
+        addCardToZone("Gurmag Angler", ai, ZoneType.Hand);
+        Card ascension = addCard("Bloodchief Ascension", opponent);
+        ai.setLife(4, null);
+        assertTarget(scour, ai);
+        ascension.setCounters(CounterEnumType.QUEST, 3);
+        assertTarget(scour, opponent);
+        ai.setLife(5, null);
+        assertTarget(scour, opponent);
+        ai.setLife(6, null);
+        assertTarget(scour, opponent);
+        ai.setLife(7, null);
+        assertTarget(scour, ai);
+    }
+
+    @Test
+    public void lethalMillCheckRespectsPartialGraveyardRedirection() {
+        SpellAbility scour = setupScour(40, 40);
+        addCardToZone("Gurmag Angler", ai, ZoneType.Hand);
+        Card ascension = addCard("Bloodchief Ascension", opponent);
+        ascension.setCounters(CounterEnumType.QUEST, 3);
+        addCard("Dryad Militant", opponent);
+        while (!ai.getCardsIn(ZoneType.Library).isEmpty()) {
+            ai.getZone(ZoneType.Library).remove(ai.getCardsIn(ZoneType.Library).get(0));
+        }
+        for (int i = 0; i < 39; i++) {
+            addCardToZone("Counterspell", ai, ZoneType.Library);
+        }
+        addCardToZone("Island", ai, ZoneType.Library);
+        ai.setLife(4, null);
+        assertTarget(scour, ai);
+    }
+
+    @Test
+    public void avoidsLethalMillFromCommandZoneTrigger() {
+        SpellAbility scour = setupScour(40, 40);
+        addCardToZone("Gurmag Angler", ai, ZoneType.Hand);
+        Card guildmage = addCard("Duskmantle Guildmage", opponent);
+        SpellAbility ability = guildmage.getSpellAbilities().stream()
+                .filter(sa -> sa.getApi() == ApiType.Effect).findFirst().orElseThrow();
+        ability.setActivatingPlayer(opponent);
+        AbilityUtils.resolve(ability);
+        AssertJUnit.assertEquals(1, opponent.getCardsIn(ZoneType.Command).size());
+        ai.setLife(2, null);
+        assertTarget(scour, opponent);
     }
 
     @Test

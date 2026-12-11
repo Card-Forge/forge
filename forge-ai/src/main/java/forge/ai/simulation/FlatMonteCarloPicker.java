@@ -1657,8 +1657,9 @@ public final class FlatMonteCarloPicker {
                     >= ((Player) current).getCardsIn(ZoneType.Library).size();
         final boolean bothPlayers = safeCantrip && !emptiesOpponent;
         final boolean selfMillUseful = !bothPlayers || current == player
-                || GraveyardPlan.wouldReachGraveyard(player)
-                || player.getOpponents().stream().anyMatch(GraveyardPlan::hasVisibleFuelPayoff);
+                || !GraveyardPlan.selfMillRisksLethalLifeLoss(player, ts)
+                && (GraveyardPlan.wouldReachGraveyard(player)
+                || player.getOpponents().stream().anyMatch(GraveyardPlan::hasVisibleFuelPayoff));
         for (final GameEntity e : candidates) {
             // never offer the legend the AI already has working as a target to bring back: the legend rule ends it
             if (e != current && (wantsOwn == isOwnSide(player, e) || bothPlayers && e instanceof Player)

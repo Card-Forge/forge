@@ -11,6 +11,7 @@ import forge.ai.simulation.FlatMonteCarloStats;
 import forge.game.Game;
 import forge.game.GameObject;
 import forge.game.card.Card;
+import forge.game.card.CounterEnumType;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
@@ -85,9 +86,31 @@ public class FlatMonteCarloTargetTest extends AITest {
         AssertJUnit.assertFalse(FlatMonteCarloPicker.alternativeTargets(ai, scour, 4).contains(ai));
         final Card escape = addCardToZone("Sleep of the Dead", opp, ZoneType.Graveyard);
         AssertJUnit.assertTrue(FlatMonteCarloPicker.alternativeTargets(ai, scour, 4).contains(ai));
+        final Card restForBoth = addCard("Rest in Peace", opp);
+        AssertJUnit.assertFalse(FlatMonteCarloPicker.alternativeTargets(ai, scour, 4).contains(ai));
+        opp.getZone(ZoneType.Battlefield).remove(restForBoth);
         opp.getZone(ZoneType.Graveyard).remove(escape);
         opp.getZone(ZoneType.Battlefield).remove(leyline);
         addCard("Leyline of the Void", ai);
+        AssertJUnit.assertTrue(FlatMonteCarloPicker.alternativeTargets(ai, scour, 4).contains(ai));
+    }
+
+    @Test
+    public void millCantripDoesNotOfferSelfIntoLethalLifeLoss() {
+        final Game game = newGame();
+        final Player ai = game.getPlayers().get(1);
+        final Player opp = game.getPlayers().get(0);
+        fillLibrary(ai, 40);
+        fillLibrary(opp, 40);
+        final SpellAbility scour = spellOf(addCardToZone("Thought Scour", ai, ZoneType.Hand));
+        scour.setActivatingPlayer(ai);
+        AssertJUnit.assertTrue(FlatMonteCarloPicker.applyTarget(scour, opp));
+        final Card ascension = addCard("Bloodchief Ascension", opp);
+        ai.setLife(4, null);
+        AssertJUnit.assertTrue(FlatMonteCarloPicker.alternativeTargets(ai, scour, 4).contains(ai));
+        ascension.setCounters(CounterEnumType.QUEST, 3);
+        AssertJUnit.assertFalse(FlatMonteCarloPicker.alternativeTargets(ai, scour, 4).contains(ai));
+        ai.setLife(10, null);
         AssertJUnit.assertTrue(FlatMonteCarloPicker.alternativeTargets(ai, scour, 4).contains(ai));
     }
 
