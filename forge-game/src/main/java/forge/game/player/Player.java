@@ -1508,7 +1508,19 @@ public class Player extends GameEntity implements Comparable<Player> {
             sa.getHostCard().addRemembered(newCard);
         }
         final Map<AbilityKey, Object> runParams = AbilityKey.mapFromPlayer(this);
-        runParams.put(AbilityKey.Card, c);
+        // CR 603.10: discarding isn't a look-back event, so check the new object
+        // (getCardState also covers a replaced move, e.g. Madness into exile)
+        Card discarded = game.getCardState(newCard);
+        if (discarded.getZone() != null && discarded.getZone().getZoneType().isHidden()) {
+            // CR 701.8c put into a hidden zone instead (e.g. Library of Leng): characteristics are undefined
+            // TODO a revealed card (Wheel of Sun and Moon) should keep them
+            Card hidden = new Card(discarded.getId(), null, game, null, true);
+            hidden.setOwner(discarded.getOwner());
+            hidden.setController(discarded.getController(), 0);
+            hidden.setLastKnownZone(discarded.getZone());
+            discarded = hidden;
+        }
+        runParams.put(AbilityKey.Card, discarded);
         runParams.put(AbilityKey.Cause, sa);
         runParams.putAll(params);
         game.getTriggerHandler().runTrigger(TriggerType.Discarded, runParams, false);
