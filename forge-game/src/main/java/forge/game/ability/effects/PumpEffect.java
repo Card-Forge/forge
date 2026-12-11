@@ -518,18 +518,19 @@ public class PumpEffect extends SpellAbilityEffect {
                 }).collect(Collectors.toList());
             }
 
+            // the boost is (multiplier - 1) * current value, capped so the resulting stat stays inside int range
             if (sa.hasParam("NumAtt") && sa.getParam("NumAtt").equals("Double")) {
-                a = tgtC.getNetPower();
+                a = multiplyBoost(tgtC.getNetPower(), 2);
             }
             if (sa.hasParam("NumDef") && sa.getParam("NumDef").equals("Double")) {
-                d = tgtC.getNetToughness();
+                d = multiplyBoost(tgtC.getNetToughness(), 2);
             }
 
             if (sa.hasParam("NumAtt") && sa.getParam("NumAtt").equals("Triple")) {
-                a = tgtC.getNetPower() *2;
+                a = multiplyBoost(tgtC.getNetPower(), 3);
             }
             if (sa.hasParam("NumDef") && sa.getParam("NumDef").equals("Triple")) {
-                d = tgtC.getNetToughness() *2;
+                d = multiplyBoost(tgtC.getNetToughness(), 3);
             }
 
             applyPump(sa, tgtC, a, d, affectedKeywords, timestamp);
@@ -557,5 +558,14 @@ public class PumpEffect extends SpellAbilityEffect {
         }
 
         replaceDying(sa);
+    }
+
+    /**
+     * Boost needed to multiply {@code current} by {@code multiplier}, saturated so
+     * {@code current + boost} never leaves the int range (repeated doubling would otherwise overflow to 0).
+     */
+    private static int multiplyBoost(final int current, final int multiplier) {
+        final long target = Math.max(Integer.MIN_VALUE, Math.min(Integer.MAX_VALUE, (long) current * multiplier));
+        return (int) (target - current);
     }
 }

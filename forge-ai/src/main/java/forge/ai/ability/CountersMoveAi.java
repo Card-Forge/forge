@@ -191,7 +191,7 @@ public class CountersMoveAi extends SpellAbilityAi {
 
                 // check for some specific AI preferences
                 if ("DontMoveCounterIfLethal".equals(sa.getParam("AILogic"))) {
-                    if  (!cType.is(CounterEnumType.P1P1) || src.getNetToughness() - src.getTempToughnessBoost() - 1 > 0) {
+                    if  (!cType.is(CounterEnumType.P1P1) || src.getNetToughnessWithoutTempBoost() - 1 > 0) {
                         return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
                     } else {
                         return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);

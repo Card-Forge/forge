@@ -92,6 +92,33 @@ public class TriggerCounterAdded extends Trigger {
         return true;
     }
 
+    /**
+     * The counter amounts within [lo, hi] (inclusive) that this trigger's CounterAmount restriction can accept,
+     * as {from, to}, or null for none. Without a restriction, or one that can't be narrowed to one interval, this is
+     * all of [lo, hi].
+     */
+    public long[] possibleCounterAmounts(final long lo, final long hi) {
+        long from = lo, to = hi;
+        if (hasParam("CounterAmount")) {
+            final String fullParam = getParam("CounterAmount");
+            try {
+                final String operator = fullParam.substring(0, 2);
+                final long n = Long.parseLong(fullParam.substring(2));
+                switch (operator) {
+                case "EQ": from = Math.max(from, n); to = Math.min(to, n); break;
+                case "GE": from = Math.max(from, n); break;
+                case "GT": from = Math.max(from, n + 1); break;
+                case "LE": to = Math.min(to, n); break;
+                case "LT": to = Math.min(to, n - 1); break;
+                default: break; // NE and anything else: not narrowed
+                }
+            } catch (NumberFormatException e) {
+                // the real test will complain, keep everything
+            }
+        }
+        return from > to ? null : new long[] { from, to };
+    }
+
     /** {@inheritDoc} */
     @Override
     public final void setTriggeringObjects(final Map<AbilityKey, Object> objects, Map<AbilityKey, Object> runParams) {

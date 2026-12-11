@@ -1425,7 +1425,8 @@ public class CardProperty {
                 || property.startsWith("basePower") || property.startsWith("baseToughness") || property.startsWith("numTypes")
                 || property.startsWith("numCreatureTypes") || property.startsWith("baseLoyalty")) {
             int x;
-            int y = 0;
+            // long: totalPT can exceed the int range and has to be compared exactly, not clamped first
+            long y = 0;
             String rhs = "";
 
             if (property.startsWith("power")) {
@@ -1445,7 +1446,8 @@ public class CardProperty {
                 y = card.getCMC();
             } else if (property.startsWith("totalPT")) {
                 rhs = property.substring(10);
-                y = card.getNetPower() + card.getNetToughness();
+                // getNetPower()/getNetToughness() are already clamped: sum the exact values of the breakdowns instead
+                y = card.getNetPowerBreakdown().getExactTotal() + card.getNetToughnessBreakdown().getExactTotal();
             } else if (property.startsWith("numColors")) {
                 rhs = property.substring(11);
                 y = card.getColor().countColors();

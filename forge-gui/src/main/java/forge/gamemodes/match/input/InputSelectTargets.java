@@ -234,7 +234,8 @@ public final class InputSelectTargets extends InputSyncronizedBase {
         if (sa.hasParam("MaxTotalTargetPower")) {
             int maxTotalPower = tgt.getMaxTotalPower(sa.getHostCard(), sa);
             if (maxTotalPower > 0) {
-                int soFar = Aggregates.sum(sa.getTargets().getTargetCards(), Card::getNetPower);
+                // long all the way to the comparison: clamping first would let an over-limit set through
+                long soFar = Aggregates.sumLong(sa.getTargets().getTargetCards(), Card::getNetPower);
                 if (!sa.isTargeting(card)) {
                     soFar += card.getNetPower();
                 }

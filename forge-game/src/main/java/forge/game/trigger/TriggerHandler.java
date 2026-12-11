@@ -112,6 +112,139 @@ public class TriggerHandler {
         return allSuppressed || suppressedModes.contains(mode);
     }
 
+    /**
+     * Cheap pre-check for callers that would otherwise fire a very large number of events of the same mode
+     * (e.g. one "counter added" event per counter): can anything possibly react to this mode right now?
+     * It is deliberately conservative: it only looks at registered triggers (active, delayed and player-defined
+     * delayed ones) and does not check their conditions, so a "true" can still end up with nothing triggering.
+     */
+    public boolean hasTriggerOfMode(final TriggerType mode) {
+        return hasTriggerOfMode(mode, null);
+    }
+
+    /**
+     * Like {@link #hasTriggerOfMode(TriggerType)}, but additionally asks every registered trigger of that mode whether
+     * its own parameter test could accept these run params (valid card/player/source, counter type and so on).
+     * Only the trigger's parameter test is used, never its more expensive or stateful conditions, so this can
+     * return true for a trigger that would not end up running, but never false for one that would. Params that
+     * change from event to event within one batch (like the running counter amount) must be left out of the map:
+     * tests that depend on a missing value are skipped by the triggers themselves.
+     */
+    public boolean hasTriggerOfMode(final TriggerType mode, final Map<AbilityKey, Object> probeParams) {
+        if (isTriggerSuppressed(mode)) {
+            return false;
+        }
+        return anyMayMatch(activeTriggers, mode, probeParams)
+                || anyMayMatch(delayedTriggers, mode, probeParams)
+                || anyMayMatch(playerDefinedDelayedTriggers.values(), mode, probeParams);
+    }
+
+    /**
+     * Runs the CounterAdded trigger once for each counter put on, but only for the running counter amounts
+     * (oldValue + 1 ... oldValue + added) that some trigger could accept for these params, so a trigger such as
+     * "CounterAmount$ EQ12" gets its one event without going through every amount, and no trigger at all costs nothing.
+     * Broad ranges (an unrestricted listener, NE, GE ...) are limited to {@link #COUNTER_ADDED_EVENT_BUDGET} events
+     * per addition; CounterAddedOnce still reports the whole addition.
+     */
+    public void runCounterAddedPerCounter(final Map<AbilityKey, Object> runParams, final int oldValue, final int added) {
+        if (added <= 0 || isTriggerSuppressed(TriggerType.CounterAdded)) {
+            return;
+        }
+        final Map<AbilityKey, Object> probe = AbilityKey.newMap(runParams);
+        probe.remove(AbilityKey.CounterAmount);
+        final long lo = (long) oldValue + 1, hi = (long) oldValue + added;
+        final List<long[]> ranges = new ArrayList<>();
+        collectCounterRanges(activeTriggers, probe, lo, hi, ranges);
+        collectCounterRanges(delayedTriggers, probe, lo, hi, ranges);
+        collectCounterRanges(playerDefinedDelayedTriggers.values(), probe, lo, hi, ranges);
+        if (ranges.isEmpty()) {
+            return;
+        }
+        for (final long amount : counterAmountsToDispatch(ranges)) {
+            runParams.put(AbilityKey.CounterAmount, (int) amount);
+            runTrigger(TriggerType.CounterAdded, AbilityKey.newMap(runParams), false);
+        }
+    }
+
+    /** Most individual CounterAdded events dispatched for the broad (not exact) amount ranges of one addition. */
+    public static final int COUNTER_ADDED_EVENT_BUDGET = 256;
+
+    /**
+     * Picks the counter amounts to dispatch: every exact milestone (a range of one amount, as from "CounterAmount$ EQ12")
+     * is always kept, however large the amount, while the broad ranges (unrestricted, NE, GE, LE ...) share a fixed
+     * budget. Their first and last amounts are always kept and the rest of a range's share is spread evenly over it,
+     * so the result is deterministic and the same on every platform.
+     */
+    public static SortedSet<Long> counterAmountsToDispatch(final List<long[]> ranges) {
+        final SortedSet<Long> result = new TreeSet<>();
+        final List<long[]> broad = new ArrayList<>();
+        for (final long[] r : ranges) {
+            if (r[0] == r[1]) {
+                result.add(r[0]);
+            } else {
+                broad.add(r);
+            }
+        }
+        // merge the broad ranges so overlapping triggers don't split the budget twice
+        broad.sort((x, y) -> Long.compare(x[0], y[0]));
+        final List<long[]> merged = new ArrayList<>();
+        for (final long[] r : broad) {
+            final long[] last = merged.isEmpty() ? null : merged.get(merged.size() - 1);
+            if (last != null && r[0] <= last[1] + 1) {
+                last[1] = Math.max(last[1], r[1]);
+            } else {
+                merged.add(new long[] { r[0], r[1] });
+            }
+        }
+        long total = 0;
+        for (final long[] r : merged) {
+            total += r[1] - r[0] + 1;
+        }
+        for (final long[] r : merged) {
+            final long length = r[1] - r[0] + 1;
+            if (total <= COUNTER_ADDED_EVENT_BUDGET) {
+                for (long x = r[0]; x <= r[1]; x++) {
+                    result.add(x);
+                }
+                continue;
+            }
+            final long share = Math.max(2, (long) ((double) COUNTER_ADDED_EVENT_BUDGET * length / total));
+            if (share >= length) {
+                for (long x = r[0]; x <= r[1]; x++) {
+                    result.add(x);
+                }
+            } else {
+                for (long i = 0; i < share; i++) { // i = 0 is the first amount, i = share - 1 the last
+                    result.add(r[0] + (length - 1) * i / (share - 1));
+                }
+            }
+        }
+        return result;
+    }
+
+    private static void collectCounterRanges(final Iterable<Trigger> triggers, final Map<AbilityKey, Object> probe,
+            final long lo, final long hi, final List<long[]> ranges) {
+        for (final Trigger t : triggers) {
+            if (t.getMode() != TriggerType.CounterAdded || !t.performTest(probe)) {
+                continue;
+            }
+            final long[] r = t instanceof TriggerCounterAdded ? ((TriggerCounterAdded) t).possibleCounterAmounts(lo, hi) : new long[] { lo, hi };
+            if (r != null) {
+                ranges.add(r);
+            }
+        }
+    }
+
+    private static boolean anyMayMatch(final Iterable<Trigger> triggers, final TriggerType mode,
+            final Map<AbilityKey, Object> probeParams) {
+        for (final Trigger t : triggers) {
+            if (t.getMode() == mode && (probeParams == null || t.performTest(probeParams))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public static Trigger parseTrigger(final String trigParse, final Card host, final boolean intrinsic) {
         return parseTrigger(trigParse, host, intrinsic, host.getCurrentState());
     }

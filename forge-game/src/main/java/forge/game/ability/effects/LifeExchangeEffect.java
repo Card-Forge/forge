@@ -7,6 +7,7 @@ import forge.game.card.Card;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
 import forge.game.trigger.TriggerType;
+import forge.util.SaturatingMath;
 
 import java.util.List;
 import java.util.Map;
@@ -76,7 +77,7 @@ public class LifeExchangeEffect extends SpellAbilityEffect {
             }
         }
         if (sa.hasParam("RememberDifference")) {
-            source.addRemembered(p1.getLife() - p2.getLife());
+            source.addRemembered(SaturatingMath.subtract(p1.getLife(), p2.getLife()));
         }
     }
 }

@@ -399,7 +399,7 @@ public class AbilityUtils implements IHasForgeParams {
             if (maxto) {
                 val = Math.max(val, 0);
             }
-            return val * multiplier;
+            return SaturatingMath.multiply(val, multiplier);
         }
 
         // Try to fetch variable, try ability first, then card.
@@ -433,7 +433,7 @@ public class AbilityUtils implements IHasForgeParams {
             if (maxto) {
                 val = Math.max(val, 0);
             }
-            return val * multiplier;
+            return SaturatingMath.multiply(val, multiplier);
         }
 
         // Parse Object$Property string
@@ -727,7 +727,7 @@ public class AbilityUtils implements IHasForgeParams {
             if (maxto) {
                 val = Math.max(val, 0);
             }
-            return val * multiplier;
+            return SaturatingMath.multiply(val, multiplier);
         }
         return 0;
     }
@@ -1744,13 +1744,14 @@ public class AbilityUtils implements IHasForgeParams {
                     return sum;
                 }
                 if (sq[0].startsWith("TriggerRememberAmount")) {
-                    int count = 0;
+                    // values can be negative: sum exactly and clamp once, not per step
+                    long count = 0;
                     for (final Object o : sa.getTriggerRemembered()) {
                         if (o instanceof Integer) {
                             count += (Integer) o;
                         }
                     }
-                    return count;
+                    return SaturatingMath.toInt(count);
                 }
                 // Count$TriggeredManaCostGeneric
                 if (sq[0].startsWith("TriggeredManaCostGeneric")) {
@@ -2006,13 +2007,14 @@ public class AbilityUtils implements IHasForgeParams {
         }
 
         if (sq[0].startsWith("RememberedNumber")) {
-            int num = 0;
+            // values can be negative: sum exactly and clamp once, not per step
+            long num = 0;
             for (final Object o : c.getRemembered()) {
                 if (o instanceof Integer) {
                     num += (Integer) o;
                 }
             }
-            return doXMath(num, expr, c, ctb);
+            return doXMath(SaturatingMath.toInt(num), expr, c, ctb);
         }
 
         // might get called from editor
@@ -2073,7 +2075,11 @@ public class AbilityUtils implements IHasForgeParams {
             return doXMath(c.getCurrentToughness(), expr, c, ctb);
         }
         if (sq[0].equals("CardSumPT")) {
-            return doXMath(c.getNetPower() + c.getNetToughness(), expr, c, ctb);
+            // getNetPower()/getNetToughness() are already clamped: sum the exact breakdown values, keep the exact
+            // sum through the operators and clamp only the final amount
+            final long sumPT = c.getNetPowerBreakdown().getExactTotal() + c.getNetToughnessBreakdown().getExactTotal();
+            final Long exactResult = doXMathExact(sumPT, expr, c, ctb);
+            return exactResult != null ? SaturatingMath.toInt(exactResult) : doXMath(SaturatingMath.toInt(sumPT), expr, c, ctb);
         }
 
         if (sq[0].equals("CardNumNotedTypes")) {
@@ -2416,13 +2422,13 @@ public class AbilityUtils implements IHasForgeParams {
 
         if (sq[0].contains("TotalDamageThisTurn")) {
             String[] props = l[0].split(" ");
-            int sum = 0;
+            long sum = 0;
             for (Pair<Integer, Boolean> p : c.getDamageReceivedThisTurn()) {
                 if (game.getDamageLKI(p).getLeft().isValid(props[1], player, c, ctb)) {
                     sum += p.getLeft();
                 }
             }
-            return doXMath(sum, expr, c, ctb);
+            return doXMath(SaturatingMath.toInt(sum), expr, c, ctb);
         }
 
         if (sq[0].equals("SingleMaxDamageThisTurn")) {
@@ -3273,10 +3279,18 @@ public class AbilityUtils implements IHasForgeParams {
     }
 
     public static int doXMath(final int num, final String operators, final Card c, CardTraitBase ctb) {
+        // plain int operations below (Mod, limits) can leave a value just below or above the "infinity"
+        // threshold: normalize the final result so an infinite value stays infinite
+        return SaturatingMath.toInt((long) doXMathUnnormalized(num, operators, c, ctb));
+    }
+
+    private static int doXMathUnnormalized(final int num, final String operators, final Card c, CardTraitBase ctb) {
         if (operators == null || operators.equals("none")) {
             return num;
         }
 
+        // every operation goes to "infinity" instead of wrapping around,
+        // e.g. "Twice" on an already huge power must not turn into a negative number
         final String[] s = operators.split("\\.", 2);
         int secondaryNum = 0;
 
@@ -3289,46 +3303,54 @@ public class AbilityUtils implements IHasForgeParams {
         }
 
         if (s[0].contains("Plus")) {
-            return num + secondaryNum;
+            return SaturatingMath.add(num, secondaryNum);
         } else if (s[0].contains("NMinus")) {
-            return secondaryNum - num;
+            return SaturatingMath.subtract(secondaryNum, num);
         } else if (s[0].contains("Minus")) {
-            return num - secondaryNum;
+            return SaturatingMath.subtract(num, secondaryNum);
         } else if (s[0].contains("Twice")) {
-            return num * 2;
+            return SaturatingMath.multiply(num, 2);
         } else if (s[0].contains("Thrice")) {
-            return num * 3;
+            return SaturatingMath.multiply(num, 3);
         } else if (s[0].contains("HalfUp")) {
-            return (int) Math.ceil(num / 2.0);
+            // an infinite value stays infinite when divided by a finite amount
+            return SaturatingMath.isInfinite(num) ? num : (int) Math.ceil(num / 2.0);
         } else if (s[0].contains("HalfDown")) {
-            return (int) Math.floor(num / 2.0);
+            return SaturatingMath.isInfinite(num) ? num : (int) Math.floor(num / 2.0);
         } else if (s[0].contains("ThirdUp")) {
-            return (int) Math.ceil(num / 3.0);
+            return SaturatingMath.isInfinite(num) ? num : (int) Math.ceil(num / 3.0);
         } else if (s[0].contains("ThirdDown")) {
-            return (int) Math.floor(num / 3.0);
+            return SaturatingMath.isInfinite(num) ? num : (int) Math.floor(num / 3.0);
         } else if (s[0].contains("Negative")) {
-            return num * -1;
+            return SaturatingMath.negate(num);
         } else if (s[0].contains("Times")) {
-            return num * secondaryNum;
+            return SaturatingMath.multiply(num, secondaryNum);
         } else if (s[0].contains("Pow")) {
-            return (int) Math.pow(num, secondaryNum);
+            return SaturatingMath.pow(num, secondaryNum);
         } else if (s[0].contains("DivideEvenlyUp")) {
             if (secondaryNum == 0) {
                 return 0;
             }
-            return num / secondaryNum + (num % secondaryNum == 0 ? 0 : 1);
+            if (SaturatingMath.isInfinite(num) && !SaturatingMath.isInfinite(secondaryNum)) {
+                return (num < 0) == (secondaryNum < 0) ? SaturatingMath.INFINITY : -SaturatingMath.INFINITY;
+            }
+            return SaturatingMath.toInt((long) num / secondaryNum + (num % secondaryNum == 0 ? 0 : 1));
         } else if (s[0].contains("DivideEvenlyDown")) {
             if (secondaryNum == 0) {
                 return 0;
             }
-            return num / secondaryNum;
+            if (SaturatingMath.isInfinite(num) && !SaturatingMath.isInfinite(secondaryNum)) {
+                return (num < 0) == (secondaryNum < 0) ? SaturatingMath.INFINITY : -SaturatingMath.INFINITY;
+            }
+            // Integer.MIN_VALUE / -1 overflows
+            return SaturatingMath.toInt((long) num / secondaryNum);
         } else if (s[0].contains("Mod")) {
             if (secondaryNum == 0) {
                 return 0;
             }
             return num % secondaryNum;
         } else if (s[0].contains("Abs")) {
-            return Math.abs(num);
+            return SaturatingMath.abs(num);
         } else if (s[0].contains("LimitMax")) {
             if (num < secondaryNum) {
                 return num;
@@ -3342,6 +3364,104 @@ public class AbilityUtils implements IHasForgeParams {
         } else {
             return num;
         }
+    }
+
+    /**
+     * Same operators as {@link #doXMath(int, String, Card, CardTraitBase)}, on a value that can be beyond the int range.
+     * @return the exact result, or null for an operator (or an overflow) that is not handled exactly here;
+     * the caller then falls back to the int based result.
+     */
+    public static Long doXMathExact(final long num, final String operators, final Card c, final CardTraitBase ctb) {
+        if (operators == null || operators.equals("none")) {
+            return num;
+        }
+
+        final String[] s = operators.split("\\.", 2);
+        long secondaryNum = 0;
+
+        try {
+            if (s.length == 2) {
+                secondaryNum = Integer.parseInt(s[1]);
+            }
+        } catch (final Exception e) {
+            secondaryNum = calculateAmount(c, s[1], ctb);
+        }
+
+        // same order as doXMath: "NMinus" has to be tested before "Minus"
+        if (s[0].contains("Plus")) {
+            return num + secondaryNum;
+        } else if (s[0].contains("NMinus")) {
+            return secondaryNum - num;
+        } else if (s[0].contains("Minus")) {
+            return num - secondaryNum;
+        } else if (s[0].contains("Twice")) {
+            return num * 2;
+        } else if (s[0].contains("Thrice")) {
+            return num * 3;
+        } else if (s[0].contains("HalfUp")) {
+            return -Math.floorDiv(-num, 2L);
+        } else if (s[0].contains("HalfDown")) {
+            return Math.floorDiv(num, 2L);
+        } else if (s[0].contains("ThirdUp")) {
+            return -Math.floorDiv(-num, 3L);
+        } else if (s[0].contains("ThirdDown")) {
+            return Math.floorDiv(num, 3L);
+        } else if (s[0].contains("Negative")) {
+            return -num;
+        } else if (s[0].contains("Times")) {
+            try {
+                return Math.multiplyExact(num, secondaryNum);
+            } catch (final ArithmeticException e) {
+                return null;
+            }
+        } else if (s[0].contains("DivideEvenlyUp")) {
+            if (secondaryNum == 0) {
+                return 0L;
+            }
+            return num / secondaryNum + (num % secondaryNum == 0 ? 0 : 1);
+        } else if (s[0].contains("DivideEvenlyDown")) {
+            if (secondaryNum == 0) {
+                return 0L;
+            }
+            return num / secondaryNum;
+        } else if (s[0].contains("Mod")) {
+            if (secondaryNum == 0) {
+                return 0L;
+            }
+            return num % secondaryNum;
+        } else if (s[0].contains("Abs")) {
+            return Math.abs(num);
+        } else if (s[0].contains("LimitMax")) {
+            return num < secondaryNum ? num : secondaryNum;
+        } else if (s[0].contains("LimitMin")) {
+            return num > secondaryNum ? num : secondaryNum;
+        }
+        // Pow and anything else: not handled exactly
+        return null;
+    }
+
+    /**
+     * Evaluates the amount of a ReplaceEffect on the exact value, for the usual
+     * {@code ReplaceCount$<VarName>/<operators>} scripts (e.g. "twice that much").
+     * @return the exact result, or null if the script is something else and can only be evaluated on the int amount
+     */
+    public static Long calculateExactReplacedAmount(final Card card, final String amount, final SpellAbility sa,
+                                                    final AbilityKey varName, final long exact) {
+        if (StringUtils.isBlank(amount)) {
+            return null;
+        }
+        String svarval = amount.indexOf('$') > 0 ? amount : sa.getSVar(amount);
+        if (StringUtils.isBlank(svarval)) {
+            svarval = card.getSVar(amount);
+        }
+        if (StringUtils.isBlank(svarval) || !svarval.startsWith("ReplaceCount$")) {
+            return null;
+        }
+        final String[] calcX = svarval.split("\\$", 2);
+        if (AbilityKey.fromString(calcX[1].split("/")[0]) != varName) {
+            return null;
+        }
+        return doXMathExact(exact, CardFactoryUtil.extractOperators(calcX[1]), card, sa);
     }
 
     /**
@@ -3473,19 +3593,19 @@ public class AbilityUtils implements IHasForgeParams {
         }
 
         if (l[0].contains("DamageThisTurn")) {
-            int totDmg = 0;
+            long totDmg = 0;
             for (Player p : players) {
                 totDmg += p.getAssignedDamage();
             }
-            return doXMath(totDmg, m, source, ctb);
+            return doXMath(SaturatingMath.toInt(totDmg), m, source, ctb);
         }
 
         if (players.size() > 0) {
-            int totCount = 0;
+            long totCount = 0;
             for (Player p : players) {
                 totCount += playerXProperty(p, s, source, ctb);
             }
-            return totCount;
+            return SaturatingMath.toInt(totCount);
         }
 
         return doXMath(n, m, source, ctb);

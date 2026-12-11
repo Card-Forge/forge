@@ -397,7 +397,7 @@ public class PumpAi extends PumpAiBase {
             CardCollection canDieToPump = new CardCollection();
             for (Card c : list) {
                 if (c.isCreature() && c.getController() == ai
-                        && c.getNetToughness() - c.getTempToughnessBoost() + defense <= 0) {
+                        && c.getNetToughnessWithoutTempBoost() + defense <= 0) {
                     canDieToPump.add(c);
                 }
                 // Also, don't pump itself if the SA involves a sacrifice self cost

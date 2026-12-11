@@ -17,6 +17,7 @@ import forge.game.player.Player;
 import forge.game.player.PlayerCollection;
 import forge.game.spellability.SpellAbility;
 import forge.game.trigger.TriggerType;
+import forge.util.SaturatingMath;
 
 import java.util.Map;
 import java.util.Map.Entry;
@@ -37,7 +38,7 @@ public class CardDamageTable extends ForwardingTable<Card, GameEntity, Integer> 
         for (Map.Entry<GameEntity, Map<Card, Integer>> e : columnMap().entrySet()) {
             int sum = 0;
             for (final int i : e.getValue().values()) {
-                sum += i;
+                sum = SaturatingMath.add(sum, i);
             }
             if (sum > 0) {
                 final GameEntity ge = e.getKey();
@@ -62,7 +63,7 @@ public class CardDamageTable extends ForwardingTable<Card, GameEntity, Integer> 
             final Card sourceLKI = e.getKey();
             int sum = 0;
             for (final Integer i : e.getValue().values()) {
-                sum += i;
+                sum = SaturatingMath.add(sum, i);
             }
             if (sum > 0) {
                 final Map<AbilityKey, Object> runParams = AbilityKey.newMap();
@@ -76,7 +77,7 @@ public class CardDamageTable extends ForwardingTable<Card, GameEntity, Integer> 
 
         // Targets -> Source
         for (Map.Entry<GameEntity, Map<Card, Integer>> e : columnMap().entrySet()) {
-            int sum = 0;
+            long sum = 0;
             // controller list
             PlayerCollection controllers = new PlayerCollection();
             for (Entry<Card, Integer> ec : e.getValue().entrySet()) {
@@ -89,7 +90,7 @@ public class CardDamageTable extends ForwardingTable<Card, GameEntity, Integer> 
                 runParams.put(AbilityKey.DamageTarget, ge);
                 runParams.put(AbilityKey.DamageMap, Maps.newHashMap(e.getValue()));
                 runParams.put(AbilityKey.IsCombatDamage, isCombat);
-                runParams.put(AbilityKey.FirstTime, sum == ge.getAssignedDamage(isCombat, null));
+                runParams.put(AbilityKey.FirstTime, sum == ge.getAssignedDamageExact(isCombat));
 
                 game.getTriggerHandler().runTrigger(TriggerType.DamageDoneOnce, runParams, false);
             }
@@ -111,11 +112,13 @@ public class CardDamageTable extends ForwardingTable<Card, GameEntity, Integer> 
     }
 
     public void triggerExcessDamage(boolean isCombat, Map<Card, Integer> lethalDamage, final Game game, final SpellAbility cause, final Map<Integer, Card> lkiCache) {
-        int storedExcess = 0;
+        // long throughout: the damage total and the lethal threshold are subtracted exactly, only the resulting
+        // excess is clamped where the int based trigger and storage APIs need it
+        long storedExcess = 0;
 
         CardCollection damagedList = new CardCollection();
         for (Entry<Card, Integer> damaged : lethalDamage.entrySet()) {
-            int sum = 0;
+            long sum = 0;
             for (Integer i : this.column(damaged.getKey()).values()) {
                 sum += i;
             }
@@ -123,19 +126,20 @@ public class CardDamageTable extends ForwardingTable<Card, GameEntity, Integer> 
                 continue;
             }
 
-            int excess = sum - (damaged.getKey().hasBeenDealtDeathtouchDamage() ? 1 : damaged.getValue());
+            final long excessExact = sum - (damaged.getKey().hasBeenDealtDeathtouchDamage() ? 1 : damaged.getValue());
 
             // also update the DamageHistory, but overwrite previous excess outcomes
             // because Rith, Liberated Primeval cares about who controlled it at this moment
-            lkiCache.get(damaged.getKey().getId()).setHasBeenDealtExcessDamageThisTurn(excess > 0);
+            lkiCache.get(damaged.getKey().getId()).setHasBeenDealtExcessDamageThisTurn(excessExact > 0);
 
-            if (excess <= 0) {
+            if (excessExact <= 0) {
                 continue;
             }
+            final int excess = SaturatingMath.toInt(excessExact);
 
             if (cause != null && cause.hasParam("ExcessSVar")
                     && (!cause.hasParam("ExcessSVarCondition") || damaged.getKey().isValid(cause.getParam("ExcessSVarCondition"), cause.getActivatingPlayer(), cause.getHostCard(), cause))) {
-                storedExcess += excess;
+                storedExcess += excessExact;
             }
 
             damaged.getKey().setHasBeenDealtExcessDamageThisTurn(true);
@@ -151,7 +155,7 @@ public class CardDamageTable extends ForwardingTable<Card, GameEntity, Integer> 
         }
 
         if (cause != null && cause.hasParam("ExcessSVar")) {
-            cause.setSVar(cause.getParam("ExcessSVar"), Integer.toString(storedExcess));
+            cause.setSVar(cause.getParam("ExcessSVar"), Integer.toString(SaturatingMath.toInt(storedExcess)));
         }
 
         if (!damagedList.isEmpty()) {
@@ -168,7 +172,8 @@ public class CardDamageTable extends ForwardingTable<Card, GameEntity, Integer> 
     @Override
     public Integer put(Card rowKey, GameEntity columnKey, Integer value) {
         Integer old = contains(rowKey, columnKey) ? get(rowKey, columnKey) : 0;
-        return dataMap.put(rowKey, columnKey, value + old);
+        // several huge hits from the same source must not wrap around to a negative total
+        return dataMap.put(rowKey, columnKey, SaturatingMath.add(value, old));
     }
 
     @Override
@@ -179,7 +184,7 @@ public class CardDamageTable extends ForwardingTable<Card, GameEntity, Integer> 
     public int totalAmount() {
         int result = 0;
         for (int i : values()) {
-            result += i;
+            result = SaturatingMath.add(result, i);
         }
         return result;
     }

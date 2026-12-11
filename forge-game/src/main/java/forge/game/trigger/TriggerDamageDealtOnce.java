@@ -28,6 +28,7 @@ import forge.game.card.Card;
 import forge.game.spellability.SpellAbility;
 import forge.util.Expressions;
 import forge.util.Localizer;
+import forge.util.SaturatingMath;
 
 /**
  * <p>
@@ -110,13 +111,13 @@ public class TriggerDamageDealtOnce extends Trigger {
     }
 
     public int getDamageAmount(Map<GameEntity, Integer> damageMap) {
-        int result = 0;
+        long result = 0;
         for (Map.Entry<GameEntity, Integer> e : damageMap.entrySet()) {
             if (matchesValidParam("ValidTarget", e.getKey())) {
                 result += e.getValue();
             }
         }
-        return result;
+        return SaturatingMath.toInt(result);
     }
 
     public Set<GameEntity> getDamageTargets(Map<GameEntity, Integer> damageMap) {

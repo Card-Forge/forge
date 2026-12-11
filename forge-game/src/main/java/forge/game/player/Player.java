@@ -128,7 +128,9 @@ public class Player extends GameEntity implements Comparable<Player> {
     private List<Card> sacrificedThisTurn = new ArrayList<>();
     private List<Card> playedLandsThisTurn = new ArrayList<>();
 
-    private int simultaneousDamage = 0;
+    // kept as long: several huge damage packets can add up beyond the int range, and the full total still matters
+    // for the resulting life total (e.g. two huge hits on a player at "infinite" life)
+    private long simultaneousDamage = 0;
 
     private int lastTurnNr = 0;
 
@@ -422,13 +424,23 @@ public class Player extends GameEntity implements Comparable<Player> {
         return isOpponentOf(otherPlayer);
     }
 
-    public final boolean setLife(final int newLife, final SpellAbility sa) {
+    public final boolean setLife(final int requestedLife, final SpellAbility sa) {
         // CR 119.5
         boolean change = false;
+        // the stored life total is always normalized, so the target is too: asking for 150,000,000 when the life total
+        // already is "infinite" is no change at all, and must not fire a loss, its statistics, triggers or events
+        final int newLife = SaturatingMath.toInt((long) requestedLife);
+        // The difference can be beyond "infinity" (e.g. -INFINITY -> Integer.MAX_VALUE). It is still exactly one
+        // gain or loss: one replacement pass, one trigger and one event. The part that does not fit in the int amount
+        // travels along as "excess" (it can be negative for amounts between the threshold and INFINITY) and is
+        // applied in that same operation.
+        final long diff = Math.abs((long) newLife - life);
+        final int step = SaturatingMath.toInt(diff);
+        final long excess = diff - step;
         if (life > newLife) {
-            change = loseLife(life - newLife, false, false, sa) > 0;
+            change = loseLife(step, excess, false, false, sa) > 0;
         } else if (newLife > life) {
-            change = gainLife(newLife - life, sa == null ? null : sa.getHostCard(), sa);
+            change = gainLife(step, excess, sa == null ? null : sa.getHostCard(), sa);
         }
         return change;
     }
@@ -452,13 +464,31 @@ public class Player extends GameEntity implements Comparable<Player> {
         return life;
     }
 
-    public final boolean gainLife(int lifeGain, final Card source, final SpellAbility sa) {
+    /**
+     * @param lifeGain may exceed the int range (e.g. a lifelink source that dealt damage to several recipients);
+     * it is still a single gain and is only clamped where the resulting life total or an int amount needs it.
+     */
+    public final boolean gainLife(final long lifeGain, final Card source, final SpellAbility sa) {
+        final int step = SaturatingMath.toInt(lifeGain);
+        return gainLife(step, lifeGain - step, source, sa);
+    }
+
+    /**
+     * @param excess difference between the exact gain and the (normalized) int amount, zero for an ordinary gain.
+     * Together with lifeGain it is the exact gain, which stays exact through replacement effects that can handle it.
+     */
+    private boolean gainLife(int lifeGain, final long excess, final Card source, final SpellAbility sa) {
         if (!canGainLife() || lifeGain <= 0) {
             return false;
         }
 
         final Map<AbilityKey, Object> repParams = AbilityKey.mapFromAffected(this);
         repParams.put(AbilityKey.LifeGained, lifeGain);
+        // replacement scripts work on the int amount; the exact amount travels next to it and is updated by
+        // ReplaceEffect, so "was the amount changed" never has to be guessed from comparing clamped ints
+        if (excess != 0) {
+            repParams.put(AbilityKey.LifeGainedExact, (long) lifeGain + excess);
+        }
         repParams.put(AbilityKey.SourceSA, sa);
 
         switch (getGame().getReplacementHandler().run(ReplacementType.GainLife, repParams)) {
@@ -480,12 +510,19 @@ public class Player extends GameEntity implements Comparable<Player> {
             return false;
         }
 
+        // the exact amount is the original total, or whatever the replacements made of it; without one the
+        // (possibly replaced) int amount is the whole gain
+        final long total = repParams.get(AbilityKey.LifeGainedExact) instanceof Long exact ? exact : lifeGain;
+        // what stats and triggers can carry is capped at the int limit, the life total itself gets the full change
+        lifeGain = SaturatingMath.toInt(total);
+
         int oldLife = life;
-        life += lifeGain;
+        // a huge lifelink hit must not wrap the life total around to a negative value
+        life = SaturatingMath.toInt((long) life + total);
         view.updateLife(this);
         shareLifeWithTeam();
         boolean firstGain = lifeGainedTimesThisTurn == 0;
-        lifeGainedThisTurn += lifeGain;
+        lifeGainedThisTurn = SaturatingMath.add(lifeGainedThisTurn, lifeGain);
         lifeGainedTimesThisTurn++;
 
         // team mates need to be notified about life gained
@@ -522,6 +559,14 @@ public class Player extends GameEntity implements Comparable<Player> {
     }
 
     public final int loseLife(int toLose, final boolean damage, final boolean manaBurn, final SpellAbility cause) {
+        return loseLife(toLose, 0L, damage, manaBurn, cause);
+    }
+
+    /**
+     * @param excess difference between the exact loss and the (normalized) int amount, zero for an ordinary loss.
+     * Together with toLose it is the exact loss, which stays exact through replacement effects that can handle it.
+     */
+    private int loseLife(int toLose, final long excess, final boolean damage, final boolean manaBurn, final SpellAbility cause) {
         // Rule 118.4
         // this is for players being able to pay 0 life nothing to do
         // no trigger for lost no life
@@ -532,6 +577,10 @@ public class Player extends GameEntity implements Comparable<Player> {
 
         final Map<AbilityKey, Object> repParams = AbilityKey.mapFromAffected(this);
         repParams.put(AbilityKey.Amount, toLose);
+        // see gainLife: the exact amount travels next to the int amount instead of being inferred afterwards
+        if (excess != 0) {
+            repParams.put(AbilityKey.AmountExact, (long) toLose + excess);
+        }
         repParams.put(AbilityKey.IsDamage, damage);
 
         switch (getGame().getReplacementHandler().run(ReplacementType.LifeReduced, repParams)) {
@@ -553,7 +602,12 @@ public class Player extends GameEntity implements Comparable<Player> {
             return 0;
         }
 
-        life -= toLose;
+        // the exact amount is the original total, or whatever the replacements made of it; without one the
+        // (possibly replaced) int amount is the whole loss
+        final long total = repParams.get(AbilityKey.AmountExact) instanceof Long exact ? exact : toLose;
+        // what stats and triggers can carry is capped at the int limit, the life total itself gets the full change
+        toLose = SaturatingMath.toInt(total);
+        life = SaturatingMath.toInt((long) life - total);
         view.updateLife(this);
         shareLifeWithTeam();
         if (manaBurn) {
@@ -563,7 +617,7 @@ public class Player extends GameEntity implements Comparable<Player> {
         }
 
         boolean firstLost = lifeLostThisTurn == 0;
-        lifeLostThisTurn += toLose;
+        lifeLostThisTurn = SaturatingMath.add(lifeLostThisTurn, toLose);
         // a chain of triggers that costs life ends by itself
         game.getStack().clearTriggerRepeats();
 
@@ -696,15 +750,16 @@ public class Player extends GameEntity implements Comparable<Player> {
 
         int poisonCounters = 0;
         if (infect) {
-            poisonCounters += amount;
+            poisonCounters = amount;
         }
         else {
             // rule 118.2. Damage dealt to a player normally causes that player to lose that much life.
+            // several huge damage hits at once must not wrap around, and must not be cut off at the int limit either
             simultaneousDamage += amount;
         }
 
         if (isCombat) {
-            poisonCounters += source.getKeywordMagnitude(Keyword.TOXIC);
+            poisonCounters = SaturatingMath.add(poisonCounters, source.getKeywordMagnitude(Keyword.TOXIC));
         }
 
         if (poisonCounters > 0) {
@@ -751,7 +806,8 @@ public class Player extends GameEntity implements Comparable<Player> {
     // TODO make this more generic in looking at the ReplacementEffects
     @Override
     public final int staticReplaceDamage(final int damage, final Card source, final boolean isCombat) {
-        int restDamage = damage;
+        // long so stacked doublers can't wrap the forecast around
+        long restDamage = damage;
 
         // TODO handle life loss replacement
 
@@ -837,13 +893,16 @@ public class Player extends GameEntity implements Comparable<Player> {
             }
         }
 
-        return restDamage;
+        return SaturatingMath.toInt(restDamage);
     }
 
     public final int processDamage() {
-        int lost = loseLife(simultaneousDamage, true, false, null);
+        // the accumulated damage can exceed the int range: it is still one life loss, the part that does not fit
+        // into the int amount travels along as "excess" and is applied in that same operation
+        final long total = simultaneousDamage;
         simultaneousDamage = 0;
-        return lost;
+        final int step = SaturatingMath.toInt(total);
+        return loseLife(step, total - step, true, false, null);
     }
 
     /**
@@ -894,7 +953,13 @@ public class Player extends GameEntity implements Comparable<Player> {
         }
 
         final int oldValue = getCounters(counterType);
-        final int newValue = addAmount + oldValue;
+        // e.g. doubled poison/rad counters must not wrap around to a negative count. Only what is really added counts
+        // from here on (triggers, counter amounts, the counter table), not the originally requested amount.
+        final int added = Math.min(addAmount, SaturatingMath.INFINITY - oldValue);
+        if (added <= 0) {
+            return;
+        }
+        final int newValue = SaturatingMath.add(oldValue, added);
         this.setCounters(counterType, newValue, source, fireEvents);
 
         if (counterType.is(CounterEnumType.RAD) && newValue > 0) {
@@ -912,14 +977,12 @@ public class Player extends GameEntity implements Comparable<Player> {
         if (params != null) {
             runParams.putAll(params);
         }
-        for (int i = 0; i < addAmount; i++) {
-            runParams.put(AbilityKey.CounterAmount, oldValue + i + 1);
-            getGame().getTriggerHandler().runTrigger(TriggerType.CounterAdded, AbilityKey.newMap(runParams), false);
-        }
-        runParams.put(AbilityKey.CounterAmount, addAmount);
+        // each counter is its own event, but only the amounts some trigger could accept are dispatched
+        getGame().getTriggerHandler().runCounterAddedPerCounter(runParams, oldValue, added);
+        runParams.put(AbilityKey.CounterAmount, added);
         getGame().getTriggerHandler().runTrigger(TriggerType.CounterAddedOnce, AbilityKey.newMap(runParams), false);
         if (table != null) {
-            table.put(source, this, counterType, addAmount);
+            table.put(source, this, counterType, added);
         }
     }
 
@@ -2411,7 +2474,7 @@ public class Player extends GameEntity implements Comparable<Player> {
         return lifeGainedByTeamThisTurn;
     }
     public final void addLifeGainedByTeamThisTurn(int val) {
-        lifeGainedByTeamThisTurn += val;
+        lifeGainedByTeamThisTurn = SaturatingMath.add(lifeGainedByTeamThisTurn, val);
     }
 
     public final int getLifeGainedThisTurn() {
@@ -2957,7 +3020,7 @@ public class Player extends GameEntity implements Comparable<Player> {
         return damage == null ? 0 : damage;
     }
     public void addCommanderDamage(Card commander, int damage) {
-        commanderDamage.merge(commander, damage, Integer::sum);
+        commanderDamage.merge(commander, damage, SaturatingMath::add);
     }
 
     public ColorSet getCommanderColorID() {
