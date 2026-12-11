@@ -22,21 +22,29 @@ public class EffectAiPreventTargetTest extends AITest {
         return sa instanceof WrappedAbility ? ((WrappedAbility) sa).getWrappedAbility() : sa;
     }
 
-    private void assertTargetsOwnCreature(PhaseType phase, boolean aiTurn) {
+    private Player ai;
+    private Card alseids, bears, angel;
+
+    private SpellAbility setUpTrigger(PhaseType phase, boolean aiTurn) {
         Game game = initAndCreateGame();
-        Player ai = game.getPlayers().get(1);
+        ai = game.getPlayers().get(1);
         ai.setTeam(0);
         Player opp = game.getPlayers().get(0);
         opp.setTeam(1);
 
-        Card alseids = addCard("Harvestguard Alseids", ai);
-        Card bears = addCard("Grizzly Bears", ai);
-        Card angel = addCard("Serra Angel", opp);
+        alseids = addCard("Harvestguard Alseids", ai);
+        bears = addCard("Grizzly Bears", ai);
+        angel = addCard("Serra Angel", opp);
         game.getPhaseHandler().devModeSet(phase, aiTurn ? ai : opp);
         game.getAction().checkStateEffects(true);
 
         SpellAbility sa = triggerAbility(alseids);
         sa.setActivatingPlayer(ai);
+        return sa;
+    }
+
+    private void assertTargetsOwnCreature(PhaseType phase, boolean aiTurn) {
+        SpellAbility sa = setUpTrigger(phase, aiTurn);
         AssertJUnit.assertTrue("mandatory trigger must be handled",
                 SpellApiToAi.Converter.get(sa).doTrigger(ai, sa, true));
         AssertJUnit.assertFalse("must not protect the opponent's Serra Angel",
@@ -54,5 +62,13 @@ public class EffectAiPreventTargetTest extends AITest {
     @Test
     public void protectsOwnCreatureOnOpponentsTurn() {
         assertTargetsOwnCreature(PhaseType.MAIN2, false);
+    }
+
+    @Test
+    public void optionalTriggerDeclinesOutsidePumpPhase() {
+        SpellAbility sa = setUpTrigger(PhaseType.MAIN2, false);
+        AssertJUnit.assertFalse("optional trigger should keep canPlay's refusal",
+                SpellApiToAi.Converter.get(sa).doTrigger(ai, sa, false));
+        AssertJUnit.assertEquals("must not target anything", 0, sa.getTargets().size());
     }
 }
