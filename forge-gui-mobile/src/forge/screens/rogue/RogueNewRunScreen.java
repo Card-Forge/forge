@@ -270,7 +270,7 @@ public class RogueNewRunScreen extends RogueScreen {
     protected List<List<RogueButton>> buttonRows() {
         List<List<RogueButton>> rows = new ArrayList<>();
         rows.add(List.of(descensionButton, customRun));
-        rows.add(List.of(start, back));
+        rows.add(List.of(back, start));
         return rows;
     }
 

@@ -3,6 +3,7 @@ package forge.screens.rogue;
 import com.badlogic.gdx.utils.Align;
 import forge.Graphics;
 import forge.assets.FSkinImage;
+import forge.gamemodes.rogue.PreviewReference;
 import forge.toolbox.FContainer;
 import java.util.ArrayList;
 import java.util.List;
@@ -11,8 +12,8 @@ import java.util.function.IntPredicate;
 
 /** Choices as tiles. One that cannot be taken is dashed, with a lock and its reason. A tap takes a choice. */
 public class RogueChoiceList extends RogueScrollPane {
-    /** reason is null when the choice can be taken. effectCard names the effect card its text mentions, or is null. */
-    public record Choice(String title, String text, String reason, String effectCard) { }
+    /** reason is null when the choice can be taken. effectCard and previewReferences may be null. */
+    public record Choice(String title, String text, String reason, String effectCard, List<PreviewReference> previewReferences) { }
 
     private final List<Tile> tiles = new ArrayList<>();
     private final float minHeight;
@@ -56,6 +57,7 @@ public class RogueChoiceList extends RogueScrollPane {
             this.index = index;
             this.onChoose = onChoose;
             this.text = add(new RogueText(choice.text(), choice.effectCard(), 1, choice.reason() == null ? RogueLook.INK : RogueLook.SOFT));
+            this.text.setPreviewReferences(choice.previewReferences());
         }
 
         float preferredHeight(float w) {
