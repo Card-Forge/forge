@@ -161,9 +161,6 @@ public class ComputerUtil {
         if (pay.payComputerCosts(new AiCostDecision(ai, sa, false))) {
             RunawayLoop.noteEquip(ai, sa, freeEquip);
             game.getStack().addAndUnfreeze(sa);
-            if (sa.getSplicedCards() != null && !sa.getSplicedCards().isEmpty()) {
-                game.getAction().reveal(sa.getSplicedCards(), ai, true, "Computer reveals spliced cards from ");
-            }
             return true;
         }
         // Should not arrive here: the costs could not be paid after all. What was paid is given back and the card goes
