@@ -1862,6 +1862,8 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
             } else {
                 undo.checkpoint(getGame(), player);      // must come BEFORE the prompt is built
             }
+        } else {
+            undo.skipCheckpoint();
         }
         final InputPassPriority defaultInput = new InputPassPriority(this);
         defaultInput.showAndWait();
