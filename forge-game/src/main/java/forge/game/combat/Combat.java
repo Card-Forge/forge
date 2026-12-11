@@ -140,6 +140,14 @@ public class Combat {
         attackConstraints = new AttackConstraints(this);
     }
 
+    /**
+     * Rebuilds only the attack constraints. Unlike {@link #initConstraints()} it keeps the possible defenders, so the
+     * existing combat assignments are not affected.
+     */
+    public void refreshAttackConstraints() {
+        attackConstraints = new AttackConstraints(this);
+    }
+
     @Override
     public String toString() {
         StringBuilder sb = new StringBuilder();
