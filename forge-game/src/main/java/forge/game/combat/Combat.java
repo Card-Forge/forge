@@ -136,14 +136,14 @@ public class Combat {
         attackableEntries.get().clear();
         // Create keys for all possible attack targets
         attackableEntries.get().addAll(CombatUtil.getAllPossibleDefenders(playerWhoAttacks));
-        attackConstraints = new AttackConstraints(this);
+        refreshAttackConstraints();
     }
 
     /**
      * Rebuilds only the attack constraints. Unlike {@link #initConstraints()} it keeps the possible defenders, so the
      * existing combat assignments are not affected.
      */
-    public void refreshAttackConstraints() {
+    public final void refreshAttackConstraints() {
         attackConstraints = new AttackConstraints(this);
     }
 
@@ -212,7 +212,7 @@ public class Combat {
 
     public final AttackConstraints getAttackConstraints() {
         if (attackConstraints == null) { // a copied combat builds them when first needed
-            attackConstraints = new AttackConstraints(this);
+            refreshAttackConstraints();
         }
         return attackConstraints;
     }
