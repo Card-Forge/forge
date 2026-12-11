@@ -136,6 +136,9 @@ jobs:
           git tag -f daily-snapshots origin/master
           git push origin -f daily-snapshots
 
+      - name: Build module archives for forge-install-manager
+        run: bash .github/scripts/pack-modules.sh
+
       - name: Upload snapshot to GitHub Prerelease
         uses: ncipollo/release-action@v1
         env:
