@@ -10,6 +10,8 @@ import forge.game.ability.AbilityFactory;
 import forge.game.ability.AbilityUtils;
 import forge.game.ability.ApiType;
 import forge.game.card.*;
+import forge.game.combat.Combat;
+import forge.game.combat.CombatUtil;
 import forge.game.cost.Cost;
 import forge.game.keyword.Keyword;
 import forge.game.phase.PhaseType;
@@ -3190,6 +3192,48 @@ public class GameSimulationTest extends SimulationTest {
     @Test(dataProvider = "costLibraryMovement")
     public void testCostLibraryMovement(String cost, boolean expected) {
         AssertJUnit.assertEquals(cost, expected, new Cost(cost, true).movesCardToOrFromLibrary());
+    }
+
+    @Test
+    public void testBlazeOfGloryMultiplayerDoesNotRequireBlockingOtherPlayersAttackers() {
+        Game game = initAndCreateThreePlayerGame();
+        Player attackerCtrl = game.getPlayers().get(0);
+        Player p1 = game.getPlayers().get(1);
+        Player p2 = game.getPlayers().get(2);
+        for (Player pl : game.getPlayers()) {
+            pl.updateOpponentsForView();
+        }
+
+        Card attackerP1 = addCard("Ghalta, Stampede Tyrant", attackerCtrl);
+        Card attackerP1Extra = addCard("Grizzly Bears", attackerCtrl);
+        Card attackerP2 = addCard("Giant Adephage", attackerCtrl);
+        Card blocker = addCard("Jared Carthalion, True Heir", p1);
+        Card blaze = addCardToZone("Blaze of Glory", p1, ZoneType.Hand);
+
+        game.getPhaseHandler().devModeSet(PhaseType.COMBAT_DECLARE_ATTACKERS, attackerCtrl);
+        Combat combat = new Combat(attackerCtrl);
+        combat.addAttacker(attackerP1, p1);
+        combat.addAttacker(attackerP1Extra, p1);
+        combat.addAttacker(attackerP2, p2);
+        game.getPhaseHandler().setCombat(combat);
+        game.getAction().checkStateEffects(true);
+
+        SpellAbility blazeSA = blaze.getFirstSpellAbility();
+        blazeSA.setActivatingPlayer(p1);
+        blazeSA.getTargets().add(blocker);
+        AbilityUtils.resolve(blazeSA);
+
+        // Must still require blocking both attackers aimed at p1, but never attackerP2 (aimed at p2).
+        AssertJUnit.assertNotNull(CombatUtil.validateBlocks(combat, p1));
+        combat.addBlocker(attackerP1, blocker);
+        String missingSecondP1Attacker = CombatUtil.validateBlocks(combat, p1);
+        AssertJUnit.assertNotNull(missingSecondP1Attacker);
+        AssertJUnit.assertTrue("unexpected error: " + missingSecondP1Attacker,
+                missingSecondP1Attacker.contains("Grizzly Bears"));
+
+        combat.addBlocker(attackerP1Extra, blocker);
+        String finalValidation = CombatUtil.validateBlocks(combat, p1);
+        AssertJUnit.assertNull(finalValidation, finalValidation);
     }
 
     private Card manaAbilityTestCard(String cardName) {
