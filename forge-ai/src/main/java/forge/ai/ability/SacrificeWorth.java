@@ -6,10 +6,12 @@ import forge.game.ability.AbilityUtils;
 import forge.game.ability.ApiType;
 import forge.game.card.Card;
 import forge.game.card.CardCollection;
+import forge.game.card.CardCollectionView;
 import forge.game.card.CardLists;
 import forge.game.card.CardPredicates;
 import forge.game.keyword.Keyword;
 import forge.game.player.Player;
+import forge.game.player.PlayerCollection;
 import forge.game.spellability.SpellAbility;
 import forge.game.zone.ZoneType;
 
@@ -37,9 +39,11 @@ public final class SacrificeWorth {
     private SacrificeWorth() {
     }
 
-    /** Whether this is an optional sacrifice of the AI's permanents that has no logic of its own. */
+    /** Whether this is an optional sacrifice of the AI's permanents that has no dedicated value logic. */
     public static boolean applies(final SpellAbility sa) {
-        return sa != null && !sa.hasParam("AILogic") && sa.getActivatingPlayer() != null
+        return sa != null && (!sa.hasParam("AILogic")
+                || sa.hasParam("Optional") && "ExceptSelf".equals(sa.getParam("AILogic")))
+                && sa.getActivatingPlayer() != null
                 && !sa.isKeyword(Keyword.DEVOUR)
                 && !"Self".equals(sa.getParamOrDefault("SacValid", "Self"))
                 && (sa.getHostCard() == null || !"Scapeshift".equals(sa.getHostCard().getName()));
@@ -56,27 +60,90 @@ public final class SacrificeWorth {
                 return false;
             }
             final CardCollection chosen = ComputerUtil.choosePermanentsToSacrifice(ai, valid, 1, sa, false, true);
-            if (chosen == null || chosen.isEmpty()) {
-                return false;
-            }
-            if (diesWithoutSacrificing(ai, sa)) {
-                return true; // the sacrifice is what keeps the AI alive: whatever the chooser gives up
-            }
-            int cost = 0;
-            for (final Card c : chosen) {
-                cost += cost(ai, c);
-            }
-            return reward(sa) >= cost;
+            return acceptsSacrifice(ai, sa, chosen);
         } catch (final RuntimeException e) {
             return true;
         }
     }
 
-    /**
-     * A step after the sacrifice makes the AI lose at least all the life it has (Pillar Tombs of Aku, Fandaniel):
-     * the same test the chooser makes for a sacrifice that an opponent's card asks for.
-     */
-    static boolean diesWithoutSacrificing(final Player ai, final SpellAbility sa) {
+    private static boolean acceptsSacrifice(final Player ai, final SpellAbility sa, final CardCollectionView chosen) {
+        if (chosen == null || chosen.isEmpty()) {
+            return false;
+        }
+        if (usesMatchingSacrificePayoff(ai, sa)) {
+            return true; // The chooser already compared the payoff and the payment.
+        }
+        if (diesWithoutSacrificing(ai, sa)) {
+            return true; // the sacrifice is what keeps the AI alive: whatever the chooser gives up
+        }
+        int cost = 0;
+        for (final Card c : chosen) {
+            cost += cost(ai, c);
+        }
+        return reward(sa) >= cost;
+    }
+
+    public static boolean usesMatchingSacrificePayoff(final Player ai, final SpellAbility sa) {
+        return ai.equals(sa.getActivatingPlayer())
+                && "MatchingSacrificePayoff".equals(sa.getParam("AIPermanentSacPreference"));
+    }
+
+    /** Score an optional sacrifice whose opponents can match its type or grant a payoff. */
+    public static Card chooseMatchingSacrifice(final Player ai, final SpellAbility sa,
+            final CardCollectionView candidates) {
+        final SpellAbility repeat = sa.findSubAbilityByType(ApiType.RepeatEach);
+        final SpellAbility response = repeat == null ? null : repeat.getAdditionalAbility("RepeatSubAbility");
+        if (response == null || response.getApi() != ApiType.Sacrifice) {
+            return null;
+        }
+        final int refusalPayoff = reward(response);
+        final PlayerCollection opponents = ai.getOpponents();
+        final PlayerCollection opponentsFacingLethal = opponents.filter(
+                opponent -> diesWithoutSacrificing(opponent, response));
+        Card best = null;
+        int bestEliminations = 0;
+        int bestNet = 0;
+        int bestCost = 0;
+        for (final Card candidate : candidates) {
+            final int ownCost = cost(ai, candidate);
+            int eliminations = 0;
+            int net = -ownCost;
+            for (final Player opponent : opponents) {
+                final boolean lethalRefusal = opponentsFacingLethal.contains(opponent);
+                final CardCollection matches = CardLists.filter(opponent.getCardsIn(ZoneType.Battlefield),
+                        c -> c.sharesCardTypeWith(candidate) && c.canBeSacrificedBy(response, true));
+                if (!matches.isEmpty()) {
+                    if (!opponent.getController().isAI()) {
+                        final int cheapestMatch = matches.stream().mapToInt(c -> cost(opponent, c))
+                                .min().orElse(refusalPayoff);
+                        net += lethalRefusal ? cheapestMatch : Math.min(cheapestMatch, refusalPayoff);
+                        continue;
+                    }
+                    final CardCollection payment = ComputerUtil.choosePermanentsToSacrifice(
+                            opponent, matches, 1, response, false, true);
+                    if (acceptsSacrifice(opponent, response, payment)) {
+                        net += cost(opponent, payment.get(0));
+                        continue;
+                    }
+                }
+                net += refusalPayoff;
+                if (lethalRefusal) {
+                    eliminations++;
+                }
+            }
+            final boolean betterPayoff = net > bestNet || best != null && net == bestNet && ownCost < bestCost;
+            if (eliminations > bestEliminations || eliminations == bestEliminations && betterPayoff) {
+                best = candidate;
+                bestEliminations = eliminations;
+                bestNet = net;
+                bestCost = ownCost;
+            }
+        }
+        return best;
+    }
+
+    /** Whether declining the sacrifice would cause lethal life loss to the deciding player. */
+    public static boolean diesWithoutSacrificing(final Player ai, final SpellAbility sa) {
         if (!ai.canLoseLife() || ai.cantLoseForZeroOrLessLife()) {
             return false;
         }
@@ -85,8 +152,12 @@ public final class SacrificeWorth {
                 continue;
             }
             final String defined = sub.getParamOrDefault("Defined", "");
-            if ((defined.contains("OppNon") || defined.contains("Opponent") || defined.contains("TriggeredPlayer"))
-                    && amount(sub, "LifeAmount") >= ai.getLife()) {
+            // During payoff prediction, RepeatEach has not yet remembered the player asked to sacrifice.
+            final boolean sameRememberedPlayer = "Player.IsRemembered".equals(defined)
+                    && defined.equals(sa.getParam("Defined"));
+            if ((sameRememberedPlayer || defined.contains("OppNon") || defined.contains("Opponent")
+                    || defined.contains("TriggeredPlayer"))
+                    && AbilityUtils.calculateAmount(sub.getHostCard(), sub.getParam("LifeAmount"), sub) >= ai.getLife()) {
                 return true;
             }
         }
