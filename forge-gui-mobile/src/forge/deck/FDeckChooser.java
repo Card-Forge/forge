@@ -415,14 +415,44 @@ public class FDeckChooser extends FScreen {
             editDeck(deck);
             break;
         default:
-            final DeckType fallbackType = lstDecks.getGameType() == GameType.DeckManager ? DeckType.CONSTRUCTED_DECK : DeckType.CUSTOM_DECK;
+            final GameType storageType;
+            final DeckType fallbackType;
+            if (lstDecks.getGameType() != GameType.DeckManager) {
+                storageType = lstDecks.getGameType();
+                fallbackType = DeckType.CUSTOM_DECK;
+            } else if (deck.getDeck().has(DeckSection.Commander)) {
+                // The Deck Manager has no variant of its own, and some commander decks are listed with constructed precons
+                storageType = GameType.Commander;
+                fallbackType = DeckType.COMMANDER_DECK;
+            } else {
+                storageType = GameType.Constructed;
+                fallbackType = DeckType.CONSTRUCTED_DECK;
+            }
+            final IStorage<Deck> storage;
+            switch (storageType) {
+                case Commander:
+                case DuelCommander:
+                    storage = FModel.getDecks().getCommander();
+                    break;
+                case Brawl:
+                    storage = FModel.getDecks().getBrawl();
+                    break;
+                case TinyLeaders:
+                    storage = FModel.getDecks().getTinyLeaders();
+                    break;
+                case Oathbreaker:
+                    storage = FModel.getDecks().getOathbreaker();
+                    break;
+                default:
+                    storage = FModel.getDecks().getConstructed();
+                    break;
+            }
 
             //see if deck with selected name exists already
-            final IStorage<Deck> decks = FModel.getDecks().getConstructed();
-            Deck existingDeck = decks.get(deck.getName());
+            Deck existingDeck = storage.get(deck.getName());
             if (existingDeck != null) {
                 setSelectedDeckType(fallbackType);
-                editDeck(new DeckProxy(existingDeck, "Constructed", lstDecks.getGameType(), decks));
+                editDeck(new DeckProxy(existingDeck, "Constructed", lstDecks.getGameType(), storage));
                 return;
             }
 
@@ -432,26 +462,6 @@ public class FDeckChooser extends FScreen {
                     Forge.getLocalizer().getMessage("lblDuplicateDeck"), Forge.getLocalizer().getMessage("lblDuplicate"), Forge.getLocalizer().getMessage("lblCancel"), result -> {
                         if (result) {
                             Deck copiedDeck = (Deck)deck.getDeck().copyTo(deck.getName());
-                            IStorage<Deck> storage;
-
-                            switch(lstDecks.getGameType()) {
-                                case Commander:
-                                case DuelCommander:
-                                    storage = FModel.getDecks().getCommander();
-                                    break;
-                                case Brawl:
-                                    storage = FModel.getDecks().getBrawl();
-                                    break;
-                                case TinyLeaders:
-                                    storage = FModel.getDecks().getTinyLeaders();
-                                    break;
-                                case Oathbreaker:
-                                    storage = FModel.getDecks().getOathbreaker();
-                                    break;
-                                default:
-                                    storage = FModel.getDecks().getConstructed();
-                                    break;
-                            }
                             storage.add(copiedDeck);
                             setSelectedDeckType(fallbackType);
                             editDeck(new DeckProxy(copiedDeck, "Constructed", lstDecks.getGameType(), storage));
@@ -1273,6 +1283,9 @@ public class FDeckChooser extends FScreen {
     public DeckType getSelectedDeckType() { return selectedDeckType; }
     public void setSelectedDeckType(DeckType selectedDeckType0) {
         refreshDecksList(selectedDeckType0, false, null);
+        if (lstDecks.getGameType() == GameType.DeckManager) {
+            DeckPreferences.setSelectedDeckType(selectedDeckType0);
+        }
     }
 
     public DeckManager getLstDecks() { return lstDecks; }
@@ -1457,7 +1470,8 @@ public class FDeckChooser extends FScreen {
         if (userDeck == null) { return; }
 
         if (selectedDeckType == DeckType.COMMANDER_DECK || selectedDeckType == DeckType.NET_COMMANDER_DECK
-                || selectedDeckType == DeckType.NET_ARCHIVE_COMMANDER_DECK) {
+                || selectedDeckType == DeckType.NET_ARCHIVE_COMMANDER_DECK || selectedDeckType == DeckType.PRECON_COMMANDER_DECK
+                || (selectedDeckType == DeckType.PRECONSTRUCTED_DECK && userDeck.has(DeckSection.Commander))) {
             //cannot create gauntlet for commander decks, so just start single match
             testVariantDeck(userDeck, GameType.Commander);
             return;
