@@ -484,6 +484,14 @@ public final class CardFlightOverlay {
         }
     }
 
+    // fieldH is the card's height on the battlefield, so the name shade doesn't switch on or off mid-flight
+    private static void drawFlyingCard(Graphics g, CardView card, float x, float y, float w, float h, float fieldH) {
+        CardRenderer.drawCard(g, card, x, y, w, h, CardStackPosition.Top, false, false, true);
+        if (CardRenderer.hasNameShade(card, fieldH / FCardPanel.ASPECT_RATIO, fieldH)) {
+            CardRenderer.drawNameShade(g, x, y, w, h);
+        }
+    }
+
     private static void drawEnter(Graphics g, Flight f, float t) {
         float cx, cy, h, angle;
         float alpha = 1f;
@@ -529,8 +537,7 @@ public final class CardFlightOverlay {
         float w = h / FCardPanel.ASPECT_RATIO;
         if (alpha < 1f) { g.setAlphaComposite(alpha); }
         g.startRotateTransform(cx, cy, angle);
-        CardRenderer.drawCard(g, f.card, cx - w / 2, cy - h / 2, w, h,
-                CardStackPosition.Top, false, false, true);
+        drawFlyingCard(g, f.card, cx - w / 2, cy - h / 2, w, h, f.toH);
         g.endTransform();
         if (alpha < 1f) { g.resetAlphaComposite(); }
     }
@@ -566,8 +573,7 @@ public final class CardFlightOverlay {
         if (alpha < 1f) { g.setAlphaComposite(alpha); }
         if (angle != 0f) { g.startRotateTransform(cx, cy, angle); }
 
-        CardRenderer.drawCard(g, f.card, cx - w / 2, cy - h / 2, w, h,
-                CardStackPosition.Top, false, false, true);
+        drawFlyingCard(g, f.card, cx - w / 2, cy - h / 2, w, h, f.fromH);
         if (redAlpha > 0f) {
             RED.a = redAlpha;
             g.fillRect(RED, cx - w / 2, cy - h / 2, w, h);
