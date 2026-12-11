@@ -14,7 +14,6 @@ import forge.localinstance.properties.ForgeNetPreferences;
 import forge.gui.GuiBase;
 import forge.gui.interfaces.IGuiGame;
 import forge.gui.interfaces.ILobbyView;
-import forge.gui.util.SOptionPane;
 import forge.interfaces.ILobbyListener;
 import forge.interfaces.IUpdateable;
 import forge.localinstance.properties.ForgeConstants;
@@ -30,19 +29,6 @@ import java.util.List;
 
 public class NetConnectUtil {
     private NetConnectUtil() { }
-
-    /**
-     * Prompt for the server address to join. Returns null if cancelled, or the address string.
-     */
-    public static String getJoinServerUrl() {
-        final String url = SOptionPane.showInputDialog(
-                Localizer.getInstance().getMessage("lblEnterServerAddress"),
-                Localizer.getInstance().getMessage("lblJoinGame"));
-        if (url == null || url.isEmpty()) { return null; }
-
-        ensurePlayerName();
-        return url;
-    }
 
     /**
      * Ensure the player name is set before connecting.
@@ -135,6 +121,11 @@ public class NetConnectUtil {
             this.urls = urls;
             this.starIndex = starIndex;
         }
+    }
+
+    public static String suggestedPublicHost() {
+        final String external = FServerManager.getExternalAddress();
+        return external == null ? "" : external;
     }
 
     public static ServerAddressList collectHostedServerAddresses() {

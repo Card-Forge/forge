@@ -11,10 +11,12 @@ import javax.swing.SwingConstants;
 import forge.deckchooser.FDeckChooser;
 import forge.gamemodes.match.GameLobby;
 import forge.gamemodes.net.IOnlineLobby;
+import forge.gamemodes.net.NetConnectUtil;
 import forge.gamemodes.net.client.FGameClient;
 import forge.gamemodes.net.server.FServerManager;
 import forge.gamemodes.net.server.HostingServer;
 import forge.gui.FNetOverlay;
+import forge.gui.FThreads;
 import forge.gui.framework.DragCell;
 import forge.gui.framework.DragTab;
 import forge.gui.framework.EDocID;
@@ -155,12 +157,31 @@ public enum VSubmenuOnlineLobby implements IVSubmenu<CSubmenuOnlineLobby>, IOnli
         pnlTitle.removeAll();
         pnlTitle.setOpaque(false);
         final boolean hosting = HostingServer.isHosting();
-        pnlTitle.add(lobby.getLblTitle(), "w 95%, h 40px!, gap 0 0 15px 15px, span " + (hosting ? "3" : "2"));
+        pnlTitle.add(lobby.getLblTitle(), "w 95%, h 40px!, gap 0 0 15px 15px, span " + (hosting ? "4" : "2"));
         if (hosting) {
             FButton btnServerUrl = new FButton(Localizer.getInstance().getMessage("lblServerURL"));
             btnServerUrl.setFont(FSkin.getRelativeFont(14));
             pnlTitle.add(btnServerUrl, "w 150!, h 35!, gap 10 10 0 0, align right");
             btnServerUrl.addActionListener(e -> CSubmenuOnlineLobby.showServerAddressesDialog());
+            final Localizer localizer = Localizer.getInstance();
+            final var publicLobby = FServerManager.getInstance().getPublicLobby();
+            final FButton publish = new FButton();
+            publish.setFont(FSkin.getRelativeFont(14));
+            final Runnable showListing = () -> {
+                if (publicLobby.isListed()) {
+                    publish.setText(localizer.getMessage("lblForgeLobbyPublicIndicator"));
+                    publish.setForeground(PublicLobbyDialogs.PUBLIC);
+                } else {
+                    publish.setText(localizer.getMessage("lblForgeLobbyPublish"));
+                    publish.setForeground(FSkin.getColor(FSkin.Colors.CLR_TEXT));
+                }
+            };
+            showListing.run();
+            publish.addActionListener(e -> FThreads.invokeInBackgroundThread(() -> {
+                final String host = NetConnectUtil.suggestedPublicHost();
+                FThreads.invokeInEdtLater(() -> PublicLobbyDialogs.publish(host, showListing));
+            }));
+            pnlTitle.add(publish, "w 150!, h 35!, gap 10 10 0 0, align right");
         }
         pnlTitle.add(btnStop, "gap 10 10 0 0, align right");
         container.add(pnlTitle,"w 80%, gap 0 0 0 0, al right, pushx");
