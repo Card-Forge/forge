@@ -77,7 +77,7 @@ final class EngineParams {
         Map<String, Set<String>> origins = origins(scanner.callGraph(false), scanner.callGraph(true));
         Set<String> declaring = new TreeSet<>();
         CardScriptParams.FRAMEWORK.forEach(c -> declaring.add(c.getName().replace('.', '/')));
-        // AI helpers read effect params of other abilities too (e.g. the stack); only AI-only hints count
+        // AI and human controller code read effect params of other abilities too (e.g. the stack); only their own hints count
         Set<String> effectOwn = new TreeSet<>();
         for (Read r : reads) {
             String cls = outer(r.cls());
@@ -98,7 +98,7 @@ final class EngineParams {
             if (r.kind() != ParamReadScanner.Kind.READ && r.kind() != ParamReadScanner.Kind.VALID) {
                 continue;
             }
-            if (r.context() == ParamReadScanner.Context.ABILITY && isAi(cls) && handlerBase(cls) == null
+            if (r.context() == ParamReadScanner.Context.ABILITY && (isAi(cls) || isPlayer(cls)) && handlerBase(cls) == null
                     && !declaring.contains(cls) && effectOwn.contains(r.name())) {
                 continue;
             }
@@ -285,6 +285,10 @@ final class EngineParams {
 
     private static boolean isAi(String cls) {
         return cls.startsWith("forge/ai/");
+    }
+
+    private static boolean isPlayer(String cls) {
+        return cls.startsWith("forge/player/");
     }
 
     private static Class<?> loadHandlerBase(String cls) {
