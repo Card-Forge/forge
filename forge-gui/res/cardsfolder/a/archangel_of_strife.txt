@@ -9,5 +9,7 @@ SVar:WarChoice:DB$ Bookkeeping | Defined$ Remembered | NoteCards$ Self | NoteCar
 SVar:PeaceChoice:DB$ Bookkeeping | Defined$ Remembered | NoteCards$ Self | NoteCardsFor$ Peace | SpellDescription$ Peace
 S:Mode$ Continuous | AffectedZone$ Battlefield | Affected$ Creature.ControlledBy Player.NotedForWar | AddPower$ 3 | Description$ Creatures controlled by players who chose war get +3/+0.
 S:Mode$ Continuous | AffectedZone$ Battlefield | Affected$ Creature.ControlledBy Player.NotedForPeace | AddToughness$ 3 | Description$ Creatures controlled by players who chose peace get +0/+3.
+T:Mode$ ChangesZone | Origin$ Battlefield | Destination$ Any | ValidCard$ Card.Self | Execute$ TrigRemoveNote | Static$ True
+SVar:TrigRemoveNote:DB$ Bookkeeping | Defined$ Player | NoteCards$ Self | RemoveNotedCardFor$ War,Peace
 AI:RemoveDeck:Random
 Oracle:Flying\nAs Archangel of Strife enters, each player chooses war or peace.\nCreatures controlled by players who chose war get +3/+0.\nCreatures controlled by players who chose peace get +0/+3.
