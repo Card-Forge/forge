@@ -80,6 +80,12 @@ public class PlayerControllerAi extends PlayerController {
         return pilotsNonAggroDeck;
     }
 
+    /** Whether an evaluation over this many attacker and blocker pairs may take approximate shortcuts under this AI's profile. */
+    public boolean takesShortcuts(final int pairs) {
+        final int threshold = brains.getIntProperty(AiProps.SHORTCUT_MIN_PAIRS);
+        return threshold >= 0 && pairs >= threshold;
+    }
+
     // lets mana triggered while paying, like Fertile Ground's, take this shard's color
     public void runPayingShard(ManaCostShard shard, Runnable proc) {
         ManaCostShard previous = shardBeingPaid;

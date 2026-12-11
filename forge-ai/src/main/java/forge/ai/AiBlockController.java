@@ -19,6 +19,9 @@ package forge.ai;
 
 import java.util.*;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
+
+import com.google.common.collect.Table;
 
 import com.google.common.collect.Lists;
 import forge.card.CardStateName;
@@ -36,10 +39,15 @@ import forge.game.combat.Combat;
 import forge.game.combat.CombatUtil;
 import forge.game.cost.Cost;
 import forge.game.keyword.Keyword;
+import forge.game.keyword.KeywordInterface;
 import forge.game.player.Player;
+import forge.game.replacement.ReplacementEffect;
+import forge.game.replacement.ReplacementType;
 import forge.game.spellability.SpellAbility;
+import forge.game.staticability.StaticAbility;
 import forge.game.staticability.StaticAbilityAssignCombatDamageAsUnblocked;
 import forge.game.staticability.StaticAbilityCantAttackBlock;
+import forge.game.staticability.StaticAbilityMode;
 import forge.game.staticability.StaticAbilityMustBlock;
 import forge.game.trigger.Trigger;
 import forge.game.trigger.TriggerType;
@@ -73,20 +81,179 @@ public class AiBlockController {
     private boolean lifeInDanger = false;
 
     // set to true when AI is predicting a blocking for another player so it doesn't use hidden information
-    private boolean checkingOther = false;
+    private final boolean checkingOther;
 
-    public AiBlockController(Player p, boolean checkingOther) {
-        this.checkingOther = checkingOther;
+    // the AI whose profile decides whether this assignment may take shortcuts
+    private final Player decider;
+
+    public AiBlockController(Player p, Player decider) {
+        this.checkingOther = decider != p;
+        this.decider = decider;
         ai = p;
     }
 
+    /**
+     * Blockers that give the same answers to the combat predicates are interchangeable to them,
+     * so the expensive ones are evaluated once per class rather than once per card. Built once
+     * per assignment, covering every candidate. Null when the deciding AI is not taking
+     * shortcuts, and every predicate is then evaluated per card.
+     */
+    private Map<Card, Integer> blockerClass;
+
+    /**
+     * Tests that other cards apply to a blocker: attackers' block requirements, damage prevention
+     * and block costs. Blockers in one class must pass the same ones. A filter hosted by the blocker
+     * itself is skipped, because its own abilities are already keyed by name and granted traits.
+     */
+    private List<Predicate<Card>> collectBlockerFilters(final CardCollectionView combatants) {
+        final List<Predicate<Card>> filters = new ArrayList<>();
+        for (final Card a : combatants) {
+            for (final KeywordInterface inst : a.getKeywords()) {
+                final String kw = inst.getOriginal();
+                final String valid = kw.startsWith("MustBeBlockedBy ") ? kw.substring("MustBeBlockedBy ".length())
+                        : kw.startsWith("MustBeBlockedByAll") ? kw.split(":")[1] : null;
+                if (valid != null) {
+                    filters.add(c -> c.isValid(valid, null, null, null));
+                }
+            }
+        }
+        for (final Card host : ai.getGame().getCardsIn(ZoneType.STATIC_ABILITIES_SOURCE_ZONES)) {
+            for (final ReplacementEffect re : host.getReplacementEffects()) {
+                if (!ReplacementType.DamageDone.equals(re.getMode())
+                        || (!re.hasParam("PreventionEffect") && !re.hasParam("Prevent"))) {
+                    continue;
+                }
+                for (final String param : List.of("ValidTarget", "ValidSource")) {
+                    if (re.hasParam(param)) {
+                        filters.add(c -> c != host && re.matchesValidParam(param, c));
+                    }
+                }
+                if (re.hasParam("RelativeToSource")) {
+                    // the blocker may be the damaged card or the source, against each attacker
+                    final String[] relative = re.getParam("RelativeToSource").split(",");
+                    for (final Card a : combatants) {
+                        filters.add(c -> c != host && re.matchesValid(c, relative, a));
+                        filters.add(c -> c != host && re.matchesValid(a, relative, c));
+                    }
+                }
+            }
+            for (final StaticAbility st : host.getStaticAbilities()) {
+                if (st.checkMode(StaticAbilityMode.CantBlockUnless) && st.hasParam("ValidCard")) {
+                    filters.add(c -> c != host && st.matchesValidParam("ValidCard", c));
+                }
+            }
+        }
+        for (final Card host : ai.getCardsIn(ZoneType.Battlefield)) {
+            for (final SpellAbility sa : host.getSpellAbilities()) {
+                if (sa.getApi() == ApiType.PreventDamage && sa.hasParam("Defined")) {
+                    final CardCollection named = AbilityUtils.getDefinedCards(host, sa.getParam("Defined"), sa);
+                    filters.add(c -> c != host && named.contains(c));
+                }
+            }
+        }
+        return filters;
+    }
+
+    Map<Card, Integer> buildBlockerClasses(final Combat combat, final List<Card> possibleBlockers) {
+        final CardCollectionView combatants = combat.getAttackers();
+        final List<Predicate<Card>> filters = collectBlockerFilters(combatants);
+        final Map<String, Integer> ids = new HashMap<>();
+        final Map<Card, Integer> classes = new IdentityHashMap<>();
+        for (final Card b : possibleBlockers) {
+            classes.put(b, ids.computeIfAbsent(signature(b, combatants, filters), k -> ids.size()));
+        }
+        return classes;
+    }
+
+    /**
+     * Everything the block predicates read that does not change during one assignment. The
+     * engine's own legality answers cover evasion and restrictions; the rest is state the
+     * combat arithmetic reads but no legality answer reflects, such as marked damage.
+     */
+    private String signature(final Card c, final CardCollectionView combatants, final List<Predicate<Card>> filters) {
+        // anything carrying its own attachments or hidden identity stands on its own
+        if (!c.getAttachedCards().isEmpty() || c.isFaceDown() || c.hasPerpetual()) {
+            return "self" + c.getId();
+        }
+        final StringBuilder sb = new StringBuilder();
+        sb.append(c.getName()).append('|').append(c.getNetPower()).append('/').append(c.getNetToughness());
+        sb.append('|').append(c.getNetCombatDamage());
+        sb.append('|').append(ComputerUtilCombat.combatantCantBeDestroyed(ai, c) ? 1 : 0);
+        sb.append('|').append(c.getDamage()).append('+').append(c.getTotalAssignedDamage());
+        sb.append('|').append(c.getCounters());
+        sb.append('|').append(c.getType());
+        sb.append('|').append(c.canBlockAny() ? 1 : 0).append('/').append(c.canBlockAdditional());
+        for (final Card m : c.getMustBlockCards()) {
+            sb.append('|').append(m.getId());
+        }
+        final List<KeywordInterface> kws = c.getKeywords();
+        final String[] text = new String[kws.size()];
+        for (int i = 0; i < kws.size(); i++) {
+            text[i] = kws.get(i).getOriginal();
+        }
+        Arrays.sort(text);
+        sb.append('|').append(Arrays.toString(text));
+        final List<String> hidden = new ArrayList<>();
+        for (final String h : c.getHiddenExtrinsicKeywords()) {
+            hidden.add(h);
+        }
+        Collections.sort(hidden);
+        sb.append('|').append(hidden);
+        // granted triggers and abilities are keyed by the effect granting them, which every card it affects shares
+        for (final Table<Long, Long, ?> traits : List.<Table<Long, Long, ?>>of(c.getChangedCardTraitsByText(), c.getChangedCardTraits())) {
+            for (final Table.Cell<Long, Long, ?> t : traits.cellSet()) {
+                sb.append('|').append(t.getRowKey()).append(':').append(t.getColumnKey());
+            }
+            sb.append('/');
+        }
+        for (final Card a : combatants) {
+            sb.append(CombatUtil.canBlock(a, c) ? '1' : '0');
+        }
+        sb.append('|');
+        for (final Predicate<Card> f : filters) {
+            sb.append(f.test(c) ? '1' : '0');
+        }
+        return sb.toString();
+    }
+
+    /**
+     * Class plus the part of the blocker's state that moves as blockers are assigned: which
+     * attackers it is already committed to.
+     */
+    private String memoKey(final Combat combat, final Card blocker) {
+        List<Integer> committed = Collections.emptyList();
+        if (combat != null) {
+            final CardCollection blocked = combat.getAttackersBlockedBy(blocker);
+            if (!blocked.isEmpty()) {
+                committed = new ArrayList<>(blocked.size());
+                for (final Card a : blocked) {
+                    committed.add(a.getId());
+                }
+                Collections.sort(committed);
+            }
+        }
+        return blockerClass.get(blocker) + "#" + committed;
+    }
+
+    private boolean memo(final String predicate, final Combat combat, final Card blocker, final Supplier<Boolean> exact) {
+        if (blockerClass == null) {
+            return exact.get();
+        }
+        return AiCache.memo(AiCache.Scope.CALL, predicate, memoKey(combat, blocker), exact);
+    }
+
     // finds the creatures able to block the attacker
-    private static List<Card> getPossibleBlockers(final Combat combat, final Card attacker, final List<Card> blockersLeft, final boolean solo) {
+    private List<Card> getPossibleBlockers(final Combat combat, final Card attacker, final List<Card> blockersLeft, final boolean solo) {
         final List<Card> blockers = new ArrayList<>();
+        AiCache.clear(AiCache.Scope.CALL);
 
         for (final Card blocker : blockersLeft) {
             // if the blocker can block a creature with lure it can't block a creature without
-            if (CombatUtil.canBlock(attacker, blocker, combat)) {
+            // canBlock with a combat also reads how far the blocker is already committed, so
+            // that goes in the key while the class covers everything stable about the card
+            final boolean answer = memo("canBlock", combat, blocker,
+                    () -> CombatUtil.canBlock(attacker, blocker, combat));
+            if (answer) {
                 boolean cantBlockAlone = blocker.hasKeyword("CARDNAME can't attack or block alone.") || blocker.hasKeyword("CARDNAME can't block alone.");
                 if (solo && cantBlockAlone) {
                     continue;
@@ -104,8 +271,11 @@ public class AiBlockController {
 
         // Usually don't check attacker static abilities at this point since the attackers have already attacked and, thus,
         // their P/T modifiers are active and are counted as a part of getNetPower/getNetToughness unless we're simulating an outcome outside of real combat
+        AiCache.clear(AiCache.Scope.CALL);
         for (final Card b : blockersLeft) {
-            if (!ComputerUtilCombat.canDestroyBlocker(ai, b, attacker, combat, false, attacker.getGame().getPhaseHandler().inCombat())) {
+            final boolean answer = memo("blockerSurvives", combat, b,
+                    () -> !ComputerUtilCombat.canDestroyBlocker(ai, b, attacker, combat, false, attacker.getGame().getPhaseHandler().inCombat()));
+            if (answer) {
                 blockers.add(b);
             }
         }
@@ -118,8 +288,11 @@ public class AiBlockController {
 
         // Usually don't check attacker static abilities at this point since the attackers have already attacked and, thus,
         // their P/T modifiers are active and are counted as a part of getNetPower/getNetToughness unless we're simulating an outcome outside of real combat
+        AiCache.clear(AiCache.Scope.CALL);
         for (final Card b : blockersLeft) {
-            if (ComputerUtilCombat.canDestroyAttacker(ai, attacker, b, combat, false, attacker.getGame().getPhaseHandler().inCombat())) {
+            final boolean answer = memo("blockerKills", combat, b,
+                    () -> ComputerUtilCombat.canDestroyAttacker(ai, attacker, b, combat, false, attacker.getGame().getPhaseHandler().inCombat()));
+            if (answer) {
                 blockers.add(b);
             }
         }
@@ -1118,6 +1291,8 @@ public class AiBlockController {
         if (attackers.isEmpty()) {
             return;
         }
+        blockerClass = decider.getController() instanceof PlayerControllerAi aic && aic.takesShortcuts(attackers.size() * possibleBlockers.size())
+                ? buildBlockerClasses(combat, possibleBlockers) : null;
 
         clearBlockers(combat, possibleBlockers);
 
