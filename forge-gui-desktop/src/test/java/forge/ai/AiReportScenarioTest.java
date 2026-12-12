@@ -4436,6 +4436,31 @@ public class AiReportScenarioTest extends AITest {
                     final int charges = resolved == null ? 0 : resolved.getCounters(CounterEnumType.CHARGE);
                     return charges == 2 ? null : "Chalice entered with " + charges + " charge counters instead of 2" + c.trace;
                 }));
+        // Exiling from an opponent's hand or library: ChangeZoneAi's "exiling or bouncing" pick took the opponent's worst card,
+        // because PlayerControllerAi passes the AI itself as the zone's player
+        l.add(new Scenario("opponent-hidden-zone-pick", "Tidehollow Sculler exiles the castable Shivan Dragon, not Llanowar Elves", Fid.EXACT, M1, true,
+                c -> { c.bf("Plains", c.ai); c.bf("Swamp", c.ai); c.bf("Mountain", 6, c.opp); c.hand("Shivan Dragon", c.opp); c.hand("Llanowar Elves", c.opp); c.hand("Forest", c.opp); },
+                c -> {
+                    final SpellAbility cast = c.hand("Tidehollow Sculler", c.ai).getFirstSpellAbility();
+                    cast.setActivatingPlayer(c.ai);
+                    c.decisions++; // the enter trigger's target and pick are the AI controller's
+                    c.resolve(cast);
+                    final List<String> exiled = c.opp.getCardsIn(ZoneType.Exile).stream().map(Card::getName).collect(Collectors.toList());
+                    return exiled.equals(List.of("Shivan Dragon")) ? null : "exiled " + exiled;
+                }));
+        // The same pick from a battlefield with cards of both players: the opponent's best card, never the AI's own,
+        // whichever card the shuffle puts first
+        l.add(new Scenario("mixed-controller-battlefield-pick", "Drake Familiar returns the opponent's Moat, not the AI's Doubling Season", Fid.EXACT, M1, true,
+                c -> { c.bf("Island", 2, c.ai); c.bf("Doubling Season", c.ai); c.bf("Moat", c.opp); c.bf("High Ground", c.opp); },
+                c -> {
+                    final SpellAbility cast = c.hand("Drake Familiar", c.ai).getFirstSpellAbility();
+                    cast.setActivatingPlayer(c.ai);
+                    c.decisions++; // the enter trigger's pick is the AI controller's
+                    c.resolve(cast);
+                    final List<String> returned = c.game.getPlayers().stream().flatMap(p -> p.getCardsIn(ZoneType.Hand).stream())
+                            .filter(Card::isEnchantment).map(Card::getName).collect(Collectors.toList());
+                    return returned.equals(List.of("Moat")) ? null : "returned " + returned;
+                }));
         return l;
     }
 
