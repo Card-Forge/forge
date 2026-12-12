@@ -71,7 +71,7 @@ final class TappedOutDeckUrlProvider implements DeckUrlProvider {
                 appendCardLine(currentSection, trimmed);
             }
         }
-        if (commanders.isEmpty() && main.isEmpty() && sideboard.isEmpty()) {
+        if (commanders.length() == 0 && main.length() == 0 && sideboard.length() == 0) {
             throw new IOException(localizer.getMessage("lblNoPlayableCardsInDeckUrl", PROVIDER_NAME));
         }
         final StringBuilder out = new StringBuilder();
