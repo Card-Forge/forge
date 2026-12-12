@@ -1360,4 +1360,19 @@ public abstract class SpellAbilityEffect implements IHasForgeParams {
         movedCard.setExiledBy(exiler);
         movedCard.setExiledSA(cause);
     }
+
+    /**
+     * Returns true if {@code movedCard} reached {@code destination} via this move rather than
+     * being prevented or replaced by another zone change (e.g. Opposition Agent, Rest in Peace).
+     * Battlefield replacements whose destination remains the battlefield still count.
+     */
+    protected static boolean didMoveToDestination(final Card movedCard, final ZoneType destination, final Map<AbilityKey, Object> moveParams) {
+        if (movedCard == null || destination == null || !movedCard.getZone().is(destination)) {
+            return false;
+        }
+        if (destination == ZoneType.Battlefield) {
+            return true;
+        }
+        return moveParams == null || !moveParams.containsKey(AbilityKey.ReplacementResult);
+    }
 }

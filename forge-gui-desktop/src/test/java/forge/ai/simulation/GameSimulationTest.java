@@ -15,6 +15,7 @@ import forge.game.keyword.Keyword;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
 import forge.game.replacement.ReplacementEffect;
+import forge.game.spellability.OptionalCost;
 import forge.game.spellability.SpellAbility;
 import forge.game.zone.ZoneType;
 import forge.util.StreamUtil;
@@ -3231,5 +3232,188 @@ public class GameSimulationTest extends SimulationTest {
         }
         AssertJUnit.fail("no mana-adding activated ability found on " + c.getName());
         return null;
+    }
+
+    @Test
+    public void testBeseechTheMirrorWithOppositionAgent() {
+        // Bargained Beseech the Mirror vs Opposition Agent:
+        // The found card is exiled face-up by Opposition Agent and remains playable by opp;
+        // Beseech cannot cast it or put it into its caster's hand.
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(0);
+        Player opp = game.getPlayers().get(1);
+        addCard("Opposition Agent", opp);
+        Card beseech = createCard("Beseech the Mirror", p);
+        game.getStackZone().add(beseech);
+        addCardToZone("Grizzly Bears", p, ZoneType.Library);
+
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN1, p);
+        game.getAction().checkStateEffects(true);
+
+        SpellAbility sa = beseech.getFirstSpellAbility().copy(p);
+        sa.setActivatingPlayer(p);
+        sa.addOptionalCost(OptionalCost.Bargain);
+        game.getStack().add(sa);
+        while (!game.getStack().isEmpty()) {
+            game.getStack().resolveStack();
+        }
+        game.getAction().checkStateEffects(true);
+
+        AssertJUnit.assertEquals(0, p.getCardsIn(ZoneType.Hand).size());
+        AssertJUnit.assertEquals(0, countCardsWithName(game, "Grizzly Bears", ZoneType.Battlefield));
+        CardCollectionView exiled = p.getCardsIn(ZoneType.Exile);
+        AssertJUnit.assertEquals(1, exiled.size());
+        Card exiledCard = exiled.get(0);
+        AssertJUnit.assertEquals("Grizzly Bears", exiledCard.getName());
+        AssertJUnit.assertFalse("Card exiled by Opposition Agent must stay face up", exiledCard.isFaceDown());
+        AssertJUnit.assertFalse("Opposition Agent controller should have MayPlay on the exiled card",
+                exiledCard.mayPlay(opp).isEmpty());
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN1, opp);
+        game.getAction().checkStateEffects(true);
+        AssertJUnit.assertFalse("Opposition Agent controller should be able to cast the exiled card on their main phase",
+                exiledCard.getAllPossibleAbilities(opp, true).isEmpty());
+    }
+
+    @Test
+    public void testBeseechTheMirrorUnbargainedWithOppositionAgent() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(0);
+        Player opp = game.getPlayers().get(1);
+        addCard("Opposition Agent", opp);
+        Card beseech = createCard("Beseech the Mirror", p);
+        game.getStackZone().add(beseech);
+        addCardToZone("Grizzly Bears", p, ZoneType.Library);
+
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN1, p);
+        game.getAction().checkStateEffects(true);
+
+        SpellAbility sa = beseech.getFirstSpellAbility().copy(p);
+        sa.setActivatingPlayer(p);
+        game.getStack().add(sa);
+        game.getStack().resolveStack();
+        game.getAction().checkStateEffects(true);
+
+        AssertJUnit.assertEquals(0, p.getCardsIn(ZoneType.Hand).size());
+        AssertJUnit.assertEquals(1, p.getCardsIn(ZoneType.Exile).size());
+        Card exiledCard = p.getCardsIn(ZoneType.Exile).get(0);
+        AssertJUnit.assertEquals("Grizzly Bears", exiledCard.getName());
+        AssertJUnit.assertFalse(exiledCard.isFaceDown());
+    }
+
+    @Test
+    public void testChangeZoneReplacedMoveVariants() {
+        // Control: bargained Beseech without Opposition Agent casts the <=4 MV card
+        {
+            Game game = initAndCreateGame();
+            Player p = game.getPlayers().get(0);
+            Card beseech = createCard("Beseech the Mirror", p);
+            game.getStackZone().add(beseech);
+            addCardToZone("Grizzly Bears", p, ZoneType.Library);
+            game.getPhaseHandler().devModeSet(PhaseType.MAIN1, p);
+            game.getAction().checkStateEffects(true);
+
+            SpellAbility sa = beseech.getFirstSpellAbility().copy(p);
+            sa.setActivatingPlayer(p);
+            sa.addOptionalCost(OptionalCost.Bargain);
+            game.getStack().add(sa);
+            while (!game.getStack().isEmpty()) {
+                game.getStack().resolveStack();
+            }
+            game.getAction().checkStateEffects(true);
+
+            AssertJUnit.assertEquals(1, countCardsWithName(game, "Grizzly Bears", ZoneType.Battlefield));
+            AssertJUnit.assertEquals(0, p.getCardsIn(ZoneType.Exile).size());
+        }
+
+        // Rampaging Growth + Opposition Agent: land is exiled instead of entering and is not animated
+        {
+            Game game = initAndCreateGame();
+            Player p = game.getPlayers().get(0);
+            Player opp = game.getPlayers().get(1);
+            addCard("Opposition Agent", opp);
+            Card growth = createCard("Rampaging Growth", p);
+            game.getStackZone().add(growth);
+            addCardToZone("Forest", p, ZoneType.Library);
+            game.getPhaseHandler().devModeSet(PhaseType.MAIN1, p);
+            game.getAction().checkStateEffects(true);
+
+            SpellAbility sa = growth.getFirstSpellAbility().copy(p);
+            sa.setActivatingPlayer(p);
+            game.getStack().add(sa);
+            game.getStack().resolveStack();
+            game.getAction().checkStateEffects(true);
+
+            AssertJUnit.assertEquals(0, countCardsWithName(game, "Forest", ZoneType.Battlefield));
+            AssertJUnit.assertEquals(1, p.getCardsIn(ZoneType.Exile).size());
+            AssertJUnit.assertFalse(p.getCardsIn(ZoneType.Exile).get(0).isCreature());
+        }
+
+        // Goryo's Vengeance + Xantcha: battlefield replacement still puts it onto the battlefield
+        // and Goryo's Vengeance still grants haste
+        {
+            Game game = initAndCreateGame();
+            Player p = game.getPlayers().get(0);
+            Card xantcha = addCardToZone("Xantcha, Sleeper Agent", p, ZoneType.Graveyard);
+            Card goryo = createCard("Goryo's Vengeance", p);
+            game.getStackZone().add(goryo);
+            game.getPhaseHandler().devModeSet(PhaseType.MAIN1, p);
+            game.getAction().checkStateEffects(true);
+
+            SpellAbility sa = goryo.getFirstSpellAbility().copy(p);
+            sa.setActivatingPlayer(p);
+            sa.getTargets().add(xantcha);
+            game.getStack().add(sa);
+            game.getStack().resolveStack();
+            game.getAction().checkStateEffects(true);
+
+            Card bfXantcha = findCardWithName(game, "Xantcha, Sleeper Agent");
+            AssertJUnit.assertNotNull(bfXantcha);
+            AssertJUnit.assertTrue(bfXantcha.hasKeyword(Keyword.HASTE));
+        }
+
+        // Goryo's Vengeance + Containment Priest: exiled instead, not granted haste
+        {
+            Game game = initAndCreateGame();
+            Player p = game.getPlayers().get(0);
+            Player opp = game.getPlayers().get(1);
+            addCard("Containment Priest", opp);
+            Card isamaru = addCardToZone("Isamaru, Hound of Konda", p, ZoneType.Graveyard);
+            Card goryo = createCard("Goryo's Vengeance", p);
+            game.getStackZone().add(goryo);
+            game.getPhaseHandler().devModeSet(PhaseType.MAIN1, p);
+            game.getAction().checkStateEffects(true);
+
+            SpellAbility sa = goryo.getFirstSpellAbility().copy(p);
+            sa.setActivatingPlayer(p);
+            sa.getTargets().add(isamaru);
+            game.getStack().add(sa);
+            game.getStack().resolveStack();
+            game.getAction().checkStateEffects(true);
+
+            AssertJUnit.assertNull(findCardWithName(game, "Isamaru, Hound of Konda"));
+            AssertJUnit.assertEquals(1, p.getCardsIn(ZoneType.Exile).size());
+            AssertJUnit.assertFalse(p.getCardsIn(ZoneType.Exile).get(0).hasKeyword(Keyword.HASTE));
+        }
+
+        // Grenzo, Dungeon Warden + Rest in Peace: exiled instead of graveyard, cannot return to battlefield
+        {
+            Game game = initAndCreateGame();
+            Player p = game.getPlayers().get(0);
+            Player opp = game.getPlayers().get(1);
+            addCard("Rest in Peace", opp);
+            Card grenzo = addCard("Grenzo, Dungeon Warden", p);
+            addCardToZone("Grizzly Bears", p, ZoneType.Library);
+            game.getPhaseHandler().devModeSet(PhaseType.MAIN1, p);
+            game.getAction().checkStateEffects(true);
+
+            SpellAbility sa = findSAWithPrefix(grenzo, "{2}: Put the bottom card").copy(p);
+            sa.setActivatingPlayer(p);
+            game.getStack().add(sa);
+            game.getStack().resolveStack();
+            game.getAction().checkStateEffects(true);
+
+            AssertJUnit.assertNull(findCardWithName(game, "Grizzly Bears"));
+            AssertJUnit.assertEquals(1, p.getCardsIn(ZoneType.Exile).size());
+        }
     }
 }
