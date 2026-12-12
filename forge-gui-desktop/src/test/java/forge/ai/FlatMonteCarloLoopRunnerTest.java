@@ -5,6 +5,7 @@ import java.util.Arrays;
 import java.util.List;
 
 import forge.ai.simulation.AuraUntapLoopPlan;
+import forge.ai.simulation.ExtraCombatPlan;
 import forge.ai.simulation.ImprintTurnPlan;
 import forge.ai.simulation.DeckPlan;
 import org.testng.AssertJUnit;
@@ -3106,5 +3107,39 @@ public class FlatMonteCarloLoopRunnerTest extends AITest {
         final SpellAbility imprint = abilitiesOf(mirror).get(0);
         AssertJUnit.assertSame(walk, ImprintTurnPlan.pick(ai, imprint, Arrays.asList(ZoneType.Hand), ZoneType.Exile,
                 Arrays.asList(counter, walk)));
+    }
+
+    // ---------------------------------------------------------------------------------------- Breath of Fury
+
+    @Test(timeOut = 120000)
+    public void aCreatureWearingBreathOfFuryIsAnEngineWhenAnotherCreatureCanAttackAfterIt() {
+        elfDeckWith(0);
+        final Card carrier = addCardToZone("Grizzly Bears", ai, ZoneType.Battlefield);
+        carrier.setSickness(false);
+        addCardToZone("Breath of Fury", ai, ZoneType.Battlefield).attachToEntity(carrier, null);
+        game.getAction().checkStateEffects(true);
+        AssertJUnit.assertFalse("sacrificed for a combat with nobody in it", ExtraCombatPlan.isEngine(carrier));
+        addCardToZone("Runeclaw Bear", ai, ZoneType.Battlefield).setSickness(false);
+        AssertJUnit.assertTrue("the other Bear attacks in the combat it adds", ExtraCombatPlan.isEngine(carrier));
+    }
+
+    @Test(timeOut = 120000)
+    public void aSummoningSickCreatureIsNoReasonToSacrificeTheCarrierOfBreathOfFury() {
+        elfDeckWith(0);
+        final Card carrier = addCardToZone("Grizzly Bears", ai, ZoneType.Battlefield);
+        carrier.setSickness(false);
+        addCardToZone("Breath of Fury", ai, ZoneType.Battlefield).attachToEntity(carrier, null);
+        addCardToZone("Runeclaw Bear", ai, ZoneType.Battlefield); // just arrived: it receives the Aura but cannot attack
+        game.getAction().checkStateEffects(true);
+        AssertJUnit.assertFalse(ExtraCombatPlan.isEngine(carrier));
+    }
+
+    @Test(timeOut = 120000)
+    public void aPlainCreatureIsNoEngine() {
+        elfDeckWith(0);
+        final Card bears = addCardToZone("Grizzly Bears", ai, ZoneType.Battlefield);
+        bears.setSickness(false);
+        addCardToZone("Runeclaw Bear", ai, ZoneType.Battlefield).setSickness(false);
+        AssertJUnit.assertFalse(ExtraCombatPlan.isEngine(bears));
     }
 }
