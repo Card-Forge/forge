@@ -114,6 +114,23 @@ public class FlatMonteCarloTargetTest extends AITest {
         AssertJUnit.assertTrue(FlatMonteCarloPicker.alternativeTargets(ai, scour, 4).contains(ai));
     }
 
+    @Test
+    public void millCantripDoesNotOfferSelfIntoLethalDamage() {
+        final Game game = newGame();
+        final Player ai = game.getPlayers().get(1);
+        final Player opp = game.getPlayers().get(0);
+        fillLibrary(ai, 40);
+        fillLibrary(opp, 40);
+        final SpellAbility scour = spellOf(addCardToZone("Thought Scour", ai, ZoneType.Hand));
+        scour.setActivatingPlayer(ai);
+        AssertJUnit.assertTrue(FlatMonteCarloPicker.applyTarget(scour, opp));
+        addCard("Syr Konrad, the Grim", opp);
+        ai.setLife(3, null);
+        AssertJUnit.assertTrue(FlatMonteCarloPicker.alternativeTargets(ai, scour, 4).contains(ai));
+        ai.setLife(2, null);
+        AssertJUnit.assertFalse(FlatMonteCarloPicker.alternativeTargets(ai, scour, 4).contains(ai));
+    }
+
     @Test(timeOut = LONG_TIMEOUT_MS)
     public void testAlternativesStayOnTheSideTheHeuristicsAimedAt() {
         final Game game = newGame();

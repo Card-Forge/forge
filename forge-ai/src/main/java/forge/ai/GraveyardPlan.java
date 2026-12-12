@@ -287,7 +287,7 @@ public final class GraveyardPlan {
         return true;
     }
 
-    /** Avoid a self-mill that can cause lethal life loss from visible opposing graveyard triggers. */
+    /** Avoid a self-mill that can cause lethal life loss or damage from visible opposing graveyard triggers. */
     public static boolean selfMillRisksLethalLifeLoss(final Player player, final SpellAbility mill) {
         if (!player.canLoseLife() || player.cantLoseForZeroOrLessLife() || !wouldReachGraveyard(player)) {
             return false;
@@ -302,9 +302,13 @@ public final class GraveyardPlan {
                                 || trigger.getActiveZone() != null && trigger.getActiveZone().contains(zone))
                                 && trigger.requirementsCheck(player.getGame())) {
                             SpellAbility effect = trigger.ensureAbility();
-                            if (effect != null && effect.getApi() == ApiType.LoseLife
+                            if (effect != null && (effect.getApi() == ApiType.LoseLife
                                     && "TriggeredCardOwner".equals(effect.getParam("Defined"))
-                                    && effect.getParamOrDefault("LifeAmount", "").matches("[0-9]+")) {
+                                    && effect.getParamOrDefault("LifeAmount", "").matches("[0-9]+")
+                                    || effect.getApi() == ApiType.DealDamage
+                                    && "Player.Opponent".equals(effect.getParam("Defined"))
+                                    && source.getController().isOpponentOf(player)
+                                    && effect.getParamOrDefault("NumDmg", "").matches("[0-9]+"))) {
                                 hazards.add(trigger);
                             }
                         }
@@ -343,7 +347,8 @@ public final class GraveyardPlan {
         int loss = 0;
         for (Trigger trigger : hazards) {
             if (card.getGame().getTriggerHandler().canRunTrigger(trigger, TriggerType.ChangesZone, params)) {
-                loss += Integer.parseInt(trigger.ensureAbility().getParam("LifeAmount"));
+                final SpellAbility effect = trigger.ensureAbility();
+                loss += Integer.parseInt(effect.getParam(effect.getApi() == ApiType.DealDamage ? "NumDmg" : "LifeAmount"));
             }
         }
         return loss;
