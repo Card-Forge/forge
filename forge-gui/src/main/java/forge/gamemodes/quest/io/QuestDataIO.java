@@ -40,12 +40,7 @@ import forge.util.xml.XmlSerializer;
 import forge.util.xml.XmlWriter;
 import org.apache.commons.lang3.StringUtils;
 import org.w3c.dom.*;
-import org.xml.sax.InputSource;
-import org.xml.sax.SAXException;
 
-import javax.xml.parsers.DocumentBuilder;
-import javax.xml.parsers.DocumentBuilderFactory;
-import javax.xml.parsers.ParserConfigurationException;
 import java.io.*;
 import java.lang.reflect.Field;
 import java.nio.file.Files;

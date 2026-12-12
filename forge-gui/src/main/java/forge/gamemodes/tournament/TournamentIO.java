@@ -5,7 +5,6 @@ import forge.item.PaperCard;
 import forge.localinstance.properties.ForgeConstants;
 import forge.model.FModel;
 import forge.util.xml.XmlConverter;
-import forge.util.xml.XmlException;
 import forge.util.xml.XmlReader;
 import forge.util.xml.XmlSerializer;
 import forge.util.xml.XmlWriter;
