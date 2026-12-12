@@ -27,7 +27,10 @@ public class UiCallWhileGameLockedTest extends AITest {
         calls.put("selectButtonCancel", human::selectButtonCancel);
         calls.put("useMana", () -> human.useMana((byte) 0));
         calls.put("canUndoLastAction", human::canUndoLastAction);
-        calls.put("setDisableAutoTriggers", () -> human.setDisableAutoTriggers(true));
+        // queued behind each other: the setting starts off, so only the last request (on) leaves it on
+        calls.put("setDisableAutoTriggers(true)", () -> human.setDisableAutoTriggers(true));
+        calls.put("setDisableAutoTriggers(false)", () -> human.setDisableAutoTriggers(false));
+        calls.put("setDisableAutoTriggers(true) again", () -> human.setDisableAutoTriggers(true));
 
         // stands in for the game thread during a long AI decision
         final CountDownLatch locked = new CountDownLatch(1);
@@ -65,5 +68,13 @@ public class UiCallWhileGameLockedTest extends AITest {
             }
         }
         Assert.assertTrue(blocked.isEmpty(), "blocked on the game lock: " + blocked);
+
+        // returning is not enough: the queued requests must still be applied, in the order they were made
+        final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (System.nanoTime() < deadline && !human.getYieldController().getDisableAutoTriggers()) {
+            Thread.sleep(10);
+        }
+        Assert.assertTrue(human.getYieldController().getDisableAutoTriggers(),
+                "the queued requests did not all run, or ran out of order");
     }
 }
