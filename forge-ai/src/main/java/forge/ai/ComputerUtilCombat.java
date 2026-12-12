@@ -170,6 +170,17 @@ public class ComputerUtilCombat {
      * @return a int.
      */
     public static int damageIfUnblocked(final Card attacker, final GameEntity attacked, final Combat combat, boolean withoutAbilities) {
+        return damageIfUnblocked(attacker, attacked, combat, withoutAbilities, null);
+    }
+
+    /** Same estimate when the attack-trigger bonus has already been calculated for a hypothetical attack group. */
+    public static int damageIfUnblocked(final Card attacker, final GameEntity attacked, final Combat combat,
+            boolean withoutAbilities, final int attackerDamageBonus) {
+        return damageIfUnblocked(attacker, attacked, combat, withoutAbilities, Integer.valueOf(attackerDamageBonus));
+    }
+
+    private static int damageIfUnblocked(final Card attacker, final GameEntity attacked, final Combat combat,
+            boolean withoutAbilities, final Integer predictedAttackBonus) {
         int damage = attacker.getNetCombatDamage();
         int sum = 0;
         if (attacked instanceof Player p && !p.canLoseLife()) {
@@ -182,7 +193,8 @@ public class ComputerUtilCombat {
                 return 0;
             }
 
-            damage += attackerDamageBonus(attacker, combat, withoutAbilities);
+            damage += predictedAttackBonus == null
+                    ? attackerDamageBonus(attacker, combat, withoutAbilities) : predictedAttackBonus;
             sum = predictDamageTo(attacked, damage, attacker, true);
             if (attacker.hasDoubleStrike()) {
                 sum *= 2;
@@ -193,9 +205,15 @@ public class ComputerUtilCombat {
 
     /** What pumps add to the combat damage of the attacker: its power bonus, or its toughness bonus under Doran. */
     public static int attackerDamageBonus(final Card attacker, final Combat combat, final boolean withoutAbilities) {
+        return attackerDamageBonus(attacker, combat, withoutAbilities, null);
+    }
+
+    /** Same estimate, with the full hypothetical attack group available for attack-trigger checks. */
+    public static int attackerDamageBonus(final Card attacker, final Combat combat, final boolean withoutAbilities,
+            final List<Card> plannedAttackers) {
         return attacker.toughnessAssignsDamage()
-                ? predictToughnessBonusOfAttacker(attacker, null, combat, withoutAbilities)
-                : predictPowerBonusOfAttacker(attacker, null, combat, withoutAbilities);
+                ? predictToughnessBonusOfAttacker(attacker, null, combat, withoutAbilities, false, plannedAttackers)
+                : predictPowerBonusOfAttacker(attacker, null, combat, withoutAbilities, false, plannedAttackers);
     }
 
     /**
@@ -223,10 +241,20 @@ public class ComputerUtilCombat {
      * @return a int.
      */
     public static int poisonIfUnblocked(final Card attacker, final Player attacked) {
+        return poisonIfUnblocked(attacker, attacked, null);
+    }
+
+    /** Same estimate when the attack-trigger bonus has already been calculated for a hypothetical attack group. */
+    public static int poisonIfUnblocked(final Card attacker, final Player attacked, final int attackerDamageBonus) {
+        return poisonIfUnblocked(attacker, attacked, Integer.valueOf(attackerDamageBonus));
+    }
+
+    private static int poisonIfUnblocked(final Card attacker, final Player attacked, final Integer predictedAttackBonus) {
         if (!attacked.canReceiveCounters(CounterEnumType.POISON)) {
             return 0;
         }
-        int damage = attacker.getNetCombatDamage() + attackerDamageBonus(attacker, null, false);
+        int damage = attacker.getNetCombatDamage() + (predictedAttackBonus == null
+                ? attackerDamageBonus(attacker, null, false) : predictedAttackBonus);
         int poison = 0;
         if (attacker.isInfectDamage(attacked)) {
             int pd = predictDamageTo(attacked, damage, attacker, true);
@@ -807,8 +835,10 @@ public class ComputerUtilCombat {
                 return false; // The trigger should have triggered already
             }
             if (trigger.hasParam("ValidCard")) {
+                final boolean sourceWillAttack = combat.isAttacking(source)
+                        || plannedAttackers != null && plannedAttackers.contains(source);
                 if (!trigger.matchesValidParam("ValidCard", attacker)
-                        && !(combat.isAttacking(source) && trigger.matchesValidParam("ValidCard", source)
+                        && !(sourceWillAttack && trigger.matchesValidParam("ValidCard", source)
                             && !trigger.hasParam("Alone"))) {
                     return false;
                 }
@@ -1187,6 +1217,10 @@ public class ComputerUtilCombat {
         return predictPowerBonusOfAttacker(attacker, blocker, combat, withoutAbilities, false);
     }
     public static int predictPowerBonusOfAttacker(final Card attacker, final Card blocker, final Combat combat, boolean withoutAbilities, boolean withoutCombatStaticAbilities) {
+        return predictPowerBonusOfAttacker(attacker, blocker, combat, withoutAbilities, withoutCombatStaticAbilities, null);
+    }
+    public static int predictPowerBonusOfAttacker(final Card attacker, final Card blocker, final Combat combat,
+            boolean withoutAbilities, boolean withoutCombatStaticAbilities, final List<Card> plannedAttackers) {
         int power = 0;
 
         // Serene Master switches power with attacker
@@ -1243,13 +1277,17 @@ public class ComputerUtilCombat {
         for (final Trigger trigger : theTriggers) {
             final Card source = trigger.getHostCard();
 
-            if (!combatTriggerWillTrigger(attacker, blocker, trigger, combat)) {
+            if (!combatTriggerWillTrigger(attacker, blocker, trigger, combat, plannedAttackers)) {
                 continue;
             }
 
             // Extra check for the Exalted trigger in case we're declaring more than one attacker
             if (combat != null && trigger.isKeyword(Keyword.EXALTED)) {
-                if (!combat.getAttackers().isEmpty() && !combat.getAttackers().contains(attacker)) {
+                if (plannedAttackers != null) {
+                    if (plannedAttackers.size() != 1 || !plannedAttackers.contains(attacker)) {
+                        continue;
+                    }
+                } else if (!combat.getAttackers().isEmpty() && !combat.getAttackers().contains(attacker)) {
                     continue;
                 }
             }
@@ -1390,6 +1428,10 @@ public class ComputerUtilCombat {
     }
     public static int predictToughnessBonusOfAttacker(final Card attacker, final Card blocker, final Combat combat
             , boolean withoutAbilities, boolean withoutCombatStaticAbilities) {
+        return predictToughnessBonusOfAttacker(attacker, blocker, combat, withoutAbilities, withoutCombatStaticAbilities, null);
+    }
+    public static int predictToughnessBonusOfAttacker(final Card attacker, final Card blocker, final Combat combat,
+            boolean withoutAbilities, boolean withoutCombatStaticAbilities, final List<Card> plannedAttackers) {
         int toughness = 0;
 
         if (blocker != null && attacker.getName().equals("Shape Stealer")) {
@@ -1446,7 +1488,7 @@ public class ComputerUtilCombat {
         for (final Trigger trigger : theTriggers) {
             final Card source = trigger.getHostCard();
 
-            if (!combatTriggerWillTrigger(attacker, blocker, trigger, combat)) {
+            if (!combatTriggerWillTrigger(attacker, blocker, trigger, combat, plannedAttackers)) {
                 continue;
             }
 

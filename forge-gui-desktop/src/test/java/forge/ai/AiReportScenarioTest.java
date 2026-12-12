@@ -574,6 +574,9 @@ public class AiReportScenarioTest extends AITest {
      * @return null when the trigger fired and the AI drew (or declined to draw) as expected
      */
     private static String peaceTrigger(final Ctx c, final boolean shouldDraw) {
+        if (c.game.getCombat() != null && !c.game.getCombat().getAttackers().isEmpty()) {
+            return "setup: the beginning-of-combat choice must be made before attackers are declared";
+        }
         final Card peace = c.ai.getGame().getCardsIn(ZoneType.Battlefield).stream()
                 .filter(k -> k.getName().equals("Peace in Our Time")).findFirst().orElseThrow();
         final int hand = c.ai.getCardsIn(ZoneType.Hand).size();
@@ -2530,24 +2533,26 @@ public class AiReportScenarioTest extends AITest {
                     commander.addIntrinsicKeyword("Trample");
                     commander.setCommander(true);
                     c.opp.addCommanderDamage(commander, 19);
-                    // Renegade Warlord's battle cry gives other attacking creatures +1/+0.
-                    // Keep the Warlord attacking in the combat snapshot, while the commander is the one predicted
-                    // to attack and be blocked by Memnite.
+                    // Renegade Warlord's battle cry gives other attacking creatures +1/+0. It is a legal,
+                    // zero-power attacker here, so its trigger helps the commander without adding damage itself.
                     final Card warlord = c.bf("Renegade Warlord", c.ai);
                     warlord.addIntrinsicKeyword("Flying");
-                    warlord.setTapped(true); // it has already attacked and caused the battle cry trigger
+                    warlord.setBasePower(0);
                     c.bf("Memnite", c.opp);
-                    final Combat forecast = new Combat(c.ai);
-                    forecast.addAttacker(warlord, c.opp);
-                    c.game.getPhaseHandler().setCombat(forecast);
                 },
+                c -> peaceTrigger(c, false)));
+        l.add(new Scenario("peace-trample-attack-trigger-life-lethal", "Peace in Our Time: a blocked trampler gets the attack-trigger bonus before ordinary life lethal is checked", Fid.APPROX, "COMBAT_BEGIN", true,
                 c -> {
-                    final Card commander = c.ai.getCreaturesInPlay().stream()
-                            .filter(Card::isRealCommander).findFirst().orElseThrow();
-                    final int predictedBonus = ComputerUtilCombat.attackerDamageBonus(commander, null, false);
-                    return predictedBonus == 1 ? peaceTrigger(c, false)
-                            : "setup: Renegade Warlord's battle cry should predict +1/+0, got " + predictedBonus;
-                }));
+                    peaceBoard.apply(0, false).run(c);
+                    c.opp.setLife(3, null);
+                    final Card trampler = c.bf("Hill Giant", c.ai); // 3 power; battle cry makes 3 trample through a 1/1
+                    trampler.addIntrinsicKeyword("Trample");
+                    final Card warlord = c.bf("Renegade Warlord", c.ai);
+                    warlord.addIntrinsicKeyword("Flying");
+                    warlord.setBasePower(0);
+                    c.bf("Memnite", c.opp);
+                },
+                c -> peaceTrigger(c, false)));
         l.add(new Scenario("peace-commander-fresh", "Peace in Our Time: control, the same commander with no damage dealt yet is a small attack against 40 life, so the AI draws", Fid.APPROX, "COMBAT_BEGIN", true,
                 c -> { peaceBoard.apply(0, false).run(c); c.opp.setLife(40, null); c.bf("Hill Giant", c.ai).setCommander(true); },
                 c -> peaceTrigger(c, true)));

@@ -7,6 +7,7 @@ import forge.game.GameRules;
 import forge.game.GameType;
 import forge.game.card.Card;
 import forge.game.card.CounterEnumType;
+import forge.game.combat.Combat;
 import forge.game.combat.CombatUtil;
 import forge.game.keyword.Keyword;
 import forge.game.player.Player;
@@ -25,15 +26,19 @@ public final class AttackRestrictionDeal {
     private static final class Attack {
         private final Card attacker;
         private final int damage;
+        /** The predicted bonus to each combat-damage step, including triggers from the hypothetical attack group. */
+        private final int attackBonus;
         private final int minBlockers;
         private final List<Card> compatibleBlockers = new ArrayList<>();
         private final List<Card> assignedBlockers = new ArrayList<>();
         private final boolean canBeBlocked;
 
-        private Attack(final Card attacker, final Player defender, final boolean thisTurn) {
+        private Attack(final Card attacker, final Player defender, final boolean thisTurn, final int attackBonus) {
             this.attacker = attacker;
-            // getAttack includes both combat-damage steps for double strike.
-            damage = ComputerUtilCombat.getAttack(attacker);
+            this.attackBonus = attackBonus;
+            // getAttack includes both combat-damage steps for double strike; the predicted pump applies in both too.
+            damage = Math.max(0, ComputerUtilCombat.getAttack(attacker)
+                    + (attacker.hasDoubleStrike() ? attackBonus * 2 : attackBonus));
             minBlockers = CombatUtil.getMinNumBlockersForAttacker(attacker, defender);
             final boolean assignsAsUnblocked = StaticAbilityAssignCombatDamageAsUnblocked
                     .assignCombatDamageAsUnblocked(attacker, false)
@@ -81,14 +86,19 @@ public final class AttackRestrictionDeal {
     private static int lifeDamageThrough(final Attack attack, final Player defender) {
         if (attack.assignedBlockers.isEmpty()) {
             // Also handles double strike, damage prevention, and effects that assign damage as unblocked.
-            return ComputerUtilCombat.damageIfUnblocked(attack.attacker, defender, null, false);
+            return ComputerUtilCombat.damageIfUnblocked(attack.attacker, defender, null, false, attack.attackBonus);
         }
         if (attack.attacker.hasKeyword(Keyword.TRAMPLE) && !attack.attacker.isInfectDamage(defender)
                 && defender.canLoseLife()) {
-            return Math.max(0, ComputerUtilCombat.getAttack(attack.attacker)
-                    - ComputerUtilCombat.totalShieldDamage(attack.attacker, attack.assignedBlockers));
+            return trampleDamageThrough(attack);
         }
         return 0;
+    }
+
+    /** Total combat damage left over after the assigned blockers, including the predicted attack-trigger bonus. */
+    private static int trampleDamageThrough(final Attack attack) {
+        return Math.max(0, attack.damage
+                - ComputerUtilCombat.totalShieldDamage(attack.attacker, attack.assignedBlockers));
     }
 
     /** Combat damage that reaches the defending player, whether it reduces life or gives poison counters. */
@@ -100,21 +110,14 @@ public final class AttackRestrictionDeal {
             if (ComputerUtilCombat.isCombatDamagePrevented(attacker, defender, damage)) {
                 return 0;
             }
-            damage += ComputerUtilCombat.attackerDamageBonus(attacker, null, false);
+            damage += attack.attackBonus;
             final int dealt = ComputerUtilCombat.predictDamageTo(defender, damage, attacker, true);
             return attacker.hasDoubleStrike() ? dealt * 2 : dealt;
         }
         if (!attacker.hasKeyword(Keyword.TRAMPLE)) {
             return 0;
         }
-        // getAttack already includes both damage steps for double strike; the predicted pump applies in each step too.
-        final int attackDamage = ComputerUtilCombat.getAttack(attacker);
-        int attackBonus = ComputerUtilCombat.attackerDamageBonus(attacker, null, false);
-        if (attacker.hasDoubleStrike()) {
-            attackBonus *= 2;
-        }
-        final int trampleDamage = Math.max(0, attackDamage + attackBonus
-                - ComputerUtilCombat.totalShieldDamage(attacker, attack.assignedBlockers));
+        final int trampleDamage = trampleDamageThrough(attack);
         if (trampleDamage == 0 || ComputerUtilCombat.isCombatDamagePrevented(attacker, defender, trampleDamage)) {
             return 0;
         }
@@ -127,14 +130,13 @@ public final class AttackRestrictionDeal {
             return 0;
         }
         if (attack.assignedBlockers.isEmpty()) {
-            return ComputerUtilCombat.poisonIfUnblocked(attack.attacker, defender);
+            return ComputerUtilCombat.poisonIfUnblocked(attack.attacker, defender, attack.attackBonus);
         }
         if (!attack.attacker.hasKeyword(Keyword.TRAMPLE)) {
             return 0;
         }
 
-        final int trampleDamage = Math.max(0, ComputerUtilCombat.getAttack(attack.attacker)
-                - ComputerUtilCombat.totalShieldDamage(attack.attacker, attack.assignedBlockers));
+        final int trampleDamage = trampleDamageThrough(attack);
         if (trampleDamage == 0) {
             return 0;
         }
@@ -222,10 +224,25 @@ public final class AttackRestrictionDeal {
     private static Estimate estimate(final Player ai, final Player offerer, final boolean thisTurn) {
         // next turn it is untapped and no longer sick: what can attack then is what would stay at home
         final List<Attack> attacks = new ArrayList<>();
+        final List<Card> plannedAttackers = new ArrayList<>();
         for (final Card c : ai.getCreaturesInPlay()) {
             final boolean canAttack = thisTurn ? CombatUtil.canAttack(c, offerer) : CombatUtil.canAttackNextTurn(c, offerer);
-            if (ComputerUtilCombat.getAttack(c) > 0 && canAttack) {
-                attacks.add(new Attack(c, offerer, thisTurn));
+            if (canAttack) {
+                // Keep zero-power attackers in the group: an attack trigger on one of them can pump another attacker.
+                plannedAttackers.add(c);
+            }
+        }
+        if (plannedAttackers.isEmpty()) {
+            return null;
+        }
+        // At beginning of combat there are no declared attackers yet. Predict attack triggers from the whole group
+        // that can attack together rather than relying on the live combat snapshot.
+        final Combat forecast = new Combat(ai);
+        for (final Card attacker : plannedAttackers) {
+            final int bonus = ComputerUtilCombat.attackerDamageBonus(attacker, forecast, false, plannedAttackers);
+            final Attack attack = new Attack(attacker, offerer, thisTurn, bonus);
+            if (attack.damage > 0) {
+                attacks.add(attack);
             }
         }
         if (attacks.isEmpty()) {
