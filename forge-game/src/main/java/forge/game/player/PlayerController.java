@@ -443,9 +443,12 @@ public abstract class PlayerController {
         return fullControls.contains(f);
     }
 
-    /** Toggles one full-control option as an atomic game-state update. */
+    /**
+     * Toggles one full-control option without waiting for the game loop. Readers see
+     * either the old or the new immutable snapshot, never a partially updated set.
+     */
     public void toggleFullControl(final FullControlFlag flag) {
-        getGame().getAction().runWithGameThreadLock(() -> {
+        synchronized (this) {
             final EnumSet<FullControlFlag> updated = EnumSet.noneOf(FullControlFlag.class);
             updated.addAll(fullControls);
             if (!updated.add(flag)) {
@@ -453,7 +456,7 @@ public abstract class PlayerController {
             }
             // Never mutate a set after publishing it through the volatile field.
             fullControls = Collections.unmodifiableSet(updated);
-        });
+        }
     }
 
     public abstract void autoPassCancel();

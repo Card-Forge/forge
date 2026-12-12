@@ -3508,6 +3508,13 @@ public class AiController {
      */
     private List<SpellAbility> chooseSpellAbilitiesToPlayFromList(final List<SpellAbility> all, boolean skipCounter, final int maxResults,
                                                                   final List<SpellAbility> extrasOut) {
+        return game.getAction().callWithGameThreadLock(() ->
+                chooseSpellAbilitiesToPlayFromListLocked(all, skipCounter, maxResults, extrasOut));
+    }
+
+    private List<SpellAbility> chooseSpellAbilitiesToPlayFromListLocked(final List<SpellAbility> all, boolean skipCounter,
+                                                                         final int maxResults,
+                                                                         final List<SpellAbility> extrasOut) {
         if (all == null || all.isEmpty())
             return Collections.emptyList();
 
@@ -3524,11 +3531,15 @@ public class AiController {
         final long timeoutNanos = TimeUnit.SECONDS.toNanos(game.getAITimeout());
         AITimeoutTracker.begin(aiId, timeoutNanos);
         final long deadlineNanos = AITimeoutTracker.deadlineNanos(aiId, timeoutNanos);
-        FutureTask<List<SpellAbility>> future = new FutureTask<>(() -> {
+        FutureTask<List<SpellAbility>> future = new FutureTask<>(() ->
+                game.getAction().callWithGameThreadLock(() -> {
             final List<SpellAbility> approvedPlays = new ArrayList<>();
             // the eval thread aborts itself at the shared deadline (or when cancelled) instead of running on as a zombie
             final Object evalLimit = AITimeoutTracker.arm(deadlineNanos, true);
             try {
+                // Check immediately after acquiring the game lock: a worker cancelled while waiting
+                // for the lock must exit before it reads or mutates any live game state.
+                AITimeoutTracker.check();
                 //avoid ComputerUtil.aiLifeInDanger in loops as it slows down a lot.. call this outside loops will generally be fast...
                 final boolean isLifeInDanger = massReanimation && ComputerUtil.aiLifeInDanger(player, true, 0);
                 for (final SpellAbility sa : ComputerUtilAbility.getOriginalAndAltCostAbilities(all, player)) {
@@ -3629,48 +3640,53 @@ public class AiController {
             } finally {
                 AITimeoutTracker.disarm(evalLimit); // matters as soon as this runs on a pooled thread
             }
-        });
+        }));
         Thread t = new Thread(future, "Game AI Eval");
         t.setDaemon(true);
         t.start();
         try {
             // wait only for what is left of the shared deadline (not a fresh full timeout per call)
-            return future.get(Math.max(0, deadlineNanos - System.nanoTime()), TimeUnit.NANOSECONDS);
-        } catch (InterruptedException | ExecutionException | TimeoutException e) {
-            e.printStackTrace();
-            if (e instanceof TimeoutException) {
-                // log where the eval thread currently is - each timeout doubles as a
-                // profiler sample for diagnosing remaining AI slowdowns from user logs
-                StringBuilder sb = new StringBuilder("AI eval thread at timeout:");
-                StackTraceElement[] evalStack = t.getStackTrace();
-                for (int i = 0; i < Math.min(30, evalStack.length); i++) {
-                    sb.append("\n\tat ").append(evalStack[i]);
-                }
-                System.out.println(sb);
-            }
-            // ask the eval thread to exit at the next SpellAbility check first: a brutal
-            // Thread.stop() mid-evaluation can leave partially mutated shared state behind
-            future.cancel(true);
-            try {
-                // join returns as soon as the eval thread exits, so the common case costs nothing. The full 2 s only matters
-                // for a thread inside code without check() (mana payment, threat prediction, simulation): giving up earlier
-                // just starts the stop() fallback sooner, and on Java 20+/Android stop() throws, so the thread would keep
-                // running next to the game thread
-                t.join(2000); // 2 seconds wait
-            } catch (InterruptedException ie) {
-                Thread.currentThread().interrupt();
-            }
-            if (t.isAlive()) {
-                // last resort, see #8302: the eval thread may be stuck inside a single
-                // evaluation or an infinite loop and never reach the cooperative exit
+            return ThreadUtil.callWhileGameThreadPaused(() -> {
                 try {
-                    t.stop();
-                } catch (UnsupportedOperationException | NoSuchMethodError ex) {
-                    // Stop support: dropped by Android and Java 20 / 26 removed it completely - so sadly thread will keep running
+                    return future.get(Math.max(0, deadlineNanos - System.nanoTime()), TimeUnit.NANOSECONDS);
+                } catch (InterruptedException | ExecutionException | TimeoutException e) {
+                    e.printStackTrace();
+                    if (e instanceof TimeoutException) {
+                        // log where the eval thread currently is - each timeout doubles as a
+                        // profiler sample for diagnosing remaining AI slowdowns from user logs
+                        StringBuilder sb = new StringBuilder("AI eval thread at timeout:");
+                        StackTraceElement[] evalStack = t.getStackTrace();
+                        for (int i = 0; i < Math.min(30, evalStack.length); i++) {
+                            sb.append("\n\tat ").append(evalStack[i]);
+                        }
+                        System.out.println(sb);
+                    }
+
+                    // Keep the existing cancellation and two-second stop fallback. The evaluator
+                    // owns this game's lock, so the pause helper below cannot let game logic resume
+                    // until that worker releases it. If it has not acquired the lock yet, the check
+                    // immediately after lock acquisition observes the interrupt and exits first.
+                    future.cancel(true);
+                    boolean interrupted = e instanceof InterruptedException;
+                    try {
+                        t.join(2000);
+                    } catch (InterruptedException ie) {
+                        interrupted = true;
+                    }
+                    if (t.isAlive()) {
+                        try {
+                            t.stop();
+                        } catch (UnsupportedOperationException | NoSuchMethodError | SecurityException ex) {
+                            // Runtimes without Thread.stop() rely on cooperative cancellation.
+                            // Reacquiring the game lock below still prevents overlapping game access.
+                        }
+                    }
+                    if (interrupted) {
+                        Thread.currentThread().interrupt();
+                    }
+                    return Collections.emptyList();
                 }
-            }
-            // TODO mark some as skipped to increase chance to find something playable next priority
-            return Collections.emptyList();
+            });
         } finally {
             AITimeoutTracker.end(aiId);
         }
