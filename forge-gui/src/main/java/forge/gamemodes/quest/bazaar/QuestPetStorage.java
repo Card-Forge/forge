@@ -2,20 +2,17 @@ package forge.gamemodes.quest.bazaar;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import javax.xml.parsers.DocumentBuilder;
-import javax.xml.parsers.DocumentBuilderFactory;
-import javax.xml.parsers.ParserConfigurationException;
-
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
-import org.xml.sax.SAXException;
 
 import forge.gamemodes.quest.data.QuestAssets;
 import forge.util.xml.XmlSerializer;
@@ -36,10 +33,9 @@ public class QuestPetStorage {
      * @param file File
      */
     public QuestPetStorage(final File file) {
-        DocumentBuilder builder;
-        try {
-            builder = DocumentBuilderFactory.newInstance().newDocumentBuilder();
-            final Document document = builder.parse(file);
+        try (InputStream input = Files.newInputStream(file.toPath())) {
+            // Keep pet data behind the same XXE/DTD protections as the other XML resources.
+            final Document document = XmlSerializer.parse(input);
 
             final XmlSerializer xs = new XmlSerializer();
             // allow any type from the same package
@@ -57,7 +53,7 @@ public class QuestPetStorage {
                 this.addToMap(petCtrl);
             }
 
-        } catch (final SAXException | IOException | ParserConfigurationException e) {
+        } catch (final IOException e) {
             e.printStackTrace();
         }
     }

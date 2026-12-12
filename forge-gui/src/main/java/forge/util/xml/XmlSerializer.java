@@ -234,22 +234,59 @@ public final class XmlSerializer {
             f.setCoalescing(true);
             f.setIgnoringComments(true);
             f.setExpandEntityReferences(false);
+            // Reject DTDs whenever the active parser exposes the standard feature. If it
+            // does not, only allow the Harmony/KXml parser used by Android and RoboVM: its
+            // DocumentBuilder creates KXmlParser with DTD processing disabled by default,
+            // so external identifiers are never fetched and declared entities are not
+            // expanded. Unknown parser implementations must fail closed instead.
+            final boolean doctypeRejected = trySetFeature(
+                    f, "http://apache.org/xml/features/disallow-doctype-decl", true);
+            if (!doctypeRejected && !isKnownNonExpandingParser(f)) {
+                throw new ParserConfigurationException(
+                        "Cannot disable DTD processing for XML parser " + f.getClass().getName());
+            }
+
+            // Defence in depth. The above DTD control (or the known non-expanding KXml
+            // implementation) is the security boundary. These supplementary controls and
+            // secure processing are enabled when supported by the platform.
             trySetFeature(f, XMLConstants.FEATURE_SECURE_PROCESSING, true);
-            trySetFeature(f, "http://apache.org/xml/features/disallow-doctype-decl", true);
             trySetFeature(f, "http://xml.org/sax/features/external-general-entities", false);
             trySetFeature(f, "http://xml.org/sax/features/external-parameter-entities", false);
+            trySetFeature(f, "http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
+            trySetAttribute(f, "http://javax.xml.XMLConstants/property/accessExternalDTD", "");
+            trySetAttribute(f, "http://javax.xml.XMLConstants/property/accessExternalSchema", "");
+
             final DocumentBuilder b = f.newDocumentBuilder();
+            // Extra guard for parsers that support an EntityResolver. The Harmony parser
+            // does not invoke it for entity references, but its KXml backend does not fetch
+            // external identifiers when DTD processing is disabled.
+            b.setEntityResolver((publicId, systemId) -> {
+                throw new SAXException("External XML entities are disabled");
+            });
             return b.parse(source);
         } catch (final ParserConfigurationException | SAXException e) {
             throw new IOException(e);
         }
     }
 
-    private static void trySetFeature(final DocumentBuilderFactory f, final String feature, final boolean value) {
+    private static boolean trySetFeature(final DocumentBuilderFactory f, final String feature, final boolean value) {
         try {
             f.setFeature(feature, value);
+            return f.getFeature(feature) == value;
         } catch (final ParserConfigurationException | RuntimeException ignored) {
-            // not supported by this parser (e.g. on some mobile runtimes)
+            return false;
+        }
+    }
+
+    private static boolean isKnownNonExpandingParser(final DocumentBuilderFactory f) {
+        return "org.apache.harmony.xml.parsers.DocumentBuilderFactoryImpl".equals(f.getClass().getName());
+    }
+
+    private static void trySetAttribute(final DocumentBuilderFactory f, final String name, final String value) {
+        try {
+            f.setAttribute(name, value);
+        } catch (final RuntimeException ignored) {
+            // Not every supported parser implementation exposes the JAXP access attributes.
         }
     }
 

@@ -19,6 +19,8 @@ package forge.gamemodes.quest.bazaar;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -28,16 +30,11 @@ import java.util.SortedSet;
 import java.util.TreeMap;
 import java.util.TreeSet;
 
-import javax.xml.parsers.DocumentBuilder;
-import javax.xml.parsers.DocumentBuilderFactory;
-import javax.xml.parsers.ParserConfigurationException;
-
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.NamedNodeMap;
 import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
-import org.xml.sax.SAXException;
 
 import forge.gamemodes.quest.QuestController;
 import forge.gamemodes.quest.data.QuestAssets;
@@ -60,10 +57,10 @@ public class QuestBazaarManager {
     }
 
     public void load() {
-        DocumentBuilder builder;
-        try {
-            builder = DocumentBuilderFactory.newInstance().newDocumentBuilder();
-            final Document document = builder.parse(xmlFile);
+        try (InputStream input = Files.newInputStream(xmlFile.toPath())) {
+            // Use the same hardened parser as saved-game XML; do not create a second,
+            // unconfigured DocumentBuilder for the bundled Bazaar data.
+            final Document document = XmlSerializer.parse(input);
 
             final XmlSerializer xs = new XmlSerializer();
             // allow any type from the same package
@@ -92,7 +89,7 @@ public class QuestBazaarManager {
                 items.put(name, ctrl);
             }
 
-        } catch (final SAXException | IOException | ParserConfigurationException e) {
+        } catch (final IOException e) {
             e.printStackTrace();
         }
     }

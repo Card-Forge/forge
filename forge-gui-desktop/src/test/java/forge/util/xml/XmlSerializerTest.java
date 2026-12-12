@@ -1,11 +1,14 @@
 package forge.util.xml;
 
 import org.testng.annotations.Test;
+import org.w3c.dom.Document;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
@@ -152,5 +155,26 @@ public class XmlSerializerTest {
                 .allowTypeHierarchy(Holder.class).allowTypeHierarchy(Kind.class);
         final Holder loaded = read(s, xml, Holder.class);
         assertNotNull(loaded.kinds);
+    }
+
+    @Test
+    public void externalEntitiesAreNeverResolved() throws IOException {
+        final Path secretFile = Files.createTempFile("xml-xxe-", ".txt");
+        final String secret = "external-entity-content-must-not-be-read";
+        try {
+            Files.write(secretFile, secret.getBytes(StandardCharsets.UTF_8));
+            final String xml = "<!DOCTYPE holder [<!ENTITY xxe SYSTEM \"" + secretFile.toUri()
+                    + "\">]><holder>&xxe;</holder>";
+            try {
+                final Document document = XmlSerializer.parse(
+                        new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)));
+                assertTrue(!XmlSerializer.text(document.getDocumentElement()).contains(secret),
+                        "External entity content must never be expanded into the document");
+            } catch (final IOException expectedWhenDoctypeIsRejected) {
+                // Parsers that reject the DOCTYPE entirely are secure as well.
+            }
+        } finally {
+            Files.deleteIfExists(secretFile);
+        }
     }
 }
