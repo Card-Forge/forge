@@ -1002,7 +1002,7 @@ public class MatchScreen extends FScreen {
 
     @Override
     public boolean keyDown(int keyCode) {
-        // TODO: make the keyboard shortcuts configurable on Mobile
+        // gamepad controls are configurable, see forge.gamepad.GamepadBindings
         if (Forge.hasGamepad() && ((FMenuBar) getHeader()).isShowingMenu(false) && (keyCode == Keys.ESCAPE || keyCode == Keys.ENTER))
             return false;
         switch (keyCode) {
@@ -1112,14 +1112,36 @@ public class MatchScreen extends FScreen {
                 break;
             case Keys.BUTTON_L1: //switch selected panels
                 if (Forge.hasGamepad()) {
-                    //nullPotentialListener();
-                    selectedPlayerPanel().hideSelectedTab();
-                    selectedPlayer--;
-                    if (selectedPlayer < 0)
-                        selectedPlayer = playerPanelsList.size() - 1;
-                    selectedPlayerPanel().closeSelectedTab();
-                    selectedPlayerPanel().getSelectedRow().unselectCurrent();
-                    //selectedPlayerPanel().setNextSelectedTab(true);
+                    switchSelectedPlayerPanel(-1);
+                }
+                break;
+            case Keys.BUTTON_R1:
+                if (Forge.hasGamepad()) {
+                    switchSelectedPlayerPanel(1);
+                }
+                break;
+            case Keys.BUTTON_START: //end turn from the gamepad
+                if (Forge.hasGamepad()) {
+                    YieldController.endTurn(getGameController(), MatchController.instance.getCurrentPlayer());
+                    return true;
+                }
+                break;
+            case Keys.BUTTON_THUMBL: //auto-pass toggle from the gamepad
+                if (Forge.hasGamepad()) {
+                    YieldController.toggleAutoPassOrStopAll(getGameController());
+                    return true;
+                }
+                break;
+            case Keys.BUTTON_THUMBR: //alpha strike from the gamepad
+                if (Forge.hasGamepad()) {
+                    getGameController().alphaStrike();
+                    return true;
+                }
+                break;
+            case Keys.BUTTON_MODE: //undo from the gamepad
+                if (Forge.hasGamepad()) {
+                    getGameController().undoLastAction();
+                    return true;
                 }
                 break;
             case Keys.ENTER:
@@ -1215,6 +1237,20 @@ public class MatchScreen extends FScreen {
                 break;
         }
         return super.keyDown(keyCode);
+    }
+
+    private void switchSelectedPlayerPanel(final int step) {
+        //nullPotentialListener();
+        selectedPlayerPanel().hideSelectedTab();
+        selectedPlayer += step;
+        if (selectedPlayer < 0) {
+            selectedPlayer = playerPanelsList.size() - 1;
+        } else if (selectedPlayer >= playerPanelsList.size()) {
+            selectedPlayer = 0;
+        }
+        selectedPlayerPanel().closeSelectedTab();
+        selectedPlayerPanel().getSelectedRow().unselectCurrent();
+        //selectedPlayerPanel().setNextSelectedTab(true);
     }
 
     private void toggleIgnoreForAutoPass() {

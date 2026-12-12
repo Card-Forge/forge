@@ -95,6 +95,9 @@ public class SettingsPage extends TabPage<SettingsScreen> {
                 });
             }
         }, 0);
+        lstSettings.addItem(new ActionSetting(Forge.getLocalizer().getMessage("lblGamepadSettings"),
+            Forge.getLocalizer().getMessage("nlGamepadSettings"),
+            () -> Forge.openScreen(new GamepadSettingsScreen())), 0);
         settingSkins = new CustomSelectSetting(FPref.UI_SKIN, Forge.getLocalizer().getMessage("lblTheme"),
             Forge.getLocalizer().getMessage("nlTheme"),
             FSkin.getAllSkins()) {
@@ -968,6 +971,26 @@ public class SettingsPage extends TabPage<SettingsScreen> {
         public abstract void select();
         public abstract void drawPrefValue(Graphics g, FSkinFont font, FSkinColor color, float x, float y, float width, float height);
         public boolean isEnabled() { return true; }
+    }
+
+    /** A setting without a value that opens something when tapped. */
+    private class ActionSetting extends Setting {
+        private final Runnable action;
+
+        public ActionSetting(String label0, String description0, Runnable action0) {
+            super(null, label0, description0);
+            action = action0;
+        }
+
+        @Override
+        public void select() {
+            action.run();
+        }
+
+        @Override
+        public void drawPrefValue(Graphics g, FSkinFont font, FSkinColor color, float x, float y, float w, float h) {
+            g.drawText(">", font, color, x, y, w, h, false, Align.right, false);
+        }
     }
 
     private class BooleanSetting extends Setting {
