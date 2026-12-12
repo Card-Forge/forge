@@ -30,10 +30,73 @@ public enum KeyBinding {
     ;
     final String name;
     final int[] bindings;
+    private final int defaultControllerButton;
 
     KeyBinding(String name, int[] bindings) {
         this.name = name;
         this.bindings = bindings;
+        this.defaultControllerButton = bindings.length > 1 ? bindings[1] : 0;
+    }
+
+    public boolean hasControllerBinding() {
+        return bindings.length > 1;
+    }
+
+    public int getControllerButton() {
+        return bindings.length > 1 ? bindings[1] : 0;
+    }
+
+    public int getDefaultControllerButton() {
+        return defaultControllerButton;
+    }
+
+    public void setControllerButton(int keyCode) {
+        if (bindings.length > 1) {
+            bindings[1] = keyCode;
+        }
+    }
+
+    public String getBindingName() {
+        return name;
+    }
+
+    /** Only the controller buttons that differ from the defaults, as "Name:keyCode,Name:keyCode". */
+    public static String serializeControllerOverrides() {
+        final StringBuilder sb = new StringBuilder();
+        for (KeyBinding kb : values()) {
+            if (kb.hasControllerBinding() && kb.getControllerButton() != kb.defaultControllerButton) {
+                if (sb.length() > 0) {
+                    sb.append(',');
+                }
+                sb.append(kb.name()).append(':').append(kb.getControllerButton());
+            }
+        }
+        return sb.toString();
+    }
+
+    /** Restores the defaults, then applies the overrides; unknown or malformed entries are ignored. */
+    public static void applyControllerOverrides(String text) {
+        resetControllerBindings();
+        if (text == null || text.isBlank()) {
+            return;
+        }
+        for (String token : text.split(",")) {
+            String[] kv = token.trim().split(":");
+            if (kv.length != 2) {
+                continue;
+            }
+            try {
+                KeyBinding.valueOf(kv[0].trim()).setControllerButton(Integer.parseInt(kv[1].trim()));
+            } catch (IllegalArgumentException ignored) {
+                // a binding that no longer exists or a bad number
+            }
+        }
+    }
+
+    public static void resetControllerBindings() {
+        for (KeyBinding kb : values()) {
+            kb.setControllerButton(kb.defaultControllerButton);
+        }
     }
 
     public boolean isPressed() {

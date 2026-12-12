@@ -139,6 +139,8 @@ public class ForgePreferences extends AbstractPreferences<ForgePreferences.FPref
         UI_DISPLAY_CURRENT_COLORS(ForgeConstants.DISP_CURRENT_COLORS_NEVER),
         UI_FILTER_LANDS_BY_COLOR_IDENTITY("true"),
         UI_ALLOW_ESC_TO_END_TURN ("false"),
+        UI_GAMEPAD_BINDINGS (""),
+        UI_GAMEPAD_ADVENTURE_BINDINGS (""),
         UI_ALT_PLAYERINFOLAYOUT ("false"),
         UI_ALT_PLAYERZONETABS ("false"),
         UI_COMPACT_LANDSCAPE_LAYOUT ("Left"),
