@@ -1432,7 +1432,15 @@ public class ChangeZoneAi extends SpellAbilityAi {
                 return false;
             }
 
-            if (!sa.hasParam("AITgtOwnCards")) {
+            // Spells and abilities that exclusively exile from your own graveyard (e.g. Surge to Victory,
+            // Mizzix's Mastery, Bloodthirsty Adversary) cannot target opponents' cards; filtering to
+            // opponents would eliminate every legal target.
+            final boolean ownGraveyardExile = destination.equals(ZoneType.Exile)
+                    && origin.contains(ZoneType.Graveyard)
+                    && !origin.contains(ZoneType.Battlefield)
+                    && targetsOwnCardsOnly(sa.getTargetRestrictions());
+
+            if (!sa.hasParam("AITgtOwnCards") && !ownGraveyardExile) {
                 list = CardLists.filterControlledBy(list, ai.getOpponents());
                 list = CardLists.filter(list, c -> {
                     for (Card aura : c.getEnchantedBy()) {
@@ -1460,7 +1468,7 @@ public class ChangeZoneAi extends SpellAbilityAi {
             if (!sa.isTrigger() && origin.contains(ZoneType.Battlefield)) {
                 list = ComputerUtilCard.withoutHarmlessCreatures(ai, list); // exile or bounce of a creature that cannot do anything is a waste
             }
-            if (CardLists.getNotType(list, "Creature").isEmpty()) {
+            if (!ownGraveyardExile && CardLists.getNotType(list, "Creature").isEmpty()) {
                 list = ComputerUtilCard.prioritizeCreaturesWorthRemovingNow(ai, list, false);
             }
         }
@@ -1587,6 +1595,40 @@ public class ChangeZoneAi extends SpellAbilityAi {
             }
         }
 
+        return true;
+    }
+
+    /**
+     * Returns true iff every targeting branch in {@code tgt} restricts targets to cards the activator
+     * owns or controls (exact {@code YouOwn} or {@code YouCtrl} property token).
+     */
+    private static boolean targetsOwnCardsOnly(final TargetRestrictions tgt) {
+        if (tgt == null) {
+            return false;
+        }
+        final String[] validTgts = tgt.getValidTgts();
+        if (validTgts == null || validTgts.length == 0) {
+            return false;
+        }
+        for (final String valid : validTgts) {
+            if (valid.startsWith("!")) {
+                return false;
+            }
+            final int dot = valid.indexOf('.');
+            if (dot == -1) {
+                return false;
+            }
+            boolean hasOwnProp = false;
+            for (final String prop : valid.substring(dot + 1).split("\\+")) {
+                if ("YouOwn".equals(prop) || "YouCtrl".equals(prop)) {
+                    hasOwnProp = true;
+                    break;
+                }
+            }
+            if (!hasOwnProp) {
+                return false;
+            }
+        }
         return true;
     }
 
