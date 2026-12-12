@@ -869,9 +869,9 @@ public class PlayerControllerAi extends PlayerController {
     }
 
     @Override
-    public List<RollDiceEffect.DieRollResult> chooseDiceToReroll(List<RollDiceEffect.DieRollResult> rolls, int max) {
+    public List<RollDiceEffect.DieRollResult> chooseDiceToReroll(List<RollDiceEffect.DieRollResult> rolls, int min, int max) {
         //TODO create AI logic for this
-        return new ArrayList<>();
+        return Aggregates.random(rolls, min);
     }
 
     @Override

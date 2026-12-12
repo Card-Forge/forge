@@ -10,29 +10,20 @@ import forge.game.zone.ZoneType;
 import forge.util.Expressions;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-import static forge.game.staticability.StaticAbilityMode.RollDiceIncrement;
-import static forge.game.staticability.StaticAbilityMode.RollDiceIncrementAll;
 import static forge.game.staticability.StaticAbilityMode.RollDiceReroll;
 
 public class StaticAbilityRollDiceMod {
 
-    public static List<StaticAbility> getDiceRerollAbilities(final Player affected, final Player controller, int sides, List<RollDiceEffect.DieRollResult> rolls) {
-        return filterStaticAbilities(RollDiceReroll, affected, controller, sides, rolls).collect(Collectors.toList());
+    public static List<StaticAbility> getDiceRerollAbilities(final Player affected, final Player controller, List<RollDiceEffect.DieRollResult> rolls) {
+        return getDiceModAbilities(List.of(RollDiceReroll), affected, controller, rolls, List.of());
     }
 
-    public static List<StaticAbility> getDiceIncrementAbilities(final Player affected, final Player controller, int sides, List<RollDiceEffect.DieRollResult> rolls) {
-        return filterStaticAbilities(RollDiceIncrement, affected, controller, sides, rolls).collect(Collectors.toList());
-    }
-
-    public static List<StaticAbility> getDiceIncrementAllAbilities(final Player affected, int sides, List<RollDiceEffect.DieRollResult> rolls) {
-        return filterStaticAbilities(RollDiceIncrementAll, affected, null, sides, rolls).collect(Collectors.toList());
-    }
-
-    public static boolean isValid(StaticAbility stAb, final Player controller, int sides, List<RollDiceEffect.DieRollResult> rolls) {
+    public static boolean isValid(StaticAbility stAb, final Player controller, List<RollDiceEffect.DieRollResult> rolls, List<StaticAbility> modsUed) {
         Card c = stAb.getHostCard();
         if (controller != null && !stAb.getHostCard().getController().equals(controller)) {
             return false;
@@ -42,8 +33,8 @@ public class StaticAbilityRollDiceMod {
                 return false;
             }
         }
-        if (stAb.hasParam("Sides")) {
-            if (AbilityUtils.calculateAmount(c, stAb.getParam("Sides"), stAb) != sides) {
+        if (stAb.hasParam("ModsLimitPerEvent")) {
+            if (Integer.parseInt(stAb.getParam("ModsLimitPerEvent")) <= Collections.frequency(modsUed, stAb)) {
                 return false;
             }
         }
@@ -63,6 +54,11 @@ public class StaticAbilityRollDiceMod {
     public static List<RollDiceEffect.DieRollResult> affectedRolls(StaticAbility stAb, List<RollDiceEffect.DieRollResult> rolls) {
         ArrayList<RollDiceEffect.DieRollResult> affectedRolls = new ArrayList<>(rolls);
         affectedRolls.removeIf(r -> !stAb.matchesValidParam("ValidPlayer", r.getPlayer()));
+        if (stAb.hasParam("Sides")) {
+            Card host = stAb.getHostCard();
+            int sides = AbilityUtils.calculateAmount(host, stAb.getParam("Sides"), stAb);
+            affectedRolls.removeIf(r -> r.getSides() != sides);
+        }
         if (stAb.hasParam("ValidResult")) {
             affectedRolls.removeIf(r -> r.getPlanarDice() != null);
             if (affectedRolls.isEmpty()) {
@@ -80,11 +76,19 @@ public class StaticAbilityRollDiceMod {
         return affectedRolls;
     }
 
-    private static Stream<StaticAbility> filterStaticAbilities(final StaticAbilityMode mode, final Player affected, final Player controller, int sides, List<RollDiceEffect.DieRollResult> rolls) {
+    public static List<StaticAbility> getDiceModAbilities(final List<StaticAbilityMode> modes, final Player affected, final Player controller, List<RollDiceEffect.DieRollResult> rolls, List<StaticAbility> modsUsed) {
+        return filterStaticAbilities(modes, affected, controller, rolls, modsUsed).collect(Collectors.toList());
+    }
+
+    public static List<StaticAbility> getDiceModAbilities(final StaticAbilityMode mode, final Player affected, final Player controller, List<RollDiceEffect.DieRollResult> rolls, List<StaticAbility> modsUsed, boolean mandatoryOnly) {
+        return filterStaticAbilities(List.of(mode), affected, controller, rolls, modsUsed).filter(st -> !mandatoryOnly || st.hasParam("Mandatory")).collect(Collectors.toList());
+    }
+
+    private static Stream<StaticAbility> filterStaticAbilities(final List<StaticAbilityMode> modes, final Player affected, final Player controller, List<RollDiceEffect.DieRollResult> rolls, List<StaticAbility> modsUsed) {
         return affected.getGame()
                 .getCardsIn(ZoneType.STATIC_ABILITIES_SOURCE_ZONES)
                 .stream()
                 .flatMap(card -> card.getStaticAbilities().stream())
-                .filter(stAb -> stAb.checkConditions(mode) && isValid(stAb, controller, sides, rolls));
+                .filter(stAb -> !Collections.disjoint(stAb.getMode(), modes) && stAb.checkConditions() && isValid(stAb, controller, rolls, modsUsed));
     }
 }

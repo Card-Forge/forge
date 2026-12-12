@@ -4,19 +4,17 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import forge.game.ability.AbilityKey;
-import forge.game.ability.AbilityUtils;
 import forge.game.ability.effects.RollDiceEffect;
-import forge.game.card.Card;
-import forge.game.cost.Cost;
 import forge.game.event.GameEventRollDie;
 import forge.game.player.Player;
 import forge.game.replacement.ReplacementType;
-import forge.game.spellability.SpellAbility;
 import forge.game.staticability.StaticAbility;
+import forge.game.staticability.StaticAbilityMode;
 import forge.game.staticability.StaticAbilityRollDiceMod;
 import forge.game.trigger.TriggerType;
 import forge.util.Localizer;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -65,33 +63,15 @@ public enum PlanarDice {
         PlanarDice res = results.get(0);
         List<RollDiceEffect.DieRollResult> dieResult = List.of(new RollDiceEffect.DieRollResult(res, roller));
         for (Player p: roller.getGame().getPlayersInTurnOrder(roller)) {
-            List<StaticAbility> canRerollDice = StaticAbilityRollDiceMod.getDiceRerollAbilities(roller, p, 6, dieResult);
-            while (!canRerollDice.isEmpty()) {
+            List<StaticAbility> canRerollDice = StaticAbilityRollDiceMod.getDiceRerollAbilities(roller, p,  dieResult);
+            if (!canRerollDice.isEmpty()) {
                 String resultMessage = Localizer.getInstance().getMessage("lblPlanarDiceResult", dieResult.get(0).toString());
                 p.getController().notifyOfValue(null, roller, resultMessage);
-                String message = Localizer.getInstance().getMessage("lblChooseRerollCard");
-                StaticAbility st = p.getController().chooseAbilityToModifyWith(canRerollDice, message);
-                if (st == null) break;
-                Card c = st.getHostCard();
-                boolean paid = true;
-                if (st.hasParam("Cost")) {
-                    final SpellAbility fakeSA = new SpellAbility.EmptySa(c, c.getController());
-                    fakeSA.setCardState(c.getCurrentState());
-                    Cost cost = new Cost(st.getParam("Cost"), false);
-                    paid = p.getController().payCostDuringRoll(cost, fakeSA);
-                }
-                if (paid) {
-                    if (st.hasParam("NewRoller")) {
-                        Player newRoller = AbilityUtils.getDefinedPlayers(c, st.getParam("NewRoller"), st).getFirst();
-                        dieResult.get(0).setPlayer(newRoller);
-                    }
-                    dieResult.get(0).setPlanarDice(rollAction(dieResult.get(0).getPlayer(), riggedResult));
-                    if (st.hasParam("ModsLimit")) {
-                        st.incMayPlayTurn();
-                    }
-                }
-                canRerollDice = StaticAbilityRollDiceMod.getDiceRerollAbilities(roller, p, 6, dieResult);
             }
+            String message = Localizer.getInstance().getMessage("lblChooseRerollCard");
+            List<StaticAbility> modsUsed = new ArrayList<>();
+            RollDiceEffect.doModifications(message, dieResult, StaticAbilityMode.RollDiceReroll, roller, p, modsUsed,
+                    rerollDice -> rerollDice.get(0).setPlanarDice(rollAction(rerollDice.get(0).getPlayer(), riggedResult)));
         }
 
         res = dieResult.get(0).getPlanarDice();

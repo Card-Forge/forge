@@ -176,7 +176,7 @@ public enum StaticAbilityMode {
     // StaticAbilityRollDiceMod
     RollDiceReroll,
     RollDiceIncrement,
-    RollDiceIncrementAll,
+    RollDiceReplace,
 
     // StaticAbilityPlotZone
     PlotZone,

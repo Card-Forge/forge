@@ -537,7 +537,7 @@ public class PlayerControllerForTests extends PlayerController {
     }
 
     @Override
-    public List<RollDiceEffect.DieRollResult> chooseDiceToReroll(List<RollDiceEffect.DieRollResult> rolls, int max) {
+    public List<RollDiceEffect.DieRollResult> chooseDiceToReroll(List<RollDiceEffect.DieRollResult> rolls, int min, int max) {
         return new ArrayList<>();
     }
 

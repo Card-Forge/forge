@@ -1,18 +1,18 @@
 package forge.game.cost;
 
-import forge.game.ability.AbilityUtils;
 import forge.game.ability.effects.RollDiceEffect;
 import forge.game.card.Card;
 import forge.game.player.Player;
-import forge.game.player.PlayerController;
 import forge.game.spellability.SpellAbility;
 import forge.game.staticability.StaticAbility;
 import forge.game.staticability.StaticAbilityRollDiceMod;
 import forge.util.Localizer;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import static forge.game.staticability.StaticAbilityMode.RollDiceIncrement;
+import static forge.game.staticability.StaticAbilityMode.RollDiceReplace;
 import static forge.game.staticability.StaticAbilityMode.RollDiceReroll;
 
 public class CostRemoveStoredRoll extends CostPart {
@@ -50,10 +50,9 @@ public class CostRemoveStoredRoll extends CostPart {
         if (mode.equals("Remove")) {
             return true;
         }
-        List<RollDiceEffect.DieRollResult> storedResults = RollDiceEffect.getResultsList(storedRolls, controller);
         int sides = Integer.parseInt(getType());
-        List<StaticAbility> manipAbilities = StaticAbilityRollDiceMod.getDiceRerollAbilities(controller, payer, sides, storedResults);
-        manipAbilities.addAll(StaticAbilityRollDiceMod.getDiceIncrementAbilities(controller, payer, sides, storedResults));
+        List<RollDiceEffect.DieRollResult> storedResults = RollDiceEffect.getResultsList(storedRolls, sides, controller);
+        List<StaticAbility> manipAbilities = StaticAbilityRollDiceMod.getDiceModAbilities(List.of(RollDiceReroll, RollDiceIncrement, RollDiceReplace), controller, payer, storedResults, List.of());
         return !manipAbilities.isEmpty();
     }
 
@@ -121,58 +120,22 @@ public class CostRemoveStoredRoll extends CostPart {
             return true;
         }
         int sides = Integer.parseInt(getType());
-        List<RollDiceEffect.DieRollResult> storedResults = RollDiceEffect.getResultsList(List.of(pd.c), controller);
-        List<StaticAbility> manipAbilities = StaticAbilityRollDiceMod.getDiceRerollAbilities(controller, payer, sides, storedResults);
-        manipAbilities.addAll(StaticAbilityRollDiceMod.getDiceIncrementAbilities(controller, payer, sides, storedResults));
-        if (manipAbilities.isEmpty()) {
-            return false;
-        }
+        List<RollDiceEffect.DieRollResult> storedResults = RollDiceEffect.getResultsList(List.of(pd.c), sides, controller);
+        List<StaticAbility> modsUsed = new ArrayList<>();
         String message = Localizer.getInstance().getMessage("lblChooseAbilityToPlay");
-        StaticAbility st = payer.getController().chooseAbilityToModifyWith(manipAbilities, message);
-        if (st == null) {
+        RollDiceEffect.doModifications(message, storedResults, RollDiceReroll, payer, controller, modsUsed);
+        RollDiceEffect.doModifications(message, storedResults, RollDiceIncrement, payer, controller, modsUsed);
+        RollDiceEffect.doModifications(message, storedResults, RollDiceReplace, payer, controller, modsUsed);
+        modsUsed.removeIf(st -> !st.hasParam("Cost"));
+        if (modsUsed.isEmpty()) {
             return false;
         }
-        Card c = st.getHostCard();
-        boolean paid = true;
-        if (st.hasParam("Cost")) {
-            final SpellAbility fakeSA = new SpellAbility.EmptySa(c, c.getController());
-            fakeSA.setCardState(c.getCurrentState());
-            Cost cost = new Cost(st.getParam("Cost"), false);
-            paid = new CostPayment(cost, fakeSA).payCost(payer.getController().getCostDecisionMaker(payer, fakeSA, effect));
+        hostCard.replaceStoredRoll(storedRolls);
+        if (sa instanceof SpellAbility.EmptySa) {
+            hostCard.setSVar(resultSVar, Integer.toString(storedResults.get(0).getModifiedValue()));
+        } else {
+            sa.setSVar(resultSVar, Integer.toString(storedResults.get(0).getModifiedValue()));
         }
-        if (paid) {
-            storedRolls.remove(Integer.valueOf(pd.c));
-            int result = pd.c;
-            if (st.hasParam("ModsLimit")) {
-                st.incMayPlayTurn();
-            }
-            if (st.getMode().contains(RollDiceReroll)) {
-                Player roller = hostCard.getController();
-                if (st.hasParam("NewRoller")) {
-                    roller = AbilityUtils.getDefinedPlayers(c, st.getParam("NewRoller"), st).getFirst();
-                }
-                result = RollDiceEffect.rollDiceForPlayer(sa, roller, 1, sides);
-            } else if (st.getMode().contains(RollDiceIncrement)) {
-                if (st.hasParam("ReplaceWith")) {
-                    result =  AbilityUtils.calculateAmount(c, st.getParamOrDefault("ReplaceWith", "1"), st);
-                } else {
-                    int byAmount = AbilityUtils.calculateAmount(c, st.getParamOrDefault("ByAmount", "1"), st);
-                    boolean isPositive = true;
-                    if (!st.hasParam("CantDecrement")) {
-                        message = Localizer.getInstance().getMessage("lblChooseRollIncrement", pd.c, byAmount);
-                        isPositive = payer.getController().chooseBinary(sa, message, PlayerController.BinaryChoiceType.IncreaseOrDecrease);
-                    }
-                    result += isPositive ? byAmount : -byAmount;
-                }
-            }
-            hostCard.replaceStoredRoll(storedRolls);
-            if (sa instanceof SpellAbility.EmptySa) {
-                hostCard.setSVar(resultSVar, Integer.toString(result));
-            } else {
-                sa.setSVar(resultSVar, Integer.toString(result));
-            }
-            return true;
-        }
-        return false;
+        return true;
     }
 }

@@ -684,7 +684,7 @@ public class HumanCostDecision extends CostDecisionMakerBase {
         if (storedRolls.size() == 1) {
             PaymentDecision.number(storedRolls.get(0));
         }
-        List<RollDiceEffect.DieRollResult> storedResults = RollDiceEffect.getResultsList(storedRolls, controller);
+        List<RollDiceEffect.DieRollResult> storedResults = RollDiceEffect.getResultsList(storedRolls, 6, controller);
         RollDiceEffect.DieRollResult toReroll = player.getController().chooseRollToModify(storedResults);
         if (toReroll == null) {
             return null;

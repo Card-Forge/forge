@@ -386,13 +386,14 @@ public class PlaySpellAbility {
                     }
                     if (storedRolls.size() == 1) {
                         part.payAsDecided(p, PaymentDecision.number(storedRolls.get(0)), sourceAbility, hcd.isEffect());
+                    } else {
+                        List<RollDiceEffect.DieRollResult> storedResults = RollDiceEffect.getResultsList(source.getStoredRolls(), 6, p);
+                        RollDiceEffect.DieRollResult toReroll = p.getController().chooseRollToModify(storedResults);
+                        if (toReroll == null) {
+                            return false;
+                        }
+                        part.payAsDecided(p, PaymentDecision.number(toReroll.getModifiedValue()), sourceAbility, hcd.isEffect());
                     }
-                    List<RollDiceEffect.DieRollResult> storedResults = RollDiceEffect.getResultsList(source.getStoredRolls(), p);
-                    RollDiceEffect.DieRollResult toReroll = p.getController().chooseRollToModify(storedResults);
-                    if (toReroll == null) {
-                        return false;
-                    }
-                    part.payAsDecided(p, PaymentDecision.number(toReroll.getModifiedValue()), sourceAbility, hcd.isEffect());
                 }
             }
 

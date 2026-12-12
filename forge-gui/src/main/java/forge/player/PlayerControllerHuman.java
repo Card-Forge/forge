@@ -1587,10 +1587,10 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
     }
 
     @Override
-    public List<RollDiceEffect.DieRollResult> chooseDiceToReroll(List<RollDiceEffect.DieRollResult> rolls, int max) {
+    public List<RollDiceEffect.DieRollResult> chooseDiceToReroll(List<RollDiceEffect.DieRollResult> rolls, int min, int max) {
         List<SimpleSerializableMapping> rollMapping = rolls.stream().map(r -> new SimpleSerializableMapping(r.getIndex(), r.toString())).collect(Collectors.toList());
         List<SimpleSerializableMapping> map = getGui().many(Localizer.getInstance().getMessage("lblChooseDiceToRerollTitle"),
-                Localizer.getInstance().getMessage("lblChooseDiceToRerollCaption"),0, max, rollMapping, null);
+                Localizer.getInstance().getMessage("lblChooseDiceToRerollCaption"),min, max, rollMapping, null);
         List<Integer> chosenIndexes = map.stream().map(SimpleSerializableMapping::id).collect(Collectors.toList());
         return rolls.stream().filter(r -> chosenIndexes.contains(r.getIndex())).collect(Collectors.toList());
     }
