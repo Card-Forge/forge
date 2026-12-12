@@ -3230,7 +3230,7 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
 
         private boolean isBlockingDevModePrompt(final String methodName) {
             return switch (methodName) {
-                case "one", "oneOrNone", "many", "getChoices", "getInteger", "confirm",
+                case "one", "oneOrNone", "many", "getChoices", "getInteger", "message", "confirm",
                         "confirmWithCards", "showConfirmDialog", "showOptionDialog", "showInputDialog",
                         "chooseSingleEntityForEffect", "chooseEntitiesForEffect", "showErrorDialog" -> true;
                 default -> false;
