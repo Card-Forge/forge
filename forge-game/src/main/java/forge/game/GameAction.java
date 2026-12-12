@@ -2651,6 +2651,18 @@ public class GameAction {
         }
     }
 
+    /**
+     * Schedules a coordination-only task without acquiring this game's state lock.
+     * The task must not read or modify game state. This is intended for synchronization
+     * participants such as the playback pause barrier, which must be able to run while
+     * the game thread is holding the state lock and waiting at that barrier.
+     */
+    public void invokeWithoutGameThreadLock(final Runnable proc) {
+        // Always use another worker: running inline on the waiting game thread would
+        // make a barrier participant wait for itself.
+        ThreadUtil.invokeInGameThread(proc);
+    }
+
     public void becomeMonarch(final Player p, final String set) {
         final Player previous = game.getMonarch();
         if (p == null || p.equals(previous)) {

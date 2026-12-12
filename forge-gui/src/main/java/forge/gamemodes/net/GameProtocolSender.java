@@ -1,7 +1,6 @@
 package forge.gamemodes.net;
 
 import forge.gamemodes.net.event.GuiGameEvent;
-import forge.util.ThreadUtil;
 
 public final class GameProtocolSender {
 
@@ -23,7 +22,7 @@ public final class GameProtocolSender {
     @SuppressWarnings("unchecked")
     public <T> T sendAndWait(final ProtocolMethod method, final Object... args) {
         method.checkArgs(args);
-        final Object returned = ThreadUtil.callWhileGameThreadPaused(() -> remote.sendAndWait(new GuiGameEvent(method, args)));
+        final Object returned = remote.sendAndWait(new GuiGameEvent(method, args));
         method.checkReturnValue(returned);
         return (T) returned;
     }
