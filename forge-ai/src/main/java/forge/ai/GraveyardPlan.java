@@ -62,7 +62,6 @@ public final class GraveyardPlan {
     private static final class Payoffs {
         boolean spellCount;
         boolean delve;
-        boolean libraryEnabler;
         boolean escape;
         boolean delirium;
         boolean threshold;
@@ -82,8 +81,6 @@ public final class GraveyardPlan {
                     if (zone != ZoneType.Battlefield) {
                         spellCount = spellCount || countsOwnSpells(card);
                         delve = delve || card.hasKeyword(Keyword.DELVE);
-                        libraryEnabler = libraryEnabler || zone == ZoneType.Library
-                                && ComputerUtilAbility.hasGraveyardReuseKeyword(card);
                         collectEvidence = collectEvidence || hasCollectEvidence(card);
                         graveyardReanimation = graveyardReanimation || hasReanimationEffect(card);
                     }
@@ -126,67 +123,52 @@ public final class GraveyardPlan {
             escape = hasEscapeFuelPayoff(player);
         }
 
-        boolean any(final Player player) {
-            return spellCount || delve || libraryEnabler || escape
-                    || spellMastery && canAdvanceSpellMastery(player)
-                    || undergrowth && canAdvanceUndergrowth(player)
-                    || descend && canAdvanceDescend(player)
-                    || graveyardReanimation && canAdvanceReanimation(player)
-                    || collectEvidence && canAdvanceCollectEvidence(player)
+        boolean any(final Player player, final CardCollectionView reachable) {
+            if (reachable.isEmpty()) {
+                return false;
+            }
+            final boolean hasSpells = reachable.stream().anyMatch(card -> card.isInstant() || card.isSorcery());
+            final boolean hasCreatures = CardLists.count(reachable, CardPredicates.CREATURES) > 0;
+            return spellCount && hasSpells || delve || escape
+                    || reachable.stream().anyMatch(ComputerUtilAbility::hasGraveyardReuseKeyword)
+                    || spellMastery && hasSpells && canAdvanceSpellMastery(player)
+                    || undergrowth && hasCreatures
+                    || descend && canAdvanceDescend(player, reachable)
+                    || graveyardReanimation && hasCreatures
+                    || collectEvidence && reachable.stream().anyMatch(card -> card.getCMC() > 0)
                     || leavingGraveyard && canUseLeavingGraveyardPayoff(player, true)
-                    || delirium && canAdvanceDelirium(player) || threshold && !player.hasThreshold();
+                    || delirium && canAdvanceDelirium(player, reachable) || threshold && !player.hasThreshold();
         }
     }
 
-    private static boolean canAdvanceDelirium(final Player player) {
+    private static boolean canAdvanceDelirium(final Player player, final CardCollectionView reachable) {
         final CardCollection cards = new CardCollection(player.getCardsIn(ZoneType.Graveyard));
         final int currentTypes = AbilityUtils.countCardTypesFromList(cards, false);
         if (currentTypes >= 4) {
             return false;
         }
-        cards.addAll(player.getCardsIn(ZoneType.Library));
+        cards.addAll(reachable);
         return AbilityUtils.countCardTypesFromList(cards, false) > currentTypes;
     }
 
     private static boolean canAdvanceSpellMastery(final Player player) {
         final int current = CardLists.filter(player.getCardsIn(ZoneType.Graveyard),
                 card -> card.isInstant() || card.isSorcery()).size();
-        if (current >= 2) {
-            return false;
-        }
-        for (Card card : player.getCardsIn(ZoneType.Library)) {
-            if (card.isInstant() || card.isSorcery()) {
-                return true;
-            }
-        }
-        return false;
+        return current < 2;
     }
 
-    private static boolean canAdvanceUndergrowth(final Player player) {
-        return CardLists.count(player.getCardsIn(ZoneType.Library), CardPredicates.CREATURES) > 0;
-    }
-
-    private static boolean canAdvanceDescend(final Player player) {
+    private static boolean canAdvanceDescend(final Player player, final CardCollectionView reachable) {
         final int current = CardLists.filter(player.getCardsIn(ZoneType.Graveyard),
                 CardPredicates.PERMANENTS).size();
         if (current >= 8) {
             return false;
         }
-        for (Card card : player.getCardsIn(ZoneType.Library)) {
+        for (Card card : reachable) {
             if (card.isPermanent()) {
                 return true;
             }
         }
         return false;
-    }
-
-    private static boolean canAdvanceReanimation(final Player player) {
-        return CardLists.count(player.getCardsIn(ZoneType.Library), CardPredicates.CREATURES) > 0;
-    }
-
-    private static boolean canAdvanceCollectEvidence(final Player player) {
-        return player.getCardsIn(ZoneType.Library).stream().anyMatch(card -> card.getCMC() > 0
-                && canReachGraveyard(player, card, ZoneType.Library, false));
     }
 
     private static boolean canUseLeavingGraveyardPayoff(final Player player, final boolean includePrivateZones) {
@@ -231,7 +213,13 @@ public final class GraveyardPlan {
 
     /** Whether the player has a payoff that can benefit from more cards in the graveyard. */
     public static boolean wantsFuel(final Player ai) {
-        return new Payoffs(ai, true).any(ai);
+        final CardCollection reachable = new CardCollection();
+        for (Card card : ai.getCardsIn(ZoneType.Library)) {
+            if (canReachGraveyard(ai, card, ZoneType.Library, false)) {
+                reachable.add(card);
+            }
+        }
+        return new Payoffs(ai, true).any(ai, reachable);
     }
 
     /** Whether visible cards give an opponent a reason to want a larger graveyard. */

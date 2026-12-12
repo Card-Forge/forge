@@ -40,9 +40,89 @@ public class MillAiTest extends AITest {
         AssertJUnit.assertEquals(expected, ability.getTargets().getFirstTargetedPlayer());
     }
 
+    private void replaceOwnLibraryWithIslands() {
+        while (!ai.getCardsIn(ZoneType.Library).isEmpty()) {
+            ai.getZone(ZoneType.Library).remove(ai.getCardsIn(ZoneType.Library).get(0));
+        }
+        for (int i = 0; i < 40; i++) {
+            addCardToZone("Island", ai, ZoneType.Library);
+        }
+    }
+
+    @Test
+    public void spellPayoffsNeedReachableSpells() {
+        SpellAbility scour = setupScour(40, 40);
+        replaceOwnLibraryWithIslands();
+        Card terror = addCardToZone("Tolarian Terror", ai, ZoneType.Hand);
+        addCardToZone("Counterspell", ai, ZoneType.Library);
+        Card militant = addCard("Dryad Militant", opponent);
+        assertTarget(scour, opponent);
+        ai.getZone(ZoneType.Hand).remove(terror);
+        addCardToZone("Ghitu Lavarunner", ai, ZoneType.Hand);
+        assertTarget(scour, opponent);
+        opponent.getZone(ZoneType.Battlefield).remove(militant);
+        assertTarget(scour, ai);
+    }
+
+    @Test
+    public void reanimationNeedsReachableCreature() {
+        SpellAbility scour = setupScour(40, 40);
+        replaceOwnLibraryWithIslands();
+        addCardToZone("Animate Dead", ai, ZoneType.Hand);
+        addCardToZone("Darksteel Colossus", ai, ZoneType.Library);
+        assertTarget(scour, opponent);
+        addCardToZone("Runeclaw Bear", ai, ZoneType.Library);
+        assertTarget(scour, ai);
+    }
+
+    @Test
+    public void reusableCardItselfMustReachGraveyard() {
+        SpellAbility scour = setupScour(40, 40);
+        replaceOwnLibraryWithIslands();
+        addCardToZone("Deep Analysis", ai, ZoneType.Library);
+        Card militant = addCard("Dryad Militant", opponent);
+        assertTarget(scour, opponent);
+        opponent.getZone(ZoneType.Battlefield).remove(militant);
+        assertTarget(scour, ai);
+    }
+
+    @Test
+    public void deliriumNeedsReachableNewType() {
+        SpellAbility scour = setupScour(40, 40);
+        replaceOwnLibraryWithIslands();
+        addCardToZone("Unholy Heat", ai, ZoneType.Hand);
+        addCardToZone("Island", ai, ZoneType.Graveyard);
+        addCardToZone("Counterspell", ai, ZoneType.Library);
+        Card militant = addCard("Dryad Militant", opponent);
+        assertTarget(scour, opponent);
+        opponent.getZone(ZoneType.Battlefield).remove(militant);
+        assertTarget(scour, ai);
+    }
+
+    @Test
+    public void undergrowthAndDescendNeedReachablePermanents() {
+        SpellAbility scour = setupScour(40, 40);
+        while (!ai.getCardsIn(ZoneType.Library).isEmpty()) {
+            ai.getZone(ZoneType.Library).remove(ai.getCardsIn(ZoneType.Library).get(0));
+        }
+        for (int i = 0; i < 40; i++) {
+            addCardToZone("Counterspell", ai, ZoneType.Library);
+        }
+        addCardToZone("Runeclaw Bear", ai, ZoneType.Library);
+        Card anafenza = addCard("Anafenza, the Foremost", opponent);
+        Card splinterfright = addCardToZone("Splinterfright", ai, ZoneType.Hand);
+        assertTarget(scour, opponent);
+        ai.getZone(ZoneType.Hand).remove(splinterfright);
+        addCardToZone("Akawalli, the Seething Tower", ai, ZoneType.Hand);
+        assertTarget(scour, opponent);
+        opponent.getZone(ZoneType.Battlefield).remove(anafenza);
+        assertTarget(scour, ai);
+    }
+
     @Test
     public void targetsSelfWithTerrorInHandOrLibrary() {
         SpellAbility scour = setupScour(40, 40);
+        addCardToZone("Counterspell", ai, ZoneType.Library);
         Card terror = addCardToZone("Tolarian Terror", ai, ZoneType.Hand);
         ai.getGame().getPhaseHandler().devModeSet(PhaseType.END_OF_TURN, opponent, 1);
         assertTarget(scour, ai);
@@ -272,6 +352,7 @@ public class MillAiTest extends AITest {
     @Test
     public void leylineOnlyBlocksSelfMillWhenTheOpponentControlsIt() {
         SpellAbility scour = setupScour(40, 40);
+        addCardToZone("Counterspell", ai, ZoneType.Library);
         addCardToZone("Tolarian Terror", ai, ZoneType.Hand);
         Card leyline = addCard("Leyline of the Void", opponent);
         assertTarget(scour, opponent);
@@ -526,6 +607,8 @@ public class MillAiTest extends AITest {
     @Test
     public void keepsLibrarySafeEvenWithPayoff() {
         SpellAbility scour = setupScour(13, 40);
+        ai.getZone(ZoneType.Library).remove(ai.getCardsIn(ZoneType.Library).get(0));
+        addCardToZone("Counterspell", ai, ZoneType.Library);
         addCardToZone("Tolarian Terror", ai, ZoneType.Hand);
         assertTarget(scour, ai);
         Card card = ai.getCardsIn(ZoneType.Library).get(0);

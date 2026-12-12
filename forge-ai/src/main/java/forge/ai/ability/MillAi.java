@@ -165,7 +165,7 @@ public class MillAi extends SpellAbilityAi {
         if (!GraveyardPlan.isSafeSelfMillCantrip(ai, sa) || GraveyardPlan.selfMillRisksLethalLifeLoss(ai, sa)) {
             return false;
         }
-        if (GraveyardPlan.wantsFuel(ai) && GraveyardPlan.wouldReachGraveyard(ai)) {
+        if (GraveyardPlan.wantsFuel(ai)) {
             return true;
         }
         for (Player opponent : ai.getOpponents()) {
