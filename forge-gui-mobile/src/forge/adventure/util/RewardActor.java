@@ -221,6 +221,53 @@ public class RewardActor extends Actor implements Disposable, ImageFetcher.Callb
             PaperCard card = ImageUtil.getPaperCardFromImageKey(imageKey);
             imageKey = card.getCardImageKey();
 
+            if (Forge.enableUIMask.equals("Art")) {
+                // Art mode draws the card frame itself, so a finished download only means the art may be
+                // available now. Render the frame again on the GL thread (this callback may run on another
+                // thread) and only swap it in once it exists, so the tile is never left without a texture.
+                final PaperCard artCard = reward.getCard();
+                Runnable rerender = () -> {
+                    if (artCard == null)
+                        return;
+                    CardRenderer.clearcardArtCache();
+                    // Have the scan resident before rendering. The frame cache is keyed on the art object, so if the art
+                    // finished loading between renderPlaceholder's warm-up pass and its real pass, the second pass would
+                    // build a new frame inside our buffer and the tile would stay black.
+                    try {
+                        String artPath = ImageUtil.getImageRelativePath(artCard, "", true, false);
+                        File artFile = artPath == null ? null : ImageKeys.getImageFile(artPath);
+                        if (artFile != null && artFile.exists()) {
+                            String artFilePath = artFile.getPath();
+                            if (Forge.getAssets().manager().get(artFilePath, Texture.class, false) == null) {
+                                Forge.getAssets().manager().load(artFilePath, Texture.class, ImageCache.textureParameterFor(artFilePath));
+                                Forge.getAssets().manager().finishLoadingAsset(artFilePath);
+                            }
+                            ImageCache.getInstance().updateSynqCount(artFile, 1);
+                        }
+                    } catch (Exception ignored) {}
+                    Texture fresh = renderPlaceholder(artCard, false);
+                    if (fresh == null)
+                        return;
+                    Texture old = T;
+                    T = fresh;
+                    setCardImage(fresh);
+                    loaded = false;
+                    // The tooltip still shows the old texture, which is released below
+                    if (toolTipImage != null && tooltip != null) {
+                        toolTipImage.remove();
+                        toolTipImage = new RewardImage(processDrawable(image));
+                        tooltip.setActor(new ComplexTooltip(toolTipImage));
+                    }
+                    if (old != null && old != fresh)
+                        releaseBuffer(old, false);
+                    Gdx.graphics.requestRendering();
+                };
+                // Always deferred: this callback runs while ImageFetcher iterates its observers, and rendering the
+                // frame can request another fetch that adds to that same set.
+                Gdx.app.postRunnable(rerender);
+                return;
+            }
+
             if (StringUtils.isBlank(imageKey))
                 return;
             File imageFile = ImageKeys.getImageFile(imageKey);
@@ -1413,7 +1460,8 @@ public class RewardActor extends Actor implements Disposable, ImageFetcher.Callb
                         }
                     }
                 }
-            } else if (Reward.Type.Card.equals(reward.type) && reward.getCard() != null) {
+            } else if (Reward.Type.Card.equals(reward.type) && reward.getCard() != null && !Forge.enableUIMask.equals("Art")) {
+                // In Art mode the tile stays the rendered card frame, so never swap in the downloaded scan
                 String imgKey = reward.getCard().getCardImageKey();
                 if (imgKey != null && !imgKey.isEmpty()) {
                     File targetFile = ImageKeys.getImageFile(imgKey);
