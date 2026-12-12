@@ -29,6 +29,8 @@ import javax.swing.JPanel;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.border.Border;
+import javax.swing.plaf.basic.BasicHTML;
+import javax.swing.text.View;
 
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
@@ -179,8 +181,8 @@ public class VAssignCombatDamage {
         final JPanel pnlInfo = new JPanel(new MigLayout("insets 0, gap 0, wrap"));
         pnlInfo.setOpaque(false);
         pnlInfo.add(lblTotalDamage, "gap 0 0 20px 5px");
-        pnlInfo.add(new FLabel.Builder().text(localizer.getMessage("lblLClickDamageMessage")).build(), "gap 0 0 0 5px");
-        pnlInfo.add(new FLabel.Builder().text(localizer.getMessage("lblRClickDamageMessage")).build(), "gap 0 0 0 5px");
+        pnlInfo.add(buildWrappedLabel(localizer.getMessage("lblLClickDamageMessage")), "gap 0 0 0 5px");
+        pnlInfo.add(buildWrappedLabel(localizer.getMessage("lblRClickDamageMessage")), "gap 0 0 0 5px");
 
         // Defenders area
         final JPanel pnlDefenders = new JPanel();
@@ -251,6 +253,28 @@ public class VAssignCombatDamage {
         dlg.setLocation((overlay.getWidth() - wDlg) / 2, (overlay.getHeight() - hDlg) / 2);
         dlg.setModalityType(ModalityType.APPLICATION_MODAL);
         dlg.setVisible(true);
+    }
+
+    /**
+     * Width available to the info text to the right of the attacker card:
+     * dialog width (700) minus the attacker column (50px gap + 125px card), the 20px gap and a right margin.
+     */
+    private static final int INFO_TEXT_WIDTH = 480;
+
+    /**
+     * Builds a label whose text wraps within the info column instead of running off the dialog edge.
+     * The wrapped height is measured from the label's HTML view rather than set with a CSS width,
+     * because Swing's HTML renderer scales CSS pixel lengths and the text would overflow again.
+     */
+    static JLabel buildWrappedLabel(final String text) {
+        final JLabel label = new FLabel.Builder().text("<html>" + text + "</html>").build();
+        final View view = (View) label.getClientProperty(BasicHTML.propertyKey);
+        if (view != null) {
+            view.setSize(INFO_TEXT_WIDTH, 0);
+            final int height = (int) Math.ceil(view.getPreferredSpan(View.Y_AXIS));
+            label.setPreferredSize(new Dimension(INFO_TEXT_WIDTH, height));
+        }
+        return label;
     }
 
     /**

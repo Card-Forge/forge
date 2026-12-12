@@ -140,8 +140,8 @@ public class VAssignGenericAmount {
         final JPanel pnlInfo = new JPanel(new MigLayout("insets 0, gap 0, wrap"));
         pnlInfo.setOpaque(false);
         pnlInfo.add(lblTotalAmount, "gap 0 0 20px 5px");
-        pnlInfo.add(new FLabel.Builder().text(localizer.getMessage("lblLClickAmountMessage", lblAmount)).build(), "gap 0 0 0 5px");
-        pnlInfo.add(new FLabel.Builder().text(localizer.getMessage("lblRClickAmountMessage", lblAmount)).build(), "gap 0 0 0 5px");
+        pnlInfo.add(VAssignCombatDamage.buildWrappedLabel(localizer.getMessage("lblLClickAmountMessage", lblAmount)), "gap 0 0 0 5px");
+        pnlInfo.add(VAssignCombatDamage.buildWrappedLabel(localizer.getMessage("lblRClickAmountMessage", lblAmount)), "gap 0 0 0 5px");
 
         // Targets area
         final JPanel pnlTargets = new JPanel();
