@@ -291,7 +291,9 @@ public final class GraveyardPlan {
                                 && trigger.requirementsCheck(player.getGame())) {
                             SpellAbility effect = trigger.ensureAbility();
                             if (effect != null && (effect.getApi() == ApiType.LoseLife
-                                    && "TriggeredCardOwner".equals(effect.getParam("Defined"))
+                                    && ("TriggeredCardOwner".equals(effect.getParam("Defined"))
+                                    || "Player.Opponent".equals(effect.getParam("Defined"))
+                                    && source.getController().isOpponentOf(player))
                                     && effect.getParamOrDefault("LifeAmount", "").matches("[0-9]+")
                                     || effect.getApi() == ApiType.DealDamage
                                     && "Player.Opponent".equals(effect.getParam("Defined"))

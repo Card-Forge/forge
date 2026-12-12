@@ -419,6 +419,20 @@ public class MillAiTest extends AITest {
     }
 
     @Test
+    public void doesNotSelfMillIntoLethalOpponentLifeLossTrigger() {
+        SpellAbility scour = setupScour(40, 0);
+        for (int i = 0; i < 40; i++) {
+            addCardToZone("Island", opponent, ZoneType.Library);
+        }
+        addCardToZone("Gurmag Angler", ai, ZoneType.Hand);
+        addCard("Dreadhound", opponent);
+        ai.setLife(3, null);
+        assertTarget(scour, ai);
+        ai.setLife(2, null);
+        assertTarget(scour, opponent);
+    }
+
+    @Test
     public void doesNotSelfMillIntoLethalDamageTriggers() {
         SpellAbility scour = setupScour(40, 40);
         while (!opponent.getCardsIn(ZoneType.Library).isEmpty()) {
