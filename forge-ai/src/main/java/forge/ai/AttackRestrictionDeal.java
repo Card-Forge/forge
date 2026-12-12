@@ -3,6 +3,8 @@ package forge.ai;
 import java.util.ArrayList;
 import java.util.List;
 
+import forge.game.GameRules;
+import forge.game.GameType;
 import forge.game.card.Card;
 import forge.game.card.CounterEnumType;
 import forge.game.combat.CombatUtil;
@@ -111,17 +113,33 @@ public final class AttackRestrictionDeal {
         return poison;
     }
 
-    /** The damage and poison that the attackers get through after the best blocks. */
+    /** The commander damage from a single commander that makes a player lose the game. */
+    private static final int COMMANDER_DAMAGE_TO_LOSE = 21;
+
+    /** The same formats that Player.addDamage leaves commander damage out for. */
+    private static boolean commanderDamageApplies(final Player defender) {
+        final GameRules rules = defender.getGame().getRules();
+        return !(rules.hasAppliedVariant(GameType.Oathbreaker) || rules.hasAppliedVariant(GameType.TinyLeaders)
+                || rules.hasAppliedVariant(GameType.Brawl) || rules.hasAppliedVariant(GameType.DuelCommander));
+    }
+
+    /** The damage and poison that the attackers get through after the best blocks, and the commander damage among it. */
     private static final class Estimate {
         private final int through;
         private final int poisonThrough;
+        /** Whether one attacking commander reaches 21 commander damage, counting what it has already dealt. */
+        private final boolean commanderLethal;
 
-        private Estimate(final int through, final int poisonThrough) {
+        private Estimate(final int through, final int poisonThrough, final boolean commanderLethal) {
             this.through = through;
             this.poisonThrough = poisonThrough;
+            this.commanderLethal = commanderLethal;
         }
 
         private boolean lethal(final Player defender) {
+            if (commanderLethal) {
+                return true;
+            }
             if (through >= defender.getLife()) {
                 return true; // the damage that gets through could kill, after legal blocks are assigned
             }
@@ -239,10 +257,18 @@ public final class AttackRestrictionDeal {
 
         int through = 0;
         int poisonThrough = 0;
+        boolean commanderLethal = false;
+        final boolean commanderDamage = commanderDamageApplies(offerer);
         for (final Attack attack : attacks) {
-            through += damageThrough(attack, offerer);
+            final int damage = damageThrough(attack, offerer);
+            through += damage;
             poisonThrough += poisonThrough(attack, offerer);
+            if (commanderDamage && damage > 0 && attack.attacker.isCommander()) {
+                // commander damage is kept per commander and, unlike life, is not reduced by what the others deal
+                final Card commander = attack.attacker.getRealCommander();
+                commanderLethal |= commander != null && offerer.getCommanderDamage(commander) + damage >= COMMANDER_DAMAGE_TO_LOSE;
+            }
         }
-        return new Estimate(through, poisonThrough);
+        return new Estimate(through, poisonThrough, commanderLethal);
     }
 }

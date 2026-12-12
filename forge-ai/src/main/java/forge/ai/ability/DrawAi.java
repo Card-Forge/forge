@@ -86,6 +86,10 @@ public class DrawAi extends SpellAbilityAi {
      * </ul>
      * Taking it is always right when the counter wins the game for the AI itself, unless the attack wins right now.
      */
+    private static boolean refusesPeaceInOurTime(final Player ai, final SpellAbility sa) {
+        return PEACE_IN_OUR_TIME.equals(sa.getParam("AILogic")) && !peaceInOurTimeDraw(ai, sa);
+    }
+
     private static boolean peaceInOurTimeDraw(final Player ai, final SpellAbility sa) {
         final Card host = sa.getHostCard();
         final Player defender = AiAttackController.choosePreferredDefenderPlayer(ai);
@@ -105,7 +109,7 @@ public class DrawAi extends SpellAbilityAi {
      */
     @Override
     protected AiAbilityDecision checkApiLogic(Player ai, SpellAbility sa) {
-        if (PEACE_IN_OUR_TIME.equals(sa.getParam("AILogic")) && !peaceInOurTimeDraw(ai, sa)) {
+        if (refusesPeaceInOurTime(ai, sa)) {
             return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
         }
         Card hostCard = sa.getHostCard();
@@ -696,6 +700,10 @@ public class DrawAi extends SpellAbilityAi {
 
     @Override
     protected AiAbilityDecision doTriggerNoCost(Player ai, SpellAbility sa, boolean mandatory) {
+        // a trigger does not go through checkApiLogic: the choice to draw is decided here
+        if (refusesPeaceInOurTime(ai, sa)) {
+            return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
+        }
         if (targetAI(ai, sa, mandatory)) {
             return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
         }

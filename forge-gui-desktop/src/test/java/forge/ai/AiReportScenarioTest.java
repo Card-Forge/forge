@@ -568,6 +568,38 @@ public class AiReportScenarioTest extends AITest {
         return c.game.getStack().isEmpty() ? "setup: the Smothering Tithe trigger never reached the stack" : null;
     }
 
+    /**
+     * Peace in Our Time's beginning-of-combat trigger is dispatched through the trigger handler. If the AI declines the
+     * optional draw, Forge does not put that trigger ability onto the stack, so the trigger activation is checked separately.
+     * @return null when the trigger fired and the AI drew (or declined to draw) as expected
+     */
+    private static String peaceTrigger(final Ctx c, final boolean shouldDraw) {
+        final Card peace = c.ai.getGame().getCardsIn(ZoneType.Battlefield).stream()
+                .filter(k -> k.getName().equals("Peace in Our Time")).findFirst().orElseThrow();
+        final int hand = c.ai.getCardsIn(ZoneType.Hand).size();
+        final int counters = peace.getCounters(CounterEnumType.PEACE);
+        final forge.game.trigger.Trigger beginCombat = peace.getTriggers().stream()
+                .filter(t -> t.getMode() == forge.game.trigger.TriggerType.Phase && "BeginCombat".equals(t.getParam("Phase")))
+                .findFirst().orElseThrow();
+        beginCombat.ensureAbility();
+        final int triggerRuns = beginCombat.getActivationsThisTurn();
+        c.decisions++; // resolveAll orders the queued optional trigger through PlayerControllerAi, even when it declines it
+        c.game.getTriggerHandler().runTrigger(forge.game.trigger.TriggerType.Phase, AbilityKey.mapFromPlayer(c.ai), false);
+        if (beginCombat.getActivationsThisTurn() == triggerRuns) {
+            return "setup: the beginning-of-combat trigger did not fire";
+        }
+        c.resolveAll();
+        final boolean drew = c.ai.getCardsIn(ZoneType.Hand).size() > hand;
+        final boolean counted = peace.getCounters(CounterEnumType.PEACE) > counters;
+        if (drew != counted) {
+            return "the card and the peace counter went together wrongly: drew=" + drew + " counter=" + counted;
+        }
+        if (drew == shouldDraw) {
+            return null;
+        }
+        return shouldDraw ? "declined the card although the attack it gives up is small or the counter wins" : "took the card" + c.trace;
+    }
+
     private static boolean hasTreasure(final Ctx c) {
         // the token is called "Treasure Token": its subtype is what says it is one
         return c.opp.getCardsIn(ZoneType.Battlefield).anyMatch(k -> k.getType().hasSubtype("Treasure"));
@@ -2455,6 +2487,43 @@ public class AiReportScenarioTest extends AITest {
         l.add(new Scenario("attack-deal-assign-as-unblocked", "An attacker that assigns damage as unblocked still hits the player when blocked", Fid.APPROX, "END_OF_TURN", false,
                 c -> { c.opp.setLife(5, null); c.bf("Thorn Elemental", c.ai); c.bf("Grizzly Bears", c.opp); },
                 c -> AttackRestrictionDeal.worthTaking(c.ai, c.opp) ? "damage-as-unblocked was incorrectly treated as stopped by a blocker" : null));
+        // ---- Peace in Our Time: the real beginning-of-combat trigger fires on the AI's turn and the AI answers "may draw"
+        final java.util.function.BiFunction<Integer, Boolean, Setup> peaceBoard = (peaceCounters, aiOwnsPeace) -> c -> {
+            c.lib("Plains", 10, c.ai);
+            c.counters(c.bf("Peace in Our Time", aiOwnsPeace ? c.ai : c.opp), CounterEnumType.PEACE, peaceCounters);
+        };
+        l.add(new Scenario("peace-lethal-attack", "Peace in Our Time: three Hill Giants against 5 life is lethal, so the AI does not take the card", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> { peaceBoard.apply(0, false).run(c); c.opp.setLife(5, null); c.bf("Hill Giant", 3, c.ai); },
+                c -> peaceTrigger(c, false)));
+        l.add(new Scenario("peace-real-attack", "Peace in Our Time: three Hill Giants against 20 life is the plan, so the AI does not take the card", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> { peaceBoard.apply(0, false).run(c); c.bf("Hill Giant", 3, c.ai); },
+                c -> peaceTrigger(c, false)));
+        l.add(new Scenario("peace-small-attack", "Peace in Our Time: a lone Grizzly Bears is not worth giving up a card for, so the AI draws", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> { peaceBoard.apply(0, false).run(c); c.bf("Grizzly Bears", c.ai); },
+                c -> peaceTrigger(c, true)));
+        l.add(new Scenario("peace-opponents-twelfth-counter", "Peace in Our Time: the draw would put the twelfth counter on the opponent's enchantment, so the AI does not take it", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> { peaceBoard.apply(11, false).run(c); c.bf("Grizzly Bears", c.ai); },
+                c -> peaceTrigger(c, false)));
+        l.add(new Scenario("peace-opponents-eleventh-counter", "Peace in Our Time: control, the eleventh counter on the opponent's enchantment is still fine to give", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> { peaceBoard.apply(10, false).run(c); c.bf("Grizzly Bears", c.ai); },
+                c -> peaceTrigger(c, true)));
+        l.add(new Scenario("peace-own-twelfth-counter", "Peace in Our Time: the draw is the AI's own twelfth counter, so it takes the card even though it would rather attack", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> { peaceBoard.apply(11, true).run(c); c.bf("Hill Giant", 3, c.ai); },
+                c -> peaceTrigger(c, true)));
+        l.add(new Scenario("peace-own-twelfth-counter-lethal", "Peace in Our Time: a lethal attack still beats the AI's own twelfth counter", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> { peaceBoard.apply(11, true).run(c); c.opp.setLife(5, null); c.bf("Hill Giant", 3, c.ai); },
+                c -> peaceTrigger(c, false)));
+        l.add(new Scenario("peace-commander-damage-lethal", "Peace in Our Time: a commander that has dealt 19 damage already kills with 3 more, whatever the life total", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> { peaceBoard.apply(0, false).run(c); c.opp.setLife(40, null);
+                       final Card giant = c.bf("Hill Giant", c.ai); giant.setCommander(true); c.opp.addCommanderDamage(giant, 19); },
+                c -> peaceTrigger(c, false)));
+        l.add(new Scenario("peace-commander-fresh", "Peace in Our Time: control, the same commander with no damage dealt yet is a small attack against 40 life, so the AI draws", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> { peaceBoard.apply(0, false).run(c); c.opp.setLife(40, null); c.bf("Hill Giant", c.ai).setCommander(true); },
+                c -> peaceTrigger(c, true)));
+        l.add(new Scenario("peace-commander-damage-not-applied", "Peace in Our Time: control, Brawl has no commander damage, so 19 dealt before changes nothing", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> { peaceBoard.apply(0, false).run(c); c.opp.setLife(40, null); c.game.getRules().addAppliedVariant(forge.game.GameType.Brawl);
+                       final Card giant = c.bf("Hill Giant", c.ai); giant.setCommander(true); c.opp.addCommanderDamage(giant, 19); },
+                c -> peaceTrigger(c, true)));
         // ---- the real cards that offer "take X, then you can't attack me": The Second Doctor, Orzhov Advokist, Willie Lumpkin
         final java.util.function.Function<Ctx, SpellAbility> doctor = c -> c.bf("The Second Doctor", c.opp).getTriggers().get(0).ensureAbility();
         final java.util.function.Function<Ctx, SpellAbility> advokist = c -> c.bf("Orzhov Advokist", c.opp).getTriggers().get(0).ensureAbility();
