@@ -50,6 +50,7 @@ import forge.game.phase.PhaseType;
 import forge.game.player.PlayerView;
 import forge.game.zone.ZoneType;
 import forge.gamemodes.match.YieldController;
+import forge.gamemodes.match.YieldUpdate;
 import forge.gui.GuiBase;
 import forge.interfaces.IGameController;
 import forge.localinstance.properties.ForgePreferences;
@@ -1152,6 +1153,12 @@ public class MatchScreen extends FScreen {
                     return true;
                 }
                 break;
+            case Keys.I: //toggle auto-pass ignore for the hovered card, Ctrl+I on Android, I when running on desktop
+                if (KeyInputAdapter.isCtrlKeyDown() || GuiBase.getInterface().isRunningOnDesktop()) {
+                    toggleIgnoreForAutoPass();
+                    return true;
+                }
+                break;
             case Keys.Q: //concede game on Ctrl+Q
                 if (KeyInputAdapter.isCtrlKeyDown()) {
                     confirmUserConcedes();
@@ -1208,6 +1215,20 @@ public class MatchScreen extends FScreen {
                 break;
         }
         return super.keyDown(keyCode);
+    }
+
+    private void toggleIgnoreForAutoPass() {
+        final IGameController controller = getGameController();
+        if (potentialListener == null || controller == null) { return; }
+        for (FDisplayObject object : potentialListener) {
+            if (object instanceof FCardPanel cardPanel && object.isHovered()) {
+                final CardView card = cardPanel.getCard();
+                if (card == null || !YieldController.coversForAutoPass(MatchController.instance.getCurrentPlayer(), card)) { return; }
+                final boolean ignored = controller.getYieldController().isIgnoredForAutoPass(card.getId());
+                controller.sendYieldUpdate(new YieldUpdate.IgnoreForAutoPass(card.getId(), !ignored));
+                return;
+            }
+        }
     }
 
     @Override

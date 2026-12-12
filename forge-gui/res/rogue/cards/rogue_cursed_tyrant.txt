@@ -1,5 +1,5 @@
-Name:Wrathful - Tyranny
+Name:Cursed - Tyrant
 ManaCost:no cost
-Types:Wrathful
+Types:Cursed
 S:Mode$ Continuous | Affected$ Opponent | AdjustLandPlays$ 1 | EffectZone$ Command | Description$ Your opponents may play an additional land on each of their turns.
 Oracle:Your opponents may play an additional land on each of their turns.

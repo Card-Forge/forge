@@ -236,7 +236,7 @@ public enum AetherEffect implements RogueEffect {
     },
 
     SPELLWRIGHTS_PRESS("spellwrights_press", "Spellwright's Press",
-        "Scrolls you cast cannot be countered. "
+        "Whenever you cast a Scroll, copy the spell. You may choose new targets for the copy. "
             + "Start each Run by choosing %s from up to 20 rare Scrolls.",
         new EffectRankContext(
             new int[]{10, 15, 20, 25}, // Echo costs (rank 1-4)

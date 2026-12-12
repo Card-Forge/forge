@@ -5,6 +5,7 @@ import java.util.Map;
 import java.util.WeakHashMap;
 
 import forge.game.Game;
+import forge.game.mana.ManaCostBeingPaid;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
 
@@ -25,6 +26,9 @@ public final class RunawayLoop {
 
     /** The same count per card object (the id of the host) instead of per card name: two copies of a card count apart. */
     private static final Map<Game, Map<String, Integer>> CARD_COUNTS = new WeakHashMap<>();
+
+    /** Free equip activations are counted once per Equipment permanent, not once per equip ability it has. */
+    private static final Map<Game, Map<String, Integer>> FREE_EQUIP_COUNTS = new WeakHashMap<>();
 
     private RunawayLoop() {
     }
@@ -71,6 +75,72 @@ public final class RunawayLoop {
         synchronized (COUNTS) {
             final Map<String, Integer> byCard = CARD_COUNTS.get(ai.getGame());
             return byCard != null && byCard.getOrDefault(cardKey(ai, sa), 0) >= limit;
+        }
+    }
+
+    private static String equipKey(final Player ai, final SpellAbility sa) {
+        return ai.getGame().getPhaseHandler().getTurn() + "|" + ai.getId() + "|" + sa.getHostCard().getId();
+    }
+
+    /**
+     * Whether this equip activation has no mana cost after the cost reductions that apply to it now.
+     * Non-mana costs are deliberately not treated as free: paying those costs is still a meaningful activation.
+     */
+    public static boolean isFreeEquip(final Player ai, final SpellAbility sa) {
+        if (ai == null || sa == null || sa.getHostCard() == null || !sa.isEquip()) {
+            return false;
+        }
+        if (sa.getPayCosts() == null) {
+            return true;
+        }
+        if (!sa.getPayCosts().isOnlyManaCost()) {
+            return false;
+        }
+        if (!sa.getPayCosts().hasManaCost()) {
+            return sa.getPayCosts().isFree();
+        }
+
+        final Player previous = sa.getActivatingPlayer();
+        try {
+            // Cost reductions such as Auriok Steelshaper apply to the activated equip ability, not its printed text.
+            sa.setActivatingPlayer(ai);
+            final ManaCostBeingPaid mana = ComputerUtilMana.calculateManaCost(sa.getPayCosts(), sa, ai, true, 0, false);
+            return mana.isPaid();
+        } catch (final RuntimeException e) {
+            // A malformed or unsupported adjustment must not make the guard block an equip that is actually paid for.
+            return sa.getPayCosts().isFree();
+        } finally {
+            sa.setActivatingPlayer(previous);
+        }
+    }
+
+    /** Note a successful equip activation only when its effective mana cost was zero at the time of payment. */
+    public static void noteEquip(final Player ai, final SpellAbility sa) {
+        noteEquip(ai, sa, isFreeEquip(ai, sa));
+    }
+
+    /** Same as {@link #noteEquip(Player, SpellAbility)}, for callers that captured the cost before paying it. */
+    public static void noteEquip(final Player ai, final SpellAbility sa, final boolean wasFree) {
+        if (!wasFree || ai == null || sa == null || sa.getHostCard() == null || !sa.isEquip()) {
+            return;
+        }
+        synchronized (COUNTS) {
+            final Map<String, Integer> byEquipment = FREE_EQUIP_COUNTS.computeIfAbsent(ai.getGame(), g -> new HashMap<>());
+            if (byEquipment.size() > 500) {
+                byEquipment.clear(); // keys of past turns
+            }
+            byEquipment.merge(equipKey(ai, sa), 1, Integer::sum);
+        }
+    }
+
+    /** Whether this Equipment has used at least {@code limit} free equip activations this turn, across all its abilities. */
+    public static boolean exceededEquipByCard(final Player ai, final SpellAbility sa, final int limit) {
+        if (ai == null || sa == null || sa.getHostCard() == null || !sa.isEquip()) {
+            return false;
+        }
+        synchronized (COUNTS) {
+            final Map<String, Integer> byEquipment = FREE_EQUIP_COUNTS.get(ai.getGame());
+            return byEquipment != null && byEquipment.getOrDefault(equipKey(ai, sa), 0) >= limit;
         }
     }
 

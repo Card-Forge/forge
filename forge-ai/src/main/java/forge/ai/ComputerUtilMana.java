@@ -173,7 +173,11 @@ public class ComputerUtilMana {
                 // TODO check TriggersWhenSpent: decrease score depending on context
             }
             else if (!ability.isTrigger() && ability.isPossible()) {
-                score += 13; //add 13 for any non-mana activated abilities
+                // don't bother leaving up non-mana abilities of cards like Ugin's Labyrinth or the cycle-lrw-hideaway-land cards
+                // if there's nothing exiled with them anymore
+                if (!"ExiledWith".equals(ability.getParam("Defined")) || card.hasExiledCard()) {
+                    score += 13; //add 13 for any non-mana activated abilities
+                }
             }
         }
 
@@ -855,8 +859,12 @@ public class ComputerUtilMana {
         final List<TapDamageSource> painSources = ai.canLoseLife() && !ai.cantLoseForZeroOrLessLife()
                 ? tapDamageSources(ai) : Collections.<TapDamageSource>emptyList();
 
+        int rejectedLotusCost = -1;
         // Loop over mana needed
         while (!cost.isPaid()) {
+            // A rejection only excludes a candidate. Any other iteration can change the payment state.
+            final int previousLotusRejection = rejectedLotusCost;
+            rejectedLotusCost = -1;
             while (!cost.isPaid() && !manapool.isEmpty()) {
                 // would we ever not want to use pool mana?
                 boolean found = false;
@@ -926,11 +934,14 @@ public class ComputerUtilMana {
                 continue;
             }
 
-            // a human may spend a Lotus on any spell, so auto-pay and the playable scan must count it
-            if (saPayment != null && ai.isAI() && "BlackLotus".equals(saPayment.getParam("AILogic")) && !SpecialCardAi.BlackLotus.consider(ai, sa, cost)) {
-                // since we checked this already, do not loop indefinitely checking again
-                saExcludeList.add(saPayment);
-                continue;
+            // A human may spend a Lotus on any spell, so auto-pay and the playable scan must count it.
+            if (saPayment != null && ai.isAI() && "BlackLotus".equals(saPayment.getParam("AILogic"))) {
+                final int unpaidMana = cost.getConvertedManaCost();
+                if (unpaidMana == previousLotusRejection || !SpecialCardAi.BlackLotus.shouldSpend(ai, unpaidMana)) {
+                    rejectedLotusCost = unpaidMana;
+                    saExcludeList.add(saPayment);
+                    continue;
+                }
             }
 
             if (saPayment == null) {

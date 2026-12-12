@@ -28,10 +28,11 @@ public class CardThemedCommanderDeckBuilder extends CardThemedDeckBuilder {
             this.aiPlayables = availableList.stream()
                     .filter(PaperCardPredicates.fromRules(CardRulesPredicates.IS_KEPT_IN_AI_DECKS))
                     .collect(Collectors.toList());
+            this.availableList.removeAll(aiPlayables);
         }else{
             this.aiPlayables = Lists.newArrayList(availableList);
+            this.availableList.clear();
         }
-        this.availableList.removeAll(aiPlayables);
         targetSize=format.getMainRange().getMinimum();
         colors = keyCard.getRules().getColorIdentity();
         if (secondKeyCard != null && !format.equals(DeckFormat.Oathbreaker)) {

@@ -522,6 +522,10 @@ public class ConsoleCommandInterpreter {
             Current.player().addShards(value);
             return "Player now has " + Current.player().getShards() + " shards";
         });
+        registerCommand(new String[]{"rebuild", "minimap"}, s -> {
+            WorldSave.getCurrentSave().getWorld().rebuildBiomeImage();
+            return "Mini map rebuilt. Save and load the game to keep and display it.";
+        });
         registerCommand(new String[]{"debug", "map"}, s -> {
             GameHUD.getInstance().setDebug(true);
             return "Debug map ON";

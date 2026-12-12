@@ -999,7 +999,8 @@ public final class ActivationGuard {
      *   <li>Adapt (Emperor of Bones, Sharktocrab): nothing happens while the creature has a +1/+1 counter, unless a
      *   static ability lets it adapt anyway;</li>
      *   <li>Monstrosity: nothing happens to a creature that is already monstrous;</li>
-     *   <li>a keyword ability ("{1}: gains flying until end of turn") when the creature has all the keywords already.</li>
+     *   <li>a keyword ability ("{1}: gains flying until end of turn") when the creature has all the keywords already;</li>
+     *   <li>"CARDNAME can't be blocked this turn" (Aetherling) when no opposing creature can block it already.</li>
      * </ul>
      * The activation costs mana and gains nothing, and Flat Monte Carlo cannot tell a repeat from the first.
      */
@@ -1024,6 +1025,11 @@ public final class ActivationGuard {
             return true;
         }
         if (alreadyAnimated(node, host)) {
+            return true;
+        }
+        // Check every opponent's potential blockers (including animations/transforms), not a second random defender.
+        if (forge.ai.ability.EffectAi.isSelfUnblockableEffect(node)
+                && !forge.ai.ability.EffectAi.canBeBlockedByAnyOpponent(host)) {
             return true;
         }
         if (node.getApi() == ApiType.Pump && node.hasParam("KW")) {
@@ -1202,7 +1208,7 @@ public final class ActivationGuard {
             for (final GameEntity e : tr.getAllCandidates(node)) {
                 if (e != current) {
                     // another creature to move to: worth a try, unless an equip {0} has already been round the table
-                    return freeEquipSpent(node) ? Verdict.IDLE_TARGETS : null;
+                    return freeEquipSpent(ai, node) ? Verdict.IDLE_TARGETS : null;
                 }
             }
             return Verdict.IDLE_TARGETS;
@@ -1216,13 +1222,12 @@ public final class ActivationGuard {
     /**
      * An equip that costs nothing (Lightning Greaves) moved from one creature to another and back is free every time,
      * so the rollouts keep finding a swap that beats doing nothing and the AI burns its turn on it. The moves of the
-     * equip are counted per turn and per Equipment permanent ({@link forge.ai.RunawayLoop#exceededByCard}, so a second
-     * copy of the card has its own); after the first move the Equipment stays where it is.
-     * An equip that costs mana is paid for, and the mana limits it already.
+     * equip are counted per turn and per Equipment permanent across all its equip abilities. The cost is checked after
+     * reductions, and only successful zero-mana activations count; an equip that still costs mana is not limited.
      */
-    private static boolean freeEquipSpent(final SpellAbility node) {
-        return node.getPayCosts() != null && node.getPayCosts().isFree()
-                && forge.ai.RunawayLoop.exceededByCard(node, FREE_EQUIP_ACTIVATIONS);
+    private static boolean freeEquipSpent(final Player ai, final SpellAbility node) {
+        return forge.ai.RunawayLoop.isFreeEquip(ai, node)
+                && forge.ai.RunawayLoop.exceededEquipByCard(ai, node, FREE_EQUIP_ACTIVATIONS);
     }
 
     /**

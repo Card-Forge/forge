@@ -1317,12 +1317,15 @@ public final class FlatMonteCarloPicker {
     }
 
     /**
-     * The activated abilities the rollouts can judge on their own in the main phase: an equip, damage, counters, tokens,
-     * discard and life loss. They are discovered when they are not idle (see {@link ActivationGuard}) and the mana they cost is spare
-     * ({@link #sparesMana}); the rollouts then say whether they beat doing nothing. The effects it does not list (draw, life,
-     * tokens, counters, removal, tapping) have their own rules above.
+     * The activated abilities the rollouts can judge on their own in the main phase: damage, counters, tokens, discard
+     * and life loss. Equipment is deliberately left to AttachAi because its target selection is part of the decision.
+     * Other abilities are discovered when they are not idle (see {@link ActivationGuard}) and their mana is spare
+     * ({@link #sparesMana}); the rollouts then say whether they beat doing nothing.
      */
     static boolean isMeaningfulActivation(final SpellAbility sa) {
+        if (sa.isEquip()) {
+            return false; // AttachAi owns the target filters and whether moving this Equipment is worth doing.
+        }
         final ApiType api = sa.getApi();
         // A pump is not offered in the main phase: the opponent would see it before he blocks. It is a combat trick, and
         // those are offered once the blocks are down (Mode.BLOCKED, isCombatTrick).
@@ -1371,8 +1374,21 @@ public final class FlatMonteCarloPicker {
      */
     public static boolean sparesMana(final Player ai, final SpellAbility sa, final int extra) {
         try {
-            final int cost = (sa.getPayCosts() == null || sa.getPayCosts().getTotalMana() == null ? 0
-                    : sa.getPayCosts().getTotalMana().getCMC()) + extra;
+            final int cost;
+            if (sa.isEquip() && sa.getPayCosts() != null) {
+                // Use the adjusted cost: cost reducers can make a printed Equip {1} free or reduce it to {0}.
+                final Player previous = sa.getActivatingPlayer();
+                try {
+                    sa.setActivatingPlayer(ai);
+                    cost = ComputerUtilMana.calculateManaCost(sa.getPayCosts(), sa, ai, true, 0, false)
+                            .getConvertedManaCost() + extra;
+                } finally {
+                    sa.setActivatingPlayer(previous);
+                }
+            } else {
+                cost = (sa.getPayCosts() == null || sa.getPayCosts().getTotalMana() == null ? 0
+                        : sa.getPayCosts().getTotalMana().getCMC()) + extra;
+            }
             if (cost == 0) {
                 return true;
             }
@@ -1635,6 +1651,9 @@ public final class FlatMonteCarloPicker {
      */
     public static List<GameObject> alternativeTargets(final Player player, final SpellAbility sa, final int max) {
         final List<GameObject> result = new ArrayList<>();
+        if (sa == null || sa.isEquip()) {
+            return result; // don't replace AttachAi's carefully filtered Equipment target with a rollout guess
+        }
         final SpellAbility ts = singleTargetingAbility(sa);
         if (ts == null || max <= 0 || ts.isDividedAsYouChoose() || ts.getTargets().size() != 1) {
             return result;
@@ -2522,7 +2541,9 @@ public final class FlatMonteCarloPicker {
      * A keyword for the creature itself that only matters in a fight (Deathtouch, First Strike, Wither, Trample,
      * Indestructible) or in combat at all (Lifelink, Double Strike, Infect), granted to a creature that is not in it:
      * the rollouts would still pay for it, and the mana is gone. Indestructible also helps a creature that is threatened
-     * (a removal spell on the stack). Keywords that are not listed are never called pointless.
+     * (a removal spell on the stack), as do Hexproof and Shroud. Keywords that are not listed are never called pointless.
+     * Besides a creature's own ability this covers untargeted spells that grant the keywords to the AI's permanents
+     * (Heroic Intervention cast after the blocks, with none of them blocking and nothing on the stack).
      */
     public static boolean pointlessKeywordTrick(final Player player, final SpellAbility sa) {
         if (sa != null && (sa.getApi() == ApiType.Regenerate || sa.getApi() == ApiType.Protection) && !sa.usesTargeting()
@@ -2537,18 +2558,57 @@ public final class FlatMonteCarloPicker {
                 return false; // a refinement only
             }
         }
-        if (sa == null || sa.getApi() != ApiType.Pump || !sa.hasParam("KW") || sa.usesTargeting() || sa.getHostCard() == null
-                || grantsBlockingKeyword(sa) || !sa.isActivatedAbility() || !"Self".equals(sa.getParamOrDefault("Defined", "Self"))
+        if (sa == null || (sa.getApi() != ApiType.Pump && sa.getApi() != ApiType.PumpAll) || !sa.hasParam("KW")
+                || hasTargeting(sa) || sa.getHostCard() == null || sa.isCurse() || grantsBlockingKeyword(sa)
                 || sa.hasParam("NumAtt") || sa.hasParam("NumDef")) {
             return false;
         }
         final Card host = sa.getHostCard();
+        final boolean selfAbility = sa.getApi() == ApiType.Pump && sa.isActivatedAbility()
+                && "Self".equals(sa.getParamOrDefault("Defined", "Self"));
+        if (!selfAbility && sa.getSubAbility() != null) {
+            return false; // more than a keyword grant (a card drawn, a counter...): the rollouts judge it
+        }
+        // the permanents that get the keywords: the creature itself, the Defined ones, or every ValidCards permanent
+        // (Heroic Intervention: "permanents you control gain hexproof and indestructible")
+        final List<Card> subjects = new ArrayList<>();
+        try {
+            if (selfAbility) {
+                subjects.add(host);
+            } else if (sa.getApi() == ApiType.Pump) {
+                if (!sa.hasParam("Defined") || "Self".equals(sa.getParam("Defined"))) {
+                    return false; // a spell for "itself": nothing on the battlefield to judge
+                }
+                subjects.addAll(AbilityUtils.getDefinedCards(host, sa.getParam("Defined"), sa));
+            } else {
+                if (!sa.hasParam("ValidCards")) {
+                    return false;
+                }
+                subjects.addAll(CardLists.getValidCards(player.getGame().getCardsIn(ZoneType.Battlefield),
+                        sa.getParam("ValidCards"), player, host, sa));
+            }
+        } catch (final RuntimeException e) {
+            return false; // a refinement only
+        }
+        if (subjects.isEmpty()) {
+            return false;
+        }
+        for (final Card c : subjects) {
+            if (!player.equals(c.getController())) {
+                return false; // it reaches the opponent's permanents too: not only a trick of the AI's own
+            }
+        }
         final forge.game.combat.Combat combat = player.getGame().getPhaseHandler().getCombat();
-        final boolean inCombat = combat != null && (combat.isAttacking(host) || combat.isBlocking(host));
-        final boolean fighting = combat != null && (combat.isAttacking(host) && combat.isBlocked(host) || combat.isBlocking(host));
+        boolean inCombat = false;
+        boolean fighting = false;
         boolean threatened = false;
         try {
-            threatened = ComputerUtil.predictThreatenedObjects(player, null, true).contains(host);
+            final List<GameObject> threats = ComputerUtil.predictThreatenedObjects(player, null, true);
+            for (final Card c : subjects) {
+                inCombat |= combat != null && (combat.isAttacking(c) || combat.isBlocking(c));
+                fighting |= combat != null && (combat.isAttacking(c) && combat.isBlocked(c) || combat.isBlocking(c));
+                threatened |= threats.contains(c);
+            }
         } catch (final RuntimeException e) {
             return false; // a refinement only
         }
@@ -2556,6 +2616,7 @@ public final class FlatMonteCarloPicker {
             switch (kw) {
                 case "Deathtouch", "First Strike", "Wither", "Trample" -> { if (fighting) { return false; } }
                 case "Indestructible" -> { if (fighting || threatened) { return false; } }
+                case "Hexproof", "Shroud" -> { if (threatened) { return false; } }
                 case "Lifelink", "Double Strike", "Infect" -> { if (inCombat) { return false; } }
                 default -> { return false; }
             }

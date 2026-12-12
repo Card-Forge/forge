@@ -298,7 +298,7 @@ public class RogueMetaProgress {
     }
 
     private static String getPlaneboundKey(RoguePlanebound planebound) {
-        return planebound == null ? null : planebound.deckPath();
+        return planebound == null || planebound.hasGeneratedDeck() ? null : planebound.deckPath();
     }
 
     private static String getEffectKey(RogueEffect effect) {

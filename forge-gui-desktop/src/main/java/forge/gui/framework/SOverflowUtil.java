@@ -30,7 +30,7 @@ public final class SOverflowUtil {
 
             pnlOverflow.removeAll();
             for (final IVDoc<? extends ICDoc> t : pnlParent.getDocs()) {
-                if (t.getTabLabel().isVisible()) { continue; }
+                if (t.getTabLabel().isHidden() || t.getTabLabel().isVisible()) { continue; }
                 pnlOverflow.add(new OverflowLabel(t, pnlParent), constraints);
                 h += 24;
             }
