@@ -143,6 +143,11 @@ public class ControlGainAi extends SpellAbilityAi {
                 return false;
             }
 
+            // effects aimed at a chosen player (e.g. Black Vise) keep hitting us under our control
+            if (!c.isCreature() && ai.equals(c.getChosenPlayer())) {
+                return false;
+            }
+
             if (c.isCreature()) {
                 if (c.getNetCombatDamage() <= 0) {
                     return false;
