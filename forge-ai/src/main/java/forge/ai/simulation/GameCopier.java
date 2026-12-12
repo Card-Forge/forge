@@ -147,6 +147,13 @@ public class GameCopier {
             }
             playerMap.put(origPlayer, newPlayer);
         }
+        // the new game is made from all the match's players, a player who left the game included
+        for (Player origPlayer : origGame.getLostPlayers()) {
+            Player newPlayer = newGame.getPlayer(origPlayer.getId());
+            newPlayer.getStats().setOutcome(origPlayer.getOutcome());
+            newGame.markPlayerAsLeft(newPlayer);
+            playerMap.put(origPlayer, newPlayer);
+        }
 
         PhaseHandler origPhaseHandler = origGame.getPhaseHandler();
         Player newPlayerTurn = playerMap.get(origPhaseHandler.getPlayerTurn());
@@ -157,10 +164,12 @@ public class GameCopier {
         }
 
         copyGameState(newGame, aiPlayer);
+        final IEntityMap lenient = lenientMap(newGame);
 
-        for (Player origPlayer : playerMap.keySet()) {
+        for (Player origPlayer : origGame.getPlayers()) {
             Player newPlayer = playerMap.get(origPlayer);
-            origPlayer.copyCommandersToSnapshot(newPlayer, gameObjectMap::map);
+            // a commander whose owner left the game ceased to exist, but the damage it dealt is still recorded
+            origPlayer.copyCommandersToSnapshot(newPlayer, c -> (Card) lenient.map(c));
             origPlayer.copyKnownTopCardToSnapshot(newPlayer, gameObjectMap::map);
             origPlayer.copyEffectCardsToSnapshot(newPlayer, gameObjectMap::map);
             ((PlayerZoneBattlefield) newPlayer.getZone(ZoneType.Battlefield)).setTriggers(true);
@@ -204,7 +213,6 @@ public class GameCopier {
         // with the copies a zone change made ("TODO filter out old copies from zone change"): such a source is a
         // different object than the card in the zone, with the same id. Find it by id too, and skip an effect whose
         // card is no longer in the game at all, there is nothing to undo for it in the copy.
-        final IEntityMap lenient = lenientMap(newGame);
         for (StaticEffect effect : origGame.getStaticEffects().getEffects()) {
             if (lenient.map(effect.getSource()) != null) {
                 effect.removeMapped(lenient);

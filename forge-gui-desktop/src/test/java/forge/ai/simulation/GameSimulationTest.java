@@ -684,6 +684,27 @@ public class GameSimulationTest extends SimulationTest {
     }
 
     @Test
+    public void testCopyAfterAPlayerLeft() {
+        Game game = initAndCreateGame(false, 3);
+        Player leaving = game.getPlayers().get(0);
+        Player damaged = game.getPlayers().get(1);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN1, damaged);
+        Card commander = addCard("Grizzly Bears", leaving);
+        leaving.addCommander(commander);
+        damaged.addCommanderDamage(commander, 5);
+
+        leaving.setLife(0, null);
+        game.getAction().checkStateEffects(true);
+        AssertJUnit.assertTrue(leaving.hasLost());
+        AssertJUnit.assertEquals(5, damaged.getCommanderDamage(commander));
+
+        GameCopier copier = new GameCopier(game);
+        Game copy = copier.makeCopy();
+        AssertJUnit.assertEquals(2, copy.getPlayers().size());
+        AssertJUnit.assertTrue(copier.find(leaving).hasLost());
+    }
+
+    @Test
     public void testMarkedDamage() {
         // Marked damage is important, as it's used during the AI declare
         // attackers logic which affects game state score - since P/T boosts
