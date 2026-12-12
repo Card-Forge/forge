@@ -2597,31 +2597,64 @@ public class AiReportScenarioTest extends AITest {
                 },
                 c -> peaceTrigger(c, false)));
         l.add(new Scenario("peace-animated-factory-blocks-lethal-attack",
-                "Peace in Our Time: an opponent's animated Mishra's Factory can block the predicted lethal attack", Fid.APPROX, "COMBAT_BEGIN", true,
+                "Peace in Our Time: an opponent's animated Mishra's Factory can block the predicted lethal attack when another land pays", Fid.APPROX, "COMBAT_BEGIN", true,
                 c -> {
                     peaceBoard.apply(0, false).run(c);
                     c.opp.setLife(3, null);
                     c.bf("Hill Giant", c.ai);
                     c.bf("Mishra's Factory", c.opp);
-                    c.bf("Mountain", c.opp); // mana to animate the Factory before blockers
+                    c.bf("Mountain", c.opp); // pay for animation without tapping the Factory
+                },
+                c -> {
+                    final Card factory = AiAttackController.getPotentialCombatCreatures(c.opp).stream()
+                            .filter(k -> k.isCreature() && "Mishra's Factory".equals(k.getName()))
+                            .findFirst().orElse(null);
+                    return factory == null || factory.isTapped()
+                            ? "setup: the Factory should be available as an untapped blocker" : peaceTrigger(c, true);
+                }));
+        l.add(new Scenario("peace-animated-factory-taps-itself-to-block",
+                "Peace in Our Time: a Factory with no other mana source is not an available blocker", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> {
+                    peaceBoard.apply(0, false).run(c);
+                    c.opp.setLife(3, null);
+                    c.bf("Hill Giant", c.ai);
+                    c.bf("Mishra's Factory", c.opp); // the Factory is the opponent's only mana source
                 },
                 c -> {
                     final boolean factoryCanBlock = AiAttackController.getPotentialCombatCreatures(c.opp).stream()
-                            .anyMatch(k -> k.isCreature() && "Mishra's Factory".equals(k.getName()));
-                    return !factoryCanBlock ? "setup: the available Factory animation was not found" : peaceTrigger(c, true);
+                            .anyMatch(k -> k.isCreature() && !k.isTapped()
+                                    && "Mishra's Factory".equals(k.getName()));
+                    return factoryCanBlock ? "setup: the Factory was incorrectly projected as an untapped blocker"
+                            : peaceTrigger(c, false);
                 }));
         l.add(new Scenario("peace-animated-factory-can-attack-this-turn",
-                "Peace in Our Time: the AI includes its own animated Mishra's Factory in the current-turn attack", Fid.APPROX, "COMBAT_BEGIN", true,
+                "Peace in Our Time: the AI includes its own animated Mishra's Factory in the current-turn attack when another land pays", Fid.APPROX, "COMBAT_BEGIN", true,
                 c -> {
                     peaceBoard.apply(0, false).run(c);
                     c.opp.setLife(2, null);
                     c.bf("Mishra's Factory", c.ai);
-                    c.bf("Mountain", c.ai); // mana to animate and attack with the Factory
+                    c.bf("Mountain", c.ai); // pay for animation without tapping the Factory
+                },
+                c -> {
+                    final Card factory = AiAttackController.getPotentialCombatCreatures(c.ai).stream()
+                            .filter(k -> k.isCreature() && "Mishra's Factory".equals(k.getName()))
+                            .findFirst().orElse(null);
+                    return factory == null || factory.isTapped()
+                            ? "setup: the Factory should be available as an untapped attacker" : peaceTrigger(c, false);
+                }));
+        l.add(new Scenario("peace-animated-factory-taps-itself-to-attack",
+                "Peace in Our Time: a Factory with no other mana source is not an available attacker", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> {
+                    peaceBoard.apply(0, false).run(c);
+                    c.opp.setLife(2, null);
+                    c.bf("Mishra's Factory", c.ai); // the Factory is the AI's only mana source
                 },
                 c -> {
                     final boolean factoryCanAttack = AiAttackController.getPotentialCombatCreatures(c.ai).stream()
-                            .anyMatch(k -> k.isCreature() && "Mishra's Factory".equals(k.getName()));
-                    return !factoryCanAttack ? "setup: the available Factory animation was not found" : peaceTrigger(c, false);
+                            .anyMatch(k -> k.isCreature() && !k.isTapped()
+                                    && "Mishra's Factory".equals(k.getName()));
+                    return factoryCanAttack ? "setup: the Factory was incorrectly projected as an untapped attacker"
+                            : peaceTrigger(c, true);
                 }));
         l.add(new Scenario("peace-commander-fresh", "Peace in Our Time: control, the same commander with no damage dealt yet is a small attack against 40 life, so the AI draws", Fid.APPROX, "COMBAT_BEGIN", true,
                 c -> { peaceBoard.apply(0, false).run(c); c.opp.setLife(40, null); c.bf("Hill Giant", c.ai).setCommander(true); },
