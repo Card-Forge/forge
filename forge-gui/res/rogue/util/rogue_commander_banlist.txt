@@ -1,5 +1,12 @@
 # Cards that Rogue Commander never offers.
 
+# Planes
+Aretopolis
+Kharasha Foothills
+Norn's Seedcore
+Pools of Becoming
+Stairs to Infinity
+
 # Conspiracies
 Adriana's Valor
 Advantageous Proclamation

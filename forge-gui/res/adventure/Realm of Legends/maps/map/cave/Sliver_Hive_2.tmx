@@ -43,7 +43,7 @@
    <properties>
     <property name="defeatDialog">[
 	{
-	   &quot;text&quot;: &quot;The sliver lets out a horrid shriek as it succumbs to your killing blow, and immediately the countless other slivers writing around the hive slither away and retreat, leaving you to the spoils of your victory.&quot;,
+	   &quot;text&quot;: &quot;The sliver lets out a horrid shriek as it succumbs to your killing blow, and immediately the countless other slivers writhing around the hive slither away and retreat, leaving you to the spoils of your victory.&quot;,
    &quot;options&quot;: [{
       &quot;name&quot;: &quot;(Continue)&quot;, &quot;action&quot;: [{&quot;deleteMapObject&quot;:-1}]}]
 	}

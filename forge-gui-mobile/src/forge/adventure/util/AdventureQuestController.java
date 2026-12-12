@@ -28,10 +28,12 @@ import static forge.adventure.util.AdventureQuestController.QuestStatus.*;
 
 public class AdventureQuestController implements Serializable {
 
+    /** Tracks one quest, or none when null. The arrow then points to the quest's nearest objective. */
     public static void trackQuest(AdventureQuestData quest) {
         for (AdventureQuestData q: Current.player().getQuests()){
             q.isTracked = q.equals(quest);
         }
+        Current.player().setNavigationTarget(null);
     }
 
     public List<EnemyData> getExtraQuestSpawns(float difficultyFactor){
@@ -151,7 +153,7 @@ public class AdventureQuestController implements Serializable {
     private int maximumSideQuests = 5; //todo: move to configuration file
     private transient MapDialog activeDialog = null;
     private transient Array<AdventureQuestData> allQuests = new Array<>();
-    private final transient Array<AdventureQuestData> allSideQuests = new Array<>();
+    private final transient Array<AdventureQuestData> jobBoardQuests = new Array<>();
     private Queue<DialogData> dialogQueue = new LinkedList<>();
     private Map<String,Date> questAvailability = new HashMap<>();
     public PointOfInterest mostRecentPOI;
@@ -211,8 +213,10 @@ public class AdventureQuestController implements Serializable {
             }
 
             Current.player().removeQuest(toRemove);
-            if (!toRemove.failed)
+            if (!toRemove.failed) {
                 Current.player().getUnseenFinishedQuests().add(toRemove);
+                Current.player().releaseDungeonReset(toRemove.getID());
+            }
             //Todo: Add quest to a separate "completed / failed" log?
         }
     }
@@ -334,8 +338,8 @@ public class AdventureQuestController implements Serializable {
         }
 
         for (AdventureQuestData q : allQuests){
-            if (q.storyQuest) continue;
-            allSideQuests.add(q);
+            if (!q.storyQuest && q.questSourceTags.length > 0)
+                jobBoardQuests.add(q);
         }
     }
 
@@ -591,8 +595,17 @@ public class AdventureQuestController implements Serializable {
                 return ret;
             }
         }
-        if (nextQuestDate.containsKey(pointID) && nextQuestDate.get(pointID) >= LocalDate.now().toEpochDay()){
-            //No more side quests available here today due to previous activity
+        Array<AdventureQuestData> validSideQuests = new Array<>();
+        for (AdventureQuestData option : jobBoardQuests){
+            for (int i = 0; i < option.questSourceTags.length; i++){
+                if (option.questSourceTags[i] != null && option.questSourceTags[i].equals(questOrigin)){
+                    validSideQuests.add(option);
+                    break;
+                }
+            }
+        }
+        if (validSideQuests.isEmpty() || nextQuestDate.containsKey(pointID) && nextQuestDate.get(pointID) >= LocalDate.now().toEpochDay()){
+            //No quest for this board, or none left today
             DialogData response = new DialogData();
             response.text = localizer.getMessage("advQuestComeBackTomorrow");
             DialogData dismiss = new DialogData();
@@ -617,21 +630,7 @@ public class AdventureQuestController implements Serializable {
         //todo - Should quest availability be weighted instead of uniform?
         nextQuestDate.put(pointID, LocalDate.now().toEpochDay());
 
-        Array<AdventureQuestData> validSideQuests = new Array<>();
-        for (AdventureQuestData option : allSideQuests){
-            if (option.questSourceTags.length == 0)
-                validSideQuests.add(option);
-            for (int i = 0; i < option.questSourceTags.length; i++){
-                if (option.questSourceTags[i] != null && option.questSourceTags[i].equals(questOrigin)){
-                    validSideQuests.add(option);
-                    break;
-                }
-            }
-        }
-        if (validSideQuests.size > 0)
-            ret = new AdventureQuestData(Aggregates.random(validSideQuests));
-        else
-            ret = new AdventureQuestData(Aggregates.random(allSideQuests));
+        ret = new AdventureQuestData(Aggregates.random(validSideQuests));
         ret.sourceID = pointID;
         ret.initialize();
         return ret;
@@ -641,7 +640,7 @@ public class AdventureQuestController implements Serializable {
         int sideQuests = 0;
 
         for (AdventureQuestData quest : existing){
-            if (quest.storyQuest || quest.completed || quest.failed)
+            if (quest.sourceID.isEmpty() || quest.completed || quest.failed)
                 continue;
             sideQuests++;
         }

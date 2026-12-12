@@ -1,5 +1,6 @@
 package forge.adventure.util;
 
+import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.files.FileHandle;
 import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.Texture;
@@ -14,10 +15,12 @@ import com.badlogic.gdx.utils.Array;
 import com.badlogic.gdx.utils.Json;
 import com.badlogic.gdx.utils.ObjectMap;
 import com.badlogic.gdx.utils.OrderedMap;
+import com.badlogic.gdx.utils.viewport.Viewport;
 import com.github.tommyettinger.textra.TextraButton;
 import com.github.tommyettinger.textra.TextraLabel;
 import forge.Forge;
 import forge.adventure.data.UIData;
+import forge.adventure.scene.Scene;
 import forge.adventure.scene.UIScene;
 import forge.util.ShaderUtil;
 
@@ -35,6 +38,8 @@ public class UIActor extends Group {
     public Array<UIScene.Selectable> selectActors = new Array<>();
     private HashMap<KeyBinding, Button> keyMap = new HashMap<>();
     public Array<KeyHintLabel> keyLabels = new Array<>();
+    // one per layout element, kept because a scene may later move an element to another group
+    private final Array<Actor> elementActors = new Array<>();
 
     public UIActor(FileHandle handle) {
         data = (new Json()).fromJson(UIData.class, handle);
@@ -145,8 +150,50 @@ public class UIActor extends Group {
             }
             lastActor = newActor;
             addActor(newActor);
+            elementActors.add(newActor);
         }
+        placeOnCanvas(Scene.getUIWidth(), Scene.getUIHeight());
+    }
 
+    /** Lays the layout out again, and resizes its stage's view, if the UI size changed since it was placed. */
+    public void fitToUICanvas() {
+        float canvasWidth = Scene.getUIWidth();
+        float canvasHeight = Scene.getUIHeight();
+        if (canvasWidth == getWidth() && canvasHeight == getHeight())
+            return;
+        placeOnCanvas(canvasWidth, canvasHeight);
+        Viewport viewport = getStage().getViewport();
+        viewport.setWorldSize(canvasWidth, canvasHeight);
+        viewport.update(Gdx.graphics.getWidth(), Gdx.graphics.getHeight(), true);
+    }
+
+    /**
+     * Moves the layout from the canvas it is on to a new one. An element keeps its size and its offset from the
+     * centre, or from the edges its "anchor" names (left, right, top, bottom). An element as wide or as tall as the
+     * layout, such as a background, stretches with the canvas.
+     */
+    private void placeOnCanvas(float canvasWidth, float canvasHeight) {
+        float extraWidth = canvasWidth - getWidth();
+        float extraHeight = canvasHeight - getHeight();
+        if (extraWidth == 0 && extraHeight == 0)
+            return;
+        for (int i = 0; i < data.elements.length; i++) {
+            Actor actor = elementActors.get(i);
+            String anchor = data.elements[i].get("anchor", "");
+            if (actor.getWidth() >= getWidth())
+                actor.setWidth(actor.getWidth() + extraWidth);
+            else if (anchor.contains("right"))
+                actor.moveBy(extraWidth, 0);
+            else if (!anchor.contains("left"))
+                actor.moveBy(extraWidth / 2, 0);
+            if (actor.getHeight() >= getHeight())
+                actor.setHeight(actor.getHeight() + extraHeight);
+            else if (anchor.contains("top"))
+                actor.moveBy(0, extraHeight);
+            else if (!anchor.contains("bottom"))
+                actor.moveBy(0, extraHeight / 2);
+        }
+        setSize(canvasWidth, canvasHeight);
     }
 
     public Button buttonPressed(int key) {

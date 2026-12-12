@@ -310,7 +310,7 @@ public final class DragCell extends JPanel implements ILocalRepaint {
      */
     public void setSelected(final IVDoc<? extends ICDoc> doc0) {
         IVDoc<? extends ICDoc> nextSelected = doc0;
-        if (nextSelected == null || nextSelected.getTabLabel().isHidden() || !allDocs.contains(nextSelected)) {
+        if (nextSelected == null || !allDocs.contains(nextSelected) || nextSelected.getTabLabel().isHidden()) {
             nextSelected = null;
             for (final IVDoc<? extends ICDoc> doc : allDocs) {
                 if (!doc.getTabLabel().isHidden()) {

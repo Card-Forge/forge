@@ -191,7 +191,7 @@
 				{
 					&quot;name&quot;: &quot;Just as you please, here's some cheese for your bees.&quot;,
                     &quot;text&quot;: &quot;The guards lift the cheese aloft and the insects fly away at their command. 'Glorious relief! Oh how we thank you! And all the townsfolk give their thanks too. Now we won't starve come winter.'&quot;,
-					&quot;action&quot;: [ { &quot;deleteMapObject&quot;: -1 },
+					&quot;action&quot;: [{&quot;setQuestFlag&quot;: {&quot;key&quot;: &quot;RoL_Quest106_TurnedIn&quot;, &quot;val&quot;: 1}},  { &quot;deleteMapObject&quot;: -1 },
                     {&quot;grantRewards&quot;: [
 						{&quot;type&quot;: &quot;life&quot;, &quot;count&quot;: 1},
 						{ &quot;type&quot;: &quot;card&quot;, &quot;cardName&quot;: &quot;The Cheese Stands Alone&quot;, &quot;count&quot;: 1 },
@@ -212,7 +212,7 @@
 					&quot;text&quot;: &quot;'Well that's just the thing it IS the bees! And wasps, and hornets, and I don't even want to think about what else! Damn bugs getting into our food supplies. We've discovered that it's no coincidence, they're being led by this nasty assassin lady, Xira Arien. We need someone to take her out and retrieve her cheese of bees.'&quot;,
 					&quot;options&quot;: [ { &quot;name&quot;: &quot;Her... what?&quot;,
 					&quot;text&quot;: &quot;'The cheese of bees! It's an enchanted hunk of cheese that commands bees! And other such bugs we're pretty sure but its not like we have it around to test out. Anyway, retrieve the cheese and stop the swarms and we'll give you the town's blessing, and some money to boot. Her hive is a huge rib-cage looking thing. Can't miss it.'&quot;,
-					&quot;options&quot;: [ { &quot;name&quot;: &quot;I'll bee what I can do.&quot; } ]
+					&quot;options&quot;: [ { &quot;name&quot;: &quot;I'll bee what I can do.&quot;, &quot;action&quot;: [{&quot;issueQuest&quot;: &quot;106&quot;}] } ]
 					 }]
 				},
                 {
@@ -236,7 +236,7 @@
 				{
 					&quot;name&quot;: &quot;Vorinclex has been slain.&quot;,
                     &quot;text&quot;: &quot;'Incredible. Truly an impressive feat. All the forests are safer thanks to your heroism.'&quot;,
-					&quot;action&quot;: [ { &quot;deleteMapObject&quot;: -1 },
+					&quot;action&quot;: [{&quot;setQuestFlag&quot;: {&quot;key&quot;: &quot;RoL_Quest107_TurnedIn&quot;, &quot;val&quot;: 1}},  { &quot;deleteMapObject&quot;: -1 },
                     {&quot;grantRewards&quot;: [
 						{&quot;type&quot;: &quot;life&quot;, &quot;count&quot;: 1},
 						{ &quot;type&quot;: &quot;card&quot;, &quot;cardName&quot;: &quot;Heroic Intervention&quot;, &quot;count&quot;: 1 },
@@ -253,7 +253,7 @@
 					&quot;text&quot;: &quot;'I certainly hope you can back up your boasts, or you'll be worse than dead - you may end up as one of the enemy. Yes, the one causing us such trouble right now is none other than the Phyrexian Praetor Vorinclex himself.'&quot;,
 					&quot;options&quot;: [ { &quot;name&quot;: &quot;A fearsome foe indeed.&quot;,
 					&quot;text&quot;: &quot;'Yes. His lair is a fortress of copper. His minions wield vicious poison and crushing strength, to say nothing of their leader. Defeat him and the town's blessing will be well-earned, and we shall pay you handsomely as well.'&quot;,
-					&quot;options&quot;: [ { &quot;name&quot;: &quot;I'm on the job.&quot; } ]
+					&quot;options&quot;: [ { &quot;name&quot;: &quot;I'm on the job.&quot;, &quot;action&quot;: [{&quot;issueQuest&quot;: &quot;107&quot;}] } ]
 					 }]
 				},
                 {
@@ -277,7 +277,7 @@
 				{
 					&quot;name&quot;: &quot;One clover. Still intact somehow, if rather sticky.&quot;,
                     &quot;text&quot;: &quot;The druids rejoice. 'Wonderful! We knew that the clover would be lucky enough to survive digestion! And now favor will shine on our town again, as we hope it shines on you!'&quot;,
-					&quot;action&quot;: [ { &quot;deleteMapObject&quot;: -1 },
+					&quot;action&quot;: [{&quot;setQuestFlag&quot;: {&quot;key&quot;: &quot;RoL_Quest108_TurnedIn&quot;, &quot;val&quot;: 1}},  { &quot;deleteMapObject&quot;: -1 },
                     {&quot;grantRewards&quot;: [
 						{&quot;type&quot;: &quot;life&quot;, &quot;count&quot;: 1},
 						{ &quot;type&quot;: &quot;card&quot;, &quot;cardName&quot;: &quot;As Luck Would Have It&quot;, &quot;count&quot;: 1 },
@@ -299,7 +299,7 @@
 					&quot;text&quot;: &quot;'Excellent! You see, we druids are responsible for keeping up our great capitols magical wards. A few weeks back, a massive hydra besieged our city. The wards held, but one stray head managed to pluck our luckiest clover, and we need it back.'&quot;,
 					&quot;options&quot;: [ { &quot;name&quot;: &quot;You want me to retrieve a clover?&quot;,
 					&quot;text&quot;: &quot;'Not just any clover, our luckiest clover. No, THE luckiest clover! Our magic might be strong, but to survive all the perils of this forsaken world, one needs luck on their side, and that was what our clover gave us. Fish it out of the belly of Gargos from its lake lair, and you'll have our blessing.'&quot;,
-					&quot;options&quot;: [ { &quot;name&quot;: &quot;Well, we'll see if I get lucky.&quot; } ]
+					&quot;options&quot;: [ { &quot;name&quot;: &quot;Well, we'll see if I get lucky.&quot;, &quot;action&quot;: [{&quot;issueQuest&quot;: &quot;108&quot;}] } ]
 					 }]
 				},
                 {
@@ -323,7 +323,7 @@
 				{
 					&quot;name&quot;: &quot;The three great threats are ended.&quot;,
                     &quot;text&quot;: &quot;'All the forests are forever in your debt!'&quot;,
-					&quot;action&quot;: [ { &quot;deleteMapObject&quot;: -1 },
+					&quot;action&quot;: [{&quot;setQuestFlag&quot;: {&quot;key&quot;: &quot;RoL_Quest109_TurnedIn&quot;, &quot;val&quot;: 1}},  { &quot;deleteMapObject&quot;: -1 },
                     {&quot;grantRewards&quot;: [
 		      {&quot;type&quot;: &quot;item&quot;, &quot;count&quot;: 1, &quot;itemName&quot;: &quot;Helm of Myth&quot;},
                         {&quot;type&quot;: &quot;card&quot;, &quot;count&quot;: 1, &quot;cardName&quot;: &quot;Gaea's Cradle&quot;},
@@ -339,7 +339,7 @@
 					&quot;text&quot;: &quot;'As you know, a great number of fearsome legends menace these lands. I have three great treasures to offer to one who can defeat all three of the greatest threats facing the forest.'&quot;,
 					&quot;options&quot;: [ { &quot;name&quot;: &quot;Which three are we speaking of?&quot;,
 					&quot;text&quot;: &quot;'The primal calamity, Zacama. The worldshaker, Nissa. And the commander of the endless squirrel legions, Chatterfang. Show me the relics they drop upon their defeat, and the great rewards and true adoration of the city will be yours.'&quot;,
-					&quot;options&quot;: [ { &quot;name&quot;: &quot;I will see what I can do.&quot; } ]
+					&quot;options&quot;: [ { &quot;name&quot;: &quot;I will see what I can do.&quot;, &quot;action&quot;: [{&quot;issueQuest&quot;: &quot;109&quot;}] } ]
 					 }]
 				},
                 {

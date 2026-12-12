@@ -13,7 +13,7 @@ ALTERNATE
 Name:Molten Tide
 ManaCost:R
 Types:Instant
-A:SP$ Effect | Triggers$ IslandTrigger | SpellDescription$ Until end of turn, whenever you tap a Mountain for mana, add an additonal {R}.
-SVar:IslandTrigger:Mode$ TapsForMana | ValidCard$ Mountain | Activator$ You | Execute$ TrigMana | Static$ True | TriggerDescription$ Whenever you tap a Mountain for mana, add an additonal {R}.
+A:SP$ Effect | Triggers$ IslandTrigger | SpellDescription$ Until end of turn, whenever you tap a Mountain for mana, add an additional {R}.
+SVar:IslandTrigger:Mode$ TapsForMana | ValidCard$ Mountain | Activator$ You | Execute$ TrigMana | Static$ True | TriggerDescription$ Whenever you tap a Mountain for mana, add an additional {R}.
 SVar:TrigMana:DB$ Mana | Produced$ R
-Oracle:Until end of turn, whenever you tap a Mountain for mana, add an additonal {R}.
+Oracle:Until end of turn, whenever you tap a Mountain for mana, add an additional {R}.

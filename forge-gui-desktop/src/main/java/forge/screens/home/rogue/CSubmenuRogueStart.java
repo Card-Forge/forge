@@ -45,6 +45,7 @@ public enum CSubmenuRogueStart implements ICDoc {
     view.getBtnStats().addActionListener(e -> openStats());
     view.getBtnAether().addActionListener(e -> openAether());
     view.getBtnHistory().addActionListener(e -> openHistory());
+    view.getBtnGeneratePlanebound().addActionListener(e -> CSubmenuRogueMap.SINGLETON_INSTANCE.getFlow().generatePlanebound());
     view.getChkCustomRuns().addItemListener(e -> onCustomRunsToggled());
     for (CustomRunModification modification : CustomRunModification.values()) {
       view.getChkCustomModification(modification).addItemListener(
