@@ -683,7 +683,12 @@ public class CardFactory {
                 } else if (root.isReplacementAbility()) {
                     state.addReplacementEffect(root.getReplacementEffect().copy(out, false));
                 } else {
-                    state.addSpellAbility(root.copy(out, false));
+                    if (root.isCopied() && root.getOriginalAbility() != null) {
+                        root = root.getOriginalAbility();
+                    }
+                    SpellAbility gained = root.copy(out, false);
+                    gained.resetActivationState();
+                    state.addSpellAbility(gained);
                 }
             }
 

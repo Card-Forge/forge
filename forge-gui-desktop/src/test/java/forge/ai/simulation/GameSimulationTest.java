@@ -13,6 +13,7 @@ import forge.game.card.*;
 import forge.game.cost.Cost;
 import forge.game.keyword.Keyword;
 import forge.game.phase.PhaseType;
+import forge.game.player.PlaySpellAbility;
 import forge.game.player.Player;
 import forge.game.replacement.ReplacementEffect;
 import forge.game.spellability.SpellAbility;
@@ -3192,6 +3193,114 @@ public class GameSimulationTest extends SimulationTest {
         // a negative maximum means the whole hand is discarded, never more cards than are in it
         AssertJUnit.assertEquals(List.of(2), asked);
         AssertJUnit.assertEquals(0, p.getCardsIn(ZoneType.Hand).size());
+    }
+
+    @Test
+    public void testGainThisAbilityResetsActivationState() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(1);
+        Card looter = addCard("Likeness Looter", p);
+        Card island1 = addCard("Island", p);
+        Card island2 = addCard("Island", p);
+        Card elves = addCardToZone("Llanowar Elves", p, ZoneType.Graveyard);
+        Card bear = addCardToZone("Runeclaw Bear", p, ZoneType.Graveyard);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN1, p);
+        game.getAction().checkStateEffects(true);
+
+        final List<Integer> announcedX = new ArrayList<>();
+        final int[] nextX = new int[] { 1 };
+        p.dangerouslySetController(new PlayerControllerAi(game, p, p.getLobbyPlayer()) {
+            @Override
+            public Integer announceRequirements(SpellAbility ability, int min, int max, String announce) {
+                if ("X".equals(announce)) {
+                    announcedX.add(nextX[0]);
+                    return nextX[0];
+                }
+                return super.announceRequirements(ability, min, max, announce);
+            }
+
+            @Override
+            public boolean chooseTargetsFor(SpellAbility currentAbility) {
+                CardCollection valid = CardUtil.getValidCardsToTarget(currentAbility);
+                if (valid.isEmpty()) {
+                    return false;
+                }
+                currentAbility.getTargets().add(valid.getFirst());
+                return true;
+            }
+        });
+
+        SpellAbility looterClone = findSAWithPrefix(looter, "{X}:");
+        AssertJUnit.assertNotNull(looterClone);
+        AssertJUnit.assertTrue(PlaySpellAbility.playSpellAbility(p.getController(), p, looterClone));
+        game.getStack().resolveStack();
+        AssertJUnit.assertEquals(elves.getName(), looter.getName());
+        AssertJUnit.assertTrue(looter.hasKeyword(Keyword.FLYING));
+
+        SpellAbility gainedClone = findSAWithPrefix(looter, "{X}:");
+        AssertJUnit.assertNotNull(gainedClone);
+        AssertJUnit.assertNull("Gained ability must not preserve xManaCostPaid", gainedClone.getXManaCostPaid());
+        AssertJUnit.assertTrue("Gained ability must not preserve previous targets", gainedClone.getTargets().isEmpty());
+        AssertJUnit.assertTrue("Gained ability must not preserve paid mana", gainedClone.getPayingMana().isEmpty());
+        AssertJUnit.assertTrue("Gained ability must not preserve paid hash", gainedClone.getPaidHash().isEmpty());
+        AssertJUnit.assertNull("Gained ability should not link to pre-clone original", gainedClone.getOriginalAbility());
+        AssertJUnit.assertEquals(0, AbilityUtils.calculateAmount(looter, "X", gainedClone));
+
+        island1.setTapped(false);
+        island2.setTapped(false);
+        nextX[0] = 2;
+        AssertJUnit.assertTrue(PlaySpellAbility.playSpellAbility(p.getController(), p, gainedClone));
+        game.getStack().resolveStack();
+
+        AssertJUnit.assertEquals(List.of(1, 2), announcedX);
+        AssertJUnit.assertEquals(bear.getName(), looter.getName());
+        AssertJUnit.assertTrue(looter.hasKeyword(Keyword.FLYING));
+        SpellAbility gainedClone2 = findSAWithPrefix(looter, "{X}:");
+        AssertJUnit.assertNotNull(gainedClone2);
+        AssertJUnit.assertNull(gainedClone2.getXManaCostPaid());
+        AssertJUnit.assertTrue(gainedClone2.getTargets().isEmpty());
+    }
+
+    @Test
+    public void testCopySpellAbilityPreservesXManaCostPaid() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(1);
+        Player opp = game.getPlayers().get(0);
+        addCards("Mountain", 4, p);
+        addCards("Island", 2, p);
+        Card blaze = addCardToZone("Blaze", p, ZoneType.Hand);
+        Card twincast = addCardToZone("Twincast", p, ZoneType.Hand);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN1, p);
+        game.getAction().checkStateEffects(true);
+
+        p.dangerouslySetController(new PlayerControllerAi(game, p, p.getLobbyPlayer()) {
+            @Override
+            public Integer announceRequirements(SpellAbility ability, int min, int max, String announce) {
+                return "X".equals(announce) ? 3 : super.announceRequirements(ability, min, max, announce);
+            }
+
+            @Override
+            public boolean chooseTargetsFor(SpellAbility currentAbility) {
+                if (currentAbility.getHostCard().equals(blaze)) {
+                    currentAbility.getTargets().add(opp);
+                    return true;
+                }
+                if (currentAbility.getHostCard().equals(twincast)) {
+                    currentAbility.getTargets().add(game.getStack().peekAbility());
+                    return true;
+                }
+                return super.chooseTargetsFor(currentAbility);
+            }
+        });
+
+        AssertJUnit.assertTrue(PlaySpellAbility.playSpellAbility(p.getController(), p, blaze.getFirstSpellAbility()));
+        AssertJUnit.assertTrue(PlaySpellAbility.playSpellAbility(p.getController(), p, twincast.getFirstSpellAbility()));
+
+        while (!game.getStack().isEmpty()) {
+            game.getStack().resolveStack();
+        }
+        AssertJUnit.assertEquals("Original Blaze (X=3) and Twincast copy (X=3) should deal 6 total damage",
+                14, opp.getLife());
     }
 
     @DataProvider(name = "costLibraryMovement")
