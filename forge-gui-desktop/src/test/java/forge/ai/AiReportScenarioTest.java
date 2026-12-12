@@ -568,6 +568,41 @@ public class AiReportScenarioTest extends AITest {
         return c.game.getStack().isEmpty() ? "setup: the Smothering Tithe trigger never reached the stack" : null;
     }
 
+    /**
+     * Peace in Our Time's beginning-of-combat trigger is dispatched through the trigger handler. If the AI declines the
+     * optional draw, Forge does not put that trigger ability onto the stack, so the trigger activation is checked separately.
+     * @return null when the trigger fired and the AI drew (or declined to draw) as expected
+     */
+    private static String peaceTrigger(final Ctx c, final boolean shouldDraw) {
+        if (c.game.getCombat() != null && !c.game.getCombat().getAttackers().isEmpty()) {
+            return "setup: the beginning-of-combat choice must be made before attackers are declared";
+        }
+        final Card peace = c.ai.getGame().getCardsIn(ZoneType.Battlefield).stream()
+                .filter(k -> k.getName().equals("Peace in Our Time")).findFirst().orElseThrow();
+        final int hand = c.ai.getCardsIn(ZoneType.Hand).size();
+        final int counters = peace.getCounters(CounterEnumType.PEACE);
+        final forge.game.trigger.Trigger beginCombat = peace.getTriggers().stream()
+                .filter(t -> t.getMode() == forge.game.trigger.TriggerType.Phase && "BeginCombat".equals(t.getParam("Phase")))
+                .findFirst().orElseThrow();
+        beginCombat.ensureAbility();
+        final int triggerRuns = beginCombat.getActivationsThisTurn();
+        c.decisions++; // resolveAll orders the queued optional trigger through PlayerControllerAi, even when it declines it
+        c.game.getTriggerHandler().runTrigger(forge.game.trigger.TriggerType.Phase, AbilityKey.mapFromPlayer(c.ai), false);
+        if (beginCombat.getActivationsThisTurn() == triggerRuns) {
+            return "setup: the beginning-of-combat trigger did not fire";
+        }
+        c.resolveAll();
+        final boolean drew = c.ai.getCardsIn(ZoneType.Hand).size() > hand;
+        final boolean counted = peace.getCounters(CounterEnumType.PEACE) > counters;
+        if (drew != counted) {
+            return "the card and the peace counter went together wrongly: drew=" + drew + " counter=" + counted;
+        }
+        if (drew == shouldDraw) {
+            return null;
+        }
+        return shouldDraw ? "declined the card although the attack it gives up is small or the counter wins" : "took the card" + c.trace;
+    }
+
     private static boolean hasTreasure(final Ctx c) {
         // the token is called "Treasure Token": its subtype is what says it is one
         return c.opp.getCardsIn(ZoneType.Battlefield).anyMatch(k -> k.getType().hasSubtype("Treasure"));
@@ -2455,6 +2490,179 @@ public class AiReportScenarioTest extends AITest {
         l.add(new Scenario("attack-deal-assign-as-unblocked", "An attacker that assigns damage as unblocked still hits the player when blocked", Fid.APPROX, "END_OF_TURN", false,
                 c -> { c.opp.setLife(5, null); c.bf("Thorn Elemental", c.ai); c.bf("Grizzly Bears", c.opp); },
                 c -> AttackRestrictionDeal.worthTaking(c.ai, c.opp) ? "damage-as-unblocked was incorrectly treated as stopped by a blocker" : null));
+        // ---- Peace in Our Time: the real beginning-of-combat trigger fires on the AI's turn and the AI answers "may draw"
+        final java.util.function.BiFunction<Integer, Boolean, Setup> peaceBoard = (peaceCounters, aiOwnsPeace) -> c -> {
+            c.lib("Plains", 10, c.ai);
+            c.counters(c.bf("Peace in Our Time", aiOwnsPeace ? c.ai : c.opp), CounterEnumType.PEACE, peaceCounters);
+        };
+        l.add(new Scenario("peace-lethal-attack", "Peace in Our Time: three Hill Giants against 5 life is lethal, so the AI does not take the card", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> { peaceBoard.apply(0, false).run(c); c.opp.setLife(5, null); c.bf("Hill Giant", 3, c.ai); },
+                c -> peaceTrigger(c, false)));
+        l.add(new Scenario("peace-real-attack", "Peace in Our Time: three Hill Giants against 20 life is the plan, so the AI does not take the card", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> { peaceBoard.apply(0, false).run(c); c.bf("Hill Giant", 3, c.ai); },
+                c -> peaceTrigger(c, false)));
+        l.add(new Scenario("peace-small-attack", "Peace in Our Time: a lone Grizzly Bears is not worth giving up a card for, so the AI draws", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> { peaceBoard.apply(0, false).run(c); c.bf("Grizzly Bears", c.ai); },
+                c -> peaceTrigger(c, true)));
+        l.add(new Scenario("peace-opponents-twelfth-counter", "Peace in Our Time: the draw would put the twelfth counter on the opponent's enchantment, so the AI does not take it", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> { peaceBoard.apply(11, false).run(c); c.bf("Grizzly Bears", c.ai); },
+                c -> peaceTrigger(c, false)));
+        l.add(new Scenario("peace-opponents-eleventh-counter", "Peace in Our Time: control, the eleventh counter on the opponent's enchantment is still fine to give", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> { peaceBoard.apply(10, false).run(c); c.bf("Grizzly Bears", c.ai); },
+                c -> peaceTrigger(c, true)));
+        l.add(new Scenario("peace-own-twelfth-counter", "Peace in Our Time: the draw is the AI's own twelfth counter, so it takes the card even though it would rather attack", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> { peaceBoard.apply(11, true).run(c); c.bf("Hill Giant", 3, c.ai); },
+                c -> peaceTrigger(c, true)));
+        l.add(new Scenario("peace-own-twelfth-counter-lethal", "Peace in Our Time: a lethal attack still beats the AI's own twelfth counter", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> { peaceBoard.apply(11, true).run(c); c.opp.setLife(5, null); c.bf("Hill Giant", 3, c.ai); },
+                c -> peaceTrigger(c, false)));
+        l.add(new Scenario("peace-commander-damage-lethal", "Peace in Our Time: a commander that has dealt 19 damage already kills with 3 more, whatever the life total", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> { peaceBoard.apply(0, false).run(c); c.opp.setLife(40, null);
+                       final Card giant = c.bf("Hill Giant", c.ai); giant.setCommander(true); c.opp.addCommanderDamage(giant, 19); },
+                c -> peaceTrigger(c, false)));
+        l.add(new Scenario("peace-commander-infect-damage-lethal", "Peace in Our Time: 18 previous commander damage plus 3 Infect damage is lethal without reaching the poison limit", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> { peaceBoard.apply(0, false).run(c); c.opp.setLife(40, null);
+                       final Card giant = c.bf("Hill Giant", c.ai); giant.addIntrinsicKeyword("Infect"); giant.setCommander(true);
+                       c.opp.addCommanderDamage(giant, 18); },
+                c -> peaceTrigger(c, false)));
+        l.add(new Scenario("peace-commander-trample-attack-trigger-lethal", "Peace in Our Time: a blocked trampling commander gets its predicted attack-trigger bonus before commander damage is checked", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> {
+                    peaceBoard.apply(0, false).run(c);
+                    c.opp.setLife(40, null);
+                    final Card commander = c.bf("Grizzly Bears", c.ai);
+                    commander.addIntrinsicKeyword("Trample");
+                    commander.setCommander(true);
+                    c.opp.addCommanderDamage(commander, 19);
+                    // Renegade Warlord's battle cry gives other attacking creatures +1/+0. It is a legal,
+                    // zero-power attacker here, so its trigger helps the commander without adding damage itself.
+                    final Card warlord = c.bf("Renegade Warlord", c.ai);
+                    warlord.addIntrinsicKeyword("Flying");
+                    warlord.setBasePower(0);
+                    c.bf("Memnite", c.opp);
+                },
+                c -> peaceTrigger(c, false)));
+        l.add(new Scenario("peace-trample-attack-trigger-life-lethal", "Peace in Our Time: a blocked trampler gets the attack-trigger bonus before ordinary life lethal is checked", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> {
+                    peaceBoard.apply(0, false).run(c);
+                    c.opp.setLife(3, null);
+                    final Card trampler = c.bf("Hill Giant", c.ai); // 3 power; battle cry makes 3 trample through a 1/1
+                    trampler.addIntrinsicKeyword("Trample");
+                    final Card warlord = c.bf("Renegade Warlord", c.ai);
+                    warlord.addIntrinsicKeyword("Flying");
+                    warlord.setBasePower(0);
+                    c.bf("Memnite", c.opp);
+                },
+                c -> peaceTrigger(c, false)));
+        l.add(new Scenario("peace-battle-only-trigger-not-counted-against-player",
+                "Peace in Our Time: a Battle-only attack pump is not predicted when attacking a player", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> {
+                    peaceBoard.apply(0, false).run(c);
+                    c.opp.setLife(40, null);
+                    final Card frontliner = c.bf("Thrashing Frontliner", c.ai);
+                    frontliner.setCommander(true);
+                    c.opp.addCommanderDamage(frontliner, 19);
+                    c.bf("Memnite", c.opp);
+                },
+                c -> peaceTrigger(c, true)));
+        l.add(new Scenario("peace-player-opponent-trigger-counted",
+                "Peace in Our Time: an attack trigger restricted to an opponent player is included in the lethal estimate", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> {
+                    peaceBoard.apply(0, false).run(c);
+                    c.opp.setLife(3, null);
+                    final Card commander = c.bf("Grizzly Bears", c.ai);
+                    commander.addIntrinsicKeyword("Trample");
+                    commander.setCommander(true);
+                    final Card gahiji = c.bf("Gahiji, Honored One", c.ai);
+                    gahiji.setTapped(true); // its trigger still applies, but Gahiji itself is not an attacker
+                    c.bf("Memnite", c.opp);
+                },
+                c -> peaceTrigger(c, false)));
+        l.add(new Scenario("peace-blocked-trampler-ignores-attacker-unblocked-pump",
+                "Peace in Our Time: a blocked trampler does not receive an AttackerUnblocked pump", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> {
+                    peaceBoard.apply(0, false).run(c);
+                    c.opp.setLife(3, null);
+                    final Card dwellers = c.bf("Murk Dwellers", c.ai);
+                    dwellers.addIntrinsicKeyword("Trample");
+                    c.bf("Memnite", c.opp);
+                },
+                c -> peaceTrigger(c, true)));
+        l.add(new Scenario("peace-phased-out-blocker-does-not-stop-lethal-attack",
+                "Peace in Our Time: a phased-out creature cannot block the AI's lethal attack", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> {
+                    peaceBoard.apply(0, false).run(c);
+                    c.opp.setLife(3, null);
+                    c.bf("Hill Giant", c.ai);
+                    c.bf("Grizzly Bears", c.opp).setPhasedOut(c.opp);
+                },
+                c -> peaceTrigger(c, false)));
+        l.add(new Scenario("peace-animated-factory-blocks-lethal-attack",
+                "Peace in Our Time: an opponent's animated Mishra's Factory can block the predicted lethal attack when another land pays", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> {
+                    peaceBoard.apply(0, false).run(c);
+                    c.opp.setLife(3, null);
+                    c.bf("Hill Giant", c.ai);
+                    c.bf("Mishra's Factory", c.opp);
+                    c.bf("Mountain", c.opp); // pay for animation without tapping the Factory
+                },
+                c -> {
+                    final Card factory = AiAttackController.getPotentialCombatCreatures(c.opp).stream()
+                            .filter(k -> k.isCreature() && "Mishra's Factory".equals(k.getName()))
+                            .findFirst().orElse(null);
+                    return factory == null || factory.isTapped()
+                            ? "setup: the Factory should be available as an untapped blocker" : peaceTrigger(c, true);
+                }));
+        l.add(new Scenario("peace-animated-factory-taps-itself-to-block",
+                "Peace in Our Time: a Factory with no other mana source is not an available blocker", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> {
+                    peaceBoard.apply(0, false).run(c);
+                    c.opp.setLife(3, null);
+                    c.bf("Hill Giant", c.ai);
+                    c.bf("Mishra's Factory", c.opp); // the Factory is the opponent's only mana source
+                },
+                c -> {
+                    final boolean factoryCanBlock = AiAttackController.getPotentialCombatCreatures(c.opp).stream()
+                            .anyMatch(k -> k.isCreature() && !k.isTapped()
+                                    && "Mishra's Factory".equals(k.getName()));
+                    return factoryCanBlock ? "setup: the Factory was incorrectly projected as an untapped blocker"
+                            : peaceTrigger(c, false);
+                }));
+        l.add(new Scenario("peace-animated-factory-can-attack-this-turn",
+                "Peace in Our Time: the AI includes its own animated Mishra's Factory in the current-turn attack when another land pays", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> {
+                    peaceBoard.apply(0, false).run(c);
+                    c.opp.setLife(2, null);
+                    c.bf("Mishra's Factory", c.ai);
+                    c.bf("Mountain", c.ai); // pay for animation without tapping the Factory
+                },
+                c -> {
+                    final Card factory = AiAttackController.getPotentialCombatCreatures(c.ai).stream()
+                            .filter(k -> k.isCreature() && "Mishra's Factory".equals(k.getName()))
+                            .findFirst().orElse(null);
+                    return factory == null || factory.isTapped()
+                            ? "setup: the Factory should be available as an untapped attacker" : peaceTrigger(c, false);
+                }));
+        l.add(new Scenario("peace-animated-factory-taps-itself-to-attack",
+                "Peace in Our Time: a Factory with no other mana source is not an available attacker", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> {
+                    peaceBoard.apply(0, false).run(c);
+                    c.opp.setLife(2, null);
+                    c.bf("Mishra's Factory", c.ai); // the Factory is the AI's only mana source
+                },
+                c -> {
+                    final boolean factoryCanAttack = AiAttackController.getPotentialCombatCreatures(c.ai).stream()
+                            .anyMatch(k -> k.isCreature() && !k.isTapped()
+                                    && "Mishra's Factory".equals(k.getName()));
+                    return factoryCanAttack ? "setup: the Factory was incorrectly projected as an untapped attacker"
+                            : peaceTrigger(c, true);
+                }));
+        l.add(new Scenario("peace-commander-fresh", "Peace in Our Time: control, the same commander with no damage dealt yet is a small attack against 40 life, so the AI draws", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> { peaceBoard.apply(0, false).run(c); c.opp.setLife(40, null); c.bf("Hill Giant", c.ai).setCommander(true); },
+                c -> peaceTrigger(c, true)));
+        l.add(new Scenario("peace-commander-damage-not-applied", "Peace in Our Time: control, Brawl has no commander damage, so 19 dealt before changes nothing", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> { peaceBoard.apply(0, false).run(c); c.opp.setLife(40, null); c.game.getRules().addAppliedVariant(forge.game.GameType.Brawl);
+                       final Card giant = c.bf("Hill Giant", c.ai); giant.setCommander(true); c.opp.addCommanderDamage(giant, 19); },
+                c -> peaceTrigger(c, true)));
         // ---- the real cards that offer "take X, then you can't attack me": The Second Doctor, Orzhov Advokist, Willie Lumpkin
         final java.util.function.Function<Ctx, SpellAbility> doctor = c -> c.bf("The Second Doctor", c.opp).getTriggers().get(0).ensureAbility();
         final java.util.function.Function<Ctx, SpellAbility> advokist = c -> c.bf("Orzhov Advokist", c.opp).getTriggers().get(0).ensureAbility();
@@ -4553,6 +4761,50 @@ public class AiReportScenarioTest extends AITest {
         }
         SUMMARY.add((failure == null ? (e2e ? "OK     " : "OK-HELPER ") : "BUG    ") + s + (failure == null ? "" : " -> " + failure));
         AssertJUnit.assertNull(s + (failure == null ? "" : " -> " + failure), failure); // the reason is in the assertion, not only in the summary
+    }
+
+    @Test
+    public void peaceInOurTimeDoesNotRechooseTheMultiplayerDefender() {
+        final Game game = initAndCreateThreePlayerGame();
+        game.AI_FLAT_MONTE_CARLO = FLAT_MC;
+        game.AI_TIMEOUT = 10;
+        final Ctx c = new Ctx(game);
+        final Player otherOpponent = game.getPlayers().get(2);
+        game.getPhaseHandler().devModeSet(PhaseType.COMBAT_BEGIN, c.ai);
+        c.lib("Plains", 10, c.ai);
+        c.bf("Peace in Our Time", c.ai);
+        c.bf("Hill Giant", c.ai); // 3 damage is not lethal at 4 life, but is still worth keeping over one card
+        c.opp.setLife(4, null);
+        otherOpponent.setLife(4, null); // equally preferred: either opponent may be selected
+        game.getAction().checkStateEffects(true);
+
+        final java.util.Random previousRandom = forge.util.MyRandom.getRandom();
+        try {
+            class AlternatingDefenderRandom extends java.util.Random {
+                private int choice;
+                @Override
+                public int nextInt() {
+                    // Aggregates.random receives a HashMap key set and samples each item with unbounded nextInt().
+                    // This sequence makes consecutive two-item selections alternate their winner.
+                    return new int[] { 0, 1, 2, 1 }[choice++ & 3];
+                }
+                @Override
+                public int nextInt(final int bound) {
+                    return 0;
+                }
+            }
+            forge.util.MyRandom.setRandom(new AlternatingDefenderRandom());
+            final Player first = AiAttackController.choosePreferredDefenderPlayer(c.ai);
+            final Player second = AiAttackController.choosePreferredDefenderPlayer(c.ai);
+            AssertJUnit.assertNotSame("the regression setup must make consecutive preferred-defender selections differ",
+                    first, second);
+
+            forge.util.MyRandom.setRandom(new AlternatingDefenderRandom());
+            AssertJUnit.assertNull("a second preferred-defender selection must not turn a worthwhile attack into a free draw",
+                    peaceTrigger(c, false));
+        } finally {
+            forge.util.MyRandom.setRandom(previousRandom);
+        }
     }
 
     @Test
