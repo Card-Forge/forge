@@ -533,6 +533,30 @@ public class DamageDealAi extends DamageAiBase {
     }
 
     /**
+     * The player to burn when the damage goes to the face. In multiplayer, the lowest life total alone is a poor
+     * choice: it keeps punishing whoever is behind and spares a life-gain deck that is running away with the game.
+     * Unless the damage brings the lowest opponent below 5 life (the same finishing range shouldTgtP looks at), aim at
+     * the opponent the AI also sees as the biggest threat when it chooses whom to attack (board position and low life).
+     * shouldTgtP judges going face on the lowest opponent, so the threat is only chosen when it can lose life, actually
+     * takes damage from this source and does not profit from it; otherwise the lowest opponent stays the target.
+     */
+    public static Player chooseFaceTarget(final Player ai, final SpellAbility sa, final PlayerCollection targetableOpps,
+            final Player weakest, final int dmg, final boolean noPrevention) {
+        if (weakest == null || targetableOpps.size() < 2 || weakest.getLife() - dmg < 5) {
+            return weakest;
+        }
+        final Player threat = AiAttackController.choosePreferredDefenderPlayer(ai);
+        if (threat == null || threat.equals(weakest) || !targetableOpps.contains(threat) || !threat.canLoseLife()
+                || !canActuallyDamage(threat, dmg, sa.getHostCard(), noPrevention)) {
+            return weakest;
+        }
+        if ("OpponentGainLife".equals(sa.getParam("AILogic")) && ComputerUtil.lifegainPositive(threat, sa.getHostCard())) {
+            return weakest;
+        }
+        return threat;
+    }
+
+    /**
      * <p>
      * damageChoosingTargets.
      * </p>
@@ -562,12 +586,14 @@ public class DamageDealAi extends DamageAiBase {
         if (enemy == null) {
             enemy = ai.getWeakestOpponent();
         }
+        final Player faceTarget = chooseFaceTarget(ai, sa, targetableOpps, enemy, dmg, noPrevention);
 
         if ("PowerDmg".equals(logic)) {
             // check if it is better to target the player instead, the original target is already set in PumpAi.pumpTgtAI()
-            if (tgt.canTgtCreature() && tgt.canTgtPlayer() && shouldTgtP(ai, sa, dmg, noPrevention)) {
+            if (tgt.canTgtCreature() && tgt.canTgtPlayer() && shouldTgtP(ai, sa, dmg, noPrevention)
+                    && sa.canTarget(faceTarget)) {
                 sa.resetTargets();
-                sa.getTargets().add(enemy);
+                sa.getTargets().add(faceTarget);
             }
             return true;
         }
@@ -686,13 +712,13 @@ public class DamageDealAi extends DamageAiBase {
             }
 
             if (tgt.canTgtCreature() && tgt.canTgtPlayer()) {
-                if (shouldTgtP(ai, sa, dmg, noPrevention)) {
-                    tcs.add(enemy);
+                if (shouldTgtP(ai, sa, dmg, noPrevention) && sa.canTarget(faceTarget) && !tcs.contains(faceTarget)) {
+                    tcs.add(faceTarget);
                     if (divided) {
-                        sa.addDividedAllocation(enemy, dmg);
+                        sa.addDividedAllocation(faceTarget, dmg);
                         break;
                     }
-                    if (dividedEvenly && killsAlone(enemy, fullDmg, source, noPrevention)) {
+                    if (dividedEvenly && killsAlone(faceTarget, fullDmg, source, noPrevention)) {
                         break; // Fireball for exactly what it takes: a second target only costs {1} and halves the damage
                     }
                     continue;
@@ -762,8 +788,8 @@ public class DamageDealAi extends DamageAiBase {
                 return false;
             }
             // the player as one more target of an evenly divided spell is not a free ping: only when its share is lethal
-            final boolean diluting = dividedEvenly && !tcs.isEmpty() && !killsAlone(enemy, dmg, source, noPrevention);
-            if (sa.canTarget(enemy) && sa.canAddMoreTarget() && !diluting) {
+            final boolean diluting = dividedEvenly && !tcs.isEmpty() && !killsAlone(faceTarget, dmg, source, noPrevention);
+            if (sa.canTarget(faceTarget) && !tcs.contains(faceTarget) && sa.canAddMoreTarget() && !diluting) {
                 boolean freePing = immediately || sa.getTargets().size() > 0;
                 if (sa.isActivatedAbility()) {
                     if (phase.is(PhaseType.END_OF_TURN) && phase.isPlayerNextTurn(ai) && sa.getPayCosts().isReusuableResource()) {
@@ -785,9 +811,9 @@ public class DamageDealAi extends DamageAiBase {
                         || ("BurnCreatures".equals(logic) && !enemy.getCreaturesInPlay().isEmpty()))
                         && ((sa.isPwAbility() && sa.getPayCosts().hasSpecificCostType(CostPutCounter.class))
                         || shouldTgtP(ai, sa, dmg, noPrevention)))) {
-                    tcs.add(enemy);
+                    tcs.add(faceTarget);
                     if (divided) {
-                        sa.addDividedAllocation(enemy, dmg);
+                        sa.addDividedAllocation(faceTarget, dmg);
                         break;
                     }
                 }
@@ -819,7 +845,7 @@ public class DamageDealAi extends DamageAiBase {
         }
 
         // if opponent will gain life (ex. Fiery Justice), don't target only enemy player unless life gain is harmful or ignored
-        if ("OpponentGainLife".equals(logic) && tcs.size() == 1 && tcs.contains(enemy) && ComputerUtil.lifegainPositive(enemy, source)) {
+        if ("OpponentGainLife".equals(logic) && tcs.size() == 1 && tcs.contains(faceTarget) && ComputerUtil.lifegainPositive(faceTarget, source)) {
             sa.resetTargets();
             return false;
         }
