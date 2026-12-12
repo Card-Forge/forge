@@ -141,12 +141,11 @@ public class ItemPool<T extends InventoryItem> implements Iterable<Entry<T, Inte
         return count;
     }
 
-    public int countAll(Predicate<T> condition){
+    public int countAll(Predicate<T> condition) {
         int count = 0;
         for (Integer v : Maps.filterKeys(this.items, condition::test).values())
             count += v;
         return count;
-
     }
 
     @SuppressWarnings("unchecked")

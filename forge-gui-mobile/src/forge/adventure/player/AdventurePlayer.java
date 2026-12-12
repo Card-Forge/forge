@@ -223,7 +223,6 @@ public class AdventurePlayer implements Serializable, SaveFileContent {
     public void setSelectedDeckSlot(int slot) {
         setSelectedDeckSlot(slot, true);
     }
-
     public void setSelectedDeckSlot(int slot, boolean switchLoadout) {
         if (slot >= 0 && slot < getDeckCount()) {
             boolean bindLoadouts = Config.instance().getSettingData().bindEquipmentLoadoutsToDecks;
@@ -277,7 +276,6 @@ public class AdventurePlayer implements Serializable, SaveFileContent {
         resetToMaxLife();
     }
 
-    //Getters
     public int getSelectedDeckIndex() {
         return selectedDeckIndex;
     }
