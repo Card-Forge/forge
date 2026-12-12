@@ -599,6 +599,11 @@ public class VStack extends FDropDown {
                                             e -> controller.setTriggerDecision(key,
                                                     controller.getTriggerDecision(key) == TriggerDecision.DECLINE ? TriggerDecision.ASK : TriggerDecision.DECLINE,
                                                     abilityScope)));
+                                    addItem(new FCheckBoxMenuItem(Forge.getLocalizer().getMessage("lblSuggestDefault"),
+                                            controller.getTriggerDecision(key) == TriggerDecision.SUGGEST,
+                                            e -> controller.setTriggerDecision(key,
+                                                    controller.getTriggerDecision(key) == TriggerDecision.SUGGEST ? TriggerDecision.ASK : TriggerDecision.SUGGEST,
+                                                    abilityScope)));
                                 }
                             }
                         }

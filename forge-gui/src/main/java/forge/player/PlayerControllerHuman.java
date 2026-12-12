@@ -240,7 +240,40 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
 
     @Override
     public void playSpellAbilityNoStack(final SpellAbility effectSA, final boolean canSetupTargets) {
-        PlaySpellAbility.playSpellAbilityNoStack(this, player, effectSA, !canSetupTargets);
+        try {
+            PlaySpellAbility.playSpellAbilityNoStack(this, player, effectSA, !canSetupTargets);
+        } finally {
+            // a suggestion only applies to the payment of the trigger it was made for
+            if (effectSA == declineSuggestedForPayment) {
+                declineSuggestedForPayment = null;
+            }
+        }
+    }
+
+    /**
+     * The optional trigger effect whose cost the AI suggested not paying (see {@link AutoYieldStore.TriggerDecision#SUGGEST}),
+     * set while that trigger resolves.
+     */
+    private SpellAbility declineSuggestedForPayment;
+
+    /** Whether the payment prompt for {@code sa} should focus declining rather than paying. Never blocks paying. */
+    public boolean isPaymentDeclineSuggested(final SpellAbility sa) {
+        return sa != null && sa == declineSuggestedForPayment;
+    }
+
+    /**
+     * What the AI would answer to this optional trigger in this player's place. Only picks the focused button,
+     * so anything going wrong falls back to the usual default of Yes.
+     */
+    private boolean aiWouldConfirmTrigger(final WrappedAbility wrapper) {
+        try {
+            final PlayerControllerAi ai = new PlayerControllerAi(getGame(), player, player.getOriginalLobbyPlayer());
+            final boolean[] accept = { true };
+            player.runWithController(() -> accept[0] = ai.confirmTrigger(wrapper), ai);
+            return accept[0];
+        } catch (final RuntimeException e) {
+            return true;
+        }
     }
 
     @Override
@@ -857,14 +890,21 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
     public boolean confirmTrigger(final WrappedAbility wrapper) {
         final SpellAbility sa = wrapper.getWrappedAbility();
         final Trigger regtrig = wrapper.getTrigger();
+        declineSuggestedForPayment = null;
+        boolean defaultYes = true;
         if (!isMacroActive()) {
             AutoYieldStore.TriggerDecision decision = getTriggerDecision(wrapper.yieldKey());
             if (decision == AutoYieldStore.TriggerDecision.ACCEPT) return true;
             if (decision == AutoYieldStore.TriggerDecision.DECLINE) return false;
+            if (decision == AutoYieldStore.TriggerDecision.SUGGEST) defaultYes = aiWouldConfirmTrigger(wrapper);
         }
 
         // triggers with costs can always be declined by not paying the cost
         if (sa.hasParam("Cost") && !sa.getParam("Cost").equals("0")) {
+            // so a suggestion to decline goes to the payment prompt, if this player is the one paying
+            if (!defaultYes && player.equals(sa.getActivatingPlayer())) {
+                declineSuggestedForPayment = sa;
+            }
             return true;
         }
 
@@ -895,11 +935,12 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
                 cardView = spellAbilityView.getHostCard();
             else
                 cardView = wrapper.getCardView();
-            final boolean result = InputConfirm.confirm(this, cardView, buildQuestion.toString().replaceAll("\n", " "));
+            final boolean result = InputConfirm.confirm(this, cardView, buildQuestion.toString().replaceAll("\n", " "),
+                    defaultYes, InputConfirm.defaultOptions);
             recordConfirm(cardView, result);
             return result;
         }
-        final boolean result = InputConfirm.confirm(this, wrapper, buildQuestion.toString());
+        final boolean result = InputConfirm.confirm(this, wrapper, buildQuestion.toString(), defaultYes, InputConfirm.defaultOptions);
         recordConfirm(wrapper.getCardView(), result);
         return result;
     }
@@ -2287,6 +2328,8 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
             }
             return confirmPaymentShowing(sa, message, targeted);
         }
+        // No is focused when the AI suggested not paying this optional trigger's cost
+        final boolean defaultIsYes = !isPaymentDeclineSuggested(sa);
         if (getGui().isLibgdxPort()) {
             CardView cardView = sa.getCardView();
             try {
@@ -2301,9 +2344,9 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
                 //prevent NPE when overriding the cardView, the getPaperCardFromImageKey can return null making the GUI freeze, reset the view if error happens
                 cardView = sa.getCardView();
             }
-            return getGui().confirm(cardView, question.replaceAll("\n", " "));
+            return getGui().confirm(cardView, question.replaceAll("\n", " "), defaultIsYes, InputConfirm.defaultOptions);
         }
-        final boolean result = InputConfirm.confirm(this, sa, question);
+        final boolean result = InputConfirm.confirm(this, sa, question, defaultIsYes, InputConfirm.defaultOptions);
         if (result) {
             macros().addRememberedAction(new PayCostAction(sa.getCardView()));
         }
