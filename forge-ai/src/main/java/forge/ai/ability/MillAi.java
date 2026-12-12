@@ -59,7 +59,7 @@ public class MillAi extends SpellAbilityAi {
         /*
          * TODO:
          * - logic in targetAI looks dodgy
-         * - decide whether to self-mill (eg. delirium, dredge, bad top card)
+         * - decide whether to self-mill for other payoffs (eg. delirium, bad top card)
          * - interrupt opponent's top card (eg. Brainstorm, good top card)
          * - check for Laboratory Maniac effect (needs to check for actual
          * effect due to possibility of "lose abilities" effect)
@@ -137,6 +137,11 @@ public class MillAi extends SpellAbilityAi {
                 list.put(o, numCards);
             }
 
+            if (shouldSelfMill(ai, sa)) {
+                sa.getTargets().add(ai);
+                return true;
+            }
+
             // can't target opponent?
             if (list.isEmpty()) {
                 if (mandatory && !sa.isTargetNumberValid() && sa.canTarget(ai)) {
@@ -154,6 +159,21 @@ public class MillAi extends SpellAbilityAi {
             sa.getTargets().add(max.getKey());
         }
         return true;
+    }
+
+    private boolean shouldSelfMill(final Player ai, final SpellAbility sa) {
+        if (!GraveyardPlan.isSafeSelfMillCantrip(ai, sa) || GraveyardPlan.selfMillRisksLethalLifeLoss(ai, sa)) {
+            return false;
+        }
+        if (GraveyardPlan.wantsFuel(ai)) {
+            return true;
+        }
+        for (Player opponent : ai.getOpponents()) {
+            if (GraveyardPlan.hasVisibleFuelPayoff(opponent)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override

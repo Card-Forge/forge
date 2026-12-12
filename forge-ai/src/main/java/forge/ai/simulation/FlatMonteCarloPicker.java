@@ -1646,7 +1646,7 @@ public final class FlatMonteCarloPicker {
     /**
      * Other legal targets for a play the heuristics have already set up with exactly one target, of the same kind:
      * if the heuristics aim at an opponent's permanent or at an opponent, only opposing targets are offered, and if they
-     * aim at the AI's own, only its own (so a burn spell is never tried on the AI's own creature). Opposing players
+     * aim at the AI's own, only its own, except for safe mill-and-draw spells. Opposing players
      * come first, then permanents by their value, best first.
      */
     public static List<GameObject> alternativeTargets(final Player player, final SpellAbility sa, final int max) {
@@ -1670,9 +1670,20 @@ public final class FlatMonteCarloPicker {
         sa.setActivatingPlayer(player);
         final List<GameEntity> candidates = new ArrayList<>(tr.getAllCandidates(ts));
         final List<GameEntity> usable = new ArrayList<>();
+        final boolean safeSelfMillCantrip = ts.getApi() == ApiType.Mill && GraveyardPlan.isSafeSelfMillCantrip(player, ts);
+        final boolean emptiesOpponent = safeSelfMillCantrip && current instanceof Player && ((Player) current).isOpponentOf(player)
+                && AbilityUtils.calculateAmount(ts.getHostCard(), ts.getParam("NumCards"), ts)
+                    >= ((Player) current).getCardsIn(ZoneType.Library).size();
+        final boolean bothPlayers = safeSelfMillCantrip && !emptiesOpponent;
+        final boolean selfMillUseful = !bothPlayers || current == player
+                || !GraveyardPlan.selfMillRisksLethalLifeLoss(player, ts)
+                && (GraveyardPlan.wouldReachGraveyard(player)
+                || player.getOpponents().stream().anyMatch(GraveyardPlan::hasVisibleFuelPayoff));
         for (final GameEntity e : candidates) {
             // never offer the legend the AI already has working as a target to bring back: the legend rule ends it
-            if (e != current && wantsOwn == isOwnSide(player, e) && !ComboGuard.wouldBreakLegendRule(player, ts, e)) {
+            if (e != current && (wantsOwn == isOwnSide(player, e) || bothPlayers && e instanceof Player)
+                    && (e != player || selfMillUseful)
+                    && !ComboGuard.wouldBreakLegendRule(player, ts, e)) {
                 usable.add(e);
             }
         }
