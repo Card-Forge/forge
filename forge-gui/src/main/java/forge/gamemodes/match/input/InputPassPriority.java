@@ -321,16 +321,40 @@ public class InputPassPriority extends InputSyncronizedBase {
                 Player player = game.getPhaseHandler().getPriorityPlayer();
                 if (player != null && player.getManaPool().willManaBeLostAtEndOfPhase() && player.getLobbyPlayer() == GamePlayerUtil.getGuiPlayer()) {
                     //must invoke in game thread so dialog can be shown on mobile game
-                    ThreadUtil.invokeInGameThread(() -> {
-                        Localizer localizer = Localizer.getInstance();
-                        String message = localizer.getMessage("lblYouHaveManaFloatingInYourManaPoolCouldBeLostIfPassPriority");
-                        if (player.getManaPool().hasBurn()) {
-                            message += " " + localizer.getMessage("lblYouWillTakeManaBurnDamageEqualAmountFloatingManaLostThisWay");
+                    ThreadUtil.invokeInGameThread(() -> game.getAction().runWithGameThreadLock(() -> {
+                        // The input may have been replaced while this task was waiting in the game-thread pool.
+                        if (getController().getInputQueue().getInput() != this || isFinished()
+                                || game.isGameOver() || game.getPhaseHandler().getPriorityPlayer() != player
+                                || !game.getStack().isEmpty()) {
+                            return;
                         }
-                        if (getController().getGui().showConfirmDialog(message, localizer.getMessage("lblManaFloating"), localizer.getMessage("lblOK"), localizer.getMessage("lblCancel"))) {
+                        if (!player.getManaPool().willManaBeLostAtEndOfPhase()) {
+                            // The floating mana was spent while this callback was queued; the user's
+                            // pass request no longer needs a warning.
+                            runnable.run();
+                            return;
+                        }
+                        final Localizer localizer = Localizer.getInstance();
+                        String promptMessage = localizer.getMessage("lblYouHaveManaFloatingInYourManaPoolCouldBeLostIfPassPriority");
+                        if (player.getManaPool().hasBurn()) {
+                            promptMessage += " " + localizer.getMessage("lblYouWillTakeManaBurnDamageEqualAmountFloatingManaLostThisWay");
+                        }
+                        final String message = promptMessage;
+
+                        // A modal dialog must not keep the game lock: its completion can arrive on
+                        // the UI thread, and other game callbacks must remain able to finish.
+                        final boolean confirmed = ThreadUtil.callWhileGameThreadPaused(() ->
+                                getController().getGui().showConfirmDialog(message,
+                                        localizer.getMessage("lblManaFloating"),
+                                        localizer.getMessage("lblOK"), localizer.getMessage("lblCancel")));
+                        // Revalidate after the pause. Never apply a pass/yield continuation to a
+                        // replacement input or to a priority window that has since changed.
+                        if (confirmed && getController().getInputQueue().getInput() == this && !isFinished()
+                                && !game.isGameOver() && game.getPhaseHandler().getPriorityPlayer() == player
+                                && game.getStack().isEmpty()) {
                             runnable.run();
                         }
-                    });
+                    }));
                     return;
                 }
             }

@@ -4,6 +4,7 @@ import org.testng.annotations.Test;
 
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
 
@@ -119,5 +120,69 @@ public class ThreadUtilGameThreadTest {
         } finally {
             replyAvailable.countDown();
         }
+    }
+
+    @Test(timeOut = 10000)
+    public void cancelledEvaluationKeepsCallerPausedUntilWorkerReleasesLock() throws Exception {
+        final ReentrantLock gameLock = new ReentrantLock(true);
+        final CountDownLatch evaluatorStarted = new CountDownLatch(1);
+        final CountDownLatch evaluatorInterrupted = new CountDownLatch(1);
+        final CountDownLatch releaseEvaluator = new CountDownLatch(1);
+        final CountDownLatch callerResumed = new CountDownLatch(1);
+        final AtomicBoolean evaluatorInsideLock = new AtomicBoolean();
+        final AtomicBoolean callerOverlappedEvaluator = new AtomicBoolean();
+        final AtomicReference<Throwable> failure = new AtomicReference<>();
+
+        final Thread evaluator = new Thread(() -> ThreadUtil.runWithGameThreadLock(gameLock, () -> {
+            evaluatorInsideLock.set(true);
+            evaluatorStarted.countDown();
+            try {
+                while (true) {
+                    try {
+                        releaseEvaluator.await();
+                        break;
+                    } catch (final InterruptedException ignored) {
+                        // Simulate an AI operation that does not respond to cancellation immediately.
+                        evaluatorInterrupted.countDown();
+                    }
+                }
+            } finally {
+                evaluatorInsideLock.set(false);
+            }
+        }));
+
+        final Thread caller = new Thread(() -> ThreadUtil.runWithGameThreadLock(gameLock, () -> {
+            evaluator.start();
+            ThreadUtil.callWhileGameThreadPaused(() -> {
+                try {
+                    assertTrue(evaluatorStarted.await(5, TimeUnit.SECONDS));
+                    evaluator.interrupt();
+                    assertTrue(evaluatorInterrupted.await(5, TimeUnit.SECONDS));
+                } catch (final InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    failure.set(e);
+                }
+                return null;
+            });
+            callerOverlappedEvaluator.set(evaluatorInsideLock.get());
+            callerResumed.countDown();
+        }));
+        caller.start();
+
+        try {
+            assertTrue(evaluatorStarted.await(5, TimeUnit.SECONDS));
+            assertFalse(callerResumed.await(100, TimeUnit.MILLISECONDS),
+                    "the caller must not resume while the cancelled evaluator still owns game state");
+        } finally {
+            releaseEvaluator.countDown();
+        }
+
+        assertTrue(callerResumed.await(5, TimeUnit.SECONDS));
+        evaluator.join(5000);
+        caller.join(5000);
+        assertFalse(evaluator.isAlive());
+        assertFalse(caller.isAlive());
+        assertFalse(callerOverlappedEvaluator.get());
+        assertNull(failure.get());
     }
 }

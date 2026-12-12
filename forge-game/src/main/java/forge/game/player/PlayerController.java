@@ -37,6 +37,7 @@ import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
@@ -72,7 +73,8 @@ public abstract class PlayerController {
         LayerTimestampOrder // for StaticEffect$, tokens later etc.
     }
 
-    private Set<FullControlFlag> fullControls = EnumSet.noneOf(FullControlFlag.class);
+    // Immutable snapshots keep UI toggles from racing with game-thread reads of these flags.
+    private volatile Set<FullControlFlag> fullControls = Collections.emptySet();
 
     protected final GameView gameView;
 
@@ -434,10 +436,27 @@ public abstract class PlayerController {
     public abstract List<Card> chooseCardsForZoneChange(ZoneType destination, List<ZoneType> origin, SpellAbility sa, CardCollection fetchList, int min, int max, DelayedReveal delayedReveal, String selectPrompt, Player decider);
 
     public Set<FullControlFlag> getFullControl() {
+        // This is a stable, immutable snapshot. Callers must use toggleFullControl to change it.
         return fullControls;
     }
     public boolean isFullControl(FullControlFlag f) {
         return fullControls.contains(f);
+    }
+
+    /**
+     * Toggles one full-control option without waiting for the game loop. Readers see
+     * either the old or the new immutable snapshot, never a partially updated set.
+     */
+    public void toggleFullControl(final FullControlFlag flag) {
+        synchronized (this) {
+            final EnumSet<FullControlFlag> updated = EnumSet.noneOf(FullControlFlag.class);
+            updated.addAll(fullControls);
+            if (!updated.add(flag)) {
+                updated.remove(flag);
+            }
+            // Never mutate a set after publishing it through the volatile field.
+            fullControls = Collections.unmodifiableSet(updated);
+        }
     }
 
     public abstract void autoPassCancel();

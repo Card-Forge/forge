@@ -25,6 +25,7 @@ import forge.adventure.util.Config;
 import forge.game.GameState;
 import forge.deck.Deck;
 import forge.game.player.Player;
+import forge.game.player.PlayerController;
 import forge.game.player.PlayerController.FullControlFlag;
 import forge.util.collect.FCollection;
 import forge.Forge;
@@ -915,32 +916,26 @@ public class MatchController extends NetworkGuiGame {
         if (selected.isAI()) {
             return;
         }
-        Set<FullControlFlag> controlFlags = getGameView().getGame().getPlayer(selected).getController().getFullControl();
+        PlayerController controller = getGameView().getGame().getPlayer(selected).getController();
         FPopupMenu menu = new FPopupMenu() {
             @Override
             protected void buildMenu() {
                 addItem(new FMenuItem("- " + Forge.getLocalizer().getMessage("lblFullControl") + " -", null, false));
-                addItem(getFullControlMenuEntry("lblChooseCostOrder", FullControlFlag.ChooseCostOrder, controlFlags));
-                addItem(getFullControlMenuEntry("lblChooseCostReductionOrder", FullControlFlag.ChooseCostReductionOrderAndVariableAmount, controlFlags));
-                addItem(getFullControlMenuEntry("lblNoPaymentFromManaAbility", FullControlFlag.NoPaymentFromManaAbility, controlFlags));
-                addItem(getFullControlMenuEntry("lblNoFreeCombatCostHandling", FullControlFlag.NoFreeCombatCostHandling, controlFlags));
-                addItem(getFullControlMenuEntry("lblAllowPaymentStartWithMissingResources", FullControlFlag.AllowPaymentStartWithMissingResources, controlFlags));
-                addItem(getFullControlMenuEntry("lblLayerTimestampOrder", FullControlFlag.LayerTimestampOrder, controlFlags));
+                addItem(getFullControlMenuEntry("lblChooseCostOrder", FullControlFlag.ChooseCostOrder, controller));
+                addItem(getFullControlMenuEntry("lblChooseCostReductionOrder", FullControlFlag.ChooseCostReductionOrderAndVariableAmount, controller));
+                addItem(getFullControlMenuEntry("lblNoPaymentFromManaAbility", FullControlFlag.NoPaymentFromManaAbility, controller));
+                addItem(getFullControlMenuEntry("lblNoFreeCombatCostHandling", FullControlFlag.NoFreeCombatCostHandling, controller));
+                addItem(getFullControlMenuEntry("lblAllowPaymentStartWithMissingResources", FullControlFlag.AllowPaymentStartWithMissingResources, controller));
+                addItem(getFullControlMenuEntry("lblLayerTimestampOrder", FullControlFlag.LayerTimestampOrder, controller));
             }
         };
 
        menu.show(getView(), getView().getPlayerPanel(selected).localToScreenX(x), getView().getPlayerPanel(selected).localToScreenY(y));        
     }
 
-    private FCheckBoxMenuItem getFullControlMenuEntry(String label, FullControlFlag flag, Set<FullControlFlag> controlFlags) {
-        return new FCheckBoxMenuItem(Forge.getLocalizer().getMessage(label), controlFlags.contains(flag),
-                e -> {
-                    if (controlFlags.contains(flag)) {
-                        controlFlags.remove(flag);
-                    } else {
-                        controlFlags.add(flag);
-                    }
-                });
+    private FCheckBoxMenuItem getFullControlMenuEntry(String label, FullControlFlag flag, PlayerController controller) {
+        return new FCheckBoxMenuItem(Forge.getLocalizer().getMessage(label), controller.isFullControl(flag),
+                e -> controller.toggleFullControl(flag));
     }
 
     private ReconnectModals.ReconnectingHandle reconnectingHandle;
