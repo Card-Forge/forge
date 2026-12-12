@@ -162,7 +162,7 @@ public class MillAi extends SpellAbilityAi {
     }
 
     private boolean shouldSelfMill(final Player ai, final SpellAbility sa) {
-        if (!GraveyardPlan.isSafeCantrip(ai, sa) || GraveyardPlan.selfMillRisksLethalLifeLoss(ai, sa)) {
+        if (!GraveyardPlan.isSafeSelfMillCantrip(ai, sa) || GraveyardPlan.selfMillRisksLethalLifeLoss(ai, sa)) {
             return false;
         }
         if (GraveyardPlan.wantsFuel(ai) && GraveyardPlan.wouldReachGraveyard(ai)) {

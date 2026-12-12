@@ -41,7 +41,7 @@ import java.util.Map;
 public final class GraveyardPlan {
     private GraveyardPlan() {}
 
-    public static boolean isSafeCantrip(final Player ai, final SpellAbility sa) {
+    public static boolean isSafeSelfMillCantrip(final Player ai, final SpellAbility sa) {
         final SpellAbility draw = sa.getSubAbility();
         if (!sa.isSpell() || sa.getMaxTargets() != 1 || !sa.canTarget(ai)
                 || draw == null || draw.getApi() != ApiType.Draw || draw.usesTargeting()

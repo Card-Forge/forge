@@ -1651,11 +1651,11 @@ public final class FlatMonteCarloPicker {
         sa.setActivatingPlayer(player);
         final List<GameEntity> candidates = new ArrayList<>(tr.getAllCandidates(ts));
         final List<GameEntity> usable = new ArrayList<>();
-        final boolean safeCantrip = ts.getApi() == ApiType.Mill && GraveyardPlan.isSafeCantrip(player, ts);
-        final boolean emptiesOpponent = safeCantrip && current instanceof Player && ((Player) current).isOpponentOf(player)
+        final boolean safeSelfMillCantrip = ts.getApi() == ApiType.Mill && GraveyardPlan.isSafeSelfMillCantrip(player, ts);
+        final boolean emptiesOpponent = safeSelfMillCantrip && current instanceof Player && ((Player) current).isOpponentOf(player)
                 && AbilityUtils.calculateAmount(ts.getHostCard(), ts.getParam("NumCards"), ts)
                     >= ((Player) current).getCardsIn(ZoneType.Library).size();
-        final boolean bothPlayers = safeCantrip && !emptiesOpponent;
+        final boolean bothPlayers = safeSelfMillCantrip && !emptiesOpponent;
         final boolean selfMillUseful = !bothPlayers || current == player
                 || !GraveyardPlan.selfMillRisksLethalLifeLoss(player, ts)
                 && (GraveyardPlan.wouldReachGraveyard(player)
