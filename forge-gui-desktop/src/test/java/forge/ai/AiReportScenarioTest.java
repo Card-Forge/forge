@@ -2517,6 +2517,11 @@ public class AiReportScenarioTest extends AITest {
                 c -> { peaceBoard.apply(0, false).run(c); c.opp.setLife(40, null);
                        final Card giant = c.bf("Hill Giant", c.ai); giant.setCommander(true); c.opp.addCommanderDamage(giant, 19); },
                 c -> peaceTrigger(c, false)));
+        l.add(new Scenario("peace-commander-infect-damage-lethal", "Peace in Our Time: 18 previous commander damage plus 3 Infect damage is lethal without reaching the poison limit", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> { peaceBoard.apply(0, false).run(c); c.opp.setLife(40, null);
+                       final Card giant = c.bf("Hill Giant", c.ai); giant.addIntrinsicKeyword("Infect"); giant.setCommander(true);
+                       c.opp.addCommanderDamage(giant, 18); },
+                c -> peaceTrigger(c, false)));
         l.add(new Scenario("peace-commander-fresh", "Peace in Our Time: control, the same commander with no damage dealt yet is a small attack against 40 life, so the AI draws", Fid.APPROX, "COMBAT_BEGIN", true,
                 c -> { peaceBoard.apply(0, false).run(c); c.opp.setLife(40, null); c.bf("Hill Giant", c.ai).setCommander(true); },
                 c -> peaceTrigger(c, true)));

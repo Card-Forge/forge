@@ -77,8 +77,8 @@ public final class AttackRestrictionDeal {
         return options;
     }
 
-    /** Damage that reaches the defending player after the selected blocks. */
-    private static int damageThrough(final Attack attack, final Player defender) {
+    /** Damage that causes the defending player to lose life after the selected blocks. */
+    private static int lifeDamageThrough(final Attack attack, final Player defender) {
         if (attack.assignedBlockers.isEmpty()) {
             // Also handles double strike, damage prevention, and effects that assign damage as unblocked.
             return ComputerUtilCombat.damageIfUnblocked(attack.attacker, defender, null, false);
@@ -89,6 +89,30 @@ public final class AttackRestrictionDeal {
                     - ComputerUtilCombat.totalShieldDamage(attack.attacker, attack.assignedBlockers));
         }
         return 0;
+    }
+
+    /** Combat damage that reaches the defending player, whether it reduces life or gives poison counters. */
+    private static int combatDamageThrough(final Attack attack, final Player defender) {
+        final Card attacker = attack.attacker;
+        if (attack.assignedBlockers.isEmpty()) {
+            // Mirror damageIfUnblocked, but keep Infect damage: it still counts as commander damage.
+            int damage = attacker.getNetCombatDamage();
+            if (ComputerUtilCombat.isCombatDamagePrevented(attacker, defender, damage)) {
+                return 0;
+            }
+            damage += ComputerUtilCombat.attackerDamageBonus(attacker, null, false);
+            final int dealt = ComputerUtilCombat.predictDamageTo(defender, damage, attacker, true);
+            return attacker.hasDoubleStrike() ? dealt * 2 : dealt;
+        }
+        if (!attacker.hasKeyword(Keyword.TRAMPLE)) {
+            return 0;
+        }
+        final int trampleDamage = Math.max(0, ComputerUtilCombat.getAttack(attacker)
+                - ComputerUtilCombat.totalShieldDamage(attacker, attack.assignedBlockers));
+        if (trampleDamage == 0 || ComputerUtilCombat.isCombatDamagePrevented(attacker, defender, trampleDamage)) {
+            return 0;
+        }
+        return ComputerUtilCombat.predictDamageTo(defender, trampleDamage, attacker, true);
     }
 
     /** Poison counters that reach the defending player after the selected blocks. */
@@ -260,13 +284,14 @@ public final class AttackRestrictionDeal {
         boolean commanderLethal = false;
         final boolean commanderDamage = commanderDamageApplies(offerer);
         for (final Attack attack : attacks) {
-            final int damage = damageThrough(attack, offerer);
-            through += damage;
+            through += lifeDamageThrough(attack, offerer);
             poisonThrough += poisonThrough(attack, offerer);
-            if (commanderDamage && damage > 0 && attack.attacker.isCommander()) {
+            if (commanderDamage && attack.attacker.isCommander()) {
                 // commander damage is kept per commander and, unlike life, is not reduced by what the others deal
                 final Card commander = attack.attacker.getRealCommander();
-                commanderLethal |= commander != null && offerer.getCommanderDamage(commander) + damage >= COMMANDER_DAMAGE_TO_LOSE;
+                final int damage = combatDamageThrough(attack, offerer);
+                commanderLethal |= commander != null && damage > 0
+                        && offerer.getCommanderDamage(commander) + damage >= COMMANDER_DAMAGE_TO_LOSE;
             }
         }
         return new Estimate(through, poisonThrough, commanderLethal);
