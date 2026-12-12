@@ -2596,6 +2596,33 @@ public class AiReportScenarioTest extends AITest {
                     c.bf("Grizzly Bears", c.opp).setPhasedOut(c.opp);
                 },
                 c -> peaceTrigger(c, false)));
+        l.add(new Scenario("peace-animated-factory-blocks-lethal-attack",
+                "Peace in Our Time: an opponent's animated Mishra's Factory can block the predicted lethal attack", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> {
+                    peaceBoard.apply(0, false).run(c);
+                    c.opp.setLife(3, null);
+                    c.bf("Hill Giant", c.ai);
+                    c.bf("Mishra's Factory", c.opp);
+                    c.bf("Mountain", c.opp); // mana to animate the Factory before blockers
+                },
+                c -> {
+                    final boolean factoryCanBlock = AiAttackController.getPotentialCombatCreatures(c.opp).stream()
+                            .anyMatch(k -> k.isCreature() && "Mishra's Factory".equals(k.getName()));
+                    return !factoryCanBlock ? "setup: the available Factory animation was not found" : peaceTrigger(c, true);
+                }));
+        l.add(new Scenario("peace-animated-factory-can-attack-this-turn",
+                "Peace in Our Time: the AI includes its own animated Mishra's Factory in the current-turn attack", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> {
+                    peaceBoard.apply(0, false).run(c);
+                    c.opp.setLife(2, null);
+                    c.bf("Mishra's Factory", c.ai);
+                    c.bf("Mountain", c.ai); // mana to animate and attack with the Factory
+                },
+                c -> {
+                    final boolean factoryCanAttack = AiAttackController.getPotentialCombatCreatures(c.ai).stream()
+                            .anyMatch(k -> k.isCreature() && "Mishra's Factory".equals(k.getName()));
+                    return !factoryCanAttack ? "setup: the available Factory animation was not found" : peaceTrigger(c, false);
+                }));
         l.add(new Scenario("peace-commander-fresh", "Peace in Our Time: control, the same commander with no damage dealt yet is a small attack against 40 life, so the AI draws", Fid.APPROX, "COMBAT_BEGIN", true,
                 c -> { peaceBoard.apply(0, false).run(c); c.opp.setLife(40, null); c.bf("Hill Giant", c.ai).setCommander(true); },
                 c -> peaceTrigger(c, true)));
@@ -4701,6 +4728,50 @@ public class AiReportScenarioTest extends AITest {
         }
         SUMMARY.add((failure == null ? (e2e ? "OK     " : "OK-HELPER ") : "BUG    ") + s + (failure == null ? "" : " -> " + failure));
         AssertJUnit.assertNull(s + (failure == null ? "" : " -> " + failure), failure); // the reason is in the assertion, not only in the summary
+    }
+
+    @Test
+    public void peaceInOurTimeDoesNotRechooseTheMultiplayerDefender() {
+        final Game game = initAndCreateThreePlayerGame();
+        game.AI_FLAT_MONTE_CARLO = FLAT_MC;
+        game.AI_TIMEOUT = 10;
+        final Ctx c = new Ctx(game);
+        final Player otherOpponent = game.getPlayers().get(2);
+        game.getPhaseHandler().devModeSet(PhaseType.COMBAT_BEGIN, c.ai);
+        c.lib("Plains", 10, c.ai);
+        c.bf("Peace in Our Time", c.ai);
+        c.bf("Hill Giant", c.ai); // 3 damage is not lethal at 4 life, but is still worth keeping over one card
+        c.opp.setLife(4, null);
+        otherOpponent.setLife(4, null); // equally preferred: either opponent may be selected
+        game.getAction().checkStateEffects(true);
+
+        final java.util.Random previousRandom = forge.util.MyRandom.getRandom();
+        try {
+            class AlternatingDefenderRandom extends java.util.Random {
+                private int choice;
+                @Override
+                public int nextInt() {
+                    // Aggregates.random receives a HashMap key set and samples each item with unbounded nextInt().
+                    // This sequence makes consecutive two-item selections alternate their winner.
+                    return new int[] { 0, 1, 2, 1 }[choice++ & 3];
+                }
+                @Override
+                public int nextInt(final int bound) {
+                    return 0;
+                }
+            }
+            forge.util.MyRandom.setRandom(new AlternatingDefenderRandom());
+            final Player first = AiAttackController.choosePreferredDefenderPlayer(c.ai);
+            final Player second = AiAttackController.choosePreferredDefenderPlayer(c.ai);
+            AssertJUnit.assertNotSame("the regression setup must make consecutive preferred-defender selections differ",
+                    first, second);
+
+            forge.util.MyRandom.setRandom(new AlternatingDefenderRandom());
+            AssertJUnit.assertNull("a second preferred-defender selection must not turn a worthwhile attack into a free draw",
+                    peaceTrigger(c, false));
+        } finally {
+            forge.util.MyRandom.setRandom(previousRandom);
+        }
     }
 
     @Test

@@ -36,7 +36,7 @@ public final class AttackRestrictionDeal {
         private final boolean canBeBlocked;
 
         private Attack(final Card attacker, final Player defender, final boolean thisTurn, final int attackBonus,
-                final int unblockedBonus) {
+                final int unblockedBonus, final List<Card> potentialBlockers) {
             this.attacker = attacker;
             this.attackBonus = attackBonus;
             this.unblockedBonus = unblockedBonus;
@@ -47,7 +47,8 @@ public final class AttackRestrictionDeal {
             final boolean assignsAsUnblocked = StaticAbilityAssignCombatDamageAsUnblocked
                     .assignCombatDamageAsUnblocked(attacker, false)
                     || StaticAbilityAssignCombatDamageAsUnblocked.assignCombatDamageAsUnblocked(attacker, true);
-            for (final Card blocker : defender.getCreaturesInPlay()) {
+            // This list is also the source for blocker assignment later in estimate().
+            for (final Card blocker : potentialBlockers) {
                 // The current-turn overload rejects phased-out blockers and honours "can block while tapped".
                 // For a next-turn forecast, a tapped creature is available only if it can untap by then.
                 final boolean available = thisTurn || !blocker.isTapped() || blocker.canUntap(defender, true);
@@ -202,10 +203,25 @@ public final class AttackRestrictionDeal {
      * the choice, so only what can attack now counts) and not the one of the next turn
      */
     public static boolean worthTaking(final Player ai, final Player offerer, final boolean thisTurn) {
+        return worthTaking(ai, offerer, thisTurn, true);
+    }
+
+    /**
+     * Peace in Our Time prevents attacking any opponent, so evaluate the already selected attack target without
+     * selecting a preferred defender again. The ordinary attack-restriction deals remain opponent-specific.
+     */
+    public static boolean worthTakingForGlobalAttackRestriction(final Player ai, final Player offerer,
+            final boolean thisTurn) {
+        return worthTaking(ai, offerer, thisTurn, false);
+    }
+
+    private static boolean worthTaking(final Player ai, final Player offerer, final boolean thisTurn,
+            final boolean requirePreferredDefender) {
         if (offerer == null || ai.equals(offerer) || !ai.isOpponentOf(offerer)) {
             return true; // nothing is given up
         }
-        if (ai.getOpponents().size() > 1 && !offerer.equals(AiAttackController.choosePreferredDefenderPlayer(ai))) {
+        if (requirePreferredDefender && ai.getOpponents().size() > 1
+                && !offerer.equals(AiAttackController.choosePreferredDefenderPlayer(ai))) {
             return true; // another opponent is the better target anyway
         }
         final Estimate estimate = estimate(ai, offerer, thisTurn);
@@ -232,7 +248,11 @@ public final class AttackRestrictionDeal {
         // next turn it is untapped and no longer sick: what can attack then is what would stay at home
         final List<Attack> attacks = new ArrayList<>();
         final List<Card> plannedAttackers = new ArrayList<>();
-        for (final Card c : ai.getCreaturesInPlay()) {
+        // On the current turn, include permanents that can become creatures before combat. This also accounts for
+        // crew costs by removing the creatures that must tap to crew a Vehicle.
+        final List<Card> potentialAttackers = thisTurn
+                ? AiAttackController.getPotentialCombatCreatures(ai) : ai.getCreaturesInPlay();
+        for (final Card c : potentialAttackers) {
             final boolean canAttack = thisTurn ? CombatUtil.canAttack(c, offerer) : CombatUtil.canAttackNextTurn(c, offerer);
             if (canAttack) {
                 // Keep zero-power attackers in the group: an attack trigger on one of them can pump another attacker.
@@ -242,6 +262,9 @@ public final class AttackRestrictionDeal {
         if (plannedAttackers.isEmpty()) {
             return null;
         }
+        // Reuse one potential-blocker snapshot for both compatibility checks and blocker assignment.
+        final List<Card> potentialBlockers = thisTurn
+                ? AiAttackController.getPotentialCombatCreatures(offerer) : offerer.getCreaturesInPlay();
         // At beginning of combat there are no declared attackers yet. Predict attack triggers from the whole group
         // that can attack together rather than relying on the live combat snapshot.
         final Combat forecast = new Combat(ai);
@@ -252,7 +275,7 @@ public final class AttackRestrictionDeal {
                     plannedAttackers, offerer, false);
             final int unblockedBonus = ComputerUtilCombat.attackerDamageBonus(attacker, forecast, false,
                     plannedAttackers, offerer, true) - attackBonus;
-            final Attack attack = new Attack(attacker, offerer, thisTurn, attackBonus, unblockedBonus);
+            final Attack attack = new Attack(attacker, offerer, thisTurn, attackBonus, unblockedBonus, potentialBlockers);
             if (attack.damage > 0) {
                 attacks.add(attack);
             }
@@ -268,7 +291,7 @@ public final class AttackRestrictionDeal {
             return slack != 0 ? slack : Integer.compare(right.damage, left.damage);
         });
 
-        final List<Card> availableBlockers = new ArrayList<>(offerer.getCreaturesInPlay());
+        final List<Card> availableBlockers = new ArrayList<>(potentialBlockers);
         for (int i = 0; i < attacks.size(); i++) {
             final Attack attack = attacks.get(i);
             if (!attack.canBeBlocked) {

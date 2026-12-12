@@ -166,22 +166,30 @@ public class AiAttackController {
     }
 
     public static List<Card> getOpponentCreatures(final Player defender) {
-        List<Card> defenders = defender.getCreaturesInPlay();
-        int totalMana = ComputerUtilMana.getAvailableManaEstimate(defender, true);
+        return getPotentialCombatCreatures(defender);
+    }
+
+    /**
+     * Creatures a player can field for the current combat, including permanents that can be animated, crewed, or
+     * transformed using currently available resources. Used for both attack and block forecasts.
+     */
+    public static List<Card> getPotentialCombatCreatures(final Player player) {
+        List<Card> defenders = player.getCreaturesInPlay();
+        int totalMana = ComputerUtilMana.getAvailableManaEstimate(player, true);
         int manaReserved = 0; // for paying the cost to transform
         Predicate<Card> canAnimate = c -> !c.isTapped() && !c.isCreature() && !c.isPlaneswalker();
 
         CardCollection tappedDefenders = new CardCollection();
-        for (Card c : CardLists.filter(defender.getCardsIn(ZoneType.Battlefield), canAnimate)) {
+        for (Card c : CardLists.filter(player.getCardsIn(ZoneType.Battlefield), canAnimate)) {
             for (SpellAbility sa : IterableUtil.filter(c.getSpellAbilities(), SpellAbilityPredicates.isApi(ApiType.Animate))) {
                 if (sa.usesTargeting() || !sa.getParamOrDefault("Defined", "Self").equals("Self")) {
                     continue;
                 }
-                sa.setActivatingPlayer(defender);
-                if (sa.isCrew() && !ComputerUtilCost.checkTapTypeCost(defender, sa.getPayCosts(), c, sa, tappedDefenders)) {
+                sa.setActivatingPlayer(player);
+                if (sa.isCrew() && !ComputerUtilCost.checkTapTypeCost(player, sa.getPayCosts(), c, sa, tappedDefenders)) {
                     continue;
                 }
-                if (!ComputerUtilCost.canPayCost(sa, defender, false) || !sa.getRestrictions().checkOtherRestrictions(c, sa, defender)) {
+                if (!ComputerUtilCost.canPayCost(sa, player, false) || !sa.getRestrictions().checkOtherRestrictions(c, sa, player)) {
                     continue;
                 }
                 Card animatedCopy = AnimateAi.becomeAnimated(c, sa);

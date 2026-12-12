@@ -101,7 +101,7 @@ public class DrawAi extends SpellAbilityAi {
         if (host.getCounters(CounterEnumType.PEACE) + 1 >= PEACE_WINNING_COUNTERS) {
             return controller.equals(ai) || !controller.isOpponentOf(ai);
         }
-        return AttackRestrictionDeal.worthTaking(ai, defender, thisTurn);
+        return AttackRestrictionDeal.worthTakingForGlobalAttackRestriction(ai, defender, thisTurn);
     }
 
     /* (non-Javadoc)
