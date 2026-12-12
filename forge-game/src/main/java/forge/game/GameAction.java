@@ -67,6 +67,8 @@ import org.jgrapht.graph.DefaultEdge;
 
 import java.util.*;
 import java.util.function.Predicate;
+import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Supplier;
 
 /**
  * Methods for common actions performed during a game.
@@ -76,6 +78,7 @@ import java.util.function.Predicate;
  */
 public class GameAction {
     private final Game game;
+    private final ReentrantLock gameThreadLock = new ReentrantLock(true);
 
     private boolean holdCheckingStaticAbilities = false;
 
@@ -84,6 +87,14 @@ public class GameAction {
 
     public GameAction(Game game0) {
         game = game0;
+    }
+
+    public void runWithGameThreadLock(final Runnable toRun) {
+        ThreadUtil.runWithGameThreadLock(gameThreadLock, toRun);
+    }
+
+    public <T> T callWithGameThreadLock(final Supplier<T> toCall) {
+        return ThreadUtil.callWithGameThreadLock(gameThreadLock, toCall);
     }
 
     public Card changeZone(final Zone zoneFrom, Zone zoneTo, final Card c, Integer position, SpellAbility cause) {
@@ -2415,6 +2426,10 @@ public class GameAction {
         startGame(lastGameOutcome, null);
     }
     public void startGame(GameOutcome lastGameOutcome, Runnable startGameHook) {
+        runWithGameThreadLock(() -> startGameLocked(lastGameOutcome, startGameHook));
+    }
+
+    private void startGameLocked(final GameOutcome lastGameOutcome, final Runnable startGameHook) {
         Player first = determineFirstTurnPlayer(lastGameOutcome);
 
         GameType gameType = game.getRules().getGameType();
@@ -2630,9 +2645,9 @@ public class GameAction {
     // Invokes given runnable in Game thread pool - used to start game and perform actions from UI (when game-0 waits for input)
     public void invoke(final Runnable proc) {
         if (ThreadUtil.isGameThread()) {
-            proc.run();
+            runWithGameThreadLock(proc);
         } else {
-            ThreadUtil.invokeInGameThread(proc);
+            ThreadUtil.invokeInGameThread(() -> runWithGameThreadLock(proc));
         }
     }
 

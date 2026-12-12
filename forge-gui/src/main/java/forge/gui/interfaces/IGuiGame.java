@@ -30,6 +30,7 @@ import forge.trackable.TrackableCollection;
 import forge.util.FSerializableFunction;
 import forge.util.ITriggerEvent;
 import forge.util.Localizer;
+import forge.util.ThreadUtil;
 import forge.util.collect.FCollectionView;
 
 import java.io.Serializable;
@@ -343,7 +344,7 @@ public interface IGuiGame {
      * overrides this to take those answers here until {@code done} opens.
      */
     default void awaitInput(final CountDownLatch done) throws InterruptedException {
-        done.await();
+        ThreadUtil.awaitGameThreadPause(done);
     }
 
     /** Returns true if this game instance is a network game. */
