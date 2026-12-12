@@ -157,6 +157,13 @@ public class FControlGameEventHandler extends IGameEventVisitor.Base<Void> {
     @Subscribe
     public void receiveGameEvent(final GameEvent ev) {
         ev.visit(this);
+        if (matchController.isLibgdxPort() && FModel.getPreferences().getPrefBoolean(FPref.UI_COIN_DICE_ANIMATION)
+                && ((ev instanceof GameEventRollDie roll && roll.planar() != null)
+                || (ev instanceof GameEventFlipCoin flip && humanController != null
+                && (!flip.startingToss() || humanController.getLocalPlayerView() != null)))) {
+            // Mobile animations play their own sounds when they start.
+            return;
+        }
         SoundSystem.instance.receiveEvent(ev);
     }
 

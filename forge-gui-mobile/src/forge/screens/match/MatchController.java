@@ -82,6 +82,8 @@ import forge.screens.match.views.VPlayerPanel;
 import forge.screens.match.views.VPlayerPanel.InfoTab;
 import forge.screens.match.views.VPrompt;
 import forge.screens.match.winlose.ViewWinLose;
+import forge.sound.SoundEffectType;
+import forge.sound.SoundSystem;
 import forge.toolbox.FButton;
 import forge.toolbox.FDisplayObject;
 import forge.toolbox.FOptionPane;
@@ -350,6 +352,7 @@ public class MatchController extends NetworkGuiGame {
         FThreads.invokeInEdtLater(() -> runCoinWhenClear(() -> {
             try {
                 new CoinFlipOverlay(heads, caption, waitForTap, latch::countDown).show();
+                SoundSystem.instance.play(SoundEffectType.FlipCoin, SoundEffectType.FlipCoin.isSynced());
             } catch (RuntimeException e) {
                 latch.countDown();
             }
@@ -693,6 +696,7 @@ public class MatchController extends NetworkGuiGame {
     public void afterGameEnd() {
         super.afterGameEnd();
         FThreads.invokeInEdtNowOrLater(() -> {
+            DiceOverlay.getInstance().skipAll();
             CardZoom.resetForMatchEnd();
             Forge.back(true);
             if (Forge.disposeTextures)
@@ -752,6 +756,12 @@ public class MatchController extends NetworkGuiGame {
     @Override
     public void message(final String message, final String title) {
         SOptionPane.showMessageDialog(message, title);
+    }
+
+    @Override
+    public boolean showPlanarDiceResult(final CardView source, final String message, final String title) {
+        // DiceOverlay presents the result as part of the roll animation.
+        return true;
     }
 
     @Override

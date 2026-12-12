@@ -400,6 +400,11 @@ public class ProtocolGuiGame extends NetworkGuiGame implements IHasForgeLog {
     }
 
     @Override
+    public boolean showPlanarDiceResult(final CardView source, final String message, final String title) {
+        return Boolean.TRUE.equals(syncAndSendAndWait(ProtocolMethod.showPlanarDiceResult, source, message, title));
+    }
+
+    @Override
     public void showErrorDialog(final String message, final String title) {
         send(ProtocolMethod.showErrorDialog, message, title);
     }
