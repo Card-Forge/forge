@@ -1,5 +1,5 @@
 Name:Doctor Strange, Master of Magic
-ManaCost:2 U U
+ManaCost:2 W U
 Types:Legendary Creature Human Sorcerer Hero
 PT:2/3
 K:Flying

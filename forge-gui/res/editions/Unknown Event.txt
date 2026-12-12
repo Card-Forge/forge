@@ -368,7 +368,7 @@ ScryfallCode=UNK
 20250207 R MagicConsecrated Sphinx @
 20250208 R Rinta, Cousin of Sitka @
 20250209 U Team Mage @
-20250210 U Where We're Going . . . @
+20250210 U Where We're Going... @
 20250211 U Windy City Aven @
 20250212 R Davvol's Birthdaymobile @
 20250213 U Team Perseverance @
