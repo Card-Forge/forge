@@ -211,9 +211,17 @@ public class ComputerUtilCombat {
     /** Same estimate, with the full hypothetical attack group available for attack-trigger checks. */
     public static int attackerDamageBonus(final Card attacker, final Combat combat, final boolean withoutAbilities,
             final List<Card> plannedAttackers) {
+        return attackerDamageBonus(attacker, combat, withoutAbilities, plannedAttackers, null, true);
+    }
+
+    /** Predicts the bonus for a hypothetical attack against a known defender, optionally excluding unblocked-only triggers. */
+    public static int attackerDamageBonus(final Card attacker, final Combat combat, final boolean withoutAbilities,
+            final List<Card> plannedAttackers, final GameEntity plannedDefender, final boolean includeUnblockedTriggers) {
         return attacker.toughnessAssignsDamage()
-                ? predictToughnessBonusOfAttacker(attacker, null, combat, withoutAbilities, false, plannedAttackers)
-                : predictPowerBonusOfAttacker(attacker, null, combat, withoutAbilities, false, plannedAttackers);
+                ? predictToughnessBonusOfAttacker(attacker, null, combat, withoutAbilities, false, plannedAttackers,
+                        plannedDefender, includeUnblockedTriggers)
+                : predictPowerBonusOfAttacker(attacker, null, combat, withoutAbilities, false, plannedAttackers,
+                        plannedDefender, includeUnblockedTriggers);
     }
 
     /**
@@ -804,6 +812,13 @@ public class ComputerUtilCombat {
     }
     public static boolean combatTriggerWillTrigger(final Card attacker, final Card defender, final Trigger trigger,
             Combat combat, final List<Card> plannedAttackers) {
+        return combatTriggerWillTrigger(attacker, defender, trigger, combat, plannedAttackers, null, true);
+    }
+
+    /** The planned defender is used for Attacked$ checks before attackers have been declared. */
+    public static boolean combatTriggerWillTrigger(final Card attacker, final Card defender, final Trigger trigger,
+            Combat combat, final List<Card> plannedAttackers, final GameEntity plannedDefender,
+            final boolean includeUnblockedTriggers) {
         final Game game = attacker.getGame();
         boolean willTrigger = false;
         final Card source = trigger.getHostCard();
@@ -820,6 +835,9 @@ public class ComputerUtilCombat {
         if (mode != TriggerType.Attacks && mode != TriggerType.AttackerUnblocked && mode != TriggerType.Blocks
                 && mode != TriggerType.AttackerBlocked && mode != TriggerType.AttackerBlockedByCreature
                 && mode != TriggerType.DamageDone) {
+            return false;
+        }
+        if (mode == TriggerType.AttackerUnblocked && !includeUnblockedTriggers) {
             return false;
         }
         if (!trigger.zonesCheck(game.getZoneOf(trigger.getHostCard()))) {
@@ -846,6 +864,10 @@ public class ComputerUtilCombat {
             if (trigger.hasParam("Attacked")) {
                 if (combat.isAttacking(attacker)) {
                     if (!trigger.matchesValidParam("Attacked", combat.getDefenderByAttacker(attacker))) {
+                        return false;
+                    }
+                } else if (plannedDefender != null) {
+                    if (!trigger.matchesValidParam("Attacked", plannedDefender)) {
                         return false;
                     }
                 } else {
@@ -1221,6 +1243,12 @@ public class ComputerUtilCombat {
     }
     public static int predictPowerBonusOfAttacker(final Card attacker, final Card blocker, final Combat combat,
             boolean withoutAbilities, boolean withoutCombatStaticAbilities, final List<Card> plannedAttackers) {
+        return predictPowerBonusOfAttacker(attacker, blocker, combat, withoutAbilities, withoutCombatStaticAbilities,
+                plannedAttackers, null, true);
+    }
+    public static int predictPowerBonusOfAttacker(final Card attacker, final Card blocker, final Combat combat,
+            boolean withoutAbilities, boolean withoutCombatStaticAbilities, final List<Card> plannedAttackers,
+            final GameEntity plannedDefender, final boolean includeUnblockedTriggers) {
         int power = 0;
 
         // Serene Master switches power with attacker
@@ -1277,7 +1305,8 @@ public class ComputerUtilCombat {
         for (final Trigger trigger : theTriggers) {
             final Card source = trigger.getHostCard();
 
-            if (!combatTriggerWillTrigger(attacker, blocker, trigger, combat, plannedAttackers)) {
+            if (!combatTriggerWillTrigger(attacker, blocker, trigger, combat, plannedAttackers, plannedDefender,
+                    includeUnblockedTriggers)) {
                 continue;
             }
 
@@ -1432,6 +1461,12 @@ public class ComputerUtilCombat {
     }
     public static int predictToughnessBonusOfAttacker(final Card attacker, final Card blocker, final Combat combat,
             boolean withoutAbilities, boolean withoutCombatStaticAbilities, final List<Card> plannedAttackers) {
+        return predictToughnessBonusOfAttacker(attacker, blocker, combat, withoutAbilities, withoutCombatStaticAbilities,
+                plannedAttackers, null, true);
+    }
+    public static int predictToughnessBonusOfAttacker(final Card attacker, final Card blocker, final Combat combat,
+            boolean withoutAbilities, boolean withoutCombatStaticAbilities, final List<Card> plannedAttackers,
+            final GameEntity plannedDefender, final boolean includeUnblockedTriggers) {
         int toughness = 0;
 
         if (blocker != null && attacker.getName().equals("Shape Stealer")) {
@@ -1488,7 +1523,8 @@ public class ComputerUtilCombat {
         for (final Trigger trigger : theTriggers) {
             final Card source = trigger.getHostCard();
 
-            if (!combatTriggerWillTrigger(attacker, blocker, trigger, combat, plannedAttackers)) {
+            if (!combatTriggerWillTrigger(attacker, blocker, trigger, combat, plannedAttackers, plannedDefender,
+                    includeUnblockedTriggers)) {
                 continue;
             }
 

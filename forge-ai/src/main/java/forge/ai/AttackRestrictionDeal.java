@@ -26,17 +26,21 @@ public final class AttackRestrictionDeal {
     private static final class Attack {
         private final Card attacker;
         private final int damage;
-        /** The predicted bonus to each combat-damage step, including triggers from the hypothetical attack group. */
+        /** Bonuses from attack triggers and attacking-only static effects, which still apply when blocked. */
         private final int attackBonus;
+        /** Additional bonuses from AttackerUnblocked triggers, which apply only if no blocker is assigned. */
+        private final int unblockedBonus;
         private final int minBlockers;
         private final List<Card> compatibleBlockers = new ArrayList<>();
         private final List<Card> assignedBlockers = new ArrayList<>();
         private final boolean canBeBlocked;
 
-        private Attack(final Card attacker, final Player defender, final boolean thisTurn, final int attackBonus) {
+        private Attack(final Card attacker, final Player defender, final boolean thisTurn, final int attackBonus,
+                final int unblockedBonus) {
             this.attacker = attacker;
             this.attackBonus = attackBonus;
-            // getAttack includes both combat-damage steps for double strike; the predicted pump applies in both too.
+            this.unblockedBonus = unblockedBonus;
+            // Block assignment must not rely on a bonus that only triggers if no blocker is declared.
             damage = Math.max(0, ComputerUtilCombat.getAttack(attacker)
                     + (attacker.hasDoubleStrike() ? attackBonus * 2 : attackBonus));
             minBlockers = CombatUtil.getMinNumBlockersForAttacker(attacker, defender);
@@ -44,9 +48,10 @@ public final class AttackRestrictionDeal {
                     .assignCombatDamageAsUnblocked(attacker, false)
                     || StaticAbilityAssignCombatDamageAsUnblocked.assignCombatDamageAsUnblocked(attacker, true);
             for (final Card blocker : defender.getCreaturesInPlay()) {
-                // A tapped blocker only matters if it can untap during its controller's next untap step.
-                final boolean available = thisTurn ? !blocker.isTapped() : !blocker.isTapped() || blocker.canUntap(defender, true);
-                if (available && CombatUtil.canBlock(attacker, blocker, true)) {
+                // The current-turn overload rejects phased-out blockers and honours "can block while tapped".
+                // For a next-turn forecast, a tapped creature is available only if it can untap by then.
+                final boolean available = thisTurn || !blocker.isTapped() || blocker.canUntap(defender, true);
+                if (available && CombatUtil.canBlock(attacker, blocker, !thisTurn)) {
                     compatibleBlockers.add(blocker);
                 }
             }
@@ -86,7 +91,8 @@ public final class AttackRestrictionDeal {
     private static int lifeDamageThrough(final Attack attack, final Player defender) {
         if (attack.assignedBlockers.isEmpty()) {
             // Also handles double strike, damage prevention, and effects that assign damage as unblocked.
-            return ComputerUtilCombat.damageIfUnblocked(attack.attacker, defender, null, false, attack.attackBonus);
+            return ComputerUtilCombat.damageIfUnblocked(attack.attacker, defender, null, false,
+                    attack.attackBonus + attack.unblockedBonus);
         }
         if (attack.attacker.hasKeyword(Keyword.TRAMPLE) && !attack.attacker.isInfectDamage(defender)
                 && defender.canLoseLife()) {
@@ -110,7 +116,7 @@ public final class AttackRestrictionDeal {
             if (ComputerUtilCombat.isCombatDamagePrevented(attacker, defender, damage)) {
                 return 0;
             }
-            damage += attack.attackBonus;
+            damage += attack.attackBonus + attack.unblockedBonus;
             final int dealt = ComputerUtilCombat.predictDamageTo(defender, damage, attacker, true);
             return attacker.hasDoubleStrike() ? dealt * 2 : dealt;
         }
@@ -130,7 +136,8 @@ public final class AttackRestrictionDeal {
             return 0;
         }
         if (attack.assignedBlockers.isEmpty()) {
-            return ComputerUtilCombat.poisonIfUnblocked(attack.attacker, defender, attack.attackBonus);
+            return ComputerUtilCombat.poisonIfUnblocked(attack.attacker, defender,
+                    attack.attackBonus + attack.unblockedBonus);
         }
         if (!attack.attacker.hasKeyword(Keyword.TRAMPLE)) {
             return 0;
@@ -239,8 +246,13 @@ public final class AttackRestrictionDeal {
         // that can attack together rather than relying on the live combat snapshot.
         final Combat forecast = new Combat(ai);
         for (final Card attacker : plannedAttackers) {
-            final int bonus = ComputerUtilCombat.attackerDamageBonus(attacker, forecast, false, plannedAttackers);
-            final Attack attack = new Attack(attacker, offerer, thisTurn, bonus);
+            // The baseline excludes AttackerUnblocked effects. Those are predicted separately and are used only
+            // after blocker assignment confirms that this attacker is actually unblocked.
+            final int attackBonus = ComputerUtilCombat.attackerDamageBonus(attacker, forecast, false,
+                    plannedAttackers, offerer, false);
+            final int unblockedBonus = ComputerUtilCombat.attackerDamageBonus(attacker, forecast, false,
+                    plannedAttackers, offerer, true) - attackBonus;
+            final Attack attack = new Attack(attacker, offerer, thisTurn, attackBonus, unblockedBonus);
             if (attack.damage > 0) {
                 attacks.add(attack);
             }

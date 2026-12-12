@@ -2553,6 +2553,49 @@ public class AiReportScenarioTest extends AITest {
                     c.bf("Memnite", c.opp);
                 },
                 c -> peaceTrigger(c, false)));
+        l.add(new Scenario("peace-battle-only-trigger-not-counted-against-player",
+                "Peace in Our Time: a Battle-only attack pump is not predicted when attacking a player", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> {
+                    peaceBoard.apply(0, false).run(c);
+                    c.opp.setLife(40, null);
+                    final Card frontliner = c.bf("Thrashing Frontliner", c.ai);
+                    frontliner.setCommander(true);
+                    c.opp.addCommanderDamage(frontliner, 19);
+                    c.bf("Memnite", c.opp);
+                },
+                c -> peaceTrigger(c, true)));
+        l.add(new Scenario("peace-player-opponent-trigger-counted",
+                "Peace in Our Time: an attack trigger restricted to an opponent player is included in the lethal estimate", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> {
+                    peaceBoard.apply(0, false).run(c);
+                    c.opp.setLife(3, null);
+                    final Card commander = c.bf("Grizzly Bears", c.ai);
+                    commander.addIntrinsicKeyword("Trample");
+                    commander.setCommander(true);
+                    final Card gahiji = c.bf("Gahiji, Honored One", c.ai);
+                    gahiji.setTapped(true); // its trigger still applies, but Gahiji itself is not an attacker
+                    c.bf("Memnite", c.opp);
+                },
+                c -> peaceTrigger(c, false)));
+        l.add(new Scenario("peace-blocked-trampler-ignores-attacker-unblocked-pump",
+                "Peace in Our Time: a blocked trampler does not receive an AttackerUnblocked pump", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> {
+                    peaceBoard.apply(0, false).run(c);
+                    c.opp.setLife(3, null);
+                    final Card dwellers = c.bf("Murk Dwellers", c.ai);
+                    dwellers.addIntrinsicKeyword("Trample");
+                    c.bf("Memnite", c.opp);
+                },
+                c -> peaceTrigger(c, true)));
+        l.add(new Scenario("peace-phased-out-blocker-does-not-stop-lethal-attack",
+                "Peace in Our Time: a phased-out creature cannot block the AI's lethal attack", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> {
+                    peaceBoard.apply(0, false).run(c);
+                    c.opp.setLife(3, null);
+                    c.bf("Hill Giant", c.ai);
+                    c.bf("Grizzly Bears", c.opp).setPhasedOut(c.opp);
+                },
+                c -> peaceTrigger(c, false)));
         l.add(new Scenario("peace-commander-fresh", "Peace in Our Time: control, the same commander with no damage dealt yet is a small attack against 40 life, so the AI draws", Fid.APPROX, "COMBAT_BEGIN", true,
                 c -> { peaceBoard.apply(0, false).run(c); c.opp.setLife(40, null); c.bf("Hill Giant", c.ai).setCommander(true); },
                 c -> peaceTrigger(c, true)));
