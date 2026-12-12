@@ -1612,7 +1612,7 @@ public class GameAction {
 
                 checkAgain |= stateBasedAction704_5r(c);
 
-                checkAgainCard |= stateBasedAction_Augment(c, mapParams);
+                checkAgain |= stateBasedAction_Augment(c, mapParams);
 
                 if (c.hasKeyword("The number of loyalty counters on CARDNAME is equal to the number of Beebles you control.")) {
                     int beeble = CardLists.getValidCardCount(game.getCardsIn(ZoneType.Battlefield), "Beeble.YouCtrl", c.getController(), c, null);
