@@ -1027,13 +1027,15 @@ public final class GameActionUtil {
             }
         }
 
+        // clear targets before Charm resets its subAbility chain
+        ability.clearAllTargets();
+
         if (ability.getApi() == ApiType.Charm) {
             // reset chain
             ability.setSubAbility(null);
             ability.setChosenList(null);
         }
 
-        //ability.clearTargets();
         ability.resetOnceResolved();
         payment.refundPayment();
 
