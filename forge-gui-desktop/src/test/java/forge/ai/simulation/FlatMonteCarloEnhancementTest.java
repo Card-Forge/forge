@@ -14,6 +14,7 @@ import forge.ai.GraveyardPlan;
 import forge.ai.PlayerControllerAi;
 import forge.game.Game;
 import forge.game.card.Card;
+import forge.game.cost.CostExile;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
 import forge.game.zone.ZoneType;
@@ -89,6 +90,27 @@ public class FlatMonteCarloEnhancementTest extends AITest {
     }
 
     @Test
+    public void evidenceFuelScoreUsesTheActualRequirement() {
+        final Player ai = strategicGame().getPlayers().get(1);
+        addCardToZone("Spotlight Falcon", ai, ZoneType.Hand);
+        addCardToZone("Counterspell", ai, ZoneType.Graveyard);
+        final int partial = GraveyardPlan.fuelValue(ai);
+        addCardToZone("Divination", ai, ZoneType.Graveyard);
+        final int enough = GraveyardPlan.fuelValue(ai);
+        AssertJUnit.assertTrue(enough > partial);
+        addCardToZone("Counterspell", ai, ZoneType.Graveyard);
+        final int reserve = GraveyardPlan.fuelValue(ai);
+        AssertJUnit.assertTrue(reserve > enough && reserve - enough < enough - partial);
+        addCardToZone("Counterspell", ai, ZoneType.Graveyard);
+        AssertJUnit.assertEquals(reserve, GraveyardPlan.fuelValue(ai));
+        addCardToZone("Analyze the Pollen", ai, ZoneType.Hand);
+        AssertJUnit.assertTrue(GraveyardPlan.fuelValue(ai) > reserve);
+        final int eight = GraveyardPlan.fuelValue(ai);
+        addCardToZone("Counterspell", ai, ZoneType.Graveyard);
+        AssertJUnit.assertEquals(eight, GraveyardPlan.fuelValue(ai));
+    }
+
+    @Test
     public void escapeFuelTracksItsActualCostAndEligibleCards() {
         final Player ai = strategicGame().getPlayers().get(1);
         final Card ox = addCardToZone("Ox of Agonas", ai, ZoneType.Graveyard);
@@ -102,7 +124,10 @@ public class FlatMonteCarloEnhancementTest extends AITest {
         final int eight = GraveyardPlan.fuelValue(ai);
         AssertJUnit.assertTrue(eight > four);
         addCardToZone("Island", ai, ZoneType.Graveyard);
-        AssertJUnit.assertEquals(eight, GraveyardPlan.fuelValue(ai));
+        final int reserve = GraveyardPlan.fuelValue(ai);
+        AssertJUnit.assertTrue(reserve > eight && reserve - eight < eight - four);
+        addCardToZone("Island", ai, ZoneType.Graveyard);
+        AssertJUnit.assertEquals(reserve, GraveyardPlan.fuelValue(ai));
 
         ai.getZone(ZoneType.Graveyard).remove(ox);
         final Card restricted = addCardToZone("Runeclaw Bear", ai, ZoneType.Graveyard);
@@ -113,19 +138,40 @@ public class FlatMonteCarloEnhancementTest extends AITest {
         addCardToZone("Counterspell", ai, ZoneType.Graveyard);
         final int twoInstants = GraveyardPlan.fuelValue(ai);
         addCardToZone("Counterspell", ai, ZoneType.Graveyard);
-        AssertJUnit.assertEquals(twoInstants, GraveyardPlan.fuelValue(ai));
+        final int threeInstants = GraveyardPlan.fuelValue(ai);
+        AssertJUnit.assertTrue(threeInstants > twoInstants);
+        addCardToZone("Counterspell", ai, ZoneType.Graveyard);
+        AssertJUnit.assertEquals(threeInstants, GraveyardPlan.fuelValue(ai));
     }
 
     @Test
-    public void variableEscapeIsValuedAsReusableWithoutTypeSpecificFuelScoring() {
+    public void variableEscapeCountsCombinedTypesAndReserve() {
         final Player ai = strategicGame().getPlayers().get(1);
         final int empty = GraveyardPlan.fuelValue(ai);
-        addCardToZone("Nethergoyf", ai, ZoneType.Graveyard);
+        final Card goyf = addCardToZone("Nethergoyf", ai, ZoneType.Graveyard);
+        final SpellAbility spell = goyf.getFirstSpellAbility();
+        spell.setActivatingPlayer(ai);
+        final CostExile cost = new CostExile("X", "Card.Other+withTypesGE4", "other cards", ZoneType.Graveyard);
         final int reusable = GraveyardPlan.fuelValue(ai);
         AssertJUnit.assertTrue(reusable > empty);
         addCardToZone("Island", ai, ZoneType.Graveyard);
         addCardToZone("Counterspell", ai, ZoneType.Graveyard);
-        AssertJUnit.assertEquals(reusable, GraveyardPlan.fuelValue(ai));
+        int twoTypes = GraveyardPlan.fuelValue(ai);
+        AssertJUnit.assertTrue(twoTypes > reusable);
+        AssertJUnit.assertFalse(cost.canPay(spell, ai, false));
+        addCardToZone("Divination", ai, ZoneType.Graveyard);
+        addCardToZone("Runeclaw Bear", ai, ZoneType.Graveyard);
+        int fourTypes = GraveyardPlan.fuelValue(ai);
+        AssertJUnit.assertTrue(fourTypes > twoTypes);
+        AssertJUnit.assertTrue(cost.canPay(spell, ai, false));
+        addCardToZone("Island", ai, ZoneType.Graveyard);
+        addCardToZone("Counterspell", ai, ZoneType.Graveyard);
+        addCardToZone("Divination", ai, ZoneType.Graveyard);
+        addCardToZone("Runeclaw Bear", ai, ZoneType.Graveyard);
+        int reserve = GraveyardPlan.fuelValue(ai);
+        AssertJUnit.assertTrue(reserve > fourTypes);
+        addCardToZone("Runeclaw Bear", ai, ZoneType.Graveyard);
+        AssertJUnit.assertEquals(reserve, GraveyardPlan.fuelValue(ai));
     }
 
     @Test
@@ -171,16 +217,21 @@ public class FlatMonteCarloEnhancementTest extends AITest {
         final int two = GraveyardPlan.fuelValue(ai);
         AssertJUnit.assertTrue(two > one);
         addCardToZone("Island", ai, ZoneType.Graveyard);
-        AssertJUnit.assertEquals(two, GraveyardPlan.fuelValue(ai));
+        AssertJUnit.assertTrue(GraveyardPlan.fuelValue(ai) > two);
+        final int reserve = GraveyardPlan.fuelValue(ai);
+        addCardToZone("Island", ai, ZoneType.Graveyard);
+        AssertJUnit.assertEquals(reserve, GraveyardPlan.fuelValue(ai));
         ai.getZone(ZoneType.Graveyard).remove(cheap);
         addCardToZone("Glimpse of Freedom", ai, ZoneType.Graveyard);
         final int three = GraveyardPlan.fuelValue(ai);
         addCardToZone("Island", ai, ZoneType.Graveyard);
-        addCardToZone("Island", ai, ZoneType.Graveyard);
         AssertJUnit.assertTrue(GraveyardPlan.fuelValue(ai) > three);
         final int five = GraveyardPlan.fuelValue(ai);
         addCardToZone("Island", ai, ZoneType.Graveyard);
-        AssertJUnit.assertEquals(five, GraveyardPlan.fuelValue(ai));
+        AssertJUnit.assertTrue(GraveyardPlan.fuelValue(ai) > five);
+        final int reserveFive = GraveyardPlan.fuelValue(ai);
+        addCardToZone("Island", ai, ZoneType.Graveyard);
+        AssertJUnit.assertEquals(reserveFive, GraveyardPlan.fuelValue(ai));
     }
 
     @Test

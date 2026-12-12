@@ -170,7 +170,26 @@ public class MillAiTest extends AITest {
         for (int i = 0; i < 4; i++) {
             addCardToZone("Runeclaw Bear", ai, ZoneType.Graveyard);
         }
+        assertTarget(scour, ai);
+        addCardToZone("Runeclaw Bear", ai, ZoneType.Graveyard);
         assertTarget(scour, opponent);
+    }
+
+    @Test
+    public void descendFourHasOneReserveInsteadOfAnEightCardThreshold() {
+        SpellAbility scour = setupScour(40, 40);
+        addCardToZone("Echo of Dusk", ai, ZoneType.Hand);
+        for (int i = 0; i < 4; i++) {
+            addCardToZone("Runeclaw Bear", ai, ZoneType.Graveyard);
+        }
+        int atThreshold = GraveyardPlan.fuelValue(ai);
+        assertTarget(scour, ai);
+        addCardToZone("Runeclaw Bear", ai, ZoneType.Graveyard);
+        int withReserve = GraveyardPlan.fuelValue(ai);
+        AssertJUnit.assertTrue(withReserve > atThreshold);
+        assertTarget(scour, opponent);
+        addCardToZone("Runeclaw Bear", ai, ZoneType.Graveyard);
+        AssertJUnit.assertEquals(withReserve, GraveyardPlan.fuelValue(ai));
     }
 
     @Test
@@ -209,7 +228,109 @@ public class MillAiTest extends AITest {
         Card militant = addCard("Dryad Militant", opponent);
         assertTarget(scour, opponent);
         opponent.getZone(ZoneType.Battlefield).remove(militant);
+        assertTarget(scour, opponent);
+        addCardToZone("Counterspell", ai, ZoneType.Library);
         assertTarget(scour, ai);
+        ai.getZone(ZoneType.Library).remove(ai.getCardsIn(ZoneType.Library).stream()
+                .filter(card -> card.getName().equals("Counterspell")).findFirst().orElseThrow());
+        addCardToZone("Divination", ai, ZoneType.Graveyard);
+        assertTarget(scour, ai);
+    }
+
+    @Test
+    public void variableCollectEvidenceCanUseReachableManaValue() {
+        SpellAbility scour = setupScour(40, 40);
+        replaceOwnLibraryWithIslands();
+        addCardToZone("Urgent Necropsy", ai, ZoneType.Hand);
+        assertTarget(scour, opponent);
+        addCardToZone("Counterspell", ai, ZoneType.Library);
+        assertTarget(scour, ai);
+        int empty = GraveyardPlan.fuelValue(ai);
+        addCardToZone("Counterspell", ai, ZoneType.Graveyard);
+        AssertJUnit.assertTrue(GraveyardPlan.fuelValue(ai) > empty);
+    }
+
+    @Test
+    public void collectEvidenceCanProgressAcrossMultipleMills() {
+        SpellAbility scour = setupScour(40, 40);
+        replaceOwnLibraryWithIslands();
+        addCardToZone("Spotlight Falcon", ai, ZoneType.Hand);
+        for (int i = 0; i < 3; i++) {
+            addCardToZone("Lightning Bolt", ai, ZoneType.Library);
+        }
+        assertTarget(scour, opponent);
+        addCardToZone("Lightning Bolt", ai, ZoneType.Library);
+        assertTarget(scour, ai);
+    }
+
+    @Test
+    public void visibleDescendStopsDiscouragingMillAfterReserve() {
+        SpellAbility scour = setupScour(40, 40);
+        addCard("Coati Scavenger", opponent);
+        for (int i = 0; i < 4; i++) {
+            addCardToZone("Island", opponent, ZoneType.Graveyard);
+        }
+        assertTarget(scour, ai);
+        addCardToZone("Island", opponent, ZoneType.Graveyard);
+        assertTarget(scour, opponent);
+    }
+
+    @Test
+    public void escapeNeedsEligibleFuelAndStopsAfterReserve() {
+        SpellAbility scour = setupScour(40, 40);
+        replaceOwnLibraryWithIslands();
+        Card escape = addCardToZone("Runeclaw Bear", ai, ZoneType.Graveyard);
+        escape.addIntrinsicKeyword("Escape:1 G ExileFromGrave<2/Instant.Other/other>");
+        assertTarget(scour, opponent);
+        addCardToZone("Counterspell", ai, ZoneType.Library);
+        assertTarget(scour, ai);
+        for (int i = 0; i < 3; i++) {
+            addCardToZone("Counterspell", ai, ZoneType.Graveyard);
+        }
+        assertTarget(scour, opponent);
+    }
+
+    @Test
+    public void visibleEscapeStopsDiscouragingMillAfterReserve() {
+        SpellAbility scour = setupScour(40, 40);
+        addCardToZone("Sleep of the Dead", opponent, ZoneType.Graveyard);
+        for (int i = 0; i < 3; i++) {
+            addCardToZone("Island", opponent, ZoneType.Graveyard);
+        }
+        assertTarget(scour, ai);
+        addCardToZone("Island", opponent, ZoneType.Graveyard);
+        assertTarget(scour, opponent);
+    }
+
+    @Test
+    public void costReductionUsesEachCardsGenericManaRequirement() {
+        SpellAbility scour = setupScour(40, 40);
+        replaceOwnLibraryWithIslands();
+        addCardToZone("Counterspell", ai, ZoneType.Library);
+        Card serpent = addCardToZone("Cryptic Serpent", ai, ZoneType.Hand);
+        for (int i = 0; i < 4; i++) {
+            addCardToZone("Counterspell", ai, ZoneType.Graveyard);
+        }
+        int four = GraveyardPlan.fuelValue(ai);
+        assertTarget(scour, ai);
+        addCardToZone("Counterspell", ai, ZoneType.Graveyard);
+        int five = GraveyardPlan.fuelValue(ai);
+        AssertJUnit.assertTrue(five > four);
+        assertTarget(scour, opponent);
+        addCardToZone("Counterspell", ai, ZoneType.Graveyard);
+        int six = GraveyardPlan.fuelValue(ai);
+        AssertJUnit.assertTrue(six > five && six - five < five - four);
+        addCardToZone("Counterspell", ai, ZoneType.Graveyard);
+        AssertJUnit.assertEquals(six, GraveyardPlan.fuelValue(ai));
+
+        ai.getZone(ZoneType.Hand).remove(serpent);
+        addCardToZone("Shambling Attendants", ai, ZoneType.Hand);
+        int seven = GraveyardPlan.fuelValue(ai);
+        addCardToZone("Island", ai, ZoneType.Graveyard);
+        int eight = GraveyardPlan.fuelValue(ai);
+        AssertJUnit.assertTrue(eight > seven);
+        addCardToZone("Island", ai, ZoneType.Graveyard);
+        AssertJUnit.assertEquals(eight, GraveyardPlan.fuelValue(ai));
     }
 
     @Test
@@ -490,6 +611,8 @@ public class MillAiTest extends AITest {
         addCardToZone("Counterspell", ai, ZoneType.Graveyard);
         addCardToZone("Divination", ai, ZoneType.Graveyard);
         addCardToZone("Runeclaw Bear", ai, ZoneType.Graveyard);
+        assertTarget(scour, ai);
+        addCardToZone("Runeclaw Bear", ai, ZoneType.Graveyard);
         assertTarget(scour, opponent);
     }
 
@@ -523,6 +646,8 @@ public class MillAiTest extends AITest {
         addCardToZone("Counterspell", opponent, ZoneType.Graveyard);
         addCardToZone("Divination", opponent, ZoneType.Graveyard);
         addCardToZone("Runeclaw Bear", opponent, ZoneType.Graveyard);
+        assertTarget(scour, ai);
+        addCardToZone("Island", opponent, ZoneType.Graveyard);
         assertTarget(scour, opponent);
     }
 
