@@ -107,7 +107,13 @@ public final class AttackRestrictionDeal {
         if (!attacker.hasKeyword(Keyword.TRAMPLE)) {
             return 0;
         }
-        final int trampleDamage = Math.max(0, ComputerUtilCombat.getAttack(attacker)
+        // getAttack already includes both damage steps for double strike; the predicted pump applies in each step too.
+        final int attackDamage = ComputerUtilCombat.getAttack(attacker);
+        int attackBonus = ComputerUtilCombat.attackerDamageBonus(attacker, null, false);
+        if (attacker.hasDoubleStrike()) {
+            attackBonus *= 2;
+        }
+        final int trampleDamage = Math.max(0, attackDamage + attackBonus
                 - ComputerUtilCombat.totalShieldDamage(attacker, attack.assignedBlockers));
         if (trampleDamage == 0 || ComputerUtilCombat.isCombatDamagePrevented(attacker, defender, trampleDamage)) {
             return 0;
