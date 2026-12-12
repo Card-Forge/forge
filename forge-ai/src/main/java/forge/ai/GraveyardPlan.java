@@ -554,7 +554,12 @@ public final class GraveyardPlan {
 
     private static boolean hasGraveyardReturn(final Card card, final ZoneType destination, final boolean castOnly) {
         for (SpellAbility ability : card.getSpellAbilities()) {
-            if ((!castOnly || ability.isSpell()) && hasGraveyardReturn(ability, destination)) {
+            final boolean available = card.isInZone(ZoneType.Battlefield)
+                    ? !castOnly && ability.isActivatedAbility() && ability.getRestrictions() != null
+                            && (ability.getRestrictions().getZone() == ZoneType.Battlefield
+                            || "Battlefield".equals(ability.getParam("AdditionalActivationZone")))
+                    : ability.isSpell();
+            if (available && hasGraveyardReturn(ability, destination)) {
                 return true;
             }
         }
@@ -573,7 +578,8 @@ public final class GraveyardPlan {
 
     private static boolean hasGraveyardReturn(final SpellAbility ability, final ZoneType destination) {
         for (SpellAbility sub = ability; sub != null; sub = sub.getSubAbility()) {
-            if (ComputerUtilAbility.isZoneChange(sub, ZoneType.Graveyard, destination)) {
+            if (ComputerUtilAbility.isZoneChange(sub, ZoneType.Graveyard, destination)
+                    && !"Self".equals(sub.getParam("Defined"))) {
                 return true;
             }
         }

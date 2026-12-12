@@ -215,6 +215,19 @@ public class MillAiTest extends AITest {
     }
 
     @Test
+    public void graveyardOnlySelfReturnInHandIsNotReanimation() {
+        SpellAbility scour = setupScour(40, 40);
+        Card skeleton = addCardToZone("Reassembling Skeleton", ai, ZoneType.Hand);
+        assertTarget(scour, opponent);
+        ai.getZone(ZoneType.Hand).remove(skeleton);
+        Card ghoul = addCardToZone("Ashen Ghoul", ai, ZoneType.Hand);
+        assertTarget(scour, opponent);
+        ai.getZone(ZoneType.Hand).remove(ghoul);
+        addCard("Phyrexian Reclamation", ai);
+        assertTarget(scour, ai);
+    }
+
+    @Test
     public void recognizesDelveInHandAndFlashbackInLibrary() {
         SpellAbility scour = setupScour(40, 40);
         Card angler = addCardToZone("Gurmag Angler", ai, ZoneType.Hand);
