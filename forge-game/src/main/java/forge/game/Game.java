@@ -430,6 +430,13 @@ public class Game {
         return lostPlayers;
     }
 
+    /** For a copy of a game: the player left the original game, whose state the copy already holds, so nothing else happens. */
+    public void markPlayerAsLeft(Player p) {
+        p.setHasLost(true);
+        ingamePlayers.remove(p);
+        lostPlayers.add(p);
+    }
+
     /**
      * Gets the players who are still fighting to win, in turn order.
      */
@@ -1083,7 +1090,8 @@ public class Game {
         // CR 901.10 When a player leaves the game, all objects owned by that player except abilities
         // from phenomena leave the game. (See rule 800.4a.) If that includes a face-up plane card
         // or phenomenon card, the planar controller turns the top card of his or her planar deck face up
-        if (planarOwnerLost) {
+        // Rogue Commander battles end on their fixed plane.
+        if (planarOwnerLost && rules.getGameType() != GameType.RogueCommander) {
             Player planarController = getPhaseHandler().getPlayerTurn();
             if (planarController.equals(p)) {
                 planarController = getNextPlayerAfter(p);

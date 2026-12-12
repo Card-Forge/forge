@@ -15,6 +15,7 @@ import forge.game.player.DelayedReveal;
 import forge.game.player.IHasIcon;
 import forge.game.player.PlayerView;
 import forge.game.spellability.SpellAbilityView;
+import forge.game.zone.ZoneType;
 import forge.gamemodes.match.DrawOfferMessage;
 import forge.gamemodes.match.Selection;
 import forge.gamemodes.match.YieldUpdate;
@@ -427,6 +428,23 @@ public class ProtocolGuiGame extends NetworkGuiGame implements IHasForgeLog {
     }
 
     @Override
+    public boolean confirmWithCards(final CardView host, final List<CardView> affected, final String question, final boolean defaultIsYes, final List<String> options) {
+        final Boolean result = syncAndSendAndWait(ProtocolMethod.confirmWithCards, host, affected, question, defaultIsYes, options);
+        return result != null ? result : defaultIsYes;
+    }
+
+    @Override
+    public void showAffectedCards(final PlayerView owner, final CardView host, final List<CardView> affected, final String question) {
+        // the sync carries any temporary visibility, so the client sees card faces
+        syncAndSend(ProtocolMethod.showAffectedCards, owner, host, affected, question);
+    }
+
+    @Override
+    public void hideAffectedCards() {
+        send(ProtocolMethod.hideAffectedCards);
+    }
+
+    @Override
     public <T> List<T> getChoices(final String message, final int min, final int max, final List<T> choices, final List<T> selected, final FSerializableFunction<T, String> display) {
         return syncAndSendAndWait(ProtocolMethod.getChoices, message, min, max, choices, selected, display);
     }
@@ -452,8 +470,8 @@ public class ProtocolGuiGame extends NetworkGuiGame implements IHasForgeLog {
     }
 
     @Override
-    public List<CardView> manipulateCardList(final String title, final Iterable<CardView> cards, final Iterable<CardView> manipulable, final boolean toTop, final boolean toBottom, final boolean toAnywhere) {
-        return syncAndSendAndWait(ProtocolMethod.manipulateCardList, title, cards, manipulable, toTop, toBottom, toAnywhere);
+    public List<CardView> manipulateCardList(final String title, final Iterable<CardView> cards, final Iterable<CardView> manipulable, final ZoneType secondPile) {
+        return syncAndSendAndWait(ProtocolMethod.manipulateCardList, title, cards, manipulable, secondPile);
     }
 
     @Override

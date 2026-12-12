@@ -17,6 +17,8 @@ import forge.game.player.Player;
 import forge.game.player.PlayerController.FullControlFlag;
 import forge.game.player.PlayerView;
 import forge.game.player.actions.PayManaFromPoolAction;
+import forge.game.player.actions.PlayerAction;
+import forge.game.player.actions.SelectCardAction;
 import forge.game.spellability.AbilityManaPart;
 import forge.game.spellability.SpellAbility;
 import forge.game.spellability.SpellAbilityView;
@@ -102,7 +104,10 @@ public abstract class InputPayMana extends InputSyncronizedBase {
         if (manaAbilities.size() == 1) {
             return activateManaAbility(card, manaAbilities.get(0));
         }
-        SpellAbility spellAbility = getController().getAbilityToPlay(card, manaAbilities, triggerEvent);
+        SpellAbility spellAbility = getController().macros().rememberedManaAbility(manaAbilities);
+        if (spellAbility == null) {
+            spellAbility = getController().getAbilityToPlay(card, manaAbilities, triggerEvent);
+        }
         if (spellAbility != null) {
             return activateManaAbility(card, spellAbility);
         }
@@ -319,7 +324,12 @@ public abstract class InputPayMana extends InputSyncronizedBase {
             }
 
             ArrayList<SpellAbilityView> choices = new ArrayList<>(abilitiesMap.keySet());
-            chosen = abilitiesMap.size() > 1 && choice ? abilitiesMap.get(getController().getGui().one(Localizer.getInstance().getMessage("lblChooseManaAbility"),  choices)) : abilitiesMap.get(choices.get(0));
+            if (abilitiesMap.size() > 1 && choice) {
+                final SpellAbility remembered = getController().macros().rememberedManaAbility(new ArrayList<>(abilitiesMap.values()));
+                chosen = remembered != null ? remembered : abilitiesMap.get(getController().getGui().one(Localizer.getInstance().getMessage("lblChooseManaAbility"),  choices));
+            } else {
+                chosen = abilitiesMap.get(choices.get(0));
+            }
         } else {
             chosen = chosenAbility;
         }
@@ -338,6 +348,8 @@ public abstract class InputPayMana extends InputSyncronizedBase {
 
         // System.out.println("Chosen sa=" + chosen + " of " + chosen.getHostCard() + " to pay mana");
 
+        getController().macros().addRememberedAction(
+                new SelectCardAction(card.getView(), PlayerAction.Prompt.OTHER, chosen.toUnsuppressedString()));
         locked = true;
         game.getAction().invoke(() -> {
             try {

@@ -1,0 +1,4 @@
+Name:Wound - Head
+ManaCost:no cost
+Types:Wound
+Oracle:Start each match with one fewer card in hand. Your maximum hand size is reduced by one.

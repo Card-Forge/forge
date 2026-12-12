@@ -287,6 +287,7 @@ public enum FSkinProp {
     ICO_DOCK_MACRO_PLAY   (new int[] {480, 1760, 80, 80}, PropType.ICON),
     ICO_DOCK_SETTINGS    (new int[] {560, 1760, 80, 80}, PropType.ICON),
     ICO_DOCK_OFFERDRAW   (new int[] {0, 1840, 80, 80}, PropType.ICON),
+    ICO_PLAYERS          (new int[] {80, 1840, 80, 80}, PropType.ICON),
 
     //choice-search-misc
     ICO_HDCHOICE     (new int[] {2, 1792, 128, 128}, PropType.BUTTONS),
@@ -591,6 +592,7 @@ public enum FSkinProp {
     IMG_ABILITY_WARD           (new int[] {84, 658, 80, 80}, PropType.ABILITY),
     IMG_ABILITY_WITHER         (new int[] {2, 658, 80, 80}, PropType.ABILITY),
     IMG_ABILITY_VIGILANCE      (new int[] {2, 412, 80, 80}, PropType.ABILITY),
+    IMG_IGNORED_FOR_AUTO_PASS  (new int[] {412, 576, 80, 80}, PropType.ABILITY),
     //Hexproof From
     IMG_ABILITY_HEXPROOF_R       (new int[] {2, 494, 80, 80}, PropType.ABILITY),
     IMG_ABILITY_HEXPROOF_G       (new int[] {412, 412, 80, 80}, PropType.ABILITY),

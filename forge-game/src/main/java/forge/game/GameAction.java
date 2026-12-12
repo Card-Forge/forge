@@ -67,6 +67,8 @@ import org.jgrapht.graph.DefaultEdge;
 
 import java.util.*;
 import java.util.function.Predicate;
+import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Supplier;
 
 /**
  * Methods for common actions performed during a game.
@@ -76,6 +78,7 @@ import java.util.function.Predicate;
  */
 public class GameAction {
     private final Game game;
+    private final ReentrantLock gameThreadLock = new ReentrantLock(true);
 
     private boolean holdCheckingStaticAbilities = false;
 
@@ -84,6 +87,14 @@ public class GameAction {
 
     public GameAction(Game game0) {
         game = game0;
+    }
+
+    public void runWithGameThreadLock(final Runnable toRun) {
+        ThreadUtil.runWithGameThreadLock(gameThreadLock, toRun);
+    }
+
+    public <T> T callWithGameThreadLock(final Supplier<T> toCall) {
+        return ThreadUtil.callWithGameThreadLock(gameThreadLock, toCall);
     }
 
     public Card changeZone(final Zone zoneFrom, Zone zoneTo, final Card c, Integer position, SpellAbility cause) {
@@ -119,6 +130,11 @@ public class GameAction {
         boolean fromBattlefield = zoneFrom != null && zoneFrom.is(ZoneType.Battlefield);
         boolean fromGraveyard = zoneFrom != null && zoneFrom.is(ZoneType.Graveyard);
         boolean wasFacedown = c.isFaceDown();
+
+        // CR 800.4a objects owned by a player who left the game stay out of it
+        if (c.getOwner() != null && !c.getOwner().isInGame()) {
+            return c;
+        }
 
         // Rule 111.8: A token that has left the battlefield can't move to another zone
         if (!c.isSpell() && c.isToken() && !fromBattlefield && zoneFrom != null && !zoneFrom.is(ZoneType.Stack)
@@ -932,6 +948,10 @@ public class GameAction {
     }
     public final Card moveToLibrary(Card c, int libPosition, SpellAbility cause, Map<AbilityKey, Object> params) {
         final PlayerZone library = c.getOwner().getZone(ZoneType.Library);
+        // reordering within the library (Ponder, scry): where the card that was known to be on top is now, nobody is told
+        if (c == c.getOwner().getKnownTopCard() && library.contains(c)) {
+            c.getOwner().setKnownTopCard(null);
+        }
         if (libPosition == -1 || libPosition > library.size()) {
             libPosition = library.size();
         }
@@ -1113,6 +1133,52 @@ public class GameAction {
             }
         }
         return false;
+    }
+
+    /**
+     * Cheap pre-check for lookahead checks: does any continuous static ability that applies to {@code zone} (of any
+     * layer) affect {@code card} as it is right now, for example a copy of a spell set up as if it were on the stack?
+     * If none does, a full static check cannot change anything about that card. Deliberately conservative: it also
+     * counts the card's own and hidden static abilities, and ignores layers, since an effect that does not touch the
+     * card at first can only start to apply after another effect that does.
+     */
+    public boolean hasStaticAbilityAffectingCard(final ZoneType zone, final Card card) {
+        final CardCollection preList = new CardCollection(card);
+        for (final Card ca : Iterables.concat(game.getCardsIn(ZoneType.STATIC_ABILITIES_SOURCE_ZONES), preList)) {
+            for (final StaticAbility stAb : Iterables.concat(ca.getStaticAbilities(), ca.getHiddenStaticAbilities())) {
+                if (!stAb.checkConditions(StaticAbilityMode.Continuous)) {
+                    continue;
+                }
+                if (!ZoneType.listValueOf(stAb.getParamOrDefault("AffectedZone", ZoneType.Battlefield.toString())).contains(zone)) {
+                    continue;
+                }
+                if (StaticAbilityContinuous.getAffectedCards(stAb, preList).contains(card)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Cheap pre-check for the ETB replacement lookahead (CR 614.12): could a full static check with {@code lki} (the
+     * card as it would be on the battlefield) substituted for {@code real} (the card where it is now) change
+     * anything? It cannot when no continuous static ability applies to the LKI card, and neither version of the card
+     * has continuous static abilities (or static commands) of its own that could start or stop affecting other
+     * cards. Conservative: any doubt answers true.
+     */
+    public boolean canStaticLookaheadChangeAnything(final ZoneType zone, final Card lki, final Card real) {
+        for (final Card c : new Card[] { lki, real }) {
+            if (!c.getStaticCommandList().isEmpty()) {
+                return true;
+            }
+            for (final StaticAbility stAb : Iterables.concat(c.getStaticAbilities(), c.getHiddenStaticAbilities())) {
+                if (stAb.checkMode(StaticAbilityMode.Continuous)) {
+                    return true;
+                }
+            }
+        }
+        return hasStaticAbilityAffectingCard(zone, lki);
     }
 
     public final void checkStaticAbilities() {
@@ -1467,9 +1533,13 @@ public class GameAction {
 
         for (int q = 0; q < 9; q++) {
             boolean checkAgain = false;
-            CardCollection cardsToUpdateLKI = new CardCollection();
 
             checkStaticAbilities(false, affectedCards, CardCollection.EMPTY);
+
+            if (performedSBA) {
+                // CR 704.3 each check is a new event, look back to the result of the previous one
+                game.copyLastState();
+            }
 
             CardZoneTable table = new CardZoneTable(game.getLastStateBattlefield(), game.getLastStateGraveyard());
             Map<AbilityKey, Object> mapParams = AbilityKey.newMap();
@@ -1498,7 +1568,6 @@ public class GameAction {
             CardCollection sacrificeList = new CardCollection();
             PlayerCollection spaceSculptors = new PlayerCollection();
             for (final Card c : game.getCardsIn(ZoneType.Battlefield)) {
-                boolean checkAgainCard = false;
                 if (c.hasKeyword(Keyword.SPACE_SCULPTOR)) {
                     spaceSculptors.add(c.getController());
                 }
@@ -1506,7 +1575,7 @@ public class GameAction {
                     // Rule 704.5f - Put into grave (no regeneration) for toughness <= 0
                     if (c.getNetToughness() <= 0) {
                         noRegCreats.add(c);
-                        checkAgainCard = true;
+                        checkAgain = true;
                     } else if (c.hasKeyword(Keyword.INDESTRUCTIBLE)) {
                         //702.12b. A permanent with indestructible can't be destroyed.
                         // Such permanents aren't destroyed by lethal damage, and they
@@ -1518,7 +1587,7 @@ public class GameAction {
                             }
                             desCreats.add(c);
                             c.setHasBeenDealtDeathtouchDamage(false);
-                            checkAgainCard = true;
+                            checkAgain = true;
                         }
                     }
                     // Rule 704.5g - Destroy due to lethal damage
@@ -1529,19 +1598,19 @@ public class GameAction {
                         }
                         desCreats.add(c);
                         c.setHasBeenDealtDeathtouchDamage(false);
-                        checkAgainCard = true;
+                        checkAgain = true;
                     }
                 }
 
-                checkAgainCard |= stateBasedAction_Saga(c, sacrificeList);
-                checkAgainCard |= stateBasedAction_Battle(c, noRegCreats);
-                checkAgainCard |= stateBasedAction_Role(c, unAttachList);
-                checkAgainCard |= stateBasedAction704_attach(c, unAttachList);
-                checkAgainCard |= stateBasedAction_Contraption(c, noRegCreats);
+                checkAgain |= stateBasedAction_Saga(c, sacrificeList);
+                checkAgain |= stateBasedAction_Battle(c, noRegCreats);
+                checkAgain |= stateBasedAction_Role(c, unAttachList);
+                checkAgain |= stateBasedAction704_attach(c, unAttachList);
+                checkAgain |= stateBasedAction_Contraption(c, noRegCreats);
 
-                checkAgainCard |= stateBasedAction704_5q(c); // annihilate +1/+1 counters with -1/-1 ones
+                checkAgain |= stateBasedAction704_5q(c);
 
-                checkAgainCard |= stateBasedAction704_5r(c);
+                checkAgain |= stateBasedAction704_5r(c);
 
                 checkAgainCard |= stateBasedAction_Augment(c, mapParams);
 
@@ -1557,17 +1626,13 @@ public class GameAction {
                     }
                     // Only check again if counters actually changed
                     if (c.getCounters(CounterEnumType.LOYALTY) != loyal) {
-                        checkAgainCard = true;
+                        checkAgain = true;
                     }
                 }
 
                 // cleanup aura
                 if (c.isAura() && c.isInPlay() && !c.isEnchanting()) {
                     noRegCreats.add(c);
-                    checkAgainCard = true;
-                }
-                if (checkAgainCard) {
-                    cardsToUpdateLKI.add(c);
                     checkAgain = true;
                 }
             }
@@ -1589,6 +1654,7 @@ public class GameAction {
 
                 if ((game.getRules().hasAppliedVariant(GameType.Commander)
                         || game.getRules().hasAppliedVariant(GameType.Brawl)
+                        || game.getRules().hasAppliedVariant(GameType.DuelCommander)
                         || game.getRules().hasAppliedVariant(GameType.Planeswalker)) && !checkAgain) {
                     for (final Card c : p.getCardsIn(ZoneType.Graveyard).threadSafeIterable()) {
                         checkAgain |= stateBasedAction_Commander(c, mapParams);
@@ -1656,10 +1722,6 @@ public class GameAction {
 
             if (game.getCombat() != null) {
                 game.getCombat().removeAbsentCombatants();
-            }
-
-            for (final Card c : cardsToUpdateLKI) {
-                game.updateLastStateForCard(c);
             }
 
             if (checkAgain) {
@@ -2241,6 +2303,12 @@ public class GameAction {
         if (params != null) {
             runParams.putAll(params);
         }
+        // triggers are tested after the card has moved
+        Card destroyedLKI = null;
+        if (params != null && params.get(AbilityKey.LastStateBattlefield) instanceof CardCollectionView lastState) {
+            destroyedLKI = lastState.get(c);
+        }
+        runParams.put(AbilityKey.CardLKI, destroyedLKI != null ? destroyedLKI : CardCopyService.getLKICopy(c));
         game.getTriggerHandler().runTrigger(TriggerType.Destroyed, runParams, false);
 
         final Card sacrificed = sacrificeDestroy(c, sa, params);
@@ -2298,7 +2366,7 @@ public class GameAction {
         reveal(cards, cardOwner, dontRevealToOwner, messagePrefix, true);
     }
     public void reveal(CardCollectionView cards, Player cardOwner, boolean dontRevealToOwner, String messagePrefix, boolean msgAddSuffix) {
-        Card firstCard = Iterables.getFirst(cards, null);
+        Card firstCard = cards.getFirst();
         if (firstCard == null) {
             return;
         }
@@ -2399,6 +2467,10 @@ public class GameAction {
         startGame(lastGameOutcome, null);
     }
     public void startGame(GameOutcome lastGameOutcome, Runnable startGameHook) {
+        runWithGameThreadLock(() -> startGameLocked(lastGameOutcome, startGameHook));
+    }
+
+    private void startGameLocked(final GameOutcome lastGameOutcome, final Runnable startGameHook) {
         Player first = determineFirstTurnPlayer(lastGameOutcome);
 
         GameType gameType = game.getRules().getGameType();
@@ -2614,10 +2686,22 @@ public class GameAction {
     // Invokes given runnable in Game thread pool - used to start game and perform actions from UI (when game-0 waits for input)
     public void invoke(final Runnable proc) {
         if (ThreadUtil.isGameThread()) {
-            proc.run();
+            runWithGameThreadLock(proc);
         } else {
-            ThreadUtil.invokeInGameThread(proc);
+            ThreadUtil.invokeInGameThread(() -> runWithGameThreadLock(proc));
         }
+    }
+
+    /**
+     * Schedules a coordination-only task without acquiring this game's state lock.
+     * The task must not read or modify game state. This is intended for synchronization
+     * participants such as the playback pause barrier, which must be able to run while
+     * the game thread is holding the state lock and waiting at that barrier.
+     */
+    public void invokeWithoutGameThreadLock(final Runnable proc) {
+        // Always use another worker: running inline on the waiting game thread would
+        // make a barrier participant wait for itself.
+        ThreadUtil.invokeInGameThread(proc);
     }
 
     public void becomeMonarch(final Player p, final String set) {
