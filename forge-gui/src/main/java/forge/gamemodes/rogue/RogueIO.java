@@ -1,15 +1,5 @@
 package forge.gamemodes.rogue;
 
-import com.thoughtworks.xstream.XStream;
-import com.thoughtworks.xstream.converters.ConversionException;
-import com.thoughtworks.xstream.converters.Converter;
-import com.thoughtworks.xstream.converters.MarshallingContext;
-import com.thoughtworks.xstream.converters.UnmarshallingContext;
-import com.thoughtworks.xstream.io.HierarchicalStreamReader;
-import com.thoughtworks.xstream.io.HierarchicalStreamWriter;
-import com.thoughtworks.xstream.security.NoTypePermission;
-import com.thoughtworks.xstream.security.NullPermission;
-import com.thoughtworks.xstream.security.PrimitiveTypePermission;
 import forge.deck.CardPool;
 import forge.deck.Deck;
 import forge.deck.DeckSection;
@@ -19,7 +9,11 @@ import forge.gui.error.BugReporter;
 import forge.item.PaperCard;
 import forge.localinstance.properties.ForgeConstants;
 import forge.model.FModel;
-import forge.util.IgnoringXStream;
+import forge.util.xml.XmlConverter;
+import forge.util.xml.XmlException;
+import forge.util.xml.XmlReader;
+import forge.util.xml.XmlSerializer;
+import forge.util.xml.XmlWriter;
 import java.io.*;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
@@ -36,7 +30,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.tinylog.Logger;
 
 /**
- * Handles saving and loading of Rogue Commander run data using XStream serialization.
+ * Handles saving and loading of Rogue Commander run data using XML serialization.
  */
 public class RogueIO {
     private RogueIO() {
@@ -52,23 +46,11 @@ public class RogueIO {
     public static final String ROGUE_SAVE_DIR =
         ForgeConstants.USER_DIR + "rogue-commander" + ForgeConstants.PATH_SEPARATOR;
 
-    protected static XStream getSerializer(final boolean isIgnoring) {
-        final XStream xStream = isIgnoring ? new IgnoringXStream() : new XStream();
-        // Clear out existing permissions and set our own
-        xStream.addPermission(NoTypePermission.NONE);
-        // Allow some basics
-        xStream.addPermission(NullPermission.NULL);
-        xStream.addPermission(PrimitiveTypePermission.PRIMITIVES);
-        xStream.allowTypeHierarchy(String.class);
-        xStream.allowTypeHierarchy(EnumMap.class);
-        xStream.allowTypeHierarchy(ArrayList.class);
+    protected static XmlSerializer getSerializer() {
+        final XmlSerializer xStream = new XmlSerializer();
         xStream.allowTypeHierarchy(CardPool.class);
-        xStream.allowTypeHierarchy(SortedSet.class);
         xStream.allowTypeHierarchy(Deck.class);
-        xStream.allowTypeHierarchy(TreeMap.class);
-        xStream.allowTypeHierarchy(List.class);
         xStream.allowTypeHierarchy(DeckSection.class);
-        // Allow node class hierarchy
         xStream.allowTypeHierarchy(RoguePathNode.class);
         xStream.allowTypeHierarchy(NodePlanebound.class);
         xStream.allowTypeHierarchy(NodeSanctum.class);
@@ -78,35 +60,14 @@ public class RogueIO {
         xStream.allowTypeHierarchy(RoguePlaneboundType.class);
         xStream.allowTypeHierarchy(RoguePlanebound.class);
         xStream.allowTypeHierarchy(ChestEffect.class);
-        // Allow main rogue classes
         xStream.allowTypeHierarchy(RogueRun.class);
         xStream.allowTypeHierarchy(RogueDeck.class);
         xStream.allowTypeHierarchy(RoguePath.class);
         xStream.allowTypeHierarchy(RogueRunState.class);
-        // Allow Arrays.asList internal class
-        xStream.allowTypeHierarchy(java.util.Arrays.class);
-        xStream.allowTypes(new Class[] { java.util.Arrays.asList().getClass() });
-        // Allow array types for node classes (required for deserialization)
-        xStream.allowTypes(new Class[] {
-            RoguePathNode[].class,
-            NodePlanebound[].class,
-            NodeSanctum[].class,
-            NodeBazaar[].class,
-            NodeEvent[].class,
-            NodeChest[].class
-        });
-        // Bypass invalid reference to allow loading earlier saves
-        xStream.ignoreUnknownElements();
-        xStream.setMode(XStream.NO_REFERENCES);
         xStream.omitField(Deck.class, "unplayableAI");
         // Allow any type from the same package
-        xStream.allowTypesByWildcard(new String[] {
-                RogueIO.class.getPackage().getName() + ".*",
-                String.class.getPackage().getName() + ".*"
-        });
+        xStream.allowTypesByWildcard(RogueIO.class.getPackage().getName() + ".*");
         xStream.registerConverter(new DeckSectionToXml());
-        xStream.autodetectAnnotations(true);
-
         return xStream;
     }
 
@@ -188,16 +149,15 @@ public class RogueIO {
 
     public static RogueRun loadRun(final File xmlSaveFile) {
         final RogueRun data;
-        try (GZIPInputStream zin = new GZIPInputStream(Files.newInputStream(xmlSaveFile.toPath()));
-             InputStreamReader reader = new InputStreamReader(zin)) {
-            data = (RogueRun) RogueIO.getSerializer(true).fromXML(reader);
+        try (GZIPInputStream zin = new GZIPInputStream(Files.newInputStream(xmlSaveFile.toPath()))) {
+            data = RogueIO.getSerializer().fromXml(zin, RogueRun.class);
 
             final String filename = xmlSaveFile.getName();
             data.setName(filename.substring(0, filename.length() - SUFFIX_DATA.length()));
         } catch (final IOException e) {
             Logger.error(e, "Error reading Rogue run save: {}", xmlSaveFile);
             return null;
-        } catch (final ConversionException e) {
+        } catch (final XmlException e) {
             BugReporter.reportException(e);
             return null;
         } catch (final Exception e) { // If there's a non-IO exception, set the corrupt file aside
@@ -211,21 +171,21 @@ public class RogueIO {
     public static void saveRun(final RogueRun rd) {
         try {
             rd.getRunTimer().checkpoint();
-            final XStream xStream = RogueIO.getSerializer(false);
+            final XmlSerializer xStream = RogueIO.getSerializer();
             RogueIO.savePacked(xStream, rd, getRogueFile(rd));
         } catch (final Exception ex) {
             throw new RuntimeException(ex);
         }
     }
 
-    static void savePacked(final XStream xStream, final Object value, final File target) throws IOException {
+    static void savePacked(final XmlSerializer xStream, final Object value, final File target) throws IOException {
         final Path file = target.toPath();
         Files.createDirectories(file.getParent());
         final Path temp = Files.createTempFile(file.getParent(), "save", ".tmp");
         try {
             try (final BufferedOutputStream bout = new BufferedOutputStream(Files.newOutputStream(temp));
                  final GZIPOutputStream zout = new GZIPOutputStream(bout)) {
-                xStream.toXML(value, zout);
+                xStream.toXml(value, zout);
                 zout.flush();
             }
             moveOver(temp, file);
@@ -284,22 +244,21 @@ public class RogueIO {
     }
 
     // Converter for CardPool serialization (same as Gauntlet)
-    private static class DeckSectionToXml implements Converter {
-        @SuppressWarnings("rawtypes")
+    private static class DeckSectionToXml implements XmlConverter<CardPool> {
         @Override
-        public boolean canConvert(final Class clasz) {
+        public boolean canConvert(final Class<?> clasz) {
             return clasz.equals(CardPool.class);
         }
 
         @Override
-        public void marshal(final Object source, final HierarchicalStreamWriter writer, final MarshallingContext context) {
-            for (final Entry<PaperCard, Integer> e : (CardPool) source) {
+        public void write(final CardPool source, final XmlWriter writer) {
+            for (final Entry<PaperCard, Integer> e : source) {
                 writeCardPrinted(e.getKey(), e.getValue(), writer);
             }
         }
 
         @Override
-        public Object unmarshal(final HierarchicalStreamReader reader, final UnmarshallingContext context) {
+        public CardPool read(final XmlReader reader) {
             final CardPool result = new CardPool();
             while (reader.hasMoreChildren()) {
                 reader.moveDown();
@@ -320,7 +279,7 @@ public class RogueIO {
             return result;
         }
 
-        private static void writeCardPrinted(final PaperCard cref, final Integer count, final HierarchicalStreamWriter writer) {
+        private static void writeCardPrinted(final PaperCard cref, final Integer count, final XmlWriter writer) {
             writer.startNode("card");
             writer.addAttribute("c", cref.getName());
             writer.addAttribute("s", cref.getEdition());
@@ -332,7 +291,7 @@ public class RogueIO {
             writer.endNode();
         }
 
-        private static PaperCard readCardPrinted(final HierarchicalStreamReader reader) {
+        private static PaperCard readCardPrinted(final XmlReader reader) {
             final String name = reader.getAttribute("c");
             final String set = reader.getAttribute("s");
             final String sIndex = reader.getAttribute("i");

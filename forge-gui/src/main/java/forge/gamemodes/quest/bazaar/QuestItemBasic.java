@@ -19,7 +19,7 @@ package forge.gamemodes.quest.bazaar;
 
 import org.apache.commons.lang3.StringUtils;
 
-import com.thoughtworks.xstream.annotations.XStreamAsAttribute;
+import forge.util.xml.XmlAsAttribute;
 
 import forge.gamemodes.quest.QuestController;
 import forge.gamemodes.quest.data.QuestAssets;
@@ -37,7 +37,7 @@ import forge.localinstance.skin.ISkinImage;
  */
 public class QuestItemBasic implements IQuestBazaarItem {
 
-    @XStreamAsAttribute
+    @XmlAsAttribute
     private QuestItemType itemType;
 
     /**
@@ -49,15 +49,15 @@ public class QuestItemBasic implements IQuestBazaarItem {
         return itemType;
     }
 
-    @XStreamAsAttribute
+    @XmlAsAttribute
     private int maxLevel = 1;
 
-    @XStreamAsAttribute
+    @XmlAsAttribute
     private String purchaseName = null;
 
     private String description = "Read from XML";
 
-    @XStreamAsAttribute
+    @XmlAsAttribute
     private int basePrice = 1000;
 
     /**
@@ -69,7 +69,7 @@ public class QuestItemBasic implements IQuestBazaarItem {
         return basePrice;
     }
 
-    @XStreamAsAttribute
+    @XmlAsAttribute
     private final FSkinProp icon = null;
 
     protected QuestItemBasic() { //needed for XML serialization

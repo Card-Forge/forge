@@ -6,7 +6,7 @@ import java.util.Collections;
 import java.util.List;
 
 import com.google.common.collect.Lists;
-import com.thoughtworks.xstream.io.HierarchicalStreamWriter;
+import forge.util.xml.XmlWriter;
 
 import forge.LobbyPlayer;
 import forge.deck.DeckGroup;
@@ -166,7 +166,7 @@ public abstract class AbstractTournament implements Serializable {
     }
 
     // Probably should be a interface here, not a standalone function
-    public void exportToXML(HierarchicalStreamWriter writer) {
+    public void exportToXML(XmlWriter writer) {
         /*
         protected int activeRound;
         protected int totalRounds;

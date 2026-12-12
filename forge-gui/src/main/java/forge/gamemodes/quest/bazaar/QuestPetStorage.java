@@ -11,20 +11,14 @@ import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.parsers.ParserConfigurationException;
 
-import org.w3c.dom.Attr;
 import org.w3c.dom.Document;
+import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
 import org.xml.sax.SAXException;
 
-import com.thoughtworks.xstream.XStream;
-import com.thoughtworks.xstream.security.NoTypePermission;
-import com.thoughtworks.xstream.security.NullPermission;
-import com.thoughtworks.xstream.security.PrimitiveTypePermission;
-
 import forge.gamemodes.quest.data.QuestAssets;
-import forge.util.IgnoringXStream;
-import forge.util.XmlUtil;
+import forge.util.xml.XmlSerializer;
 
 /**
  * TODO: Write javadoc for this type.
@@ -47,19 +41,10 @@ public class QuestPetStorage {
             builder = DocumentBuilderFactory.newInstance().newDocumentBuilder();
             final Document document = builder.parse(file);
 
-            final XStream xs = new IgnoringXStream();
-            // clear out existing permissions and set our own
-            xs.addPermission(NoTypePermission.NONE);
-            // allow some basics
-            xs.addPermission(NullPermission.NULL);
-            xs.addPermission(PrimitiveTypePermission.PRIMITIVES);
-            xs.allowTypeHierarchy(String.class);
+            final XmlSerializer xs = new XmlSerializer();
             // allow any type from the same package
-            xs.allowTypesByWildcard(new String[] {
-                    QuestPetStorage.class.getPackage().getName()+".*"
-            });
-
-            xs.autodetectAnnotations(true);
+            xs.allowTypesByWildcard(QuestPetStorage.class.getPackage().getName() + ".*");
+            xs.processAnnotations(QuestPetStats.class);
 
             final NodeList xmlPets = document.getElementsByTagName("pets").item(0).getChildNodes();
             for (int iN = 0; iN < xmlPets.getLength(); iN++) {
@@ -68,11 +53,7 @@ public class QuestPetStorage {
                     continue;
                 }
 
-                final Attr att = document.createAttribute("resolves-to");
-                att.setValue(QuestPetController.class.getCanonicalName());
-                n.getAttributes().setNamedItem(att);
-                final String sXml = XmlUtil.nodeToString(n);
-                final QuestPetController petCtrl = (QuestPetController) xs.fromXML(sXml);
+                final QuestPetController petCtrl = xs.fromXmlAs((Element) n, QuestPetController.class);
                 this.addToMap(petCtrl);
             }
 

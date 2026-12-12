@@ -1,19 +1,14 @@
 package forge.gamemodes.tournament;
 
-import com.thoughtworks.xstream.XStream;
-import com.thoughtworks.xstream.converters.Converter;
-import com.thoughtworks.xstream.converters.MarshallingContext;
-import com.thoughtworks.xstream.converters.UnmarshallingContext;
-import com.thoughtworks.xstream.io.HierarchicalStreamReader;
-import com.thoughtworks.xstream.io.HierarchicalStreamWriter;
-import com.thoughtworks.xstream.security.NoTypePermission;
-import com.thoughtworks.xstream.security.NullPermission;
-import com.thoughtworks.xstream.security.PrimitiveTypePermission;
 import forge.deck.CardPool;
 import forge.item.PaperCard;
 import forge.localinstance.properties.ForgeConstants;
 import forge.model.FModel;
-import forge.util.IgnoringXStream;
+import forge.util.xml.XmlConverter;
+import forge.util.xml.XmlException;
+import forge.util.xml.XmlReader;
+import forge.util.xml.XmlSerializer;
+import forge.util.xml.XmlWriter;
 import org.apache.commons.lang3.StringUtils;
 
 import java.io.*;
@@ -34,23 +29,11 @@ public class TournamentIO {
     /** Regex for locked tournament save files. */
     public static final String PREFIX_LOCKED = "LOCKED_";
 
-    protected static XStream getSerializer(final boolean isIgnoring) {
-        final XStream xStream = isIgnoring ? new IgnoringXStream() : new XStream();
-        // clear out existing permissions and set our own
-        xStream.addPermission(NoTypePermission.NONE);
-        // allow some basics
-        xStream.addPermission(NullPermission.NULL);
-        xStream.addPermission(PrimitiveTypePermission.PRIMITIVES);
-        xStream.allowTypeHierarchy(String.class);
-        //bypass invalid reference to allow loading earlier saves of xstream
-        xStream.ignoreUnknownElements();
-        xStream.setMode(XStream.NO_REFERENCES);
+    protected static XmlSerializer getSerializer() {
+        final XmlSerializer xStream = new XmlSerializer();
         // allow any type from the same package
-        xStream.allowTypesByWildcard(new String[] {
-                TournamentIO.class.getPackage().getName()+".*"
-        });
+        xStream.allowTypesByWildcard(TournamentIO.class.getPackage().getName() + ".*");
         xStream.registerConverter(new DeckSectionToXml());
-        xStream.autodetectAnnotations(true);
         xStream.aliasPackage("forge.tournament", TournamentIO.class.getPackage().getName());
         return xStream;
     }
@@ -79,9 +62,8 @@ public class TournamentIO {
 
     public static TournamentData loadTournament(final File xmlSaveFile) {
         boolean isCorrupt = false;
-        try (GZIPInputStream zin = new GZIPInputStream(Files.newInputStream(xmlSaveFile.toPath()));
-             InputStreamReader reader = new InputStreamReader(zin)) {
-            final TournamentData data = (TournamentData)TournamentIO.getSerializer(true).fromXML(reader);
+        try (GZIPInputStream zin = new GZIPInputStream(Files.newInputStream(xmlSaveFile.toPath()))) {
+            final TournamentData data = TournamentIO.getSerializer().fromXml(zin, TournamentData.class);
 
             final String filename = xmlSaveFile.getName();
             data.setName(filename.substring(0, filename.length() - SUFFIX_DATA.length()));
@@ -105,38 +87,37 @@ public class TournamentIO {
 
     public static void saveTournament(final TournamentData gd0) {
         try {
-            final XStream xStream = TournamentIO.getSerializer(false);
+            final XmlSerializer xStream = TournamentIO.getSerializer();
             TournamentIO.savePacked(xStream, gd0);
         } catch (final Exception ex) {
             throw new RuntimeException(ex);
         }
     }
 
-    private static void savePacked(final XStream xStream0, final TournamentData gd0) throws IOException {
+    private static void savePacked(final XmlSerializer xStream0, final TournamentData gd0) throws IOException {
         try(final BufferedOutputStream bout = new BufferedOutputStream(Files.newOutputStream(getTournamentFile(gd0).toPath()));
             final GZIPOutputStream zout = new GZIPOutputStream(bout);
         ) {
-            xStream0.toXML(gd0, zout);
+            xStream0.toXml(gd0, zout);
             zout.flush();
         }
     }
 
-    private static class DeckSectionToXml implements Converter {
-        @SuppressWarnings("rawtypes")
+    private static class DeckSectionToXml implements XmlConverter<CardPool> {
         @Override
-        public boolean canConvert(final Class clasz) {
+        public boolean canConvert(final Class<?> clasz) {
             return clasz.equals(CardPool.class);
         }
 
         @Override
-        public void marshal(final Object source, final HierarchicalStreamWriter writer, final MarshallingContext context) {
-            for (final Map.Entry<PaperCard, Integer> e : (CardPool) source) {
+        public void write(final CardPool source, final XmlWriter writer) {
+            for (final Map.Entry<PaperCard, Integer> e : source) {
                 writeCardPrinted(e.getKey(), e.getValue(), writer);
             }
         }
 
         @Override
-        public Object unmarshal(final HierarchicalStreamReader reader, final UnmarshallingContext context) {
+        public CardPool read(final XmlReader reader) {
             final CardPool result = new CardPool();
             while (reader.hasMoreChildren()) {
                 reader.moveDown();
@@ -155,7 +136,7 @@ public class TournamentIO {
             return result;
         }
 
-        private static void writeCardPrinted(final PaperCard cref, final Integer count, final HierarchicalStreamWriter writer) {
+        private static void writeCardPrinted(final PaperCard cref, final Integer count, final XmlWriter writer) {
             writer.startNode("card");
             writer.addAttribute("c", cref.getName());
             writer.addAttribute("s", cref.getEdition());
@@ -167,7 +148,7 @@ public class TournamentIO {
             writer.endNode();
         }
 
-        private static PaperCard readCardPrinted(final HierarchicalStreamReader reader) {
+        private static PaperCard readCardPrinted(final XmlReader reader) {
             final String name = reader.getAttribute("c");
             final String set = reader.getAttribute("s");
             final String sIndex = reader.getAttribute("i");

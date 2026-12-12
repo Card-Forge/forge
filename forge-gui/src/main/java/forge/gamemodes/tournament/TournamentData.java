@@ -7,7 +7,7 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 
-import com.thoughtworks.xstream.annotations.XStreamOmitField;
+import forge.util.xml.XmlOmitField;
 
 import forge.deck.Deck;
 import forge.game.GameType;
@@ -17,7 +17,7 @@ import forge.gui.GuiBase;
 import forge.localinstance.properties.ForgeConstants;
 
 public class TournamentData {
-    @XStreamOmitField
+    @XmlOmitField
     private String name; // set based on the the filename on load
 
     private transient HostedMatch hostedMatch = null;

@@ -17,7 +17,7 @@
  */
 package forge.gamemodes.quest.bazaar;
 
-import com.thoughtworks.xstream.annotations.XStreamAlias;
+import forge.util.xml.XmlAlias;
 
 import forge.gamemodes.quest.data.QuestItemCondition;
 
@@ -25,7 +25,7 @@ import forge.gamemodes.quest.data.QuestItemCondition;
  * TODO: Write javadoc for this type.
  * 
  */
-@XStreamAlias(value = "forge.gamemodes.quest.data.item.QuestItemType")
+@XmlAlias(value = "forge.gamemodes.quest.data.item.QuestItemType")
 public enum QuestItemType {
 
     /** The SLEIGHT. */

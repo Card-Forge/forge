@@ -78,7 +78,7 @@ public class RogueConfigTest extends CardMockTestCase {
         RogueRun loaded;
         try {
             try (GZIPOutputStream output = new GZIPOutputStream(Files.newOutputStream(save))) {
-                RogueIO.getSerializer(false).toXML(run, output);
+                RogueIO.getSerializer().toXml(run, output);
             }
             loaded = RogueIO.loadRun(save.toFile());
         } finally {

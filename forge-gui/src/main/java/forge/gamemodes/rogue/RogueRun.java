@@ -1,7 +1,7 @@
 package forge.gamemodes.rogue;
 
 import com.google.common.collect.ImmutableList;
-import com.thoughtworks.xstream.annotations.XStreamOmitField;
+import forge.util.xml.XmlOmitField;
 import forge.card.MagicColor;
 import forge.deck.DeckFormat;
 import forge.deck.Deck;
@@ -28,7 +28,7 @@ public class RogueRun {
 
     private static final int QUESTION_MARK_AVATAR = 125;
 
-    @XStreamOmitField
+    @XmlOmitField
     private String name;  // Set based on filename on load
 
     // Run Configuration
@@ -129,9 +129,9 @@ public class RogueRun {
     private List<CarryCard> carryCards;
 
     // Transient (runtime only, not serialized)
-    @XStreamOmitField
+    @XmlOmitField
     private transient HostedMatch hostedMatch = null;
-    @XStreamOmitField
+    @XmlOmitField
     private transient Integer lastMatchRawLife = null;
 
     // Constructors
