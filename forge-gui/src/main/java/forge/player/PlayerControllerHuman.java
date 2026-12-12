@@ -118,7 +118,7 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
      * Cards this player may look at right now, for example when searching a
      * library.
      */
-    private boolean mayLookAtAllCards = false;
+    private volatile boolean mayLookAtAllCards = false;
 
     private IGuiGame gui;
     // the hidden GUI recording a replay of this player's game, which keeps their reveals as their own GUI does
@@ -3090,7 +3090,7 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
     }
 
     // Dev Mode cheat functions
-    private boolean canPlayUnlimitedLands;
+    private volatile boolean canPlayUnlimitedLands;
 
     @Override
     public boolean canPlayUnlimitedLands() {
@@ -3104,15 +3104,57 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
         }
     }
 
-    private IDevModeCheats cheats;
+    private volatile IDevModeCheats cheats;
 
     @Override
     public IDevModeCheats cheat() {
-        if (cheats == null) {
-            cheats = new DevModeCheats();
-            // TODO: In Network game, inform other players that this player is cheating
+        if (cheats != null) {
+            return cheats;
         }
-        return cheats;
+        return getGame().getAction().callWithGameThreadLock(() -> {
+            if (cheats == null) {
+                cheats = lockDevModeCheats(new DevModeCheats());
+                // TODO: In Network game, inform other players that this player is cheating
+            }
+            return cheats;
+        });
+    }
+
+    /** Serialize every developer-mode entry point, regardless of which UI dispatched it. */
+    private IDevModeCheats lockDevModeCheats(final IDevModeCheats delegate) {
+        return (IDevModeCheats) java.lang.reflect.Proxy.newProxyInstance(
+                IDevModeCheats.class.getClassLoader(),
+                new Class<?>[] { IDevModeCheats.class },
+                (proxy, method, args) -> {
+                    if (method.getDeclaringClass() == Object.class) {
+                        return switch (method.getName()) {
+                            case "toString" -> delegate.toString();
+                            case "hashCode" -> System.identityHashCode(proxy);
+                            case "equals" -> proxy == args[0];
+                            default -> null;
+                        };
+                    }
+                    return getGame().getAction().callWithGameThreadLock(
+                            () -> invokeProxyMethod(delegate, method, args));
+                });
+    }
+
+    private static Object invokeProxyMethod(final Object target, final java.lang.reflect.Method method,
+                                            final Object[] args) {
+        try {
+            return method.invoke(target, args);
+        } catch (final java.lang.reflect.InvocationTargetException e) {
+            final Throwable cause = e.getCause();
+            if (cause instanceof RuntimeException) {
+                throw (RuntimeException) cause;
+            }
+            if (cause instanceof Error) {
+                throw (Error) cause;
+            }
+            throw new IllegalStateException(cause);
+        } catch (final IllegalAccessException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     public boolean hasCheated() {
@@ -3153,7 +3195,46 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
         private boolean lastSummoningSickness;
         private boolean lastTopOfTheLibrary;
 
+        private IGuiGame promptAwareGuiDelegate;
+        private IGuiGame promptAwareGui;
+
         private DevModeCheats() {
+        }
+
+        /**
+         * Local dialogs yield the game lock while waiting for user input. ProtocolGuiGame is
+         * deliberately left untouched: its remote boundary serializes and dispatches requests
+         * under the lock, and releases it only for the reply wait. This also preserves the
+         * synchronous embedded/single-thread protocol path.
+         */
+        private IGuiGame getGui() {
+            final IGuiGame delegate = PlayerControllerHuman.this.getGui();
+            if (delegate == null || delegate instanceof ProtocolGuiGame) {
+                return delegate;
+            }
+            if (promptAwareGuiDelegate != delegate) {
+                promptAwareGuiDelegate = delegate;
+                promptAwareGui = (IGuiGame) java.lang.reflect.Proxy.newProxyInstance(
+                        IGuiGame.class.getClassLoader(),
+                        new Class<?>[] { IGuiGame.class },
+                        (proxy, method, args) -> {
+                            if (isBlockingDevModePrompt(method.getName())) {
+                                return ThreadUtil.callWhileGameThreadPaused(
+                                        () -> invokeProxyMethod(delegate, method, args));
+                            }
+                            return invokeProxyMethod(delegate, method, args);
+                        });
+            }
+            return promptAwareGui;
+        }
+
+        private boolean isBlockingDevModePrompt(final String methodName) {
+            return switch (methodName) {
+                case "one", "oneOrNone", "many", "getChoices", "getInteger", "confirm",
+                        "confirmWithCards", "showConfirmDialog", "showOptionDialog", "showInputDialog",
+                        "chooseSingleEntityForEffect", "chooseEntitiesForEffect", "showErrorDialog" -> true;
+                default -> false;
+            };
         }
 
         private void invokeThenSend(final Runnable change) {
@@ -3205,7 +3286,10 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
             final Map<String, String> produced = Maps.newHashMap();
             produced.put("Produced", "W W W W W W W U U U U U U U B B B B B B B G G G G G G G R R R R R R R 7");
             final AbilityManaPart abMana = new AbilityManaPart(dummy, produced);
-            invokeThenSend(() -> abMana.produceMana(null));
+            invokeThenSend(() -> {
+                if (getGame().getPlayers().contains(pPriority)
+                        && getGame().getPhaseHandler().getPriorityPlayer() == pPriority) abMana.produceMana(null);
+            });
         }
 
         private GameState createGameStateObject() {
@@ -3222,7 +3306,8 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
             final GameState state = createGameStateObject();
             try {
                 state.initFromGame(getGame());
-                final File f = GuiBase.getInterface().getSaveFile(new File(ForgeConstants.USER_GAMES_DIR, "state.txt"));
+                final File f = ThreadUtil.callWhileGameThreadPaused(() ->
+                        GuiBase.getInterface().getSaveFile(new File(ForgeConstants.USER_GAMES_DIR, "state.txt")));
                 if (f != null
                         && (!f.exists() || getGui().showConfirmDialog(localizer.getMessage("lblOverwriteExistFileConfirm"), localizer.getMessage("lblFileExists")))) {
                     try (BufferedWriter bw = new BufferedWriter(new FileWriter(f))) {
@@ -3252,8 +3337,9 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
                 gamesDir.mkdir();
             }
 
-            final String filename = GuiBase.getInterface().showFileDialog(localizer.getMessage("lblSelectGameStateFile"),
-                    ForgeConstants.USER_GAMES_DIR);
+            final String filename = ThreadUtil.callWhileGameThreadPaused(() ->
+                    GuiBase.getInterface().showFileDialog(localizer.getMessage("lblSelectGameStateFile"),
+                            ForgeConstants.USER_GAMES_DIR));
             if (filename == null) {
                 return;
             }
@@ -3264,10 +3350,16 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
                 state.parse(fstream);
                 fstream.close();
             } catch (final FileNotFoundException fnfe) {
-                SOptionPane.showErrorDialog(localizer.getMessage("lblFileNotFound") + ": " + filename);
+                ThreadUtil.callWhileGameThreadPaused(() -> {
+                    SOptionPane.showErrorDialog(localizer.getMessage("lblFileNotFound") + ": " + filename);
+                    return null;
+                });
                 return;
             } catch (final Exception e) {
-                SOptionPane.showErrorDialog(localizer.getMessage("lblErrorLoadingBattleSetupFile"));
+                ThreadUtil.callWhileGameThreadPaused(() -> {
+                    SOptionPane.showErrorDialog(localizer.getMessage("lblErrorLoadingBattleSetupFile"));
+                    return null;
+                });
                 return;
             }
 
@@ -3298,11 +3390,17 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
             final SpellAbility sa = new SpellAbility.EmptySa(new Card(-1, getGame()));
             final Card card = chooseSingleCardForZoneChange(ZoneType.Hand, origin, sa, lib, null, localizer.getMessage("lblChooseaCard"), true,
                     pPriority);
-            if (card == null) {
+            if (card == null || !getGame().getPlayers().contains(pPriority)
+                    || !pPriority.getCardsIn(ZoneType.Library).contains(card)) {
                 return;
             }
 
-            invokeThenSend(() -> getGame().getAction().moveToHand(card, null));
+            invokeThenSend(() -> {
+                if (getGame().getPlayers().contains(pPriority)
+                        && pPriority.getCardsIn(ZoneType.Library).contains(card)) {
+                    getGame().getAction().moveToHand(card, null);
+                }
+            });
         }
 
         /*
@@ -3335,17 +3433,22 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
                 return;
             }
             final Card card = gameCacheCounters.get(cv);
+            if (!getGame().getCardsIn(ZoneType.Battlefield).contains(card)) {
+                return;
+            }
 
             final List<CounterType> counters = subtract ? ImmutableList.copyOf(card.getCounters().elementSet())
                     : CounterType.getValues();
 
             final CounterType counter = getGui().oneOrNone(localizer.getMessage("lblWhichTypeofCounter"), counters);
-            if (counter == null) {
+            if (counter == null || !getGame().getCardsIn(ZoneType.Battlefield).contains(card)
+                    || (subtract && !card.getCounters().elementSet().contains(counter))) {
                 return;
             }
 
             final Integer count = getGui().getInteger(localizer.getMessage("lblHowManyCounters"), 1, Integer.MAX_VALUE, 10);
-            if (count == null) {
+            if (count == null || !getGame().getCardsIn(ZoneType.Battlefield).contains(card)
+                    || (subtract && !card.getCounters().elementSet().contains(counter))) {
                 return;
             }
 
@@ -3375,7 +3478,8 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
                 if (!inp.hasCancelled()) {
                     CardCollection tapped = new CardCollection();
                     for (final Card c : inp.getSelected()) {
-                        if (c.tap(null, null)) tapped.add(c);
+                        if (getGame().getCardsIn(ZoneType.Battlefield).contains(c)
+                                && c.tap(null, null)) tapped.add(c);
                     }
                     if (!tapped.isEmpty()) {
                         final Map<AbilityKey, Object> runParams = AbilityKey.newMap();
@@ -3404,7 +3508,8 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
                 if (!inp.hasCancelled()) {
                     CardCollection untapped = new CardCollection();
                     for (final Card c : inp.getSelected()) {
-                        if (c.untap()) untapped.add(c);
+                        if (getGame().getCardsIn(ZoneType.Battlefield).contains(c)
+                                && c.untap()) untapped.add(c);
                     }
                     if (!untapped.isEmpty()) {
                         final Map<AbilityKey, Object> runParams = AbilityKey.newMap();
@@ -3431,9 +3536,12 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
                 return;
             }
             final Player player = gameCachePlayer.get(pv);
+            if (!getGame().getPlayers().contains(player)) {
+                return;
+            }
 
             final Integer life = getGui().getInteger(localizer.getMessage("lblSetLifetoWhat"), 0, Integer.MAX_VALUE, false);
-            if (life == null) {
+            if (life == null || !getGame().getPlayers().contains(player)) {
                 return;
             }
 
@@ -3496,6 +3604,7 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
                 return;
             }
             final Player p = gameCachePlayer.get(pv);
+            if (!getGame().getPlayers().contains(p)) return;
 
             final TokenDb tokenDb = FModel.getMagicDb().getAllTokens();
             // Use rulesByName — the comprehensive, edition-agnostic token list
@@ -3543,16 +3652,20 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
             final Integer q = getGui().getInteger(localizer.getMessage("lblHowMany"), 1, 99, 10);
             final int qty = q != null ? q : 1;
             final PaperToken paperToken = tokenDb.getToken(scriptNames.get(chosen));
+            if (!getGame().getPlayers().contains(p)) return;
 
             invokeThenSend(() -> {
+                if (!getGame().getPlayers().contains(p)) return;
                 boolean summoningSickness = true;
                 for (int i = 0; i < qty; i++) {
+                    if (!getGame().getPlayers().contains(p)) return;
                     final Card token = CardFactory.getCard(paperToken, p, getGame());
                     token.setGameTimestamp(getGame().getNextTimestamp());
                     if (i == 0 && token.isCreature() && !token.hasKeyword(Keyword.HASTE)) {
                         summoningSickness = getGui().confirm(token.getView(),
                                 localizer.getMessage("lblCardShouldBeSummoningSicknessConfirm", token.getTranslatedName()));
                     }
+                    if (!getGame().getPlayers().contains(p)) return;
                     getGame().getAction().moveTo(ZoneType.Battlefield, token, null, AbilityKey.newMap());
                     if (token.isCreature()) {
                         token.setSickness(summoningSickness);
@@ -3637,6 +3750,9 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
                     return;
                 }
                 pOld = gameCachePlayer.get(pv);
+                if (!getGame().getPlayers().contains(pOld)) {
+                    return;
+                }
             }
             final Player p = pOld;
 
@@ -3662,10 +3778,12 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
             if (f == null) {
                 return;
             }
+            if (!getGame().getPlayers().contains(p)) return;
 
             invokeThenSend(() -> {
                 boolean askPrompts = !repeatLast;
                 for (int q = 0; q < quantity; q++) {
+                    if (!getGame().getPlayers().contains(p)) return;
                     PaperCard c = carddb.getUniqueByName(f.displayName());
                     final Card forgeCard = Card.fromPaperCard(c, p);
                     forgeCard.setGameTimestamp(getGame().getNextTimestamp());
@@ -3685,6 +3803,7 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
                                         }
                                     }
                                 }
+                                if (!getGame().getPlayers().contains(p)) return;
                                 getGame().getAction().moveTo(targetZone, forgeCard, null, AbilityKey.newMap());
                                 if (forgeCard.isCreature()) {
                                     forgeCard.setSickness(lastSummoningSickness);
@@ -3717,6 +3836,10 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
                                 if (sa == null) {
                                     return; // happens if cancelled
                                 }
+                                if (!getGame().getPlayers().contains(p)
+                                        || !p.getCardsIn(ZoneType.Hand).contains(forgeCard)) {
+                                    return;
+                                }
 
                                 lastAddedSA = sa;
 
@@ -3739,6 +3862,7 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
                             lastTopOfTheLibrary = getGui().confirm(forgeCard.getView(), localizer.getMessage("lblCardShouldBeAddedToLibraryTopOrBottom", forgeCard.getTranslatedName()),
                                     true, Arrays.asList(localizer.getMessage("lblTop"), localizer.getMessage("lblBottom")));
                         }
+                        if (!getGame().getPlayers().contains(p)) return;
                         if (lastTopOfTheLibrary) {
                             getGame().getAction().moveToLibrary(forgeCard, null);
                         } else {
@@ -3772,6 +3896,7 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
                 return;
             }
             Player p = gameCachePlayer.get(pv);
+            if (!getGame().getPlayers().contains(p)) return;
 
             CardCollectionView inHand = p.getCardsIn(ZoneType.Hand);
             GameEntityViewMap<Card, CardView> gameCacheExile = GameEntityView.getMap(inHand);
@@ -3783,7 +3908,8 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
             gameCacheExile.addToList(views, selection);
 
             for (Card c : selection) {
-                if (c == null) {
+                if (c == null || !getGame().getPlayers().contains(p)
+                        || !p.getCardsIn(ZoneType.Hand).contains(c)) {
                     continue;
                 }
                 if (getGame().getAction().moveTo(ZoneType.Exile, c, null, AbilityKey.newMap()) != null) {
@@ -3812,6 +3938,7 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
                 return;
             }
             Player p = gameCachePlayer.get(pv);
+            if (!getGame().getPlayers().contains(p)) return;
 
             CardCollectionView otb = p.getCardsIn(ZoneType.Battlefield);
             GameEntityViewMap<Card, CardView> gameCacheExile = GameEntityView.getMap(otb);
@@ -3823,7 +3950,8 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
             gameCacheExile.addToList(views, selection);
 
             for (Card c : selection) {
-                if (c == null) {
+                if (c == null || !getGame().getPlayers().contains(p)
+                        || !p.getCardsIn(ZoneType.Battlefield).contains(c)) {
                     continue;
                 }
                 if (getGame().getAction().moveTo(ZoneType.Exile, c, null, AbilityKey.newMap()) != null) {
@@ -3852,11 +3980,15 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
                 return;
             }
             Player p = gameCachePlayer.get(pv);
+            if (!getGame().getPlayers().contains(p)) return;
 
             final String zone = getGui().one(localizer.getMessage("lblRemoveCardFromWhichZone"),
                     Arrays.asList("Hand", "Battlefield", "Library", "Graveyard", "Exile"));
 
-            CardCollectionView cards = p.getCardsIn(ZoneType.smartValueOf(zone));
+            if (!getGame().getPlayers().contains(p)) return;
+            final ZoneType selectedZone = ZoneType.smartValueOf(zone);
+            if (selectedZone == null) return;
+            CardCollectionView cards = p.getCardsIn(selectedZone);
             GameEntityViewMap<Card, CardView> gameCacheExile = GameEntityView.getMap(cards);
             List<CardView> views = getGui().many(localizer.getMessage("lblChooseCardsRemoveFromGame"), localizer.getMessage("lblRemoved"), 0, cards.size(),
                     gameCacheExile.getTrackableKeys(), null);
@@ -3865,7 +3997,8 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
             gameCacheExile.addToList(views, selection);
 
             for (Card c : selection) {
-                if (c == null) {
+                if (c == null || !getGame().getPlayers().contains(p)
+                        || !p.getCardsIn(selectedZone).contains(c)) {
                     continue;
                 }
                 c.getGame().getAction().ceaseToExist(c, true);
@@ -3891,15 +4024,18 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
                 return;
             }
             final Player player = gameCachePlayer.get(pv);
+            if (!getGame().getPlayers().contains(player)) return;
 
             final PlanarDice res = getGui().oneOrNone(localizer.getMessage("lblChooseResult"), PlanarDice.values);
-            if (res == null) {
+            if (res == null || !getGame().getPlayers().contains(player)) {
                 return;
             }
 
             System.out.println("Rigging planar dice roll: " + res.toString());
 
-            invokeThenSend(() -> PlanarDice.roll(player, res));
+            invokeThenSend(() -> {
+                if (getGame().getPlayers().contains(player)) PlanarDice.roll(player, res);
+            });
         }
 
         /*
@@ -3924,12 +4060,15 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
 
             // use standard forge's list selection dialog
             final IPaperCard c = getGui().oneOrNone(localizer.getMessage("lblNameTheCard"), allPlanars);
-            if (c == null) {
+            if (c == null || !getGame().getPlayers().contains(p)
+                    || getGame().getPhaseHandler().getPlayerTurn() != p) {
                 return;
             }
             final Card forgeCard = Card.fromPaperCard(c, p);
 
             invokeThenSend(() -> {
+                if (!getGame().getPlayers().contains(p)
+                        || getGame().getPhaseHandler().getPlayerTurn() != p) return;
                 getGame().getAction().changeZone(null, p.getZone(ZoneType.PlanarDeck), forgeCard, 0, null);
                 PlanarDice.roll(p, PlanarDice.Planeswalk);
             });

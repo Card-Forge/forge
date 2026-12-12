@@ -14,6 +14,7 @@ import forge.gamemodes.net.DeltaPacket;
 import forge.gamemodes.net.IRemote;
 import forge.gamemodes.net.ProtocolGuiGame;
 import forge.gamemodes.net.ProtocolMethod;
+import forge.gui.interfaces.IGuiGame;
 import forge.gamemodes.net.event.GuiGameEvent;
 import forge.gamemodes.net.event.IdentifiableNetEvent;
 import forge.gamemodes.net.event.NetEvent;
@@ -26,6 +27,7 @@ import forge.player.GamePlayerUtil;
 import forge.player.LobbyPlayerHuman;
 import forge.trackable.TrackableCollection;
 import forge.util.MyRandom;
+import forge.util.Localizer;
 import org.testng.annotations.Test;
 
 import java.util.ArrayList;
@@ -116,6 +118,23 @@ public class ProtocolGuiGameInProcessTest {
                 case showConfirmDialog -> a[4];
                 case showOptionDialog -> a[4];
                 case showInputDialog -> a[3];
+                case order -> {
+                    // Simulate accepting the default ordering: retain the existing destination
+                    // order, then move the requested source items into the ordered list. The
+                    // developer-cheat multi-select prompt uses this ordering dialog; select one
+                    // card there so the lock test verifies a single zone change.
+                    final List<Object> ordered = new ArrayList<>();
+                    if (a[5] != null) ordered.addAll((List<?>) a[5]);
+                    if (a[4] != null) {
+                        final List<?> source = (List<?>) a[4];
+                        if (Localizer.getInstance().getMessage("lblChooseCardsExile").equals(a[0])) {
+                            if (!source.isEmpty()) ordered.add(source.get(0));
+                        } else {
+                            ordered.addAll(source);
+                        }
+                    }
+                    yield new IGuiGame.OrderResult<>(ordered, false);
+                }
                 default -> null;
             };
             blockingCalls.add(ev.getMethod() + " -> " + answer);
