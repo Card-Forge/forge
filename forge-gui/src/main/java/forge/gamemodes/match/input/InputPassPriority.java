@@ -45,6 +45,7 @@ import forge.util.ThreadUtil;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * <p>
@@ -313,6 +314,9 @@ public class InputPassPriority extends InputSyncronizedBase {
         return chosenSa == null && !getController().mayAutoPass(); //don't allow awaiting next input if player chose to end the turn or if a spell/ability is chosen
     }
 
+    // set from the moment a mana warning is queued until it has finished, so repeated passes cannot open a second dialog
+    private final AtomicBoolean manaWarningPending = new AtomicBoolean();
+
     private void passPriority(final Runnable runnable) {
         if (FModel.getPreferences().getPrefBoolean(FPref.UI_MANA_LOST_PROMPT)) {
             //if gui player has mana floating that will be lost if phase ended right now, prompt before passing priority
@@ -320,39 +324,15 @@ public class InputPassPriority extends InputSyncronizedBase {
             if (game.getStack().isEmpty()) { //phase can't end right now if stack isn't empty
                 Player player = game.getPhaseHandler().getPriorityPlayer();
                 if (player != null && player.getManaPool().willManaBeLostAtEndOfPhase() && player.getLobbyPlayer() == GamePlayerUtil.getGuiPlayer()) {
+                    if (!manaWarningPending.compareAndSet(false, true)) {
+                        return;
+                    }
                     //must invoke in game thread so dialog can be shown on mobile game
                     ThreadUtil.invokeInGameThread(() -> game.getAction().runWithGameThreadLock(() -> {
-                        // The input may have been replaced while this task was waiting in the game-thread pool.
-                        if (getController().getInputQueue().getInput() != this || isFinished()
-                                || game.isGameOver() || game.getPhaseHandler().getPriorityPlayer() != player
-                                || !game.getStack().isEmpty()) {
-                            return;
-                        }
-                        if (!player.getManaPool().willManaBeLostAtEndOfPhase()) {
-                            // The floating mana was spent while this callback was queued; the user's
-                            // pass request no longer needs a warning.
-                            runnable.run();
-                            return;
-                        }
-                        final Localizer localizer = Localizer.getInstance();
-                        String promptMessage = localizer.getMessage("lblYouHaveManaFloatingInYourManaPoolCouldBeLostIfPassPriority");
-                        if (player.getManaPool().hasBurn()) {
-                            promptMessage += " " + localizer.getMessage("lblYouWillTakeManaBurnDamageEqualAmountFloatingManaLostThisWay");
-                        }
-                        final String message = promptMessage;
-
-                        // A modal dialog must not keep the game lock: its completion can arrive on
-                        // the UI thread, and other game callbacks must remain able to finish.
-                        final boolean confirmed = ThreadUtil.callWhileGameThreadPaused(() ->
-                                getController().getGui().showConfirmDialog(message,
-                                        localizer.getMessage("lblManaFloating"),
-                                        localizer.getMessage("lblOK"), localizer.getMessage("lblCancel")));
-                        // Revalidate after the pause. Never apply a pass/yield continuation to a
-                        // replacement input or to a priority window that has since changed.
-                        if (confirmed && getController().getInputQueue().getInput() == this && !isFinished()
-                                && !game.isGameOver() && game.getPhaseHandler().getPriorityPlayer() == player
-                                && game.getStack().isEmpty()) {
-                            runnable.run();
+                        try {
+                            warnAboutLostMana(game, player, runnable);
+                        } finally {
+                            manaWarningPending.set(false);
                         }
                     }));
                     return;
@@ -360,6 +340,41 @@ public class InputPassPriority extends InputSyncronizedBase {
             }
         }
         runnable.run(); //just pass priority immediately if no mana floating that would be lost
+    }
+
+    private void warnAboutLostMana(final Game game, final Player player, final Runnable runnable) {
+        // The input may have been replaced while this task was waiting in the game-thread pool.
+        if (getController().getInputQueue().getInput() != this || isFinished()
+                || game.isGameOver() || game.getPhaseHandler().getPriorityPlayer() != player
+                || !game.getStack().isEmpty()) {
+            return;
+        }
+        if (!player.getManaPool().willManaBeLostAtEndOfPhase()) {
+            // The floating mana was spent while this callback was queued; the user's
+            // pass request no longer needs a warning.
+            runnable.run();
+            return;
+        }
+        final Localizer localizer = Localizer.getInstance();
+        String promptMessage = localizer.getMessage("lblYouHaveManaFloatingInYourManaPoolCouldBeLostIfPassPriority");
+        if (player.getManaPool().hasBurn()) {
+            promptMessage += " " + localizer.getMessage("lblYouWillTakeManaBurnDamageEqualAmountFloatingManaLostThisWay");
+        }
+        final String message = promptMessage;
+
+        // A modal dialog must not keep the game lock: its completion can arrive on
+        // the UI thread, and other game callbacks must remain able to finish.
+        final boolean confirmed = ThreadUtil.callWhileGameThreadPaused(() ->
+                getController().getGui().showConfirmDialog(message,
+                        localizer.getMessage("lblManaFloating"),
+                        localizer.getMessage("lblOK"), localizer.getMessage("lblCancel")));
+        // Revalidate after the pause. Never apply a pass/yield continuation to a
+        // replacement input or to a priority window that has since changed.
+        if (confirmed && getController().getInputQueue().getInput() == this && !isFinished()
+                && !game.isGameOver() && game.getPhaseHandler().getPriorityPlayer() == player
+                && game.getStack().isEmpty()) {
+            runnable.run();
+        }
     }
 
     public List<SpellAbility> getChosenSa() { return chosenSa; }

@@ -47,6 +47,7 @@ import forge.util.collect.FCollectionView;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * <p>
@@ -104,47 +105,61 @@ public class InputAttack extends InputSyncronizedBase {
         getController().getGui().updateButtons(getOwner(), localizer.getMessage("lblDisabled"), localizer.getMessage("lblDisabled"), false, false, false);
     }
 
+    // set from the moment a confirmation is queued until it has finished, so repeated clicks cannot open a second dialog
+    private final AtomicBoolean confirmPending = new AtomicBoolean();
+
     @Override
     protected final void onOk() {
         // only refused when this player can make the attack legal with their own creatures (CR 805.10b)
         final List<String> invalidReasons = CombatExplainer.explainInvalidAttack(combat, playerAttacks);
         if (!invalidReasons.isEmpty()) {
+            if (!confirmPending.compareAndSet(false, true)) {
+                return;
+            }
             final Game game = getController().getGame();
             //must run in game thread to prevent problems for mobile game
             ThreadUtil.invokeInGameThread(() -> game.getAction().runWithGameThreadLock(() -> {
-                if (getController().getInputQueue().getInput() != this || isFinished() || game.isGameOver()) {
-                    return;
-                }
-                // The input may have remained active while other game work ran. Recompute the
-                // validation result under the lock instead of showing an out-of-date message.
-                final List<String> currentInvalidReasons = CombatExplainer.explainInvalidAttack(combat, playerAttacks);
-                if (currentInvalidReasons.isEmpty()) {
-                    stop();
-                    return;
-                }
-                final String attackErrors = String.join("\n", currentInvalidReasons);
-                final Localizer localizer = Localizer.getInstance();
-                final String title = localizer.getMessage("lblCombatDeclareAttackersStep");
-                final List<String> options = List.of(localizer.getMessage("lblOK"), localizer.getMessage("lblShowLegalAttacks"));
-                // only suggest legal attacks when asked for, closing the dialog counts as OK
-                final int option = ThreadUtil.callWhileGameThreadPaused(() ->
-                        getController().getGui().showOptionDialog(attackErrors, title,
-                                SOptionPane.WARNING_ICON, options, 0));
-                if (option == 1 && getController().getInputQueue().getInput() == this
-                        && !isFinished() && !game.isGameOver()) {
-                    // The dialog released the game lock. Only traverse the live Combat again after
-                    // reacquiring it and confirming this attack input is still the active prompt.
-                    final String suggestions = CombatExplainer.suggestLegalAttacks(combat, playerAttacks);
-                    ThreadUtil.callWhileGameThreadPaused(() -> {
-                        getController().getGui().message(suggestions, title);
-                        return null;
-                    });
+                try {
+                    confirmAttack(game);
+                } finally {
+                    confirmPending.set(false);
                 }
             }));
             return;
         }
         // Propaganda costs could have been paid here.
         stop();
+    }
+
+    private void confirmAttack(final Game game) {
+        if (getController().getInputQueue().getInput() != this || isFinished() || game.isGameOver()) {
+            return;
+        }
+        // The input may have remained active while other game work ran. Recompute the
+        // validation result under the lock instead of showing an out-of-date message.
+        final List<String> currentInvalidReasons = CombatExplainer.explainInvalidAttack(combat, playerAttacks);
+        if (currentInvalidReasons.isEmpty()) {
+            stop();
+            return;
+        }
+        final String attackErrors = String.join("\n", currentInvalidReasons);
+        final Localizer localizer = Localizer.getInstance();
+        final String title = localizer.getMessage("lblCombatDeclareAttackersStep");
+        final List<String> options = List.of(localizer.getMessage("lblOK"), localizer.getMessage("lblShowLegalAttacks"));
+        // only suggest legal attacks when asked for, closing the dialog counts as OK
+        final int option = ThreadUtil.callWhileGameThreadPaused(() ->
+                getController().getGui().showOptionDialog(attackErrors, title,
+                        SOptionPane.WARNING_ICON, options, 0));
+        if (option == 1 && getController().getInputQueue().getInput() == this
+                && !isFinished() && !game.isGameOver()) {
+            // The dialog released the game lock. Only traverse the live Combat again after
+            // reacquiring it and confirming this attack input is still the active prompt.
+            final String suggestions = CombatExplainer.suggestLegalAttacks(combat, playerAttacks);
+            ThreadUtil.callWhileGameThreadPaused(() -> {
+                getController().getGui().message(suggestions, title);
+                return null;
+            });
+        }
     }
 
     @Override

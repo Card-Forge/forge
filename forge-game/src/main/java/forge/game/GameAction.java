@@ -67,6 +67,7 @@ import org.jgrapht.graph.DefaultEdge;
 
 import java.util.*;
 import java.util.function.Predicate;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Supplier;
 
@@ -95,6 +96,60 @@ public class GameAction {
 
     public <T> T callWithGameThreadLock(final Supplier<T> toCall) {
         return ThreadUtil.callWithGameThreadLock(gameThreadLock, toCall);
+    }
+
+    // Requests from the UI thread, run in order under the game lock by whichever thread gets there first.
+    private final Queue<Runnable> uiRequests = new ConcurrentLinkedQueue<>();
+
+    /**
+     * Runs a request made by the user interface. It never makes the calling thread wait for the game lock, as the
+     * game thread can hold it for a long time (an AI decision, say) and a UI thread that waits is a frozen client.
+     * With the lock free, or already held by the caller, the request runs right away. Otherwise it is queued and a
+     * game worker runs it once the lock is available, after the requests that were made before it.
+     */
+    public void runFromUiThread(final Runnable request) {
+        if (gameThreadLock.isHeldByCurrentThread()) {
+            runWithGameThreadLock(request);
+            return;
+        }
+        if (uiRequests.isEmpty() && gameThreadLock.tryLock()) {
+            try {
+                runWithGameThreadLock(request);
+            } finally {
+                gameThreadLock.unlock();
+            }
+            return;
+        }
+        uiRequests.add(request);
+        ThreadUtil.invokeInGameThread(() -> runWithGameThreadLock(this::runUiRequests));
+    }
+
+    private void runUiRequests() {
+        Runnable request;
+        while ((request = uiRequests.poll()) != null) {
+            try {
+                request.run();
+            } catch (final RuntimeException e) {
+                // one failed request must not drop the ones queued behind it
+                e.printStackTrace();
+            }
+        }
+    }
+
+    /**
+     * Reads game state for the user interface, with the given answer if the game lock is busy: the caller is
+     * never made to wait, and asks again the next time the UI refreshes.
+     */
+    public <T> T callFromUiThread(final Supplier<T> toCall, final T whileBusy) {
+        // also succeeds when the calling thread holds the lock already
+        if (!gameThreadLock.tryLock()) {
+            return whileBusy;
+        }
+        try {
+            return callWithGameThreadLock(toCall);
+        } finally {
+            gameThreadLock.unlock();
+        }
     }
 
     public Card changeZone(final Zone zoneFrom, Zone zoneTo, final Card c, Integer position, SpellAbility cause) {

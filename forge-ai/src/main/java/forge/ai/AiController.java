@@ -3634,49 +3634,55 @@ public class AiController {
         t.setDaemon(true);
         t.start();
         try {
-            // wait without the game lock: the eval thread never takes it, so stop() can't strand it,
-            // and UI callbacks aren't blocked while the AI thinks
-            return ThreadUtil.callWhileGameThreadPaused(() -> {
-                try {
-                    // wait only for what is left of the shared deadline (not a fresh full timeout per call)
-                    return future.get(Math.max(0, deadlineNanos - System.nanoTime()), TimeUnit.NANOSECONDS);
-                } catch (InterruptedException | ExecutionException | TimeoutException e) {
-                    e.printStackTrace();
-                    if (e instanceof TimeoutException) {
-                        // log where the eval thread currently is - each timeout doubles as a
-                        // profiler sample for diagnosing remaining AI slowdowns from user logs
-                        StringBuilder sb = new StringBuilder("AI eval thread at timeout:");
-                        StackTraceElement[] evalStack = t.getStackTrace();
-                        for (int i = 0; i < Math.min(30, evalStack.length); i++) {
-                            sb.append("\n\tat ").append(evalStack[i]);
-                        }
-                        System.out.println(sb);
+            // The caller keeps the game lock while the eval thread works on live game objects, so no UI callback can change
+            // them underneath it. Callbacks from the UI thread queue up behind the lock instead of waiting for it, see
+            // GameAction.runFromUiThread, so this does not freeze the client.
+            boolean interrupted = false;
+            try {
+                // wait only for what is left of the shared deadline (not a fresh full timeout per call)
+                return future.get(Math.max(0, deadlineNanos - System.nanoTime()), TimeUnit.NANOSECONDS);
+            } catch (InterruptedException | ExecutionException | TimeoutException e) {
+                e.printStackTrace();
+                if (e instanceof TimeoutException) {
+                    // log where the eval thread currently is - each timeout doubles as a
+                    // profiler sample for diagnosing remaining AI slowdowns from user logs
+                    StringBuilder sb = new StringBuilder("AI eval thread at timeout:");
+                    StackTraceElement[] evalStack = t.getStackTrace();
+                    for (int i = 0; i < Math.min(30, evalStack.length); i++) {
+                        sb.append("\n\tat ").append(evalStack[i]);
                     }
-                    // ask the eval thread to exit at the next SpellAbility check first: a brutal
-                    // Thread.stop() mid-evaluation can leave partially mutated shared state behind
-                    future.cancel(true);
-                    try {
-                        // join returns as soon as the eval thread exits, so the common case costs nothing. The full 2 s only matters
-                        // for a thread inside code without check() (mana payment, threat prediction, simulation): giving up earlier
-                        // just starts the stop() fallback sooner, and on Java 20+/Android stop() throws, so the thread would keep
-                        // running next to the game thread
-                        t.join(2000); // 2 seconds wait
-                    } catch (InterruptedException ie) {
-                        Thread.currentThread().interrupt();
-                    }
-                    if (t.isAlive()) {
-                        // last resort, see #8302: the eval thread may be stuck inside a single
-                        // evaluation or an infinite loop and never reach the cooperative exit
-                        try {
-                            t.stop();
-                        } catch (UnsupportedOperationException | NoSuchMethodError ex) {
-                            // Stop support: dropped by Android and Java 20 / 26 removed it completely - so sadly thread will keep running
-                        }
-                    }
-                    // TODO mark some as skipped to increase chance to find something playable next priority
-                    return Collections.emptyList();
+                    System.out.println(sb);
                 }
-            });
+                // ask the eval thread to exit at the next SpellAbility check first: a brutal
+                // Thread.stop() mid-evaluation can leave partially mutated shared state behind
+                future.cancel(true);
+                interrupted = e instanceof InterruptedException;
+                try {
+                    // join returns as soon as the eval thread exits, so the common case costs nothing. The full 2 s only matters
+                    // for a thread inside code without check() (mana payment, threat prediction, simulation): giving up earlier
+                    // just starts the stop() fallback sooner, and on Java 20+/Android stop() throws, so the thread would keep
+                    // running next to the game thread
+                    t.join(2000); // 2 seconds wait
+                } catch (InterruptedException ie) {
+                    interrupted = true;
+                }
+                if (t.isAlive()) {
+                    // last resort, see #8302: the eval thread may be stuck inside a single
+                    // evaluation or an infinite loop and never reach the cooperative exit
+                    try {
+                        t.stop();
+                    } catch (UnsupportedOperationException | NoSuchMethodError ex) {
+                        // Stop support: dropped by Android and Java 20 / 26 removed it completely - so sadly thread will keep running
+                    }
+                }
+                // TODO mark some as skipped to increase chance to find something playable next priority
+                return Collections.emptyList();
+            } finally {
+                // future.get() and join() clear the flag when they throw, so hand it back to the caller
+                if (interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+            }
         } finally {
             AITimeoutTracker.end(aiId);
         }

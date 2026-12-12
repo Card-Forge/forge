@@ -2957,15 +2957,16 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
     }
 
     public boolean canUndoLastAction() {
-        return getGame().getAction().callWithGameThreadLock(() -> {
+        // asked by the UI to enable a button: while the game thread is busy, undo is not on offer
+        return getGame().getAction().callFromUiThread(() -> {
             if (getGame().getPhaseHandler().getPriorityPlayer() != player) return false;
             return getGame().getUndoManager().canUndo(player) && inputQueue.getInput() instanceof InputPassPriority;
-        });
+        }, false);
     }
 
     @Override
     public void undoLastAction() {
-        getGame().getAction().runWithGameThreadLock(this::tryUndoLastAction);
+        getGame().getAction().runFromUiThread(this::tryUndoLastAction);
     }
 
     /** Asks the game thread to rewind to the previous priority prompt; the actual restore happens in chooseSpellAbilityToPlay. */
@@ -2981,7 +2982,7 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
 
     @Override
     public void selectButtonOk() {
-        getGame().getAction().runWithGameThreadLock(() -> {
+        getGame().getAction().runFromUiThread(() -> {
             if (macros().isReplaying()) {
                 macros().pauseOrStepPlayback();
                 return;
@@ -2992,7 +2993,7 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
 
     @Override
     public void selectButtonCancel() {
-        getGame().getAction().runWithGameThreadLock(() -> {
+        getGame().getAction().runFromUiThread(() -> {
             if (macros().isReplaying()) {
                 macros().cancelPlayback();
                 return;
@@ -3007,7 +3008,7 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
 
     @Override
     public void useMana(final byte mana) {
-        getGame().getAction().runWithGameThreadLock(() -> {
+        getGame().getAction().runFromUiThread(() -> {
             if (inputQueue.getInput() instanceof InputPayMana ipm) {
                 ipm.useManaFromPool(mana);
             }
@@ -3016,7 +3017,7 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
 
     @Override
     public void selectPlayer(final PlayerView playerView, final ITriggerEvent triggerEvent) {
-        getGame().getAction().runWithGameThreadLock(() -> {
+        getGame().getAction().runFromUiThread(() -> {
             // playback can only replay a player chosen as a target
             if (inputQueue.getInput() instanceof InputSelectTargets) {
                 macros().addRememberedAction(new SelectPlayerAction(playerView, PlayerAction.Prompt.TARGET));
@@ -3052,7 +3053,7 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
 
     @Override
     public void selectStackItem(final StackItemView item) {
-        getGame().getAction().runWithGameThreadLock(() -> {
+        getGame().getAction().runFromUiThread(() -> {
             // stack entries can be picked by the stack-only input, and by the normal targeting input when a spell
             // may target a spell or a permanent (Chaoslace and the like)
             final Input current = inputProxy.getInput();
@@ -3073,7 +3074,7 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
 
     @Override
     public void selectAbility(final SpellAbilityView sa) {
-        getGame().getAction().runWithGameThreadLock(() -> {
+        getGame().getAction().runFromUiThread(() -> {
             if (spellViewCache == null || spellViewCache.isEmpty()) {
                 return;
             }
@@ -3086,7 +3087,7 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
 
     @Override
     public void alphaStrike() {
-        getGame().getAction().runWithGameThreadLock(inputProxy::alphaStrike);
+        getGame().getAction().runFromUiThread(inputProxy::alphaStrike);
     }
 
     // Dev Mode cheat functions
@@ -4103,7 +4104,7 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
 
     @Override
     public void concede() {
-        getGame().getAction().runWithGameThreadLock(() -> {
+        getGame().getAction().runFromUiThread(() -> {
             if (player != null) {
                 player.concede();
                 getGame().getAction().checkGameOverCondition();
@@ -4114,7 +4115,7 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
 
     @Override
     public void drawOfferAction(final DrawOfferMessage.Action action) {
-        getGame().getAction().runWithGameThreadLock(() -> {
+        getGame().getAction().runFromUiThread(() -> {
             switch (action) {
                 case OFFER -> DrawOfferCoordinator.offer(getGame(), player);
                 case ACCEPT -> DrawOfferCoordinator.respond(getGame(), player, true);
@@ -4144,7 +4145,7 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
 
     @Override
     public void reorderHand(final CardView card, final int index) {
-        getGame().getAction().runWithGameThreadLock(() -> {
+        getGame().getAction().runFromUiThread(() -> {
             final PlayerZone hand = player.getZone(ZoneType.Hand);
             hand.reorder(getCard(card), index);
             player.updateZoneForView(hand);
@@ -4300,7 +4301,7 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
 
     @Override
     public void setShouldAutoYield(final String key, final boolean autoYield, final boolean isAbilityScope) {
-        getGame().getAction().runWithGameThreadLock(() -> {
+        getGame().getAction().runFromUiThread(() -> {
             yieldController.setShouldAutoYield(key, autoYield, isAbilityScope);
             tryAutoPassNow();
         });
@@ -4308,7 +4309,7 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
 
     @Override
     public void setDisableAutoYields(final boolean disable) {
-        getGame().getAction().runWithGameThreadLock(() -> {
+        getGame().getAction().runFromUiThread(() -> {
             yieldController.setDisableAutoYields(disable);
             tryAutoPassNow();
         });
@@ -4316,7 +4317,7 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
 
     @Override
     public void setTriggerDecision(final String key, final AutoYieldStore.TriggerDecision decision, final boolean isAbilityScope) {
-        getGame().getAction().runWithGameThreadLock(() -> {
+        getGame().getAction().runFromUiThread(() -> {
             yieldController.setTriggerDecision(key, decision, isAbilityScope);
             if (isMacroActive()) return;
             if (!(inputQueue.getInput() instanceof InputConfirm)) return;
@@ -4332,7 +4333,7 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
 
     @Override
     public void setDisableAutoTriggers(final boolean disable) {
-        getGame().getAction().runWithGameThreadLock(() -> yieldController.setDisableAutoTriggers(disable));
+        getGame().getAction().runFromUiThread(() -> yieldController.setDisableAutoTriggers(disable));
     }
 
     public boolean isUiSetToSkipPhase(final PlayerView turnPlayer, final PhaseType phase) {
@@ -4355,7 +4356,7 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
 
     @Override
     public void applyYieldUpdate(final YieldUpdate update) {
-        getGame().getAction().runWithGameThreadLock(() -> applyYieldUpdateLocked(update));
+        getGame().getAction().runFromUiThread(() -> applyYieldUpdateLocked(update));
     }
 
     private void applyYieldUpdateLocked(final YieldUpdate update) {
@@ -4425,7 +4426,7 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
 
     @Override
     public void setYieldPref(final FPref pref, final String value) {
-        getGame().getAction().runWithGameThreadLock(() -> {
+        getGame().getAction().runFromUiThread(() -> {
             // Dialog already wrote to FModel; switching APINA on is the only change that can flip mayAutoPass
             // for a sitting prompt, and the budget field saves on every keystroke, so sweeping else is waste
             if (pref != FPref.YIELD_AUTO_PASS_NO_ACTIONS || !Boolean.parseBoolean(value)) return;
