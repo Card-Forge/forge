@@ -2980,9 +2980,26 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
         });
     }
 
+    /**
+     * Queues an action for the prompt that was active when the UI request arrived.
+     * A null queue input means the UI was showing InputLockUI, not an actionable prompt.
+     */
+    private void runFromUiThreadForCurrentInput(final Runnable request) {
+        final Input requestedInput = inputQueue.getInput();
+        if (requestedInput == null) {
+            return;
+        }
+        getGame().getAction().runFromUiThread(() -> {
+            if (inputQueue.getInput() != requestedInput) {
+                return;
+            }
+            request.run();
+        });
+    }
+
     @Override
     public void selectButtonOk() {
-        getGame().getAction().runFromUiThread(() -> {
+        runFromUiThreadForCurrentInput(() -> {
             if (macros().isReplaying()) {
                 macros().pauseOrStepPlayback();
                 return;
@@ -2993,7 +3010,7 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
 
     @Override
     public void selectButtonCancel() {
-        getGame().getAction().runFromUiThread(() -> {
+        runFromUiThreadForCurrentInput(() -> {
             if (macros().isReplaying()) {
                 macros().cancelPlayback();
                 return;
@@ -3008,7 +3025,7 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
 
     @Override
     public void useMana(final byte mana) {
-        getGame().getAction().runFromUiThread(() -> {
+        runFromUiThreadForCurrentInput(() -> {
             if (inputQueue.getInput() instanceof InputPayMana ipm) {
                 ipm.useManaFromPool(mana);
             }
@@ -3017,7 +3034,7 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
 
     @Override
     public void selectPlayer(final PlayerView playerView, final ITriggerEvent triggerEvent) {
-        getGame().getAction().runFromUiThread(() -> {
+        runFromUiThreadForCurrentInput(() -> {
             // playback can only replay a player chosen as a target
             if (inputQueue.getInput() instanceof InputSelectTargets) {
                 macros().addRememberedAction(new SelectPlayerAction(playerView, PlayerAction.Prompt.TARGET));
@@ -3029,7 +3046,14 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
     @Override
     public boolean selectCard(final CardView cardView, final List<CardView> otherCardViewsToSelect,
                               final ITriggerEvent triggerEvent) {
-        return getGame().getAction().callWithGameThreadLock(() -> {
+        final Input requestedInput = inputQueue.getInput();
+        if (requestedInput == null) {
+            // During AI work the proxy exposes InputLockUI, while the synchronized input stack is empty.
+            // A card click cannot be accepted then, so avoid waiting for the AI's lock at all.
+            return false;
+        }
+        return getGame().getAction().callFromUiThread(() -> {
+            if (inputQueue.getInput() != requestedInput) return false;
             final PlayerAction.Prompt prompt = currentPrompt();
             final Input input = inputQueue.getInput();
             final boolean selected = inputProxy.selectCard(cardView, otherCardViewsToSelect, triggerEvent);
@@ -3040,7 +3064,7 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
                 macros().addRememberedAction(new SelectCardAction(cardView, prompt, ability));
             }
             return selected;
-        });
+        }, false, 100);
     }
 
     private PlayerAction.Prompt currentPrompt() {
@@ -3053,7 +3077,7 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
 
     @Override
     public void selectStackItem(final StackItemView item) {
-        getGame().getAction().runFromUiThread(() -> {
+        runFromUiThreadForCurrentInput(() -> {
             // stack entries can be picked by the stack-only input, and by the normal targeting input when a spell
             // may target a spell or a permanent (Chaoslace and the like)
             final Input current = inputProxy.getInput();
@@ -3074,7 +3098,7 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
 
     @Override
     public void selectAbility(final SpellAbilityView sa) {
-        getGame().getAction().runFromUiThread(() -> {
+        runFromUiThreadForCurrentInput(() -> {
             if (spellViewCache == null || spellViewCache.isEmpty()) {
                 return;
             }
@@ -3087,7 +3111,7 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
 
     @Override
     public void alphaStrike() {
-        getGame().getAction().runFromUiThread(inputProxy::alphaStrike);
+        runFromUiThreadForCurrentInput(inputProxy::alphaStrike);
     }
 
     // Dev Mode cheat functions

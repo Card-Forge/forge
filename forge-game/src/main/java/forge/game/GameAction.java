@@ -66,9 +66,11 @@ import org.jgrapht.graph.DefaultDirectedGraph;
 import org.jgrapht.graph.DefaultEdge;
 
 import java.util.*;
-import java.util.function.Predicate;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 /**
@@ -100,6 +102,7 @@ public class GameAction {
 
     // Requests from the UI thread, run in order under the game lock by whichever thread gets there first.
     private final Queue<Runnable> uiRequests = new ConcurrentLinkedQueue<>();
+    private final AtomicBoolean uiRequestDrainScheduled = new AtomicBoolean();
 
     /**
      * Runs a request made by the user interface. It never makes the calling thread wait for the game lock, as the
@@ -121,7 +124,15 @@ public class GameAction {
             return;
         }
         uiRequests.add(request);
-        ThreadUtil.invokeInGameThread(() -> runWithGameThreadLock(this::runUiRequests));
+        // Only one worker may wait for this game's lock. Reset the guard after acquiring the lock
+        // but before draining: requests arriving during the drain can then schedule a follow-up
+        // worker, so a request cannot be stranded at the empty-queue transition.
+        if (uiRequestDrainScheduled.compareAndSet(false, true)) {
+            ThreadUtil.invokeInGameThread(() -> runWithGameThreadLock(() -> {
+                uiRequestDrainScheduled.set(false);
+                runUiRequests();
+            }));
+        }
     }
 
     private void runUiRequests() {
@@ -143,6 +154,26 @@ public class GameAction {
     public <T> T callFromUiThread(final Supplier<T> toCall, final T whileBusy) {
         // also succeeds when the calling thread holds the lock already
         if (!gameThreadLock.tryLock()) {
+            return whileBusy;
+        }
+        try {
+            return callWithGameThreadLock(toCall);
+        } finally {
+            gameThreadLock.unlock();
+        }
+    }
+
+    /**
+     * Reads game state from the UI with a bounded wait for brief lock contention.
+     * Returns the supplied fallback when the lock remains busy or the caller is interrupted.
+     */
+    public <T> T callFromUiThread(final Supplier<T> toCall, final T whileBusy, final long timeoutMillis) {
+        try {
+            if (!gameThreadLock.tryLock(timeoutMillis, TimeUnit.MILLISECONDS)) {
+                return whileBusy;
+            }
+        } catch (final InterruptedException e) {
+            Thread.currentThread().interrupt();
             return whileBusy;
         }
         try {

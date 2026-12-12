@@ -27,6 +27,7 @@ import java.util.List;
 import java.util.Random;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.testng.Assert.assertFalse;
 import static org.testng.Assert.assertNotNull;
@@ -122,10 +123,12 @@ public class HumanVsAiThinkingTest {
 
             // what the human can click meanwhile, each from its own UI thread
             final List<String> blocked = new ArrayList<>();
+            final AtomicBoolean selectCardResult = new AtomicBoolean(true);
             final Object[][] calls = {
                     {"selectButtonOk", (Runnable) testedController::selectButtonOk},
                     {"selectButtonCancel", (Runnable) testedController::selectButtonCancel},
                     {"useMana", (Runnable) () -> testedController.useMana((byte) 0)},
+                    {"selectCard", (Runnable) () -> selectCardResult.set(testedController.selectCard(null, null, null))},
                     {"canUndoLastAction", (Runnable) testedController::canUndoLastAction},
                     {"setDisableAutoTriggers", (Runnable) () -> testedController.setDisableAutoTriggers(true)},
             };
@@ -140,6 +143,8 @@ public class HumanVsAiThinkingTest {
                 }
             }
             assertTrue(blocked.isEmpty(), "blocked while the AI was thinking: " + blocked);
+            assertFalse(selectCardResult.get(),
+                    "card selection during InputLockUI must return false rather than wait for the AI lock");
             assertFalse(testedController.getYieldController().getDisableAutoTriggers(),
                     "the request must wait for the game thread, not change state under the AI's decision");
 
