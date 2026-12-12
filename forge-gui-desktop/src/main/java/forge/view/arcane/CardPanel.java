@@ -132,6 +132,7 @@ public class CardPanel extends SkinnedPanel implements CardContainer, IDisposabl
     private CachedCardImage cachedImage;
     private int groupCount;
     private int hotkeyDigit; // 1..9 paints a numbered badge for Ctrl+digit selection; 0 hides
+    private boolean showViewableFaceDown; // draw the real face of a face-down card the local player may look at
     private Font badgeFont;
     private int badgeFontCardWidth; // cardWidth when badgeFont was last computed
 
@@ -248,7 +249,9 @@ public class CardPanel extends SkinnedPanel implements CardContainer, IDisposabl
         final float screenScale = GuiBase.getInterface().getScreenScale();
         int imageWidth = Math.round(imagePanel.getWidth() * screenScale);
         int imageHeight = Math.round(imagePanel.getHeight() * screenScale);
-        cachedImage = new CachedCardImage(card, matchUI.getImageViewers(card), imageWidth, imageHeight) {
+        final CardStateView viewableFace = getViewableFaceDownFace();
+        final String imageKeyOverride = viewableFace != null ? viewableFace.getImageKey() : null;
+        cachedImage = new CachedCardImage(card, matchUI.getImageViewers(card), imageWidth, imageHeight, imageKeyOverride) {
             @Override
             public void onImageFetched() {
                 if (cachedImage != null) {
@@ -605,6 +608,29 @@ public class CardPanel extends SkinnedPanel implements CardContainer, IDisposabl
 
     public int getHotkeyDigit() {
         return hotkeyDigit;
+    }
+
+    /**
+     * Draw face-down cards the local player may look at (e.g. exiled by Scroll Rack) by their real face,
+     * the way the card detail panel does. For dialogs where the player has to tell such cards apart.
+     */
+    public void setShowViewableFaceDown(final boolean show) {
+        if (showViewableFaceDown == show) return;
+        showViewableFaceDown = show;
+        if (card != null) {
+            updateText();
+            updateImage();
+        }
+        repaint();
+    }
+
+    /** The real face to draw instead of the card back, or null to draw the card as it is. */
+    private CardStateView getViewableFaceDownFace() {
+        if (!showViewableFaceDown || card == null || !card.isFaceDown() || !matchUI.mayFlip(card)) {
+            return null;
+        }
+        final CardStateView realFace = card.getAlternateState();
+        return realFace != null && !realFace.getName().isEmpty() ? realFace : null;
     }
 
     public void setHotkeyDigit(final int digit) {
@@ -1039,7 +1065,8 @@ public class CardPanel extends SkinnedPanel implements CardContainer, IDisposabl
         }
 
         // Card name overlay
-        titleText.setText(CardTranslation.getTranslatedName(card.getCurrentState().getName()));
+        final CardStateView viewableFace = getViewableFaceDownFace();
+        titleText.setText(CardTranslation.getTranslatedName((viewableFace != null ? viewableFace : card.getCurrentState()).getName()));
         // Screen readers can't tell if a card is tapped.
         if (isPreferenceEnabled(FPref.UI_SCREENREADER_OPTIMIZE)) {
                 if (this.isTapped()) {
