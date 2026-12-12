@@ -108,6 +108,25 @@ public class MillAiTest extends AITest {
     }
 
     @Test
+    public void collectEvidenceNeedsReachableManaValueInLibrary() {
+        SpellAbility scour = setupScour(40, 40);
+        while (!ai.getCardsIn(ZoneType.Library).isEmpty()) {
+            ai.getZone(ZoneType.Library).remove(ai.getCardsIn(ZoneType.Library).get(0));
+        }
+        for (int i = 0; i < 40; i++) {
+            addCardToZone("Island", ai, ZoneType.Library);
+        }
+        addCardToZone("Spotlight Falcon", ai, ZoneType.Hand);
+        addCardToZone("Island", ai, ZoneType.Graveyard);
+        assertTarget(scour, opponent);
+        addCardToZone("Counterspell", ai, ZoneType.Library);
+        Card militant = addCard("Dryad Militant", opponent);
+        assertTarget(scour, opponent);
+        opponent.getZone(ZoneType.Battlefield).remove(militant);
+        assertTarget(scour, ai);
+    }
+
+    @Test
     public void recognizesLeavingGraveyardBatchTrigger() {
         SpellAbility scour = setupScour(40, 40);
         addCard("Tormod, the Desecrator", ai);

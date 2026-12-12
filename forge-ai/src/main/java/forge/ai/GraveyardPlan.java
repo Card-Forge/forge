@@ -185,8 +185,8 @@ public final class GraveyardPlan {
     }
 
     private static boolean canAdvanceCollectEvidence(final Player player) {
-        return CardLists.getTotalCMC(player.getCardsIn(ZoneType.Library)) > 0
-                || !player.getCardsIn(ZoneType.Graveyard).isEmpty();
+        return player.getCardsIn(ZoneType.Library).stream().anyMatch(card -> card.getCMC() > 0
+                && canReachGraveyard(player, card, ZoneType.Library, false));
     }
 
     private static boolean canUseLeavingGraveyardPayoff(final Player player, final boolean includePrivateZones) {
