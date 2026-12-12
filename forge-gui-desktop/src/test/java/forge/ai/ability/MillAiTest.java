@@ -160,24 +160,30 @@ public class MillAiTest extends AITest {
     }
 
     @Test
-    public void recognizesDescendAndLeavingGraveyardPayoffs() {
+    public void recognizesDescendEightAfterDescendFour() {
         SpellAbility scour = setupScour(40, 40);
         addCardToZone("Akawalli, the Seething Tower", ai, ZoneType.Hand);
-        assertTarget(scour, ai);
         for (int i = 0; i < 4; i++) {
             addCardToZone("Runeclaw Bear", ai, ZoneType.Graveyard);
         }
         assertTarget(scour, ai);
-
+        for (int i = 0; i < 4; i++) {
+            addCardToZone("Runeclaw Bear", ai, ZoneType.Graveyard);
+        }
+        assertTarget(scour, opponent);
     }
 
     @Test
     public void recognizesReusableGraveyardPayoffs() {
         SpellAbility scour = setupScour(40, 40);
-        addCardToZone("Amphin Mutineer", ai, ZoneType.Library);
+        Card mutineer = addCardToZone("Amphin Mutineer", ai, ZoneType.Library);
         assertTarget(scour, ai);
-        addCardToZone("Farm", ai, ZoneType.Library);
+        ai.getZone(ZoneType.Library).remove(mutineer);
+        assertTarget(scour, opponent);
+        Card farm = addCardToZone("Farm", ai, ZoneType.Library);
         assertTarget(scour, ai);
+        ai.getZone(ZoneType.Library).remove(farm);
+        assertTarget(scour, opponent);
     }
 
     @Test
