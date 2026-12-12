@@ -28,7 +28,7 @@ public final class AttackRestrictionDeal {
         private final List<Card> assignedBlockers = new ArrayList<>();
         private final boolean canBeBlocked;
 
-        private Attack(final Card attacker, final Player defender) {
+        private Attack(final Card attacker, final Player defender, final boolean thisTurn) {
             this.attacker = attacker;
             // getAttack includes both combat-damage steps for double strike.
             damage = ComputerUtilCombat.getAttack(attacker);
@@ -38,8 +38,8 @@ public final class AttackRestrictionDeal {
                     || StaticAbilityAssignCombatDamageAsUnblocked.assignCombatDamageAsUnblocked(attacker, true);
             for (final Card blocker : defender.getCreaturesInPlay()) {
                 // A tapped blocker only matters if it can untap during its controller's next untap step.
-                if ((!blocker.isTapped() || blocker.canUntap(defender, true))
-                        && CombatUtil.canBlock(attacker, blocker, true)) {
+                final boolean available = thisTurn ? !blocker.isTapped() : !blocker.isTapped() || blocker.canUntap(defender, true);
+                if (available && CombatUtil.canBlock(attacker, blocker, true)) {
                     compatibleBlockers.add(blocker);
                 }
             }
@@ -111,27 +111,77 @@ public final class AttackRestrictionDeal {
         return poison;
     }
 
+    /** The damage and poison that the attackers get through after the best blocks. */
+    private static final class Estimate {
+        private final int through;
+        private final int poisonThrough;
+
+        private Estimate(final int through, final int poisonThrough) {
+            this.through = through;
+            this.poisonThrough = poisonThrough;
+        }
+
+        private boolean lethal(final Player defender) {
+            if (through >= defender.getLife()) {
+                return true; // the damage that gets through could kill, after legal blocks are assigned
+            }
+            final int poisonToLose = defender.getGame().getRules().getPoisonCountersToLose();
+            return poisonToLose > defender.getPoisonCounters()
+                    && poisonThrough >= poisonToLose - defender.getPoisonCounters();
+        }
+    }
+
     /**
      * @param ai the player who may take the deal
      * @param offerer the player whose permanents ai could not attack after taking it
      * @return whether the deal is worth taking: the attack it gives up is small
      */
     public static boolean worthTaking(final Player ai, final Player offerer) {
+        return worthTaking(ai, offerer, false);
+    }
+
+    /**
+     * @param thisTurn whether the attack that is given up is the one of the current turn (it is declared right after
+     * the choice, so only what can attack now counts) and not the one of the next turn
+     */
+    public static boolean worthTaking(final Player ai, final Player offerer, final boolean thisTurn) {
         if (offerer == null || ai.equals(offerer) || !ai.isOpponentOf(offerer)) {
             return true; // nothing is given up
         }
         if (ai.getOpponents().size() > 1 && !offerer.equals(AiAttackController.choosePreferredDefenderPlayer(ai))) {
             return true; // another opponent is the better target anyway
         }
+        final Estimate estimate = estimate(ai, offerer, thisTurn);
+        if (estimate == null) {
+            return true;
+        }
+        if (estimate.lethal(offerer)) {
+            return false;
+        }
+        return estimate.through < Math.max(3, offerer.getLife() / 4);
+    }
+
+    /** Whether the attack of ai on defender is lethal even after the best blocks, so it should not be given up. */
+    public static boolean attackIsLethal(final Player ai, final Player defender, final boolean thisTurn) {
+        if (defender == null || !ai.isOpponentOf(defender)) {
+            return false;
+        }
+        final Estimate estimate = estimate(ai, defender, thisTurn);
+        return estimate != null && estimate.lethal(defender);
+    }
+
+    /** @return what the creatures of ai can get through against offerer, or null when none of them can attack */
+    private static Estimate estimate(final Player ai, final Player offerer, final boolean thisTurn) {
         // next turn it is untapped and no longer sick: what can attack then is what would stay at home
         final List<Attack> attacks = new ArrayList<>();
         for (final Card c : ai.getCreaturesInPlay()) {
-            if (ComputerUtilCombat.getAttack(c) > 0 && CombatUtil.canAttackNextTurn(c, offerer)) {
-                attacks.add(new Attack(c, offerer));
+            final boolean canAttack = thisTurn ? CombatUtil.canAttack(c, offerer) : CombatUtil.canAttackNextTurn(c, offerer);
+            if (ComputerUtilCombat.getAttack(c) > 0 && canAttack) {
+                attacks.add(new Attack(c, offerer, thisTurn));
             }
         }
         if (attacks.isEmpty()) {
-            return true;
+            return null;
         }
 
         // Process attackers with the fewest legal blocking options first, breaking ties by damage. This avoids
@@ -193,14 +243,6 @@ public final class AttackRestrictionDeal {
             through += damageThrough(attack, offerer);
             poisonThrough += poisonThrough(attack, offerer);
         }
-        if (through >= offerer.getLife()) {
-            return false; // the damage that gets through could kill, after legal blocks are assigned
-        }
-        final int poisonToLose = offerer.getGame().getRules().getPoisonCountersToLose();
-        if (poisonToLose > offerer.getPoisonCounters()
-                && poisonThrough >= poisonToLose - offerer.getPoisonCounters()) {
-            return false; // the poison that gets through could be lethal
-        }
-        return through < Math.max(3, offerer.getLife() / 4);
+        return new Estimate(through, poisonThrough);
     }
 }
