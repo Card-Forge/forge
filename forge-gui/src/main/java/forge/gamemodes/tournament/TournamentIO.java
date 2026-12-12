@@ -1,6 +1,8 @@
 package forge.gamemodes.tournament;
 
 import forge.deck.CardPool;
+import forge.deck.Deck;
+import forge.deck.DeckSection;
 import forge.item.PaperCard;
 import forge.localinstance.properties.ForgeConstants;
 import forge.model.FModel;
@@ -30,8 +32,11 @@ public class TournamentIO {
 
     protected static XmlSerializer getSerializer() {
         final XmlSerializer xStream = new XmlSerializer();
-        // allow any type from the same package
+        // TournamentData also persists the user's deck and the opponent deck list.
         xStream.allowTypesByWildcard(TournamentIO.class.getPackage().getName() + ".*");
+        xStream.allowTypeHierarchy(Deck.class);
+        // Deck stores its sections in an EnumMap, whose enum type is resolved from XML.
+        xStream.allowTypeHierarchy(DeckSection.class);
         xStream.registerConverter(new DeckSectionToXml());
         xStream.aliasPackage("forge.tournament", TournamentIO.class.getPackage().getName());
         return xStream;

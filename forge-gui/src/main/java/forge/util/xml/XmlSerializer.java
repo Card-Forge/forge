@@ -936,7 +936,10 @@ public final class XmlSerializer {
         while (t.isArray()) {
             t = t.getComponentType();
         }
-        if (t.isPrimitive() || isSimple(t) || t == Object.class || isKnownCollection(t)
+        // Enums are scalar values, but their class names can still come from XML (for example
+        // EnumMap's enum-type attribute). Do not let isSimple() implicitly allow every enum;
+        // they must pass the same configured permissions as other application classes.
+        if (t.isPrimitive() || (isSimple(t) && !t.isEnum()) || t == Object.class || isKnownCollection(t)
                 || t.getName().equals("java.util.Arrays$ArrayList")) {
             return true;
         }

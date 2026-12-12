@@ -21,6 +21,7 @@ import static org.testng.Assert.assertTrue;
 
 public class XmlSerializerTest {
     public enum Kind { ONE, TWO }
+    private enum UnlistedKind { ONE }
 
     public interface Effect { }
 
@@ -136,5 +137,20 @@ public class XmlSerializerTest {
     public void rejectsTypesThatAreNotAllowed() throws IOException {
         final String xml = "<holder><any class=\"java.lang.ProcessBuilder\"/></holder>";
         read(new XmlSerializer().processAnnotations(Holder.class), xml, Holder.class);
+    }
+
+    @Test(expectedExceptions = XmlException.class)
+    public void rejectsEnumsThatAreNotAllowed() throws IOException {
+        final String xml = "<holder><kinds class=\"enum-map\" enum-type=\"forge.util.xml.XmlSerializerTest$UnlistedKind\"/></holder>";
+        read(new XmlSerializer().processAnnotations(Holder.class).allowTypeHierarchy(Holder.class), xml, Holder.class);
+    }
+
+    @Test
+    public void acceptsExplicitlyAllowedEnums() throws IOException {
+        final String xml = "<holder><kinds class=\"enum-map\" enum-type=\"forge.util.xml.XmlSerializerTest$Kind\"/></holder>";
+        final XmlSerializer s = new XmlSerializer().processAnnotations(Holder.class)
+                .allowTypeHierarchy(Holder.class).allowTypeHierarchy(Kind.class);
+        final Holder loaded = read(s, xml, Holder.class);
+        assertNotNull(loaded.kinds);
     }
 }
