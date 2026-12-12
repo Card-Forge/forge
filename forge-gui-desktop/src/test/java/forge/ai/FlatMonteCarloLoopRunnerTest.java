@@ -1,9 +1,11 @@
 package forge.ai;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 import forge.ai.simulation.AuraUntapLoopPlan;
+import forge.ai.simulation.ImprintTurnPlan;
 import forge.ai.simulation.DeckPlan;
 import org.testng.AssertJUnit;
 import org.testng.annotations.Test;
@@ -3057,5 +3059,52 @@ public class FlatMonteCarloLoopRunnerTest extends AITest {
         AssertJUnit.assertTrue("the Harbinger puts Kiki-Jiki on top, the Snoops copy themselves, a last one copies the Harbinger"
                 + " for Sling-Gang Lieutenant, the Goblins go\n" + trace + gameStateToString(game),
                 game.isGameOver() || opp.getLife() <= 0);
+    }
+
+    // ---------------------------------------------------------------------------------------- Panoptic Mirror
+
+    @Test(timeOut = 120000)
+    public void theMirrorImprintsTheCheapestExtraTurnItCanPay() {
+        elfDeckWith(0);
+        landsSinceTheTurnBegan("Island", 5);
+        final Card mirror = addCardToZone("Panoptic Mirror", ai, ZoneType.Battlefield);
+        addCardToZone("Time Warp", ai, ZoneType.Hand);
+        addCardToZone("Time Walk", ai, ZoneType.Hand);
+        final SpellAbility step = LoopRunner.next(ai, abilitiesOf(mirror), s -> true);
+        AssertJUnit.assertNotNull("an extra turn at every upkeep for the price of casting it once", step);
+        AssertJUnit.assertEquals("Panoptic Mirror", step.getHostCard().getName());
+        AssertJUnit.assertEquals("the Time Walk, not the dearer Time Warp", Integer.valueOf(2), step.getXManaCostPaid());
+    }
+
+    @Test(timeOut = 120000)
+    public void theMirrorWaitsWhenNoExtraTurnCanBePaid() {
+        elfDeckWith(0);
+        landsSinceTheTurnBegan("Island", 4);
+        final Card mirror = addCardToZone("Panoptic Mirror", ai, ZoneType.Battlefield);
+        addCardToZone("Time Warp", ai, ZoneType.Hand);
+        AssertJUnit.assertNull("Time Warp costs five", LoopRunner.next(ai, abilitiesOf(mirror), s -> true));
+    }
+
+    @Test(timeOut = 120000)
+    public void theMirrorDoesNotImprintAnExtraTurnThatCostsMoreThanMana() {
+        elfDeckWith(0);
+        landsSinceTheTurnBegan("Island", 5);
+        final Card mirror = addCardToZone("Panoptic Mirror", ai, ZoneType.Battlefield);
+        addCardToZone("Savor the Moment", ai, ZoneType.Hand); // the next untap step is skipped
+        addCardToZone("Final Fortune", ai, ZoneType.Hand); // the game is lost at the end of that turn
+        final SpellAbility step = LoopRunner.next(ai, abilitiesOf(mirror), s -> true);
+        AssertJUnit.assertTrue("neither is a turn to take at every upkeep",
+                step == null || !"Panoptic Mirror".equals(step.getHostCard().getName()));
+    }
+
+    @Test(timeOut = 120000)
+    public void theMirrorTakesTheExtraTurnWhenSeveralSpellsHaveThatManaValue() {
+        elfDeckWith(0);
+        final Card mirror = addCardToZone("Panoptic Mirror", ai, ZoneType.Battlefield);
+        final Card counter = addCardToZone("Counterspell", ai, ZoneType.Hand);
+        final Card walk = addCardToZone("Time Walk", ai, ZoneType.Hand);
+        final SpellAbility imprint = abilitiesOf(mirror).get(0);
+        AssertJUnit.assertSame(walk, ImprintTurnPlan.pick(ai, imprint, Arrays.asList(ZoneType.Hand), ZoneType.Exile,
+                Arrays.asList(counter, walk)));
     }
 }
