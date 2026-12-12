@@ -274,7 +274,10 @@ public enum ColumnDef {
      * The deck color column.
      */
     DECK_COLOR("lblColor", "ttColor", 70, true, SortState.ASC,
-            from -> toDeckColor(from.getKey()).getOrderWeight(),
+            from -> {
+                ColorSet color = toDeckColor(from.getKey());
+                return color == null ? -1f : color.getOrderWeight();
+            },
             from -> toDeckColor(from.getKey())),
     /**
      * The deck format column.
@@ -282,7 +285,8 @@ public enum ColumnDef {
     DECK_FORMAT("lblFormat", "ttFormats", 60, false, SortState.DESC,
             from -> {
                 DeckProxy deck = toDeck(from.getKey());
-                if (deck == null) {
+                // generated decks have no fixed card list; reading their formats would build a whole new deck
+                if (deck == null || deck.isGeneratedDeck()) {
                     return -1;
                 }
                 Iterable<GameFormat> all = deck.getExhaustiveFormats();
@@ -296,7 +300,7 @@ public enum ColumnDef {
             },
             from -> {
                 DeckProxy deck = toDeck(from.getKey());
-                if (deck == null) {
+                if (deck == null || deck.isGeneratedDeck()) {
                     return null;
                 }
                 return deck.getFormatsString();
@@ -322,8 +326,15 @@ public enum ColumnDef {
             from -> eventTag(from.getKey(), "eventDate"),
             from -> eventTag(from.getKey(), "eventDate")),
     DECK_AI("lblAI", "lblAIStatus", 38, true, SortState.DESC,
-            from -> toDeck(from.getKey()).getAI().inMainDeck,
-            from -> toDeck(from.getKey()).getAI()),
+            from -> {
+                // generated decks have no fixed card list; reading their AI status would build a whole new deck
+                DeckProxy deck = toDeck(from.getKey());
+                return deck == null || deck.isGeneratedDeck() ? -1 : deck.getAI().inMainDeck;
+            },
+            from -> {
+                DeckProxy deck = toDeck(from.getKey());
+                return deck == null || deck.isGeneratedDeck() ? null : deck.getAI();
+            }),
     DECK_BRACKET("lblBracket", "ttCommanderBracket", 55, true, SortState.ASC,
             from -> {
                 DeckProxy deck = toDeck(from.getKey());
