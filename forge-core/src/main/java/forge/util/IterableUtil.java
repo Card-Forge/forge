@@ -1,5 +1,7 @@
 package forge.util;
 
+import com.google.common.collect.Iterators;
+
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -43,10 +45,9 @@ public class IterableUtil {
     }
 
     public static <T> Iterable<T> filter(final Iterable<?> iterable, final Class<T> desiredType) {
-        return () -> StreamSupport.stream(iterable.spliterator(), false)
-                .filter(desiredType::isInstance)
-                .map(desiredType::cast)
-                .iterator();
+        // Use the source iterator: collections such as FCollection provide snapshot-on-write
+        // iterators, while their List spliterators can still be fail-fast during concurrent changes.
+        return () -> Iterators.filter(iterable.iterator(), desiredType);
     }
 
     public static <T> boolean any(Iterable<T> iterable, Predicate<? super T> test) {
