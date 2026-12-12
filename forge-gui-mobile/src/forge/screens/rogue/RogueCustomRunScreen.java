@@ -4,37 +4,27 @@ import com.badlogic.gdx.utils.Align;
 import forge.Forge;
 import forge.Graphics;
 import forge.gamemodes.rogue.RogueDeck;
-import forge.gamemodes.rogue.RogueMetaProgress;
 import forge.gamemodes.rogue.effect.CustomRunModification;
 import forge.gamemodes.rogue.flow.RogueStart;
 import forge.toolbox.FDisplayObject;
 import forge.util.Localizer;
 import java.util.List;
+import java.util.function.Consumer;
 
 /** The custom run's modifications, ticked as RogueStart.toggle decides. */
 public class RogueCustomRunScreen extends RogueScreen {
     private final RogueNewRunScreen newRun;
     private final Options options = add(new Options());
-    private final RogueButton back;
-    private final RogueButton commander;
+    private final RogueButton done;
     private final RogueButton descension;
-    private final RogueButton start;
 
     RogueCustomRunScreen(RogueNewRunScreen newRun) {
         super(null);
         this.newRun = newRun;
         newRun.setCustom(true);
         Localizer localizer = Localizer.getInstance();
-        back = add(new RogueButton(localizer.getMessage("lblBack"), null, RogueButton.State.NORMAL, () -> {
-            newRun.setCustom(false);
-            Forge.back();
-        }));
-        commander = add(new RogueButton(localizer.getMessage("lblCommander"), null, RogueButton.State.NORMAL, Forge::back));
-        descension = add(new RogueButton("", null, RogueButton.State.NORMAL, () -> {
-            Forge.back();
-            newRun.openDescensionSheet();
-        }));
-        start = add(new RogueButton(localizer.getMessage("lblRogueStartRun"), null, RogueButton.State.MAIN, newRun::begin));
+        done = add(new RogueButton(localizer.getMessage("lblDone"), null, RogueButton.State.MAIN, Forge::back));
+        descension = add(new RogueButton("", null, RogueButton.State.NORMAL, () -> newRun.openDescensionSheet(this::update)));
         update();
     }
 
@@ -43,16 +33,20 @@ public class RogueCustomRunScreen extends RogueScreen {
         update();
     }
 
+    @Override
+    public void onClose(Consumer<Boolean> canCloseCallback) {
+        newRun.setCustom(!newRun.modifications().isEmpty());
+        super.onClose(canCloseCallback);
+    }
+
     private boolean generatedCommander() {
         return newRun.modifications().stream().anyMatch(CustomRunModification::isGeneratedCommander);
     }
 
     private void update() {
         Localizer localizer = Localizer.getInstance();
-        commander.setState(generatedCommander() ? RogueButton.State.DISABLED : RogueButton.State.NORMAL);
         descension.setText(localizer.getMessage("lblRogueDescensionLevel",
             newRun.descension() == 0 ? localizer.getMessage("lblOff") : String.valueOf(newRun.descension())));
-        start.setState(newRun.selection().canBegin(RogueMetaProgress.getInstance()) ? RogueButton.State.MAIN : RogueButton.State.DISABLED);
     }
 
     @Override
@@ -62,16 +56,14 @@ public class RogueCustomRunScreen extends RogueScreen {
 
     @Override
     protected List<List<RogueButton>> buttonRows() {
-        return List.of(List.of(back, commander, descension, start));
+        return List.of(List.of(descension, done));
     }
 
     @Override
     protected List<RogueButton> wideRow() {
-        back.weight(0.8f);
-        commander.weight(1.4f);
         descension.weight(1.2f);
-        start.weight(1.6f);
-        return List.of(back, commander, descension, start);
+        done.weight(1.4f);
+        return List.of(descension, done);
     }
 
     private float headerHeight() {

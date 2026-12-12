@@ -761,6 +761,17 @@ public class ImageCache {
         return Forge.getAssets().getTextureFilter();
     }
 
+    /**
+     * Load parameter for card, token and booster images that other views (e.g. Adventure reward and
+     * shop actors) queue on the AssetManager directly instead of through {@link #getImage}.
+     * On iOS, downloaded images under Documents/cache must be decoded through {@link CardTextureData}:
+     * the stock FileHandle-based loader cannot reliably read them, so the texture never arrives and the
+     * card draws black. Other platforms and bundled images keep the stock texture filter.
+     */
+    public static TextureParameter textureParameterFor(String fileName) {
+        return cardTextureParameter(fileName, true);
+    }
+
     private static boolean isDownloadedCardImage(String absolutePath) {
         return GuiBase.isIOS() && absolutePath.contains("/Documents/cache");
     }

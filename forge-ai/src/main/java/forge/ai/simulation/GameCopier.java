@@ -218,6 +218,12 @@ public class GameCopier {
         newGame.getAction().checkStateEffects(true); //ensure state based effects and triggers are updated
         newGame.getTriggerHandler().resetActiveTriggers();
 
+        // The combat was copied while continuous effects were still undone, so a card that is not a creature right now
+        // (a god without devotion) was listed as a possible attacker. Rebuild the constraints now they are applied.
+        if (newGame.getPhaseHandler().getCombat() != null) {
+            newGame.getPhaseHandler().getCombat().refreshAttackConstraints();
+        }
+
         if (copyStack)
             copyStack(origGame, newGame, gameObjectMap);
 
