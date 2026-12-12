@@ -4187,6 +4187,11 @@ public class AiController {
             if (tinkered != null) {
                 return tinkered;
             }
+            final Card turnPick = destination == ZoneType.Exile && origin.contains(ZoneType.Hand)
+                    ? forge.ai.simulation.ImprintTurnPlan.pick(player, sa, origin, destination, fetchList) : null;
+            if (turnPick != null) {
+                return turnPick; // Panoptic Mirror: the extra turn is what the copy at every upkeep is for
+            }
             final Card rampPick = destination == ZoneType.Battlefield && origin.contains(ZoneType.Library)
                     ? RampPlan.nextPick(player, fetchList, Math.max(1, AbilityUtils.calculateAmount(sa.getHostCard(),
                     sa.getParamOrDefault("ChangeNum", "1"), sa))) : null;

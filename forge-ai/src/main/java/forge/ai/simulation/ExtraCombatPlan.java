@@ -88,6 +88,9 @@ public final class ExtraCombatPlan {
      * Ashaya, Soul of the Wild makes it so).
      */
     private static boolean damageEngine(final Card c) {
+        if (attachedEngine(c)) {
+            return true;
+        }
         for (final Trigger t : c.getTriggers()) {
             final String mode = t.getParam("Mode");
             if (!"DamageDone".equals(mode) && !"DamageDoneOnce".equals(mode) || !addsACombat(t)) {
@@ -103,8 +106,61 @@ public final class ExtraCombatPlan {
         return false;
     }
 
+    /**
+     * A creature that carries an Aura or Equipment of its controller's whose trigger adds a combat when the carrier deals combat
+     * damage to a player (Breath of Fury). One that sacrifices the carrier needs another creature of the AI's that can attack in
+     * the combat it adds: otherwise the creature is lost for a combat with nobody in it (and without a creature to move to, the
+     * Aura adds no combat at all).
+     */
+    static boolean attachedEngine(final Card c) {
+        if (c == null || !c.isCreature() || c.getController() == null) {
+            return false;
+        }
+        try {
+            for (final Card attachment : c.getAttachedCards()) {
+                if (!c.getController().equals(attachment.getController())) {
+                    continue;
+                }
+                for (final Trigger t : attachment.getTriggers()) {
+                    final String source = String.valueOf(t.getParam("ValidSource"));
+                    if (!"DamageDone".equals(t.getParam("Mode")) || !"Player".equals(t.getParam("ValidTarget"))
+                            || !"True".equals(t.getParam("CombatDamage")) || !addsACombat(t)
+                            || !source.contains("AttachedBy") && !source.contains("EnchantedBy") && !source.contains("EquippedBy")) {
+                        continue;
+                    }
+                    return !sacrificesTheCarrier(t) || anotherAttacker(c);
+                }
+            }
+        } catch (final RuntimeException e) {
+            return false;
+        }
+        return false;
+    }
+
+    private static boolean sacrificesTheCarrier(final Trigger t) {
+        for (SpellAbility sa = t.ensureAbility(); sa != null; sa = sa.getSubAbility()) {
+            if (sa.getApi() == ApiType.SacrificeAll || sa.getApi() == ApiType.Sacrifice) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Whether the controller has another creature that will be able to attack in the combat that follows. */
+    private static boolean anotherAttacker(final Card c) {
+        for (final Card other : c.getController().getCreaturesInPlay()) {
+            if (other != c && !other.isSick() && !other.isPhasedOut() && other.getNetCombatDamage() > 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** An engine that has to deal its damage to a player to add the combat. */
     private static boolean mustConnect(final Card c) {
+        if (attachedEngine(c)) {
+            return true;
+        }
         for (final Trigger t : c.getTriggers()) {
             if ("DamageDone".equals(t.getParam("Mode")) && "Player".equals(t.getParam("ValidTarget")) && addsACombat(t)) {
                 return true;
