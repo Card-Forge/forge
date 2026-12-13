@@ -117,6 +117,8 @@ public class DeckSerializer {
         d.setComment(dh.getComment());
         d.setDeckFormat(dh.getDeckType());
         d.setSourceUrl(dh.getSourceUrl());
+        d.setReleaseSet(dh.getReleaseSet());
+        d.setReleaseDate(dh.getReleaseDate());
         d.setAiHints(dh.getAiHints());
         d.getTags().addAll(dh.getTags());
         d.setDraftNotes(dh.getDraftNotes());
