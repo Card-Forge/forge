@@ -31,6 +31,7 @@ import org.apache.commons.lang3.tuple.Pair;
 
 import java.io.ObjectStreamException;
 import java.io.Serial;
+import java.time.LocalDate;
 import java.util.*;
 import java.util.Map.Entry;
 import java.util.stream.Collectors;
@@ -66,6 +67,9 @@ public class Deck extends DeckBase implements Iterable<Entry<DeckSection, CardPo
     private Map<String, List<String>> loadedSections = null;
     private DeckFormat deckFormat;
     private String sourceUrl;
+    /** From a precon's file. Not saved or cloned, so a user's copy is dated by its own file. */
+    private transient String releaseSet;
+    private transient LocalDate releaseDate;
     private String lastCardArtPreferenceUsed = "";
     private Boolean lastCardArtOptimisationOptionUsed = null;
     private transient int lastPrintExclusionVersion;
@@ -775,6 +779,22 @@ public class Deck extends DeckBase implements Iterable<Entry<DeckSection, CardPo
 
     public String getSourceUrl() {
         return sourceUrl;
+    }
+
+    public void setReleaseSet(String releaseSet0) {
+        releaseSet = releaseSet0;
+    }
+
+    public String getReleaseSet() {
+        return releaseSet;
+    }
+
+    public void setReleaseDate(LocalDate releaseDate0) {
+        releaseDate = releaseDate0;
+    }
+
+    public LocalDate getReleaseDate() {
+        return releaseDate;
     }
 
     public void setAiHints(String aiHintsInfo) {

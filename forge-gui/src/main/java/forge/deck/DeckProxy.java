@@ -23,6 +23,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.ImmutablePair;
 import org.apache.commons.lang3.tuple.Pair;
 
+import java.time.ZoneId;
 import java.util.*;
 import java.util.Map.Entry;
 import java.util.function.Function;
@@ -90,6 +91,20 @@ public class DeckProxy implements InventoryItem {
     public String getSourceUrl() {
         final Deck sourceDeck = getDeck();
         return sourceDeck == null ? null : sourceDeck.getSourceUrl();
+    }
+
+    /** For a precon, its release date. Otherwise its file's last write time, or 0. */
+    public long getLastModified() {
+        final Deck source = deck instanceof PreconDeck precon ? precon.getDeck() : deck instanceof Deck d ? d : null;
+        if (source != null && source.getReleaseDate() != null) {
+            return source.getReleaseDate().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli();
+        }
+        final String releaseSet = deck instanceof PreconDeck precon ? precon.getEdition() : source != null ? source.getReleaseSet() : null;
+        if (releaseSet != null) {
+            final CardEdition released = StaticData.instance().getEditions().get(releaseSet);
+            return released == null ? 0 : released.getDate().getTime();
+        }
+        return deck instanceof DeckBase saved ? saved.getLastModified() : 0;
     }
 
     public CardEdition getEdition() {

@@ -1406,7 +1406,7 @@ public class AiController {
             if (tideSafe.size() >= min && tideSafe.size() < validCards.size()) {
                 return chooseCardsToDiscard(min, max, tideSafe, sa);
             }
-            final CardCollection alurenSafe = forge.ai.simulation.AlurenPlan.withoutKeys(player, validCards);
+            final CardCollection alurenSafe = AlurenPlan.withoutKeys(player, validCards);
             if (alurenSafe.size() >= min && alurenSafe.size() < validCards.size()) {
                 return chooseCardsToDiscard(min, max, alurenSafe, sa); // the pieces of the Aluren kill are kept
             }
@@ -2134,18 +2134,18 @@ public class AiController {
         {
             // Khalni Heart Expedition: cast first, reached by a fetch land, fed with land entries, activated at three counters
             // (for every AI, not only Flat Monte Carlo: the classic land choice prefers a fetch land for the thinning)
-            final SpellAbility ramp = forge.ai.simulation.RampPlan.expeditionStep(player, this::loopApproved, this::landEntersTapped);
+            final SpellAbility ramp = RampPlan.expeditionStep(player, this::loopApproved, this::landEntersTapped);
             if (ramp != null) {
-                forge.ai.simulation.VetoLog.note(player, "ramp-plan | " + ramp.getHostCard().getName());
+                VetoLog.note(player, "ramp-plan | " + ramp.getHostCard().getName());
                 return singleSpellAbilityList(ramp);
             }
         }
 
         {
             // Malevolent Rumble and the like: the spell whose token pays for the next one goes first
-            final SpellAbility tokenMana = forge.ai.simulation.RampPlan.tokenManaStep(player, this::loopApproved);
+            final SpellAbility tokenMana = RampPlan.tokenManaStep(player, this::loopApproved);
             if (tokenMana != null) {
-                forge.ai.simulation.VetoLog.note(player, "token-mana-first | " + tokenMana.getHostCard().getName());
+                VetoLog.note(player, "token-mana-first | " + tokenMana.getHostCard().getName());
                 return singleSpellAbilityList(tokenMana);
             }
         }
@@ -2154,11 +2154,11 @@ public class AiController {
         if (landsWannaPlay != null && !landsWannaPlay.isEmpty() && flatMonteCarloActive()) {
             // landfall: a landfall permanent the lands in play already pay for is cast first, so the land triggers it.
             // Only a payoff the AI wants to cast goes first: the land is never held for a spell it is needed to cast
-            final List<SpellAbility> payoffs = forge.ai.simulation.LandfallGuard.payoffsFirst(player);
+            final List<SpellAbility> payoffs = LandfallGuard.payoffsFirst(player);
             if (!payoffs.isEmpty()) {
                 final SpellAbility first = chooseSpellAbilityToPlayFromList(payoffs, false);
                 if (first != null) {
-                    forge.ai.simulation.VetoLog.note(player, "landfall-payoff-before-land | " + first.getHostCard().getName());
+                    VetoLog.note(player, "landfall-payoff-before-land | " + first.getHostCard().getName());
                     return singleSpellAbilityList(first);
                 }
             }
@@ -2488,7 +2488,7 @@ public class AiController {
                 }
             }
             // Basalt Monolith with Rings of Brighthearth: the Monolith taps again with its own untap on the stack
-            final SpellAbility ringsTap = forge.ai.simulation.StackLoops.response(player, top,
+            final SpellAbility ringsTap = StackLoops.response(player, top,
                     ComputerUtilAbility.getSpellAbilities(cards, player), this::loopApproved);
             if (ringsTap != null) {
                 return ringsTap;
@@ -4186,6 +4186,11 @@ public class AiController {
                     ? VaultLoop.tinkerPick(player, fetchList) : null; // Tinker: the vault or its key, whatever the deck's plan
             if (tinkered != null) {
                 return tinkered;
+            }
+            final Card turnPick = destination == ZoneType.Exile && origin.contains(ZoneType.Hand)
+                    ? ImprintTurnPlan.pick(player, sa, origin, destination, fetchList) : null;
+            if (turnPick != null) {
+                return turnPick; // Panoptic Mirror: the extra turn is what the copy at every upkeep is for
             }
             final Card rampPick = destination == ZoneType.Battlefield && origin.contains(ZoneType.Library)
                     ? RampPlan.nextPick(player, fetchList, Math.max(1, AbilityUtils.calculateAmount(sa.getHostCard(),
