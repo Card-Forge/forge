@@ -624,7 +624,7 @@ public class AiReportScenarioTest extends AITest {
         animate.setActivatingPlayer(owner);
         final List<SpellAbility> payment = ComputerUtilMana.getManaAbilitiesToPayWithHost(
                 ComputerUtilMana.calculateManaCost(animate.getPayCosts(), animate, owner, true, 0, false),
-                animate, owner, false, new CardCollection(), null, new CardCollection(), new CardCollection());
+                animate, owner, false, new CardCollection(), null, new CardCollection(), new CardCollection(), 0);
         if (payment == null || payment.size() != 1 || !payment.get(0).isManaAbility()
                 || payment.get(0).getHostCard() != factory) {
             return "the Factory's own mana ability was not selected to pay: " + payment;
@@ -5206,10 +5206,64 @@ public class AiReportScenarioTest extends AITest {
         // the Elf is already reserved, so only the second mana ability can be activated
         final List<SpellAbility> payment = ComputerUtilMana.getManaAbilitiesToPayCost(
                 ComputerUtilMana.calculateManaCost(animate.getPayCosts(), animate, c.ai, true, 0, false),
-                animate, c.ai, false, new CardCollection(), null, new CardCollection(elf), new CardCollection());
+                animate, c.ai, false, new CardCollection(), null, new CardCollection(elf), new CardCollection(), 0);
 
         AssertJUnit.assertNotNull("the second mana ability can use the same creature", payment);
         AssertJUnit.assertSame(working, payment.get(0).getHostCard());
+    }
+
+    private static final String PAY_LIFE_MANA =
+            "AB$ Mana | Cost$ T PayLife<1> | Produced$ C | SpellDescription$ Add {C}.";
+
+    private static long projectedGolems(final Player player) {
+        return AiAttackController.getPotentialCombatCreatures(player).stream()
+                .filter(k -> k.isCreature() && "Darksteel Relic".equals(k.getName())).count();
+    }
+
+    /** Life paid for one projection is gone for the next, whether it paid for mana or for the animation itself. */
+    @Test
+    public void combatForecastDoesNotSpendTheSameLifeTwice() {
+        for (final String where : List.of("host mana", "other mana", "activation cost")) {
+            for (final int life : new int[] {2, 3}) {
+                final Game game = initAndCreateGame();
+                final Ctx c = new Ctx(game);
+                for (int i = 0; i < 2; i++) {
+                    final Card golem = c.bf("Darksteel Relic", c.ai);
+                    addAbility(golem, golemAnimation("activation cost".equals(where) ? "PayLife<1>" : "1"));
+                    if ("host mana".equals(where)) {
+                        addAbility(golem, PAY_LIFE_MANA);
+                    } else if ("other mana".equals(where)) {
+                        addAbility(c.bf("Darksteel Pendant", c.ai), PAY_LIFE_MANA);
+                    }
+                }
+                c.ai.setLife(life, null);
+                game.getAction().checkStateEffects(true);
+
+                AssertJUnit.assertEquals(where + " at " + life + " life", life - 1, projectedGolems(c.ai));
+            }
+        }
+    }
+
+    /** The other sources can't spend the life that the host's own mana ability needs. */
+    @Test
+    public void hostManaCountsLifeTogetherWithOtherSources() {
+        final Game game = initAndCreateGame();
+        final Ctx c = new Ctx(game);
+        final Card golem = c.bf("Darksteel Relic", c.ai);
+        addAbility(golem, golemAnimation("2"));
+        addAbility(golem, PAY_LIFE_MANA);
+        addAbility(c.bf("Darksteel Relic", c.ai), PAY_LIFE_MANA);
+        game.getAction().checkStateEffects(true);
+        final SpellAbility animate = animateAbility(golem);
+        animate.setActivatingPlayer(c.ai);
+
+        for (final int life : new int[] {2, 3}) {
+            c.ai.setLife(life, null);
+            final List<SpellAbility> payment = ComputerUtilMana.getManaAbilitiesToPayWithHost(
+                    ComputerUtilMana.calculateManaCost(animate.getPayCosts(), animate, c.ai, true, 0, false),
+                    animate, c.ai, false, new CardCollection(), null, new CardCollection(), new CardCollection(), 0);
+            AssertJUnit.assertEquals("two 1-life sources at " + life + " life", life > 2, payment != null);
+        }
     }
 
     @Test

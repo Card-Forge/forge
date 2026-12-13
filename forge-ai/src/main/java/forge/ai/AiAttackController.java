@@ -58,6 +58,7 @@ import forge.util.collect.FCollection;
 import forge.util.collect.FCollectionView;
 
 import org.apache.commons.lang3.ObjectUtils;
+import org.apache.commons.lang3.mutable.MutableInt;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.*;
@@ -212,6 +213,7 @@ public class AiAttackController {
         // payment sources carry over: what paid for one projection is not free for the next
         final CardCollection usedManaSources = new CardCollection();
         final List<Mana> usedFloatingMana = new ArrayList<>();
+        final MutableInt committedLife = new MutableInt();
         final CardCollection tappedCombatants = new CardCollection(reservedTappedCards);
         final CardCollection sacrificedCombatants = new CardCollection(reservedSacrificedCards);
         final Map<Card, Card> projectedCreatures = new HashMap<>();
@@ -230,7 +232,7 @@ public class AiAttackController {
                 if (!canActivateForForecast(sa, player)) {
                     continue;
                 }
-                if (!reserveProjectedCombatResources(player, sa, usedManaSources, usedFloatingMana,
+                if (!reserveProjectedCombatResources(player, sa, usedManaSources, usedFloatingMana, committedLife,
                         tappedCombatants, sacrificedCombatants, projectedCreatures, defenders)) {
                     if (sacrificedCombatants.contains(c)) {
                         break;
@@ -266,7 +268,7 @@ public class AiAttackController {
                 if (!transformedCopy.isCreature()) {
                     continue;
                 }
-                if (!reserveProjectedCombatResources(player, sa, usedManaSources, usedFloatingMana,
+                if (!reserveProjectedCombatResources(player, sa, usedManaSources, usedFloatingMana, committedLife,
                         tappedCombatants, sacrificedCombatants, projectedCreatures, defenders)) {
                     if (sacrificedCombatants.contains(c)) {
                         break;
@@ -294,12 +296,12 @@ public class AiAttackController {
         return ComputerUtilCost.canPayCost(sa, player, false) || ComputerUtilMana.getManaAbilitiesToPayWithHost(
                 ComputerUtilMana.calculateManaCost(sa.getPayCosts(), sa, player, true, 0, false),
                 sa, player, false, new CardCollection(), null,
-                new CardCollection(), new CardCollection()) != null;
+                new CardCollection(), new CardCollection(), 0) != null;
     }
 
     // reserves what the activation consumes; nothing is kept when any part of the cost fails
     private static boolean reserveProjectedCombatResources(final Player player, final SpellAbility ability,
-            final CardCollection usedManaSources, final List<Mana> usedFloatingMana,
+            final CardCollection usedManaSources, final List<Mana> usedFloatingMana, final MutableInt committedLife,
             final CardCollection tappedCombatants, final CardCollection sacrificedCombatants,
             final Map<Card, Card> projectedCreatures, final List<Card> projectedCombatants) {
         final Card source = ability.getHostCard();
@@ -307,6 +309,11 @@ public class AiAttackController {
         if (ability.getPayCosts().hasTapCost() && tappedCombatants.contains(source)) {
             return false;
         }
+        // life paid by earlier projections can't be paid again
+        if (!ComputerUtilMana.canPayTestLifeCost(player, ability, committedLife.intValue())) {
+            return false;
+        }
+        int lifeSpent = committedLife.intValue() + ComputerUtilMana.getLifeCost(ability);
         final CardCollection tappedForActivation = new CardCollection(tappedCombatants);
         // choose tap-type costs first so those creatures cannot also tap for mana
         if (!ComputerUtilCost.checkTapTypeCost(player, ability.getPayCosts(), source, ability, tappedForActivation)) {
@@ -334,12 +341,12 @@ public class AiAttackController {
         try {
             manaPayment = ComputerUtilMana.getManaAbilitiesToPayCost(
                     cost, ability, player, false, unavailableSources, newlyUsedFloatingMana,
-                    tappedForActivation, sacrificedCombatants);
+                    tappedForActivation, sacrificedCombatants, lifeSpent);
             if (manaPayment == null) {
                 newlyUsedFloatingMana.clear();
                 manaPayment = ComputerUtilMana.getManaAbilitiesToPayWithHost(
                         cost, ability, player, false, unavailableSources, newlyUsedFloatingMana,
-                        tappedForActivation, sacrificedCombatants);
+                        tappedForActivation, sacrificedCombatants, lifeSpent);
             }
         } finally {
             // leave the real mana pool as it was
@@ -355,6 +362,7 @@ public class AiAttackController {
         final CardCollection newlySacrificedCombatants = new CardCollection();
         for (final SpellAbility manaAbility : manaPayment) {
             final Card manaSource = manaAbility.getHostCard();
+            lifeSpent += ComputerUtilMana.getLifeCost(manaAbility);
             if (!ManaSacrifice.canUseAgainInTest(player, manaAbility)) {
                 newlyUsedManaSources.add(manaSource);
             }
@@ -409,6 +417,7 @@ public class AiAttackController {
         // commit only now that the whole cost is payable
         usedManaSources.addAll(newlyUsedManaSources);
         usedFloatingMana.addAll(newlyUsedFloatingMana);
+        committedLife.setValue(lifeSpent);
         sacrificedCombatants.addAll(newlySacrificedCombatants);
         tappedCombatants.addAll(tappedForActivation);
 

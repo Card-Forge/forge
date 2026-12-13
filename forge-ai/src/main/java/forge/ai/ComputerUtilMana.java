@@ -167,16 +167,16 @@ public class ComputerUtilMana {
     public static List<SpellAbility> getManaAbilitiesToPayCost(final ManaCostBeingPaid cost, final SpellAbility sa,
             final Player ai, final boolean effect, final Collection<Card> unavailableSources,
             final List<Mana> floatingManaSpent, final Collection<Card> reservedTappedCards,
-            final Collection<Card> reservedSacrificedCards) {
+            final Collection<Card> reservedSacrificedCards, final int reservedLife) {
         return payManaCost(new ManaCostBeingPaid(cost), sa, ai, true, true, effect, unavailableSources,
-                floatingManaSpent, reservedTappedCards, reservedSacrificedCards);
+                floatingManaSpent, reservedTappedCards, reservedSacrificedCards, reservedLife);
     }
 
     // like above, but the host also uses its own mana ability, e.g. a lone Mishra's Factory animating itself
     public static List<SpellAbility> getManaAbilitiesToPayWithHost(final ManaCostBeingPaid cost, final SpellAbility sa,
             final Player ai, final boolean effect, final Collection<Card> unavailableSources,
             final List<Mana> floatingManaSpent, final Collection<Card> reservedTappedCards,
-            final Collection<Card> reservedSacrificedCards) {
+            final Collection<Card> reservedSacrificedCards, final int reservedLife) {
         final Card host = sa.getHostCard();
         // the host can't be tapped both for the ability's own cost and for mana
         if (unavailableSources.contains(host) || sa.getPayCosts().hasTapCost()) {
@@ -188,7 +188,7 @@ public class ComputerUtilMana {
             manaAbility.setActivatingPlayer(ai);
             if (getManaToActivate(manaAbility) > 0 || !manaAbility.canPlay() || !manaAbility.checkRestrictions(ai)
                     || !activeManaPart(manaAbility).getManaPart().meetsManaRestrictions(sa)
-                    || !ComputerUtilCost.checkLifeCost(ai, manaAbility.getPayCosts(), host, 1, manaAbility)
+                    || !canPayTestLifeCost(ai, manaAbility, reservedLife)
                     || !takesOnlyFromHost(manaAbility.getPayCosts())) {
                 continue;
             }
@@ -200,7 +200,7 @@ public class ComputerUtilMana {
             final List<Mana> candidateFloatingMana = floatingManaSpent == null ? null : new ArrayList<>();
             final List<SpellAbility> payment = remaining.isPaid() ? new ArrayList<>()
                     : getManaAbilitiesToPayCost(remaining, sa, ai, effect, withoutHost, candidateFloatingMana,
-                            reservedTappedCards, reservedSacrificedCards);
+                            reservedTappedCards, reservedSacrificedCards, reservedLife + getLifeCost(manaAbility));
             if (payment != null) {
                 payment.add(manaAbility);
                 if (floatingManaSpent != null && candidateFloatingMana != null) {
@@ -837,13 +837,14 @@ public class ComputerUtilMana {
     private static List<SpellAbility> payManaCost(final ManaCostBeingPaid cost, final SpellAbility sa, final Player ai,
             final boolean test, final boolean checkPlayable, final boolean effect) {
         return payManaCost(cost, sa, ai, test, checkPlayable, effect, Collections.emptySet(), null,
-                Collections.emptySet(), Collections.emptySet());
+                Collections.emptySet(), Collections.emptySet(), 0);
     }
 
     private static List<SpellAbility> payManaCost(final ManaCostBeingPaid cost, final SpellAbility sa, final Player ai,
             final boolean test, final boolean checkPlayable, final boolean effect,
             final Collection<Card> unavailableSources, final List<Mana> floatingManaSpent,
-            final Collection<Card> reservedTappedCards, final Collection<Card> reservedSacrificedCards) {
+            final Collection<Card> reservedTappedCards, final Collection<Card> reservedSacrificedCards,
+            final int reservedLife) {
         // caps can't change a test's result, and trials reset a half-paid filter cost or an offering or emerge choice
         final Map<Card, Integer> caps = test || cost.isPaid() || sa.isManaAbility() || sa.isOffering() || sa.isEmerge()
                 ? Collections.emptyMap() : counterSources(ai);
@@ -853,16 +854,16 @@ public class ComputerUtilMana {
             caps.replaceAll((c, n) -> 0);
             // usually the other sources pay it all
             if (payManaCost(new ManaCostBeingPaid(cost), sa, ai, true, checkPlayable, effect, caps, true, unavailableSources,
-                    null, reservedTappedCards, reservedSacrificedCards) == null) {
+                    null, reservedTappedCards, reservedSacrificedCards, reservedLife) == null) {
                 caps.putAll(full);
                 if (payManaCost(new ManaCostBeingPaid(cost), sa, ai, true, checkPlayable, effect, caps, true, unavailableSources,
-                        null, reservedTappedCards, reservedSacrificedCards) != null) {
+                        null, reservedTappedCards, reservedSacrificedCards, reservedLife) != null) {
                     for (final Map.Entry<Card, Integer> source : caps.entrySet()) {
                         final int max = source.getValue();
                         int cap = 0;
                         source.setValue(cap);
                         while (cap < max && payManaCost(new ManaCostBeingPaid(cost), sa, ai, true, checkPlayable, effect, caps, true, unavailableSources,
-                                null, reservedTappedCards, reservedSacrificedCards) == null) {
+                                null, reservedTappedCards, reservedSacrificedCards, reservedLife) == null) {
                             source.setValue(++cap);
                         }
                     }
@@ -870,13 +871,14 @@ public class ComputerUtilMana {
             }
         }
         return payManaCost(cost, sa, ai, test, checkPlayable, effect, caps, false, unavailableSources, floatingManaSpent,
-                reservedTappedCards, reservedSacrificedCards);
+                reservedTappedCards, reservedSacrificedCards, reservedLife);
     }
 
     private static List<SpellAbility> payManaCost(final ManaCostBeingPaid cost, final SpellAbility sa, final Player ai, final boolean test,
             boolean checkPlayable, boolean effect, final Map<Card, Integer> counterXCaps, final boolean trial,
             final Collection<Card> unavailableSources, final List<Mana> floatingManaSpent,
-            final Collection<Card> reservedTappedCards, final Collection<Card> reservedSacrificedCards) {
+            final Collection<Card> reservedTappedCards, final Collection<Card> reservedSacrificedCards,
+            final int reservedLife) {
         if ((sa.isOffering() && sa.getSacrificedAsOffering() == null) || (sa.isEmerge() && sa.getSacrificedAsEmerge() == null)) {
             // nothing was chosen
             return null;
@@ -934,7 +936,7 @@ public class ComputerUtilMana {
         final CardCollection hand = otherCardsInHand(ai, sa);
 
         int testEnergyPool = ai.getCounters(CounterEnumType.ENERGY);
-        int testLifeSpent = 0;
+        int testLifeSpent = reservedLife;
         ManaCostShard toPay = null;
         List<SpellAbility> saExcludeList = new ArrayList<>();
         // the lands that cost life to tap (Manabarbs and its kin): none in nearly every game
@@ -2690,8 +2692,8 @@ public class ComputerUtilMana {
         return 99;
     }
 
-    /** Life paid by a mana ability (Channel and effects like it). */
-    private static int getLifeCost(final SpellAbility sa) {
+    // life paid to activate an ability, e.g. a mana ability like Channel
+    static int getLifeCost(final SpellAbility sa) {
         if (sa == null || sa.getPayCosts() == null) {
             return 0;
         }
@@ -2742,7 +2744,7 @@ public class ComputerUtilMana {
      * Test payments do not actually change life totals, so account for life committed to earlier activations here.
      * Otherwise a repeatable source such as Channel either gets used only once or appears to have unlimited life.
      */
-    private static boolean canPayTestLifeCost(final Player player, final SpellAbility sa, final int lifeAlreadySpent) {
+    static boolean canPayTestLifeCost(final Player player, final SpellAbility sa, final int lifeAlreadySpent) {
         final int lifeCost = getLifeCost(sa);
         if (lifeCost <= 0) {
             return true;
