@@ -50,6 +50,88 @@ public class MillAiTest extends AITest {
     }
 
     @Test
+    public void graveyardSelfReturnNeedsPlausibleSpellSupport() {
+        SpellAbility scour = setupScour(40, 40);
+        replaceOwnLibraryWithIslands();
+        Card phoenix = addCardToZone("Arclight Phoenix", ai, ZoneType.Library);
+        assertTarget(scour, opponent);
+        addCardToZone("Lightning Bolt", ai, ZoneType.Hand);
+        assertTarget(scour, opponent);
+        addCardToZone("Shock", ai, ZoneType.Hand);
+        assertTarget(scour, ai);
+        Card rest = addCard("Rest in Peace", opponent);
+        assertTarget(scour, opponent);
+        opponent.getZone(ZoneType.Battlefield).remove(rest);
+        ai.getZone(ZoneType.Library).remove(phoenix);
+        addCardToZone("Arclight Phoenix", ai, ZoneType.Graveyard);
+        int supported = GraveyardPlan.fuelValue(ai);
+        ai.getZone(ZoneType.Hand).remove(ai.getCardsIn(ZoneType.Hand).stream()
+                .filter(card -> card.getName().equals("Shock")).findFirst().orElseThrow());
+        AssertJUnit.assertTrue(supported > GraveyardPlan.fuelValue(ai));
+    }
+
+    @Test
+    public void graveyardSelfReturnNeedsEligibleExileFuel() {
+        SpellAbility scour = setupScour(40, 40);
+        replaceOwnLibraryWithIslands();
+        Card ichorid = addCardToZone("Ichorid", ai, ZoneType.Library);
+        addCardToZone("Runeclaw Bear", ai, ZoneType.Library);
+        assertTarget(scour, opponent);
+        Card fuel = addCardToZone("Typhoid Rats", ai, ZoneType.Library);
+        assertTarget(scour, ai);
+        ai.getZone(ZoneType.Library).remove(fuel);
+        ai.getZone(ZoneType.Library).remove(ichorid);
+        addCardToZone("Ichorid", ai, ZoneType.Graveyard);
+        int unsupported = GraveyardPlan.fuelValue(ai);
+        addCardToZone("Typhoid Rats", ai, ZoneType.Graveyard);
+        AssertJUnit.assertTrue(GraveyardPlan.fuelValue(ai) > unsupported);
+    }
+
+    @Test
+    public void unconditionalGraveyardSelfReturnIsUseful() {
+        SpellAbility scour = setupScour(40, 40);
+        replaceOwnLibraryWithIslands();
+        Card squee = addCardToZone("Squee, Goblin Nabob", ai, ZoneType.Library);
+        assertTarget(scour, ai);
+        ai.getZone(ZoneType.Library).remove(squee);
+        addCardToZone("Reassembling Skeleton", ai, ZoneType.Library);
+        assertTarget(scour, ai);
+    }
+
+    @Test
+    public void unsupportedGraveyardConditionsAreNotAssumedUseful() {
+        SpellAbility scour = setupScour(40, 40);
+        replaceOwnLibraryWithIslands();
+        Card phoenix = addCardToZone("Darklight Phoenix", ai, ZoneType.Library);
+        assertTarget(scour, opponent);
+        ai.getZone(ZoneType.Library).remove(phoenix);
+        addCardToZone("Bridge from Below", ai, ZoneType.Library);
+        assertTarget(scour, opponent);
+    }
+
+    @Test
+    public void graveyardSelfReturnCanUseSpellSupportInLibrary() {
+        SpellAbility scour = setupScour(40, 40);
+        replaceOwnLibraryWithIslands();
+        addCardToZone("Arclight Phoenix", ai, ZoneType.Library);
+        addCardToZone("Lightning Bolt", ai, ZoneType.Hand);
+        addCardToZone("Shock", ai, ZoneType.Library);
+        assertTarget(scour, ai);
+    }
+
+    @Test
+    public void graveyardSelfReturnDoesNotCountACastTwice() {
+        SpellAbility scour = setupScour(40, 40);
+        replaceOwnLibraryWithIslands();
+        addCardToZone("Arclight Phoenix", ai, ZoneType.Library);
+        addCardToZone("Lightning Bolt", ai, ZoneType.Hand);
+        ai.getGame().getStack().getSpellsCastThisTurn().add(scour);
+        assertTarget(scour, opponent);
+        addCardToZone("Shock", ai, ZoneType.Hand);
+        assertTarget(scour, ai);
+    }
+
+    @Test
     public void spellPayoffsNeedReachableSpells() {
         SpellAbility scour = setupScour(40, 40);
         replaceOwnLibraryWithIslands();

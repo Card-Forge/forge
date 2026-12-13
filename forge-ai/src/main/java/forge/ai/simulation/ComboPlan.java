@@ -1243,34 +1243,7 @@ public final class ComboPlan {
      * and Prized Amalgam trigger from the graveyard). Read from the card, not from a list of names.
      */
     public static boolean worksFromGraveyard(final Card c) {
-        if (c == null || c.isLand()) {
-            return false;
-        }
-        if (ComputerUtilAbility.hasGraveyardReuseKeyword(c)) {
-            return true;
-        }
-        for (final Trigger t : c.getTriggers()) {
-            if (t.getActiveZone() != null && t.getActiveZone().contains(ZoneType.Graveyard)) {
-                return true;
-            }
-        }
-        for (final ReplacementEffect r : c.getReplacementEffects()) {
-            if (r.getActiveZone() != null && r.getActiveZone().contains(ZoneType.Graveyard)) {
-                return true;
-            }
-        }
-        for (final StaticAbility s : c.getStaticAbilities()) {
-            if (s.getActiveZone() != null && s.getActiveZone().contains(ZoneType.Graveyard)) {
-                return true;
-            }
-        }
-        for (final SpellAbility sa : c.getSpellAbilities()) {
-            if (sa.isActivatedAbility() && sa.getRestrictions() != null
-                    && sa.getRestrictions().getZone() == ZoneType.Graveyard) {
-                return true;
-            }
-        }
-        return false;
+        return ComputerUtilAbility.worksFromGraveyard(c);
     }
 
     /**
