@@ -172,11 +172,24 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
         return player == null ? null : player.getView();
     }
 
-    private record SimpleSerializableMapping(int id, String string) implements Serializable {
+    private record SimpleSerializableMapping(int id, String string) implements Serializable  {
 
         @Override
         public String toString() {
             return string;
+        }
+    }
+
+    private record CardViewSerializableMapping(int id, String string, CardView view) implements Serializable, IHasCardView  {
+
+        @Override
+        public String toString() {
+            return string;
+        }
+
+        @Override
+        public CardView getCardView() {
+            return view;
         }
     }
 
@@ -1619,8 +1632,8 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
 
     @Override
     public StaticAbility chooseAbilityToModifyWith(List<StaticAbility> abilities, String message) {
-        List<SimpleSerializableMapping> abilityMapping = abilities.stream().map(s -> new SimpleSerializableMapping(s.getId(), s.toString())).collect(Collectors.toList());
-        SimpleSerializableMapping stm = getGui().oneOrNone(message, abilityMapping);
+        List<CardViewSerializableMapping> abilityMapping = abilities.stream().map(s -> new CardViewSerializableMapping(s.getId(), s.toString(), s.getCardView())).collect(Collectors.toList());
+        CardViewSerializableMapping stm = getGui().oneOrNone(message, abilityMapping);
         return stm != null ? abilities.stream().filter(st -> st.getId() == stm.id).findAny().orElse(null) : null;
     }
 
@@ -2459,8 +2472,8 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
         String prompt = Localizer.getInstance().getMessage(isCostReduction ? "lblChooseCostReduction" : "lblChooseAbilityToPlay");
         if (!GuiBase.isNetPlay(getGui())) //non network game don't need serialization
             return getGui().one(prompt, possibleStatics);
-        List<SimpleSerializableMapping> abilityMapping = possibleStatics.stream().map(s -> new SimpleSerializableMapping(s.getId(), s.toString())).collect(Collectors.toList());
-        SimpleSerializableMapping stm = getGui().one(prompt, abilityMapping);
+        List<CardViewSerializableMapping> abilityMapping = possibleStatics.stream().map(s -> new CardViewSerializableMapping(s.getId(), s.toString(), s.getCardView())).collect(Collectors.toList());
+        CardViewSerializableMapping stm = getGui().one(prompt, abilityMapping);
         return possibleStatics.stream().filter(st -> st.getId() == stm.id).findAny().orElse(first);
     }
 
