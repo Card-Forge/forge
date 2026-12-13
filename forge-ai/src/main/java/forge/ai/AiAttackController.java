@@ -200,8 +200,7 @@ public class AiAttackController {
                 if (sa.isCrew() && !ComputerUtilCost.checkTapTypeCost(player, sa.getPayCosts(), c, sa, tappedForActivation)) {
                     continue;
                 }
-                if (!ComputerUtilCost.canPayCost(sa, player, false)
-                        || !sa.getRestrictions().checkOtherRestrictions(c, sa, player)) {
+                if (!canActivateForForecast(sa, player)) {
                     continue;
                 }
                 if (!reserveProjectedCombatResources(player, sa, tappedForActivation, usedManaSources,
@@ -226,7 +225,8 @@ public class AiAttackController {
                     break;
                 }
             }
-            defenders.removeAll(tappedCombatants);
+            // creatures tapped to pay are gone from the forecast; a projected one stays in it, marked as tapped
+            defenders.removeIf(d -> tappedCombatants.contains(d) && !projectedCreatures.containsKey(d));
             defenders.removeAll(sacrificedCombatants);
 
             // Transform (e.g. Incubator tokens). Use the same mana-source accounting as for animation.
@@ -235,8 +235,7 @@ public class AiAttackController {
                     break;
                 }
                 sa.setActivatingPlayer(player);
-                if (!ComputerUtilCost.canPayCost(sa, player, false)
-                        || !sa.getRestrictions().checkOtherRestrictions(c, sa, player)) {
+                if (!canActivateForForecast(sa, player)) {
                     continue;
                 }
                 final Card transformedCopy = ComputerUtilCombat.canTransform(c);
@@ -266,6 +265,17 @@ public class AiAttackController {
         return defenders;
     }
 
+    /** Whether the player could legally activate the ability now (timing, phase, limits, "can't activate") and pay it. */
+    private static boolean canActivateForForecast(final SpellAbility sa, final Player player) {
+        if (!sa.canPlay() || !sa.checkRestrictions(sa.getHostCard(), player)) {
+            return false;
+        }
+        // canPayCost never counts the host's own mana ability
+        return ComputerUtilCost.canPayCost(sa, player, false) || ComputerUtilMana.getManaAbilitiesToPayWithHost(
+                ComputerUtilMana.calculateManaCost(sa.getPayCosts(), sa, player, true, 0, false),
+                sa, player, false, new CardCollection()) != null;
+    }
+
     /**
      * Reserves the real mana sources selected for a projected animation/transform. Prefer other mana sources first,
      * but allow the permanent being animated to pay as a last resort and mark the resulting creature tapped.
@@ -284,15 +294,12 @@ public class AiAttackController {
         unavailableSources.addAll(tappedForActivation);
 
         // Don't spend the permanent's own mana ability when another source can pay. If no other source works,
-        // retry with the host available; its tap/sacrifice cost is then reflected in the projected combat state.
+        // let the host pay; its tap/sacrifice cost is then reflected in the projected combat state.
         final Card source = ability.getHostCard();
-        final boolean canUseHostMana = !unavailableSources.contains(source);
-        unavailableSources.add(source);
         List<SpellAbility> manaPayment = ComputerUtilMana.getManaAbilitiesToPayCost(
                 cost, ability, player, false, unavailableSources);
-        if (manaPayment == null && canUseHostMana) {
-            unavailableSources.remove(source);
-            manaPayment = ComputerUtilMana.getManaAbilitiesToPayCost(cost, ability, player, false, unavailableSources);
+        if (manaPayment == null) {
+            manaPayment = ComputerUtilMana.getManaAbilitiesToPayWithHost(cost, ability, player, false, unavailableSources);
         }
         if (manaPayment == null) {
             return false;
@@ -332,10 +339,11 @@ public class AiAttackController {
         tappedCombatants.addAll(tappedForActivation);
 
         for (final Card tapped : tappedForActivation) {
-            projectedCombatants.remove(tapped);
             final Card projected = projectedCreatures.get(tapped);
             if (projected != null) {
                 projected.setTapped(true);
+            } else {
+                projectedCombatants.remove(tapped);
             }
         }
         for (final Card sacrificed : sacrificedCombatants) {

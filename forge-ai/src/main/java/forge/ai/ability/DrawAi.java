@@ -92,7 +92,8 @@ public class DrawAi extends SpellAbilityAi {
 
     private static boolean peaceInOurTimeDraw(final Player ai, final SpellAbility sa) {
         final Card host = sa.getHostCard();
-        final Player defender = AiAttackController.choosePreferredDefenderPlayer(ai);
+        // judge the attack on the opponent the combat logic would pick, which also weighs monarch, initiative and life loss
+        final Player defender = AiAttackController.choosePreferredDefenderPlayer(ai, true);
         final boolean thisTurn = ai.getGame().getPhaseHandler().isPlayerTurn(ai);
         if (AttackRestrictionDeal.attackIsLethal(ai, defender, thisTurn)) {
             return false;

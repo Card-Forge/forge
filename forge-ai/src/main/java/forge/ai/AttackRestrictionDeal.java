@@ -169,11 +169,22 @@ public final class AttackRestrictionDeal {
         private final int poisonThrough;
         /** Whether one attacking commander reaches 21 commander damage, counting what it has already dealt. */
         private final boolean commanderLethal;
+        /** Whether one attacking commander gets a large enough part of what it still needs to reach 21. */
+        private final boolean commanderProgress;
 
-        private Estimate(final int through, final int poisonThrough, final boolean commanderLethal) {
+        private Estimate(final int through, final int poisonThrough, final boolean commanderLethal,
+                final boolean commanderProgress) {
             this.through = through;
             this.poisonThrough = poisonThrough;
             this.commanderLethal = commanderLethal;
+            this.commanderProgress = commanderProgress;
+        }
+
+        /** Whether the attack advances any way of winning enough to be worth more than a card. */
+        private boolean significant(final Player defender) {
+            final int poisonLeft = defender.getGame().getRules().getPoisonCountersToLose() - defender.getPoisonCounters();
+            return commanderProgress || isSignificant(through, defender.getLife())
+                    || isSignificant(poisonThrough, poisonLeft);
         }
 
         private boolean lethal(final Player defender) {
@@ -187,6 +198,14 @@ public final class AttackRestrictionDeal {
             return poisonToLose > defender.getPoisonCounters()
                     && poisonThrough >= poisonToLose - defender.getPoisonCounters();
         }
+    }
+
+    /**
+     * The same bar for life, poison and commander damage: at least a quarter of what the defender has left before losing
+     * that way, and never less than 3.
+     */
+    private static boolean isSignificant(final int amount, final int left) {
+        return amount >= Math.max(3, left / 4);
     }
 
     /**
@@ -231,7 +250,7 @@ public final class AttackRestrictionDeal {
         if (estimate.lethal(offerer)) {
             return false;
         }
-        return estimate.through < Math.max(3, offerer.getLife() / 4);
+        return !estimate.significant(offerer);
     }
 
     /** Whether the attack of ai on defender is lethal even after the best blocks, so it should not be given up. */
@@ -340,6 +359,7 @@ public final class AttackRestrictionDeal {
         int through = 0;
         int poisonThrough = 0;
         boolean commanderLethal = false;
+        boolean commanderProgress = false;
         final boolean commanderDamage = commanderDamageApplies(offerer);
         for (final Attack attack : attacks) {
             through += lifeDamageThrough(attack, offerer);
@@ -348,10 +368,14 @@ public final class AttackRestrictionDeal {
                 // commander damage is kept per commander and, unlike life, is not reduced by what the others deal
                 final Card commander = attack.attacker.getRealCommander();
                 final int damage = combatDamageThrough(attack, offerer);
-                commanderLethal |= commander != null && damage > 0
-                        && offerer.getCommanderDamage(commander) + damage >= COMMANDER_DAMAGE_TO_LOSE;
+                if (commander != null && damage > 0) {
+                    // each commander has its own total: what it dealt before shrinks what is left to deal
+                    final int left = COMMANDER_DAMAGE_TO_LOSE - offerer.getCommanderDamage(commander);
+                    commanderLethal |= damage >= left;
+                    commanderProgress |= isSignificant(damage, left);
+                }
             }
         }
-        return new Estimate(through, poisonThrough, commanderLethal);
+        return new Estimate(through, poisonThrough, commanderLethal, commanderProgress);
     }
 }

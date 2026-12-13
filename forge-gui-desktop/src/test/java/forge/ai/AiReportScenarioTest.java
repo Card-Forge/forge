@@ -29,6 +29,7 @@ import forge.game.Game;
 import forge.game.GameObject;
 import forge.game.card.Card;
 import forge.game.card.CardCollection;
+import forge.game.combat.CombatUtil;
 import forge.game.card.CounterEnumType;
 import forge.game.card.CounterType;
 import forge.game.combat.Combat;
@@ -601,6 +602,44 @@ public class AiReportScenarioTest extends AITest {
             return null;
         }
         return shouldDraw ? "declined the card although the attack it gives up is small or the counter wins" : "took the card" + c.trace;
+    }
+
+    /**
+     * The only mana source of the player is a Mishra's Factory: its own mana ability has to be chosen to animate it,
+     * and the creature that results is tapped, so it can neither attack nor block.
+     * @return null when the forecast shows exactly that
+     */
+    private static String factoryPaysForItself(final Ctx c, final Player owner) {
+        final Card factory = owner.getCardsIn(ZoneType.Battlefield).stream()
+                .filter(k -> "Mishra's Factory".equals(k.getName())).findFirst().orElseThrow();
+        final SpellAbility animate = animateAbility(factory);
+        animate.setActivatingPlayer(owner);
+        final List<SpellAbility> payment = ComputerUtilMana.getManaAbilitiesToPayWithHost(
+                ComputerUtilMana.calculateManaCost(animate.getPayCosts(), animate, owner, true, 0, false),
+                animate, owner, false, new CardCollection());
+        if (payment == null || payment.size() != 1 || !payment.get(0).isManaAbility()
+                || payment.get(0).getHostCard() != factory) {
+            return "the Factory's own mana ability was not selected to pay: " + payment;
+        }
+        final Card projected = AiAttackController.getPotentialCombatCreatures(owner).stream()
+                .filter(k -> k.isCreature() && "Mishra's Factory".equals(k.getName())).findFirst().orElse(null);
+        if (projected == null) {
+            return "the animated Factory is missing from the forecast";
+        }
+        final Player enemy = owner.getWeakestOpponent();
+        if (!projected.isTapped() || CombatUtil.canAttack(projected, enemy) || CombatUtil.canBlock(projected)) {
+            return "a Factory that paid for itself must not be able to attack or block";
+        }
+        return null;
+    }
+
+    private static SpellAbility animateAbility(final Card card) {
+        for (final SpellAbility sa : card.getSpellAbilities()) {
+            if (sa.getApi() == ApiType.Animate) {
+                return sa;
+            }
+        }
+        throw new AssertionError(card + " has no animate ability");
     }
 
     private static boolean hasTreasure(final Ctx c) {
@@ -2618,14 +2657,11 @@ public class AiReportScenarioTest extends AITest {
                     peaceBoard.apply(0, false).run(c);
                     c.opp.setLife(3, null);
                     c.bf("Hill Giant", c.ai);
-                    c.bf("Mishra's Factory", c.opp); // the Factory is the opponent's only mana source
+                    c.bf("Mishra's Factory", c.opp); // the opponent's only mana source
                 },
                 c -> {
-                    final boolean factoryCanBlock = AiAttackController.getPotentialCombatCreatures(c.opp).stream()
-                            .anyMatch(k -> k.isCreature() && !k.isTapped()
-                                    && "Mishra's Factory".equals(k.getName()));
-                    return factoryCanBlock ? "setup: the Factory was incorrectly projected as an untapped blocker"
-                            : peaceTrigger(c, false);
+                    final String failure = factoryPaysForItself(c, c.opp);
+                    return failure != null ? failure : peaceTrigger(c, false);
                 }));
         l.add(new Scenario("peace-animated-factory-can-attack-this-turn",
                 "Peace in Our Time: the AI includes its own animated Mishra's Factory in the current-turn attack when another land pays", Fid.APPROX, "COMBAT_BEGIN", true,
@@ -2647,15 +2683,29 @@ public class AiReportScenarioTest extends AITest {
                 c -> {
                     peaceBoard.apply(0, false).run(c);
                     c.opp.setLife(2, null);
-                    c.bf("Mishra's Factory", c.ai); // the Factory is the AI's only mana source
+                    c.bf("Mishra's Factory", c.ai); // the AI's only mana source
                 },
                 c -> {
-                    final boolean factoryCanAttack = AiAttackController.getPotentialCombatCreatures(c.ai).stream()
-                            .anyMatch(k -> k.isCreature() && !k.isTapped()
-                                    && "Mishra's Factory".equals(k.getName()));
-                    return factoryCanAttack ? "setup: the Factory was incorrectly projected as an untapped attacker"
-                            : peaceTrigger(c, true);
+                    final String failure = factoryPaysForItself(c, c.ai);
+                    return failure != null ? failure : peaceTrigger(c, true);
                 }));
+        l.add(new Scenario("peace-nonlethal-infect", "Peace in Our Time: 8 Infect damage against 1 poison counter is not lethal but is worth more than a card", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> { peaceBoard.apply(0, false).run(c); c.opp.setLife(40, null); c.opp.setCounters(CounterEnumType.POISON, 1);
+                       final Card giant = c.bf("Hill Giant", c.ai); giant.addIntrinsicKeyword("Infect"); giant.setBasePower(8); },
+                c -> peaceTrigger(c, false)));
+        l.add(new Scenario("peace-small-infect", "Peace in Our Time: control, 2 Infect damage is a small attack, so the AI draws", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> { peaceBoard.apply(0, false).run(c); c.opp.setLife(40, null);
+                       final Card bears = c.bf("Grizzly Bears", c.ai); bears.addIntrinsicKeyword("Infect"); },
+                c -> peaceTrigger(c, true)));
+        l.add(new Scenario("peace-commander-damage-progress", "Peace in Our Time: 3 more damage from a commander that already dealt 10 is real progress towards 21", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> { peaceBoard.apply(0, false).run(c); c.opp.setLife(40, null);
+                       final Card giant = c.bf("Hill Giant", c.ai); giant.setCommander(true); c.opp.addCommanderDamage(giant, 10); },
+                c -> peaceTrigger(c, false)));
+        l.add(new Scenario("peace-commander-damage-per-commander", "Peace in Our Time: control, damage dealt by another commander does not count for the attacking one", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> { peaceBoard.apply(0, false).run(c); c.opp.setLife(40, null);
+                       final Card other = c.bf("Grizzly Bears", c.ai); other.setCommander(true); other.setTapped(true); c.opp.addCommanderDamage(other, 10);
+                       c.bf("Hill Giant", c.ai).setCommander(true); },
+                c -> peaceTrigger(c, true)));
         l.add(new Scenario("peace-commander-fresh", "Peace in Our Time: control, the same commander with no damage dealt yet is a small attack against 40 life, so the AI draws", Fid.APPROX, "COMBAT_BEGIN", true,
                 c -> { peaceBoard.apply(0, false).run(c); c.opp.setLife(40, null); c.bf("Hill Giant", c.ai).setCommander(true); },
                 c -> peaceTrigger(c, true)));
@@ -4805,6 +4855,75 @@ public class AiReportScenarioTest extends AITest {
         } finally {
             forge.util.MyRandom.setRandom(previousRandom);
         }
+    }
+
+    @Test
+    public void peaceInOurTimeJudgesTheAttackOnTheMonarch() {
+        // the default choice is the opponent on lower life, against whom 3 damage is worth keeping; combat goes for the
+        // monarch on 20 life instead, against whom it is not, so the card is taken
+        peaceAgainstCombatDefender(true, 14, 20, true);
+    }
+
+    @Test
+    public void peaceInOurTimeJudgesTheAttackOnTheInitiativeHolder() {
+        // against the opponent on lower life (the default choice) a 2 power Infect attacker is not worth keeping; combat
+        // goes for the initiative holder, whom its 2 poison counters would kill
+        peaceAgainstCombatDefender(false, 14, 20, false);
+    }
+
+    private void peaceAgainstCombatDefender(final boolean monarch, final int lowLife, final int otherLife,
+            final boolean shouldDraw) {
+        final Game game = initAndCreateThreePlayerGame();
+        game.AI_FLAT_MONTE_CARLO = FLAT_MC;
+        game.AI_TIMEOUT = 10;
+        final Ctx c = new Ctx(game);
+        final Player special = game.getPlayers().get(2);
+        game.getPhaseHandler().devModeSet(PhaseType.COMBAT_BEGIN, c.ai);
+        c.lib("Plains", 10, c.ai);
+        c.bf("Peace in Our Time", c.ai);
+        final Card attacker = c.bf(monarch ? "Hill Giant" : "Grizzly Bears", c.ai);
+        c.opp.setLife(lowLife, null);
+        special.setLife(otherLife, null);
+        if (monarch) {
+            game.getAction().becomeMonarch(special, null);
+        } else {
+            attacker.addIntrinsicKeyword("Infect");
+            special.setCounters(CounterEnumType.POISON, 8);
+            game.getAction().takeInitiative(special, null);
+            c.resolveAll(); // venturing into Undercity
+        }
+        game.getAction().checkStateEffects(true);
+
+        AssertJUnit.assertSame("setup: the default policy should prefer the opponent on lower life",
+                c.opp, AiAttackController.choosePreferredDefenderPlayer(c.ai));
+        AssertJUnit.assertSame("setup: the combat policy should prefer the other opponent",
+                special, AiAttackController.choosePreferredDefenderPlayer(c.ai, true));
+        AssertJUnit.assertNull(peaceTrigger(c, shouldDraw));
+    }
+
+    @Test
+    public void combatForecastRespectsSorceryTiming() {
+        final Game game = initAndCreateGame();
+        final Ctx c = new Ctx(game);
+        final Card factory = c.bf("Mishra's Factory", c.ai);
+        c.bf("Mountain", c.ai);
+        final java.util.function.BooleanSupplier projected = () -> AiAttackController.getPotentialCombatCreatures(c.ai)
+                .stream().anyMatch(k -> k.isCreature() && "Mishra's Factory".equals(k.getName()));
+
+        game.getPhaseHandler().devModeSet(PhaseType.COMBAT_BEGIN, c.ai);
+        game.getAction().checkStateEffects(true);
+        AssertJUnit.assertTrue("an instant-speed animation counts at beginning of combat", projected.getAsBoolean());
+        game.getPhaseHandler().devModeSet(PhaseType.COMBAT_BEGIN, c.opp);
+        AssertJUnit.assertTrue("an instant-speed animation counts in an opponent's combat", projected.getAsBoolean());
+
+        animateAbility(factory).getRestrictions().setSorcerySpeed(true);
+        AssertJUnit.assertFalse("a sorcery-speed animation is not available in an opponent's combat",
+                projected.getAsBoolean());
+        game.getPhaseHandler().devModeSet(PhaseType.COMBAT_BEGIN, c.ai);
+        AssertJUnit.assertFalse("a sorcery-speed animation is not available at beginning of combat",
+                projected.getAsBoolean());
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN1, c.ai);
+        AssertJUnit.assertTrue("control: the same ability counts in the main phase", projected.getAsBoolean());
     }
 
     @Test

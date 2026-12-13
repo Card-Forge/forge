@@ -172,6 +172,43 @@ public class ComputerUtilMana {
         return payManaCost(new ManaCostBeingPaid(cost), sa, ai, true, true, effect, unavailableSources);
     }
 
+    /**
+     * Payment in which the host of the ability also taps (or otherwise uses) its own mana ability. Normal payment never
+     * picks the host's mana, but a combat forecast has to know that e.g. a lone Mishra's Factory can animate itself.
+     *
+     * @return the mana abilities used, including the host's, or null when this can't pay either
+     */
+    public static List<SpellAbility> getManaAbilitiesToPayWithHost(final ManaCostBeingPaid cost, final SpellAbility sa,
+            final Player ai, final boolean effect, final Collection<Card> unavailableSources) {
+        final Card host = sa.getHostCard();
+        // the host can't be tapped both for the ability's own cost and for mana
+        if (unavailableSources.contains(host) || sa.getPayCosts().hasTapCost()) {
+            return null;
+        }
+        final Collection<Card> withoutHost = new CardCollection(unavailableSources);
+        withoutHost.add(host);
+        for (final SpellAbility manaAbility : getAIPlayableMana(host)) {
+            manaAbility.setActivatingPlayer(ai);
+            if (getManaToActivate(manaAbility) > 0 || !manaAbility.canPlay() || !manaAbility.checkRestrictions(ai)
+                    || !activeManaPart(manaAbility).getManaPart().meetsManaRestrictions(sa)
+                    || !ComputerUtilCost.checkLifeCost(ai, manaAbility.getPayCosts(), host, 1, manaAbility)) {
+                continue;
+            }
+            final ManaCostBeingPaid remaining = new ManaCostBeingPaid(cost);
+            payMultipleMana(remaining, predictMana(manaAbility, ai, ManaCostShard.GENERIC), ai);
+            if (remaining.getConvertedManaCost() >= cost.getConvertedManaCost()) {
+                continue; // it produces nothing this cost can use
+            }
+            final List<SpellAbility> payment = remaining.isPaid() ? new ArrayList<>()
+                    : getManaAbilitiesToPayCost(remaining, sa, ai, effect, withoutHost);
+            if (payment != null) {
+                payment.add(manaAbility);
+                return payment;
+            }
+        }
+        return null;
+    }
+
     private static Integer scoreManaProducingCard(final Card card) {
         int score = 0;
 
