@@ -164,7 +164,8 @@ public final class AttackRestrictionDeal {
     /** The same formats that Player.addDamage leaves commander damage out for. */
     private static boolean commanderDamageApplies(final Player defender) {
         final GameRules rules = defender.getGame().getRules();
-        return !(rules.hasAppliedVariant(GameType.Oathbreaker) || rules.hasAppliedVariant(GameType.TinyLeaders)
+        return rules.hasAppliedVariant(GameType.Commander)
+                && !(rules.hasAppliedVariant(GameType.Oathbreaker) || rules.hasAppliedVariant(GameType.TinyLeaders)
                 || rules.hasAppliedVariant(GameType.Brawl) || rules.hasAppliedVariant(GameType.DuelCommander));
     }
 

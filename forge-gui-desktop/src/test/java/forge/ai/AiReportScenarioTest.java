@@ -2560,17 +2560,18 @@ public class AiReportScenarioTest extends AITest {
                 c -> { peaceBoard.apply(11, true).run(c); c.opp.setLife(5, null); c.bf("Hill Giant", 3, c.ai); },
                 c -> peaceTrigger(c, false)));
         l.add(new Scenario("peace-commander-damage-lethal", "Peace in Our Time: a commander that has dealt 19 damage already kills with 3 more, whatever the life total", Fid.APPROX, "COMBAT_BEGIN", true,
-                c -> { peaceBoard.apply(0, false).run(c); c.opp.setLife(40, null);
+                c -> { peaceBoard.apply(0, false).run(c); c.game.getRules().addAppliedVariant(forge.game.GameType.Commander); c.opp.setLife(40, null);
                        final Card giant = c.bf("Hill Giant", c.ai); giant.setCommander(true); c.opp.addCommanderDamage(giant, 19); },
                 c -> peaceTrigger(c, false)));
         l.add(new Scenario("peace-commander-infect-damage-lethal", "Peace in Our Time: 18 previous commander damage plus 3 Infect damage is lethal without reaching the poison limit", Fid.APPROX, "COMBAT_BEGIN", true,
-                c -> { peaceBoard.apply(0, false).run(c); c.opp.setLife(40, null);
+                c -> { peaceBoard.apply(0, false).run(c); c.game.getRules().addAppliedVariant(forge.game.GameType.Commander); c.opp.setLife(40, null);
                        final Card giant = c.bf("Hill Giant", c.ai); giant.addIntrinsicKeyword("Infect"); giant.setCommander(true);
                        c.opp.addCommanderDamage(giant, 18); },
                 c -> peaceTrigger(c, false)));
         l.add(new Scenario("peace-commander-trample-attack-trigger-lethal", "Peace in Our Time: a blocked trampling commander gets its predicted attack-trigger bonus before commander damage is checked", Fid.APPROX, "COMBAT_BEGIN", true,
                 c -> {
                     peaceBoard.apply(0, false).run(c);
+                    c.game.getRules().addAppliedVariant(forge.game.GameType.Commander);
                     c.opp.setLife(40, null);
                     final Card commander = c.bf("Grizzly Bears", c.ai);
                     commander.addIntrinsicKeyword("Trample");
@@ -2600,6 +2601,7 @@ public class AiReportScenarioTest extends AITest {
                 "Peace in Our Time: a Battle-only attack pump is not predicted when attacking a player", Fid.APPROX, "COMBAT_BEGIN", true,
                 c -> {
                     peaceBoard.apply(0, false).run(c);
+                    c.game.getRules().addAppliedVariant(forge.game.GameType.Commander);
                     c.opp.setLife(40, null);
                     final Card frontliner = c.bf("Thrashing Frontliner", c.ai);
                     frontliner.setCommander(true);
@@ -2702,20 +2704,24 @@ public class AiReportScenarioTest extends AITest {
                        final Card bears = c.bf("Grizzly Bears", c.ai); bears.addIntrinsicKeyword("Infect"); },
                 c -> peaceTrigger(c, true)));
         l.add(new Scenario("peace-commander-damage-progress", "Peace in Our Time: 3 more damage from a commander that already dealt 10 is real progress towards 21", Fid.APPROX, "COMBAT_BEGIN", true,
-                c -> { peaceBoard.apply(0, false).run(c); c.opp.setLife(40, null);
+                c -> { peaceBoard.apply(0, false).run(c); c.game.getRules().addAppliedVariant(forge.game.GameType.Commander); c.opp.setLife(40, null);
                        final Card giant = c.bf("Hill Giant", c.ai); giant.setCommander(true); c.opp.addCommanderDamage(giant, 10); },
                 c -> peaceTrigger(c, false)));
         l.add(new Scenario("peace-commander-damage-per-commander", "Peace in Our Time: control, damage dealt by another commander does not count for the attacking one", Fid.APPROX, "COMBAT_BEGIN", true,
-                c -> { peaceBoard.apply(0, false).run(c); c.opp.setLife(40, null);
+                c -> { peaceBoard.apply(0, false).run(c); c.game.getRules().addAppliedVariant(forge.game.GameType.Commander); c.opp.setLife(40, null);
                        final Card other = c.bf("Grizzly Bears", c.ai); other.setCommander(true); other.setTapped(true); c.opp.addCommanderDamage(other, 10);
                        c.bf("Hill Giant", c.ai).setCommander(true); },
                 c -> peaceTrigger(c, true)));
         l.add(new Scenario("peace-commander-fresh", "Peace in Our Time: control, the same commander with no damage dealt yet is a small attack against 40 life, so the AI draws", Fid.APPROX, "COMBAT_BEGIN", true,
-                c -> { peaceBoard.apply(0, false).run(c); c.opp.setLife(40, null); c.bf("Hill Giant", c.ai).setCommander(true); },
+                c -> { peaceBoard.apply(0, false).run(c); c.game.getRules().addAppliedVariant(forge.game.GameType.Commander); c.opp.setLife(40, null); c.bf("Hill Giant", c.ai).setCommander(true); },
                 c -> peaceTrigger(c, true)));
         l.add(new Scenario("peace-commander-damage-not-applied", "Peace in Our Time: control, Brawl has no commander damage, so 19 dealt before changes nothing", Fid.APPROX, "COMBAT_BEGIN", true,
                 c -> { peaceBoard.apply(0, false).run(c); c.opp.setLife(40, null); c.game.getRules().addAppliedVariant(forge.game.GameType.Brawl);
                        final Card giant = c.bf("Hill Giant", c.ai); giant.setCommander(true); c.opp.addCommanderDamage(giant, 19); },
+                c -> peaceTrigger(c, true)));
+        l.add(new Scenario("peace-commander-damage-constructed", "Peace in Our Time: Constructed does not use commander damage as a loss condition", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> { peaceBoard.apply(0, false).run(c); c.opp.setLife(40, null);
+                       final Card giant = c.bf("Hill Giant", c.ai); giant.setCommander(true); c.opp.addCommanderDamage(giant, 18); },
                 c -> peaceTrigger(c, true)));
         // ---- the real cards that offer "take X, then you can't attack me": The Second Doctor, Orzhov Advokist, Willie Lumpkin
         final java.util.function.Function<Ctx, SpellAbility> doctor = c -> c.bf("The Second Doctor", c.opp).getTriggers().get(0).ensureAbility();
@@ -4903,6 +4909,54 @@ public class AiReportScenarioTest extends AITest {
         AssertJUnit.assertSame("setup: the combat policy should prefer the other opponent",
                 special, AiAttackController.choosePreferredDefenderPlayer(c.ai, true));
         AssertJUnit.assertNull(peaceTrigger(c, shouldDraw));
+    }
+
+    @Test
+    public void combatForecastRestoresExistingCostMemory() {
+        final Game game = initAndCreateGame();
+        final Ctx c = new Ctx(game);
+        final Card reserved = c.bf("Grizzly Bears", c.ai);
+        c.bf("Mishra's Factory", c.ai);
+        c.bf("Mountain", c.ai);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN1, c.ai);
+        game.getAction().checkStateEffects(true);
+        AiCardMemory.rememberCard(c.ai, reserved, AiCardMemory.MemorySet.PAYS_TAP_COST);
+        AiCardMemory.rememberCard(c.ai, reserved, AiCardMemory.MemorySet.PAYS_SAC_COST);
+
+        AiAttackController.getPotentialCombatCreatures(c.ai);
+
+        AssertJUnit.assertTrue("combat forecasting must preserve existing tap-cost reservations",
+                AiCardMemory.isRememberedCard(c.ai, reserved, AiCardMemory.MemorySet.PAYS_TAP_COST));
+        AssertJUnit.assertTrue("combat forecasting must preserve existing sacrifice-cost reservations",
+                AiCardMemory.isRememberedCard(c.ai, reserved, AiCardMemory.MemorySet.PAYS_SAC_COST));
+        AiCardMemory.forgetCard(c.ai, reserved, AiCardMemory.MemorySet.PAYS_TAP_COST);
+        AiCardMemory.forgetCard(c.ai, reserved, AiCardMemory.MemorySet.PAYS_SAC_COST);
+    }
+
+    @Test
+    public void combatForecastDoesNotReuseManaSacrificeFodder() {
+        final Game game = initAndCreateGame();
+        final Ctx c = new Ctx(game);
+        for (int i = 0; i < 3; i++) {
+            final Card relic = c.bf("Darksteel Relic", c.ai);
+            relic.addSpellAbility(forge.game.ability.AbilityFactory.getAbility(
+                    "AB$ Animate | Cost$ 1 | Defined$ Self | Power$ 2 | Toughness$ 2 "
+                            + "| Types$ Artifact,Creature,Golem | SpellDescription$ CARDNAME becomes a 2/2 Golem artifact creature until end of turn.",
+                    relic));
+        }
+        c.bf("Phyrexian Altar", c.ai);
+        final List<Card> fodder = addTokens("w_1_1_soldier", 2, c.ai);
+        for (final Card token : fodder) {
+            token.setSVar("SacMe", "1");
+        }
+
+        final List<Card> projectedArtifacts = AiAttackController.getPotentialCombatCreatures(c.ai).stream()
+                .filter(k -> k.isCreature() && "Darksteel Relic".equals(k.getName()))
+                .collect(Collectors.toList());
+        AssertJUnit.assertEquals("two distinct Soldier tokens should pay for exactly two animations",
+                2, projectedArtifacts.size());
+        AssertJUnit.assertEquals("Phyrexian Altar does not tap, so both projected artifacts remain untapped",
+                0, (int) projectedArtifacts.stream().filter(Card::isTapped).count());
     }
 
     @Test

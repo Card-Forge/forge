@@ -180,14 +180,45 @@ public class AiAttackController {
      * transformed using currently available resources. Used for both attack and block forecasts.
      */
     public static List<Card> getPotentialCombatCreatures(final Player player) {
+        // Mana-payment probes use the AI's shared cost memory. Keep those probes local to this forecast so callers
+        // do not lose reservations made by another AI decision.
+        final CardCollection previousTappedCosts = new CardCollection();
+        final Set<Card> tappedCosts = AiCardMemory.getMemorySet(player, AiCardMemory.MemorySet.PAYS_TAP_COST);
+        if (tappedCosts != null) {
+            previousTappedCosts.addAll(tappedCosts);
+        }
+        final CardCollection previousSacrificeCosts = new CardCollection();
+        final Set<Card> sacrificeCosts = AiCardMemory.getMemorySet(player, AiCardMemory.MemorySet.PAYS_SAC_COST);
+        if (sacrificeCosts != null) {
+            previousSacrificeCosts.addAll(sacrificeCosts);
+        }
+        try {
+            return getPotentialCombatCreaturesInternal(player, previousTappedCosts, previousSacrificeCosts);
+        } finally {
+            AiCardMemory.clearMemorySet(player, AiCardMemory.MemorySet.PAYS_TAP_COST);
+            AiCardMemory.clearMemorySet(player, AiCardMemory.MemorySet.PAYS_SAC_COST);
+            for (final Card card : previousTappedCosts) {
+                AiCardMemory.rememberCard(player, card, AiCardMemory.MemorySet.PAYS_TAP_COST);
+            }
+            for (final Card card : previousSacrificeCosts) {
+                AiCardMemory.rememberCard(player, card, AiCardMemory.MemorySet.PAYS_SAC_COST);
+            }
+        }
+    }
+
+    private static List<Card> getPotentialCombatCreaturesInternal(final Player player,
+            final Collection<Card> reservedTappedCards, final Collection<Card> reservedSacrificedCards) {
         final List<Card> defenders = player.getCreaturesInPlay();
         // Keep the chosen payment sources across projections: a tap-for-mana source cannot be used again,
         // and a source tapped for mana cannot also attack or block this combat.
         final CardCollection usedManaSources = new CardCollection();
         final List<Mana> usedFloatingMana = new ArrayList<>();
         final CardCollection tappedCombatants = new CardCollection();
+        tappedCombatants.addAll(reservedTappedCards);
         final CardCollection sacrificedCombatants = new CardCollection();
+        sacrificedCombatants.addAll(reservedSacrificedCards);
         final Map<Card, Card> projectedCreatures = new HashMap<>();
+        defenders.removeIf(d -> tappedCombatants.contains(d) || sacrificedCombatants.contains(d));
         final Predicate<Card> canAnimate = c -> !c.isTapped() && !c.isCreature() && !c.isPlaneswalker();
 
         for (final Card c : CardLists.filter(player.getCardsIn(ZoneType.Battlefield), canAnimate)) {
@@ -317,11 +348,13 @@ public class AiAttackController {
         List<SpellAbility> manaPayment;
         try {
             manaPayment = ComputerUtilMana.getManaAbilitiesToPayCost(
-                    cost, ability, player, false, unavailableSources, newlyUsedFloatingMana);
+                    cost, ability, player, false, unavailableSources, newlyUsedFloatingMana,
+                    tappedForActivation, sacrificedCombatants);
             if (manaPayment == null) {
                 newlyUsedFloatingMana.clear();
                 manaPayment = ComputerUtilMana.getManaAbilitiesToPayWithHost(
-                        cost, ability, player, false, unavailableSources, newlyUsedFloatingMana);
+                        cost, ability, player, false, unavailableSources, newlyUsedFloatingMana,
+                        tappedForActivation, sacrificedCombatants);
             }
         } finally {
             // The forecast must not consume or otherwise mutate the actual mana pool.
