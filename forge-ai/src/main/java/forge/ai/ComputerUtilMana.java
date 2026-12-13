@@ -163,24 +163,7 @@ public class ComputerUtilMana {
         return new CardCollection(payment.stream().map(s -> s.getHostCard()));
     }
 
-    /**
-     * Returns the mana abilities selected to pay a projected cost, without reusing sources already committed
-     * to earlier projected activations.
-     */
-    public static List<SpellAbility> getManaAbilitiesToPayCost(final ManaCostBeingPaid cost, final SpellAbility sa,
-            final Player ai, final boolean effect, final Collection<Card> unavailableSources) {
-        return getManaAbilitiesToPayCost(cost, sa, ai, effect, unavailableSources, null);
-    }
-
-    /** Same payment plan, additionally returning the floating mana used by the test payment. */
-    public static List<SpellAbility> getManaAbilitiesToPayCost(final ManaCostBeingPaid cost, final SpellAbility sa,
-            final Player ai, final boolean effect, final Collection<Card> unavailableSources,
-            final List<Mana> floatingManaSpent) {
-        return getManaAbilitiesToPayCost(cost, sa, ai, effect, unavailableSources, floatingManaSpent,
-                Collections.emptySet(), Collections.emptySet());
-    }
-
-    /** Also reserves permanents already committed to tap or sacrifice costs by earlier forecast activations. */
+    // payment plan for a forecast that leaves out sources and permanents already committed to earlier activations
     public static List<SpellAbility> getManaAbilitiesToPayCost(final ManaCostBeingPaid cost, final SpellAbility sa,
             final Player ai, final boolean effect, final Collection<Card> unavailableSources,
             final List<Mana> floatingManaSpent, final Collection<Card> reservedTappedCards,
@@ -189,26 +172,7 @@ public class ComputerUtilMana {
                 floatingManaSpent, reservedTappedCards, reservedSacrificedCards);
     }
 
-    /**
-     * Payment in which the host of the ability also taps (or otherwise uses) its own mana ability. Normal payment never
-     * picks the host's mana, but a combat forecast has to know that e.g. a lone Mishra's Factory can animate itself.
-     *
-     * @return the mana abilities used, including the host's, or null when this can't pay either
-     */
-    public static List<SpellAbility> getManaAbilitiesToPayWithHost(final ManaCostBeingPaid cost, final SpellAbility sa,
-            final Player ai, final boolean effect, final Collection<Card> unavailableSources) {
-        return getManaAbilitiesToPayWithHost(cost, sa, ai, effect, unavailableSources, null);
-    }
-
-    /** Same as above, retaining floating mana used by a successful projected payment. */
-    public static List<SpellAbility> getManaAbilitiesToPayWithHost(final ManaCostBeingPaid cost, final SpellAbility sa,
-            final Player ai, final boolean effect, final Collection<Card> unavailableSources,
-            final List<Mana> floatingManaSpent) {
-        return getManaAbilitiesToPayWithHost(cost, sa, ai, effect, unavailableSources, floatingManaSpent,
-                Collections.emptySet(), Collections.emptySet());
-    }
-
-    /** Same payment plan while preserving tap and sacrifice reservations from earlier forecast activations. */
+    // like above, but the host also uses its own mana ability, e.g. a lone Mishra's Factory animating itself
     public static List<SpellAbility> getManaAbilitiesToPayWithHost(final ManaCostBeingPaid cost, final SpellAbility sa,
             final Player ai, final boolean effect, final Collection<Card> unavailableSources,
             final List<Mana> floatingManaSpent, final Collection<Card> reservedTappedCards,
@@ -860,19 +824,7 @@ public class ComputerUtilMana {
     // returns null if unpayable
     private static List<SpellAbility> payManaCost(final ManaCostBeingPaid cost, final SpellAbility sa, final Player ai,
             final boolean test, final boolean checkPlayable, final boolean effect) {
-        return payManaCost(cost, sa, ai, test, checkPlayable, effect, Collections.emptySet());
-    }
-
-    private static List<SpellAbility> payManaCost(final ManaCostBeingPaid cost, final SpellAbility sa, final Player ai,
-            final boolean test, final boolean checkPlayable, final boolean effect,
-            final Collection<Card> unavailableSources) {
-        return payManaCost(cost, sa, ai, test, checkPlayable, effect, unavailableSources, null);
-    }
-
-    private static List<SpellAbility> payManaCost(final ManaCostBeingPaid cost, final SpellAbility sa, final Player ai,
-            final boolean test, final boolean checkPlayable, final boolean effect,
-            final Collection<Card> unavailableSources, final List<Mana> floatingManaSpent) {
-        return payManaCost(cost, sa, ai, test, checkPlayable, effect, unavailableSources, floatingManaSpent,
+        return payManaCost(cost, sa, ai, test, checkPlayable, effect, Collections.emptySet(), null,
                 Collections.emptySet(), Collections.emptySet());
     }
 
@@ -880,7 +832,6 @@ public class ComputerUtilMana {
             final boolean test, final boolean checkPlayable, final boolean effect,
             final Collection<Card> unavailableSources, final List<Mana> floatingManaSpent,
             final Collection<Card> reservedTappedCards, final Collection<Card> reservedSacrificedCards) {
-        final Collection<Card> excludedSources = unavailableSources == null ? Collections.emptySet() : unavailableSources;
         // caps can't change a test's result, and trials reset a half-paid filter cost or an offering or emerge choice
         final Map<Card, Integer> caps = test || cost.isPaid() || sa.isManaAbility() || sa.isOffering() || sa.isEmerge()
                 ? Collections.emptyMap() : counterSources(ai);
@@ -889,16 +840,16 @@ public class ComputerUtilMana {
             final Map<Card, Integer> full = new HashMap<>(caps);
             caps.replaceAll((c, n) -> 0);
             // usually the other sources pay it all
-            if (payManaCost(new ManaCostBeingPaid(cost), sa, ai, true, checkPlayable, effect, caps, true, excludedSources,
+            if (payManaCost(new ManaCostBeingPaid(cost), sa, ai, true, checkPlayable, effect, caps, true, unavailableSources,
                     null, reservedTappedCards, reservedSacrificedCards) == null) {
                 caps.putAll(full);
-                if (payManaCost(new ManaCostBeingPaid(cost), sa, ai, true, checkPlayable, effect, caps, true, excludedSources,
+                if (payManaCost(new ManaCostBeingPaid(cost), sa, ai, true, checkPlayable, effect, caps, true, unavailableSources,
                         null, reservedTappedCards, reservedSacrificedCards) != null) {
                     for (final Map.Entry<Card, Integer> source : caps.entrySet()) {
                         final int max = source.getValue();
                         int cap = 0;
                         source.setValue(cap);
-                        while (cap < max && payManaCost(new ManaCostBeingPaid(cost), sa, ai, true, checkPlayable, effect, caps, true, excludedSources,
+                        while (cap < max && payManaCost(new ManaCostBeingPaid(cost), sa, ai, true, checkPlayable, effect, caps, true, unavailableSources,
                                 null, reservedTappedCards, reservedSacrificedCards) == null) {
                             source.setValue(++cap);
                         }
@@ -906,21 +857,8 @@ public class ComputerUtilMana {
                 }
             }
         }
-        return payManaCost(cost, sa, ai, test, checkPlayable, effect, caps, false, excludedSources, floatingManaSpent,
+        return payManaCost(cost, sa, ai, test, checkPlayable, effect, caps, false, unavailableSources, floatingManaSpent,
                 reservedTappedCards, reservedSacrificedCards);
-    }
-
-    private static List<SpellAbility> payManaCost(final ManaCostBeingPaid cost, final SpellAbility sa, final Player ai, final boolean test,
-            boolean checkPlayable, boolean effect, final Map<Card, Integer> counterXCaps, final boolean trial,
-            final Collection<Card> unavailableSources) {
-        return payManaCost(cost, sa, ai, test, checkPlayable, effect, counterXCaps, trial, unavailableSources, null);
-    }
-
-    private static List<SpellAbility> payManaCost(final ManaCostBeingPaid cost, final SpellAbility sa, final Player ai, final boolean test,
-            boolean checkPlayable, boolean effect, final Map<Card, Integer> counterXCaps, final boolean trial,
-            final Collection<Card> unavailableSources, final List<Mana> floatingManaSpent) {
-        return payManaCost(cost, sa, ai, test, checkPlayable, effect, counterXCaps, trial, unavailableSources,
-                floatingManaSpent, Collections.emptySet(), Collections.emptySet());
     }
 
     private static List<SpellAbility> payManaCost(final ManaCostBeingPaid cost, final SpellAbility sa, final Player ai, final boolean test,
@@ -938,8 +876,7 @@ public class ComputerUtilMana {
             AiCardMemory.clearMemorySet(ai, MemorySet.PAYS_TAP_COST);
             AiCardMemory.clearMemorySet(ai, MemorySet.PAYS_SAC_COST);
         }
-        // Test payments clear the shared AI cost memory. Reapply the resources that this combat forecast
-        // has already committed, otherwise a later projection can select the same tap/sacrifice fodder again.
+        // payments clear the shared cost memory, so put back what the forecast already committed
         for (final Card card : reservedTappedCards) {
             AiCardMemory.rememberCard(ai, card, MemorySet.PAYS_TAP_COST);
         }

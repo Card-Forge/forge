@@ -73,26 +73,17 @@ public class DrawAi extends SpellAbilityAi {
     }
 
     private static final String PEACE_IN_OUR_TIME = "PeaceInOurTime";
-    /** The peace counters on Peace in Our Time that win the game for its controller at their upkeep. */
+    // peace counters that win the game at the upkeep
     private static final int PEACE_WINNING_COUNTERS = 12;
 
-    /**
-     * Peace in Our Time: the player may draw at the beginning of combat; if they do they can't attack this turn and the
-     * enchantment gets a peace counter. The card is taken unless
-     * <ul>
-     * <li>the attack it gives up is lethal (an attack that wins the game beats a card),</li>
-     * <li>the counter it adds would let an opponent win at their next upkeep, or</li>
-     * <li>the attack it gives up is worth more than a card.</li>
-     * </ul>
-     * Taking it is always right when the counter wins the game for the AI itself, unless the attack wins right now.
-     */
+    // draw unless the attack is lethal, worth more than a card, or the counter would let an opponent win
     private static boolean refusesPeaceInOurTime(final Player ai, final SpellAbility sa) {
         return PEACE_IN_OUR_TIME.equals(sa.getParam("AILogic")) && !peaceInOurTimeDraw(ai, sa);
     }
 
     private static boolean peaceInOurTimeDraw(final Player ai, final SpellAbility sa) {
         final Card host = sa.getHostCard();
-        // judge the attack on the opponent the combat logic would pick, which also weighs monarch, initiative and life loss
+        // judge the attack on the opponent combat would pick
         final Player defender = AiAttackController.choosePreferredDefenderPlayer(ai, true);
         final boolean thisTurn = ai.getGame().getPhaseHandler().isPlayerTurn(ai);
         if (AttackRestrictionDeal.attackIsLethal(ai, defender, thisTurn)) {
@@ -701,7 +692,7 @@ public class DrawAi extends SpellAbilityAi {
 
     @Override
     protected AiAbilityDecision doTriggerNoCost(Player ai, SpellAbility sa, boolean mandatory) {
-        // a trigger does not go through checkApiLogic: the choice to draw is decided here
+        // triggers skip checkApiLogic, so decide the draw here too
         if (refusesPeaceInOurTime(ai, sa)) {
             return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
         }

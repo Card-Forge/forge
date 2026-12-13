@@ -624,7 +624,7 @@ public class AiReportScenarioTest extends AITest {
         animate.setActivatingPlayer(owner);
         final List<SpellAbility> payment = ComputerUtilMana.getManaAbilitiesToPayWithHost(
                 ComputerUtilMana.calculateManaCost(animate.getPayCosts(), animate, owner, true, 0, false),
-                animate, owner, false, new CardCollection());
+                animate, owner, false, new CardCollection(), null, new CardCollection(), new CardCollection());
         if (payment == null || payment.size() != 1 || !payment.get(0).isManaAbility()
                 || payment.get(0).getHostCard() != factory) {
             return "the Factory's own mana ability was not selected to pay: " + payment;

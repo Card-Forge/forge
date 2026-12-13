@@ -173,7 +173,7 @@ public class ComputerUtilCombat {
         return damageIfUnblocked(attacker, attacked, combat, withoutAbilities, null);
     }
 
-    /** Same estimate when the attack-trigger bonus has already been calculated for a hypothetical attack group. */
+    // same estimate with the attack-trigger bonus already predicted
     public static int damageIfUnblocked(final Card attacker, final GameEntity attacked, final Combat combat,
             boolean withoutAbilities, final int attackerDamageBonus) {
         return damageIfUnblocked(attacker, attacked, combat, withoutAbilities, Integer.valueOf(attackerDamageBonus));
@@ -205,16 +205,10 @@ public class ComputerUtilCombat {
 
     /** What pumps add to the combat damage of the attacker: its power bonus, or its toughness bonus under Doran. */
     public static int attackerDamageBonus(final Card attacker, final Combat combat, final boolean withoutAbilities) {
-        return attackerDamageBonus(attacker, combat, withoutAbilities, null);
+        return attackerDamageBonus(attacker, combat, withoutAbilities, null, null, true);
     }
 
-    /** Same estimate, with the full hypothetical attack group available for attack-trigger checks. */
-    public static int attackerDamageBonus(final Card attacker, final Combat combat, final boolean withoutAbilities,
-            final List<Card> plannedAttackers) {
-        return attackerDamageBonus(attacker, combat, withoutAbilities, plannedAttackers, null, true);
-    }
-
-    /** Predicts the bonus for a hypothetical attack against a known defender, optionally excluding unblocked-only triggers. */
+    // bonus for a planned attack on a known defender, with or without unblocked-only triggers
     public static int attackerDamageBonus(final Card attacker, final Combat combat, final boolean withoutAbilities,
             final List<Card> plannedAttackers, final GameEntity plannedDefender, final boolean includeUnblockedTriggers) {
         return attacker.toughnessAssignsDamage()
@@ -252,7 +246,7 @@ public class ComputerUtilCombat {
         return poisonIfUnblocked(attacker, attacked, null);
     }
 
-    /** Same estimate when the attack-trigger bonus has already been calculated for a hypothetical attack group. */
+    // same estimate with the attack-trigger bonus already predicted
     public static int poisonIfUnblocked(final Card attacker, final Player attacked, final int attackerDamageBonus) {
         return poisonIfUnblocked(attacker, attacked, Integer.valueOf(attackerDamageBonus));
     }
@@ -815,7 +809,7 @@ public class ComputerUtilCombat {
         return combatTriggerWillTrigger(attacker, defender, trigger, combat, plannedAttackers, null, true);
     }
 
-    /** The planned defender is used for Attacked$ checks before attackers have been declared. */
+    // plannedDefender answers Attacked$ checks before attackers are declared
     public static boolean combatTriggerWillTrigger(final Card attacker, final Card defender, final Trigger trigger,
             Combat combat, final List<Card> plannedAttackers, final GameEntity plannedDefender,
             final boolean includeUnblockedTriggers) {
@@ -1239,12 +1233,7 @@ public class ComputerUtilCombat {
         return predictPowerBonusOfAttacker(attacker, blocker, combat, withoutAbilities, false);
     }
     public static int predictPowerBonusOfAttacker(final Card attacker, final Card blocker, final Combat combat, boolean withoutAbilities, boolean withoutCombatStaticAbilities) {
-        return predictPowerBonusOfAttacker(attacker, blocker, combat, withoutAbilities, withoutCombatStaticAbilities, null);
-    }
-    public static int predictPowerBonusOfAttacker(final Card attacker, final Card blocker, final Combat combat,
-            boolean withoutAbilities, boolean withoutCombatStaticAbilities, final List<Card> plannedAttackers) {
-        return predictPowerBonusOfAttacker(attacker, blocker, combat, withoutAbilities, withoutCombatStaticAbilities,
-                plannedAttackers, null, true);
+        return predictPowerBonusOfAttacker(attacker, blocker, combat, withoutAbilities, withoutCombatStaticAbilities, null, null, true);
     }
     public static int predictPowerBonusOfAttacker(final Card attacker, final Card blocker, final Combat combat,
             boolean withoutAbilities, boolean withoutCombatStaticAbilities, final List<Card> plannedAttackers,
@@ -1457,12 +1446,7 @@ public class ComputerUtilCombat {
     }
     public static int predictToughnessBonusOfAttacker(final Card attacker, final Card blocker, final Combat combat
             , boolean withoutAbilities, boolean withoutCombatStaticAbilities) {
-        return predictToughnessBonusOfAttacker(attacker, blocker, combat, withoutAbilities, withoutCombatStaticAbilities, null);
-    }
-    public static int predictToughnessBonusOfAttacker(final Card attacker, final Card blocker, final Combat combat,
-            boolean withoutAbilities, boolean withoutCombatStaticAbilities, final List<Card> plannedAttackers) {
-        return predictToughnessBonusOfAttacker(attacker, blocker, combat, withoutAbilities, withoutCombatStaticAbilities,
-                plannedAttackers, null, true);
+        return predictToughnessBonusOfAttacker(attacker, blocker, combat, withoutAbilities, withoutCombatStaticAbilities, null, null, true);
     }
     public static int predictToughnessBonusOfAttacker(final Card attacker, final Card blocker, final Combat combat,
             boolean withoutAbilities, boolean withoutCombatStaticAbilities, final List<Card> plannedAttackers,

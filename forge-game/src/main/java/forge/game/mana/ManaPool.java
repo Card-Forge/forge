@@ -338,7 +338,7 @@ public class ManaPool extends ManaConversionMatrix implements Iterable<Mana> {
         return payManaCostFromPool(cost, sa, test, manaSpentToPay, null);
     }
 
-    /** Same as above, also retaining the mana used by a test payment before it is refunded. */
+    // also reports the mana a test payment used before refunding it
     public boolean payManaCostFromPool(final ManaCostBeingPaid cost, final SpellAbility sa, final boolean test,
             List<Mana> manaSpentToPay, final List<Mana> floatingManaSpent) {
         final boolean hasConverge = sa.getHostCard().hasConverge();

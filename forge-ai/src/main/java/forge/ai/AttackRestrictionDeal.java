@@ -26,11 +26,11 @@ public final class AttackRestrictionDeal {
     private static final class Attack {
         private final Card attacker;
         private final int damage;
-        /** Bonuses from attack triggers and attacking-only static effects, which still apply when blocked. */
+        // attack-trigger and attacking-only bonuses, which apply even when blocked
         private final int attackBonus;
-        /** Additional bonuses from AttackerUnblocked triggers, which apply only if no blocker is assigned. */
+        // extra bonus from AttackerUnblocked triggers
         private final int unblockedBonus;
-        /** Damage if it is not blocked, including the bonus that needs that. */
+        // damage if unblocked, including that bonus
         private final int unblockedDamage;
         private final int minBlockers;
         private final List<Card> compatibleBlockers = new ArrayList<>();
@@ -42,7 +42,7 @@ public final class AttackRestrictionDeal {
             this.attacker = attacker;
             this.attackBonus = attackBonus;
             this.unblockedBonus = unblockedBonus;
-            // Block assignment must not rely on a bonus that only triggers if no blocker is declared.
+            // blocked damage excludes the unblocked bonus
             damage = Math.max(0, ComputerUtilCombat.getAttack(attacker)
                     + (attacker.hasDoubleStrike() ? attackBonus * 2 : attackBonus));
             final int allBonus = attackBonus + unblockedBonus;
@@ -52,10 +52,8 @@ public final class AttackRestrictionDeal {
             final boolean assignsAsUnblocked = StaticAbilityAssignCombatDamageAsUnblocked
                     .assignCombatDamageAsUnblocked(attacker, false)
                     || StaticAbilityAssignCombatDamageAsUnblocked.assignCombatDamageAsUnblocked(attacker, true);
-            // This list is also the source for blocker assignment later in estimate().
             for (final Card blocker : potentialBlockers) {
-                // The current-turn overload rejects phased-out blockers and honours "can block while tapped".
-                // For a next-turn forecast, a tapped creature is available only if it can untap by then.
+                // next turn a tapped blocker counts only if it can untap
                 final boolean available = thisTurn || !blocker.isTapped() || blocker.canUntap(defender, true);
                 if (available && CombatUtil.canBlock(attacker, blocker, !thisTurn)) {
                     compatibleBlockers.add(blocker);
@@ -93,7 +91,7 @@ public final class AttackRestrictionDeal {
         return options;
     }
 
-    /** Damage that causes the defending player to lose life after the selected blocks. */
+    // damage that makes the defender lose life after blocks
     private static int lifeDamageThrough(final Attack attack, final Player defender) {
         if (attack.assignedBlockers.isEmpty()) {
             // Also handles double strike, damage prevention, and effects that assign damage as unblocked.
@@ -102,31 +100,26 @@ public final class AttackRestrictionDeal {
         }
         if (attack.attacker.hasKeyword(Keyword.TRAMPLE) && !attack.attacker.isInfectDamage(defender)
                 && defender.canLoseLife()) {
-            return predictedTrampleDamageThrough(attack, defender);
+            return trampleDamageThrough(attack, defender);
         }
         return 0;
     }
 
-    /** Total combat damage left over after the assigned blockers, including the predicted attack-trigger bonus. */
-    private static int trampleDamageThrough(final Attack attack) {
-        return Math.max(0, attack.damage
+    // trample damage that gets past the blockers, after prevention and replacement
+    private static int trampleDamageThrough(final Attack attack, final Player defender) {
+        final int damage = Math.max(0, attack.damage
                 - ComputerUtilCombat.totalShieldDamage(attack.attacker, attack.assignedBlockers));
-    }
-
-    /** Damage actually reaching the player after trample assignment and damage prevention/replacement. */
-    private static int predictedTrampleDamageThrough(final Attack attack, final Player defender) {
-        final int damage = trampleDamageThrough(attack);
         if (damage == 0 || ComputerUtilCombat.isCombatDamagePrevented(attack.attacker, defender, damage)) {
             return 0;
         }
         return ComputerUtilCombat.predictDamageTo(defender, damage, attack.attacker, true);
     }
 
-    /** Combat damage that reaches the defending player, whether it reduces life or gives poison counters. */
+    // combat damage that reaches the defender, as life loss or poison
     private static int combatDamageThrough(final Attack attack, final Player defender) {
         final Card attacker = attack.attacker;
         if (attack.assignedBlockers.isEmpty()) {
-            // Mirror damageIfUnblocked, but keep Infect damage: it still counts as commander damage.
+            // like damageIfUnblocked, but Infect damage still counts as commander damage
             int damage = attacker.getNetCombatDamage();
             if (ComputerUtilCombat.isCombatDamagePrevented(attacker, defender, damage)) {
                 return 0;
@@ -138,10 +131,10 @@ public final class AttackRestrictionDeal {
         if (!attacker.hasKeyword(Keyword.TRAMPLE)) {
             return 0;
         }
-        return predictedTrampleDamageThrough(attack, defender);
+        return trampleDamageThrough(attack, defender);
     }
 
-    /** Poison counters that reach the defending player after the selected blocks. */
+    // poison counters that reach the defender after blocks
     private static int poisonThrough(final Attack attack, final Player defender) {
         if (!defender.canReceiveCounters(CounterEnumType.POISON)) {
             return 0;
@@ -154,7 +147,7 @@ public final class AttackRestrictionDeal {
             return 0;
         }
 
-        final int trampleDamage = predictedTrampleDamageThrough(attack, defender);
+        final int trampleDamage = trampleDamageThrough(attack, defender);
         if (trampleDamage == 0) {
             return 0;
         }
@@ -163,10 +156,10 @@ public final class AttackRestrictionDeal {
         return poison;
     }
 
-    /** The commander damage from a single commander that makes a player lose the game. */
+    // commander damage from one commander that loses the game
     private static final int COMMANDER_DAMAGE_TO_LOSE = 21;
 
-    /** The same formats that Player.addDamage leaves commander damage out for. */
+    // same formats as Player.addDamage
     private static boolean commanderDamageApplies(final Player defender) {
         final GameRules rules = defender.getGame().getRules();
         return rules.hasAppliedVariant(GameType.Commander)
@@ -174,13 +167,13 @@ public final class AttackRestrictionDeal {
                 || rules.hasAppliedVariant(GameType.Brawl) || rules.hasAppliedVariant(GameType.DuelCommander));
     }
 
-    /** The damage and poison that the attackers get through after the best blocks, and the commander damage among it. */
+    // what the attackers get through after the best blocks
     private static final class Estimate {
         private final int through;
         private final int poisonThrough;
-        /** Whether one attacking commander reaches 21 commander damage, counting what it has already dealt. */
+        // one commander reaches 21 in total
         private final boolean commanderLethal;
-        /** Whether one attacking commander gets a large enough part of what it still needs to reach 21. */
+        // one commander gets a large part of what it still needs
         private final boolean commanderProgress;
 
         private Estimate(final int through, final int poisonThrough, final boolean commanderLethal,
@@ -191,7 +184,7 @@ public final class AttackRestrictionDeal {
             this.commanderProgress = commanderProgress;
         }
 
-        /** Whether the attack advances any way of winning enough to be worth more than a card. */
+        // worth more than a card
         private boolean significant(final Player defender) {
             final int poisonLeft = defender.getGame().getRules().getPoisonCountersToLose() - defender.getPoisonCounters();
             return commanderProgress || isSignificant(through, defender.getLife())
@@ -211,10 +204,7 @@ public final class AttackRestrictionDeal {
         }
     }
 
-    /**
-     * The same bar for life, poison and commander damage: at least a quarter of what the defender has left before losing
-     * that way, and never less than 3.
-     */
+    // significant: a quarter of what is left before losing that way, at least 3
     private static boolean isSignificant(final int amount, final int left) {
         return amount >= Math.max(3, left / 4);
     }
@@ -225,21 +215,10 @@ public final class AttackRestrictionDeal {
      * @return whether the deal is worth taking: the attack it gives up is small
      */
     public static boolean worthTaking(final Player ai, final Player offerer) {
-        return worthTaking(ai, offerer, false);
+        return worthTaking(ai, offerer, false, true);
     }
 
-    /**
-     * @param thisTurn whether the attack that is given up is the one of the current turn (it is declared right after
-     * the choice, so only what can attack now counts) and not the one of the next turn
-     */
-    public static boolean worthTaking(final Player ai, final Player offerer, final boolean thisTurn) {
-        return worthTaking(ai, offerer, thisTurn, true);
-    }
-
-    /**
-     * Peace in Our Time prevents attacking any opponent, so evaluate the already selected attack target without
-     * selecting a preferred defender again. The ordinary attack-restriction deals remain opponent-specific.
-     */
+    // for bans on attacking anyone: judges the given defender, thisTurn meaning the attack about to be declared
     public static boolean worthTakingForGlobalAttackRestriction(final Player ai, final Player offerer,
             final boolean thisTurn) {
         return worthTaking(ai, offerer, thisTurn, false);
@@ -264,7 +243,7 @@ public final class AttackRestrictionDeal {
         return !estimate.significant(offerer);
     }
 
-    /** Whether the attack of ai on defender is lethal even after the best blocks, so it should not be given up. */
+    // lethal even after the best blocks
     public static boolean attackIsLethal(final Player ai, final Player defender, final boolean thisTurn) {
         if (defender == null || !ai.isOpponentOf(defender)) {
             return false;
@@ -273,34 +252,31 @@ public final class AttackRestrictionDeal {
         return estimate != null && estimate.lethal(defender);
     }
 
-    /** @return what the creatures of ai can get through against offerer, or null when none of them can attack */
+    // null when none of the creatures of ai can attack
     private static Estimate estimate(final Player ai, final Player offerer, final boolean thisTurn) {
         // next turn it is untapped and no longer sick: what can attack then is what would stay at home
         final List<Attack> attacks = new ArrayList<>();
         final List<Card> plannedAttackers = new ArrayList<>();
-        // On the current turn, include permanents that can become creatures before combat. This also accounts for
-        // crew costs by removing the creatures that must tap to crew a Vehicle.
+        // this turn, permanents that can become creatures count too
         final List<Card> potentialAttackers = thisTurn
                 ? AiAttackController.getPotentialCombatCreatures(ai) : ai.getCreaturesInPlay();
         for (final Card c : potentialAttackers) {
             final boolean canAttack = thisTurn ? CombatUtil.canAttack(c, offerer) : CombatUtil.canAttackNextTurn(c, offerer);
             if (canAttack) {
-                // Keep zero-power attackers in the group: an attack trigger on one of them can pump another attacker.
+                // zero-power attackers stay: their triggers can pump others
                 plannedAttackers.add(c);
             }
         }
         if (plannedAttackers.isEmpty()) {
             return null;
         }
-        // Reuse one potential-blocker snapshot for both compatibility checks and blocker assignment.
+        // one blocker snapshot for compatibility and assignment
         final List<Card> potentialBlockers = thisTurn
                 ? AiAttackController.getPotentialCombatCreatures(offerer) : offerer.getCreaturesInPlay();
-        // At beginning of combat there are no declared attackers yet. Predict attack triggers from the whole group
-        // that can attack together rather than relying on the live combat snapshot.
+        // nothing is declared yet, so predict triggers from the whole group
         final Combat forecast = new Combat(ai);
         for (final Card attacker : plannedAttackers) {
-            // The baseline excludes AttackerUnblocked effects. Those are predicted separately and are used only
-            // after blocker assignment confirms that this attacker is actually unblocked.
+            // the unblocked bonus is kept apart until blocks are assigned
             final int attackBonus = ComputerUtilCombat.attackerDamageBonus(attacker, forecast, false,
                     plannedAttackers, offerer, false);
             final int unblockedBonus = ComputerUtilCombat.attackerDamageBonus(attacker, forecast, false,
@@ -377,11 +353,10 @@ public final class AttackRestrictionDeal {
             through += lifeDamageThrough(attack, offerer);
             poisonThrough += poisonThrough(attack, offerer);
             if (commanderDamage && attack.attacker.isCommander()) {
-                // commander damage is kept per commander and, unlike life, is not reduced by what the others deal
+                // commander damage is tracked per commander
                 final Card commander = attack.attacker.getRealCommander();
                 final int damage = combatDamageThrough(attack, offerer);
                 if (commander != null && damage > 0) {
-                    // each commander has its own total: what it dealt before shrinks what is left to deal
                     final int left = COMMANDER_DAMAGE_TO_LOSE - offerer.getCommanderDamage(commander);
                     commanderLethal |= damage >= left;
                     commanderProgress |= isSignificant(damage, left);
