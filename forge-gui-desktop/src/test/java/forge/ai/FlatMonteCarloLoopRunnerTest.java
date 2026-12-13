@@ -3142,4 +3142,98 @@ public class FlatMonteCarloLoopRunnerTest extends AITest {
         addCardToZone("Runeclaw Bear", ai, ZoneType.Battlefield).setSickness(false);
         AssertJUnit.assertFalse(ExtraCombatPlan.isEngine(bears));
     }
+
+    // ---------------------------------------------------------------------------------------- Sage of Hours, Scepter, Arcanist
+
+    private AiPlayDecision sageDecision(final int counters, final PhaseType phase) {
+        elfDeckWith(0);
+        final Card sage = addCardToZone("Sage of Hours", ai, ZoneType.Battlefield);
+        sage.setSickness(false);
+        sage.addCounterInternal(CounterEnumType.P1P1, counters, ai, false, null, null);
+        game.getAction().checkStateEffects(true);
+        final SpellAbility turns = abilitiesOf(sage).get(0); // the casting of the creature is not an activated ability
+        game.getPhaseHandler().devModeSet(phase, ai); // abilitiesOf sets the first main phase
+        turns.setActivatingPlayer(ai);
+        return ((PlayerControllerAi) ai.getController()).getAi().canPlaySa(turns);
+    }
+
+    @Test(timeOut = 120000)
+    public void sageOfHoursTradesFiveCountersForATurnAfterTheCombat() {
+        AssertJUnit.assertEquals("5 counters, second main phase, the AI's own turn", AiPlayDecision.WillPlay,
+                sageDecision(5, PhaseType.MAIN2));
+    }
+
+    @Test(timeOut = 120000)
+    public void sageOfHoursWaitsForTheCombatBeforeItCashesIn() {
+        AssertJUnit.assertNotSame(AiPlayDecision.WillPlay, sageDecision(5, PhaseType.MAIN1));
+    }
+
+    @Test(timeOut = 120000)
+    public void sageOfHoursKeepsFourCounters() {
+        AssertJUnit.assertNotSame("four counters are no turn at all", AiPlayDecision.WillPlay, sageDecision(4, PhaseType.MAIN2));
+    }
+
+    @Test(timeOut = 120000)
+    public void theScepterCopiesAnExiledExtraTurnInTheSecondMainPhase() {
+        elfDeckWith(0);
+        landsSinceTheTurnBegan("Island", 2);
+        final Card scepter = addCardToZone("Isochron Scepter", ai, ZoneType.Battlefield);
+        scepter.addImprintedCard(addCardToZone("Time Walk", ai, ZoneType.Exile));
+        final List<SpellAbility> sas = abilitiesOf(scepter);
+        AssertJUnit.assertNull("after the combat, with the rest of the turn's mana spent", LoopRunner.next(ai, sas, s -> true));
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN2, ai);
+        final SpellAbility step = LoopRunner.next(ai, sas, s -> true);
+        AssertJUnit.assertNotNull("a Time Walk at every turn for two mana", step);
+        AssertJUnit.assertEquals("Isochron Scepter", step.getHostCard().getName());
+    }
+
+    @Test(timeOut = 120000)
+    public void theScepterDoesNotCopyACardThatIsNoExtraTurn() {
+        elfDeckWith(0);
+        landsSinceTheTurnBegan("Island", 2);
+        final Card scepter = addCardToZone("Isochron Scepter", ai, ZoneType.Battlefield);
+        scepter.addImprintedCard(addCardToZone("Lightning Bolt", ai, ZoneType.Exile));
+        final List<SpellAbility> sas = abilitiesOf(scepter);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN2, ai);
+        final SpellAbility step = LoopRunner.next(ai, sas, s -> true);
+        AssertJUnit.assertTrue(step == null || !"Isochron Scepter".equals(step.getHostCard().getName()));
+    }
+
+    @Test(timeOut = 120000)
+    public void theArcanistExilesTheNexusOfFateWhenItEnters() {
+        elfDeckWith(0);
+        final Card arcanist = addCardToZone("Elite Arcanist", ai, ZoneType.Battlefield);
+        final Card counter = addCardToZone("Counterspell", ai, ZoneType.Hand);
+        final Card nexus = addCardToZone("Nexus of Fate", ai, ZoneType.Hand);
+        final SpellAbility exile = arcanist.getTriggers().get(0).ensureAbility();
+        AssertJUnit.assertSame(nexus, ImprintTurnPlan.pick(ai, exile, Arrays.asList(ZoneType.Hand), ZoneType.Exile,
+                Arrays.asList(counter, nexus)));
+    }
+
+    // ---------------------------------------------------------------------------------------- probes: Hidetsugu
+
+    private void hidetsuguWith(final String doubler) {
+        elfDeckWith(0);
+        landsSinceTheTurnBegan("Mountain", 5);
+        addCardToZone("Heartless Hidetsugu", ai, ZoneType.Battlefield).setSickness(false);
+        addCardToZone(doubler, ai, ZoneType.Battlefield).setSickness(false);
+        game.getAction().checkStateEffects(true);
+        ai.setLife(20, null);
+        opp.setLife(20, null);
+        runTurn();
+    }
+
+    @Test(timeOut = 120000)
+    public void heartlessHidetsuguWithFiendishDuoKillsTheOpponent() {
+        hidetsuguWith("Fiendish Duo"); // half of 20 is 10, doubled is the whole life total; the AI keeps ten
+        AssertJUnit.assertTrue("the tap deals 20 to the opponent and 10 to the AI\n" + trace + gameStateToString(game),
+                game.isGameOver() || opp.getLife() <= 0);
+    }
+
+    @Test(timeOut = 120000)
+    public void heartlessHidetsuguWithSolphimKillsTheOpponent() {
+        hidetsuguWith("Solphim, Mayhem Dominus");
+        AssertJUnit.assertTrue("noncombat damage from a source the AI controls is doubled\n" + trace + gameStateToString(game),
+                game.isGameOver() || opp.getLife() <= 0);
+    }
 }

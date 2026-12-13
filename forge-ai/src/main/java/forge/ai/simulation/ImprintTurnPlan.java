@@ -1,6 +1,7 @@
 package forge.ai.simulation;
 
 import forge.ai.ComputerUtilMana;
+import forge.ai.RunawayLoop;
 import forge.game.ability.ApiType;
 import forge.game.card.Card;
 import forge.game.cost.CostPart;
@@ -43,6 +44,12 @@ public final class ImprintTurnPlan {
                 || !(ph.is(PhaseType.MAIN1) || ph.is(PhaseType.MAIN2))) {
             return null;
         }
+        if (ph.is(PhaseType.MAIN2)) {
+            final SpellAbility copy = copy(ai, candidates, approve);
+            if (copy != null) {
+                return copy;
+            }
+        }
         for (final SpellAbility sa : candidates) {
             if (sa == null || !isImprinter(ai, sa)) {
                 continue;
@@ -67,10 +74,84 @@ public final class ImprintTurnPlan {
         return null;
     }
 
+    /**
+     * The copy ability of an Isochron Scepter or an Elite Arcanist with an extra-turn spell exiled with it, used in the second main
+     * phase, after the mana has gone to the rest of the turn's plays: a free copy of the spell, and the extra turn untaps it for
+     * the next one.
+     */
+    private static SpellAbility copy(final Player ai, final List<SpellAbility> candidates, final Predicate<SpellAbility> approve) {
+        for (final SpellAbility sa : candidates) {
+            if (sa == null || !isCopier(ai, sa)) {
+                continue;
+            }
+            final Card host = sa.getHostCard();
+            if (!exilesATurn(host) || RunawayLoop.exceeded(sa, 4)) {
+                continue;
+            }
+            for (final CostPart part : sa.getPayCosts().getCostParts()) {
+                if (part instanceof CostTap && (host.isTapped() || host.isCreature() && host.isSick())) {
+                    return null;
+                }
+            }
+            sa.setActivatingPlayer(ai);
+            sa.resetTargets();
+            if (approve.test(sa)) {
+                VetoLog.note(ai, "imprint-turn | " + host.getName() + " copies the extra turn it holds");
+                return sa;
+            }
+        }
+        return null;
+    }
+
+    /** An extra-turn spell exiled with the permanent, imprinted on it or remembered by it. */
+    private static boolean exilesATurn(final Card host) {
+        for (final Card c : host.getImprintedCards()) {
+            if (c.isInZone(ZoneType.Exile) && isTurnSpell(c)) {
+                return true;
+            }
+        }
+        for (final Object o : host.getRemembered()) {
+            if (o instanceof Card && ((Card) o).isInZone(ZoneType.Exile) && isTurnSpell((Card) o)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * An activated ability of a permanent of the AI's that casts a copy of the card exiled with it for free, paid with mana and a
+     * tap alone (Isochron Scepter, Elite Arcanist).
+     */
+    static boolean isCopier(final Player ai, final SpellAbility sa) {
+        final Card host = sa.getHostCard();
+        if (host == null || !ai.equals(host.getController()) || !host.isInZone(ZoneType.Battlefield) || !sa.isActivatedAbility()
+                || sa.getApi() != ApiType.Play || !"True".equals(sa.getParam("CopyCard"))
+                || !"True".equals(sa.getParam("WithoutManaCost")) || sa.getPayCosts() == null) {
+            return false;
+        }
+        for (final CostPart part : sa.getPayCosts().getCostParts()) {
+            if (!(part instanceof CostPartMana) && !(part instanceof CostTap)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Whether the permanent has a copy ability of the kind that {@link #isCopier} describes. */
+    private static boolean hasCopier(final Player ai, final Card host) {
+        for (final SpellAbility sa : host.getSpellAbilities()) {
+            if (isCopier(ai, sa)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** The card for the imprint, when the ability is one of the imprinters and an extra-turn spell is among the cards offered. */
     public static Card pick(final Player ai, final SpellAbility sa, final List<ZoneType> origin, final ZoneType destination,
                             final Iterable<Card> options) {
-        if (ai == null || sa == null || destination != ZoneType.Exile || !origin.contains(ZoneType.Hand) || !isImprinter(ai, sa)) {
+        if (ai == null || sa == null || destination != ZoneType.Exile || !origin.contains(ZoneType.Hand)
+                || !isImprinter(ai, sa) && !exilesOnEntry(ai, sa)) {
             return null;
         }
         for (final Card c : options) {
@@ -82,6 +163,17 @@ public final class ImprintTurnPlan {
     }
 
     // ------------------------------------------------------------------------------------------------ recognition
+
+    /**
+     * "When this enters, you may exile an instant card from your hand" on a permanent of the AI's with a copy ability: the
+     * card it keeps is the one copied every turn.
+     */
+    private static boolean exilesOnEntry(final Player ai, final SpellAbility sa) {
+        final Card host = sa.getHostCard();
+        return host != null && ai.equals(host.getController()) && sa.getApi() == ApiType.ChangeZone
+                && "Hand".equals(sa.getParam("Origin")) && "Exile".equals(sa.getParam("Destination"))
+                && String.valueOf(sa.getParam("ChangeType")).contains("Instant") && hasCopier(ai, host);
+    }
 
     /** Whether an extra-turn spell is imprinted on the permanent already. */
     private static boolean holdsATurn(final Card host) {
@@ -116,6 +208,11 @@ public final class ImprintTurnPlan {
                 }
                 if (sa.hasParam("SkipUntap") || sa.hasParam("ExtraTurnDelayedTrigger") || sa.costHasManaX() || sa.getPayCosts() == null) {
                     return false;
+                }
+                for (final String key : sa.getMapParams().keySet()) {
+                    if (key.startsWith("Condition")) {
+                        return false; // Seedtime: an extra turn only if an opponent cast a blue spell
+                    }
                 }
                 for (final CostPart part : sa.getPayCosts().getCostParts()) {
                     if (!(part instanceof CostPartMana)) {
