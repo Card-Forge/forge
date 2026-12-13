@@ -64,7 +64,9 @@ public class DeckStorage extends StorageReaderFolder<Deck> implements IItemSeria
 
     @Override
     public void save(final Deck unit) {
-        DeckSerializer.writeDeck(unit, this.makeFileFor(unit));
+        final File file = this.makeFileFor(unit);
+        DeckSerializer.writeDeck(unit, file);
+        unit.setLastModified(file.lastModified());
     }
 
     @Override
@@ -87,6 +89,7 @@ public class DeckStorage extends StorageReaderFolder<Deck> implements IItemSeria
 
         if (result != null) {
             result.setDirectory(file.getParent().substring(rootDir.length()));
+            result.setLastModified(file.lastModified());
         }
         return result;
     }

@@ -92,6 +92,15 @@ public class DeckProxy implements InventoryItem {
         return sourceDeck == null ? null : sourceDeck.getSourceUrl();
     }
 
+    /** For a quest precon, its set's release date. Otherwise its file's last write time, or 0. */
+    public long getLastModified() {
+        if (deck instanceof PreconDeck precon) {
+            final CardEdition released = StaticData.instance().getEditions().get(precon.getEdition());
+            return released == null ? 0 : released.getDate().getTime();
+        }
+        return deck instanceof DeckBase saved ? saved.getLastModified() : 0;
+    }
+
     public CardEdition getEdition() {
         if (edition == null) {
             if (deck instanceof PreconDeck pd) {
