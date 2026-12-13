@@ -5266,6 +5266,40 @@ public class AiReportScenarioTest extends AITest {
         }
     }
 
+    /** A {T} animation can't get its mana from its own host, but another source can pay. */
+    @Test
+    public void combatForecastDoesNotPayATapAnimationWithItsHost() {
+        for (final boolean otherSource : new boolean[] {false, true}) {
+            final Game game = initAndCreateGame();
+            final Ctx c = new Ctx(game);
+            final Card host = c.bf("Darksteel Relic", c.ai);
+            addAbility(host, "AB$ Mana | Cost$ T | Produced$ C | SpellDescription$ Add {C}.");
+            addAbility(host, golemAnimation("T 1"));
+            if (otherSource) {
+                c.bf("Wastes", c.ai);
+            }
+            game.getAction().checkStateEffects(true);
+
+            AssertJUnit.assertEquals("other source: " + otherSource, otherSource, projectedAsCreature(c.ai, host));
+        }
+    }
+
+    /** Another source's tap cost can't use the host that the animation itself has to tap. */
+    @Test
+    public void combatForecastDoesNotTapTheHostForAnotherSourcesMana() {
+        for (final String cost : List.of("1", "T 1")) {
+            final Game game = initAndCreateGame();
+            final Ctx c = new Ctx(game);
+            final Card host = c.bf("Darksteel Relic", c.ai);
+            addAbility(host, golemAnimation(cost));
+            addAbility(c.bf("Darksteel Pendant", c.ai),
+                    "AB$ Mana | Cost$ tapXType<1/Artifact.Other> | Produced$ C | SpellDescription$ Add {C}.");
+            game.getAction().checkStateEffects(true);
+
+            AssertJUnit.assertEquals("animation cost " + cost, "1".equals(cost), projectedAsCreature(c.ai, host));
+        }
+    }
+
     @Test
     public void failedMultiPartSacrificeCostReservesNothing() {
         final Game game = initAndCreateGame();
