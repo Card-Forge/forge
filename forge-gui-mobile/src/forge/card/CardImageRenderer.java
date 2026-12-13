@@ -856,7 +856,7 @@ public class CardImageRenderer {
                 y += textBoxHeight;
 
                 //draw type line
-                drawTypeLine(g, state, canShow, headerColors, x, y, w, typeBoxHeight, noText, false, false, useEditionLabel || !showArtBox);
+                drawTypeLine(g, state, canShow, headerColors, x, y, w, typeBoxHeight, noText, false, false, useEditionLabel);
                 y += typeBoxHeight;
                 if (sagaCreatureLayout) {
                     // The printed footer is a full-width rectangular band. Leave the P/T badge
@@ -875,7 +875,7 @@ public class CardImageRenderer {
                 y += textBoxHeight;
 
                 //draw type line
-                drawTypeLine(g, state, canShow, headerColors, x, y, w, typeBoxHeight, noText, false, false, useEditionLabel || !showArtBox);
+                drawTypeLine(g, state, canShow, headerColors, x, y, w, typeBoxHeight, noText, false, false, useEditionLabel);
                 y += typeBoxHeight;
             } else if (isDungeon) {
                 if (!drawDungeon) {
@@ -884,11 +884,11 @@ public class CardImageRenderer {
                     drawTextBox(g, card, state, textBoxColors, x + artInset, y - artHeight, (w - 2 * artInset), textBoxHeight + artHeight, onTop, useCardBGTexture, noText, altState, isFaceDown, canShow, isChoiceList, artHeight > 0, true);
                     y += textBoxHeight;
                 }
-                drawTypeLine(g, state, canShow, headerColors, x, y, w, typeBoxHeight, noText, false, false, useEditionLabel || !showArtBox);
+                drawTypeLine(g, state, canShow, headerColors, x, y, w, typeBoxHeight, noText, false, false, useEditionLabel);
                 y += typeBoxHeight;
             } else {
                 //draw type line
-                drawTypeLine(g, state, canShow, headerColors, x, y, w, typeBoxHeight, noText, false, false, useEditionLabel || !showArtBox);
+                drawTypeLine(g, state, canShow, headerColors, x, y, w, typeBoxHeight, noText, false, false, useEditionLabel);
                 y += typeBoxHeight;
 
                 //draw text box
@@ -898,7 +898,7 @@ public class CardImageRenderer {
             }
         } else {
             //draw type line
-            drawTypeLine(g, state, canShow, headerColors, x, y, w, typeBoxHeight, noText, false, false, useEditionLabel || !showArtBox);
+            drawTypeLine(g, state, canShow, headerColors, x, y, w, typeBoxHeight, noText, false, false, useEditionLabel);
             y += typeBoxHeight;
 
             //draw text box

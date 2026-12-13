@@ -1,13 +1,13 @@
 [metadata]
 Name=Vampiric Bloodlust
+Description=As the sole origin of their bloodline, Edgar Markov commands the Markov vampires of innistrad. with his tremendous influence Edgar continually expands his vampire army, overwhelming foes with his ageless legion.
+Set=C17
+Image=vampiric_bloodlust.png
 [shop]
 WinsToUnlock=0
 Credits=5000
 MinDifficulty=0
 MaxDifficulty=5
-Description=As the sole origin of their bloodline, Edgar Markov commands the Markov vampires of innistrad. with his tremendous influence Edgar continually expands his vampire army, overwhelming foes with his ageless legion.
-Set=C17
-Image=vampiric_bloodlust.png
 [Commander]
 1 Edgar Markov+|C17
 [main]

@@ -41,7 +41,6 @@ import java.util.EnumSet;
 import forge.Forge;
 import forge.adventure.character.EnemySprite;
 import forge.adventure.character.CharacterSprite;
-import forge.adventure.data.AdventureQuestData;
 import forge.adventure.data.ItemData;
 import forge.adventure.player.AdventurePlayer;
 import forge.adventure.scene.DeckSelectScene;
@@ -113,7 +112,7 @@ public class GameHUD extends Stage {
     private int viewHeight = 150;
 
     private GameHUD(GameStage gameStage) {
-        super(new ScalingViewport(Scaling.stretch, Scene.getIntendedWidth(), Scene.getIntendedHeight()), Forge.getGraphics().getBatch());
+        super(new ScalingViewport(Scaling.stretch, Scene.getUIWidth(), Scene.getUIHeight()), Forge.getGraphics().getBatch());
         instance = this;
         this.gameStage = gameStage;
 
@@ -210,7 +209,6 @@ public class GameHUD extends Stage {
         addActor(enemyCounterBackground);
         addActor(enemyCounterText);
         console = new Console();
-        console.setBounds(0, GuiBase.isAndroid() ? getHeight() : 0, getWidth(), getHeight() / 2);
         console.setVisible(false);
         ui.addActor(console);
         avatar.addListener(new ConsoleToggleListener());
@@ -234,7 +232,6 @@ public class GameHUD extends Stage {
         //MAP (added before notificationPane so notifications are drawn over the minimap)
         mapGroup.addActor(miniMap);
         mapGroup.addActor(mapborder);
-        mapGroup.addActor(openMapActor);
         mapGroup.addActor(miniMapPlayer);
         ui.addActor(mapGroup);
         ui.addActor(notificationPane);
@@ -250,6 +247,8 @@ public class GameHUD extends Stage {
         hudGroup.addActor(blank);
         ui.addActor(hudGroup);
         //MENU
+        // In the menu group, so it stays visible inside a location where the minimap is hidden
+        menuGroup.addActor(openMapActor);
         menuGroup.addActor(deckActor);
         menuGroup.addActor(menuActor);
         menuGroup.addActor(logbookActor);
@@ -324,7 +323,7 @@ public class GameHUD extends Stage {
 
         float x = (touchDownDirection.x - miniMap.getX()) / miniMap.getWidth();
         float y = (touchDownDirection.y - miniMap.getY()) / miniMap.getHeight();
-        if (Controls.actorContainsVector(gamehud, touchDownDirection)) {
+        if (Controls.actorContainsVector(gamehud, touchDownDirection) || Controls.actorContainsVector(openMapActor, touchDownDirection)) {
             super.touchDown(screenX, screenY, pointer, button);
             return true;
         }
@@ -373,6 +372,8 @@ public class GameHUD extends Stage {
     public boolean fromWorldMap = false;
 
     public void enter() {
+        ui.fitToUICanvas();
+        console.setBounds(0, GuiBase.isAndroid() ? getHeight() : 0, getWidth(), getHeight() / 2);
         updateKeys();
         Pixmap biomeImage = WorldSave.getCurrentSave().getWorld().getBiomeImage();
         miniMapTexture = Forge.getAssets().getNewMiniMapTexture(biomeImage);
@@ -418,14 +419,9 @@ public class GameHUD extends Stage {
         updateAbility();
         restorePlayerCollision();
         if (openMapActor != null) {
-            String val = "[%80]" + Forge.getLocalizer().getMessageorUseDefault("lblZoom", "Zoom");
-            for (AdventureQuestData adq : Current.player().getQuests()) {
-                if (adq.getTargetPOI() != null) {
-                    val = "[%80][+GPS] " + Forge.getLocalizer().getMessageorUseDefault("lblZoom", "Zoom");
-                    break;
-                }
-            }
-            openMapActor.setText(val);
+            boolean hasTarget = Current.player().getNavigationTarget() != null
+                    || Current.player().getQuests().stream().anyMatch(adq -> adq.getTargetPOI() != null);
+            openMapActor.setText("[%80]" + (hasTarget ? "[+GPS] " : "") + Forge.getLocalizer().getMessageorUseDefault("lblMap", "Map"));
             openMapActor.layout();
         }
         if (MapStage.getInstance().isInMap())
@@ -554,9 +550,9 @@ public class GameHUD extends Stage {
         clearAbility();
         setAbilityButton(AdventurePlayer.current().getEquippedAbility1());
         setAbilityButton(AdventurePlayer.current().getEquippedAbility2());
-        float x = Forge.isLandscapeMode() ? 426f : 216f;
-        float y = Forge.isLandscapeMode() ? 10f : 60f;
         float w = 45f;
+        float x = getWidth() - w;
+        float y = Forge.isLandscapeMode() ? 10f : 60f;
         float h = 35f;
         for (TextraButton button : abilityButtonMap) {
             button.getColor().a = opacity;
@@ -863,6 +859,8 @@ public class GameHUD extends Stage {
         transluscent = !visible;
         setAlpha(mapGroup, visible);
         mapGroup.setVisible(visible);
+        // under the minimap, or up in its empty corner inside a location
+        openMapActor.setY((visible ? miniMap.getY() : miniMap.getTop()) - openMapActor.getHeight());
         setAlpha(hudGroup, visible);
         setAlpha(menuGroup, visible);
         setAlpha(avatarGroup, visible);

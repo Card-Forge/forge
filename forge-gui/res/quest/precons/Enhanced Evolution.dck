@@ -1,13 +1,13 @@
 [metadata]
 Name=Enhanced Evolution
+Description=Overpower opponents with a brand-new mechanic from Ikoria: Lair of Behemoths—mutate!
+Set=C20
+Image=enhanced_evolution.png
 [shop]
 WinsToUnlock=0
 Credits=5000
 MinDifficulty=0
 MaxDifficulty=5
-Description=Overpower opponents with a brand-new mechanic from Ikoria: Lair of Behemoths—mutate!
-Set=C20
-Image=enhanced_evolution.png
 [commander]
 1 Otrimi, the Ever-Playful+|C20
 [main]

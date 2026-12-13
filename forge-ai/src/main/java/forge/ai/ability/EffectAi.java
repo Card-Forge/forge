@@ -315,46 +315,8 @@ public class EffectAi extends SpellAbilityAi {
                 }
                 return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
             } else if (logic.equals("MakeUnblockable")) {
-                if (ai.getOpponents().getCreaturesInPlay().isEmpty()) {
-                    return new AiAbilityDecision(0, AiPlayDecision.AnotherTime);
-                }
                 sa.resetTargets();
-                CardCollection options = new CardCollection(CardUtil.getValidCardsToTarget(sa));
-                options = CardLists.filterControlledBy(options, ai);
-                options = CardLists.filter(options, CombatUtil::canAttack);
-                if (sa.getPayCosts().hasTapCost()) {
-                    options.remove(sa.getHostCard());
-                }
-                if (options.isEmpty()) {
-                    return new AiAbilityDecision(0, AiPlayDecision.AnotherTime);
-                }
-                if (phase.is(PhaseType.MAIN1, ai)) {
-                    int predictedLife = ai.getLife();
-                    if (ai.canLoseLife() && !ai.cantLoseForZeroOrLessLife()) {
-                        predictedLife = ComputerUtil.predictNextCombatsRemainingLife(ai, false, false, 0, options);
-                    }
-                    ComputerUtilCard.sortByEvaluateCreature(options);
-                    for (Card card : options) {
-                        if (!CombatUtil.canBeBlocked(card, ai.getOpponents().getCreaturesInPlay(), phase.getCombat())) {
-                            continue;
-                        }
-                        if (card.getNetPower() >= ai.getWeakestOpponent().getLife() && ai.getWeakestOpponent().canLoseLife() && !ai.getWeakestOpponent().cantLoseForZeroOrLessLife()) {
-                            // try to finish off the opponent with an unblockable creature
-                            sa.getTargets().add(card);
-                            return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
-                        }
-                        final Card copy = CardCopyService.getLKICopy(card);
-                        String cantBeBlocked = "Mode$ CantBlockBy | ValidAttacker$ Creature.Self";
-                        copy.addStaticAbility(cantBeBlocked);
-                        copy.setSickness(false); // for some reason is copied as if having summoning sickness
-                        // TODO: also check the case where the AI would attack with the creature but it will be traded, to avoid trading unfavorably?
-                        if (predictedLife > 0 && ComputerUtilCard.doesSpecifiedCreatureAttackAI(ai, copy) && !ComputerUtilCard.doesCreatureAttackAI(ai, card)) {
-                            sa.getTargets().add(card);
-                            return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
-                        }
-                    }
-                }
-                return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
+                return makeUnblockable(ai, sa, new CardCollection(CardUtil.getValidCardsToTarget(sa)), true);
             } else if (logic.equals("Burn")) {
                 SpellAbility burn = sa.getSubAbility();
                 return SpellApiToAi.Converter.get(burn).canPlayWithSubs(ai, burn).willingToPlay() ? new AiAbilityDecision(100, AiPlayDecision.WillPlay) : new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
@@ -518,6 +480,10 @@ public class EffectAi extends SpellAbilityAi {
                     return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
                 }
                 return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+            }
+
+            if (isSelfUnblockableEffect(sa) && !cantAttack && !cantBlock && !cantActivate) {
+                return makeUnblockable(ai, sa, new CardCollection(sa.getHostCard()), false);
             }
 
             // TODO add more cases later
@@ -1009,5 +975,118 @@ public class EffectAi extends SpellAbilityAi {
             }
         }
         return false;
+    }
+
+    /**
+     * "CARDNAME can't be blocked this turn" (Aetherling, Gearseeker Serpent): an untargeted Effect that remembers its
+     * host and gives it a CantBlockBy static against every blocker (no ValidBlocker restriction).
+     */
+    public static boolean isSelfUnblockableEffect(final SpellAbility sa) {
+        if (sa == null || sa.getApi() != ApiType.Effect || sa.usesTargeting()
+                || !"Self".equals(sa.getParam("RememberObjects")) || !sa.hasParam("StaticAbilities")) {
+            return false;
+        }
+        for (String st : sa.getParam("StaticAbilities").split(",")) {
+            Map<String, String> params = FileSection.parseToMap(sa.getSVar(st), FileSection.DOLLAR_SIGN_KV_SEPARATOR);
+            if (StaticAbilityMode.setValueOf(params.get("Mode")).contains(StaticAbilityMode.CantBlockBy)
+                    && "Card.IsRemembered".equals(params.get("ValidAttacker")) && !params.containsKey("ValidBlocker")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Whether a creature attacking {@code defender} could be blocked: only by creatures of the defender's team
+     * (CR 802.4a, and 805.10d for shared team turns), not by every opponent's creatures together.
+     */
+    private static CardCollection getPotentialBlockers(final Player defender) {
+        final CardCollection blockers = new CardCollection();
+        // Use the same blocker discovery as the attack planner, which includes permanents that can
+        // become creatures by paying for an animation or transform ability.
+        for (final Player teammate : defender.getSharedTeam()) {
+            blockers.addAll(AiAttackController.getOpponentCreatures(teammate));
+        }
+        return blockers;
+    }
+
+    private static boolean isBlockableBy(final Card attacker, final Player defender) {
+        final CardCollection blockers = getPotentialBlockers(defender);
+        return !blockers.isEmpty() && CombatUtil.canBeBlocked(attacker, blockers, attacker.getGame().getCombat());
+    }
+
+    /**
+     * Whether any opponent's team has a potential blocker. The activation guard must not make a second random
+     * preferred-defender selection: the attack planner may choose a different opponent in multiplayer.
+     */
+    public static boolean canBeBlockedByAnyOpponent(final Card attacker) {
+        final Player ai = attacker.getController();
+        for (final Player defender : ai.getOpponents()) {
+            if (isBlockableBy(attacker, defender)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Make one of {@code candidates} unblockable in the first main phase when that finishes the opponent off, or lets a
+     * creature attack that would otherwise stay home. {@code addTarget} is false for "CARDNAME can't be blocked this
+     * turn" (Aetherling, Gearseeker Serpent): the effect is not targeted, the candidate is the host itself.
+     */
+    private static AiAbilityDecision makeUnblockable(final Player ai, final SpellAbility sa, CardCollection options, final boolean addTarget) {
+        final PhaseHandler phase = ai.getGame().getPhaseHandler();
+        if (ai.getOpponents().isEmpty()) {
+            return new AiAbilityDecision(0, AiPlayDecision.AnotherTime);
+        }
+        options = CardLists.filterControlledBy(options, ai);
+        options = CardLists.filter(options, CombatUtil::canAttack);
+        if (sa.getPayCosts().hasTapCost()) {
+            options.remove(sa.getHostCard());
+        }
+        if (options.isEmpty()) {
+            return new AiAbilityDecision(0, AiPlayDecision.AnotherTime);
+        }
+        if (phase.is(PhaseType.MAIN1, ai)) {
+            int predictedLife = ai.getLife();
+            if (ai.canLoseLife() && !ai.cantLoseForZeroOrLessLife()) {
+                predictedLife = ComputerUtil.predictNextCombatsRemainingLife(ai, false, false, 0, options);
+            }
+            ComputerUtilCard.sortByEvaluateCreature(options);
+            for (Card card : options) {
+                // play the attack out with the creature already unblockable, and judge everything against the
+                // defender that attack goes for: the lethal check and the blockers both use that same player
+                final Card copy = CardCopyService.getLKICopy(card);
+                copy.addStaticAbility("Mode$ CantBlockBy | ValidAttacker$ Creature.Self");
+                copy.setSickness(false); // for some reason is copied as if having summoning sickness
+                final Combat simulated = new Combat(ai);
+                new AiAttackController(ai, copy).declareAttackers(simulated);
+                if (!simulated.isAttacking(copy)) {
+                    continue; // it would not attack even unblockable
+                }
+                final GameEntity attackDefender = simulated.getDefenderByAttacker(copy);
+                final Player defender = simulated.getDefenderPlayerByAttacker(copy);
+                if (defender == null || !isBlockableBy(card, defender)) {
+                    continue; // nothing on the defending side can block it anyway: just attack
+                }
+                // The helper maps planeswalkers and battles to their controller; only player attacks can be lethal.
+                if (attackDefender instanceof Player && card.getNetPower() >= defender.getLife() && defender.canLoseLife() && !defender.cantLoseForZeroOrLessLife()) {
+                    // finish off the opponent the attack goes for with an unblockable creature
+                    if (addTarget) {
+                        sa.getTargets().add(card);
+                    }
+                    return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+                }
+                // TODO: also check the case where the AI would attack with the creature but it will be traded, to avoid trading unfavorably?
+                if (predictedLife > 0 && !ComputerUtilCard.doesCreatureAttackAI(ai, card)) {
+                    // it stays home as it is, and attacks once it can't be blocked
+                    if (addTarget) {
+                        sa.getTargets().add(card);
+                    }
+                    return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+                }
+            }
+        }
+        return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
     }
 }

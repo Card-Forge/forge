@@ -23,6 +23,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.ImmutablePair;
 import org.apache.commons.lang3.tuple.Pair;
 
+import java.time.ZoneId;
 import java.util.*;
 import java.util.Map.Entry;
 import java.util.function.Function;
@@ -90,6 +91,20 @@ public class DeckProxy implements InventoryItem {
     public String getSourceUrl() {
         final Deck sourceDeck = getDeck();
         return sourceDeck == null ? null : sourceDeck.getSourceUrl();
+    }
+
+    /** For a precon, its release date. Otherwise its file's last write time, or 0. */
+    public long getLastModified() {
+        final Deck source = deck instanceof PreconDeck precon ? precon.getDeck() : deck instanceof Deck d ? d : null;
+        if (source != null && source.getReleaseDate() != null) {
+            return source.getReleaseDate().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli();
+        }
+        final String releaseSet = deck instanceof PreconDeck precon ? precon.getEdition() : source != null ? source.getReleaseSet() : null;
+        if (releaseSet != null) {
+            final CardEdition released = StaticData.instance().getEditions().get(releaseSet);
+            return released == null ? 0 : released.getDate().getTime();
+        }
+        return deck instanceof DeckBase saved ? saved.getLastModified() : 0;
     }
 
     public CardEdition getEdition() {
@@ -205,26 +220,10 @@ public class DeckProxy implements InventoryItem {
 
     public ColorSet getColorIdentity() {
         if (colorIdentity == null) {
-            byte colorProfile = MagicColor.COLORLESS;
-
-            for (final Entry<DeckSection, CardPool> deckEntry : getDeck()) {
-                switch (deckEntry.getKey()) {
-                case Main:
-                case Sideboard:
-                case Commander:
-                    for (final Entry<PaperCard, Integer> poolEntry : deckEntry.getValue()) {
-                        colorProfile |= poolEntry.getKey().getRules().getColorIdentity().getColor();
-                    }
-                    break;
-                default:
-                    break; //ignore other sections
-                }
-            }
-            colorIdentity = ColorSet.fromMask(colorProfile);
+            colorIdentity = getColorIdentity(getDeck());
         }
         return colorIdentity;
     }
-
     public static ColorSet getColorIdentity(Deck deck) {
         byte colorProfile = MagicColor.COLORLESS;
         ColorSet deckIdentity = ColorSet.fromMask(colorProfile);
@@ -246,59 +245,10 @@ public class DeckProxy implements InventoryItem {
         }
         return deckIdentity;
     }
-    public int getColorIdentityforAdventure() {
-        return getColorIdentityforAdventure(getDeck());
-    }
-    public static int getColorIdentityforAdventure(Deck deck) {
-        int adventureColorIdentity = 0;
-        int w = 0, u = 0, b = 0, g = 0, r = 0, highest = -1;
-        for (final Entry<DeckSection, CardPool> deckEntry : deck) {
-            switch (deckEntry.getKey()) {
-                case Main:
-                case Sideboard:
-                case Commander:
-                    for (final Entry<PaperCard, Integer> poolEntry : deckEntry.getValue()) {
-                        if (poolEntry.getKey().getRules().getType().isLand())
-                            continue;
-                        w += poolEntry.getKey().getRules().getManaCost().getShardCount(ManaCostShard.WHITE);
-                        u += poolEntry.getKey().getRules().getManaCost().getShardCount(ManaCostShard.BLUE);
-                        b += poolEntry.getKey().getRules().getManaCost().getShardCount(ManaCostShard.BLACK);
-                        g += poolEntry.getKey().getRules().getManaCost().getShardCount(ManaCostShard.GREEN);
-                        r += poolEntry.getKey().getRules().getManaCost().getShardCount(ManaCostShard.RED);
-                    }
-                    break;
-                default:
-                    break; //ignore other sections
-            }
-        }
-        if (w > highest) {
-            highest = w;
-            adventureColorIdentity = 1;
-        }
-        if (u > highest) {
-            highest = u;
-            adventureColorIdentity = 3;
-        }
-        if (b > highest) {
-            highest = b;
-            adventureColorIdentity = 2;
-        }
-        if (g > highest) {
-            highest = g;
-            adventureColorIdentity = 5;
-        }
-        if (r > highest) {
-            highest = r;
-            adventureColorIdentity = 4;
-        }
-        if (highest == 0)
-            adventureColorIdentity = 0;
-        return adventureColorIdentity;
-    }
+
     public Deck.UnplayableAICards getAI() {
         return getDeck().getUnplayableAICards();
     }
-
 
     public CardRarity getHighestRarity() {
         if (highestRarity == null) {
@@ -400,7 +350,7 @@ public class DeckProxy implements InventoryItem {
         return "No Format";
     }
 
-    private boolean isCustomDeckFormat(){
+    private boolean isCustomDeckFormat() {
         Deck deck = this.getDeck();
         CardPool cards = deck.getAllCardsInASinglePool();
         CardEdition.Collection customEditions = StaticData.instance().getEditions();

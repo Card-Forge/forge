@@ -5,6 +5,8 @@ import org.apache.commons.lang3.StringUtils;
 
 import forge.deck.CardPool;
 import forge.gamemodes.rogue.*;
+import forge.gamemodes.rogue.RoguePlaneboundDeckGenerator.ActConfiguration;
+import forge.gamemodes.rogue.RoguePlaneboundDeckGenerator.GeneratedDeck;
 import forge.game.player.RegisteredPlayer;
 import forge.item.IPaperCard;
 import forge.item.PaperCard;
@@ -14,6 +16,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -525,20 +528,13 @@ public interface RogueEffect {
     }
 
     default void triggerPlanebound(EffectResultContext ctx, RoguePlaneboundType type) {
-        List<RoguePlanebound> all = RogueConfig.loadPlanebounds();
-        all.removeIf(p -> p.type() != type);
-        Collections.shuffle(all);
-        if (all.isEmpty()) {
+        GeneratedDeck generated = RoguePlaneboundDeckGenerator.generateRandom(
+            RogueCustomDeckGenerator.getEligibleCommanders(), ActConfiguration.ACT_2, true, Set.of());
+        if (generated == null) {
             return;
         }
 
-        RoguePlanebound opponent = all.get(0);
-        List<PaperCard> planes = RogueConfig.getAllPlanes().toFlatList();
-        Collections.shuffle(planes);
-        String randomPlaneName = planes.isEmpty() ? opponent.planeName() : planes.get(0).getName();
-
-        ctx.planebound = new RoguePlanebound(randomPlaneName, opponent.planeboundName(),
-            opponent.deckPath(), opponent.avatarIndex(), opponent.type(), opponent.minRow());
+        ctx.planebound = RoguePlanebound.generated(generated.deck(), generated.planeName(), null, type, 0);
         ctx.trigger = EffectResultContext.ActionTriggerType.PLANEBOUND;
     }
 
