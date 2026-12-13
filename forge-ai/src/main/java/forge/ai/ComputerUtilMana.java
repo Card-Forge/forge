@@ -169,7 +169,14 @@ public class ComputerUtilMana {
      */
     public static List<SpellAbility> getManaAbilitiesToPayCost(final ManaCostBeingPaid cost, final SpellAbility sa,
             final Player ai, final boolean effect, final Collection<Card> unavailableSources) {
-        return payManaCost(new ManaCostBeingPaid(cost), sa, ai, true, true, effect, unavailableSources);
+        return getManaAbilitiesToPayCost(cost, sa, ai, effect, unavailableSources, null);
+    }
+
+    /** Same payment plan, additionally returning the floating mana used by the test payment. */
+    public static List<SpellAbility> getManaAbilitiesToPayCost(final ManaCostBeingPaid cost, final SpellAbility sa,
+            final Player ai, final boolean effect, final Collection<Card> unavailableSources,
+            final List<Mana> floatingManaSpent) {
+        return payManaCost(new ManaCostBeingPaid(cost), sa, ai, true, true, effect, unavailableSources, floatingManaSpent);
     }
 
     /**
@@ -180,6 +187,13 @@ public class ComputerUtilMana {
      */
     public static List<SpellAbility> getManaAbilitiesToPayWithHost(final ManaCostBeingPaid cost, final SpellAbility sa,
             final Player ai, final boolean effect, final Collection<Card> unavailableSources) {
+        return getManaAbilitiesToPayWithHost(cost, sa, ai, effect, unavailableSources, null);
+    }
+
+    /** Same as above, retaining floating mana used by a successful projected payment. */
+    public static List<SpellAbility> getManaAbilitiesToPayWithHost(final ManaCostBeingPaid cost, final SpellAbility sa,
+            final Player ai, final boolean effect, final Collection<Card> unavailableSources,
+            final List<Mana> floatingManaSpent) {
         final Card host = sa.getHostCard();
         // the host can't be tapped both for the ability's own cost and for mana
         if (unavailableSources.contains(host) || sa.getPayCosts().hasTapCost()) {
@@ -199,10 +213,14 @@ public class ComputerUtilMana {
             if (remaining.getConvertedManaCost() >= cost.getConvertedManaCost()) {
                 continue; // it produces nothing this cost can use
             }
+            final List<Mana> candidateFloatingMana = floatingManaSpent == null ? null : new ArrayList<>();
             final List<SpellAbility> payment = remaining.isPaid() ? new ArrayList<>()
-                    : getManaAbilitiesToPayCost(remaining, sa, ai, effect, withoutHost);
+                    : getManaAbilitiesToPayCost(remaining, sa, ai, effect, withoutHost, candidateFloatingMana);
             if (payment != null) {
                 payment.add(manaAbility);
+                if (floatingManaSpent != null && candidateFloatingMana != null) {
+                    floatingManaSpent.addAll(candidateFloatingMana);
+                }
                 return payment;
             }
         }
@@ -828,6 +846,12 @@ public class ComputerUtilMana {
     private static List<SpellAbility> payManaCost(final ManaCostBeingPaid cost, final SpellAbility sa, final Player ai,
             final boolean test, final boolean checkPlayable, final boolean effect,
             final Collection<Card> unavailableSources) {
+        return payManaCost(cost, sa, ai, test, checkPlayable, effect, unavailableSources, null);
+    }
+
+    private static List<SpellAbility> payManaCost(final ManaCostBeingPaid cost, final SpellAbility sa, final Player ai,
+            final boolean test, final boolean checkPlayable, final boolean effect,
+            final Collection<Card> unavailableSources, final List<Mana> floatingManaSpent) {
         final Collection<Card> excludedSources = unavailableSources == null ? Collections.emptySet() : unavailableSources;
         // caps can't change a test's result, and trials reset a half-paid filter cost or an offering or emerge choice
         final Map<Card, Integer> caps = test || cost.isPaid() || sa.isManaAbility() || sa.isOffering() || sa.isEmerge()
@@ -851,12 +875,18 @@ public class ComputerUtilMana {
                 }
             }
         }
-        return payManaCost(cost, sa, ai, test, checkPlayable, effect, caps, false, excludedSources);
+        return payManaCost(cost, sa, ai, test, checkPlayable, effect, caps, false, excludedSources, floatingManaSpent);
     }
 
     private static List<SpellAbility> payManaCost(final ManaCostBeingPaid cost, final SpellAbility sa, final Player ai, final boolean test,
             boolean checkPlayable, boolean effect, final Map<Card, Integer> counterXCaps, final boolean trial,
             final Collection<Card> unavailableSources) {
+        return payManaCost(cost, sa, ai, test, checkPlayable, effect, counterXCaps, trial, unavailableSources, null);
+    }
+
+    private static List<SpellAbility> payManaCost(final ManaCostBeingPaid cost, final SpellAbility sa, final Player ai, final boolean test,
+            boolean checkPlayable, boolean effect, final Map<Card, Integer> counterXCaps, final boolean trial,
+            final Collection<Card> unavailableSources, final List<Mana> floatingManaSpent) {
         if ((sa.isOffering() && sa.getSacrificedAsOffering() == null) || (sa.isEmerge() && sa.getSacrificedAsEmerge() == null)) {
             // nothing was chosen
             return null;
@@ -893,7 +923,7 @@ public class ComputerUtilMana {
         }
 
         // not worth checking if it makes sense to not spend floating first
-        if (manapool.payManaCostFromPool(cost, sa, test, manaSpentToPay)) {
+        if (manapool.payManaCostFromPool(cost, sa, test, manaSpentToPay, floatingManaSpent)) {
             CostPayment.handleOfferings(sa, test, cost.isPaid());
             // paid all from floating mana
             return paymentList;
@@ -1131,6 +1161,9 @@ public class ComputerUtilMana {
 
         // The cost is still unpaid, so refund the mana and report
         if (!cost.isPaid()) {
+            if (test && floatingManaSpent != null) {
+                floatingManaSpent.addAll(manaSpentToPay);
+            }
             manapool.refundMana(manaSpentToPay);
             if (test) {
                 resetPayment(paymentList);
@@ -1171,6 +1204,9 @@ public class ComputerUtilMana {
         }
 
         if (test) {
+            if (floatingManaSpent != null) {
+                floatingManaSpent.addAll(manaSpentToPay);
+            }
             manapool.refundMana(manaSpentToPay);
             resetPayment(paymentList);
         }

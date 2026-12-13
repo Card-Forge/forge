@@ -97,7 +97,7 @@ public final class AttackRestrictionDeal {
         }
         if (attack.attacker.hasKeyword(Keyword.TRAMPLE) && !attack.attacker.isInfectDamage(defender)
                 && defender.canLoseLife()) {
-            return trampleDamageThrough(attack);
+            return predictedTrampleDamageThrough(attack, defender);
         }
         return 0;
     }
@@ -106,6 +106,15 @@ public final class AttackRestrictionDeal {
     private static int trampleDamageThrough(final Attack attack) {
         return Math.max(0, attack.damage
                 - ComputerUtilCombat.totalShieldDamage(attack.attacker, attack.assignedBlockers));
+    }
+
+    /** Damage actually reaching the player after trample assignment and damage prevention/replacement. */
+    private static int predictedTrampleDamageThrough(final Attack attack, final Player defender) {
+        final int damage = trampleDamageThrough(attack);
+        if (damage == 0 || ComputerUtilCombat.isCombatDamagePrevented(attack.attacker, defender, damage)) {
+            return 0;
+        }
+        return ComputerUtilCombat.predictDamageTo(defender, damage, attack.attacker, true);
     }
 
     /** Combat damage that reaches the defending player, whether it reduces life or gives poison counters. */
@@ -124,11 +133,7 @@ public final class AttackRestrictionDeal {
         if (!attacker.hasKeyword(Keyword.TRAMPLE)) {
             return 0;
         }
-        final int trampleDamage = trampleDamageThrough(attack);
-        if (trampleDamage == 0 || ComputerUtilCombat.isCombatDamagePrevented(attacker, defender, trampleDamage)) {
-            return 0;
-        }
-        return ComputerUtilCombat.predictDamageTo(defender, trampleDamage, attacker, true);
+        return predictedTrampleDamageThrough(attack, defender);
     }
 
     /** Poison counters that reach the defending player after the selected blocks. */
@@ -144,7 +149,7 @@ public final class AttackRestrictionDeal {
             return 0;
         }
 
-        final int trampleDamage = trampleDamageThrough(attack);
+        final int trampleDamage = predictedTrampleDamageThrough(attack, defender);
         if (trampleDamage == 0) {
             return 0;
         }

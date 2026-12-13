@@ -32,13 +32,17 @@ import forge.game.combat.Combat;
 import forge.game.combat.CombatUtil;
 import forge.game.combat.GlobalAttackRestrictions;
 import forge.game.cost.Cost;
+import forge.game.cost.CostPart;
+import forge.game.cost.CostPayment;
 import forge.game.cost.CostSacrifice;
 import forge.game.keyword.Keyword;
 import forge.game.keyword.KeywordInterface;
 import forge.game.keyword.Protection;
 import forge.game.player.Player;
 import forge.game.player.PlayerCollection;
+import forge.game.mana.Mana;
 import forge.game.mana.ManaCostBeingPaid;
+import forge.game.mana.ManaPool;
 import forge.game.spellability.SpellAbility;
 import forge.game.spellability.SpellAbilityPredicates;
 import forge.game.staticability.StaticAbility;
@@ -180,6 +184,7 @@ public class AiAttackController {
         // Keep the chosen payment sources across projections: a tap-for-mana source cannot be used again,
         // and a source tapped for mana cannot also attack or block this combat.
         final CardCollection usedManaSources = new CardCollection();
+        final List<Mana> usedFloatingMana = new ArrayList<>();
         final CardCollection tappedCombatants = new CardCollection();
         final CardCollection sacrificedCombatants = new CardCollection();
         final Map<Card, Card> projectedCreatures = new HashMap<>();
@@ -194,16 +199,13 @@ public class AiAttackController {
                     continue;
                 }
                 sa.setActivatingPlayer(player);
-                // checkTapTypeCost records the creatures that would be tapped to crew the permanent.
+                // Tap-type costs are reserved with the rest of the activation payment.
                 final CardCollection tappedForActivation = new CardCollection();
                 tappedForActivation.addAll(tappedCombatants);
-                if (sa.isCrew() && !ComputerUtilCost.checkTapTypeCost(player, sa.getPayCosts(), c, sa, tappedForActivation)) {
-                    continue;
-                }
                 if (!canActivateForForecast(sa, player)) {
                     continue;
                 }
-                if (!reserveProjectedCombatResources(player, sa, tappedForActivation, usedManaSources,
+                if (!reserveProjectedCombatResources(player, sa, tappedForActivation, usedManaSources, usedFloatingMana,
                         tappedCombatants, sacrificedCombatants, projectedCreatures, defenders)) {
                     if (sacrificedCombatants.contains(c)) {
                         break;
@@ -244,7 +246,7 @@ public class AiAttackController {
                 }
                 final CardCollection tappedForActivation = new CardCollection();
                 tappedForActivation.addAll(tappedCombatants);
-                if (!reserveProjectedCombatResources(player, sa, tappedForActivation, usedManaSources,
+                if (!reserveProjectedCombatResources(player, sa, tappedForActivation, usedManaSources, usedFloatingMana,
                         tappedCombatants, sacrificedCombatants, projectedCreatures, defenders)) {
                     if (sacrificedCombatants.contains(c)) {
                         break;
@@ -267,7 +269,8 @@ public class AiAttackController {
 
     /** Whether the player could legally activate the ability now (timing, phase, limits, "can't activate") and pay it. */
     private static boolean canActivateForForecast(final SpellAbility sa, final Player player) {
-        if (!sa.canPlay() || !sa.checkRestrictions(sa.getHostCard(), player)) {
+        if (!sa.canPlay() || !sa.checkRestrictions(sa.getHostCard(), player)
+                || !CostPayment.canPayAdditionalCosts(sa.getPayCosts(), sa, false, player)) {
             return false;
         }
         // canPayCost never counts the host's own mana ability
@@ -282,9 +285,14 @@ public class AiAttackController {
      */
     private static boolean reserveProjectedCombatResources(final Player player, final SpellAbility ability,
             final CardCollection tappedForActivation, final CardCollection usedManaSources,
-            final CardCollection tappedCombatants, final CardCollection sacrificedCombatants,
+            final List<Mana> usedFloatingMana, final CardCollection tappedCombatants, final CardCollection sacrificedCombatants,
             final Map<Card, Card> projectedCreatures, final List<Card> projectedCombatants) {
         ability.setActivatingPlayer(player);
+        final Card source = ability.getHostCard();
+        // Choose tap-type costs first so those creatures cannot also be tapped for mana.
+        if (!ComputerUtilCost.checkTapTypeCost(player, ability.getPayCosts(), source, ability, tappedForActivation)) {
+            return false;
+        }
         final ManaCostBeingPaid cost = ComputerUtilMana.calculateManaCost(
                 ability.getPayCosts(), ability, player, true, 0, false);
         final CardCollection unavailableSources = new CardCollection();
@@ -295,20 +303,42 @@ public class AiAttackController {
 
         // Don't spend the permanent's own mana ability when another source can pay. If no other source works,
         // let the host pay; its tap/sacrifice cost is then reflected in the projected combat state.
-        final Card source = ability.getHostCard();
-        List<SpellAbility> manaPayment = ComputerUtilMana.getManaAbilitiesToPayCost(
-                cost, ability, player, false, unavailableSources);
-        if (manaPayment == null) {
-            manaPayment = ComputerUtilMana.getManaAbilitiesToPayWithHost(cost, ability, player, false, unavailableSources);
+        final ManaPool manaPool = player.getManaPool();
+        final List<Mana> temporarilyRemovedFloatingMana = new ArrayList<>();
+        for (final Mana mana : usedFloatingMana) {
+            if (manaPool.removeManaNoEvent(mana)) {
+                temporarilyRemovedFloatingMana.add(mana);
+            }
+        }
+
+        // Test payments refund floating mana. Keep a separate record of those exact mana objects so a later
+        // projected activation cannot spend the same floating mana again.
+        final List<Mana> newlyUsedFloatingMana = new ArrayList<>();
+        List<SpellAbility> manaPayment;
+        try {
+            manaPayment = ComputerUtilMana.getManaAbilitiesToPayCost(
+                    cost, ability, player, false, unavailableSources, newlyUsedFloatingMana);
+            if (manaPayment == null) {
+                newlyUsedFloatingMana.clear();
+                manaPayment = ComputerUtilMana.getManaAbilitiesToPayWithHost(
+                        cost, ability, player, false, unavailableSources, newlyUsedFloatingMana);
+            }
+        } finally {
+            // The forecast must not consume or otherwise mutate the actual mana pool.
+            for (final Mana mana : temporarilyRemovedFloatingMana) {
+                manaPool.addManaNoEvent(mana);
+            }
         }
         if (manaPayment == null) {
             return false;
         }
 
+        final CardCollection newlyUsedManaSources = new CardCollection();
+        final CardCollection newlySacrificedCombatants = new CardCollection();
         for (final SpellAbility manaAbility : manaPayment) {
             final Card manaSource = manaAbility.getHostCard();
             if (!ManaSacrifice.canUseAgainInTest(player, manaAbility)) {
-                usedManaSources.add(manaSource);
+                newlyUsedManaSources.add(manaSource);
             }
             final Cost manaAbilityCost = manaAbility.getPayCosts();
             if (manaAbilityCost != null && manaAbilityCost.hasTapCost()) {
@@ -317,7 +347,7 @@ public class AiAttackController {
             if (manaAbilityCost != null) {
                 final CostSacrifice sacrifice = manaAbilityCost.getCostPartByType(CostSacrifice.class);
                 if (sacrifice != null && sacrifice.payCostFromSource()) {
-                    sacrificedCombatants.add(manaSource);
+                    newlySacrificedCombatants.add(manaSource);
                 }
             }
         }
@@ -327,15 +357,44 @@ public class AiAttackController {
         if (tappedForMana != null) {
             tappedForActivation.addAll(tappedForMana);
         }
-        final Set<Card> sacrificedForMana = AiCardMemory.getMemorySet(player, AiCardMemory.MemorySet.PAYS_SAC_COST);
-        if (sacrificedForMana != null) {
-            sacrificedCombatants.addAll(sacrificedForMana);
+
+        // Do not choose a permanent already consumed by an earlier projected activation.
+        for (final Card alreadySacrificed : sacrificedCombatants) {
+            AiCardMemory.rememberCard(player, alreadySacrificed, AiCardMemory.MemorySet.PAYS_SAC_COST);
+        }
+
+        // Validate and reserve additional costs on the animation/transform itself, not just its mana cost.
+        if (!ComputerUtilCost.checkForManaSacrificeCost(player, ability.getPayCosts(), ability, false)) {
+            return false;
+        }
+        final Set<Card> sacrificedForActivation = AiCardMemory.getMemorySet(player, AiCardMemory.MemorySet.PAYS_SAC_COST);
+        if (sacrificedForActivation != null) {
+            newlySacrificedCombatants.addAll(sacrificedForActivation);
+        }
+        // The AI helper selects sacrifice fodder; for an opponent, account for explicit self-sacrifice
+        // and avoid forecasting a non-source sacrifice with an unknown chosen permanent.
+        for (final CostPart part : ability.getPayCosts().getCostParts()) {
+            if (!(part instanceof CostSacrifice)) {
+                continue;
+            }
+            if (part.payCostFromSource()) {
+                if (!newlySacrificedCombatants.contains(source)) {
+                    newlySacrificedCombatants.add(source);
+                }
+            } else if (!player.isAI()) {
+                return false;
+            }
         }
 
         // A tap cost on the animation/transform ability itself also leaves its host tapped.
         if (ability.getPayCosts() != null && ability.getPayCosts().hasTapCost()) {
             tappedForActivation.add(source);
         }
+
+        // Commit only after the complete activation cost has a valid projected payment.
+        usedManaSources.addAll(newlyUsedManaSources);
+        usedFloatingMana.addAll(newlyUsedFloatingMana);
+        sacrificedCombatants.addAll(newlySacrificedCombatants);
         tappedCombatants.addAll(tappedForActivation);
 
         for (final Card tapped : tappedForActivation) {

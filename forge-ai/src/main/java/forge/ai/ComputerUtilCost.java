@@ -418,7 +418,7 @@ public class ComputerUtilCost {
                 for (Card choice : list) {
                     AiCardMemory.rememberCard(ai, choice, MemorySet.PAYS_SAC_COST);
                 }
-                return true;
+                // Keep checking: multiple sacrifice parts must reserve distinct permanents.
             }
         }
         return true;
@@ -643,13 +643,12 @@ public class ComputerUtilCost {
                         exclude.addAll(sa.getTappedForConvoke());
                     }
                     CardCollection tapChoices = ComputerUtil.chooseTapTypeAccumulatePower(ai, type, sa, sa.isCrew() || !((CostTapType) part).canTapSource, Integer.parseInt(totalP), exclude);
-                    if (tapChoices != null) {
-                        if (alreadyTapped != null) {
-                            alreadyTapped.addAll(tapChoices);
-                        }
-                        return true;
+                    if (tapChoices == null) {
+                        return false;
                     }
-                    return false;
+                    if (alreadyTapped != null) {
+                        alreadyTapped.addAll(tapChoices);
+                    }
                 }
 
                 // check if we have a valid card to tap (e.g. Jaspera Sentinel)
@@ -673,17 +672,16 @@ public class ComputerUtilCost {
                     exclude.add(sa.getHostCard());
                 }
                 CardCollection tapChoices = ComputerUtil.chooseTapType(ai, type, source, cost.hasTapCost(), c, exclude, sa);
-                if (tapChoices != null) {
-                    if (alreadyTapped != null) {
-                        alreadyTapped.addAll(tapChoices);
-                        // if manasource gets tapped to produce it also can't help paying another
-                        if (cost.hasTapCost()) {
-                            alreadyTapped.add(source);
-                        }
-                    }
-                    return true;
+                if (tapChoices == null) {
+                    return false;
                 }
-                return false;
+                if (alreadyTapped != null) {
+                    alreadyTapped.addAll(tapChoices);
+                    // if manasource gets tapped to produce it also can't help paying another
+                    if (cost.hasTapCost()) {
+                        alreadyTapped.add(source);
+                    }
+                }
             }
         }
         return true;

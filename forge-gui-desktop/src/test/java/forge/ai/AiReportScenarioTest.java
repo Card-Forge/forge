@@ -8,11 +8,15 @@ import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import forge.card.mana.ManaAtom;
 import forge.game.ability.AbilityKey;
 import forge.game.ability.AbilityUtils;
 import forge.game.ability.ApiType;
 import forge.game.card.CardLists;
 import forge.game.cost.Cost;
+import forge.game.cost.CostSacrifice;
+import forge.game.cost.CostTapType;
+import forge.game.mana.Mana;
 import org.testng.AssertJUnit;
 import org.testng.SkipException;
 import org.testng.annotations.AfterClass;
@@ -4924,6 +4928,98 @@ public class AiReportScenarioTest extends AITest {
                 projected.getAsBoolean());
         game.getPhaseHandler().devModeSet(PhaseType.MAIN1, c.ai);
         AssertJUnit.assertTrue("control: the same ability counts in the main phase", projected.getAsBoolean());
+    }
+
+    @Test
+    public void combatForecastDoesNotReuseFloatingMana() {
+        final Game game = initAndCreateGame();
+        final Ctx c = new Ctx(game);
+        c.bf("Mishra's Factory", c.ai);
+        c.bf("Mishra's Factory", c.ai);
+        final Card wastes = c.bf("Wastes", c.ai);
+        final SpellAbility manaAbility = wastes.getManaAbilities().get(0);
+        wastes.setTapped(true);
+        c.ai.getManaPool().addManaNoEvent(new Mana((byte) ManaAtom.COLORLESS, wastes, manaAbility.getManaPart(), c.ai));
+
+        final List<Card> projectedFactories = AiAttackController.getPotentialCombatCreatures(c.ai).stream()
+                .filter(k -> k.isCreature() && "Mishra's Factory".equals(k.getName()))
+                .collect(Collectors.toList());
+        AssertJUnit.assertEquals("both Factories can animate, but only one can use the single floating mana",
+                2, projectedFactories.size());
+        AssertJUnit.assertEquals("one projected Factory must be tapped to pay for the other animation", 1,
+                (int) projectedFactories.stream().filter(Card::isTapped).count());
+        AssertJUnit.assertEquals("only one Factory can remain untapped after one floating mana is reserved", 1,
+                (int) projectedFactories.stream().filter(k -> !k.isTapped()).count());
+        AssertJUnit.assertEquals("the forecast must restore the real mana pool", 1, c.ai.getManaPool().totalMana());
+    }
+
+    @Test
+    public void combatForecastReservesAnimationSacrificeCosts() {
+        final Game game = initAndCreateGame();
+        final Ctx c = new Ctx(game);
+        final Card factory = c.bf("Mishra's Factory", c.ai);
+        final SpellAbility animate = animateAbility(factory);
+        final Cost cost = animate.getPayCosts().copy();
+        cost.getCostParts().add(new CostSacrifice("1", "CARDNAME", "this permanent"));
+        animate.setPayCosts(cost);
+
+        AssertJUnit.assertFalse("a Factory sacrificed as an animation cost cannot be projected as a creature",
+                AiAttackController.getPotentialCombatCreatures(c.ai).stream()
+                        .anyMatch(k -> k.isCreature() && "Mishra's Factory".equals(k.getName())));
+    }
+
+    @Test
+    public void combatForecastRejectsUnpayableAnimationSacrificeCosts() {
+        final Game game = initAndCreateGame();
+        final Ctx c = new Ctx(game);
+        final Card factory = c.bf("Mishra's Factory", c.ai);
+        c.bf("Mountain", c.ai);
+        final SpellAbility animate = animateAbility(factory);
+        final Cost cost = animate.getPayCosts().copy();
+        cost.getCostParts().add(new CostSacrifice("1", "Creature", "a creature"));
+        animate.setPayCosts(cost);
+
+        AssertJUnit.assertFalse("host mana cannot make an animation with no legal sacrifice payable",
+                AiAttackController.getPotentialCombatCreatures(c.ai).stream()
+                        .anyMatch(k -> k.isCreature() && "Mishra's Factory".equals(k.getName())));
+    }
+
+    @Test
+    public void combatForecastReservesAnimationTapTypeCosts() {
+        final Game game = initAndCreateGame();
+        final Ctx c = new Ctx(game);
+        final Card factory = c.bf("Mishra's Factory", c.ai);
+        c.bf("Mountain", c.ai);
+        final Card creature = c.bf("Grizzly Bears", c.ai);
+        creature.setSickness(false);
+        final SpellAbility animate = animateAbility(factory);
+        final Cost cost = animate.getPayCosts().copy();
+        cost.getCostParts().add(new CostTapType("1", "Creature", "a creature", false));
+        animate.setPayCosts(cost);
+
+        final List<Card> projected = AiAttackController.getPotentialCombatCreatures(c.ai);
+        AssertJUnit.assertFalse("the creature tapped to pay the animation's tap-type cost cannot attack or block",
+                projected.contains(creature));
+        AssertJUnit.assertTrue("the Factory is still projected after the Mountain and creature pay its costs",
+                projected.stream().anyMatch(k -> k.isCreature() && "Mishra's Factory".equals(k.getName())));
+    }
+
+    @Test
+    public void peaceInOurTimeIgnoresPreventedBlockedTrampleDamage() {
+        final Game game = initAndCreateGame();
+        final Ctx c = new Ctx(game);
+        game.getPhaseHandler().devModeSet(PhaseType.COMBAT_BEGIN, c.ai);
+        c.lib("Plains", 10, c.ai);
+        c.bf("Peace in Our Time", c.ai);
+        final Card trampler = c.bf("Craw Wurm", c.ai);
+        trampler.addIntrinsicKeyword("Trample");
+        c.bf("Solitary Confinement", c.opp);
+        c.bf("Memnite", c.opp);
+        c.opp.setLife(3, null);
+        game.getAction().checkStateEffects(true);
+
+        AssertJUnit.assertNull("blocked trample damage prevented by Solitary Confinement is not lethal or significant",
+                peaceTrigger(c, true));
     }
 
     @Test
