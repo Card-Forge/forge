@@ -110,6 +110,8 @@ jobs:
           # move android apk and assets.zip
           mv /home/runner/work/forge/forge/forge-gui-android/target/*-signed-aligned.apk izpack/
           mv /home/runner/work/forge/forge/forge-gui-android/target/assets.zip izpack/
+          mv /home/runner/work/forge/forge/forge-gui-android/target/cardsfolder.zip izpack/
+          mv /home/runner/work/forge/forge/forge-gui-android/target/assets.manifest.gz izpack/
           cd izpack
           # rename files and append date
           for file in *.jar; do
