@@ -1,13 +1,13 @@
 [metadata]
 Name=Counterpunch
+Description=Use Ghave, Guru of Spores to create a strangling tangle of vines and vegetation that will crush all who oppose you! The all-consuming power of growth turns your creatures into monstrous behemoths while Saprolings fuel your increasing might.
+Set=CMD
+Image=counterpunch.png
 [shop]
 WinsToUnlock=0
 Credits=5000
 MinDifficulty=0
 MaxDifficulty=5
-Description=Use Ghave, Guru of Spores to create a strangling tangle of vines and vegetation that will crush all who oppose you! The all-consuming power of growth turns your creatures into monstrous behemoths while Saprolings fuel your increasing might.
-Set=CMD
-Image=counterpunch.png
 [commander]
 1 Ghave, Guru of Spores+|CMD
 [main]

@@ -1,13 +1,13 @@
 [metadata]
 Name=Rowan, Fearless Sparkmage
+Description=Throne of Eldraine W/R Planeswalker Deck
+Set=ELD
+Image=rowan_fearless_sparkmage.jpg
 [shop]
 WinsToUnlock=0
 Credits=1200
 MinDifficulty=0
 MaxDifficulty=5
-Description=Throne of Eldraine W/R Planeswalker Deck
-Set=ELD
-Image=rowan_fearless_sparkmage.jpg
 [Main]
 1 Acclaimed Contender|ELD
 2 Ardenvale Tactician|ELD
