@@ -5118,6 +5118,100 @@ public class AiReportScenarioTest extends AITest {
                 Collections.singleton(earlier), new HashSet<>(unpaid));
     }
 
+    private static void addAbility(final Card card, final String script) {
+        card.addSpellAbility(forge.game.ability.AbilityFactory.getAbility(script, card));
+    }
+
+    private static String golemAnimation(final String cost) {
+        return "AB$ Animate | Cost$ " + cost + " | Defined$ Self | Power$ 2 | Toughness$ 2 "
+                + "| Types$ Artifact,Creature,Golem | SpellDescription$ CARDNAME becomes a Golem until end of turn.";
+    }
+
+    private static boolean projectedAsCreature(final Player player, final Card card) {
+        return AiAttackController.getPotentialCombatCreatures(player).stream()
+                .anyMatch(k -> k.isCreature() && k.getId() == card.getId());
+    }
+
+    /** An attacker that may ignore its blockers can still be blocked, which stops its unblocked triggers. */
+    @Test
+    public void peaceInOurTimeLetsABlockerStopThePumpOfAnUnstoppableAttacker() {
+        final Game game = initAndCreateGame();
+        final Ctx c = new Ctx(game);
+        game.getPhaseHandler().devModeSet(PhaseType.COMBAT_BEGIN, c.ai);
+        c.lib("Plains", 10, c.ai);
+        c.bf("Peace in Our Time", c.ai);
+        final Card dwellers = c.bf("Murk Dwellers", c.ai);
+        dwellers.setBasePower(0); // only the unblocked pump deals damage
+        dwellers.addStaticAbility("Mode$ AssignCombatDamageAsUnblocked | ValidCard$ Card.Self | Optional$ True "
+                + "| Description$ CARDNAME may assign its combat damage as though it weren't blocked.");
+        c.bf("Memnite", c.opp);
+        c.opp.setLife(2, null);
+        game.getAction().checkStateEffects(true);
+
+        AssertJUnit.assertNull("a blocked attacker gets no AttackerUnblocked pump, so no attack is given up",
+                peaceTrigger(c, true));
+    }
+
+    /** The first animation taps the second permanent, whose own animation needs {T}. */
+    @Test
+    public void combatForecastDoesNotTapAPermanentTwice() {
+        final Game game = initAndCreateGame();
+        final Ctx c = new Ctx(game);
+        final Card first = c.bf("Darksteel Relic", c.ai);
+        addAbility(first, golemAnimation("tapXType<1/Artifact.Other>"));
+        final Card second = c.bf("Darksteel Relic", c.ai);
+        addAbility(second, golemAnimation("T"));
+        game.getAction().checkStateEffects(true);
+
+        AssertJUnit.assertTrue("control: the first animation is payable", projectedAsCreature(c.ai, first));
+        AssertJUnit.assertFalse("a permanent already tapped cannot pay {T}", projectedAsCreature(c.ai, second));
+    }
+
+    @Test
+    public void combatForecastSkipsHostManaThatConsumesAnotherPermanent() {
+        for (final String extra : List.of("Sac<1/Creature>", "tapXType<1/Creature>")) {
+            final Game game = initAndCreateGame();
+            final Ctx c = new Ctx(game);
+            final Card host = c.bf("Darksteel Relic", c.ai);
+            addAbility(host, "AB$ Mana | Cost$ T " + extra + " | Produced$ C | SpellDescription$ Add {C}.");
+            addAbility(host, golemAnimation("1"));
+            addTokens("w_1_1_soldier", 1, c.ai).get(0).setSVar("SacMe", "1");
+            game.getAction().checkStateEffects(true);
+
+            AssertJUnit.assertFalse("the forecast can't reserve what " + extra + " takes",
+                    projectedAsCreature(c.ai, host));
+        }
+    }
+
+    /** A mana ability whose tap cost fails must not keep the creature it would have sacrificed. */
+    @Test
+    public void failedTapCostReleasesTheManaSacrifice() {
+        final Game game = initAndCreateGame();
+        final Ctx c = new Ctx(game);
+        final Card working = c.bf("Darksteel Relic", c.ai);
+        addAbility(working, "AB$ Mana | Cost$ Sac<1/Creature.token> | Produced$ C | SpellDescription$ Add {C}.");
+        final Card broken = c.bf("Darksteel Relic", c.ai);
+        addAbility(broken, "AB$ Mana | Cost$ Sac<1/Creature.token> tapXType<1/Elf> | Produced$ C | SpellDescription$ Add {C}.");
+        // other abilities make a source more valuable, so the working one is tried last
+        addAbility(working, golemAnimation("8"));
+        addAbility(working, golemAnimation("9"));
+        final Card golem = c.bf("Darksteel Relic", c.ai);
+        addAbility(golem, golemAnimation("1"));
+        final Card elf = c.bf("Elvish Visionary", c.ai);
+        addTokens("w_1_1_soldier", 1, c.ai).get(0).setSVar("SacMe", "1");
+        game.getAction().checkStateEffects(true);
+        final SpellAbility animate = animateAbility(golem);
+        animate.setActivatingPlayer(c.ai);
+
+        // the Elf is already reserved, so only the second mana ability can be activated
+        final List<SpellAbility> payment = ComputerUtilMana.getManaAbilitiesToPayCost(
+                ComputerUtilMana.calculateManaCost(animate.getPayCosts(), animate, c.ai, true, 0, false),
+                animate, c.ai, false, new CardCollection(), null, new CardCollection(elf), new CardCollection());
+
+        AssertJUnit.assertNotNull("the second mana ability can use the same creature", payment);
+        AssertJUnit.assertSame(working, payment.get(0).getHostCard());
+    }
+
     @Test
     public void failedMultiPartSacrificeCostReservesNothing() {
         final Game game = initAndCreateGame();

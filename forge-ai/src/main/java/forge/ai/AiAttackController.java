@@ -303,6 +303,10 @@ public class AiAttackController {
             final CardCollection tappedCombatants, final CardCollection sacrificedCombatants,
             final Map<Card, Card> projectedCreatures, final List<Card> projectedCombatants) {
         final Card source = ability.getHostCard();
+        // an earlier projection may have tapped the host already
+        if (ability.getPayCosts().hasTapCost() && tappedCombatants.contains(source)) {
+            return false;
+        }
         final CardCollection tappedForActivation = new CardCollection(tappedCombatants);
         // choose tap-type costs first so those creatures cannot also tap for mana
         if (!ComputerUtilCost.checkTapTypeCost(player, ability.getPayCosts(), source, ability, tappedForActivation)) {

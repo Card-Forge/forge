@@ -35,6 +35,7 @@ public final class AttackRestrictionDeal {
         private final int minBlockers;
         private final List<Card> compatibleBlockers = new ArrayList<>();
         private final List<Card> assignedBlockers = new ArrayList<>();
+        private final boolean assignsAsUnblocked;
         private final boolean canBeBlocked;
 
         private Attack(final Card attacker, final Player defender, final boolean thisTurn, final int attackBonus,
@@ -49,7 +50,7 @@ public final class AttackRestrictionDeal {
             unblockedDamage = Math.max(0, ComputerUtilCombat.getAttack(attacker)
                     + (attacker.hasDoubleStrike() ? allBonus * 2 : allBonus));
             minBlockers = CombatUtil.getMinNumBlockersForAttacker(attacker, defender);
-            final boolean assignsAsUnblocked = StaticAbilityAssignCombatDamageAsUnblocked
+            assignsAsUnblocked = StaticAbilityAssignCombatDamageAsUnblocked
                     .assignCombatDamageAsUnblocked(attacker, false)
                     || StaticAbilityAssignCombatDamageAsUnblocked.assignCombatDamageAsUnblocked(attacker, true);
             for (final Card blocker : potentialBlockers) {
@@ -59,13 +60,25 @@ public final class AttackRestrictionDeal {
                     compatibleBlockers.add(blocker);
                 }
             }
-            canBeBlocked = !assignsAsUnblocked && minBlockers > 0 && compatibleBlockers.size() >= minBlockers
+            // blocking one that assigns as unblocked only helps by stopping its unblocked triggers
+            canBeBlocked = (!assignsAsUnblocked || unblockedBonus > 0) && minBlockers > 0
+                    && compatibleBlockers.size() >= minBlockers
                     && CombatUtil.canAttackerBeBlockedWithAmount(attacker, minBlockers, defender);
         }
 
         /** Prefer assigning scarce blockers to the attackers with the fewest alternatives. */
         private int blockSlack() {
             return canBeBlocked ? compatibleBlockers.size() - minBlockers : Integer.MAX_VALUE;
+        }
+
+        // its damage gets to the player: nothing blocks it, or it may ignore the blockers
+        private boolean reachesPlayer() {
+            return assignsAsUnblocked || assignedBlockers.isEmpty();
+        }
+
+        // the unblocked bonus is lost to any blocker
+        private int bonusToPlayer() {
+            return assignedBlockers.isEmpty() ? attackBonus + unblockedBonus : attackBonus;
         }
     }
 
@@ -93,10 +106,9 @@ public final class AttackRestrictionDeal {
 
     // damage that makes the defender lose life after blocks
     private static int lifeDamageThrough(final Attack attack, final Player defender) {
-        if (attack.assignedBlockers.isEmpty()) {
-            // Also handles double strike, damage prevention, and effects that assign damage as unblocked.
-            return ComputerUtilCombat.damageIfUnblocked(attack.attacker, defender, null, false,
-                    attack.attackBonus + attack.unblockedBonus);
+        if (attack.reachesPlayer()) {
+            // also handles double strike and damage prevention
+            return ComputerUtilCombat.damageIfUnblocked(attack.attacker, defender, null, false, attack.bonusToPlayer());
         }
         if (attack.attacker.hasKeyword(Keyword.TRAMPLE) && !attack.attacker.isInfectDamage(defender)
                 && defender.canLoseLife()) {
@@ -118,13 +130,13 @@ public final class AttackRestrictionDeal {
     // combat damage that reaches the defender, as life loss or poison
     private static int combatDamageThrough(final Attack attack, final Player defender) {
         final Card attacker = attack.attacker;
-        if (attack.assignedBlockers.isEmpty()) {
+        if (attack.reachesPlayer()) {
             // like damageIfUnblocked, but Infect damage still counts as commander damage
             int damage = attacker.getNetCombatDamage();
             if (ComputerUtilCombat.isCombatDamagePrevented(attacker, defender, damage)) {
                 return 0;
             }
-            damage += attack.attackBonus + attack.unblockedBonus;
+            damage += attack.bonusToPlayer();
             final int dealt = ComputerUtilCombat.predictDamageTo(defender, damage, attacker, true);
             return attacker.hasDoubleStrike() ? dealt * 2 : dealt;
         }
@@ -139,9 +151,8 @@ public final class AttackRestrictionDeal {
         if (!defender.canReceiveCounters(CounterEnumType.POISON)) {
             return 0;
         }
-        if (attack.assignedBlockers.isEmpty()) {
-            return ComputerUtilCombat.poisonIfUnblocked(attack.attacker, defender,
-                    attack.attackBonus + attack.unblockedBonus);
+        if (attack.reachesPlayer()) {
+            return ComputerUtilCombat.poisonIfUnblocked(attack.attacker, defender, attack.bonusToPlayer());
         }
         if (!attack.attacker.hasKeyword(Keyword.TRAMPLE)) {
             return 0;
@@ -294,6 +305,11 @@ public final class AttackRestrictionDeal {
         // Process attackers with the fewest legal blocking options first, breaking ties by damage. This avoids
         // spending a flexible blocker on an attacker that has no alternative blocker.
         attacks.sort((left, right) -> {
+            // blockers go last to attackers whose damage they can't stop
+            final int stoppable = Boolean.compare(left.assignsAsUnblocked, right.assignsAsUnblocked);
+            if (stoppable != 0) {
+                return stoppable;
+            }
             final int slack = Integer.compare(left.blockSlack(), right.blockSlack());
             return slack != 0 ? slack : Integer.compare(right.unblockedDamage, left.unblockedDamage);
         });
@@ -329,7 +345,7 @@ public final class AttackRestrictionDeal {
             // A defender may assign more than the minimum number of blockers to a trampler. Use additional
             // compatible blockers when they reduce damage through; otherwise the estimate treats every
             // trampler as though only one blocker could be assigned.
-            if (attack.attacker.hasKeyword(Keyword.TRAMPLE)) {
+            if (attack.attacker.hasKeyword(Keyword.TRAMPLE) && !attack.assignsAsUnblocked) {
                 int shieldDamage = ComputerUtilCombat.totalShieldDamage(attack.attacker, attack.assignedBlockers);
                 for (int j = attack.minBlockers; j < candidates.size() && shieldDamage < attack.damage; j++) {
                     final Card blocker = candidates.get(j);

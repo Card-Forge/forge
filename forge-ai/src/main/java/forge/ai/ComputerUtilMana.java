@@ -188,7 +188,8 @@ public class ComputerUtilMana {
             manaAbility.setActivatingPlayer(ai);
             if (getManaToActivate(manaAbility) > 0 || !manaAbility.canPlay() || !manaAbility.checkRestrictions(ai)
                     || !activeManaPart(manaAbility).getManaPart().meetsManaRestrictions(sa)
-                    || !ComputerUtilCost.checkLifeCost(ai, manaAbility.getPayCosts(), host, 1, manaAbility)) {
+                    || !ComputerUtilCost.checkLifeCost(ai, manaAbility.getPayCosts(), host, 1, manaAbility)
+                    || !takesOnlyFromHost(manaAbility.getPayCosts())) {
                 continue;
             }
             final ManaCostBeingPaid remaining = new ManaCostBeingPaid(cost);
@@ -209,6 +210,12 @@ public class ComputerUtilMana {
             }
         }
         return null;
+    }
+
+    // the forecast can't reserve other permanents that the host's mana ability would sacrifice or tap
+    private static boolean takesOnlyFromHost(final Cost cost) {
+        return cost.getCostParts().stream()
+                .allMatch(part -> part instanceof CostTap || part instanceof CostPayLife || part.payCostFromSource());
     }
 
     private static Integer scoreManaProducingCard(final Card card) {
@@ -588,12 +595,17 @@ public class ComputerUtilMana {
                 continue;
             }
 
-            // these should come last since they reserve the paying cards
-            // (this means if a mana ability has both parts it doesn't currently undo reservations if the second part fails)
+            // these come last since they reserve the paying cards
+            final Set<Card> sacrificeMemory = AiCardMemory.getMemorySet(ai, MemorySet.PAYS_SAC_COST);
+            final CardCollection sacrificesBefore = sacrificeMemory == null ? new CardCollection() : new CardCollection(sacrificeMemory);
             if (!ComputerUtilCost.checkForManaSacrificeCost(ai, ma.getPayCosts(), ma, ma.isTrigger())) {
                 continue;
             }
             if (!ComputerUtilCost.checkTapTypeCost(ai, ma.getPayCosts(), ma.getHostCard(), sa, AiCardMemory.getMemorySet(ai, MemorySet.PAYS_TAP_COST))) {
+                // nothing gets sacrificed for an ability that can't be activated
+                if (sacrificeMemory != null) {
+                    sacrificeMemory.retainAll(sacrificesBefore);
+                }
                 continue;
             }
 
