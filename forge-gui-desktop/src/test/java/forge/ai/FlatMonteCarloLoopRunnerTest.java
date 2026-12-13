@@ -3148,6 +3148,20 @@ public class FlatMonteCarloLoopRunnerTest extends AITest {
         AssertJUnit.assertTrue("a Bear that can attack makes the sacrifice worth it", ExtraCombatPlan.isEngine(carrier));
     }
 
+    /** Breath of Fury is red, so it cannot move to a creature with protection from red, whether or not that creature can attack. */
+    @Test(timeOut = 120000)
+    public void aCreatureProtectedFromRedCannotReceiveBreathOfFury() {
+        elfDeckWith(0);
+        final Card carrier = addCardToZone("Grizzly Bears", ai, ZoneType.Battlefield);
+        carrier.setSickness(false);
+        addCardToZone("Breath of Fury", ai, ZoneType.Battlefield).attachToEntity(carrier, null);
+        addCardToZone("Paladin en-Vec", ai, ZoneType.Battlefield).setSickness(false);
+        game.getAction().checkStateEffects(true);
+        AssertJUnit.assertFalse("the only other creature cannot be enchanted", ExtraCombatPlan.isEngine(carrier));
+        addCardToZone("Runeclaw Bear", ai, ZoneType.Battlefield).setSickness(false);
+        AssertJUnit.assertTrue("a Bear can take the Aura and attack", ExtraCombatPlan.isEngine(carrier));
+    }
+
     @Test(timeOut = 120000)
     public void aPlainCreatureIsNoEngine() {
         elfDeckWith(0);

@@ -106,12 +106,7 @@ public final class ExtraCombatPlan {
         return false;
     }
 
-    /**
-     * A creature that carries an Aura or Equipment of its controller's whose trigger adds a combat when the carrier deals combat
-     * damage to a player (Breath of Fury). One that sacrifices the carrier needs another creature of the AI's that can attack in
-     * the combat it adds: otherwise the creature is lost for a combat with nobody in it (and without a creature to move to, the
-     * Aura adds no combat at all).
-     */
+    // a carrier of an Aura or Equipment (Breath of Fury) whose trigger adds a combat when it connects; one that sacrifices it needs a follower
     static boolean attachedEngine(final Card c) {
         if (c == null || !c.isCreature() || c.getController() == null) {
             return false;
@@ -128,7 +123,7 @@ public final class ExtraCombatPlan {
                             || !source.contains("AttachedBy") && !source.contains("EnchantedBy") && !source.contains("EquippedBy")) {
                         continue;
                     }
-                    return !sacrificesTheCarrier(t) || anotherAttacker(c);
+                    return !sacrificesTheCarrier(t) || anotherAttacker(c, attachment, t);
                 }
             }
         } catch (final RuntimeException e) {
@@ -146,10 +141,12 @@ public final class ExtraCombatPlan {
         return false;
     }
 
-    // another creature of the controller's that can attack in the added combat: untapped by then, but not summoning sick
-    private static boolean anotherAttacker(final Card c) {
+    // another creature of the controller's that can take the attachment and then attack in the added combat (untapped by then, not sick)
+    private static boolean anotherAttacker(final Card c, final Card attachment, final Trigger t) {
+        final SpellAbility attach = attachEffect(t);
         for (final Card other : c.getController().getCreaturesInPlay()) {
-            if (other == c || other.isSick() || other.isPhasedOut() || other.getNetCombatDamage() <= 0) {
+            if (other == c || other.isSick() || other.isPhasedOut() || other.getNetCombatDamage() <= 0
+                    || attach != null && !other.canBeAttached(attachment, attach)) { // protection and the Enchant limits
                 continue;
             }
             for (final Player opp : c.getController().getOpponents()) {
@@ -159,6 +156,16 @@ public final class ExtraCombatPlan {
             }
         }
         return false;
+    }
+
+    // the Attach effect in the chain of the trigger, whose legality rules the move of the Aura follow
+    private static SpellAbility attachEffect(final Trigger t) {
+        for (SpellAbility sa = t.ensureAbility(); sa != null; sa = sa.getSubAbility()) {
+            if (sa.getApi() == ApiType.Attach) {
+                return sa;
+            }
+        }
+        return null;
     }
 
     /** An engine that has to deal its damage to a player to add the combat. */
