@@ -574,21 +574,9 @@ public class ChangeZoneEffect extends SpellAbilityEffect {
                 tgtCards = GameActionUtil.orderCardsByTheirOwners(game, tgtCards, destination, sa);
             }
         }
-        // Flicker it and the whole Host and Augment return connected as a singular creature.
-        if (destination.equals(ZoneType.Battlefield)
-                && (sa.getParamOrDefault("Defined", "").contains("Remembered")
-                || sa.getParamOrDefault("Defined", "").contains("Triggered"))) {
-            for (Card c: tgtCards.threadSafeIterable()) {
-                Card augment = c.getAugmentedWith();
-                if (augment != null && tgtCards.contains(c) && tgtCards.contains(augment)) {
-                    Card augmentedCard = AugmentEffect.augment(sa, c, augment);
-                    if (augmentedCard != null) {
-                        tgtCards.remove(c);
-                        tgtCards.remove(augment);
-                        tgtCards.add(augmentedCard);
-                    }
-                }
-            }
+
+        if (destination.equals(ZoneType.Battlefield)) {
+            combineReturningAugments(sa, tgtCards);
         }
 
         for (final Card tgtC : tgtCards) {
@@ -898,6 +886,9 @@ public class ChangeZoneEffect extends SpellAbilityEffect {
                         for (final Card c : gameCard.getMergedCards()) {
                             if (c == gameCard) continue;
                             hostCard.addImprintedCard(c);
+                        }
+                        if (gameCard.getAugmentedWith() != null) {
+                            hostCard.addImprintedCard(gameCard.getAugmentedWith());
                         }
                         // For Duplicant
                         if (sa.hasParam("ImprintLast")) {
@@ -1376,6 +1367,9 @@ public class ChangeZoneEffect extends SpellAbilityEffect {
             int libraryPos = hiddenChoices.get(player).libraryPos;
             List<ZoneType> origin = hiddenChoices.get(player).origin;
             ZoneType destination = hiddenChoices.get(player).destination;
+            if (destination.equals(ZoneType.Battlefield)) {
+                combineReturningAugments(sa, chosenCards);
+            }
             CardCollection movedCards = new CardCollection();
             Player decider = Objects.requireNonNullElse(chooser, player);
 
@@ -1585,6 +1579,9 @@ public class ChangeZoneEffect extends SpellAbilityEffect {
                             source.addRemembered(card);
                         }
                     }
+                    if (c.getAugmentedWith() != null) {
+                        source.addRemembered(c.getAugmentedWith());
+                    }
                 }
                 if (lkiCopy != null && movedCard.getZone().is(destination)) {
                     source.addRemembered(lkiCopy);
@@ -1600,6 +1597,9 @@ public class ChangeZoneEffect extends SpellAbilityEffect {
                             if (card == c) continue;
                             source.addImprintedCard(card);
                         }
+                    }
+                    if (c.getAugmentedWith() != null) {
+                        source.addImprintedCard(c.getAugmentedWith());
                     }
                 }
                 if (ZoneType.Exile.equals(destination) && sa.hasParam("WithCountersType")) {
@@ -1623,6 +1623,10 @@ public class ChangeZoneEffect extends SpellAbilityEffect {
 
             if (sa.hasParam("AtEOT") && !movedCards.isEmpty()) {
                 registerDelayedTrigger(sa, sa.getParam("AtEOT"), movedCards);
+            }
+
+            if (destination.equals(ZoneType.Battlefield)) {
+                combineReturningAugments(sa, movedCards);
             }
 
         }
@@ -1749,6 +1753,24 @@ public class ChangeZoneEffect extends SpellAbilityEffect {
 
             if (!tgtSA.isAbility()) {
                 System.out.println("Moving spell to " + srcSA.getParam("Destination"));
+            }
+        }
+    }
+
+    // Flicker it and the whole Host and Augment return connected as a singular creature.
+    private void combineReturningAugments(final SpellAbility sa, CardCollectionView tgtCards) {
+        final String defined = sa.getParamOrDefault("Defined", "");
+        if (defined.contains("Remembered") || defined.contains("Triggered")) {
+            for (Card c: tgtCards.threadSafeIterable()) {
+                Card augment = c.getAugmentedWith();
+                if (augment != null && tgtCards.contains(c) && tgtCards.contains(augment)) {
+                    Card augmentedCard = AugmentEffect.augment(sa, c, augment);
+                    if (augmentedCard != null) {
+                        tgtCards.remove(c);
+                        tgtCards.remove(augment);
+                        tgtCards.add(augmentedCard);
+                    }
+                }
             }
         }
     }
