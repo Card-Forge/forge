@@ -471,6 +471,7 @@ public class Forge implements ApplicationListener {
         });
     }
     protected void afterDbLoaded() {
+        enableControllerListener(); //register early so a pad connected after launch works on every screen, including the mode selector
         if (GuiBase.isAndroid() && autoCache)
             getSplashScreen().getProgressBar().setDescription(getLocalizer().getMessage("lblFinishingStartup") + " - Detected RAM: " + totalDeviceRAM + "MB. Cache size: " + cacheSize);
         else

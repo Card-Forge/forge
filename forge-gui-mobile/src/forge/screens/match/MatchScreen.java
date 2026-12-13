@@ -1115,7 +1115,7 @@ public class MatchScreen extends FScreen {
                     switchSelectedPlayerPanel(-1);
                 }
                 break;
-            case Keys.BUTTON_R1:
+            case Keys.BUTTON_C: //next player panel from the gamepad, R1 stays with the zone tabs in VPlayerPanel
                 if (Forge.hasGamepad()) {
                     switchSelectedPlayerPanel(1);
                 }

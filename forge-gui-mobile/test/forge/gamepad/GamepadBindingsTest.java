@@ -20,8 +20,14 @@ public class GamepadBindingsTest {
         Assert.assertEquals(b.get(GamepadInput.L2), GamepadAction.OK);
         Assert.assertEquals(b.get(GamepadInput.R2), GamepadAction.CANCEL);
         Assert.assertEquals(b.get(GamepadInput.RSTICK_DOWN), GamepadAction.SCROLL_DOWN);
+        Assert.assertEquals(b.get(GamepadInput.L1), GamepadAction.PREV_PANEL);
+        Assert.assertEquals(b.get(GamepadInput.R1), GamepadAction.NEXT_ZONE_TAB);
+        Assert.assertEquals(b.get(GamepadInput.RSTICK_LEFT), GamepadAction.PREV_ZONE_TAB);
+        Assert.assertEquals(b.get(GamepadInput.RSTICK_RIGHT), GamepadAction.NEXT_ZONE_TAB);
         for (final GamepadAction action : GamepadAction.values()) {
-            Assert.assertTrue(b.isBound(action), action + " has no default control");
+            if (action != GamepadAction.NEXT_PANEL) { //left unbound, with two players it does the same as the previous panel
+                Assert.assertTrue(b.isBound(action), action + " has no default control");
+            }
         }
     }
 

@@ -27,12 +27,14 @@ public final class GamepadBindings {
         d.put(GamepadInput.LSTICK_RIGHT, GamepadAction.NAV_RIGHT);
         d.put(GamepadInput.RSTICK_UP, GamepadAction.SCROLL_UP);
         d.put(GamepadInput.RSTICK_DOWN, GamepadAction.SCROLL_DOWN);
+        d.put(GamepadInput.RSTICK_LEFT, GamepadAction.PREV_ZONE_TAB);
+        d.put(GamepadInput.RSTICK_RIGHT, GamepadAction.NEXT_ZONE_TAB);
         d.put(GamepadInput.A, GamepadAction.SELECT);
         d.put(GamepadInput.B, GamepadAction.BACK);
         d.put(GamepadInput.X, GamepadAction.UNDO);
         d.put(GamepadInput.Y, GamepadAction.ZOOM);
         d.put(GamepadInput.L1, GamepadAction.PREV_PANEL);
-        d.put(GamepadInput.R1, GamepadAction.NEXT_PANEL);
+        d.put(GamepadInput.R1, GamepadAction.NEXT_ZONE_TAB);
         d.put(GamepadInput.L2, GamepadAction.OK);
         d.put(GamepadInput.R2, GamepadAction.CANCEL);
         d.put(GamepadInput.L3, GamepadAction.AUTO_PASS);

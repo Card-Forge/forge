@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 
+import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.Input.Keys;
 import com.badlogic.gdx.controllers.Controller;
 import com.badlogic.gdx.controllers.ControllerMapping;
@@ -30,6 +31,7 @@ public final class GamepadHandler {
     private static final List<GamepadInput> scratch = new ArrayList<>();
     private static GamepadBindings bindings;
     private static Consumer<GamepadInput> capture;
+    private static float leftX, leftY, rightX, rightY; //raw stick values, the cursor needs the analog amount
 
     private GamepadHandler() {
     }
@@ -72,6 +74,9 @@ public final class GamepadHandler {
         final GamepadInput input = fromButton(controller.getMapping(), button);
         if (input != null) {
             tracker.setDown(input, false, now());
+            if (input == GamepadInput.A) {
+                GamepadCursor.release();
+            }
         }
     }
 
@@ -79,12 +84,16 @@ public final class GamepadHandler {
         final ControllerMapping m = controller.getMapping();
         scratch.clear();
         if (axis == m.axisLeftX) {
+            leftX = value;
             tracker.axis(GamepadInput.LSTICK_LEFT, GamepadInput.LSTICK_RIGHT, value, now(), scratch);
         } else if (axis == m.axisLeftY) { //libGDX reports up as negative
+            leftY = value;
             tracker.axis(GamepadInput.LSTICK_UP, GamepadInput.LSTICK_DOWN, value, now(), scratch);
         } else if (axis == m.axisRightX) {
+            rightX = value;
             tracker.axis(GamepadInput.RSTICK_LEFT, GamepadInput.RSTICK_RIGHT, value, now(), scratch);
         } else if (axis == m.axisRightY) {
+            rightY = value;
             tracker.axis(GamepadInput.RSTICK_UP, GamepadInput.RSTICK_DOWN, value, now(), scratch);
         } else if (axis == AXIS_L2) {
             tracker.trigger(GamepadInput.L2, value, now(), scratch);
@@ -98,6 +107,7 @@ public final class GamepadHandler {
 
     /** Fires repeats for held directions; called once per frame. */
     public static void update() {
+        GamepadCursor.update(Gdx.graphics.getDeltaTime(), leftX, leftY, rightX, rightY);
         scratch.clear();
         tracker.tick(now(), scratch);
         for (final GamepadInput input : new ArrayList<>(scratch)) {
@@ -107,6 +117,8 @@ public final class GamepadHandler {
 
     public static void releaseAll() {
         tracker.clear();
+        leftX = leftY = rightX = rightY = 0;
+        GamepadCursor.release();
     }
 
     private static long now() {
@@ -148,6 +160,10 @@ public final class GamepadHandler {
             container = Forge.getCurrentScreen();
         }
         if (container == null) {
+            //no screen yet, such as the mode selector on the splash screen: only the pointer can work
+            if (!Forge.isMobileAdventureMode) {
+                navigateWithCursor(input, null);
+            }
             return;
         }
         if (inMatch && !overlay) {
@@ -157,10 +173,54 @@ public final class GamepadHandler {
             }
             return;
         }
+        if (!inMatch && !Forge.isMobileAdventureMode && navigateWithCursor(input, container)) {
+            return;
+        }
         final int key = legacyKey(input, inMatch);
         if (key != 0) {
             container.keyDown(key);
         }
+    }
+
+    /**
+     * Classic screens outside matches have no controller code of their own, so the pad drives a pointer.
+     * A screen or dialog that handles the legacy key itself (for example a dialog button) keeps priority.
+     */
+    private static boolean navigateWithCursor(final GamepadInput input, final FContainer container) {
+        switch (input) {
+            case A:
+                if (!handles(container, Keys.BUTTON_A)) {
+                    GamepadCursor.press();
+                }
+                return true;
+            case B:
+                if (!handles(container, Keys.BUTTON_B) && !Forge.onHomeScreen() && Forge.getCurrentScreen() != null) {
+                    Forge.back();
+                }
+                return true;
+            case DPAD_UP:
+                return handles(container, Keys.DPAD_UP) || nudge(0, -1);
+            case DPAD_DOWN:
+                return handles(container, Keys.DPAD_DOWN) || nudge(0, 1);
+            case DPAD_LEFT:
+                return handles(container, Keys.DPAD_LEFT) || nudge(-1, 0);
+            case DPAD_RIGHT:
+                return handles(container, Keys.DPAD_RIGHT) || nudge(1, 0);
+            case LSTICK_UP: case LSTICK_DOWN: case LSTICK_LEFT: case LSTICK_RIGHT:
+            case RSTICK_UP: case RSTICK_DOWN: case RSTICK_LEFT: case RSTICK_RIGHT:
+                return true; //analog, handled every frame by the cursor
+            default:
+                return false;
+        }
+    }
+
+    private static boolean handles(final FContainer container, final int key) {
+        return container != null && container.keyDown(key);
+    }
+
+    private static boolean nudge(final int dx, final int dy) {
+        GamepadCursor.nudge(dx, dy);
+        return true;
     }
 
     /** The fixed keys used by dialogs, zoom and non-match screens; 0 when the control does nothing there. */
