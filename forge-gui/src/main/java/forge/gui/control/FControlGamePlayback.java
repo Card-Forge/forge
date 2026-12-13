@@ -162,7 +162,7 @@ public class FControlGamePlayback extends IGameEventVisitor.Base<Void> {
 
     private void releaseGameThread() {
         // just need to run another thread through the barrier... not edt preferrably :)
-        getGame().getAction().invoke(() -> {
+        getGame().getAction().invokeWithoutGameThreadLock(() -> {
             try {
                 gameThreadPauser.await();
             } catch (final InterruptedException | BrokenBarrierException e) {
