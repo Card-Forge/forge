@@ -7,7 +7,6 @@ import forge.trackable.Tracker;
 import forge.gamemodes.net.event.IdentifiableNetEvent;
 import forge.gamemodes.net.event.NetEvent;
 import forge.util.IHasForgeLog;
-import forge.util.ThreadUtil;
 import io.netty.buffer.ByteBuf;
 import io.netty.channel.Channel;
 
@@ -149,10 +148,7 @@ public final class RemoteClient implements IToClient, IHasForgeLog {
                 replies.complete(event.getId(), null);
             }
         });
-        // Encoding (including Tracker-aware CardView/list serialization) and dispatch
-        // have completed while the game lock is still held. Only the reply wait may
-        // release it, so another game task cannot mutate the request graph mid-encode.
-        return ThreadUtil.callWhileGameThreadPaused(() -> replies.get(event.getId()));
+        return replies.get(event.getId());
     }
 
     public String getUsername() {
