@@ -450,6 +450,16 @@ public class FDeckChooser extends FScreen {
 
             //see if deck with selected name exists already
             Deck existingDeck = storage.get(deck.getName());
+            if (existingDeck == null && (storageType == GameType.Commander || storageType == GameType.DuelCommander)) {
+                // A copy of a commander precon may still be stored with the constructed decks
+                final IStorage<Deck> constructed = FModel.getDecks().getConstructed();
+                final Deck legacyCopy = constructed.get(deck.getName());
+                if (legacyCopy != null && legacyCopy.has(DeckSection.Commander)) {
+                    storage.add(legacyCopy);
+                    constructed.delete(legacyCopy.getName());
+                    existingDeck = legacyCopy;
+                }
+            }
             if (existingDeck != null) {
                 setSelectedDeckType(fallbackType);
                 editDeck(new DeckProxy(existingDeck, "Constructed", lstDecks.getGameType(), storage));
@@ -1471,7 +1481,8 @@ public class FDeckChooser extends FScreen {
 
         if (selectedDeckType == DeckType.COMMANDER_DECK || selectedDeckType == DeckType.NET_COMMANDER_DECK
                 || selectedDeckType == DeckType.NET_ARCHIVE_COMMANDER_DECK || selectedDeckType == DeckType.PRECON_COMMANDER_DECK
-                || (selectedDeckType == DeckType.PRECONSTRUCTED_DECK && userDeck.has(DeckSection.Commander))) {
+                || ((selectedDeckType == DeckType.PRECONSTRUCTED_DECK || selectedDeckType == DeckType.CONSTRUCTED_DECK)
+                        && userDeck.has(DeckSection.Commander))) {
             //cannot create gauntlet for commander decks, so just start single match
             testVariantDeck(userDeck, GameType.Commander);
             return;
