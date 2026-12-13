@@ -21,6 +21,8 @@ import com.google.common.collect.Iterables;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import forge.ai.ability.ChangeZoneAi;
+import forge.ai.simulation.ExtraCombatPlan;
+import forge.ai.simulation.LegalityGuard;
 import org.apache.commons.lang3.StringUtils;
 import forge.ai.ability.AnimateAi;
 import forge.game.GameEntity;
@@ -1014,7 +1016,7 @@ public class AiAttackController {
         // not a battle whose back is a legend the AI already has (see LegalityGuard.redundantDefeat)
         final int battleDamage = ComputerUtilCombat.totalCombatDamage(attackers);
         prefBattleList = CardLists.filter(prefBattleList,
-                b -> !forge.ai.simulation.LegalityGuard.redundantDefeat(ai, b, battleDamage));
+                b -> !LegalityGuard.redundantDefeat(ai, b, battleDamage));
         if (!prefBattleList.isEmpty()) {
             // TODO try to be less predictable here, should really check if something would make the back uncastable
             return Collections.min(prefBattleList, CardPredicates.compareByCounterType(CounterEnumType.DEFENSE));
@@ -1612,9 +1614,9 @@ public class AiAttackController {
             }
 
             // a creature whose first attack adds a combat phase (Aurelia, Godo) goes when nothing kills it
-            for (final Card engine : forge.ai.simulation.ExtraCombatPlan.engines(ai, this.attackers)) {
+            for (final Card engine : ExtraCombatPlan.engines(ai, this.attackers)) {
                 if (!combat.isAttacking(engine) && defendingOpponent != null && canAttackWrapper(engine, defendingOpponent)
-                        && forge.ai.simulation.ExtraCombatPlan.safeToAttack(engine, this.blockers)) {
+                        && ExtraCombatPlan.safeToAttack(engine, this.blockers)) {
                     combat.addAttacker(engine, defendingOpponent);
                 }
             }
