@@ -1,5 +1,9 @@
 package forge.ai;
 
+import java.util.Set;
+import java.util.Collections;
+import java.util.HashSet;
+import forge.game.mana.ManaCostBeingPaid;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -2632,6 +2636,23 @@ public class AiReportScenarioTest extends AITest {
                     c.bf("Memnite", c.opp);
                 },
                 c -> peaceTrigger(c, true)));
+        l.add(new Scenario("peace-zero-power-unblocked-pump-is-lethal",
+                "Peace in Our Time: a zero power attacker is lethal through its AttackerUnblocked pump", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> {
+                    peaceBoard.apply(0, false).run(c);
+                    c.opp.setLife(2, null);
+                    c.bf("Murk Dwellers", c.ai).setBasePower(0); // only the unblocked pump deals damage
+                },
+                c -> peaceTrigger(c, false)));
+        l.add(new Scenario("peace-zero-power-unblocked-pump-blocked",
+                "Peace in Our Time: control: blocked, the zero power attacker gets no pump", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> {
+                    peaceBoard.apply(0, false).run(c);
+                    c.opp.setLife(2, null);
+                    c.bf("Murk Dwellers", c.ai).setBasePower(0); // only the unblocked pump deals damage
+                    c.bf("Memnite", c.opp);
+                },
+                c -> peaceTrigger(c, true)));
         l.add(new Scenario("peace-phased-out-blocker-does-not-stop-lethal-attack",
                 "Peace in Our Time: a phased-out creature cannot block the AI's lethal attack", Fid.APPROX, "COMBAT_BEGIN", true,
                 c -> {
@@ -5074,6 +5095,77 @@ public class AiReportScenarioTest extends AITest {
 
         AssertJUnit.assertNull("blocked trample damage prevented by Solitary Confinement is not lethal or significant",
                 peaceTrigger(c, true));
+    }
+
+    @Test
+    public void failedCombatForecastLeavesUnpaidCostsAlone() {
+        final Game game = initAndCreateGame();
+        final Ctx c = new Ctx(game);
+        final Card factory = c.bf("Mishra's Factory", c.ai);
+        c.bf("Mountain", c.ai);
+        game.getPhaseHandler().devModeSet(PhaseType.COMBAT_BEGIN, c.ai);
+        game.getAction().checkStateEffects(true);
+        final SpellAbility animate = animateAbility(factory);
+        animate.setPayCosts(new Cost("5", true)); // more than the player can pay
+        final Set<ManaCostBeingPaid> unpaid = AiCardMemory.getMemorySet(c.ai, AiCardMemory.MemorySetMana.UNPAID_COSTS);
+        final ManaCostBeingPaid earlier = new ManaCostBeingPaid(new Cost("G", true).getTotalMana());
+        unpaid.clear();
+        unpaid.add(earlier);
+
+        AiAttackController.getPotentialCombatCreatures(c.ai);
+
+        AssertJUnit.assertEquals("the forecast must not record its own failed payments",
+                Collections.singleton(earlier), new HashSet<>(unpaid));
+    }
+
+    @Test
+    public void failedMultiPartSacrificeCostReservesNothing() {
+        final Game game = initAndCreateGame();
+        final Ctx c = new Ctx(game);
+        final Card factory = c.bf("Mishra's Factory", c.ai);
+        c.bf("Grizzly Bears", c.ai);
+        game.getAction().checkStateEffects(true);
+        final SpellAbility ability = animateAbility(factory);
+        ability.setActivatingPlayer(c.ai);
+        AiCardMemory.clearMemorySet(c.ai, AiCardMemory.MemorySet.PAYS_SAC_COST);
+
+        AssertJUnit.assertFalse("there is no artifact to sacrifice", ComputerUtilCost.checkForManaSacrificeCost(
+                c.ai, new Cost("Sac<1/Creature> Sac<1/Artifact>", true), ability, false));
+        AssertJUnit.assertTrue("the creature must not stay reserved",
+                AiCardMemory.getMemorySet(c.ai, AiCardMemory.MemorySet.PAYS_SAC_COST).isEmpty());
+
+        c.bf("Darksteel Relic", c.ai);
+        AssertJUnit.assertTrue("control: both parts can be paid", ComputerUtilCost.checkForManaSacrificeCost(
+                c.ai, new Cost("Sac<1/Creature> Sac<1/Artifact>", true), ability, false));
+        AssertJUnit.assertEquals(2, AiCardMemory.getMemorySet(c.ai, AiCardMemory.MemorySet.PAYS_SAC_COST).size());
+    }
+
+    @Test
+    public void failedMultiPartTapCostReservesNothing() {
+        final Game game = initAndCreateGame();
+        final Ctx c = new Ctx(game);
+        final Card factory = c.bf("Mishra's Factory", c.ai);
+        c.bf("Grizzly Bears", c.ai);
+        c.bf("Hill Giant", c.ai);
+        game.getAction().checkStateEffects(true);
+        final SpellAbility ability = animateAbility(factory);
+        ability.setActivatingPlayer(c.ai);
+        final CardCollection tapped = new CardCollection();
+
+        AssertJUnit.assertFalse("there is no artifact to tap", ComputerUtilCost.checkTapTypeCost(c.ai,
+                new Cost("tapXType<1/Creature> tapXType<1/Artifact>", true), factory, ability, tapped));
+        AssertJUnit.assertTrue("the creature must not stay reserved", tapped.isEmpty());
+        AssertJUnit.assertFalse("there is no artifact to tap", ComputerUtilCost.checkTapTypeCost(c.ai,
+                new Cost("tapXType<Any/Creature+withTotalPowerGE2> tapXType<1/Artifact>", true), factory, ability,
+                tapped));
+        AssertJUnit.assertTrue("the crewing creature must not stay reserved", tapped.isEmpty());
+
+        c.bf("Darksteel Relic", c.ai);
+        AssertJUnit.assertTrue("control: both parts and the source's own {T} can be paid",
+                ComputerUtilCost.checkTapTypeCost(c.ai, new Cost("T tapXType<1/Creature> tapXType<1/Artifact>", true),
+                        factory, ability, tapped));
+        AssertJUnit.assertEquals("a creature, an artifact and the source", 3, tapped.size());
+        AssertJUnit.assertTrue(tapped.contains(factory));
     }
 
     @Test

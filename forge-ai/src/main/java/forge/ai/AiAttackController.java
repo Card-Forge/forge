@@ -192,6 +192,9 @@ public class AiAttackController {
         if (sacrificeCosts != null) {
             previousSacrificeCosts.addAll(sacrificeCosts);
         }
+        // a probe that fails must not look like a cost the AI wanted to pay, which steers its land searches
+        final Set<ManaCostBeingPaid> unpaidCosts = AiCardMemory.getMemorySet(player, AiCardMemory.MemorySetMana.UNPAID_COSTS);
+        final List<ManaCostBeingPaid> previousUnpaidCosts = unpaidCosts == null ? null : new ArrayList<>(unpaidCosts);
         try {
             return getPotentialCombatCreaturesInternal(player, previousTappedCosts, previousSacrificeCosts);
         } finally {
@@ -202,6 +205,10 @@ public class AiAttackController {
             }
             for (final Card card : previousSacrificeCosts) {
                 AiCardMemory.rememberCard(player, card, AiCardMemory.MemorySet.PAYS_SAC_COST);
+            }
+            if (unpaidCosts != null) {
+                unpaidCosts.clear();
+                unpaidCosts.addAll(previousUnpaidCosts);
             }
         }
     }

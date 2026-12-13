@@ -30,6 +30,8 @@ public final class AttackRestrictionDeal {
         private final int attackBonus;
         /** Additional bonuses from AttackerUnblocked triggers, which apply only if no blocker is assigned. */
         private final int unblockedBonus;
+        /** Damage if it is not blocked, including the bonus that needs that. */
+        private final int unblockedDamage;
         private final int minBlockers;
         private final List<Card> compatibleBlockers = new ArrayList<>();
         private final List<Card> assignedBlockers = new ArrayList<>();
@@ -43,6 +45,9 @@ public final class AttackRestrictionDeal {
             // Block assignment must not rely on a bonus that only triggers if no blocker is declared.
             damage = Math.max(0, ComputerUtilCombat.getAttack(attacker)
                     + (attacker.hasDoubleStrike() ? attackBonus * 2 : attackBonus));
+            final int allBonus = attackBonus + unblockedBonus;
+            unblockedDamage = Math.max(0, ComputerUtilCombat.getAttack(attacker)
+                    + (attacker.hasDoubleStrike() ? allBonus * 2 : allBonus));
             minBlockers = CombatUtil.getMinNumBlockersForAttacker(attacker, defender);
             final boolean assignsAsUnblocked = StaticAbilityAssignCombatDamageAsUnblocked
                     .assignCombatDamageAsUnblocked(attacker, false)
@@ -301,7 +306,8 @@ public final class AttackRestrictionDeal {
             final int unblockedBonus = ComputerUtilCombat.attackerDamageBonus(attacker, forecast, false,
                     plannedAttackers, offerer, true) - attackBonus;
             final Attack attack = new Attack(attacker, offerer, thisTurn, attackBonus, unblockedBonus, potentialBlockers);
-            if (attack.damage > 0) {
+            // an attacker may deal damage only when it isn't blocked
+            if (attack.damage > 0 || attack.unblockedDamage > 0) {
                 attacks.add(attack);
             }
         }
@@ -313,7 +319,7 @@ public final class AttackRestrictionDeal {
         // spending a flexible blocker on an attacker that has no alternative blocker.
         attacks.sort((left, right) -> {
             final int slack = Integer.compare(left.blockSlack(), right.blockSlack());
-            return slack != 0 ? slack : Integer.compare(right.damage, left.damage);
+            return slack != 0 ? slack : Integer.compare(right.unblockedDamage, left.unblockedDamage);
         });
 
         final List<Card> availableBlockers = new ArrayList<>(potentialBlockers);
