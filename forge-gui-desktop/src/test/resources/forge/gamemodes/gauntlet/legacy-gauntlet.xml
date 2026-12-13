@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<forge.gauntlet.GauntletData>
+  <completed>1</completed>
+  <timestamp>12-12-26, 18:30</timestamp>
+  <eventRecords>
+    <string>Won round one</string>
+    <string></string>
+  </eventRecords>
+  <eventNames>
+    <string>First event</string>
+    <string>Second event</string>
+  </eventNames>
+  <userDeck>
+    <name>Legacy player deck</name>
+    <parts class="enum-map" enum-type="forge.deck.DeckSection">
+      <entry>
+        <forge.deck.DeckSection>Main</forge.deck.DeckSection>
+        <forge.deck.CardPool>
+          <card c="Sol Ring" s="${SOL_RING_EDITION}" i="${SOL_RING_ART_INDEX}" n="2"/>
+        </forge.deck.CardPool>
+      </entry>
+      <entry>
+        <forge.deck.DeckSection>Sideboard</forge.deck.DeckSection>
+        <forge.deck.CardPool>
+          <card c="Sol Ring" s="${SOL_RING_EDITION}" i="${SOL_RING_ART_INDEX}" n="1"/>
+        </forge.deck.CardPool>
+      </entry>
+    </parts>
+  </userDeck>
+  <decks>
+    <forge.deck.Deck>
+      <name>Legacy opponent one</name>
+      <comment>Legacy deck comment</comment>
+      <tags class="sorted-set">
+        <comparator class="java.lang.String$CaseInsensitiveComparator"/>
+        <string>legacy-tag</string>
+      </tags>
+      <aiHints class="sorted-set">
+        <comparator class="java.lang.String$CaseInsensitiveComparator"/>
+        <string>preserve-mana</string>
+      </aiHints>
+      <keyCards>
+        <string>Sol Ring</string>
+      </keyCards>
+      <altCommanders/>
+      <draftNotes>
+        <entry><string>legacy-note</string><string>kept</string></entry>
+      </draftNotes>
+      <lastCardArtPreferenceUsed/>
+      <includeCardsFromUnspecifiedSet>false</includeCardsFromUnspecifiedSet>
+      <sleeveArtKey/>
+      <sleeveArtOffset>500</sleeveArtOffset>
+      <parts class="enum-map" enum-type="forge.deck.DeckSection">
+        <entry>
+          <forge.deck.DeckSection>Main</forge.deck.DeckSection>
+          <forge.deck.CardPool>
+            <card c="Sol Ring" s="${SOL_RING_EDITION}" i="${SOL_RING_ART_INDEX}" n="1"/>
+          </forge.deck.CardPool>
+        </entry>
+        <entry>
+          <forge.deck.DeckSection>Sideboard</forge.deck.DeckSection>
+          <forge.deck.CardPool>
+            <card c="Sol Ring" s="${SOL_RING_EDITION}" i="${SOL_RING_ART_INDEX}" n="2"/>
+          </forge.deck.CardPool>
+        </entry>
+      </parts>
+    </forge.deck.Deck>
+    <forge.deck.Deck>
+      <name>Legacy opponent two</name>
+      <comment>Legacy deck comment</comment>
+      <tags class="sorted-set">
+        <comparator class="java.lang.String$CaseInsensitiveComparator"/>
+        <string>legacy-tag</string>
+      </tags>
+      <aiHints class="sorted-set">
+        <comparator class="java.lang.String$CaseInsensitiveComparator"/>
+        <string>preserve-mana</string>
+      </aiHints>
+      <keyCards>
+        <string>Sol Ring</string>
+      </keyCards>
+      <altCommanders/>
+      <draftNotes>
+        <entry><string>legacy-note</string><string>kept</string></entry>
+      </draftNotes>
+      <lastCardArtPreferenceUsed/>
+      <includeCardsFromUnspecifiedSet>false</includeCardsFromUnspecifiedSet>
+      <sleeveArtKey/>
+      <sleeveArtOffset>500</sleeveArtOffset>
+      <parts class="enum-map" enum-type="forge.deck.DeckSection">
+        <entry>
+          <forge.deck.DeckSection>Main</forge.deck.DeckSection>
+          <forge.deck.CardPool>
+            <card c="Sol Ring" s="${SOL_RING_EDITION}" i="${SOL_RING_ART_INDEX}" n="3"/>
+          </forge.deck.CardPool>
+        </entry>
+      </parts>
+    </forge.deck.Deck>
+  </decks>
+  <isCommanderGauntlet>false</isCommanderGauntlet>
+</forge.gauntlet.GauntletData>

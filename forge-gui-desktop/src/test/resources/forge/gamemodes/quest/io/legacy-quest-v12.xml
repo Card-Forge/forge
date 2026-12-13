@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<forge.quest.data.QuestData>
+  <versionNumber>12</versionNumber>
+  <name>Legacy Quest v12</name>
+  <mode>Classic</mode>
+  <assets>
+    <cardPool>
+      <card c="Sol Ring" s="${SOL_RING_EDITION}" i="${SOL_RING_ART_INDEX}" n="3"/>
+    </cardPool>
+    <credits>12500</credits>
+    <myDecks>
+      <entry>
+        <string>Legacy saved deck</string>
+        <forge.deck.Deck>
+          <name>Legacy saved deck</name>
+          <Main>
+            <card c="Sol Ring" s="${SOL_RING_EDITION}" i="${SOL_RING_ART_INDEX}" n="2"/>
+          </Main>
+        </forge.deck.Deck>
+      </entry>
+    </myDecks>
+    <newCardList/>
+    <shopList/>
+    <inventoryItems class="enum-map" enum-type="forge.gamemodes.quest.data.item.QuestItemType">
+      <entry>
+        <forge.gamemodes.quest.data.item.QuestItemType>ESTATES</forge.gamemodes.quest.data.item.QuestItemType>
+        <forge.quest.data.QuestItemCondition>
+          <level>2</level>
+        </forge.quest.data.QuestItemCondition>
+      </entry>
+    </inventoryItems>
+    <combatPets/>
+    <draftDecks/>
+  </assets>
+  <achievements>
+    <challengesPlayed>6</challengesPlayed>
+    <completedChallenges>
+      <string>legacy-challenge-1</string>
+    </completedChallenges>
+    <currentChallenges>
+      <string>legacy-current-challenge</string>
+    </currentChallenges>
+    <drafts/>
+    <currentDraft>-1</currentDraft>
+    <draftsToGenerate>1</draftsToGenerate>
+    <draftTokens>0</draftTokens>
+    <win>17</win>
+    <winstreakBest>5</winstreakBest>
+    <winstreakCurrent>2</winstreakCurrent>
+    <lost>4</lost>
+    <firstPlaceDraftFinishes>0</firstPlaceDraftFinishes>
+    <secondPlaceDraftFinishes>0</secondPlaceDraftFinishes>
+    <thirdPlaceDraftFinishes>0</thirdPlaceDraftFinishes>
+    <fourthPlaceDraftFinishes>0</fourthPlaceDraftFinishes>
+    <difficulty>1</difficulty>
+  </achievements>
+  <petSlots class="map"/>
+  <matchLength>3</matchLength>
+  <Ratings class="set"/>
+  <currentDeck>Legacy saved deck</currentDeck>
+</forge.quest.data.QuestData>
