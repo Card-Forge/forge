@@ -95,14 +95,11 @@ export const SETTINGS: SettingDef[] = [
   { section: t('lblAutomaticSuggestions'), key: 'suppressAfterYield', label: t('lblSuppressAfterYield'), type: 'toggle', server: true, menu: 'stops', inside: true, def: true },
   { section: t('lblAutomaticSuggestions'), key: 'suppressOwnTurn', label: t('lblSuppressOnOwnTurn'), type: 'toggle', server: true, menu: 'stops', inside: true, def: true },
   {
-    section: t('lblDisplay'), key: 'playmat', label: t('lblWebPlaymat'), type: 'playmat', menu: 'playmat', def: 'waves',
+    section: t('lblDisplay'), key: 'motion', label: t('lblWebOptionsMotion'), hint: t('lblWebOptionsMotionHint'), type: 'choice',
+    options: [['full', t('lblWebOptionsFull')], ['system', t('lblWebOptionsSystem')], ['reduced', t('lblWebOptionsReduced')]], def: 'full',
   },
   {
-    section: t('lblDisplay'), key: 'playmatBrightness', label: t('lblWebPlaymatBrightness'), type: 'choice', menu: 'playmat', inside: true,
-    options: [['dark', t('lblWebPlaymatDark')], ['dim', t('lblWebPlaymatDim')], ['light', t('lblWebPlaymatLight')], ['bright', t('lblWebPlaymatBright')]], def: 'dim',
-  },
-  {
-    section: t('lblDisplay'), key: 'boardLayout', label: t('lblMultiplayerFieldLayout'), type: 'tiles', def: 'columns',
+    section: t('lblLayout'), key: 'boardLayout', label: t('lblMultiplayerFieldLayout'), type: 'tiles', def: 'columns',
     options: [
       { value: 'columns', label: t('lblColumns'), hint: t('lblWebOptionsColumnsHint'), unavailable: tabsOnly,
         picture: `${theirs(4, 4, 30)}${theirs(37, 4, 30)}${theirs(70, 4, 30)}${YOURS}` },
@@ -113,12 +110,19 @@ export const SETTINGS: SettingDef[] = [
     ],
   },
   {
-    section: t('lblDisplay'), key: 'motion', label: t('lblWebOptionsMotion'), hint: t('lblWebOptionsMotionHint'), type: 'choice',
-    options: [['full', t('lblWebOptionsFull')], ['system', t('lblWebOptionsSystem')], ['reduced', t('lblWebOptionsReduced')]], def: 'full',
+    section: t('lblLayout'), key: 'playmat', label: t('lblWebPlaymat'), type: 'playmat', menu: 'playmat', def: 'waves',
+  },
+  {
+    section: t('lblLayout'), key: 'playmatBrightness', label: t('lblWebPlaymatBrightness'), type: 'choice', menu: 'playmat', inside: true,
+    options: [['dark', t('lblWebPlaymatDark')], ['dim', t('lblWebPlaymatDim')], ['light', t('lblWebPlaymatLight')], ['bright', t('lblWebPlaymatBright')]], def: 'dim',
   },
   {
     section: t('lblCards'), key: 'previewSize', label: t('lblWebOptionsPreviewSize'), hint: t('lblWebOptionsPreviewSizeHint'), type: 'choice',
     options: [['small', t('lblWebOptionsSmall')], ['medium', t('lblMedium')], ['large', t('lblWebOptionsLarge')]], def: 'medium',
+  },
+  {
+    section: t('lblCards'), key: 'previewDelay', label: t('lblWebOptionsPreviewDelay'), hint: t('lblWebOptionsPreviewDelayHint'),
+    type: 'slider', min: 0, max: 1500, step: 100, unit: 'seconds', def: 300,
   },
   { section: t('lblCards'), key: 'handSize', label: t('lblHandSize'), type: 'slider', min: 70, max: 130, def: 100 },
   {

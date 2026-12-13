@@ -9,7 +9,7 @@ import { changesOf, plain, sortRulesText, type Block, type Changes, type Line, t
 import { byId, pointerOn, q, replay, make, placeBeside, reducedMotion } from './dom';
 import { changeUi, redrawUi, ui } from './ui';
 import { keyName } from './keys';
-import { boundKeys } from './settings';
+import { boundKeys, setting } from './settings';
 import type { Actions } from './actions';
 import { deref, stateOf, type Model } from './model';
 import { isAiming } from './match/overlay';
@@ -77,17 +77,13 @@ export function nextFace(model: Model): void {
   }
 }
 
-/** How long the pointer must stay on a card or a player before a preview opens. An open preview moves to the next one at once. */
-const HOVER_DELAY_MS = 300;
-/** A hand card shows nothing until its preview grows out of it, so it waits less. The wait still keeps a pointer crossing the hand from opening previews */
-const HAND_DELAY_MS = 120;
 let opening: ReturnType<typeof setTimeout> | undefined;
 
-/** Shows a preview after the hover delay, or at once if one is already showing. Moving the pointer across the board opens nothing. */
-function afterRest(show: () => void, delay = HOVER_DELAY_MS): void {
+/** Shows a preview after the chosen delay, or at once if one is already showing. Moving the pointer across the board opens nothing. */
+function afterRest(show: () => void): void {
   clearTimeout(opening);
   if (ui.hover) show();
-  else opening = setTimeout(show, delay);
+  else opening = setTimeout(show, Number(setting('previewDelay')));
 }
 
 // el has data-key and data-zoom, which is empty when the viewer may not see the card. data-from marks a hand card that is in another zone
@@ -101,7 +97,7 @@ export function hoverCard(el: HTMLElement | null): void {
   }
   afterRest(() => {
     if (el.isConnected) showCard(el);
-  }, overHand(el) ? HAND_DELAY_MS : HOVER_DELAY_MS);
+  });
 }
 
 function showCard(el: HTMLElement): void {

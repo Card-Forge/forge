@@ -40,7 +40,7 @@ const TABS: { id: string; name: string; sections: string[]; icon: string }[] = [
     id: 'host', name: t('lblWebOptionsTabHost'), sections: [t('lblWebOptionsSectionTable'), t('lblWebOptionsSectionSound'), t('lblAdvanced')],
     icon: ICONS.crown,
   },
-  { id: 'display', name: t('lblDisplay'), sections: [t('lblDisplay'), t('lblCards'), t('lblWebOptionsSectionSound')], icon: ICONS.monitor },
+  { id: 'display', name: t('lblDisplay'), sections: [t('lblDisplay'), t('lblCards'), t('lblWebOptionsSectionSound'), t('lblLayout')], icon: ICONS.monitor },
   {
     id: 'gameplay', name: t('GamePlay'), sections: [t('GamePlay'), t('lblAutoYieldsAndTriggers')],
     icon: ICONS.gamepad,
