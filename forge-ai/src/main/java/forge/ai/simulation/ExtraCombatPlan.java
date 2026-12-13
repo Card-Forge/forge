@@ -146,11 +146,16 @@ public final class ExtraCombatPlan {
         return false;
     }
 
-    /** Whether the controller has another creature that will be able to attack in the combat that follows. */
+    // another creature of the controller's that can attack in the added combat: untapped by then, but not summoning sick
     private static boolean anotherAttacker(final Card c) {
         for (final Card other : c.getController().getCreaturesInPlay()) {
-            if (other != c && !other.isSick() && !other.isPhasedOut() && other.getNetCombatDamage() > 0) {
-                return true;
+            if (other == c || other.isSick() || other.isPhasedOut() || other.getNetCombatDamage() <= 0) {
+                continue;
+            }
+            for (final Player opp : c.getController().getOpponents()) {
+                if (CombatUtil.canAttackNextTurn(other, opp)) { // Defender and the other restrictions, ignoring only the tap
+                    return true;
+                }
             }
         }
         return false;

@@ -74,11 +74,7 @@ public final class ImprintTurnPlan {
         return null;
     }
 
-    /**
-     * The copy ability of an Isochron Scepter or an Elite Arcanist with an extra-turn spell exiled with it, used in the second main
-     * phase, after the mana has gone to the rest of the turn's plays: a free copy of the spell, and the extra turn untaps it for
-     * the next one.
-     */
+    // the copy ability of a permanent with an extra turn exiled (Elite Arcanist), used in the second main phase
     private static SpellAbility copy(final Player ai, final List<SpellAbility> candidates, final Predicate<SpellAbility> approve) {
         for (final SpellAbility sa : candidates) {
             if (sa == null || !isCopier(ai, sa)) {
@@ -88,10 +84,8 @@ public final class ImprintTurnPlan {
             if (!exilesATurn(host) || RunawayLoop.exceeded(sa, 4)) {
                 continue;
             }
-            for (final CostPart part : sa.getPayCosts().getCostParts()) {
-                if (part instanceof CostTap && (host.isTapped() || host.isCreature() && host.isSick())) {
-                    return null;
-                }
+            if (!tapReady(sa)) {
+                continue; // this one cannot be tapped yet, another copier may be ready
             }
             sa.setActivatingPlayer(ai);
             sa.resetTargets();
@@ -103,7 +97,18 @@ public final class ImprintTurnPlan {
         return null;
     }
 
-    /** An extra-turn spell exiled with the permanent, imprinted on it or remembered by it. */
+    // a tap in the cost needs the permanent untapped and, for a creature, not summoning sick
+    private static boolean tapReady(final SpellAbility sa) {
+        final Card host = sa.getHostCard();
+        for (final CostPart part : sa.getPayCosts().getCostParts()) {
+            if (part instanceof CostTap && (host.isTapped() || host.isCreature() && host.isSick())) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // an extra-turn spell exiled with the permanent, imprinted on it or remembered by it
     private static boolean exilesATurn(final Card host) {
         for (final Card c : host.getImprintedCards()) {
             if (c.isInZone(ZoneType.Exile) && isTurnSpell(c)) {
@@ -118,10 +123,7 @@ public final class ImprintTurnPlan {
         return false;
     }
 
-    /**
-     * An activated ability of a permanent of the AI's that casts a copy of the card exiled with it for free, paid with mana and a
-     * tap alone (Isochron Scepter, Elite Arcanist).
-     */
+    // an ability that casts a copy of the card exiled with the permanent for free, paid with mana and a tap alone (Elite Arcanist)
     static boolean isCopier(final Player ai, final SpellAbility sa) {
         final Card host = sa.getHostCard();
         if (host == null || !ai.equals(host.getController()) || !host.isInZone(ZoneType.Battlefield) || !sa.isActivatedAbility()

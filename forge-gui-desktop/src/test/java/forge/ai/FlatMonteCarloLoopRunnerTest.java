@@ -3134,6 +3134,20 @@ public class FlatMonteCarloLoopRunnerTest extends AITest {
         AssertJUnit.assertFalse(ExtraCombatPlan.isEngine(carrier));
     }
 
+    /** A Defender cannot attack in the combat Breath of Fury adds, so it is no reason to sacrifice the carrier. */
+    @Test(timeOut = 120000)
+    public void aDefenderIsNoAttackerToFollowTheCarrierOfBreathOfFury() {
+        elfDeckWith(0);
+        final Card carrier = addCardToZone("Grizzly Bears", ai, ZoneType.Battlefield);
+        carrier.setSickness(false);
+        addCardToZone("Breath of Fury", ai, ZoneType.Battlefield).attachToEntity(carrier, null);
+        addCardToZone("Colossus of Akros", ai, ZoneType.Battlefield).setSickness(false);
+        game.getAction().checkStateEffects(true);
+        AssertJUnit.assertFalse(ExtraCombatPlan.isEngine(carrier));
+        addCardToZone("Runeclaw Bear", ai, ZoneType.Battlefield).setSickness(false);
+        AssertJUnit.assertTrue("a Bear that can attack makes the sacrifice worth it", ExtraCombatPlan.isEngine(carrier));
+    }
+
     @Test(timeOut = 120000)
     public void aPlainCreatureIsNoEngine() {
         elfDeckWith(0);
@@ -3173,30 +3187,58 @@ public class FlatMonteCarloLoopRunnerTest extends AITest {
         AssertJUnit.assertNotSame("four counters are no turn at all", AiPlayDecision.WillPlay, sageDecision(4, PhaseType.MAIN2));
     }
 
-    @Test(timeOut = 120000)
-    public void theScepterCopiesAnExiledExtraTurnInTheSecondMainPhase() {
-        elfDeckWith(0);
-        landsSinceTheTurnBegan("Island", 2);
-        final Card scepter = addCardToZone("Isochron Scepter", ai, ZoneType.Battlefield);
-        scepter.addImprintedCard(addCardToZone("Time Walk", ai, ZoneType.Exile));
-        final List<SpellAbility> sas = abilitiesOf(scepter);
-        AssertJUnit.assertNull("after the combat, with the rest of the turn's mana spent", LoopRunner.next(ai, sas, s -> true));
-        game.getPhaseHandler().devModeSet(PhaseType.MAIN2, ai);
-        final SpellAbility step = LoopRunner.next(ai, sas, s -> true);
-        AssertJUnit.assertNotNull("a Time Walk at every turn for two mana", step);
-        AssertJUnit.assertEquals("Isochron Scepter", step.getHostCard().getName());
+    /** The Arcanist after its trigger: a Nexus of Fate (an instant) exiled and remembered by it. */
+    private Card arcanistHoldingANexus(final boolean sick) {
+        final Card arcanist = addCardToZone("Elite Arcanist", ai, ZoneType.Battlefield);
+        arcanist.setSickness(sick);
+        arcanist.addRemembered(addCardToZone("Nexus of Fate", ai, ZoneType.Exile));
+        return arcanist;
     }
 
+    /** The Arcanist copies the Nexus in the second main phase, and only when its X of seven can be paid. */
     @Test(timeOut = 120000)
-    public void theScepterDoesNotCopyACardThatIsNoExtraTurn() {
+    public void theArcanistCopiesTheNexusInTheSecondMainPhaseForSevenMana() {
         elfDeckWith(0);
-        landsSinceTheTurnBegan("Island", 2);
-        final Card scepter = addCardToZone("Isochron Scepter", ai, ZoneType.Battlefield);
-        scepter.addImprintedCard(addCardToZone("Lightning Bolt", ai, ZoneType.Exile));
-        final List<SpellAbility> sas = abilitiesOf(scepter);
+        landsSinceTheTurnBegan("Island", 6);
+        final Card arcanist = arcanistHoldingANexus(false);
+        final List<SpellAbility> sas = abilitiesOf(arcanist);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN2, ai);
+        AssertJUnit.assertNull("six lands do not pay X = 7",
+                LoopRunner.next(ai, sas, s -> ComputerUtilCost.canPayCost(s, ai, false)));
+        landsSinceTheTurnBegan("Island", 1);
+        final SpellAbility step = LoopRunner.next(ai, sas, s -> ComputerUtilCost.canPayCost(s, ai, false));
+        AssertJUnit.assertNotNull("seven lands do", step);
+        AssertJUnit.assertEquals("Elite Arcanist", step.getHostCard().getName());
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN1, ai);
+        AssertJUnit.assertNull("not before the combat", LoopRunner.next(ai, sas, s -> true));
+    }
+
+    /** A summoning-sick Arcanist is skipped, and the next copier that is ready is still looked at. */
+    @Test(timeOut = 120000)
+    public void aCopierThatIsNotReadyDoesNotEndTheSearch() {
+        elfDeckWith(0);
+        landsSinceTheTurnBegan("Island", 7);
+        final Card sick = arcanistHoldingANexus(true);
+        final Card ready = arcanistHoldingANexus(false);
+        final List<SpellAbility> sas = abilitiesOf(sick, ready);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN2, ai);
+        final SpellAbility step = LoopRunner.next(ai, sas, s -> ComputerUtilCost.canPayCost(s, ai, false));
+        AssertJUnit.assertNotNull("the second Arcanist can be tapped", step);
+        AssertJUnit.assertSame(ready, step.getHostCard());
+    }
+
+    /** What an Arcanist holds that is no extra turn is not copied by the plan. */
+    @Test(timeOut = 120000)
+    public void theArcanistDoesNotCopyAnInstantThatIsNoExtraTurn() {
+        elfDeckWith(0);
+        landsSinceTheTurnBegan("Island", 7);
+        final Card arcanist = addCardToZone("Elite Arcanist", ai, ZoneType.Battlefield);
+        arcanist.setSickness(false);
+        arcanist.addRemembered(addCardToZone("Lightning Bolt", ai, ZoneType.Exile));
+        final List<SpellAbility> sas = abilitiesOf(arcanist);
         game.getPhaseHandler().devModeSet(PhaseType.MAIN2, ai);
         final SpellAbility step = LoopRunner.next(ai, sas, s -> true);
-        AssertJUnit.assertTrue(step == null || !"Isochron Scepter".equals(step.getHostCard().getName()));
+        AssertJUnit.assertTrue(step == null || !"Elite Arcanist".equals(step.getHostCard().getName()));
     }
 
     @Test(timeOut = 120000)
