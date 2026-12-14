@@ -359,7 +359,7 @@ public final class RogueCustomDeckGenerator {
         hints.removeAll(needs);
         ThemeMatches themeMatches = new ThemeMatches(needs, hints);
 
-        int commanderBracket = CommanderBracketCalculator.calculate(commanderInfo.bracketNames()).getBracket();
+        int commanderBracket = CommanderBracketCalculator.calculate(commanderInfo.bracketNames()).bracket();
         int maxBracket = Math.max(MAX_STARTING_SUPPORT_BRACKET, commanderBracket);
         List<Map.Entry<PaperCard, Integer>> rankedSynergy = new ArrayList<>(synergy);
         Collections.shuffle(rankedSynergy, MyRandom.getRandom());
@@ -480,7 +480,7 @@ public final class RogueCustomDeckGenerator {
         for (PaperCard card : cards) {
             Set<String> nextNames = new HashSet<>(completeNames);
             nextNames.addAll(CommanderBracketCalculator.getCardNames(card));
-            if (CommanderBracketCalculator.calculate(nextNames).getBracket() <= maxBracket) {
+            if (CommanderBracketCalculator.calculate(nextNames).bracket() <= maxBracket) {
                 candidates.add(card);
                 completeNames = nextNames;
             }
@@ -885,12 +885,12 @@ public final class RogueCustomDeckGenerator {
         Set<String> nextSupporting = new HashSet<>(supportingNames);
         nextSupporting.addAll(cardNames);
         // Supporting cards stay at bracket 2; the Commander may make the complete deck higher.
-        if (CommanderBracketCalculator.calculate(nextSupporting).getBracket() > MAX_STARTING_SUPPORT_BRACKET) {
+        if (CommanderBracketCalculator.calculate(nextSupporting).bracket() > MAX_STARTING_SUPPORT_BRACKET) {
             return false;
         }
         Set<String> nextComplete = new HashSet<>(completeNames);
         nextComplete.addAll(cardNames);
-        return CommanderBracketCalculator.calculate(nextComplete).getBracket() <= maxBracket;
+        return CommanderBracketCalculator.calculate(nextComplete).bracket() <= maxBracket;
     }
 
     static int fixingColors(PaperCard land, ColorSet commanderColors) {
