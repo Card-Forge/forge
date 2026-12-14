@@ -1,5 +1,10 @@
 package forge.installmanager;
 
+import forge.update.AssetManifest;
+import forge.update.HttpSource;
+import forge.update.IncrementalUpdater;
+import forge.update.ReleaseModules;
+
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
@@ -12,7 +17,6 @@ import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
-import javax.swing.JProgressBar;
 import javax.swing.JScrollPane;
 import javax.swing.JTabbedPane;
 import javax.swing.JTable;
@@ -38,12 +42,13 @@ import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.io.IOException;
 import java.io.InputStream;
-import java.net.URL;
+import java.net.Proxy;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
-import java.util.HashMap;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -66,21 +71,20 @@ final class InstallManagerFrame extends JFrame {
     private final List<String> restartCommand;
     private long forgePid;
     private boolean applying;
-    private volatile boolean installStarted;
     private boolean partlyInstalled;
     private String finishedMessage;
     private Path installDir;
     private String baseUrl;
 
-    private Manifest remote;
-    private Manifest installed;
+    private AssetManifest remote;
+    private List<AssetManifest.Module> modules = List.of();
+    private AssetManifest installed;
     private Set<String> installedModules = Set.of();
+    private Map<String, Long> moduleSizes = Map.of();
+    private Map<String, Long> changedBytes = Map.of();
     private boolean folderHasFiles;
     private final Set<String> ticked = new HashSet<>();
-    private final Map<String, Long> moduleDone = new HashMap<>();
-    private final Map<String, Long> moduleTotal = new HashMap<>();
-    private long totalDone;
-    private long totalBytes;
+    private final Set<String> downloading = new HashSet<>();
 
     private final JTextField folderField = new JTextField();
     private final JButton browseButton = new JButton("Browse...");
@@ -93,7 +97,6 @@ final class InstallManagerFrame extends JFrame {
     private final JTable table = new JTable(tableModel);
     private final JLabel warning = new JLabel();
     private final JLabel footer = new JLabel(" ");
-    private final JProgressBar cellBar = new JProgressBar();
     private final JLabel shortcutsLabel = formLabel("Shortcuts");
     private final JPanel shortcutsRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
     private final JCheckBox startMenuBox = new JCheckBox("Start menu", true);
@@ -268,7 +271,7 @@ final class InstallManagerFrame extends JFrame {
 
     /** Tabs appear once Forge is installed here, since there is nothing to set or remove before that. */
     private void refreshLayout() {
-        boolean hasRecord = Manifest.readInstalled(installDir) != null;
+        boolean hasRecord = Release.hasRecord(installDir);
         center.removeAll();
         tabs.removeAll();
         if (hasRecord || uninstalled) {
@@ -302,14 +305,15 @@ final class InstallManagerFrame extends JFrame {
         openInstallButton.setEnabled(canOpen && Files.isDirectory(installDir));
         openUserButton.setEnabled(canOpen && Files.isDirectory(userData.userDir()));
         openContentButton.setEnabled(canOpen && Files.isDirectory(userData.contentDir()));
-        Manifest record = Manifest.readInstalled(installDir);
-        if (record != null) {
-            startMenuSetting.setSelected(!Boolean.FALSE.equals(record.startMenuShortcut));
-            desktopSetting.setSelected(!Boolean.FALSE.equals(record.desktopShortcut));
+        boolean hasRecord = Release.hasRecord(installDir);
+        if (hasRecord) {
+            Integration.Settings settings = Integration.Settings.read(installDir);
+            startMenuSetting.setSelected(settings.startMenu());
+            desktopSetting.setSelected(settings.desktop());
         }
-        startMenuSetting.setEnabled(!busy && record != null);
-        desktopSetting.setEnabled(!busy && record != null);
-        uninstallButton.setEnabled(!busy && record != null);
+        startMenuSetting.setEnabled(!busy && hasRecord);
+        desktopSetting.setEnabled(!busy && hasRecord);
+        uninstallButton.setEnabled(!busy && hasRecord);
         deleteUserButton.setEnabled(!busy && UserData.canDelete(userData.userDir(), userData.userDirIsDefault(), UserData.USER_MARKER, installDir));
         deleteContentButton.setEnabled(!busy && UserData.canDelete(userData.contentDir(), userData.contentDirIsDefault(), UserData.CONTENT_MARKER, installDir));
         deleteUserButton.setToolTipText(userData.userDirIsDefault() ? null : CUSTOM_FOLDER);
@@ -345,9 +349,9 @@ final class InstallManagerFrame extends JFrame {
         boolean desktop = desktopSetting.isSelected();
         Path dir = installDir;
         runLocked("Shortcuts could not be changed", () -> {
-            Manifest record = Manifest.readInstalled(dir);
+            AssetManifest record = IncrementalUpdater.installed(dir.toFile());
             if (record != null) {
-                Integration.apply(dir, UpdatePlan.installedModules(record), startMenu, desktop);
+                Integration.apply(dir, ReleaseModules.modulesOf(record), startMenu, desktop);
             }
         });
     }
@@ -357,7 +361,7 @@ final class InstallManagerFrame extends JFrame {
                 "Delete " + name, JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE) != JOptionPane.YES_OPTION) {
             return;
         }
-        runLocked("The " + name + " could not be deleted", () -> Applier.deleteTree(dir));
+        runLocked("The " + name + " could not be deleted", () -> Release.deleteTree(dir));
     }
 
     private interface FileTask {
@@ -430,15 +434,9 @@ final class InstallManagerFrame extends JFrame {
             c.setBackground(rowBackground(row));
             return c;
         });
-        cellBar.setStringPainted(true);
         table.setDefaultRenderer(Object.class, new DefaultTableCellRenderer() {
             @Override
             public Component getTableCellRendererComponent(JTable t, Object value, boolean selected, boolean focus, int row, int col) {
-                if (value instanceof Integer percent) {
-                    cellBar.setValue(percent);
-                    cellBar.setString(percent + "%");
-                    return cellBar;
-                }
                 super.getTableCellRendererComponent(t, value, false, false, row, col);
                 setEnabled(col == 4 || !tableModel.module(row).required());
                 boolean pending = value instanceof Status s && s.pending;
@@ -504,7 +502,7 @@ final class InstallManagerFrame extends JFrame {
     }
 
     private void changeFolder(Path folder) {
-        installDir = UpdatePlan.safeFolder(folder.toAbsolutePath().normalize());
+        installDir = Release.safeFolder(folder.toAbsolutePath().normalize());
         folderField.setText(installDir.toString());
         refreshLayout();
         loadRelease();
@@ -520,9 +518,11 @@ final class InstallManagerFrame extends JFrame {
         long waitFor = forgePid;
         forgePid = -1;
         new SwingWorker<Void, Void>() {
-            private Manifest newRemote;
-            private Manifest newInstalled;
+            private AssetManifest newRemote;
+            private AssetManifest newInstalled;
             private Set<String> newInstalledModules;
+            private final Map<String, Long> newSizes = new HashMap<>();
+            private final Map<String, Long> newChanged = new HashMap<>();
             private boolean newFolderHasFiles;
 
             @Override
@@ -530,13 +530,18 @@ final class InstallManagerFrame extends JFrame {
                 if (waitFor > 0) {
                     ProcessHandle.of(waitFor).ifPresent(h -> h.onExit().join());
                 }
-                try (InputStream in = new URL(url + Manifest.FILE_NAME).openStream()) {
-                    newRemote = Manifest.read(in);
+                try (InputStream in = new HttpSource(url, Proxy.NO_PROXY).open(AssetManifest.FILE_NAME)) {
+                    newRemote = AssetManifest.read(in);
                 }
-                newInstalled = Manifest.readInstalled(dir);
-                newFolderHasFiles = UpdatePlan.hasFiles(dir);
-                newInstalledModules = newInstalled != null ? UpdatePlan.installedModules(newInstalled)
-                        : newFolderHasFiles ? UpdatePlan.detectInstalled(dir, newRemote) : Set.of();
+                newInstalled = IncrementalUpdater.installed(dir.toFile());
+                newFolderHasFiles = Release.hasFiles(dir);
+                newInstalledModules = newInstalled != null ? ReleaseModules.modulesOf(newInstalled)
+                        : newFolderHasFiles ? Release.detectInstalled(dir, newRemote) : Set.of();
+                // the table repaints often, so each module's figures are worked out once here
+                newRemote.entries().forEach(e -> newSizes.merge(e.module(), e.length(), Long::sum));
+                for (String module : newRemote.modules().keySet()) {
+                    newChanged.put(module, ReleaseModules.changedBytes(newRemote, newInstalled, Set.of(module)));
+                }
                 return null;
             }
 
@@ -553,13 +558,16 @@ final class InstallManagerFrame extends JFrame {
                     return;
                 }
                 remote = newRemote;
+                modules = new ArrayList<>(remote.modules().values());
                 installed = newInstalled;
                 installedModules = newInstalledModules;
+                moduleSizes = newSizes;
+                changedBytes = newChanged;
                 folderHasFiles = newFolderHasFiles;
                 ticked.clear();
                 ticked.addAll(installedModules);
-                if (!UpdatePlan.hasGui(remote, ticked)) {
-                    ticked.add(ModuleLayout.DESKTOP);
+                if (!Release.hasGui(remote, ticked)) {
+                    ticked.add(ReleaseModules.DESKTOP);
                 }
                 showRelease();
             }
@@ -567,11 +575,11 @@ final class InstallManagerFrame extends JFrame {
     }
 
     private void showRelease() {
-        availableValue.setText(remote.version);
+        availableValue.setText(remote.version());
         installedLabel.setVisible(installed != null);
         installedValue.setVisible(installed != null);
         if (installed != null) {
-            installedValue.setText(installed.version);
+            installedValue.setText(installed.version() == null ? "" : installed.version());
         }
         warning.setVisible(installed == null && folderHasFiles);
         if (finishedMessage == null) {
@@ -582,24 +590,21 @@ final class InstallManagerFrame extends JFrame {
     }
 
     private void refreshFooter() {
-        Set<String> wanted = UpdatePlan.withDependencies(remote, ticked);
+        Set<String> wanted = Release.withDependencies(remote, ticked);
         if (finishedMessage != null) {
             footer.setText(finishedMessage);
             return;
         }
-        if (!UpdatePlan.hasGui(remote, wanted)) {
+        if (!Release.hasGui(remote, wanted)) {
             footer.setText("Choose at least one GUI");
             actionButton.setEnabled(false);
             return;
         }
-        long bytes = 0;
-        for (Manifest.Pack p : remote.packs) {
-            if (wanted.contains(p.module) && UpdatePlan.changed(installed, p)) {
-                bytes += p.size;
-            }
-        }
+        long bytes = wanted.stream().mapToLong(m -> changedBytes.getOrDefault(m, 0L)).sum();
         boolean removing = installedModules.stream().anyMatch(m -> !wanted.contains(m));
-        footer.setText(bytes == 0 && !removing ? "Forge is up to date." : "Download: " + megabytes(bytes));
+        // without a record every file counts as changed until the update compares them
+        String prefix = installed == null && folderHasFiles ? "Download: up to " : "Download: ";
+        footer.setText(bytes == 0 && !removing ? "Forge is up to date." : prefix + megabytes(bytes));
         actionButton.setEnabled(true);
     }
 
@@ -616,7 +621,7 @@ final class InstallManagerFrame extends JFrame {
         WILL_REMOVE("Will remove", false),
         NOT_SELECTED("Not selected", false),
         NOT_INSTALLED("Not installed", false),
-        DOWNLOADED("Downloaded", false);
+        DOWNLOADING("Downloading", true);
 
         private final String text;
         private final boolean pending;
@@ -632,23 +637,16 @@ final class InstallManagerFrame extends JFrame {
         }
     }
 
-    /** A status, or the percentage downloaded while this module is downloading. */
-    private Object status(Manifest.Module m, Set<String> wanted) {
-        Long total = moduleTotal.get(m.id());
-        if (total != null) {
-            long done = moduleDone.getOrDefault(m.id(), 0L);
-            if (done >= total) {
-                return Status.DOWNLOADED;
-            }
-            return (int) (done * 100 / Math.max(1, total));
+    private Status status(AssetManifest.Module m, Set<String> wanted) {
+        if (downloading.contains(m.id())) {
+            return Status.DOWNLOADING;
         }
         boolean isInstalled = installedModules.contains(m.id());
         if (wanted.contains(m.id())) {
             if (!isInstalled) {
                 return Status.WILL_INSTALL;
             }
-            boolean anyChanged = remote.packs.stream().anyMatch(p -> p.module.equals(m.id()) && UpdatePlan.changed(installed, p));
-            return anyChanged ? Status.UPDATE_AVAILABLE : Status.UP_TO_DATE;
+            return changedBytes.getOrDefault(m.id(), 0L) > 0 ? Status.UPDATE_AVAILABLE : Status.UP_TO_DATE;
         }
         if (isInstalled) {
             return Status.WILL_REMOVE;
@@ -663,65 +661,60 @@ final class InstallManagerFrame extends JFrame {
     private void startUpdate() {
         setControlsEnabled(false);
         applying = true;
-        installStarted = false;
         Set<String> wanted = new HashSet<>(ticked);
         boolean startMenu = installed == null ? startMenuBox.isSelected() : startMenuSetting.isSelected();
         boolean desktop = installed == null ? desktopBox.isSelected() : desktopSetting.isSelected();
         Path dir = installDir;
-        Manifest from = installed;
-        Manifest release = remote;
-        String url = baseUrl;
+        AssetManifest from = installed;
+        AssetManifest release = remote;
+        Map<String, Long> changedByModule = changedBytes;
+        IncrementalUpdater updater = new IncrementalUpdater(dir.toFile(), new HttpSource(baseUrl, Proxy.NO_PROXY), Release.owned(release));
 
         new SwingWorker<Boolean, Void>() {
             private boolean shortcutsFailed;
 
             @Override
             protected Boolean doInBackground() throws IOException {
+                Set<String> modules = Release.withDependencies(release, wanted);
+                if (!Release.hasGui(release, modules)) {
+                    throw new IllegalArgumentException("Choose at least one GUI");
+                }
+                // a folder without a record loses the Forge files the release lacks, so it must hold nothing else
+                if (from == null && !Release.looksLikeForge(dir)) {
+                    throw new IllegalArgumentException("Choose an empty folder or a Forge folder");
+                }
                 Files.createDirectories(dir);
-                UpdatePlan plan = UpdatePlan.create(dir, from, release, wanted);
-                if (plan.isEmpty()) {
+                IncrementalUpdater.Plan plan = updater.plan(release.only(e -> modules.contains(e.module())), true, progress);
+                if (plan.isUpToDate()) {
                     applyShortcuts();
                     return false;
                 }
-                Map<String, Long> totals = new HashMap<>();
-                plan.download().forEach(p -> totals.merge(p.module, p.size, Long::sum));
-                long all = totals.values().stream().mapToLong(Long::longValue).sum();
+                Set<String> changed = new HashSet<>(modules);
+                changed.removeIf(m -> changedByModule.getOrDefault(m, 0L) == 0);
                 SwingUtilities.invokeLater(() -> {
-                    moduleTotal.putAll(totals);
-                    totalBytes = all;
+                    downloading.addAll(changed);
                     tableModel.fireTableDataChanged();
                 });
-                new Applier(dir, url, new Applier.Progress() {
-                    private final Map<String, Long> packDone = new HashMap<>();
-                    private long lastStep = -1;
-
-                    @Override
-                    public void installing() {
-                        installStarted = true;
-                        SwingUtilities.invokeLater(() -> footer.setText("Installing..."));
-                    }
-
-                    @Override
-                    public void bytes(Manifest.Pack pack, long done) {
-                        long delta = done - packDone.getOrDefault(pack.id, 0L);
-                        packDone.put(pack.id, done);
-                        // repaint every half megabyte, not every 64 KB chunk
-                        long step = done / (512 * 1024);
-                        boolean repaint = step != lastStep || done >= pack.size;
-                        lastStep = step;
-                        SwingUtilities.invokeLater(() -> {
-                            moduleDone.merge(pack.module, delta, Long::sum);
-                            totalDone += delta;
-                            if (repaint) {
-                                footer.setText("Downloading " + megabytes(totalDone) + " of " + megabytes(totalBytes));
-                                tableModel.fireTableDataChanged();
-                            }
-                        });
-                    }
-                }).apply(plan, release);
+                updater.apply(plan, progress);
                 applyShortcuts();
                 return true;
             }
+
+            private final IncrementalUpdater.Progress progress = new IncrementalUpdater.Progress() {
+                private String lastText;
+
+                @Override
+                public void report(String stage, long done, long total) {
+                    String text = stage.equals("Downloading")
+                            ? "Downloading " + megabytes(done) + " of " + megabytes(total)
+                            : stage + "... " + (total > 0 ? done * 100 / total : 100) + "%";
+                    // the updater reports every file, so only a change of text repaints
+                    if (!text.equals(lastText)) {
+                        lastText = text;
+                        SwingUtilities.invokeLater(() -> footer.setText(text));
+                    }
+                }
+            };
 
             /** The install itself succeeded by now, so a shortcut failure is reported, not treated as a failed install. */
             private void applyShortcuts() {
@@ -729,7 +722,7 @@ final class InstallManagerFrame extends JFrame {
                     return;
                 }
                 try {
-                    Integration.apply(dir, UpdatePlan.withDependencies(release, wanted), startMenu, desktop);
+                    Integration.apply(dir, Release.withDependencies(release, wanted), startMenu, desktop);
                 } catch (IOException | RuntimeException e) {
                     shortcutsFailed = true;
                 }
@@ -738,9 +731,7 @@ final class InstallManagerFrame extends JFrame {
             @Override
             protected void done() {
                 applying = false;
-                moduleTotal.clear();
-                moduleDone.clear();
-                totalDone = 0;
+                downloading.clear();
                 tableModel.fireTableDataChanged();
                 try {
                     boolean changedFiles = get();
@@ -750,7 +741,7 @@ final class InstallManagerFrame extends JFrame {
                     footer.setText(finishedMessage);
                     finish();
                 } catch (Exception e) {
-                    partlyInstalled |= installStarted;
+                    partlyInstalled = updater.wasInterrupted();
                     footer.setText("<html>Update failed: " + rootMessage(e)
                             + (partlyInstalled ? "<br>Forge is partly updated. Press Update to finish." : "") + "</html>");
                     setControlsEnabled(true);
@@ -784,10 +775,9 @@ final class InstallManagerFrame extends JFrame {
         new SwingWorker<Void, Void>() {
             @Override
             protected Void doInBackground() throws IOException {
-                Manifest record = Manifest.readInstalled(installDir);
-                Applier.uninstall(installDir);
-                // Applier.uninstall throws first when there is no record
-                Integration.remove(installDir, record.shortcuts);
+                List<String> shortcuts = Integration.Settings.read(installDir).shortcuts();
+                Release.uninstall(installDir);
+                Integration.remove(installDir, shortcuts);
                 return null;
             }
 
@@ -884,13 +874,13 @@ final class InstallManagerFrame extends JFrame {
     private final class ModuleTableModel extends AbstractTableModel {
         private final String[] columns = {"", "Name", "Module", "Size", "Status"};
 
-        Manifest.Module module(int row) {
-            return remote.modules.get(row);
+        AssetManifest.Module module(int row) {
+            return modules.get(row);
         }
 
         @Override
         public int getRowCount() {
-            return remote == null ? 0 : remote.modules.size();
+            return modules.size();
         }
 
         @Override
@@ -915,25 +905,25 @@ final class InstallManagerFrame extends JFrame {
 
         @Override
         public Object getValueAt(int row, int col) {
-            Manifest.Module m = module(row);
-            Set<String> wanted = UpdatePlan.withDependencies(remote, ticked);
+            AssetManifest.Module m = module(row);
+            Set<String> wanted = Release.withDependencies(remote, ticked);
             return switch (col) {
                 case 0 -> wanted.contains(m.id());
                 case 1 -> m.name();
                 case 2 -> m.id();
-                case 3 -> megabytes(remote.packs.stream().filter(p -> p.module.equals(m.id())).mapToLong(p -> p.size).sum());
+                case 3 -> megabytes(moduleSizes.getOrDefault(m.id(), 0L));
                 default -> status(m, wanted);
             };
         }
 
         @Override
         public void setValueAt(Object value, int row, int col) {
-            Manifest.Module m = module(row);
+            AssetManifest.Module m = module(row);
             if (Boolean.TRUE.equals(value)) {
                 ticked.add(m.id());
             } else {
                 ticked.remove(m.id());
-                remote.modules.stream().filter(o -> m.id().equals(o.requires())).forEach(o -> ticked.remove(o.id()));
+                modules.stream().filter(o -> m.id().equals(o.requires())).forEach(o -> ticked.remove(o.id()));
             }
             fireTableDataChanged();
             refreshFooter();

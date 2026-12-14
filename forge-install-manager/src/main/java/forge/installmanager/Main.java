@@ -15,7 +15,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
-/** Builds a release's module archives ({@code pack}) or opens the install manager ({@code run}); see the usage text. */
+/** Opens the install manager; see the usage text. */
 public final class Main {
     public static final String URL_PROPERTY = "forge.installmanager.url";
     private static final String SNAPSHOT_URL = "https://github.com/Card-Forge/forge/releases/download/daily-snapshots/";
@@ -43,20 +43,15 @@ public final class Main {
         if (args.length == 0 && self != null) {
             // double-clicked: update the install it sits in (finishing any interrupted run), else install beside it
             Path folder = self.toPath().getParent();
-            run(UpdatePlan.isForgeInstall(folder) ? List.of("--dir", folder.toString())
+            run(Release.isForgeInstall(folder) ? List.of("--dir", folder.toString())
                     : List.of("--choose-folder", "--dir", folder.resolve("Forge").toString()));
-            return;
-        }
-        if (args.length == 4 && args[0].equals("pack")) {
-            Manifest m = Packer.pack(Path.of(args[1]), Path.of(args[2]), args[3]);
-            m.packs.forEach(p -> System.out.println(p.archive + " " + p.size + " " + p.sha256));
             return;
         }
         if (args.length > 0 && args[0].equals("run")) {
             run(Arrays.asList(args).subList(1, args.length));
             return;
         }
-        System.err.println("Usage: pack <releaseDir> <outDir> <version> | run (--dir <installDir> | --choose-folder)"
+        System.err.println("Usage: run (--dir <installDir> | --choose-folder)"
                 + " [--channel snapshot|release] [--uninstall] [--wait-pid <pid>] [--restart <command...>]");
         System.exit(2);
     }
@@ -94,10 +89,10 @@ public final class Main {
             installDir = Path.of(System.getProperty("user.home"), "Forge");
         }
         if (chooseFolder) {
-            installDir = UpdatePlan.safeFolder(installDir);
+            installDir = Release.safeFolder(installDir);
         }
         if (channel == null) {
-            channel = UpdatePlan.channelOf(installDir);
+            channel = Release.channelOf(installDir);
         }
         Path dir = installDir.toAbsolutePath().normalize();
         List<String> restartCommand = restart;

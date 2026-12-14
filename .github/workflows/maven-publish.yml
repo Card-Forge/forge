@@ -135,8 +135,8 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
 
-      - name: Build module archives for forge-install-manager
-        run: bash .github/scripts/pack-modules.sh
+      - name: Add desktop clients and the update manifest
+        run: bash .github/scripts/release-manifest.sh
 
       - name: Upload snapshot to GitHub Prerelease
         uses: ncipollo/release-action@v1

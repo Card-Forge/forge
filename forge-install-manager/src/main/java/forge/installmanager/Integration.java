@@ -1,7 +1,13 @@
 package forge.installmanager;
 
+import forge.update.AssetManifest;
+import forge.update.IncrementalUpdater;
+import forge.update.ReleaseModules;
+
 import javax.swing.filechooser.FileSystemView;
 import java.io.IOException;
+import java.io.Reader;
+import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -9,6 +15,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
 import java.util.Set;
 
 /** Shortcuts and the Windows Settings > Apps entry for an install folder. Windows and Linux only. */
@@ -19,6 +26,40 @@ public final class Integration {
     /** @param launcher the launcher's base name, without extension */
     private record Shortcut(String launcher, String name, String icon) { }
 
+    /** The shortcuts the install manager created in a folder and the choices behind them. */
+    record Settings(List<String> shortcuts, boolean startMenu, boolean desktop) {
+        private static Path file(Path installDir) {
+            return installDir.resolve(IncrementalUpdater.STATE_DIR).resolve("shortcuts.properties");
+        }
+
+        static Settings read(Path installDir) {
+            Properties p = new Properties();
+            try (Reader in = Files.newBufferedReader(file(installDir), StandardCharsets.UTF_8)) {
+                p.load(in);
+            } catch (IOException e) {
+                return new Settings(List.of(), true, true);
+            }
+            List<String> shortcuts = new ArrayList<>();
+            for (int i = 0; p.getProperty("shortcut." + i) != null; i++) {
+                shortcuts.add(p.getProperty("shortcut." + i));
+            }
+            return new Settings(shortcuts, !"false".equals(p.getProperty("startMenu")), !"false".equals(p.getProperty("desktop")));
+        }
+
+        void write(Path installDir) throws IOException {
+            Properties p = new Properties();
+            p.setProperty("startMenu", String.valueOf(startMenu));
+            p.setProperty("desktop", String.valueOf(desktop));
+            for (int i = 0; i < shortcuts.size(); i++) {
+                p.setProperty("shortcut." + i, shortcuts.get(i));
+            }
+            Files.createDirectories(file(installDir).getParent());
+            try (Writer out = Files.newBufferedWriter(file(installDir), StandardCharsets.UTF_8)) {
+                p.store(out, null);
+            }
+        }
+    }
+
     private Integration() {
     }
 
@@ -28,17 +69,15 @@ public final class Integration {
 
     /** Creates shortcuts for the chosen places and records them, replacing those the record lists. */
     public static void apply(Path installDir, Set<String> modules, boolean startMenu, boolean desktop) throws IOException {
-        Manifest record = Manifest.readInstalled(installDir);
+        AssetManifest record = IncrementalUpdater.installed(installDir.toFile());
         if (record == null) {
             return;
         }
-        List<String> existing = record.shortcuts == null ? List.of() : record.shortcuts;
-        record.shortcuts = syncShortcuts(installDir, modules, startMenu, desktop, existing, WINDOWS, menuDir(), desktopDir());
-        record.startMenuShortcut = startMenu;
-        record.desktopShortcut = desktop;
-        record.write(installDir.resolve(Manifest.INSTALLED_FILE_NAME));
+        List<String> shortcuts = syncShortcuts(installDir, modules, startMenu, desktop, Settings.read(installDir).shortcuts(),
+                WINDOWS, menuDir(), desktopDir());
+        new Settings(shortcuts, startMenu, desktop).write(installDir);
         if (WINDOWS) {
-            registerApp(installDir, record.version);
+            registerApp(installDir, record.version() == null ? "" : record.version());
         }
     }
 
@@ -56,10 +95,10 @@ public final class Integration {
                                       List<String> existing, boolean windows, Path menuDir, Path desktopDir) throws IOException {
         deleteAll(existing);
         List<Shortcut> guis = new ArrayList<>();
-        if (modules.contains(ModuleLayout.DESKTOP)) {
+        if (modules.contains(ReleaseModules.DESKTOP)) {
             guis.add(new Shortcut("forge", "Forge", "res/skins/default/hd_logo.png"));
         }
-        if (modules.contains(ModuleLayout.MOBILE)) {
+        if (modules.contains(ReleaseModules.MOBILE)) {
             guis.add(new Shortcut("forge-adventure", "Forge Adventure", "res/skins/default/adv_logo.png"));
         }
         Map<Path, Shortcut> wanted = new LinkedHashMap<>();

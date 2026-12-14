@@ -1,22 +1,19 @@
 package forge.download;
 
 import forge.localinstance.properties.ForgeConstants;
+import forge.update.AssetManifest;
+import forge.update.IncrementalUpdater;
+import forge.update.ReleaseModules;
 import forge.util.OperatingSystem;
-
-import com.google.gson.Gson;
 
 import java.io.File;
 import java.io.IOException;
-import java.io.InputStreamReader;
-import java.io.Reader;
+import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 import static forge.localinstance.properties.ForgeConstants.GITHUB_FORGE_URL;
 import static forge.localinstance.properties.ForgeConstants.GITHUB_SNAPSHOT_URL;
@@ -28,7 +25,6 @@ import static forge.localinstance.properties.ForgeConstants.GITHUB_SNAPSHOT_URL;
  */
 public final class InstallManager {
     private static final String JAR = "forge-install-manager.jar";
-    private static final String RECORD = "install-manifest.json";
 
     private InstallManager() {
     }
@@ -43,7 +39,7 @@ public final class InstallManager {
             return false;
         }
         try {
-            HttpURLConnection connection = connect(getBaseUrl(versionString) + "manifest.json");
+            HttpURLConnection connection = connect(getBaseUrl(versionString) + ReleaseModules.CLIENTS_ARCHIVE);
             connection.setRequestMethod("HEAD");
             return connection.getResponseCode() == HttpURLConnection.HTTP_OK;
         } catch (IOException e) {
@@ -53,47 +49,23 @@ public final class InstallManager {
 
     /** Whether the install manager installed this folder, so it can tell what an update would change. */
     public static boolean isManaged() {
-        return new File(getInstallDir(), RECORD).isFile();
+        return IncrementalUpdater.recordFile(getInstallDir()).isFile();
     }
 
     /**
-     * The version of the release on this install's channel when any of its packs differs from what is installed, or
-     * null when nothing does or it cannot tell. Compares packs because every daily snapshot has the same version.
+     * The version of the release on this install's channel when it differs from what is installed, or null when it
+     * does not or it cannot tell. Compares files, since a rebuilt release keeps its version.
      */
     public static String newerRelease(String versionString) {
-        if (versionString.contains("GIT") || !isManaged()) {
+        AssetManifest installed = versionString.contains("GIT") ? null : IncrementalUpdater.installed(getInstallDir());
+        if (installed == null) {
             return null;
         }
-        try (Reader record = Files.newBufferedReader(new File(getInstallDir(), RECORD).toPath(), StandardCharsets.UTF_8);
-             Reader latest = new InputStreamReader(connect(getBaseUrl(versionString) + "manifest.json").getInputStream(), StandardCharsets.UTF_8)) {
-            return newerRelease(record, latest);
+        try (InputStream in = connect(getBaseUrl(versionString) + AssetManifest.FILE_NAME).getInputStream()) {
+            AssetManifest latest = AssetManifest.read(in);
+            return ReleaseModules.differs(latest, installed) ? latest.version() : null;
         } catch (IOException | RuntimeException e) {
             return null;
-        }
-    }
-
-    static String newerRelease(Reader installedRecord, Reader latestManifest) {
-        Gson gson = new Gson();
-        Release installed = gson.fromJson(installedRecord, Release.class);
-        Release latest = gson.fromJson(latestManifest, Release.class);
-        Map<String, String> hashes = new HashMap<>();
-        latest.packs.forEach(p -> hashes.put(p.id, p.sha256));
-        for (Release.Pack p : installed.packs) {
-            if (!p.sha256.equals(hashes.get(p.id))) {
-                return latest.version;
-            }
-        }
-        return null;
-    }
-
-    /** The parts of the install manager's manifest that tell whether a pack changed. */
-    private static final class Release {
-        String version;
-        List<Pack> packs;
-
-        private static final class Pack {
-            String id;
-            String sha256;
         }
     }
 
