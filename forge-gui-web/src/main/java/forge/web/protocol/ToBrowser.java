@@ -169,11 +169,11 @@ public final class ToBrowser {
     }
 
     /**
-     * A format as the lobby offers it: the heading it is listed under, a description, short facts about its deck and life, and what changes in a match.
+     * A format as the lobby offers it: the heading it is listed under, a description, and short facts about its deck and life.
      * heading is FormatChoices' heading, as desktop's Format menu shows it. pool is set for a legality format, which is played as Constructed with that card pool.
      * deckCards is the deck size a player builds to, or null when every deck is dealt. deckAtLeast means the deck may be larger.
      */
-    public record Format(String id, String name, String heading, @Nullable FormatType pool, boolean commander, String desc, List<String> facts, String play, @Nullable Integer deckCards,
+    public record Format(String id, String name, String heading, @Nullable FormatType pool, boolean commander, String desc, List<String> facts, @Nullable Integer deckCards,
             boolean deckAtLeast) {
     }
 
