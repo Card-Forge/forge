@@ -661,7 +661,7 @@ public class DrawAi extends SpellAbilityAi {
 
             // TODO: consider if human is the defined player
 
-            if ((numCards == 0 || !ai.canDraw()) && !drawback || numCards == 0 && mode) {
+            if ((numCards == 0 || !ai.canDraw()) && (!drawback || mode)) {
                 return false;
             }
 

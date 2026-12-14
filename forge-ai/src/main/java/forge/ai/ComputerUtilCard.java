@@ -2195,13 +2195,13 @@ public class ComputerUtilCard {
             return new AiAbilityDecision(0, AiPlayDecision.TargetingFailed);
         }
 
+        // reset move here
+        sa.resetTargets();
         CardCollection threatenedTargets = CardLists.getTargetableCards(ai.getCardsIn(ZoneType.Battlefield), sa);
         threatenedTargets = ComputerUtil.getSafeTargets(ai, sa, threatenedTargets);
         threatenedTargets.retainAll(objects);
 
         if (!threatenedTargets.isEmpty()) {
-            // a target left from an earlier look would fill the slot and keep the threatened one out
-            sa.resetTargets();
             sortByEvaluateCreature(threatenedTargets);
             for (Card c : threatenedTargets) {
                 if (sa.canAddMoreTarget()) {
