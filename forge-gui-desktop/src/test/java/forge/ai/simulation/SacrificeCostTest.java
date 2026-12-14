@@ -9,6 +9,7 @@ import org.testng.annotations.Test;
 import forge.ai.AITest;
 import forge.ai.AiCostDecision;
 import forge.ai.ComputerUtil;
+import forge.ai.ComputerUtilCost;
 import forge.game.Game;
 import forge.game.card.Card;
 import forge.game.cost.CostPart;
@@ -64,6 +65,38 @@ public class SacrificeCostTest extends AITest {
             }
         }
         return true;
+    }
+
+    @Test
+    public void manaSourceCannotBeSacrificedTwice() {
+        final Game game = initAndCreateGame();
+        ai = game.getPlayers().get(1);
+        final Card lotus = addCard("Black Lotus", ai);
+        final Card tinker = addCardToZone("Tinker", ai, ZoneType.Hand);
+        final SpellAbility spell = tinker.getFirstSpellAbility();
+        spell.setActivatingPlayer(ai);
+
+        AssertJUnit.assertFalse(ComputerUtilCost.canPayCost(spell, ai, false));
+        AssertJUnit.assertFalse(ComputerUtil.handlePlayingSpellAbility(ai, spell, null));
+        AssertJUnit.assertTrue(ai.getCardsIn(ZoneType.Hand).contains(tinker));
+        AssertJUnit.assertTrue(ai.getCardsIn(ZoneType.Battlefield).contains(lotus));
+        AssertJUnit.assertTrue(game.getStack().isEmpty());
+    }
+
+    @Test
+    public void lotusCanPayWhenAnotherArtifactIsAvailable() {
+        final Game game = initAndCreateGame();
+        ai = game.getPlayers().get(1);
+        final Card lotus = addCard("Black Lotus", ai);
+        final Card mox = addCard("Mox Sapphire", ai);
+        final SpellAbility spell = addCardToZone("Tinker", ai, ZoneType.Hand).getFirstSpellAbility();
+        spell.setActivatingPlayer(ai);
+
+        AssertJUnit.assertTrue(ComputerUtilCost.canPayCost(spell, ai, false));
+        AssertJUnit.assertTrue(ComputerUtil.handlePlayingSpellAbility(ai, spell, null));
+        AssertJUnit.assertTrue(ai.getCardsIn(ZoneType.Graveyard).contains(lotus));
+        AssertJUnit.assertTrue(ai.getCardsIn(ZoneType.Graveyard).contains(mox));
+        AssertJUnit.assertEquals(1, game.getStack().size());
     }
 
     @Test

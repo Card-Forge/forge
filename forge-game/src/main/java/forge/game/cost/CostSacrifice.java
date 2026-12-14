@@ -152,6 +152,16 @@ public class CostSacrifice extends CostPartWithList {
     }
 
     @Override
+    public boolean payAsDecided(Player payer, PaymentDecision decision, SpellAbility ability, boolean effect) {
+        for (Card card : decision.cards) {
+            if (card.getController() != payer || !card.canBeSacrificedBy(ability, effect)) {
+                return false;
+            }
+        }
+        return super.payAsDecided(payer, decision, ability, effect);
+    }
+
+    @Override
     protected Card doPayment(Player payer, SpellAbility ability, Card targetCard, final boolean effect) { return null; }
     @Override
     protected boolean canPayListAtOnce() { return true; }

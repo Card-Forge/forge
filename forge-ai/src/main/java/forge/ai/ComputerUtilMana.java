@@ -9,6 +9,7 @@ import com.google.common.collect.MultimapBuilder;
 import com.google.common.collect.SetMultimap;
 import forge.ai.AiCardMemory.MemorySet;
 import forge.ai.ability.AnimateAi;
+import forge.ai.simulation.ActivationGuard;
 import forge.ai.simulation.ComboCatalog;
 import forge.ai.simulation.ComboPlan;
 import forge.ai.simulation.VetoLog;
@@ -132,7 +133,31 @@ public class ComputerUtilMana {
     }
     private static boolean payManaCost(final Cost cost, final SpellAbility sa, final Player ai, final boolean test, final int extraMana, boolean checkPlayable, final boolean effect) {
         ManaCostBeingPaid manaCost = calculateManaCost(cost, sa, ai, test, extraMana, effect);
-        return payManaCost(manaCost, sa, ai, test, checkPlayable, effect) != null;
+        final List<SpellAbility> payment = payManaCost(manaCost, sa, ai, test, checkPlayable, effect);
+        if (payment == null) {
+            return false;
+        }
+        if (test && !effect && sa.isSpell() && cost != null && cost.hasSpecificCostType(CostSacrifice.class)) {
+            final CardCollection spent = sacrificedForMana(payment);
+            return spent.isEmpty() || !ActivationGuard.sacrificesNeedMoreCards(ai, sa, cost, spent);
+        }
+        return true;
+    }
+
+    static CardCollection sacrificesForSpellMana(final SpellAbility sa, final Player ai) {
+        final ManaCostBeingPaid cost = calculateManaCost(sa.getPayCosts(), sa, ai, true, 0, false);
+        final List<SpellAbility> payment = payManaCost(cost, sa, ai, true, true, false);
+        return payment == null ? null : sacrificedForMana(payment);
+    }
+
+    private static CardCollection sacrificedForMana(final List<SpellAbility> payment) {
+        final CardCollection spent = new CardCollection();
+        for (final SpellAbility ma : payment) {
+            if (ComputerUtilCost.isSacrificeSelfCost(ma.getPayCosts())) {
+                spent.add(ma.getHostCard());
+            }
+        }
+        return spent;
     }
 
     /**
@@ -1004,7 +1029,12 @@ public class ComputerUtilMana {
             if (ordinaryOrder) {
                 saList = sparingSourcesFirst(saList, sourcesForShards, hand, cost, ai);
                 if (toPay == ManaCostShard.GENERIC) {
-                    saList = requiredSourcesFirst(saList, cost, sa);
+                    saList = requiredSourcesFirst(saList, saList, cost, sa);
+                } else if (cost.getGenericManaAmount() >= 2 && sourcesForShards != null
+                        && sa.isSpell() && sa.getPayCosts() != null && sa.getPayCosts().hasSpecificCostType(CostSacrifice.class)
+                        && saList.stream().anyMatch(ma -> "BlackLotus".equals(ma.getParam("AILogic")))) {
+                    // Spending a single colored mana first can put a required Lotus below its spending threshold.
+                    saList = requiredSourcesFirst(saList, sourcesForShards.get(ManaCostShard.GENERIC), cost, sa);
                 }
             }
             // Manabarbs and its kin: this is the final ordering, after mana preferences and multi-mana requirements
@@ -1214,7 +1244,8 @@ public class ComputerUtilMana {
     }
 
     // a source adding several mana that is needed either way goes first, so nothing else is tapped beside it for no reason
-    private static Collection<SpellAbility> requiredSourcesFirst(final Collection<SpellAbility> shardProducers, final ManaCostBeingPaid cost, final SpellAbility sa) {
+    private static Collection<SpellAbility> requiredSourcesFirst(final Collection<SpellAbility> shardProducers,
+            final Collection<SpellAbility> genericProducers, final ManaCostBeingPaid cost, final SpellAbility sa) {
         final int generic = cost.getGenericManaAmount();
         if (generic < 2) {
             return shardProducers;
@@ -1224,20 +1255,20 @@ public class ComputerUtilMana {
         int manaTotal = 0;
         List<SpellAbility> required = null;
         for (final SpellAbility ma : shardProducers) {
-            final int amount = manaPerCard != null ? manaPerCard.get(ma.getHostCard()) : ma.totalAmountOfManaGenerated(sa, true);
+            final int amount = manaPerCard != null ? manaPerCard.getOrDefault(ma.getHostCard(), 0) : ma.totalAmountOfManaGenerated(sa, true);
             if (amount < 2) {
                 continue;
             }
             if (manaPerCard == null) {
                 manaPerCard = Maps.newHashMap();
-                for (final SpellAbility source : shardProducers) {
+                for (final SpellAbility source : genericProducers) {
                     manaPerCard.merge(source.getHostCard(), source.totalAmountOfManaGenerated(sa, true), Math::max);
                 }
                 for (final int mana : manaPerCard.values()) {
                     manaTotal += mana;
                 }
             }
-            if (manaTotal - manaPerCard.get(ma.getHostCard()) < cost.getConvertedManaCost()) {
+            if (manaTotal - manaPerCard.getOrDefault(ma.getHostCard(), 0) < cost.getConvertedManaCost()) {
                 if (required == null) {
                     required = Lists.newArrayList();
                 }
