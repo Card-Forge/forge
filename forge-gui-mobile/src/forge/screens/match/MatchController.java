@@ -760,7 +760,13 @@ public class MatchController extends NetworkGuiGame {
 
     @Override
     public boolean showPlanarDiceResult(final CardView source, final String message, final String title) {
-        // DiceOverlay presents the result as part of the roll animation.
+        if (DiceOverlay.getInstance().consumePlanarDiceAnimationStarted()) {
+            return true;
+        }
+        if (source != null) {
+            return confirm(source, message, true, List.of(Forge.getLocalizer().getMessage("lblOK")));
+        }
+        message(message, title);
         return true;
     }
 

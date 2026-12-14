@@ -72,6 +72,7 @@ public class DiceOverlay implements Disposable {
         final int[] results;   // empty for the planar die
         final PlanarDice planar;
         final CountDownLatch latch = new CountDownLatch(1);
+        boolean started, cancelled; // guarded by this Pending's monitor
         Pending(int sides, int[] results, PlanarDice planar) {
             this.sides = sides;
             this.results = results;
@@ -104,6 +105,7 @@ public class DiceOverlay implements Disposable {
     private String outcomeLabel;
     private float outcomeTime = -1f;
 
+    private volatile Pending lastPlanarRoll;
     private volatile Thread renderThread;
     private WeakReference<Game> attached = new WeakReference<>(null);
 
@@ -118,7 +120,11 @@ public class DiceOverlay implements Disposable {
 
     /** Subscribes to the game's events once; repeated calls for the same game are ignored. */
     public synchronized void attach(Game game) {
-        if (game == null || attached.get() == game) {
+        if (game != null && attached.get() == game) {
+            return;
+        }
+        lastPlanarRoll = null;
+        if (game == null) {
             return;
         }
         attached = new WeakReference<>(game);
@@ -131,7 +137,22 @@ public class DiceOverlay implements Disposable {
     @Subscribe
     public void onRollDie(GameEventRollDie ev) {
         if (ev.planar() != null) {
+            lastPlanarRoll = null;
             await(accept(6, new int[0], ev.planar()));
+        }
+    }
+
+    public boolean consumePlanarDiceAnimationStarted() {
+        final Pending p = lastPlanarRoll;
+        lastPlanarRoll = null;
+        if (p == null) {
+            return false;
+        }
+        synchronized (p) {
+            if (!p.started) {
+                p.cancelled = true;
+            }
+            return p.started;
         }
     }
 
@@ -172,6 +193,9 @@ public class DiceOverlay implements Disposable {
             }
         }
         final Pending p = new Pending(sides, results, planar);
+        if (planar != null) {
+            lastPlanarRoll = p;
+        }
         Gdx.app.postRunnable(new Runnable() {
             @Override public void run() { enqueue(p); }
         });
@@ -212,6 +236,12 @@ public class DiceOverlay implements Disposable {
         if (p == null) {
             return;
         }
+        synchronized (p) {
+            if (p.cancelled) {
+                p.latch.countDown();
+                return;
+            }
+        }
         current = p;
         try {
             int n = p.planar != null ? 1 : Math.min(p.results.length, MAX_DICE);
@@ -250,8 +280,15 @@ public class DiceOverlay implements Disposable {
                         return true;
                     }
                 };
-                inputOverlay.show();
-                SoundSystem.instance.play(SoundEffectType.RollDie, SoundEffectType.RollDie.isSynced());
+                synchronized (p) {
+                    if (p.cancelled) {
+                        finishCurrent();
+                        return;
+                    }
+                    inputOverlay.show();
+                    SoundSystem.instance.play(SoundEffectType.RollDie, SoundEffectType.RollDie.isSynced());
+                    p.started = true;
+                }
                 return;
             }
             skin = Dice3D.Skin.numbered(p.sides, cell);
@@ -565,6 +602,7 @@ public class DiceOverlay implements Disposable {
 
     @Override
     public void dispose() {
+        lastPlanarRoll = null;
         releaseQueue();
         finishCurrent();
         if (softTexture != null) {
