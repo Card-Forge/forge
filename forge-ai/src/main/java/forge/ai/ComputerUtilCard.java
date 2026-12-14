@@ -2200,6 +2200,8 @@ public class ComputerUtilCard {
         threatenedTargets.retainAll(objects);
 
         if (!threatenedTargets.isEmpty()) {
+            // a target left from an earlier look would fill the slot and keep the threatened one out
+            sa.resetTargets();
             sortByEvaluateCreature(threatenedTargets);
             for (Card c : threatenedTargets) {
                 if (sa.canAddMoreTarget()) {

@@ -4725,6 +4725,39 @@ public class AiReportScenarioTest extends AITest {
                     final int charges = resolved == null ? 0 : resolved.getCounters(CounterEnumType.CHARGE);
                     return charges == 2 ? null : "Chalice entered with " + charges + " charge counters instead of 2" + c.trace;
                 }));
+        l.add(new Scenario("discord-blacksmiths-skill",
+                "Blacksmith's Skill answers Darksteel Mutation on the creature it targets, not on another permanent", Fid.APPROX, "MAIN1", false,
+                c -> {
+                    // as in a game: without a profile the AI does not count a harmful Aura as a threat
+                    ((LobbyPlayerAi) c.ai.getLobbyPlayer()).setAiProfile("Default");
+                    final Card threatened = c.bf("Beloved Chaplain", c.ai);
+                    c.bf("Grizzly Bears", c.ai); // something else to aim at
+                    c.bf("Plains", c.ai);
+                    c.hand("Blacksmith's Skill", c.ai);
+                    c.castOnStack(c.opp, "Darksteel Mutation", threatened);
+                },
+                c -> {
+                    final SpellAbility skill = c.playOf("Blacksmith's Skill");
+                    if (skill == null) { return "AI did not cast Blacksmith's Skill" + c.why("Blacksmith's Skill"); }
+                    final Card aimed = c.target(skill);
+                    return aimed != null && "Beloved Chaplain".equals(aimed.getName()) ? null : "Blacksmith's Skill targets " + aimed;
+                }));
+        l.add(noPlay("discord-rise-of-the-deathbringer",
+                "Rise of the Deathbringer is not cast to draw with no creatures", Fid.EXACT,
+                "MAIN2", true, "Rise of the Deathbringer",
+                c -> {
+                    c.bf("Swamp", 5, c.ai);
+                    c.hand("Rise of the Deathbringer", c.ai);
+                    c.bf("Liliana the Repentant", c.opp);
+                }));
+        l.add(play("discord-rise-of-the-deathbringer-control",
+                "control: Rise of the Deathbringer still draws when the AI has a creature", Fid.APPROX,
+                "MAIN2", true, "Rise of the Deathbringer",
+                c -> {
+                    c.bf("Swamp", 5, c.ai);
+                    c.bf("Grizzly Bears", c.ai);
+                    c.hand("Rise of the Deathbringer", c.ai);
+                }));
         return l;
     }
 
