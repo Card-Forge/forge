@@ -125,6 +125,13 @@ public class World implements Disposable, SaveFileContent {
         mapPoiIds = new PointOfInterestMap(getChunkSize(), this.data.tileSize, this.data.width / getChunkSize(), this.data.height / getChunkSize());
         mapPoiIds.load(saveFileData.readSubData("mapPoiIds"));
         seed = saveFileData.readLong("seed");
+        // WorldSave replaces the whole world when load throws, so a failure here must not escape
+        try {
+            if (placeMissingPointsOfInterest())
+                rebuildBiomeImage();
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
     }
 
     @Override
@@ -302,6 +309,138 @@ public class World implements Disposable, SaveFileContent {
                     terrainMap[x + xclear][height - 1 - (y + yclear)] = 0;
                 } catch (ArrayIndexOutOfBoundsException ignored) {}
             }
+    }
+
+    /** A random position for the point of interest in world units, or null if it falls outside the biome. */
+    private Vector2 randomPositionInBiome(BiomeData biome, int biomeIndex, PointOfInterestData poi, Random random) {
+        float radius = (float) Math.sqrt(((random.nextDouble()) / 2 * poi.radiusFactor));
+        float theta = (float) (random.nextDouble() * 2 * Math.PI);
+        float x = (float) (radius * Math.cos(theta));
+        x *= (biome.width * width / 2);
+        x += (biome.startPointX * width);
+        float y = (float) (radius * Math.sin(theta));
+        y *= (biome.height * height / 2);
+        y += (height - (biome.startPointY * height));
+
+        y += (poi.offsetY * (biome.height * height));
+        x += (poi.offsetX * (biome.width * width));
+
+        if ((int) x < 0 || (int) y <= 0 || (int) y >= height || (int) x >= width || biomeIndex != highestBiome(getBiome((int) x, (int) y)))
+            return null;
+        return new Vector2(x * data.tileSize, y * data.tileSize);
+    }
+
+    private static boolean isTown(PointOfInterestData poi) {
+        return poi.type != null && (poi.type.equals("town") || poi.type.equals("capital"));
+    }
+
+    private void nameTown(PointOfInterest town, BiomeData biome) {
+        if (town.hasDisplayName())
+            return;
+        PointOfInterestData poi = town.getData();
+        if (poi.displayName == null || poi.displayName.isEmpty())
+            town.setDisplayName(biome.getNewTownName());
+        else
+            town.setDisplayName(poi.getDisplayName());
+    }
+
+    private void clearCollisionOnPath(PointOfInterest from, PointOfInterest to) {
+        int startX = (int) from.getTilePosition(data.tileSize).x;
+        int startY = (int) from.getTilePosition(data.tileSize).y;
+        int x1 = (int) to.getTilePosition(data.tileSize).x;
+        int y1 = (int) to.getTilePosition(data.tileSize).y;
+        int dx = Math.abs(x1 - startX);
+        int dy = Math.abs(y1 - startY);
+        int sx = startX < x1 ? 1 : -1;
+        int sy = startY < y1 ? 1 : -1;
+        int err = dx - dy;
+        int e2;
+        for (int i = 0; i < 1000; i++) {
+            if (startX < 0 || startY <= 0 || startX >= width || startY > height) continue;
+            if ((terrainMap[startX][height - startY] & collisionBit) != 0)//clear terrain if it has collision
+                terrainMap[startX][height - startY] = 0;
+
+            if (startX == x1 && startY == y1)
+                break;
+            e2 = 2 * err;
+            if (e2 > -dy) {
+                err = err - dy;
+                startX = startX + sx;
+            } else if (e2 < dx) {
+                err = err + dx;
+                startY = startY + sy;
+            }
+        }
+    }
+
+    /** Places the listed points of interest that this world has none of. */
+    private boolean placeMissingPointsOfInterest() {
+        Set<String> existingNames = new HashSet<>();
+        List<Rectangle> occupied = new ArrayList<>();
+        List<PointOfInterest> towns = new ArrayList<>();
+        for (PointOfInterest poi : mapPoiIds.getAllPointOfInterest()) {
+            existingNames.add(poi.getData().name);
+            occupied.add(occupiedArea(poi.getPosition().x, poi.getPosition().y));
+            if (isTown(poi.getData()))
+                towns.add(poi);
+        }
+        // The saved towns never drew their names from these lists, so a new town could repeat one
+        List<String> townNames = new ArrayList<>();
+        for (PointOfInterest town : towns)
+            townNames.add(town.getEnglishDisplayName());
+        for (BiomeData biome : data.GetBiomes())
+            biome.getUnusedTownNames().removeAll(townNames);
+
+        List<PointOfInterest> placed = new ArrayList<>();
+        int biomeIndex = -1;
+        for (BiomeData biome : data.GetBiomes()) {
+            biomeIndex++;
+            for (PointOfInterestData poi : biome.getPointsOfInterest()) {
+                if (existingNames.contains(poi.name))
+                    continue;
+                // Seeded from the world, so loading the same save again places it in the same spot
+                Random random = new Random(seed + 31L * poi.name.hashCode() + biomeIndex);
+                for (int i = 0; i < poi.count; i++) {
+                    PointOfInterest newPoint = placePointOfInterest(biome, biomeIndex, poi, random, occupied);
+                    if (newPoint == null) {
+                        System.err.println("Can not place new POI " + poi.name + " in an existing world");
+                        break;
+                    }
+                    if (isTown(poi)) {
+                        nameTown(newPoint, biome);
+                        towns.add(newPoint);
+                    }
+                    placed.add(newPoint);
+                }
+            }
+        }
+
+        for (PointOfInterest newPoint : placed) {
+            towns.stream().filter(town -> town != newPoint)
+                    .min(Comparator.comparingDouble(town -> town.getPosition().dst(newPoint.getPosition())))
+                    .ifPresent(town -> clearCollisionOnPath(newPoint, town));
+        }
+        return !placed.isEmpty();
+    }
+
+    private PointOfInterest placePointOfInterest(BiomeData biome, int biomeIndex, PointOfInterestData poi, Random random, List<Rectangle> occupied) {
+        // Gives up instead of rerunning all placement as generation does, because the save fixes where the others are
+        for (int attempt = 0; attempt < 500; attempt++) {
+            Vector2 position = randomPositionInBiome(biome, biomeIndex, poi, random);
+            if (position == null || occupied.stream().anyMatch(area -> area.contains(position)))
+                continue;
+            PointOfInterest newPoint = new PointOfInterest(poi, position, random);
+            if (!mapPoiIds.add(newPoint))
+                continue;
+            occupied.add(occupiedArea(position.x, position.y));
+            clearTerrain((int) (position.x / data.tileSize), (int) (position.y / data.tileSize), 3);
+            return newPoint;
+        }
+        return null;
+    }
+
+    private Rectangle occupiedArea(float x, float y) {
+        return new Rectangle(x - data.tileSize * 4, y - data.tileSize * 4, data.tileSize * 8, data.tileSize * 8);
     }
 
     private long measureGenerationTime(String msg, long lastTime) {
@@ -484,24 +623,11 @@ public class World implements Disposable, SaveFileContent {
                         for (int i = 0; i < poi.count; i++) {
                             for (int counter = 0; counter < 500; counter++)//tries 500 times to find a free point
                             {
-                                float radius = (float) Math.sqrt(((random.nextDouble()) / 2 * poi.radiusFactor));
-                                float theta = (float) (random.nextDouble() * 2 * Math.PI);
-                                float x = (float) (radius * Math.cos(theta));
-                                x *= (biome.width * width / 2);
-                                x += (biome.startPointX * width);
-                                float y = (float) (radius * Math.sin(theta));
-                                y *= (biome.height * height / 2);
-                                y += (height - (biome.startPointY * height));
-
-                                y += (poi.offsetY * (biome.height * height));
-                                x += (poi.offsetX * (biome.width * width));
-
-                                if ((int) x < 0 || (int) y <= 0 || (int) y >= height || (int) x >= width || biomeIndex2 != highestBiome(getBiome((int) x, (int) y))) {
+                                Vector2 position = randomPositionInBiome(biome, biomeIndex2, poi, random);
+                                if (position == null)
                                     continue;
-                                }
-
-                                x *= data.tileSize;
-                                y *= data.tileSize;
+                                float x = position.x;
+                                float y = position.y;
 
                                 boolean breakNextLoop = false;
                                 for (Rectangle rect : otherPoints) {
@@ -545,7 +671,7 @@ public class World implements Disposable, SaveFileContent {
                                         continue;
                                     }
                                 }
-                                otherPoints.add(new Rectangle(x - data.tileSize * 4, y - data.tileSize * 4, data.tileSize * 8, data.tileSize * 8));
+                                otherPoints.add(occupiedArea(x, y));
                                 PointOfInterest newPoint = new PointOfInterest(poi, new Vector2(x, y), random);
                                 clearTerrain((int) (x / data.tileSize), (int) (y / data.tileSize), 3);
                                 mapPoiIds.add(newPoint);
@@ -562,14 +688,8 @@ public class World implements Disposable, SaveFileContent {
                                 }
 
 
-                                if (poi.type != null && (poi.type.equals("town") || poi.type.equals("capital"))) {
-                                    if (!newPoint.hasDisplayName()) {
-                                        if (poi.displayName == null || poi.displayName.isEmpty()) {
-                                            newPoint.setDisplayName(biome.getNewTownName());
-                                        } else {
-                                            newPoint.setDisplayName(poi.getDisplayName());
-                                        }
-                                    }
+                                if (isTown(poi)) {
+                                    nameTown(newPoint, biome);
                                     towns.add(newPoint);
                                 } else {
                                     notTowns.add(newPoint);
@@ -644,32 +764,7 @@ public class World implements Disposable, SaveFileContent {
             //reset terrain path to the next town
             for (Pair<PointOfInterest, PointOfInterest> poiToTown : allPOIPathsToNextTown) {
                 futures.add(CompletableFuture.supplyAsync(()-> {
-                    int startX = (int) poiToTown.getKey().getTilePosition(data.tileSize).x;
-                    int startY = (int) poiToTown.getKey().getTilePosition(data.tileSize).y;
-                    int x1 = (int) poiToTown.getValue().getTilePosition(data.tileSize).x;
-                    int y1 = (int) poiToTown.getValue().getTilePosition(data.tileSize).y;
-                    int dx = Math.abs(x1 - startX);
-                    int dy = Math.abs(y1 - startY);
-                    int sx = startX < x1 ? 1 : -1;
-                    int sy = startY < y1 ? 1 : -1;
-                    int err = dx - dy;
-                    int e2;
-                    for (int i = 0; i < 1000; i++) {
-                        if (startX < 0 || startY <= 0 || startX >= width || startY > height) continue;
-                        if ((terrainMap[startX][height - startY] & collisionBit) != 0)//clear terrain if it has collision
-                            terrainMap[startX][height - startY] = 0;
-
-                        if (startX == x1 && startY == y1)
-                            break;
-                        e2 = 2 * err;
-                        if (e2 > -dy) {
-                            err = err - dy;
-                            startX = startX + sx;
-                        } else if (e2 < dx) {
-                            err = err + dx;
-                            startY = startY + sy;
-                        }
-                    }
+                    clearCollisionOnPath(poiToTown.getKey(), poiToTown.getValue());
                     return 0L;
                 }).exceptionally(ex -> {
                     ex.printStackTrace();

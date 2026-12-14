@@ -162,7 +162,7 @@ public class PointOfInterest implements Serializable, SaveFileContent {
         return forge.Forge.getLocalizer().getMessageorUseDefault(
             "adv.poi." + englishName.replaceAll("[^A-Za-z0-9]", "") + ".displayName", englishName);
     }
-    private String getEnglishDisplayName() {
+    public String getEnglishDisplayName() {
         if (displayName == null || displayName.isEmpty())
             displayName = data.getDisplayName();
         return displayName;
