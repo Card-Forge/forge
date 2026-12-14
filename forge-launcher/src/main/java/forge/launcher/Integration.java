@@ -2,7 +2,6 @@ package forge.launcher;
 
 import forge.update.AssetManifest;
 import forge.update.IncrementalUpdater;
-import forge.update.ReleaseModules;
 
 import javax.swing.filechooser.FileSystemView;
 import java.io.IOException;
@@ -12,19 +11,13 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Properties;
-import java.util.Set;
 
 /** Shortcuts and the Windows Settings > Apps entry for an install folder. Windows and Linux only. */
 public final class Integration {
     static final boolean WINDOWS = System.getProperty("os.name").startsWith("Windows");
     private static final String LAUNCHER_JAR = "forge-launcher.jar";
-
-    /** @param startScript the start script's base name, without extension */
-    private record Shortcut(String startScript, String name, String icon) { }
 
     /** The shortcuts the launcher created in a folder and the choices behind them. */
     record Settings(List<String> shortcuts, boolean startMenu, boolean desktop) {
@@ -67,13 +60,13 @@ public final class Integration {
         return WINDOWS || System.getProperty("os.name").startsWith("Linux");
     }
 
-    /** Creates shortcuts for the chosen places and records them, replacing those the record lists. */
-    public static void apply(Path installDir, Set<String> modules, boolean startMenu, boolean desktop) throws IOException {
+    /** Creates the launcher's shortcut in the chosen places and records it, replacing those the record lists. */
+    public static void apply(Path installDir, boolean startMenu, boolean desktop) throws IOException {
         AssetManifest record = IncrementalUpdater.installed(installDir.toFile());
         if (record == null) {
             return;
         }
-        List<String> shortcuts = syncShortcuts(installDir, modules, startMenu, desktop, Settings.read(installDir).shortcuts(),
+        List<String> shortcuts = syncShortcuts(installDir, startMenu, desktop, Settings.read(installDir).shortcuts(),
                 WINDOWS, menuDir(), desktopDir());
         new Settings(shortcuts, startMenu, desktop).write(installDir);
         if (WINDOWS) {
@@ -91,69 +84,61 @@ public final class Integration {
         }
     }
 
-    static List<String> syncShortcuts(Path installDir, Set<String> modules, boolean startMenu, boolean desktop,
+    /** One shortcut per place, opening the launcher, whose Play tab starts whichever client is installed. */
+    static List<String> syncShortcuts(Path installDir, boolean startMenu, boolean desktop,
                                       List<String> existing, boolean windows, Path menuDir, Path desktopDir) throws IOException {
         deleteAll(existing);
-        List<Shortcut> guis = new ArrayList<>();
-        if (modules.contains(ReleaseModules.DESKTOP)) {
-            guis.add(new Shortcut("forge", "Forge", "res/skins/default/hd_logo.png"));
-        }
-        if (modules.contains(ReleaseModules.MOBILE)) {
-            guis.add(new Shortcut("forge-adventure", "Forge Adventure", "res/skins/default/adv_logo.png"));
-        }
-        Map<Path, Shortcut> wanted = new LinkedHashMap<>();
+        String fileName = windows ? "Forge Launcher.lnk" : "forge-launcher.desktop";
+        List<Path> wanted = new ArrayList<>();
         if (startMenu) {
-            guis.forEach(s -> wanted.put(menuDir.resolve(fileName(s, windows)), s));
+            wanted.add(menuDir.resolve(fileName));
         }
         if (desktop) {
-            guis.forEach(s -> wanted.put(desktopDir.resolve(fileName(s, windows)), s));
+            wanted.add(desktopDir.resolve(fileName));
         }
         // ours were deleted above, so anything still there belongs to another install and is left alone
-        wanted.keySet().removeIf(Files::exists);
+        wanted.removeIf(Files::exists);
         if (windows) {
             writeWindowsShortcuts(installDir, wanted);
         } else {
-            for (Map.Entry<Path, Shortcut> e : wanted.entrySet()) {
-                writeDesktopEntry(installDir, e.getValue(), e.getKey());
+            for (Path path : wanted) {
+                writeDesktopEntry(installDir, path);
             }
         }
-        return wanted.keySet().stream().map(Path::toString).toList();
+        return wanted.stream().map(Path::toString).toList();
     }
 
-    /** Windows shows a shortcut's file name, Linux the Name inside the .desktop file. */
-    private static String fileName(Shortcut s, boolean windows) {
-        return windows ? s.name() + ".lnk" : s.startScript() + ".desktop";
-    }
-
-    private static void writeDesktopEntry(Path installDir, Shortcut s, Path path) throws IOException {
-        String exec = "sh \"" + installDir.resolve(s.startScript() + ".sh") + "\"";
+    private static void writeDesktopEntry(Path installDir, Path path) throws IOException {
         Files.createDirectories(path.getParent());
-        Files.writeString(path, "[Desktop Entry]\nType=Application\nName=" + s.name() + "\nExec=" + exec
-                + "\nPath=" + installDir + "\nIcon=" + installDir.resolve(s.icon()) + "\nTerminal=false\nCategories=Game;\n");
+        Files.writeString(path, "[Desktop Entry]\nType=Application\nName=Forge Launcher\nExec=\"" + java() + "\" " + launcherArguments(installDir)
+                + "\nPath=" + installDir + "\nIcon=" + installDir.resolve("res/skins/default/hd_logo.png") + "\nTerminal=false\nCategories=Game;\n");
         path.toFile().setExecutable(true, false);
     }
 
-    private static void writeWindowsShortcuts(Path installDir, Map<Path, Shortcut> shortcuts) throws IOException {
+    private static void writeWindowsShortcuts(Path installDir, List<Path> shortcuts) throws IOException {
         if (shortcuts.isEmpty()) {
             return;
         }
         StringBuilder script = new StringBuilder("$w = New-Object -ComObject WScript.Shell\n");
-        for (Map.Entry<Path, Shortcut> e : shortcuts.entrySet()) {
-            Shortcut s = e.getValue();
-            Files.createDirectories(e.getKey().getParent());
-            String target = installDir.resolve(s.startScript() + ".exe").toString();
-            script.append("$s = $w.CreateShortcut(").append(quote(e.getKey().toString())).append(")\n")
-                    .append("$s.TargetPath = ").append(quote(target)).append('\n')
+        for (Path shortcut : shortcuts) {
+            Files.createDirectories(shortcut.getParent());
+            script.append("$s = $w.CreateShortcut(").append(quote(shortcut.toString())).append(")\n")
+                    .append("$s.TargetPath = ").append(quote(java())).append('\n')
+                    .append("$s.Arguments = ").append(quote(launcherArguments(installDir))).append('\n')
                     .append("$s.WorkingDirectory = ").append(quote(installDir.toString())).append('\n')
-                    .append("$s.IconLocation = ").append(quote(target)).append('\n')
+                    .append("$s.IconLocation = ").append(quote(launcherIcon(installDir))).append('\n')
                     .append("$s.Save()\n");
         }
         powerShell(script.toString());
     }
 
+    private static String launcherArguments(Path installDir) {
+        return "-jar \"" + installDir.resolve(LAUNCHER_JAR) + "\" run --dir \"" + installDir + "\"";
+    }
+
     /** Settings > Apps shows Forge, and its Uninstall and Modify buttons open the launcher. */
     private static void registerApp(Path installDir, String version) throws IOException {
-        String manager = "\"" + javaw() + "\" -jar \"" + installDir.resolve(LAUNCHER_JAR) + "\" run --dir \"" + installDir + "\"";
+        String manager = "\"" + java() + "\" " + launcherArguments(installDir);
         String key = quote(appKey(installDir));
         StringBuilder script = new StringBuilder("New-Item -Path " + key + " -Force | Out-Null\n");
         String[][] values = {
@@ -184,8 +169,9 @@ public final class Integration {
         return "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Forge-" + id;
     }
 
-    private static String javaw() {
-        return Path.of(System.getProperty("java.home"), "bin", "javaw.exe").toString();
+    /** On Windows javaw, which opens no console window. */
+    private static String java() {
+        return Path.of(System.getProperty("java.home"), "bin", WINDOWS ? "javaw.exe" : "java").toString();
     }
 
     private static Path menuDir() {

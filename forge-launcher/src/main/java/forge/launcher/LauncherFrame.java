@@ -18,14 +18,17 @@ import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
+import javax.swing.JProgressBar;
 import javax.swing.JScrollPane;
 import javax.swing.JTabbedPane;
 import javax.swing.JTable;
+import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
 import javax.swing.UIManager;
 import javax.swing.WindowConstants;
+import javax.swing.plaf.basic.BasicProgressBarUI;
 import javax.swing.table.AbstractTableModel;
 import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.TableCellRenderer;
@@ -36,10 +39,13 @@ import java.awt.Desktop;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Image;
 import java.awt.Insets;
+import java.awt.RenderingHints;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.awt.image.BufferedImage;
@@ -70,6 +76,10 @@ final class LauncherFrame extends JFrame {
     private static final Color LINE = new Color(0xdcdcdc);
     private static final Color UPDATE_BACKGROUND = new Color(0xeaf2fb);
     private static final Color UPDATE_LINE = new Color(0xb9d3ee);
+    private static final Color UPDATE_TEXT = new Color(0x3d4a57);
+    private static final Color ROW_LINE = new Color(0xececec);
+    private static final Color PATH_BACKGROUND = new Color(0xf7f7f7);
+    private static final Color PATH_LINE = new Color(0xe3e3e3);
     private static final int ICON_SIZE = 64;
 
     /** @param icon a path in the install folder, or null for the icon bundled in this jar */
@@ -117,8 +127,10 @@ final class LauncherFrame extends JFrame {
     private final JPanel shortcutsRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
     private final JCheckBox startMenuBox = new JCheckBox("Start menu", true);
     private final JCheckBox desktopBox = new JCheckBox("Desktop", true);
-    private final JButton cancelButton = new JButton("Cancel");
-    private final JButton actionButton = new JButton("Install");
+    private final JButton actionButton = accentButton("Install");
+    private final JProgressBar footerBar = accentBar();
+    private final JProgressBar stripBar = accentBar();
+    private boolean checking = true;
 
     private final JTabbedPane tabs = new JTabbedPane();
     private final JPanel center = new JPanel(new BorderLayout());
@@ -129,22 +141,24 @@ final class LauncherFrame extends JFrame {
     private final JLabel statusVersions = new JLabel();
     private final JLabel statusUpdate = new JLabel();
     private final JLabel statusRight = formLabel(" ");
-    private final JButton playUpdateButton = new JButton("Update");
+    private final JButton playUpdateButton = accentButton("Update");
     private String releaseError;
     private final JPanel installerPanel = new JPanel(new BorderLayout(0, 12));
     private final JPanel settingsPanel = new JPanel();
     private UserData userData;
     private boolean uninstalled;
     private boolean controlsEnabled = true;
-    private final JLabel installDirValue = new JLabel();
-    private final JLabel userDirValue = new JLabel();
-    private final JLabel contentDirValue = new JLabel();
+    private final JTextArea installDirValue = pathBox();
+    private final JTextArea userDirValue = pathBox();
+    private final JTextArea contentDirValue = pathBox();
     private final JButton openInstallButton = new JButton("Open");
     private final JButton openUserButton = new JButton("Open");
     private final JButton openContentButton = new JButton("Open");
     private final JCheckBox startMenuSetting = new JCheckBox("Start menu");
     private final JCheckBox desktopSetting = new JCheckBox("Desktop");
     private final JButton uninstallButton = new JButton("Uninstall...");
+    private final JButton repairButton = new JButton("Repair");
+    private boolean nothingToChange;
     private final JButton deleteUserButton = new JButton("Delete...");
     private final JButton deleteContentButton = new JButton("Delete...");
 
@@ -164,6 +178,12 @@ final class LauncherFrame extends JFrame {
         installerPanel.add(buildTable(), BorderLayout.CENTER);
         buildPlay();
         buildSettings();
+        // the system tabs are sized for dense dialogs, but these three are the window's main navigation
+        UIManager.put("TabbedPane.tabInsets", new Insets(4, 14, 4, 14));
+        // the bold label marks the selected tab, so the dotted focus outline only adds noise
+        UIManager.put("TabbedPane.focus", new Color(0, 0, 0, 0));
+        tabs.updateUI();
+        tabs.setFont(tabs.getFont().deriveFont(tabs.getFont().getSize2D() + 1));
         tabs.addChangeListener(e -> tabChanged());
 
         JPanel content = new JPanel(new BorderLayout(0, 12));
@@ -180,13 +200,13 @@ final class LauncherFrame extends JFrame {
             tabs.setSelectedComponent(installerPanel);
         }
 
-        // closing mid-install would leave Forge half replaced, so the window only closes while Cancel is enabled
+        // closing mid-install would leave Forge half replaced, so the window stays open until the install ends
         setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
         addWindowListener(new WindowAdapter() {
             @Override
             public void windowClosing(WindowEvent e) {
-                if (cancelButton.isEnabled()) {
-                    cancel();
+                if (!applying) {
+                    close();
                 }
             }
         });
@@ -198,7 +218,7 @@ final class LauncherFrame extends JFrame {
 
     private JPanel buildForm(String channel) {
         JPanel form = clear(new JPanel(new GridBagLayout()));
-        addRow(form, 0, formLabel("Folder"), buildFolderValue());
+        addRow(form, 0, formLabel("Install folder"), buildFolderValue());
         addRow(form, 1, installedLabel, installedValue);
         addRow(form, 2, formLabel("Available"), availableValue);
         int selected = channel.equalsIgnoreCase("release") ? 0 : 1;
@@ -235,12 +255,14 @@ final class LauncherFrame extends JFrame {
         text.add(Box.createVerticalStrut(2));
         text.add(statusUpdate);
         statusUpdate.setFont(statusUpdate.getFont().deriveFont(Font.BOLD));
-        JPanel right = clear(new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0)));
+        JPanel right = clear(new JPanel(new GridBagLayout()));
         right.add(statusRight);
         right.add(playUpdateButton);
+        stripBar.setPreferredSize(new Dimension(220, 12));
+        right.add(stripBar);
         statusStrip.add(text, BorderLayout.CENTER);
         statusStrip.add(right, BorderLayout.EAST);
-        playUpdateButton.addActionListener(e -> startUpdate());
+        playUpdateButton.addActionListener(e -> startUpdate(installedModules));
         playPanel.add(statusStrip, BorderLayout.SOUTH);
     }
 
@@ -252,23 +274,28 @@ final class LauncherFrame extends JFrame {
         for (Client client : clients) {
             clientRows.add(clientRow(client, client == clients.get(clients.size() - 1)));
         }
-        clientRows.setBorder(clients.isEmpty() ? null : BorderFactory.createLineBorder(LINE));
+        clientRows.setBorder(clients.isEmpty() ? null : BorderFactory.createLineBorder(LINE, 1, true));
 
         String channel = CHANNEL_NAMES[channelBox.getSelectedIndex()];
         statusVersions.setText(installed == null ? "Release channel: " + channel
                 : "Installed: " + (installed.version() == null ? "" : installed.version()) + "      Release channel: " + channel);
         long bytes = remote == null || installed == null ? 0
                 : Release.withDependencies(remote, installedModules).stream().mapToLong(m -> changedBytes.getOrDefault(m, 0L)).sum();
-        boolean update = bytes > 0;
+        boolean busy = applying && installed != null;
+        boolean update = busy || !checking && bytes > 0;
         statusUpdate.setVisible(update);
-        statusUpdate.setText(update ? "Update available: " + remote.version() + ", about " + megabytes(bytes) : "");
-        playUpdateButton.setVisible(update);
+        if (!busy) {
+            statusUpdate.setText(update ? "Update available: " + remote.version() + ", about " + megabytes(bytes) : "");
+        }
+        playUpdateButton.setVisible(update && !busy);
+        stripBar.setVisible(busy);
         statusRight.setVisible(!update);
-        statusRight.setText(releaseError != null ? "Could not check for updates" : remote == null ? "Checking for updates..." : "Up to date");
+        statusRight.setText(releaseError != null ? "Could not check for updates" : checking ? "Checking for updates..." : "Up to date");
         statusRight.setToolTipText(releaseError);
         statusStrip.setOpaque(update);
         statusStrip.setBackground(UPDATE_BACKGROUND);
-        statusStrip.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(update ? UPDATE_LINE : LINE),
+        statusVersions.setForeground(update ? UPDATE_TEXT : UIManager.getColor("Label.foreground"));
+        statusStrip.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(update ? UPDATE_LINE : LINE, 1, true),
                 BorderFactory.createEmptyBorder(10, 14, 10, 14)));
         setPlayEnabled(controlsEnabled);
         playPanel.revalidate();
@@ -278,7 +305,7 @@ final class LauncherFrame extends JFrame {
     private JPanel clientRow(Client client, boolean last) {
         JPanel row = new JPanel(new BorderLayout(16, 0));
         row.setBackground(Color.WHITE);
-        row.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0, 0, last ? 0 : 1, 0, ZEBRA),
+        row.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0, 0, last ? 0 : 1, 0, ROW_LINE),
                 BorderFactory.createEmptyBorder(12, 14, 12, 14)));
         row.add(new JLabel(clientIcon(client)), BorderLayout.WEST);
 
@@ -287,18 +314,22 @@ final class LauncherFrame extends JFrame {
         JLabel title = new JLabel(client.title());
         title.setFont(title.getFont().deriveFont(Font.BOLD, title.getFont().getSize2D() + 2));
         text.add(Box.createVerticalGlue());
+        // stretched, since a bold label's measured width can be a pixel short of what it draws
+        title.setMaximumSize(new Dimension(Integer.MAX_VALUE, title.getPreferredSize().height));
         text.add(title);
         String moduleName = ReleaseModules.ALL.stream().filter(m -> m.id().equals(client.module()))
                 .map(AssetManifest.Module::name).findFirst().orElse(client.title());
         if (!moduleName.equals(client.title())) {
-            text.add(formLabel(moduleName));
+            JLabel subtitle = formLabel(moduleName);
+            subtitle.setMaximumSize(new Dimension(Integer.MAX_VALUE, subtitle.getPreferredSize().height));
+            text.add(subtitle);
         }
         text.add(Box.createVerticalGlue());
         row.add(text, BorderLayout.CENTER);
 
-        JButton play = new JButton(ReleaseModules.EDITOR.equals(client.module()) ? "Open" : "Play");
-        play.setFont(play.getFont().deriveFont(Font.BOLD));
-        play.setPreferredSize(new Dimension(120, 40));
+        boolean editor = ReleaseModules.EDITOR.equals(client.module());
+        JButton play = editor ? new JButton("Open") : accentButton("Play");
+        play.setPreferredSize(new Dimension(120, editor ? 36 : 44));
         play.addActionListener(e -> startClient(client));
         playButtons.add(play);
         JPanel holder = clear(new JPanel(new GridBagLayout()));
@@ -306,6 +337,49 @@ final class LauncherFrame extends JFrame {
         row.add(holder, BorderLayout.EAST);
         row.setMaximumSize(new Dimension(Integer.MAX_VALUE, row.getPreferredSize().height));
         return row;
+    }
+
+    /** The system look and feel ignores a button's background, so this one paints its own fill. */
+    private static JButton accentButton(String text) {
+        JButton button = new JButton(text) {
+            @Override
+            protected void paintComponent(Graphics g) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                Color fill = !isEnabled() ? LINE : getModel().isPressed() ? ACCENT.darker().darker()
+                        : getModel().isRollover() ? ACCENT.darker() : ACCENT;
+                g2.setColor(fill);
+                g2.fillRoundRect(0, 0, getWidth(), getHeight(), 8, 8);
+                g2.dispose();
+                super.paintComponent(g);
+            }
+        };
+        button.setContentAreaFilled(false);
+        button.setBorderPainted(false);
+        button.setFocusPainted(false);
+        button.setRolloverEnabled(true);
+        button.setOpaque(false);
+        button.setForeground(Color.WHITE);
+        button.setFont(button.getFont().deriveFont(Font.BOLD, button.getFont().getSize2D() + 1));
+        button.setBorder(BorderFactory.createEmptyBorder(6, 18, 6, 18));
+        return button;
+    }
+
+    /** The system bar draws in its own green, so this one takes the accent colour like the buttons. */
+    private static JProgressBar accentBar() {
+        JProgressBar bar = new JProgressBar(0, 100);
+        bar.setUI(new BasicProgressBarUI() {
+            // no gaps between cells, so the bar fills solidly
+            @Override
+            protected int getCellSpacing() {
+                return 0;
+            }
+        });
+        bar.setForeground(ACCENT);
+        bar.setBackground(Color.WHITE);
+        bar.setBorder(BorderFactory.createLineBorder(UPDATE_LINE));
+        bar.setBorderPainted(true);
+        return bar;
     }
 
     private ImageIcon clientIcon(Client client) {
@@ -357,22 +431,28 @@ final class LauncherFrame extends JFrame {
         settingsPanel.setBorder(BorderFactory.createEmptyBorder(14, 16, 14, 16));
         settingsPanel.setBackground(Color.WHITE);
 
-        JPanel folders = clear(new JPanel(new GridBagLayout()));
-        addFolderRow(folders, 0, "Install folder", installDirValue, openInstallButton, uninstallButton, () -> installDir);
-        addFolderRow(folders, 1, "User directory", userDirValue, openUserButton, deleteUserButton, () -> userData.userDir());
-        addFolderRow(folders, 2, "Content directory", contentDirValue, openContentButton, deleteContentButton, () -> userData.contentDir());
+        JPanel folders = clear(new JPanel());
+        folders.setLayout(new BoxLayout(folders, BoxLayout.Y_AXIS));
+        folders.setBorder(BorderFactory.createLineBorder(LINE, 1, true));
+        folders.add(folderRow("Install folder", installDirValue, null, false, () -> installDir,
+                openInstallButton, repairButton, uninstallButton));
+        folders.add(folderRow("User directory", userDirValue, "The user directory holds your " + USER_DIR_HOLDS + ".", false,
+                () -> userData.userDir(), openUserButton, deleteUserButton));
+        folders.add(folderRow("Content directory", contentDirValue, "The content directory holds " + CONTENT_DIR_HOLDS + ".", true,
+                () -> userData.contentDir(), openContentButton, deleteContentButton));
         uninstallButton.addActionListener(e -> startUninstall());
+        repairButton.addActionListener(e -> startUpdate(installedModules));
+        repairButton.setToolTipText("Checks every installed file and downloads any that are missing or damaged.");
         deleteUserButton.addActionListener(e -> deleteData("user directory", userData.userDir(), "Your " + USER_DIR_HOLDS));
         deleteContentButton.addActionListener(e -> deleteData("content directory", userData.contentDir(),
                 "The " + CONTENT_DIR_HOLDS));
-        addSection("Folders", folders, formLabel("The user directory holds your " + USER_DIR_HOLDS + "."),
-                formLabel("The content directory holds " + CONTENT_DIR_HOLDS + "."));
+        addSection("Folders", folders);
 
         if (Integration.isSupported()) {
             JPanel shortcuts = checkboxRow(new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0)), startMenuSetting, desktopSetting);
             startMenuSetting.addActionListener(e -> changeShortcuts());
             desktopSetting.addActionListener(e -> changeShortcuts());
-            addSection("Shortcuts", shortcuts, formLabel("One shortcut for each installed client. Changes apply straight away."));
+            addSection("Shortcuts", shortcuts, formLabel("Adds a Forge Launcher shortcut. Changes apply straight away."));
         }
         settingsPanel.add(Box.createVerticalGlue());
     }
@@ -393,6 +473,8 @@ final class LauncherFrame extends JFrame {
     private void addSection(String heading, JComponent... parts) {
         JLabel label = new JLabel(heading);
         label.setFont(label.getFont().deriveFont(Font.BOLD, label.getFont().getSize2D() + 1));
+        // stretched, since a bold label measures a pixel short of what it draws
+        label.setMaximumSize(new Dimension(Integer.MAX_VALUE, label.getPreferredSize().height));
         JPanel section = clear(new JPanel());
         section.setLayout(new BoxLayout(section, BoxLayout.Y_AXIS));
         section.setAlignmentX(LEFT_ALIGNMENT);
@@ -409,30 +491,64 @@ final class LauncherFrame extends JFrame {
         settingsPanel.add(section);
     }
 
-    private void addFolderRow(JPanel folders, int row, String name, JLabel value, JButton open, JButton remove, Supplier<Path> dir) {
-        addRow(folders, row, formLabel(name), fitPath(value));
+    /** A folder's name and buttons, its full path, and what it holds; the first button opens the folder, the last removes it. */
+    private JPanel folderRow(String name, JTextArea path, String note, boolean last, Supplier<Path> dir, JButton... buttons) {
+        JPanel row = clear(new JPanel(new GridBagLayout()));
+        row.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0, 0, last ? 0 : 1, 0, ROW_LINE),
+                BorderFactory.createEmptyBorder(10, 12, 10, 12)));
+        JLabel title = new JLabel(name);
+        title.setFont(title.getFont().deriveFont(Font.BOLD));
+        JPanel actions = clear(new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0)));
+        for (JButton button : buttons) {
+            actions.add(button);
+        }
+        buttons[buttons.length - 1].setForeground(DANGER);
         GridBagConstraints c = new GridBagConstraints();
-        c.gridy = row;
-        c.gridx = 2;
+        c.gridx = 0;
+        c.weightx = 1;
         c.fill = GridBagConstraints.HORIZONTAL;
-        c.insets = new Insets(3, 12, 3, 8);
-        folders.add(open, c);
-        c.gridx = 3;
-        c.insets = new Insets(3, 0, 3, 0);
-        remove.setForeground(DANGER);
-        folders.add(remove, c);
-        open.addActionListener(e -> {
+        row.add(title, c);
+        c.gridx = 1;
+        c.weightx = 0;
+        row.add(actions, c);
+        c.gridx = 0;
+        c.gridy = 1;
+        c.gridwidth = 2;
+        c.insets = new Insets(6, 0, 0, 0);
+        row.add(path, c);
+        if (note != null) {
+            c.gridy = 2;
+            row.add(formLabel(note), c);
+        }
+        row.setAlignmentX(LEFT_ALIGNMENT);
+        buttons[0].addActionListener(e -> {
             try {
                 Desktop.getDesktop().open(dir.get().toFile());
             } catch (IOException | UnsupportedOperationException ex) {
                 JOptionPane.showMessageDialog(this, "Could not open " + dir.get(), "Forge Launcher", JOptionPane.ERROR_MESSAGE);
             }
         });
+        return row;
+    }
+
+    /** Shows a whole path, wrapping if it must, and lets it be selected and copied. */
+    private static JTextArea pathBox() {
+        JTextArea box = new JTextArea();
+        box.setEditable(false);
+        box.setLineWrap(true);
+        // one column, so the box takes the row's width instead of asking for the path's
+        box.setColumns(1);
+        box.setFont(UIManager.getFont("Label.font"));
+        box.setBackground(PATH_BACKGROUND);
+        box.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(PATH_LINE, 1, true),
+                BorderFactory.createEmptyBorder(4, 8, 4, 8)));
+        return box;
     }
 
     /** Tabs appear once Forge is installed here, since there is nothing to set or remove before that. */
     private void refreshLayout() {
         boolean hasRecord = Release.hasRecord(installDir);
+        Component selected = tabs.getSelectedComponent();
         center.removeAll();
         tabs.removeAll();
         if (hasRecord || uninstalled) {
@@ -443,6 +559,9 @@ final class LauncherFrame extends JFrame {
                 tabs.addTab("Installer", installerPanel);
             }
             tabs.addTab("Settings", settingsPanel);
+            if (selected != null && tabs.indexOfComponent(selected) >= 0) {
+                tabs.setSelectedComponent(selected);
+            }
             center.add(tabs);
         } else {
             installerPanel.setBorder(null);
@@ -461,9 +580,9 @@ final class LauncherFrame extends JFrame {
     private void refreshSettings() {
         userData = UserData.locate(installDir);
         boolean busy = !controlsEnabled;
-        showPath(installDirValue, installDir);
-        showPath(userDirValue, userData.userDir());
-        showPath(contentDirValue, userData.contentDir());
+        installDirValue.setText(installDir.toString());
+        userDirValue.setText(userData.userDir().toString());
+        contentDirValue.setText(userData.contentDir().toString());
         boolean canOpen = Desktop.isDesktopSupported();
         openInstallButton.setEnabled(canOpen && Files.isDirectory(installDir));
         openUserButton.setEnabled(canOpen && Files.isDirectory(userData.userDir()));
@@ -477,6 +596,7 @@ final class LauncherFrame extends JFrame {
         startMenuSetting.setEnabled(!busy && hasRecord);
         desktopSetting.setEnabled(!busy && hasRecord);
         uninstallButton.setEnabled(!busy && hasRecord);
+        repairButton.setEnabled(!busy && hasRecord && remote != null && installed != null);
         deleteUserButton.setEnabled(!busy && UserData.canDelete(userData.userDir(), userData.userDirIsDefault(), UserData.USER_MARKER, installDir));
         deleteContentButton.setEnabled(!busy && UserData.canDelete(userData.contentDir(), userData.contentDirIsDefault(), UserData.CONTENT_MARKER, installDir));
         deleteUserButton.setToolTipText(userData.userDirIsDefault() ? null : CUSTOM_FOLDER);
@@ -496,14 +616,36 @@ final class LauncherFrame extends JFrame {
         label.setToolTipText(path.toString());
     }
 
-    /** Only the Installer tab has anything to confirm, so elsewhere the footer only closes the window or shows progress. */
+    /** Only the Installer tab has anything to confirm, so elsewhere the footer only shows progress or a result. */
     private void tabChanged() {
         boolean installer = tabs.getTabCount() == 0 || tabs.getSelectedComponent() == installerPanel;
         boolean finished = finishedMessage != null;
-        footer.setVisible(installer || finished || applying);
-        if (!finished) {
-            actionButton.setVisible(installer);
-            cancelButton.setText(installer ? "Cancel" : "Close");
+        boolean play = tabs.getTabCount() > 0 && tabs.getSelectedComponent() == playPanel;
+        // the Play tab's status strip shows what is installed and any progress
+        footer.setVisible(!play && (applying || installer || finished));
+        if (finished) {
+            footer.setText(finishedMessage);
+        }
+        actionButton.setVisible(installer && !finished && !applying);
+        footerBar.setVisible(!play && applying);
+        styleTabs();
+    }
+
+    /** The selected tab is bold and the others muted. Each label keeps its bold width, so tabs don't shift when selected. */
+    private void styleTabs() {
+        for (int i = 0; i < tabs.getTabCount(); i++) {
+            JLabel label = (JLabel) tabs.getTabComponentAt(i);
+            if (label == null) {
+                label = new JLabel(tabs.getTitleAt(i));
+                label.setFont(tabs.getFont().deriveFont(Font.BOLD));
+                // a bold label measures a pixel or two short of what it draws, which would cut it to an ellipsis
+                Dimension size = label.getPreferredSize();
+                label.setPreferredSize(new Dimension(size.width + 4, size.height));
+                tabs.setTabComponentAt(i, label);
+            }
+            boolean selected = i == tabs.getSelectedIndex();
+            label.setFont(tabs.getFont().deriveFont(selected ? Font.BOLD : Font.PLAIN));
+            label.setForeground(UIManager.getColor(selected ? "Label.foreground" : "Label.disabledForeground"));
         }
     }
 
@@ -512,10 +654,7 @@ final class LauncherFrame extends JFrame {
         boolean desktop = desktopSetting.isSelected();
         Path dir = installDir;
         runLocked("Shortcuts could not be changed", () -> {
-            AssetManifest record = IncrementalUpdater.installed(dir.toFile());
-            if (record != null) {
-                Integration.apply(dir, ReleaseModules.modulesOf(record), startMenu, desktop);
-            }
+            Integration.apply(dir, startMenu, desktop);
         });
     }
 
@@ -628,14 +767,13 @@ final class LauncherFrame extends JFrame {
         JPanel footerPanel = new JPanel(new BorderLayout(12, 0));
         footerPanel.add(footer, BorderLayout.CENTER);
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
-        Dimension size = new Dimension(Math.max(96, actionButton.getPreferredSize().width), cancelButton.getPreferredSize().height);
-        cancelButton.setPreferredSize(size);
-        actionButton.setPreferredSize(size);
-        buttons.add(cancelButton);
+        actionButton.setPreferredSize(new Dimension(Math.max(110, actionButton.getPreferredSize().width), 34));
+        footerBar.setPreferredSize(new Dimension(220, 12));
+        footerBar.setVisible(false);
+        buttons.add(footerBar);
         buttons.add(actionButton);
         footerPanel.add(buttons, BorderLayout.EAST);
-        cancelButton.addActionListener(e -> cancel());
-        actionButton.addActionListener(e -> startUpdate());
+        actionButton.addActionListener(e -> startUpdate(ticked));
         getRootPane().setDefaultButton(actionButton);
         return footerPanel;
     }
@@ -650,6 +788,8 @@ final class LauncherFrame extends JFrame {
         GridBagConstraints c = new GridBagConstraints();
         c.gridy = row;
         c.anchor = GridBagConstraints.WEST;
+        // filled, since a label measures a pixel short of what it draws and would lose its last letter
+        c.fill = GridBagConstraints.HORIZONTAL;
         c.insets = new Insets(3, 0, 3, 12);
         form.add(label, c);
         c.gridx = 1;
@@ -676,6 +816,8 @@ final class LauncherFrame extends JFrame {
             actionButton.setEnabled(false);
             footer.setText(forgePid > 0 ? "Waiting for Forge to close..." : "Checking for updates...");
         }
+        checking = true;
+        refreshPlay();
         Path dir = installDir;
         String url = baseUrl;
         long waitFor = forgePid;
@@ -715,6 +857,7 @@ final class LauncherFrame extends JFrame {
                 if (applying || !dir.equals(installDir) || !url.equals(baseUrl)) {
                     return;
                 }
+                checking = false;
                 try {
                     get();
                 } catch (Exception e) {
@@ -757,12 +900,13 @@ final class LauncherFrame extends JFrame {
         tableModel.fireTableDataChanged();
         refreshFooter();
         refreshPlay();
+        refreshSettings();
     }
 
     private void refreshFooter() {
         Set<String> wanted = Release.withDependencies(remote, ticked);
         if (finishedMessage != null) {
-            footer.setText(finishedMessage);
+            tabChanged();
             return;
         }
         if (!Release.hasGui(remote, wanted)) {
@@ -772,10 +916,12 @@ final class LauncherFrame extends JFrame {
         }
         long bytes = wanted.stream().mapToLong(m -> changedBytes.getOrDefault(m, 0L)).sum();
         boolean removing = installedModules.stream().anyMatch(m -> !wanted.contains(m));
+        // a partly updated install still needs Update to finish, whatever the figures say
+        nothingToChange = bytes == 0 && !removing && !partlyInstalled;
         // without a record every file counts as changed until the update compares them
         String prefix = installed == null && folderHasFiles ? "Download: up to " : "Download: ";
-        footer.setText(bytes == 0 && !removing ? "Forge is up to date." : prefix + megabytes(bytes));
-        actionButton.setEnabled(true);
+        footer.setText(nothingToChange ? "Forge is up to date." : prefix + megabytes(bytes));
+        actionButton.setEnabled(!nothingToChange);
     }
 
     /** No install record and nothing in the folder, so this run installs Forge for the first time. */
@@ -828,10 +974,14 @@ final class LauncherFrame extends JFrame {
         return Math.max(bytes == 0 ? 0 : 1, Math.round(bytes / (1024.0 * 1024.0))) + " MB";
     }
 
-    private void startUpdate() {
+    private void startUpdate(Set<String> modules) {
         applying = true;
+        statusUpdate.setText(" ");
+        stripBar.setValue(0);
+        footerBar.setValue(0);
         setControlsEnabled(false);
-        Set<String> wanted = new HashSet<>(ticked);
+        refreshPlay();
+        Set<String> wanted = new HashSet<>(modules);
         boolean startMenu = installed == null ? startMenuBox.isSelected() : startMenuSetting.isSelected();
         boolean desktop = installed == null ? desktopBox.isSelected() : desktopSetting.isSelected();
         Path dir = installDir;
@@ -840,11 +990,11 @@ final class LauncherFrame extends JFrame {
         Map<String, Long> changedByModule = changedBytes;
         IncrementalUpdater updater = new IncrementalUpdater(dir.toFile(), new HttpSource(baseUrl, Proxy.NO_PROXY), Release.owned(release));
 
-        new SwingWorker<Boolean, Void>() {
+        new SwingWorker<Void, Void>() {
             private boolean shortcutsFailed;
 
             @Override
-            protected Boolean doInBackground() throws IOException {
+            protected Void doInBackground() throws IOException {
                 Set<String> modules = Release.withDependencies(release, wanted);
                 if (!Release.hasGui(release, modules)) {
                     throw new IllegalArgumentException("Choose at least one GUI");
@@ -857,7 +1007,7 @@ final class LauncherFrame extends JFrame {
                 IncrementalUpdater.Plan plan = updater.plan(release.only(e -> modules.contains(e.module())), true, progress);
                 if (plan.isUpToDate()) {
                     applyShortcuts();
-                    return false;
+                    return null;
                 }
                 Set<String> changed = new HashSet<>(modules);
                 changed.removeIf(m -> changedByModule.getOrDefault(m, 0L) == 0);
@@ -867,7 +1017,7 @@ final class LauncherFrame extends JFrame {
                 });
                 updater.apply(plan, progress);
                 applyShortcuts();
-                return true;
+                return null;
             }
 
             private final IncrementalUpdater.Progress progress = new IncrementalUpdater.Progress() {
@@ -878,10 +1028,16 @@ final class LauncherFrame extends JFrame {
                     String text = stage.equals("Downloading")
                             ? "Downloading " + megabytes(done) + " of " + megabytes(total)
                             : stage + "... " + (total > 0 ? done * 100 / total : 100) + "%";
+                    int percent = (int) (total > 0 ? done * 100 / total : 100);
                     // the updater reports every file, so only a change of text repaints
                     if (!text.equals(lastText)) {
                         lastText = text;
-                        SwingUtilities.invokeLater(() -> footer.setText(text));
+                        SwingUtilities.invokeLater(() -> {
+                            footer.setText(text);
+                            statusUpdate.setText(text);
+                            stripBar.setValue(percent);
+                            footerBar.setValue(percent);
+                        });
                     }
                 }
             };
@@ -892,7 +1048,7 @@ final class LauncherFrame extends JFrame {
                     return;
                 }
                 try {
-                    Integration.apply(dir, Release.withDependencies(release, wanted), startMenu, desktop);
+                    Integration.apply(dir, startMenu, desktop);
                 } catch (IOException | RuntimeException e) {
                     shortcutsFailed = true;
                 }
@@ -902,13 +1058,14 @@ final class LauncherFrame extends JFrame {
             protected void done() {
                 applying = false;
                 downloading.clear();
+                refreshPlay();
                 tableModel.fireTableDataChanged();
                 try {
-                    boolean changedFiles = get();
-                    finishedMessage = (!changedFiles ? "Forge is up to date."
-                            : freshInstall() ? "Forge is installed." : "Forge is updated.")
-                            + (shortcutsFailed ? " Shortcuts could not be created." : "");
-                    footer.setText(finishedMessage);
+                    get();
+                    if (shortcutsFailed) {
+                        JOptionPane.showMessageDialog(LauncherFrame.this, "Forge is updated, but its shortcuts could not be created.",
+                                "Forge Launcher", JOptionPane.WARNING_MESSAGE);
+                    }
                     finish();
                 } catch (Exception e) {
                     partlyInstalled = updater.wasInterrupted();
@@ -925,8 +1082,7 @@ final class LauncherFrame extends JFrame {
     }
 
     private void setControlsEnabled(boolean enabled) {
-        actionButton.setEnabled(enabled);
-        cancelButton.setEnabled(enabled);
+        actionButton.setEnabled(enabled && !nothingToChange);
         channelBox.setEnabled(enabled);
         startMenuBox.setEnabled(enabled);
         desktopBox.setEnabled(enabled);
@@ -967,7 +1123,6 @@ final class LauncherFrame extends JFrame {
                     finishedMessage = "Forge is uninstalled.";
                     footer.setText(finishedMessage);
                     refreshLayout();
-                    showClose();
                 } catch (Exception e) {
                     footer.setText("Uninstall failed: " + rootMessage(e));
                 }
@@ -980,26 +1135,13 @@ final class LauncherFrame extends JFrame {
             startForge();
             return;
         }
-        // the update is finished, but the other tabs stay usable
-        controlsEnabled = true;
+        setControlsEnabled(true);
         refreshLayout();
         loadRelease();
-        showClose();
     }
 
-    private void showClose() {
-        cancelButton.setVisible(false);
-        actionButton.setVisible(true);
-        actionButton.setText("Close");
-        actionButton.setEnabled(true);
-        for (var l : actionButton.getActionListeners()) {
-            actionButton.removeActionListener(l);
-        }
-        actionButton.addActionListener(e -> System.exit(0));
-    }
-
-    /** Leaving without updating brings back the Forge that started the launcher, unless it is partly updated. */
-    private void cancel() {
+    /** Closing brings back the Forge that started the launcher, unless it is partly updated. */
+    private void close() {
         if (!restartCommand.isEmpty() && !partlyInstalled) {
             startForge();
         }
@@ -1012,7 +1154,6 @@ final class LauncherFrame extends JFrame {
             System.exit(0);
         } catch (IOException e) {
             footer.setText("Could not start Forge: " + e.getMessage());
-            cancelButton.setEnabled(true);
         }
     }
 
