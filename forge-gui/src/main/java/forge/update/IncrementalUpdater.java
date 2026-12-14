@@ -40,6 +40,7 @@ public final class IncrementalUpdater {
         private final List<AssetManifest.Entry> changedFiles = new ArrayList<>();
         private final List<String> changedPacks = new ArrayList<>();
         private final List<String> obsolete = new ArrayList<>();
+        private final List<String> downloadPaths = new ArrayList<>();
 
         private Plan(AssetManifest target) {
             this.target = target;
@@ -51,6 +52,11 @@ public final class IncrementalUpdater {
                 total += e.length;
             }
             return total;
+        }
+
+        // Every file that will be fetched, including entries inside nested zips.
+        public List<String> downloadPaths() {
+            return Collections.unmodifiableList(downloadPaths);
         }
 
         public boolean isUpToDate() {
@@ -149,6 +155,7 @@ public final class IncrementalUpdater {
             }
             if (!same) {
                 plan.changedFiles.add(e);
+                plan.downloadPaths.add(e.path);
                 plan.downloads.put(e.sha256, e);
             }
         }
@@ -175,6 +182,8 @@ public final class IncrementalUpdater {
                     if (!same) {
                         changed = true;
                         plan.downloads.put(e.sha256, e);
+                        String zipName = pack.getKey().substring(pack.getKey().lastIndexOf('/') + 1);
+                        plan.downloadPaths.add(zipName + ": " + e.path);
                     }
                 }
             }

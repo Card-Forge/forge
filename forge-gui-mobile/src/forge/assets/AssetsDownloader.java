@@ -231,7 +231,7 @@ public class AssetsDownloader {
         if (connectedToInternet) {
             try {
                 plan = updater.plan(updater.fetchManifest(), allowDeletion, progress);
-            } catch (IOException e) {
+            } catch (IOException | RuntimeException e) {
                 Logger.warn(e, "Incremental update unavailable, using the full download");
             }
         }
@@ -268,8 +268,7 @@ public class AssetsDownloader {
         }
 
         //prompt user whether they wish to download the updated resource files
-        final String downloadSize = plan == null ? packageSize :
-                Math.max(1, Math.round(plan.downloadSize() / 1048576f)) + "MB";
+        final String downloadSize = plan == null ? packageSize : formatSize(plan.downloadSize());
         message = "There are updated resource files to download. " +
                 "This download is around " + downloadSize + ", ";
         if (Forge.getDeviceAdapter().isConnectedToWifi()) {
@@ -279,6 +278,8 @@ public class AssetsDownloader {
         }
         final List<String> options;
         message += "\n\n";
+        if (plan != null)
+            message += describeFiles(plan.downloadPaths()) + "\n\n";
         if (canIgnoreDownload) {
             message += "If you choose to ignore this download, you may miss out on card fixes or experience other problems.";
             options = downloadIgnoreExit;
@@ -308,17 +309,12 @@ public class AssetsDownloader {
             GuiBase.getInterface().preventSystemSleep(true);
             try {
                 updater.apply(plan, progress);
-            } catch (HttpSource.RangeNotSupportedException e) {
-                Logger.warn(e, "Server cannot send parts of a file, using the full download");
+            } catch (IOException | RuntimeException e) {
+                //never leave players stuck: any failure falls back to the full download
+                Logger.error(e, "Incremental update failed, using the full download");
+                SOptionPane.showOptionDialog("The quick update did not work, so the full resource package (" +
+                        packageSize + ") will be downloaded instead.", "", null, ImmutableList.of("Ok"));
                 fullDownload = true;
-            } catch (IOException e) {
-                Logger.error(e, "Incremental update failed");
-                SOptionPane.showOptionDialog("Could not update the resource files. " +
-                        "Restart Forge to try again; files already downloaded are kept.",
-                        "Update Failed", null, ImmutableList.of("Ok"));
-                Forge.isMobileAdventureMode = Forge.advStartup;
-                Forge.exitAnimation(false);
-                return;
             } finally {
                 GuiBase.getInterface().preventSystemSleep(false);
             }
@@ -354,6 +350,25 @@ public class AssetsDownloader {
         // auto restart after update
         Forge.isMobileAdventureMode = Forge.advStartup;
         Forge.exitAnimation(true);
+    }
+
+    private static String formatSize(long bytes) {
+        if (bytes < 1048576)
+            return Math.max(1, bytes / 1024) + "KB";
+        return Math.round(bytes / 1048576f) + "MB";
+    }
+
+    // Lists the first few files so the dialog still fits a phone screen.
+    private static String describeFiles(List<String> paths) {
+        final int shown = 8;
+        if (paths.isEmpty())
+            return "No new files; outdated files will be cleaned up.";
+        StringBuilder text = new StringBuilder("Files to download (" + paths.size() + "):");
+        for (String path : paths.subList(0, Math.min(shown, paths.size())))
+            text.append("\n- ").append(path);
+        if (paths.size() > shown)
+            text.append("\n...and ").append(paths.size() - shown).append(" more");
+        return text.toString();
     }
 
     // Shows updater progress on the splash bar, redrawing only when the percentage moves.

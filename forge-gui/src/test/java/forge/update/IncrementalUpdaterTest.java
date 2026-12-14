@@ -112,6 +112,7 @@ public class IncrementalUpdaterTest {
         requests.clear();
         IncrementalUpdater.Plan plan = plan();
         Assert.assertEquals(plan.affectedPaths(), Arrays.asList("res/a.txt"));
+        Assert.assertEquals(plan.downloadPaths(), Arrays.asList("res/a.txt", "cardsfolder.zip: b/card.txt"));
         updater().apply(plan, null);
 
         assertFile("res/a.txt", "ALPHA 2");
