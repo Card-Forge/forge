@@ -45,8 +45,6 @@ export interface UiState {
   concedeAsk: boolean;
   /** The game menu behind the prompt's ⋯ button, or a dialog opened from it. */
   gameMenu: 'menu' | 'stops' | 'decisions' | 'dev' | 'devSetup' | null;
-  /** The host stores the macro but does not report its state. The page tracks whether one is being recorded or is ready. */
-  macro: 'none' | 'recording' | 'recorded';
   /** The volume control beside the options button is open. */
   volumeOpen: boolean;
   /** The menu shows the name and avatar form, opened by the dock's edit button. */
@@ -104,7 +102,6 @@ export const ui: UiState = {
   optionsOpen: false,
   concedeAsk: false,
   gameMenu: null,
-  macro: 'none',
   volumeOpen: false,
   renaming: false,
   menuChoice: null,
@@ -212,7 +209,6 @@ export function resetMatchUi(): void {
   ui.optionsOpen = false;
   ui.concedeAsk = false;
   ui.gameMenu = null;
-  ui.macro = 'none';
   ui.volumeOpen = false;
   ui.menuSheet = null;
   ui.picker = null;

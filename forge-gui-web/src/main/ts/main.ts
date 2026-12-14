@@ -19,7 +19,7 @@ import { appendLog, initLog, logTints } from './match/log';
 import { initSide, renderSide, showLog } from './match/side';
 import { initDetail, nextFace, renderDetail } from './preview';
 import { initStack, showStack } from './match/stack';
-import { askConcede, recordMacro } from './match/gamemenu';
+import { askConcede } from './match/gamemenu';
 import { noteOpeningAnswer } from './match/opening';
 import { showShortcuts } from './options';
 import { initOverlay, drawOverlay } from './match/overlay';
@@ -204,7 +204,6 @@ function runKey(command: KeyCommand): void {
     case 'showDev': if (setting('devMode') && model.host && !model.spectating) changeUi(u => { u.gameMenu = 'dev'; }); break;
     case 'concede': askConcede(model); break;
     case 'yieldOptions': changeUi(u => { u.gameMenu = 'stops'; }); break;
-    case 'macroRecord': recordMacro(actions); break;
     case 'macroRepeat': actions.macroRepeat(); break;
     case 'showShortcuts': showShortcuts(); break;
     case 'closeStops': changeUi(u => { u.stopsOpen = false; }); break;
