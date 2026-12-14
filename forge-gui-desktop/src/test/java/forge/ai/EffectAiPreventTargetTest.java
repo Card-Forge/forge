@@ -71,4 +71,15 @@ public class EffectAiPreventTargetTest extends AITest {
                 SpellApiToAi.Converter.get(sa).doTrigger(ai, sa, false));
         AssertJUnit.assertEquals("must not target anything", 0, sa.getTargets().size());
     }
+
+    @Test
+    public void mandatoryTriggerWithZeroMinTargetsChoosesNoTarget() {
+        SpellAbility sa = setUpTrigger(PhaseType.MAIN2, false);
+        Card microsizer = addCard("Atomic Microsizer", ai);
+        sa = triggerAbility(microsizer);
+        sa.setActivatingPlayer(ai);
+        AssertJUnit.assertTrue("mandatory trigger must be handled",
+                SpellApiToAi.Converter.get(sa).doTrigger(ai, sa, true));
+        AssertJUnit.assertEquals("up to one target: must not force a target", 0, sa.getTargets().size());
+    }
 }

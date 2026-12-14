@@ -611,6 +611,10 @@ public class EffectAi extends SpellAbilityAi {
                     return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
                 }
                 sa.resetTargets();
+                // "up to one target": a mandatory trigger can still resolve with no target
+                if (sa.getMinTargets() == 0) {
+                    return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+                }
                 List<Card> options = CardUtil.getValidCardsToTarget(sa);
                 List<Card> own = CardLists.filterControlledBy(options, aiPlayer);
                 if (!own.isEmpty()) {
