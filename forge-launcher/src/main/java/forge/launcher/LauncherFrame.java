@@ -1,4 +1,4 @@
-package forge.installmanager;
+package forge.launcher;
 
 import forge.update.AssetManifest;
 import forge.update.HttpSource;
@@ -54,7 +54,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
 
-final class InstallManagerFrame extends JFrame {
+final class LauncherFrame extends JFrame {
     private static final String[] CHANNELS = {"release", "snapshot"};
     private static final String[] CHANNEL_NAMES = {"Release", "Snapshot"};
     private static final String[] CHANNEL_DESCRIPTIONS = {
@@ -124,16 +124,16 @@ final class InstallManagerFrame extends JFrame {
     private final JButton deleteContentButton = new JButton("Delete...");
 
     /** @param forgePid the Forge process to wait for before changing any file, or -1 */
-    InstallManagerFrame(Path installDir, boolean editableFolder, String channel, long forgePid, List<String> restartCommand,
+    LauncherFrame(Path installDir, boolean editableFolder, String channel, long forgePid, List<String> restartCommand,
                         boolean openSettings) {
-        super("Forge Install Manager");
+        super("Forge Launcher");
         this.forgePid = forgePid;
         this.installDir = installDir;
         this.editableFolder = editableFolder;
         this.restartCommand = restartCommand;
         this.baseUrl = Main.baseUrl(channel);
 
-        JLabel title = new JLabel("Forge Install Manager");
+        JLabel title = new JLabel("Forge Launcher");
         title.setFont(title.getFont().deriveFont(Font.BOLD, title.getFont().getSize2D() + 7));
         updatePanel.add(buildForm(channel), BorderLayout.NORTH);
         updatePanel.add(buildTable(), BorderLayout.CENTER);
@@ -264,7 +264,7 @@ final class InstallManagerFrame extends JFrame {
             try {
                 Desktop.getDesktop().open(dir.get().toFile());
             } catch (IOException | UnsupportedOperationException ex) {
-                JOptionPane.showMessageDialog(this, "Could not open " + dir.get(), "Forge Install Manager", JOptionPane.ERROR_MESSAGE);
+                JOptionPane.showMessageDialog(this, "Could not open " + dir.get(), "Forge Launcher", JOptionPane.ERROR_MESSAGE);
             }
         });
     }
@@ -383,8 +383,8 @@ final class InstallManagerFrame extends JFrame {
                 try {
                     get();
                 } catch (Exception e) {
-                    JOptionPane.showMessageDialog(InstallManagerFrame.this, failure + ": " + rootMessage(e),
-                            "Forge Install Manager", JOptionPane.ERROR_MESSAGE);
+                    JOptionPane.showMessageDialog(LauncherFrame.this, failure + ": " + rootMessage(e),
+                            "Forge Launcher", JOptionPane.ERROR_MESSAGE);
                 }
                 setControlsEnabled(true);
             }
@@ -822,7 +822,7 @@ final class InstallManagerFrame extends JFrame {
         actionButton.addActionListener(e -> System.exit(0));
     }
 
-    /** Leaving without updating brings back the Forge that started the install manager, unless it is partly updated. */
+    /** Leaving without updating brings back the Forge that started the launcher, unless it is partly updated. */
     private void cancel() {
         if (!restartCommand.isEmpty() && !partlyInstalled) {
             startForge();
@@ -832,7 +832,7 @@ final class InstallManagerFrame extends JFrame {
 
     private void startForge() {
         try {
-            new ProcessBuilder(launcherCommand()).directory(installDir.toFile()).start();
+            new ProcessBuilder(clientRestartCommand()).directory(installDir.toFile()).start();
             System.exit(0);
         } catch (IOException e) {
             footer.setText("Could not start Forge: " + e.getMessage());
@@ -840,8 +840,8 @@ final class InstallManagerFrame extends JFrame {
         }
     }
 
-    /** The launcher Forge started from, or that of another installed GUI when that one was removed. */
-    private List<String> launcherCommand() {
+    /** The start script Forge started from, or that of another installed GUI when that one was removed. */
+    private List<String> clientRestartCommand() {
         try {
             Path requested = Path.of(restartCommand.get(restartCommand.size() - 1));
             if (!requested.isAbsolute() || Files.exists(requested)) {
@@ -851,9 +851,9 @@ final class InstallManagerFrame extends JFrame {
             return restartCommand;
         }
         boolean windows = Integration.WINDOWS;
-        for (String launcher : List.of("forge", "forge-adventure")) {
-            Path exe = installDir.resolve(launcher + ".exe");
-            Path sh = installDir.resolve(launcher + ".sh");
+        for (String script : List.of("forge", "forge-adventure")) {
+            Path exe = installDir.resolve(script + ".exe");
+            Path sh = installDir.resolve(script + ".sh");
             if (windows && Files.isRegularFile(exe)) {
                 return List.of(exe.toString());
             }

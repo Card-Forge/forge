@@ -1,4 +1,4 @@
-package forge.installmanager;
+package forge.launcher;
 
 import java.io.IOException;
 import java.io.InputStream;

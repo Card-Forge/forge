@@ -1,4 +1,4 @@
-package forge.installmanager;
+package forge.launcher;
 
 import forge.update.AssetManifest;
 import forge.update.IncrementalUpdater;

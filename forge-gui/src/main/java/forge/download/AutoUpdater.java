@@ -53,12 +53,12 @@ public class AutoUpdater {
 
     /** @param canExit asks the user whether Forge may close, before an update closes it */
     public boolean attemptToUpdate(CompletableFuture<String> cf, BooleanSupplier canExit) {
-        // the install manager compares versions itself and downloads only what changed, so it replaces the check below
-        if (InstallManager.isAvailable(buildVersion)) {
+        // the launcher compares versions itself and downloads only what changed, so it replaces the check below
+        if (Launcher.isAvailable(buildVersion)) {
             if (!canExit.getAsBoolean()) {
                 return false;
             }
-            if (InstallManager.launch(buildVersion, "forge")) {
+            if (Launcher.launch(buildVersion, "forge")) {
                 System.exit(0);
             }
         }

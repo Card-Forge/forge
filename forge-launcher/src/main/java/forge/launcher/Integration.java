@@ -1,4 +1,4 @@
-package forge.installmanager;
+package forge.launcher;
 
 import forge.update.AssetManifest;
 import forge.update.IncrementalUpdater;
@@ -21,12 +21,12 @@ import java.util.Set;
 /** Shortcuts and the Windows Settings > Apps entry for an install folder. Windows and Linux only. */
 public final class Integration {
     static final boolean WINDOWS = System.getProperty("os.name").startsWith("Windows");
-    private static final String MANAGER_JAR = "forge-install-manager.jar";
+    private static final String LAUNCHER_JAR = "forge-launcher.jar";
 
-    /** @param launcher the launcher's base name, without extension */
-    private record Shortcut(String launcher, String name, String icon) { }
+    /** @param startScript the start script's base name, without extension */
+    private record Shortcut(String startScript, String name, String icon) { }
 
-    /** The shortcuts the install manager created in a folder and the choices behind them. */
+    /** The shortcuts the launcher created in a folder and the choices behind them. */
     record Settings(List<String> shortcuts, boolean startMenu, boolean desktop) {
         private static Path file(Path installDir) {
             return installDir.resolve(IncrementalUpdater.STATE_DIR).resolve("shortcuts.properties");
@@ -122,11 +122,11 @@ public final class Integration {
 
     /** Windows shows a shortcut's file name, Linux the Name inside the .desktop file. */
     private static String fileName(Shortcut s, boolean windows) {
-        return windows ? s.name() + ".lnk" : s.launcher() + ".desktop";
+        return windows ? s.name() + ".lnk" : s.startScript() + ".desktop";
     }
 
     private static void writeDesktopEntry(Path installDir, Shortcut s, Path path) throws IOException {
-        String exec = "sh \"" + installDir.resolve(s.launcher() + ".sh") + "\"";
+        String exec = "sh \"" + installDir.resolve(s.startScript() + ".sh") + "\"";
         Files.createDirectories(path.getParent());
         Files.writeString(path, "[Desktop Entry]\nType=Application\nName=" + s.name() + "\nExec=" + exec
                 + "\nPath=" + installDir + "\nIcon=" + installDir.resolve(s.icon()) + "\nTerminal=false\nCategories=Game;\n");
@@ -141,7 +141,7 @@ public final class Integration {
         for (Map.Entry<Path, Shortcut> e : shortcuts.entrySet()) {
             Shortcut s = e.getValue();
             Files.createDirectories(e.getKey().getParent());
-            String target = installDir.resolve(s.launcher() + ".exe").toString();
+            String target = installDir.resolve(s.startScript() + ".exe").toString();
             script.append("$s = $w.CreateShortcut(").append(quote(e.getKey().toString())).append(")\n")
                     .append("$s.TargetPath = ").append(quote(target)).append('\n')
                     .append("$s.WorkingDirectory = ").append(quote(installDir.toString())).append('\n')
@@ -151,9 +151,9 @@ public final class Integration {
         powerShell(script.toString());
     }
 
-    /** Settings > Apps shows Forge, and its Uninstall and Modify buttons open the install manager. */
+    /** Settings > Apps shows Forge, and its Uninstall and Modify buttons open the launcher. */
     private static void registerApp(Path installDir, String version) throws IOException {
-        String manager = "\"" + javaw() + "\" -jar \"" + installDir.resolve(MANAGER_JAR) + "\" run --dir \"" + installDir + "\"";
+        String manager = "\"" + javaw() + "\" -jar \"" + installDir.resolve(LAUNCHER_JAR) + "\" run --dir \"" + installDir + "\"";
         String key = quote(appKey(installDir));
         StringBuilder script = new StringBuilder("New-Item -Path " + key + " -Force | Out-Null\n");
         String[][] values = {
@@ -215,7 +215,7 @@ public final class Integration {
 
     /** Windows PowerShell reads a script without a byte order mark in the ANSI code page, which garbles accented paths. */
     private static void powerShell(String script) throws IOException {
-        Path file = Files.createTempFile("forge-install-manager", ".ps1");
+        Path file = Files.createTempFile("forge-launcher", ".ps1");
         try {
             Files.writeString(file, "﻿$ErrorActionPreference = 'Stop'\n" + script, StandardCharsets.UTF_8);
             Process p = new ProcessBuilder("powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", file.toString())

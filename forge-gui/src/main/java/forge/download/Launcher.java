@@ -19,17 +19,17 @@ import static forge.localinstance.properties.ForgeConstants.GITHUB_FORGE_URL;
 import static forge.localinstance.properties.ForgeConstants.GITHUB_SNAPSHOT_URL;
 
 /**
- * Hands an update to forge-install-manager.jar, which downloads only the modules that changed. Used by the desktop
+ * Hands an update to forge-launcher.jar, which downloads only the modules that changed. Used by the desktop
  * client and by the mobile client running on a desktop. Desktop only: ProcessHandle and Redirect.DISCARD are missing
  * on Android.
  */
-public final class InstallManager {
-    private static final String JAR = "forge-install-manager.jar";
+public final class Launcher {
+    private static final String JAR = "forge-launcher.jar";
 
-    private InstallManager() {
+    private Launcher() {
     }
 
-    /** True when the install manager can update this install, so no whole installer needs downloading. */
+    /** True when the launcher can update this install, so no whole installer needs downloading. */
     public static boolean isAvailable(String versionString) {
         if (versionString.contains("GIT")) {
             return false;
@@ -47,7 +47,7 @@ public final class InstallManager {
         }
     }
 
-    /** Whether the install manager installed this folder, so it can tell what an update would change. */
+    /** Whether the launcher installed this folder, so it can tell what an update would change. */
     public static boolean isManaged() {
         return IncrementalUpdater.recordFile(getInstallDir()).isFile();
     }
@@ -77,15 +77,15 @@ public final class InstallManager {
     }
 
     /**
-     * Starts the install manager on this install. It waits for this process to exit, so the caller exits next; it then
-     * starts Forge again through the launcher named {@code launcher} (without extension). Returns false if it could not start.
+     * Starts the launcher on this install. It waits for this process to exit, so the caller exits next; it then
+     * starts Forge again through the start script named {@code startScript} (without extension). Returns false if it could not start.
      */
-    public static boolean launch(String versionString, String launcher) {
+    public static boolean launch(String versionString, String startScript) {
         File installDir = getInstallDir();
         List<String> command = new ArrayList<>();
         boolean windows = OperatingSystem.isWindows();
         if (!windows) {
-            // Forge started from a terminal shares its session; without nohup the install manager dies when that terminal closes
+            // Forge started from a terminal shares its session; without nohup the launcher dies when that terminal closes
             command.add("nohup");
         }
         command.add(ProcessHandle.current().info().command().orElse("java"));
@@ -93,9 +93,9 @@ public final class InstallManager {
                 "--dir", installDir.getPath(),
                 "--channel", versionString.contains("SNAPSHOT") ? "snapshot" : "release",
                 "--wait-pid", String.valueOf(ProcessHandle.current().pid())));
-        // ProcessHandle gives no arguments on Windows, so Forge is restarted through its launcher instead
-        File exe = new File(installDir, launcher + ".exe");
-        File sh = new File(installDir, launcher + ".sh");
+        // ProcessHandle gives no arguments on Windows, so Forge is restarted through its start script instead
+        File exe = new File(installDir, startScript + ".exe");
+        File sh = new File(installDir, startScript + ".sh");
         if (windows && exe.isFile()) {
             command.addAll(List.of("--restart", exe.getPath()));
         } else if (!windows && sh.isFile()) {

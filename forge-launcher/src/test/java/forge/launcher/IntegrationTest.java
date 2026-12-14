@@ -1,4 +1,4 @@
-package forge.installmanager;
+package forge.launcher;
 
 import org.testng.annotations.Test;
 
@@ -24,10 +24,10 @@ public class IntegrationTest {
 
         assertTrue(Files.readString(menu.resolve("forge.desktop")).contains("Exec=sh \"" + install.resolve("forge.sh") + "\""));
         assertTrue(Files.exists(menu.resolve("forge-adventure.desktop")));
-        assertFalse(Files.exists(menu.resolve("forge-install-manager.desktop")));
+        assertFalse(Files.exists(menu.resolve("forge-launcher.desktop")));
         assertTrue(Files.exists(desktop.resolve("forge.desktop")));
         assertTrue(Files.exists(desktop.resolve("forge-adventure.desktop")));
-        assertFalse(Files.exists(desktop.resolve("forge-install-manager.desktop")));
+        assertFalse(Files.exists(desktop.resolve("forge-launcher.desktop")));
         assertEquals(created.size(), 4);
 
         List<String> after = Integration.syncShortcuts(install, Set.of("res", "forge-gui-desktop"), true, false, created, false, menu, desktop);

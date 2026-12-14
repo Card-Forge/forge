@@ -43,7 +43,7 @@ import com.google.common.collect.Lists;
 import forge.ImageCache;
 import forge.Singletons;
 import forge.download.AutoUpdater;
-import forge.download.InstallManager;
+import forge.download.Launcher;
 import forge.gamemodes.match.HostedMatch;
 import forge.gamemodes.quest.data.QuestPreferences.QPref;
 import forge.gamemodes.quest.io.QuestDataIO;
@@ -234,10 +234,10 @@ public enum FControl implements KeyEventDispatcher {
     public void initialize() {
         final ForgePreferences prefs = FModel.getPreferences();
         boolean checkUpdates = prefs.getPrefBoolean(FPref.CHECK_SNAPSHOT_AT_STARTUP);
-        boolean managed = InstallManager.isManaged();
+        boolean managed = Launcher.isManaged();
         // the release manifest is over a megabyte, so it downloads while the skin loads
         CompletableFuture<String> latest = checkUpdates && managed
-                ? CompletableFuture.supplyAsync(() -> InstallManager.newerRelease(BuildInfo.getVersionString()))
+                ? CompletableFuture.supplyAsync(() -> Launcher.newerRelease(BuildInfo.getVersionString()))
                 : CompletableFuture.completedFuture(null);
 
         // Preloads skin components (using progress bar).

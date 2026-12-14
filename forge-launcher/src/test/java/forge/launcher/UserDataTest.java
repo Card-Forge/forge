@@ -1,4 +1,4 @@
-package forge.installmanager;
+package forge.launcher;
 
 import org.testng.annotations.Test;
 

@@ -8,12 +8,12 @@
         <version>${revision}</version>
     </parent>
 
-    <artifactId>forge-install-manager</artifactId>
+    <artifactId>forge-launcher</artifactId>
     <packaging>jar</packaging>
-    <name>Forge Install Manager</name>
+    <name>Forge Launcher</name>
 
     <build>
-        <finalName>forge-install-manager-${revision}</finalName>
+        <finalName>forge-launcher-${revision}</finalName>
         <plugins>
             <plugin>
                 <artifactId>maven-compiler-plugin</artifactId>
@@ -30,7 +30,7 @@
                     </descriptors>
                     <archive>
                         <manifest>
-                            <mainClass>forge.installmanager.Main</mainClass>
+                            <mainClass>forge.launcher.Main</mainClass>
                         </manifest>
                     </archive>
                 </configuration>

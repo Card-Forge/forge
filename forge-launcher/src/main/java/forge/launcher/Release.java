@@ -1,4 +1,4 @@
-package forge.installmanager;
+package forge.launcher;
 
 import forge.update.AssetManifest;
 import forge.update.IncrementalUpdater;
@@ -45,7 +45,7 @@ final class Release {
         return release.modules().values().stream().anyMatch(m -> m.gui() && modules.contains(m.id()));
     }
 
-    /** Modules with at least one of their files in a folder the install manager did not install. */
+    /** Modules with at least one of their files in a folder the launcher did not install. */
     static Set<String> detectInstalled(Path installDir, AssetManifest release) {
         Set<String> result = new HashSet<>();
         release.files().values().forEach(e -> {
@@ -159,7 +159,7 @@ final class Release {
     static void uninstall(Path installDir) throws IOException {
         AssetManifest record = IncrementalUpdater.installed(installDir.toFile());
         if (record == null) {
-            throw new IOException("Forge was not installed by the install manager in " + installDir);
+            throw new IOException("Forge was not installed by the launcher in " + installDir);
         }
         Set<String> paths = new HashSet<>(record.files().keySet());
         paths.addAll(record.packs().keySet());

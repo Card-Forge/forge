@@ -9,7 +9,7 @@ import java.util.Date;
 import java.util.List;
 
 import com.badlogic.gdx.files.FileHandle;
-import forge.download.InstallManager;
+import forge.download.Launcher;
 import forge.gui.GuiBase;
 import forge.util.BuildInfo;
 import forge.util.DateUtil;
@@ -131,8 +131,8 @@ public class AssetsDownloader {
                         if (!GuiBase.isAndroid())
                             run(runnable);
                     } else if (SOptionPane.showConfirmDialog(message, "New Version Available", "Update Now", "Update Later", true, true)) {
-                        if (!GuiBase.isAndroid() && InstallManager.isAvailable(versionString)
-                                && InstallManager.launch(versionString, "forge-adventure")) {
+                        if (!GuiBase.isAndroid() && Launcher.isAvailable(versionString)
+                                && Launcher.launch(versionString, "forge-adventure")) {
                             Forge.isMobileAdventureMode = Forge.advStartup;
                             Forge.exitAnimation(false);
                             return;

@@ -1,4 +1,4 @@
-package forge.installmanager;
+package forge.launcher;
 
 import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
@@ -15,9 +15,9 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
-/** Opens the install manager; see the usage text. */
+/** Opens the launcher; see the usage text. */
 public final class Main {
-    public static final String URL_PROPERTY = "forge.installmanager.url";
+    public static final String URL_PROPERTY = "forge.launcher.url";
     private static final String SNAPSHOT_URL = "https://github.com/Card-Forge/forge/releases/download/daily-snapshots/";
     private static final String RELEASE_URL = "https://github.com/Card-Forge/forge/releases/latest/download/";
     private static final String RELAUNCHED = "--relaunched";
@@ -31,8 +31,8 @@ public final class Main {
         } catch (Exception e) {
             e.printStackTrace();
             if (!GraphicsEnvironment.isHeadless()) {
-                JOptionPane.showMessageDialog(null, "Forge Install Manager could not start: " + e.getMessage(),
-                        "Forge Install Manager", JOptionPane.ERROR_MESSAGE);
+                JOptionPane.showMessageDialog(null, "Forge Launcher could not start: " + e.getMessage(),
+                        "Forge Launcher", JOptionPane.ERROR_MESSAGE);
             }
             System.exit(1);
         }
@@ -102,7 +102,7 @@ public final class Main {
         UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName());
         enlargeFonts();
         boolean openSettings = uninstall;
-        SwingUtilities.invokeLater(() -> new InstallManagerFrame(dir, editableFolder, initialChannel, forgePid, restartCommand, openSettings).setVisible(true));
+        SwingUtilities.invokeLater(() -> new LauncherFrame(dir, editableFolder, initialChannel, forgePid, restartCommand, openSettings).setVisible(true));
     }
 
     /** The system dialog font reads small beside current apps, so every font is one point larger. */
@@ -130,7 +130,7 @@ public final class Main {
         if (self == null) {
             return false;
         }
-        Path copy = Files.createTempFile("forge-install-manager", ".jar");
+        Path copy = Files.createTempFile("forge-launcher", ".jar");
         Files.copy(self.toPath(), copy, StandardCopyOption.REPLACE_EXISTING);
 
         List<String> command = new ArrayList<>();
