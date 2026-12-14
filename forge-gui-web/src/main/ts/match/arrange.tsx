@@ -274,7 +274,7 @@ export function Order({ req, model, answer }: { req: OrderRequest; model: Model;
 // The host sends the whole library, but only the top cards can move. Cards placed after the rest go to the bottom
 type Shelf = 'top' | 'bottom';
 
-/** The top and the bottom of the library in two panels. Each panel runs from its end of the library towards the cards that stay where they are. */
+/** The top of the library and the second pile in two panels. Each panel runs from its end towards the cards that stay where they are. */
 export function Manipulate({ req, model, answer }: { req: ManipulateRequest; model: Model; answer: Answer }) {
   const all = req.options.map((_, i) => i);
   const rest = all.filter(i => !req.movable.includes(i));
@@ -284,14 +284,15 @@ export function Manipulate({ req, model, answer }: { req: ManipulateRequest; mod
   /** The card being dragged, by its index in the options. */
   const [carried, setCarried] = useState<number | null>(null);
   const ghost = useRef<HTMLElement | null>(null);
-  const bothEnds = req.toBottom || req.toTop;
+  // Surveil's second pile is the graveyard, so no library lies between the panels
+  const toLibrary = req.secondPile === 'Library';
   const row = useRef<HTMLDivElement>(null);
   // An empty panel holds a card-sized place. On a wide screen the panels share one row, with the count between them about a card wide.
   // A phone stacks the panels and wraps their cards (portrait.css). There the headings, padding and count take about 230 pixels, and a large scry scrolls
-  const places = (bothEnds ? [piles.top.length, piles.bottom.length] : [piles.top.length]).map(n => Math.max(n, 1));
+  const places = [piles.top.length, piles.bottom.length].map(n => Math.max(n, 1));
   const portrait = isPortrait();
-  useCardFit(row, portrait ? Math.max(...places) : places.reduce((a, b) => a + b) + (bothEnds ? 1 : 0), portrait
-    ? { gap: 30, wrap: true, stacked: { rows: cols => places.reduce((n, p) => n + Math.ceil(p / cols), 0), around: bothEnds ? 230 : 90 } }
+  useCardFit(row, portrait ? Math.max(...places) : places.reduce((a, b) => a + b) + (toLibrary ? 1 : 0), portrait
+    ? { gap: 30, wrap: true, stacked: { rows: cols => places.reduce((n, p) => n + Math.ceil(p / cols), 0), around: 230 } }
     : { gap: 36 });
 
   // Each panel's cards, and the empty place of a panel with none, in page order
@@ -336,12 +337,12 @@ export function Manipulate({ req, model, answer }: { req: ManipulateRequest; mod
   // The top runs from its end towards the cards that stay, and the bottom from those cards to its end. So the card at each end is the one furthest out
   const side = (name: Shelf) => (
     <div class={`lib-side ${name}`}>
-      <div class="lib-head">{t(name === 'top' ? 'lblTopOfLibrary' : 'lblWebDialogBottomOfLibrary')}
+      <div class="lib-head">{t(name === 'top' ? 'lblTopOfLibrary' : toLibrary ? 'lblBottomOfLibrary' : 'lblGraveyard')}
         <small>{t(name === 'top' ? 'lblWebDialogTopDrawnFirst' : 'lblWebDialogBottomLast')}</small></div>
       <div class="lib-cards">
         {piles[name].map((i, pos) => (
           <div key={i} data-slide={i} data-shelf={name} data-pos={pos} class={`lib-card${carried === i ? ' carried' : ''}`} onPointerDown={e => carry(e, i)}>
-            <OptionView model={model} opt={req.options[i]} onClick={bothEnds ? () => send(name, pos) : undefined} />
+            <OptionView model={model} opt={req.options[i]} onClick={() => send(name, pos)} />
             {name === 'top' && <span class="order-number">{pos + 1}</span>}
           </div>
         ))}
@@ -354,10 +355,10 @@ export function Manipulate({ req, model, answer }: { req: ManipulateRequest; mod
     <div class="manipulate">
       <div class="lib-row" ref={row}>
         {side('top')}
-        {bothEnds && <p class="lib-rest"><i />{tNodes('lblWebDialogOtherCardsInLibrary', <b>{rest.length}</b>)}<i /></p>}
-        {bothEnds && side('bottom')}
+        {toLibrary && <p class="lib-rest"><i />{tNodes('lblWebDialogOtherCardsInLibrary', <b>{rest.length}</b>)}<i /></p>}
+        {side('bottom')}
       </div>
-      <p class="hint">{t(bothEnds ? 'lblWebDialogMoveAcross' : 'lblWebDialogReorderHint')}</p>
+      <p class="hint">{t('lblWebDialogMoveAcross')}</p>
       <ButtonRow>
         <Button primary onClick={() => answer([...piles.top, ...rest, ...piles.bottom])}>{t('lblWebDialogConfirm')} <OkKey /></Button>
       </ButtonRow>

@@ -569,10 +569,10 @@ public final class ToBrowser {
             List<Integer> selected, boolean remember, @Nullable CardView card, @SerializedName("default") OrderAnswer defaultAnswer) {
     }
 
-    /** Scry and similar effects: the whole library, with only the top cards movable. */
+    /** Scry and surveil: the whole library, with only the top cards movable. secondPile is where the other pile goes, the library meaning its bottom. */
     @Request("manipulate")
-    public record ManipulateRequest(@Nullable String title, List<RequestOption> options, List<Integer> movable, boolean toTop,
-            boolean toBottom, @SerializedName("default") List<Integer> defaultAnswer) {
+    public record ManipulateRequest(@Nullable String title, List<RequestOption> options, List<Integer> movable, ZoneType secondPile,
+            @SerializedName("default") List<Integer> defaultAnswer) {
     }
 
     /** A row of buttons. The answer is the index of the button pressed. */
