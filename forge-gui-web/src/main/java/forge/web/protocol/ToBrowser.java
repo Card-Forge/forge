@@ -154,8 +154,8 @@ public final class ToBrowser {
             List<PastEvent> pastEvents) {
     }
 
-    /** An earlier event whose pools the host keeps: its kind, its product, and when it was played (yyyy-MM-dd HH:mm). */
-    public record PastEvent(String id, EventFormat kind, String product, String date) {
+    /** An earlier event whose decks the host keeps: its kind, its product, when it was played (yyyy-MM-dd HH:mm), and the names of its decks, the AI players' included. */
+    public record PastEvent(String id, EventFormat kind, String product, String date, List<String> decks) {
     }
 
     /** Every entry of the lobby's Format menu, in FormatChoices' order. The deck finder and editor offer the same entries. Sent each time a browser connects. */

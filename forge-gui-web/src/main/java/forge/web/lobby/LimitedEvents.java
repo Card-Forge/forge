@@ -14,7 +14,6 @@ import forge.gamemodes.net.EventPhase;
 import forge.gamemodes.net.NetworkEvent;
 import forge.gamemodes.net.NetworkEventView;
 import forge.gamemodes.net.server.ServerGameLobby;
-import forge.model.FModel;
 import forge.util.Localizer;
 import forge.web.deck.DeckCatalog;
 import forge.web.limited.OfflinePools;
@@ -80,7 +79,7 @@ public final class LimitedEvents {
     /** The events whose pools the host has stored, newest first, in the same order as desktop's past events list. */
     private static List<PastEvent> pastEvents() {
         synchronized (DeckCatalog.DECKS) {
-            return NetworkEvent.pastEventIds().stream().map(id -> pastEvent(id, NetworkEvent.findEventDeck(id))).toList();
+            return NetworkEvent.pastEventIds().stream().map(id -> pastEvent(id, NetworkEvent.findEventDecks(id))).toList();
         }
     }
 
@@ -94,11 +93,12 @@ public final class LimitedEvents {
         return product == null || product.isBlank() ? Localizer.getInstance().getMessage("lblWebEventAnEarlierEvent") : product;
     }
 
-    /** A past event, as described by the tags on one of its pools. */
-    private static PastEvent pastEvent(final String id, final Deck pool) {
+    /** A past event, as described by the tags on one of its decks, with the names of all of them. */
+    private static PastEvent pastEvent(final String id, final List<Deck> decks) {
+        final Deck pool = decks.get(0);
         final boolean draft = EventFormat.BOOSTER_DRAFT.name().equals(DeckProxy.getEventTag(pool, "eventFormat"));
         return new PastEvent(id, draft ? EventFormat.BOOSTER_DRAFT : EventFormat.SEALED, Objects.toString(DeckProxy.getEventTag(pool, "eventProduct"), ""),
-                Objects.toString(DeckProxy.getEventTag(pool, "eventDate"), ""));
+                Objects.toString(DeckProxy.getEventTag(pool, "eventDate"), ""), decks.stream().map(Deck::getName).sorted().toList());
     }
 
     /** Plays an event's decks at this table. type is Draft or Sealed. Returns the reason it cannot, or null. */
@@ -160,12 +160,7 @@ public final class LimitedEvents {
             return Localizer.getInstance().getMessage("lblWebLobbyEventInPlay");
         }
         synchronized (DeckCatalog.DECKS) {
-            final var stored = FModel.getDecks().getNetworkEventDecks();
-            for (final Deck d : stored.stream().toList()) {
-                if (eventId.equals(DeckProxy.getEventTag(d, "eventId"))) {
-                    stored.delete(d.getName());
-                }
-            }
+            NetworkEvent.deleteEventDecks(eventId);
         }
         return null;
     }
@@ -221,6 +216,7 @@ public final class LimitedEvents {
                         s.edition(), s.template(), s.cubeId(), s.packs(), "", false));
                 return owner.onTable(() -> {
                     lobby.createEvent(EventFormat.SEALED);
+                    lobby.getCurrentEvent().setSealedPodSize(podSize(lobby, s.podSize() > 0 ? s.podSize() : BoosterDraft.N_PLAYERS));
                     return lobby.configureEvent(s.product(), gen, 0, 0) ? null : Localizer.getInstance().getMessage("lblWebLobbySealedSetUpFailed");
                 });
             }
@@ -229,9 +225,7 @@ public final class LimitedEvents {
             if (draft == null) {
                 return Localizer.getInstance().getMessage("lblWebLobbyDraftSetUpFailed");
             }
-            // Pod size as desktop chooses it: never fewer than the seats at the table, and never more than a full pod
-            final int wanted = s.podSize() > 0 ? s.podSize() : draft.getPodSize();
-            draft.setPodSize(Math.min(BoosterDraft.N_PLAYERS, Math.max(Math.max(2, lobby.getNumberOfSlots()), wanted)));
+            draft.setPodSize(podSize(lobby, s.podSize() > 0 ? s.podSize() : draft.getPodSize()));
             return owner.onTable(() -> {
                 lobby.createEvent(EventFormat.BOOSTER_DRAFT);
                 return lobby.configureEvent(s.product(), draft, Math.max(0, s.timer()), Math.max(0, s.grace()))
@@ -240,6 +234,11 @@ public final class LimitedEvents {
         } catch (final RuntimeException e) {
             return e.getMessage() == null ? Localizer.getInstance().getMessage("lblWebLobbyEventSetUpFailed") : e.getMessage();
         }
+    }
+
+    /** Pod size as desktop chooses it: never fewer than the seats at the table, and never more than a full pod. */
+    private static int podSize(final ServerGameLobby lobby, final int wanted) {
+        return Math.min(BoosterDraft.N_PLAYERS, Math.max(Math.max(2, lobby.getNumberOfSlots()), wanted));
     }
 
     /** Deals the packs or pools once every seat is ready, as desktop's Start Event does. Returns the reason it cannot, or null. Runs on the host UI thread, which stays busy while every pool is opened. */

@@ -205,7 +205,7 @@ public final class NetworkEvent {
     }
 
     /** Every deck saved for a past event id: the player's own pool and, on the host, the bot decks. */
-    private static List<Deck> findEventDecks(String eventId) {
+    public static List<Deck> findEventDecks(String eventId) {
         List<Deck> decks = new ArrayList<>();
         for (Deck d : FModel.getDecks().getNetworkEventDecks()) {
             if (eventId.equals(DeckProxy.getEventTag(d, "eventId"))) {
