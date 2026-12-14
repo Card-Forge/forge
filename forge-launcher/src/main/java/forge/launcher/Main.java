@@ -7,12 +7,16 @@ import javax.swing.UIManager;
 import javax.swing.plaf.FontUIResource;
 import java.awt.GraphicsEnvironment;
 import java.io.File;
+import java.io.IOException;
+import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HexFormat;
 import java.util.List;
 
 /** Opens the launcher; see the usage text. */
@@ -130,8 +134,7 @@ public final class Main {
         if (self == null) {
             return false;
         }
-        Path copy = Files.createTempFile("forge-launcher", ".jar");
-        Files.copy(self.toPath(), copy, StandardCopyOption.REPLACE_EXISTING);
+        Path copy = tempCopy(self.toPath());
 
         List<String> command = new ArrayList<>();
         command.add(ProcessHandle.current().info().command().orElse("java"));
@@ -146,5 +149,39 @@ public final class Main {
         command.addAll(args);
         new ProcessBuilder(command).inheritIO().start();
         return true;
+    }
+
+    /** One copy per launcher build, named by its hash so later starts reuse it; copies of older builds are removed. */
+    private static Path tempCopy(Path jar) throws Exception {
+        byte[] bytes = Files.readAllBytes(jar);
+        String hash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes)).substring(0, 16);
+        Path tempDir = Path.of(System.getProperty("java.io.tmpdir"));
+        Path copy = tempDir.resolve("forge-launcher-" + hash + ".jar");
+        if (!Files.isRegularFile(copy) || Files.size(copy) != bytes.length) {
+            // written beside it and moved into place, so a launcher starting at the same time never runs a part-written copy
+            Path part = Files.createTempFile(tempDir, "forge-launcher-", ".part");
+            Files.write(part, bytes);
+            try {
+                Files.move(part, copy, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (IOException e) {
+                // another launcher put the same copy in place first and may already be running from it
+                Files.deleteIfExists(part);
+                if (!Files.isRegularFile(copy) || Files.size(copy) != bytes.length) {
+                    throw e;
+                }
+            }
+        }
+        try (DirectoryStream<Path> old = Files.newDirectoryStream(tempDir, "forge-launcher-*.jar")) {
+            for (Path p : old) {
+                if (!p.equals(copy)) {
+                    try {
+                        Files.deleteIfExists(p);
+                    } catch (IOException e) {
+                        // a launcher still running from it keeps it locked, so a later start removes it
+                    }
+                }
+            }
+        }
+        return copy;
     }
 }
