@@ -8,6 +8,7 @@ import forge.update.ReleaseModules;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
+import javax.swing.ImageIcon;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
@@ -37,11 +38,14 @@ import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
+import java.awt.Image;
 import java.awt.Insets;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
+import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.URL;
 import java.net.Proxy;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
@@ -63,6 +67,18 @@ final class LauncherFrame extends JFrame {
     private static final Color DANGER = new Color(0xb42318);
     private static final Color ACCENT = new Color(0x0b5cad);
     private static final Color ZEBRA = new Color(0xf5f5f5);
+    private static final Color LINE = new Color(0xdcdcdc);
+    private static final Color UPDATE_BACKGROUND = new Color(0xeaf2fb);
+    private static final Color UPDATE_LINE = new Color(0xb9d3ee);
+    private static final int ICON_SIZE = 64;
+
+    /** @param icon a path in the install folder, or null for the icon bundled in this jar */
+    private record Client(String module, String title, String startScript, String icon) { }
+
+    private static final List<Client> CLIENTS = List.of(
+            new Client(ReleaseModules.DESKTOP, "Forge", "forge", "res/skins/default/hd_logo.png"),
+            new Client(ReleaseModules.MOBILE, "Forge Adventure", "forge-adventure", "res/skins/default/adv_logo.png"),
+            new Client(ReleaseModules.EDITOR, "Adventure editor", "adventure-editor", null));
     private static final String USER_DIR_HOLDS = "decks, preferences and saves";
     private static final String CONTENT_DIR_HOLDS = "downloaded card images";
     private static final String CUSTOM_FOLDER = "You chose this folder, so it may hold other files. Open it to delete what you no longer need.";
@@ -106,7 +122,16 @@ final class LauncherFrame extends JFrame {
 
     private final JTabbedPane tabs = new JTabbedPane();
     private final JPanel center = new JPanel(new BorderLayout());
-    private final JPanel updatePanel = new JPanel(new BorderLayout(0, 12));
+    private final JPanel playPanel = new JPanel(new BorderLayout(0, 12));
+    private final JPanel clientRows = new JPanel();
+    private final List<JButton> playButtons = new ArrayList<>();
+    private final JPanel statusStrip = new JPanel(new BorderLayout(14, 0));
+    private final JLabel statusVersions = new JLabel();
+    private final JLabel statusUpdate = new JLabel();
+    private final JLabel statusRight = formLabel(" ");
+    private final JButton playUpdateButton = new JButton("Update");
+    private String releaseError;
+    private final JPanel installerPanel = new JPanel(new BorderLayout(0, 12));
     private final JPanel settingsPanel = new JPanel();
     private UserData userData;
     private boolean uninstalled;
@@ -135,8 +160,9 @@ final class LauncherFrame extends JFrame {
 
         JLabel title = new JLabel("Forge Launcher");
         title.setFont(title.getFont().deriveFont(Font.BOLD, title.getFont().getSize2D() + 7));
-        updatePanel.add(buildForm(channel), BorderLayout.NORTH);
-        updatePanel.add(buildTable(), BorderLayout.CENTER);
+        installerPanel.add(buildForm(channel), BorderLayout.NORTH);
+        installerPanel.add(buildTable(), BorderLayout.CENTER);
+        buildPlay();
         buildSettings();
         tabs.addChangeListener(e -> tabChanged());
 
@@ -149,6 +175,9 @@ final class LauncherFrame extends JFrame {
         refreshLayout();
         if (openSettings && tabs.getTabCount() > 1) {
             tabs.setSelectedComponent(settingsPanel);
+        } else if (!restartCommand.isEmpty() && tabs.getTabCount() > 1) {
+            // a client handed over to update itself
+            tabs.setSelectedComponent(installerPanel);
         }
 
         // closing mid-install would leave Forge half replaced, so the window only closes while Cancel is enabled
@@ -189,6 +218,138 @@ final class LauncherFrame extends JFrame {
         installedLabel.setVisible(false);
         installedValue.setVisible(false);
         return form;
+    }
+
+    private void buildPlay() {
+        playPanel.setBorder(BorderFactory.createEmptyBorder(14, 16, 14, 16));
+        playPanel.setBackground(Color.WHITE);
+        clientRows.setLayout(new BoxLayout(clientRows, BoxLayout.Y_AXIS));
+        clientRows.setBackground(Color.WHITE);
+        JPanel rowsHolder = clear(new JPanel(new BorderLayout()));
+        rowsHolder.add(clientRows, BorderLayout.NORTH);
+        playPanel.add(rowsHolder, BorderLayout.CENTER);
+
+        JPanel text = clear(new JPanel());
+        text.setLayout(new BoxLayout(text, BoxLayout.Y_AXIS));
+        text.add(statusVersions);
+        text.add(Box.createVerticalStrut(2));
+        text.add(statusUpdate);
+        statusUpdate.setFont(statusUpdate.getFont().deriveFont(Font.BOLD));
+        JPanel right = clear(new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0)));
+        right.add(statusRight);
+        right.add(playUpdateButton);
+        statusStrip.add(text, BorderLayout.CENTER);
+        statusStrip.add(right, BorderLayout.EAST);
+        playUpdateButton.addActionListener(e -> startUpdate());
+        playPanel.add(statusStrip, BorderLayout.SOUTH);
+    }
+
+    /** One row for each installed client, and below them what is installed and whether an update is waiting. */
+    private void refreshPlay() {
+        clientRows.removeAll();
+        playButtons.clear();
+        List<Client> clients = CLIENTS.stream().filter(c -> installedModules.contains(c.module())).toList();
+        for (Client client : clients) {
+            clientRows.add(clientRow(client, client == clients.get(clients.size() - 1)));
+        }
+        clientRows.setBorder(clients.isEmpty() ? null : BorderFactory.createLineBorder(LINE));
+
+        String channel = CHANNEL_NAMES[channelBox.getSelectedIndex()];
+        statusVersions.setText(installed == null ? "Release channel: " + channel
+                : "Installed: " + (installed.version() == null ? "" : installed.version()) + "      Release channel: " + channel);
+        long bytes = remote == null || installed == null ? 0
+                : Release.withDependencies(remote, installedModules).stream().mapToLong(m -> changedBytes.getOrDefault(m, 0L)).sum();
+        boolean update = bytes > 0;
+        statusUpdate.setVisible(update);
+        statusUpdate.setText(update ? "Update available: " + remote.version() + ", about " + megabytes(bytes) : "");
+        playUpdateButton.setVisible(update);
+        statusRight.setVisible(!update);
+        statusRight.setText(releaseError != null ? "Could not check for updates" : remote == null ? "Checking for updates..." : "Up to date");
+        statusRight.setToolTipText(releaseError);
+        statusStrip.setOpaque(update);
+        statusStrip.setBackground(UPDATE_BACKGROUND);
+        statusStrip.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(update ? UPDATE_LINE : LINE),
+                BorderFactory.createEmptyBorder(10, 14, 10, 14)));
+        setPlayEnabled(controlsEnabled);
+        playPanel.revalidate();
+        playPanel.repaint();
+    }
+
+    private JPanel clientRow(Client client, boolean last) {
+        JPanel row = new JPanel(new BorderLayout(16, 0));
+        row.setBackground(Color.WHITE);
+        row.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0, 0, last ? 0 : 1, 0, ZEBRA),
+                BorderFactory.createEmptyBorder(12, 14, 12, 14)));
+        row.add(new JLabel(clientIcon(client)), BorderLayout.WEST);
+
+        JPanel text = clear(new JPanel());
+        text.setLayout(new BoxLayout(text, BoxLayout.Y_AXIS));
+        JLabel title = new JLabel(client.title());
+        title.setFont(title.getFont().deriveFont(Font.BOLD, title.getFont().getSize2D() + 2));
+        text.add(Box.createVerticalGlue());
+        text.add(title);
+        String moduleName = ReleaseModules.ALL.stream().filter(m -> m.id().equals(client.module()))
+                .map(AssetManifest.Module::name).findFirst().orElse(client.title());
+        if (!moduleName.equals(client.title())) {
+            text.add(formLabel(moduleName));
+        }
+        text.add(Box.createVerticalGlue());
+        row.add(text, BorderLayout.CENTER);
+
+        JButton play = new JButton(ReleaseModules.EDITOR.equals(client.module()) ? "Open" : "Play");
+        play.setFont(play.getFont().deriveFont(Font.BOLD));
+        play.setPreferredSize(new Dimension(120, 40));
+        play.addActionListener(e -> startClient(client));
+        playButtons.add(play);
+        JPanel holder = clear(new JPanel(new GridBagLayout()));
+        holder.add(play);
+        row.add(holder, BorderLayout.EAST);
+        row.setMaximumSize(new Dimension(Integer.MAX_VALUE, row.getPreferredSize().height));
+        return row;
+    }
+
+    private ImageIcon clientIcon(Client client) {
+        Image image = null;
+        if (client.icon() != null) {
+            Path file = installDir.resolve(client.icon());
+            if (Files.isRegularFile(file)) {
+                image = new ImageIcon(file.toString()).getImage();
+            }
+        } else {
+            URL bundled = LauncherFrame.class.getResource(client.startScript() + ".png");
+            if (bundled != null) {
+                image = new ImageIcon(bundled).getImage();
+            }
+        }
+        if (image == null) {
+            return new ImageIcon(new BufferedImage(ICON_SIZE, ICON_SIZE, BufferedImage.TYPE_INT_ARGB));
+        }
+        return new ImageIcon(image.getScaledInstance(ICON_SIZE, ICON_SIZE, Image.SCALE_SMOOTH));
+    }
+
+    private void setPlayEnabled(boolean enabled) {
+        playButtons.forEach(b -> b.setEnabled(enabled));
+        playUpdateButton.setEnabled(enabled && !applying);
+    }
+
+    private void startClient(Client client) {
+        try {
+            new ProcessBuilder(startCommand(client.startScript())).directory(installDir.toFile()).start();
+            System.exit(0);
+        } catch (IOException e) {
+            JOptionPane.showMessageDialog(this, "Could not start " + client.title() + ": " + e.getMessage(),
+                    "Forge Launcher", JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
+    /** Windows clients start through their .exe, or the .cmd script where there is none; other systems through the .sh script. */
+    private List<String> startCommand(String startScript) {
+        if (Integration.WINDOWS) {
+            Path exe = installDir.resolve(startScript + ".exe");
+            return Files.isRegularFile(exe) ? List.of(exe.toString())
+                    : List.of("cmd", "/c", installDir.resolve(startScript + ".cmd").toString());
+        }
+        return List.of("sh", installDir.resolve(startScript + ".sh").toString());
     }
 
     private void buildSettings() {
@@ -275,21 +436,23 @@ final class LauncherFrame extends JFrame {
         center.removeAll();
         tabs.removeAll();
         if (hasRecord || uninstalled) {
-            updatePanel.setBorder(BorderFactory.createEmptyBorder(14, 16, 14, 16));
-            updatePanel.setBackground(Color.WHITE);
+            installerPanel.setBorder(BorderFactory.createEmptyBorder(14, 16, 14, 16));
+            installerPanel.setBackground(Color.WHITE);
             if (!uninstalled) {
-                tabs.addTab("Update", updatePanel);
+                tabs.addTab("Play", playPanel);
+                tabs.addTab("Installer", installerPanel);
             }
             tabs.addTab("Settings", settingsPanel);
             center.add(tabs);
         } else {
-            updatePanel.setBorder(null);
-            updatePanel.setBackground(UIManager.getColor("Panel.background"));
-            center.add(updatePanel);
+            installerPanel.setBorder(null);
+            installerPanel.setBackground(UIManager.getColor("Panel.background"));
+            center.add(installerPanel);
         }
         shortcutsLabel.setVisible(!hasRecord && Integration.isSupported());
         shortcutsRow.setVisible(!hasRecord && Integration.isSupported());
         refreshSettings();
+        refreshPlay();
         tabChanged();
         center.revalidate();
         center.repaint();
@@ -333,14 +496,14 @@ final class LauncherFrame extends JFrame {
         label.setToolTipText(path.toString());
     }
 
-    /** The Settings tab has nothing to confirm, so its footer only closes the window. */
+    /** Only the Installer tab has anything to confirm, so elsewhere the footer only closes the window or shows progress. */
     private void tabChanged() {
-        boolean settings = tabs.getSelectedComponent() == settingsPanel;
+        boolean installer = tabs.getTabCount() == 0 || tabs.getSelectedComponent() == installerPanel;
         boolean finished = finishedMessage != null;
-        footer.setVisible(!settings || finished);
+        footer.setVisible(installer || finished || applying);
         if (!finished) {
-            actionButton.setVisible(!settings);
-            cancelButton.setText(settings ? "Close" : "Cancel");
+            actionButton.setVisible(installer);
+            cancelButton.setText(installer ? "Cancel" : "Close");
         }
     }
 
@@ -530,10 +693,11 @@ final class LauncherFrame extends JFrame {
                 if (waitFor > 0) {
                     ProcessHandle.of(waitFor).ifPresent(h -> h.onExit().join());
                 }
+                // read before the release, so the Play tab works offline
+                newInstalled = IncrementalUpdater.installed(dir.toFile());
                 try (InputStream in = new HttpSource(url, Proxy.NO_PROXY).open(AssetManifest.FILE_NAME)) {
                     newRemote = AssetManifest.read(in);
                 }
-                newInstalled = IncrementalUpdater.installed(dir.toFile());
                 newFolderHasFiles = Release.hasFiles(dir);
                 newInstalledModules = newInstalled != null ? ReleaseModules.modulesOf(newInstalled)
                         : newFolderHasFiles ? Release.detectInstalled(dir, newRemote) : Set.of();
@@ -554,9 +718,14 @@ final class LauncherFrame extends JFrame {
                 try {
                     get();
                 } catch (Exception e) {
-                    footer.setText("Could not read the release: " + rootMessage(e));
+                    releaseError = rootMessage(e);
+                    footer.setText("Could not read the release: " + releaseError);
+                    installed = newInstalled;
+                    installedModules = newInstalled == null ? Set.of() : ReleaseModules.modulesOf(newInstalled);
+                    refreshPlay();
                     return;
                 }
+                releaseError = null;
                 remote = newRemote;
                 modules = new ArrayList<>(remote.modules().values());
                 installed = newInstalled;
@@ -587,6 +756,7 @@ final class LauncherFrame extends JFrame {
         }
         tableModel.fireTableDataChanged();
         refreshFooter();
+        refreshPlay();
     }
 
     private void refreshFooter() {
@@ -659,8 +829,8 @@ final class LauncherFrame extends JFrame {
     }
 
     private void startUpdate() {
-        setControlsEnabled(false);
         applying = true;
+        setControlsEnabled(false);
         Set<String> wanted = new HashSet<>(ticked);
         boolean startMenu = installed == null ? startMenuBox.isSelected() : startMenuSetting.isSelected();
         boolean desktop = installed == null ? desktopBox.isSelected() : desktopSetting.isSelected();
@@ -742,6 +912,10 @@ final class LauncherFrame extends JFrame {
                     finish();
                 } catch (Exception e) {
                     partlyInstalled = updater.wasInterrupted();
+                    // the Installer tab shows the error and the Update button that finishes the job
+                    if (tabs.indexOfComponent(installerPanel) >= 0) {
+                        tabs.setSelectedComponent(installerPanel);
+                    }
                     footer.setText("<html>Update failed: " + rootMessage(e)
                             + (partlyInstalled ? "<br>Forge is partly updated. Press Update to finish." : "") + "</html>");
                     setControlsEnabled(true);
@@ -762,6 +936,8 @@ final class LauncherFrame extends JFrame {
         table.repaint();
         controlsEnabled = enabled;
         refreshSettings();
+        setPlayEnabled(enabled);
+        tabChanged();
     }
 
     private void startUninstall() {
@@ -804,7 +980,7 @@ final class LauncherFrame extends JFrame {
             startForge();
             return;
         }
-        // the Update tab is finished, but Settings stays usable
+        // the update is finished, but the other tabs stay usable
         controlsEnabled = true;
         refreshLayout();
         loadRelease();
