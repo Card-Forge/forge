@@ -88,6 +88,9 @@ public final class ExtraCombatPlan {
      * Ashaya, Soul of the Wild makes it so).
      */
     private static boolean damageEngine(final Card c) {
+        if (attachedEngine(c)) {
+            return true;
+        }
         for (final Trigger t : c.getTriggers()) {
             final String mode = t.getParam("Mode");
             if (!"DamageDone".equals(mode) && !"DamageDoneOnce".equals(mode) || !addsACombat(t)) {
@@ -103,8 +106,73 @@ public final class ExtraCombatPlan {
         return false;
     }
 
+    // a carrier of an Aura or Equipment (Breath of Fury) whose trigger adds a combat when it connects; one that sacrifices it needs a follower
+    static boolean attachedEngine(final Card c) {
+        if (c == null || !c.isCreature() || c.getController() == null) {
+            return false;
+        }
+        try {
+            for (final Card attachment : c.getAttachedCards()) {
+                if (!c.getController().equals(attachment.getController())) {
+                    continue;
+                }
+                for (final Trigger t : attachment.getTriggers()) {
+                    final String source = String.valueOf(t.getParam("ValidSource"));
+                    if (!"DamageDone".equals(t.getParam("Mode")) || !"Player".equals(t.getParam("ValidTarget"))
+                            || !"True".equals(t.getParam("CombatDamage")) || !addsACombat(t)
+                            || !source.contains("AttachedBy") && !source.contains("EnchantedBy") && !source.contains("EquippedBy")) {
+                        continue;
+                    }
+                    return !sacrificesTheCarrier(t) || anotherAttacker(c, attachment, t);
+                }
+            }
+        } catch (final RuntimeException e) {
+            return false;
+        }
+        return false;
+    }
+
+    private static boolean sacrificesTheCarrier(final Trigger t) {
+        for (SpellAbility sa = t.ensureAbility(); sa != null; sa = sa.getSubAbility()) {
+            if (sa.getApi() == ApiType.SacrificeAll || sa.getApi() == ApiType.Sacrifice) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // another creature of the controller's that can take the attachment and then attack in the added combat (untapped by then, not sick)
+    private static boolean anotherAttacker(final Card c, final Card attachment, final Trigger t) {
+        final SpellAbility attach = attachEffect(t);
+        for (final Card other : c.getController().getCreaturesInPlay()) {
+            if (other == c || other.isSick() || other.isPhasedOut() || other.getNetCombatDamage() <= 0
+                    || attach != null && !other.canBeAttached(attachment, attach)) { // protection and the Enchant limits
+                continue;
+            }
+            for (final Player opp : c.getController().getOpponents()) {
+                if (CombatUtil.canAttackNextTurn(other, opp)) { // Defender and the other restrictions, ignoring only the tap
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    // the Attach effect in the chain of the trigger, whose legality rules the move of the Aura follow
+    private static SpellAbility attachEffect(final Trigger t) {
+        for (SpellAbility sa = t.ensureAbility(); sa != null; sa = sa.getSubAbility()) {
+            if (sa.getApi() == ApiType.Attach) {
+                return sa;
+            }
+        }
+        return null;
+    }
+
     /** An engine that has to deal its damage to a player to add the combat. */
     private static boolean mustConnect(final Card c) {
+        if (attachedEngine(c)) {
+            return true;
+        }
         for (final Trigger t : c.getTriggers()) {
             if ("DamageDone".equals(t.getParam("Mode")) && "Player".equals(t.getParam("ValidTarget")) && addsACombat(t)) {
                 return true;
