@@ -1683,6 +1683,7 @@ public class Player extends GameEntity implements Comparable<Player> {
         Collections.shuffle(list, MyRandom.getRandom());
 
         getZone(ZoneType.Library).setCards(getController().cheatShuffle(list));
+        knownTopCard = null;
 
         // Always Run triggers (701.20e)
         final Map<AbilityKey, Object> runParams = AbilityKey.mapFromPlayer(this);
@@ -2819,6 +2820,27 @@ public class Player extends GameEntity implements Comparable<Player> {
 
     public List<Card> getCommanders() {
         return commanders;
+    }
+
+    /** A card revealed and then left on top of this library. Shuffling ends the knowledge of where it is. */
+    private Card knownTopCard;
+
+    public void setKnownTopCard(final Card c) {
+        knownTopCard = c;
+    }
+
+    public Card getKnownTopCard() {
+        return knownTopCard;
+    }
+
+    /** Whether that card is still the top card. A card that changes zones is a new object. */
+    public boolean isKnownTopCardStillOnTop() {
+        final CardCollectionView library = getCardsIn(ZoneType.Library);
+        return knownTopCard != null && !library.isEmpty() && library.get(0) == knownTopCard;
+    }
+
+    public void copyKnownTopCardToSnapshot(Player toPlayer, Function<Card, Card> mapper) {
+        toPlayer.knownTopCard = isKnownTopCardStillOnTop() ? mapper.apply(knownTopCard) : null;
     }
 
     public void copyCommandersToSnapshot(Player toPlayer, Function<Card, Card> mapper) {

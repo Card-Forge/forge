@@ -1882,6 +1882,9 @@ Sell
 Magnifier
   xy: 448, 63
   size: 16, 16
+Cleared
+  xy: 400, 32
+  size: 16, 16
 Bookmark
   xy: 432, 63
   size: 16, 16

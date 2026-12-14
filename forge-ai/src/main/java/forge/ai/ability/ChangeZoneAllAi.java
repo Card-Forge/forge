@@ -19,6 +19,24 @@ import java.util.Collections;
 import java.util.Map;
 
 public class ChangeZoneAllAi extends SpellAbilityAi {
+
+    /** The AI would lose as much life as the number of cards it returns (or more) and would be left at or below this. */
+    private static final int LIFE_LOSS_FLOOR = 1;
+
+    public static boolean losesLifePerReturnedCard(final Player ai, final SpellAbility sa, final Card source, final ZoneType origin) {
+        boolean losesLife = false;
+        for (SpellAbility sub = sa.getSubAbility(); sub != null; sub = sub.getSubAbility()) {
+            if (sub.getApi() == forge.game.ability.ApiType.LoseLife && "You".equals(sub.getParam("Defined"))) {
+                losesLife = true;
+            }
+        }
+        if (!losesLife || ai.cantLoseForZeroOrLessLife() || !ai.canLoseLife()) {
+            return false;
+        }
+        final CardCollectionView moved = CardLists.getValidCards(ai.getCardsIn(origin),
+                sa.getParamOrDefault("ChangeType", "Card"), ai, source, sa);
+        return ai.getLife() - moved.size() < LIFE_LOSS_FLOOR;
+    }
     @Override
     protected AiAbilityDecision canPlay(Player ai, SpellAbility sa) {
         // Change Zone All, can be any type moving from one zone to another
@@ -29,6 +47,11 @@ public class ChangeZoneAllAi extends SpellAbilityAi {
         final ZoneType destination = ZoneType.smartValueOf(sa.getParam("Destination"));
         final ZoneType origin = ZoneType.listValueOf(sa.getParam("Origin")).get(0);
         final String aiLogic = sa.getParamOrDefault("AILogic" ,"");
+
+        // Asmodeus the Archfiend: "return all cards exiled with it and you lose that much life" must not kill the AI
+        if (origin.equals(ZoneType.Exile) && losesLifePerReturnedCard(ai, sa, source, origin)) {
+            return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
+        }
 
         if (abCost != null) {
             // AI currently disabled for these costs

@@ -86,6 +86,7 @@ public enum FSkinImage implements FSkinImageInterface {
     ENDTURN      (FSkinProp.ICO_ENDTURN),
     CONCEDE      (FSkinProp.ICO_CONCEDE),
     OFFERDRAW    (FSkinProp.ICO_DOCK_OFFERDRAW),
+    MACRO_RECORD (FSkinProp.ICO_DOCK_MACRO_RECORD),
     DECKLIST     (FSkinProp.ICO_DECKLIST),
     ALPHASTRIKE  (FSkinProp.ICO_ALPHASTRIKE),
     DOCK_ALPHASTRIKE (FSkinProp.ICO_DOCK_ALPHASTRIKE),

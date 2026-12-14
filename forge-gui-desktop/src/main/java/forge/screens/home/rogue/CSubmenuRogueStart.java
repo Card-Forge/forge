@@ -45,6 +45,7 @@ public enum CSubmenuRogueStart implements ICDoc {
     view.getBtnStats().addActionListener(e -> openStats());
     view.getBtnAether().addActionListener(e -> openAether());
     view.getBtnHistory().addActionListener(e -> openHistory());
+    view.getBtnGeneratePlanebound().addActionListener(e -> CSubmenuRogueMap.SINGLETON_INSTANCE.getFlow().generatePlanebound());
     view.getChkCustomRuns().addItemListener(e -> onCustomRunsToggled());
     for (CustomRunModification modification : CustomRunModification.values()) {
       view.getChkCustomModification(modification).addItemListener(
@@ -427,10 +428,7 @@ public enum CSubmenuRogueStart implements ICDoc {
     DescensionLevel dl = DescensionLevel.forLevel(selectedDescensionLevel);
     boolean locked = lockText != null;
 
-    String levelName = dl != null
-        ? Localizer.getInstance().getMessage("lblRogueNamedLevel", selectedDescensionLevel, dl.name)
-        : Localizer.getInstance().getMessage("lblRogueLevel", selectedDescensionLevel);
-    view.getLblDescensionLevel().setText(levelName);
+    view.setDescensionLevelText(selectedDescensionLevel, dl);
     view.getLblDescensionLock().setVisible(locked);
     view.getBtnDescensionDown().setVisible(selectedDescensionLevel > 1);
     view.getBtnDescensionUp().setVisible(!locked && selectedDescensionLevel < DescensionLevel.getMaxLevel());

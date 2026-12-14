@@ -40,7 +40,7 @@ public class RogueRunsScreen extends RogueScreen {
         startNewRun = add(new RogueButton(localizer.getMessage("lblRogueStartNewRun"), null, RogueButton.State.NORMAL,
             () -> Forge.openScreen(new RogueNewRunScreen())));
         back = add(new RogueButton(localizer.getMessage("lblBack"), null, RogueButton.State.NORMAL, Forge::back));
-        runs = add(new RogueButton(localizer.getMessage("lblRogueRuns"), null, RogueButton.State.SELECTED, null));
+        runs = add(new RogueButton(localizer.getMessage("lblRogueEmbark"), null, RogueButton.State.SELECTED, null));
         aether = add(new RogueButton(localizer.getMessage("lblRogueAether"), null, RogueButton.State.NORMAL,
             () -> Forge.openScreen(new RogueAetherScreen())));
         codex = add(new RogueButton(localizer.getMessage("lblRogueCodex"), null, RogueButton.State.NORMAL,

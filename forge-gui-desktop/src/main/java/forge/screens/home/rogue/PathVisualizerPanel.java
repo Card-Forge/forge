@@ -12,6 +12,7 @@ import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
+import java.awt.event.HierarchyEvent;
 import java.awt.geom.CubicCurve2D;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -31,6 +32,7 @@ public class PathVisualizerPanel extends SkinnedPanel {
   private static final int PATH_LINE_WIDTH = 4;
 
   private final List<NodePanel> nodePanels;
+  private final transient RoguePreviewPopup commanderPreview = new RoguePreviewPopup();
   private transient RogueRun currentRun;
   private transient NodePanel.NodeClickHandler clickHandler;
   private Integer selectedPanelIndex;
@@ -46,6 +48,11 @@ public class PathVisualizerPanel extends SkinnedPanel {
     setOpaque(false);
     this.nodePanels = new ArrayList<>();
     this.selectedPanelIndex = null;
+    addHierarchyListener(e -> {
+      if ((e.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0 && !isShowing()) {
+        commanderPreview.hide();
+      }
+    });
   }
 
   /**
@@ -69,6 +76,7 @@ public class PathVisualizerPanel extends SkinnedPanel {
     this.currentRun = run;
 
     // Clear existing panels
+    commanderPreview.hide();
     removeAll();
     nodePanels.clear();
 
@@ -93,8 +101,11 @@ public class PathVisualizerPanel extends SkinnedPanel {
       nodePanels.add(nodePanel);
       add(nodePanel);
 
-      if (animateReveal && nodePanel instanceof NodePlaneboundPanel planeboundPanel) {
-        toReveal.add(planeboundPanel);
+      if (nodePanel instanceof NodePlaneboundPanel planeboundPanel) {
+        planeboundPanel.attachCommanderPreview(commanderPreview);
+        if (animateReveal) {
+          toReveal.add(planeboundPanel);
+        }
       }
     }
 
@@ -162,6 +173,7 @@ public class PathVisualizerPanel extends SkinnedPanel {
    * Clear all nodes from the display.
    */
   public void clearPath() {
+    commanderPreview.hide();
     removeAll();
     nodePanels.clear();
     revalidate();

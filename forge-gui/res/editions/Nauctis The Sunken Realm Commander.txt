@@ -6,5 +6,6 @@ Type=Commander
 ScryfallCode=NAC
 
 [cards]
+6 M The Noble Serpent @John Tedrick
 345 M Crucible of Worlds @Chris Seaman
 365 M Crucible of Worlds @Allen Panakal

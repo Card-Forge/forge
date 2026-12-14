@@ -83,6 +83,7 @@ public class Assets implements Disposable {
 
     private MemoryTrackingAssetManager manager;
     private HashMap<Integer, FSkinFont> fonts;
+    private HashMap<Integer, FSkinFont> cardFonts; //the fonts of the card image renderer, made when first needed
     private LinkedHashMap<String, FImageComplex> cardArtCache;
     private HashMap<String, FImage> avatarImages;
     private HashMap<String, FSkinImageInterface> manaImages;
@@ -188,6 +189,8 @@ public class Assets implements Disposable {
             cursor.clear();
         if (fonts != null)
             fonts.clear();
+        if (cardFonts != null)
+            cardFonts.clear();
         Forge.safeDispose(manager);
     }
 
@@ -245,6 +248,7 @@ public class Assets implements Disposable {
             gifAnimation.stop();
     }
 
+    /** Makes a new buffer on each call, the caller owns it and has to dispose it: disposing its color texture leaves the FBO behind. */
     public FrameBuffer getItemFrameBuffer(final int w, final int h, boolean isCard) {
         FrameBuffer buffer = isCard ? cardFrameBuffer : itemFrameBuffer;
         if (buffer == null) {
@@ -280,6 +284,12 @@ public class Assets implements Disposable {
         if (fonts == null)
             fonts = new HashMap<>();
         return fonts;
+    }
+
+    public HashMap<Integer, FSkinFont> cardFonts() {
+        if (cardFonts == null)
+            cardFonts = new HashMap<>();
+        return cardFonts;
     }
 
     public LinkedHashMap<String, FImageComplex> cardArtCache() {
@@ -408,7 +418,7 @@ public class Assets implements Disposable {
             return getBlackTexture();
         }
 
-        //internal path can be inside apk or jar..
+        // internal path can be inside apk or jar..
         if (!FileType.Absolute.equals(file.type()) || file.path().contains("fallback_skin")) {
             Texture f = fallback_skins().get(file.path());
             if (f == null) {
@@ -417,16 +427,30 @@ public class Assets implements Disposable {
             }
             return f;
         }
+
         Texture t = manager().get(file.path(), Texture.class, false);
+
         if (t == null) {
-            if (is2D)
-                manager().load(file.path(), Texture.class, new TextureParameter());
-            else
-                manager().load(file.path(), Texture.class, getTextureFilter());
+            TextureParameter filters = is2D ? new TextureParameter() : copyTextureParameter(getTextureFilter());
+            if (GuiBase.isIOS()) {
+                filters.textureData = TextureData.Factory.loadFromFile(file, filters.format, filters.genMipMaps);
+            }
+            manager().load(file.path(), Texture.class, filters);
             manager().finishLoadingAsset(file.path());
             t = manager().get(file.path(), Texture.class);
         }
         return t;
+    }
+
+    private TextureParameter copyTextureParameter(TextureParameter source) {
+        TextureParameter copy = new TextureParameter();
+        copy.format = source.format;
+        copy.genMipMaps = source.genMipMaps;
+        copy.minFilter = source.minFilter;
+        copy.magFilter = source.magFilter;
+        copy.wrapU = source.wrapU;
+        copy.wrapV = source.wrapV;
+        return copy;
     }
 
     public ParticleEffect getEffect(FileHandle file) {
@@ -828,14 +852,22 @@ public class Assets implements Disposable {
         private int calcFonts() {
             if (!Forge.showFPS)
                 return 0;
-            if (fonts == null || fonts.isEmpty())
+            final int count = (fonts == null ? 0 : fonts.size()) + (cardFonts == null ? 0 : cardFonts.size());
+            if (count == 0)
                 return 0;
-            if (cSF == fonts.size())
+            if (cSF == count)
                 return cSFVal;
-            cSF = fonts.size();
+            cSF = count;
             int val = 0;
-            for (FSkinFont sf : fonts.values()) {
-                val += calcBitmapFont(sf.font);
+            if (fonts != null) {
+                for (FSkinFont sf : fonts.values()) {
+                    val += calcBitmapFont(sf.font);
+                }
+            }
+            if (cardFonts != null) {
+                for (FSkinFont sf : cardFonts.values()) {
+                    val += calcBitmapFont(sf.font);
+                }
             }
             cSFVal = val;
             return cSFVal;

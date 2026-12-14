@@ -1,11 +1,14 @@
 package forge.ai.simulation;
 
 import forge.ai.RunawayLoop;
+import forge.game.ability.AbilityFactory;
 import forge.game.ability.ApiType;
 import forge.game.card.Card;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
+import forge.game.keyword.Keyword;
 import forge.game.spellability.SpellAbility;
+import forge.game.staticability.StaticAbility;
 import forge.game.trigger.Trigger;
 import forge.game.zone.ZoneType;
 
@@ -64,7 +67,7 @@ public final class FlickerLoopPlan {
     }
 
     /** Whether the creature untaps a permanent of its controller's as it enters (the mode of a Deceiver Exarch or a Pestermite). */
-    private static boolean untapsAPermanent(final Card c) {
+    public static boolean untapsAPermanent(final Card c) {
         try {
             for (final Trigger t : c.getTriggers()) {
                 if (!"ChangesZone".equals(t.getParam("Mode")) || !"Battlefield".equals(t.getParam("Destination"))
@@ -77,6 +80,9 @@ public final class FlickerLoopPlan {
                 }
                 if (sa.getApi() == ApiType.Untap && untapsNonLand(sa.getParam("UntapType"), sa.getParam("ValidTgts"))) {
                     return true;
+                }
+                if (sa.getApi() == ApiType.TapOrUntap && untapsNonLand(null, sa.getParam("ValidTgts"))) {
+                    return true; // Pestermite: tap or untap target permanent
                 }
                 if (sa.getApi() == ApiType.GainControl && sa.hasParam("Untap") && untapsNonLand(null, sa.getParam("ValidTgts"))) {
                     return true; // Zealous Conscripts: untap target permanent and gain control of it
@@ -182,13 +188,116 @@ public final class FlickerLoopPlan {
         return c.getName().equals("Archaeomancer") || c.getName().equals("Mnemonic Wall");
     }
 
-    /** The big mana source that the trigger of a creature that has just flickered should untap, or null. */
-    public static Card untapTarget(final Player ai, final SpellAbility sa) {
-        final Card host = sa == null ? null : sa.getHostCard();
-        if (host == null || untapsMana(host) <= 0 || !lotusLoop(ai)) {
+    /**
+     * What the enter trigger of a creature (a Pestermite, an Exarch, a Breaching Hippocamp...) should untap: the big mana
+     * source when the creature can flicker itself (the Lotus loop), or else a tapped permanent of the AI's that makes hasty
+     * copies of a creature (Kiki-Jiki, a creature with Splinter Twin): each copy that enters untaps it, and it copies
+     * again. Null when the creature untaps nothing, or there is nothing worth it.
+     */
+    public static Card untapGoal(final Player ai, final Card host) {
+        if (ai == null || host == null) {
             return null;
         }
-        return lotus(ai);
+        if (untapsMana(host) > 0 && (lotusLoop(ai) || pairsAgain(ai, host))) {
+            return lotus(ai);
+        }
+        if (untapsAPermanent(host)) {
+            for (final Card c : ai.getCardsIn(ZoneType.Battlefield)) {
+                if (c.isTapped() && forge.ai.ability.TapOrUntapAi.isCopyEngine(c)) {
+                    return c;
+                }
+            }
+        }
+        return null;
+    }
+
+    /** The permanent that the trigger of a creature that has just entered should untap (see {@link #untapGoal}), or null. */
+    public static Card untapTarget(final Player ai, final SpellAbility sa) {
+        return untapGoal(ai, sa == null ? null : sa.getHostCard());
+    }
+
+    /**
+     * Whether the card makes a hasty copy of a creature for a tap: Kiki-Jiki's own ability, or the ability that Splinter
+     * Twin gives to the creature it enchants (the card in the library has only the static ability that grants it).
+     */
+    public static boolean hastyCopier(final Card c) {
+        if (c == null) {
+            return false;
+        }
+        for (final SpellAbility sa : c.getSpellAbilities()) {
+            if (sa.isActivatedAbility() && sa.getApi() == ApiType.CopyPermanent && sa.hasParam("AtEOT")
+                    && sa.getParamOrDefault("AddKeywords", "").contains("Haste")
+                    && sa.getPayCosts() != null && sa.getPayCosts().hasTapCost()) {
+                return true;
+            }
+        }
+        try {
+            for (final forge.game.staticability.StaticAbility st : c.getStaticAbilities()) {
+                final String granted = st.getParamOrDefault("AddAbility", "");
+                for (final String name : granted.split(" & ")) {
+                    final String sv = c.getSVar(name.trim());
+                    if (sv.startsWith("AB$ CopyPermanent") && sv.contains("AddKeywords$ Haste") && sv.contains("AtEOT$")
+                            && sv.contains("Cost$ T")) {
+                        return true;
+                    }
+                }
+            }
+        } catch (final RuntimeException e) {
+            return false;
+        }
+        return false;
+    }
+
+    /** Whether the creature's enter trigger exiles another creature of its controller's and returns it (Restoration Angel, Felidar Guardian). */
+    public static boolean flickersAnother(final Card c) {
+        try {
+            for (final Trigger t : c.getTriggers()) {
+                if (!"ChangesZone".equals(t.getParam("Mode")) || !"Battlefield".equals(t.getParam("Destination"))
+                        || !"Card.Self".equals(t.getParam("ValidCard"))) {
+                    continue;
+                }
+                boolean exiles = false;
+                boolean returns = false;
+                for (SpellAbility sa = t.ensureAbility(); sa != null; sa = sa.getSubAbility()) {
+                    if (sa.getApi() != ApiType.ChangeZone) {
+                        continue;
+                    }
+                    exiles |= "Battlefield".equals(sa.getParam("Origin")) && "Exile".equals(sa.getParam("Destination"))
+                            && String.valueOf(sa.getParam("ValidTgts")).contains("YouCtrl");
+                    returns |= "Battlefield".equals(sa.getParam("Destination"));
+                }
+                if (exiles && returns) {
+                    return true;
+                }
+            }
+        } catch (final RuntimeException e) {
+            return false;
+        }
+        return false;
+    }
+
+    /**
+     * Whether the creature, which has just come back and is not paired yet, can be paired again with a creature that gives both
+     * a flicker cheaper than what the untap gets back. Its enters trigger is aimed, and may resolve, before the soulbond one.
+     */
+    private static boolean pairsAgain(final Player ai, final Card host) {
+        if (!host.isInPlay() || host.isPaired()) {
+            return false;
+        }
+        for (final Card c : ai.getCreaturesInPlay()) {
+            if (c.equals(host) || c.isPaired() || !c.hasKeyword(Keyword.SOULBOND)) {
+                continue;
+            }
+            for (final StaticAbility st : c.getStaticAbilities()) {
+                final String name = st.getParam("AddAbility");
+                final String sv = name == null ? "" : c.getSVar(name);
+                if (sv.startsWith("AB$ ChangeZone") && sv.contains("Defined$ Self") && sv.contains("Destination$ Exile")
+                        && cmc(AbilityFactory.getAbility(sv, c)) < untapsMana(host)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static int cmc(final SpellAbility sa) {

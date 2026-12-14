@@ -41,7 +41,7 @@ public final class RogueCustomDeckGenerator {
     private static final int STARTING_SPELL_COUNT = 19;
     private static final int STARTING_LAND_COUNT = 14;
     private static final int STARTING_THEME_TARGET = 5;
-    private static final int MAX_STARTING_CMC = 6;
+    static final int MAX_STARTING_CMC = 6;
     private static final int MAX_STARTING_SUPPORT_BRACKET = 2;
     private static final int REWARD_POOL_SIZE = 180;
     private static final int MIN_REWARD_CREATURE_PERCENT = 30;
@@ -195,7 +195,7 @@ public final class RogueCustomDeckGenerator {
         }
     }
 
-    private static Map<String, List<Map.Entry<PaperCard, Integer>>> getSynergyMatrix() {
+    static Map<String, List<Map.Entry<PaperCard, Integer>>> getSynergyMatrix() {
         if (!CardRelationMatrixGenerator.cardPools.containsKey(DeckFormat.Commander.toString())) {
             try {
                 CardRelationMatrixGenerator.initializeFormat(DeckFormat.Commander);
@@ -206,7 +206,7 @@ public final class RogueCustomDeckGenerator {
         return CardRelationMatrixGenerator.cardPools.get(DeckFormat.Commander.toString());
     }
 
-    private static List<Map.Entry<PaperCard, Integer>> getCommanderSynergy(List<PaperCard> commanders,
+    static List<Map.Entry<PaperCard, Integer>> getCommanderSynergy(List<PaperCard> commanders,
             Map<String, List<Map.Entry<PaperCard, Integer>>> matrix) {
         if (matrix == null) {
             return ImmutableList.of();
@@ -318,22 +318,30 @@ public final class RogueCustomDeckGenerator {
         return names;
     }
 
+    record CommanderInfo(ColorSet colorIdentity, Set<String> commanderNames, Set<String> bracketNames) {
+        boolean isEligibleCard(PaperCard card) {
+            return DeckFormat.Commander.isLegalCard(card)
+                && card.getRules().getColorIdentity().hasNoColorsExcept(colorIdentity)
+                && !commanderNames.contains(card.getName());
+        }
+    }
+
+    static CommanderInfo getCommanderInfo(List<PaperCard> commanders) {
+        ColorSet colorIdentity = ColorSet.C;
+        Set<String> commanderNames = new HashSet<>();
+        Set<String> bracketNames = new HashSet<>();
+        for (PaperCard commander : commanders) {
+            colorIdentity = ColorSet.combine(colorIdentity, commander.getRules().getColorIdentity());
+            commanderNames.add(commander.getName());
+            bracketNames.addAll(CommanderBracketCalculator.getCardNames(commander));
+        }
+        return new CommanderInfo(colorIdentity, Set.copyOf(commanderNames), Set.copyOf(bracketNames));
+    }
+
     private static DeckGenerationContext prepareDeckGenerationContext(List<PaperCard> commanders,
             List<Map.Entry<PaperCard, Integer>> synergy) {
-        int colorMask = 0;
-        Set<String> commanderNames = new HashSet<>();
-        Set<String> completeNames = new HashSet<>();
-        for (PaperCard commander : commanders) {
-            colorMask |= commander.getRules().getColorIdentity().getColor();
-            commanderNames.add(commander.getName());
-            completeNames.addAll(CommanderBracketCalculator.getCardNames(commander));
-        }
-        ColorSet commanderColors = ColorSet.fromMask(colorMask);
-        Predicate<PaperCard> colorIdentity = card -> card.getRules().getColorIdentity()
-            .hasNoColorsExcept(commanderColors);
-        Predicate<PaperCard> eligible = card ->
-            DeckFormat.Commander.isLegalCard(card) && colorIdentity.test(card)
-                && !commanderNames.contains(card.getName());
+        CommanderInfo commanderInfo = getCommanderInfo(commanders);
+        Predicate<PaperCard> eligible = commanderInfo::isEligibleCard;
         String preferredEdition = commanders.get(0).getEdition();
         List<PaperCard> eligibleCards = new ArrayList<>(
             RogueConfig.getRandomCardsForEdition(eligible, preferredEdition));
@@ -351,7 +359,7 @@ public final class RogueCustomDeckGenerator {
         hints.removeAll(needs);
         ThemeMatches themeMatches = new ThemeMatches(needs, hints);
 
-        int commanderBracket = CommanderBracketCalculator.calculate(completeNames).getBracket();
+        int commanderBracket = CommanderBracketCalculator.calculate(commanderInfo.bracketNames()).getBracket();
         int maxBracket = Math.max(MAX_STARTING_SUPPORT_BRACKET, commanderBracket);
         List<Map.Entry<PaperCard, Integer>> rankedSynergy = new ArrayList<>(synergy);
         Collections.shuffle(rankedSynergy, MyRandom.getRandom());
@@ -378,13 +386,13 @@ public final class RogueCustomDeckGenerator {
                 generatedRewardCards, generatedLands);
         }
 
-        return new DeckGenerationContext(ImmutableList.copyOf(commanders), commanderColors,
+        return new DeckGenerationContext(ImmutableList.copyOf(commanders), commanderInfo.colorIdentity(),
             startingCards, startingByName, eligibleCards,
             eligibleByName, generatedSpells, generatedRewardCards, generatedLands,
             rankedSynergy, maxBracket, targetStartingCreatures, themeMatches);
     }
 
-    private static List<PaperCard> getStartingPrints(List<PaperCard> eligibleCards,
+    static List<PaperCard> getStartingPrints(List<PaperCard> eligibleCards,
             Predicate<PaperCard> eligible, String preferredEdition) {
         List<PaperCard> startingCards = new ArrayList<>();
         for (PaperCard card : eligibleCards) {
@@ -397,7 +405,7 @@ public final class RogueCustomDeckGenerator {
         return startingCards;
     }
 
-    private static Map<String, PaperCard> indexByName(List<PaperCard> cards) {
+    static Map<String, PaperCard> indexByName(List<PaperCard> cards) {
         Map<String, PaperCard> byName = new HashMap<>();
         for (PaperCard card : cards) {
             byName.putIfAbsent(card.getName(), card);
@@ -430,14 +438,7 @@ public final class RogueCustomDeckGenerator {
 
     private static Deck generatePartnerCommanderDeck(List<PaperCard> commanders,
             List<Map.Entry<PaperCard, Integer>> synergy, Map<String, PaperCard> eligibleByName, int maxBracket) {
-        // Match DeckgenUtil's weighted random ordering of synergy candidates.
-        List<Map.Entry<PaperCard, Integer>> weightedSynergy = new ArrayList<>(synergy);
-        Map<Map.Entry<PaperCard, Integer>, Double> sortKeys = new IdentityHashMap<>();
-        for (Map.Entry<PaperCard, Integer> entry : weightedSynergy) {
-            sortKeys.put(entry, Math.log(MyRandom.getRandom().nextDouble()) / Math.max(1, entry.getValue()));
-        }
-        weightedSynergy.sort(Comparator.comparingDouble(sortKeys::get).reversed());
-        List<PaperCard> synergyCards = getSynergyCards(weightedSynergy, eligibleByName);
+        List<PaperCard> synergyCards = getWeightedSynergyCards(synergy, eligibleByName);
         List<PaperCard> colorCards = new ArrayList<>(eligibleByName.values());
         Collections.shuffle(colorCards, MyRandom.getRandom());
         colorCards = colorCards.subList(0, Math.min(400, colorCards.size()));
@@ -452,6 +453,18 @@ public final class RogueCustomDeckGenerator {
             }
         }
         return null;
+    }
+
+    static List<PaperCard> getWeightedSynergyCards(List<Map.Entry<PaperCard, Integer>> synergy,
+            Map<String, PaperCard> eligibleByName) {
+        // Match DeckgenUtil's weighted random ordering of synergy candidates.
+        List<Map.Entry<PaperCard, Integer>> weightedSynergy = new ArrayList<>(synergy);
+        Map<Map.Entry<PaperCard, Integer>, Double> sortKeys = new IdentityHashMap<>();
+        for (Map.Entry<PaperCard, Integer> entry : weightedSynergy) {
+            sortKeys.put(entry, Math.log(MyRandom.getRandom().nextDouble()) / Math.max(1, entry.getValue()));
+        }
+        weightedSynergy.sort(Comparator.comparingDouble(sortKeys::get).reversed());
+        return getSynergyCards(weightedSynergy, eligibleByName);
     }
 
     private static List<PaperCard> limitCardsToCommanderBracket(List<PaperCard> cards,
@@ -475,7 +488,7 @@ public final class RogueCustomDeckGenerator {
         return candidates;
     }
 
-    private static Deck buildCommanderDeck(List<PaperCard> commanders, List<PaperCard> candidates) {
+    static Deck buildCommanderDeck(List<PaperCard> commanders, List<PaperCard> candidates) {
         PaperCard commander = commanders.get(0);
         PaperCard partner = commanders.size() == 2 ? commanders.get(1) : null;
         // The wrapper chooses its own partner; this builder keeps the selected command zone.
@@ -880,7 +893,7 @@ public final class RogueCustomDeckGenerator {
         return CommanderBracketCalculator.calculate(nextComplete).getBracket() <= maxBracket;
     }
 
-    private static int fixingColors(PaperCard land, ColorSet commanderColors) {
+    static int fixingColors(PaperCard land, ColorSet commanderColors) {
         if (land.getRules().getOracleText().toLowerCase(Locale.ROOT).contains("any color")) {
             return commanderColors.countColors();
         }

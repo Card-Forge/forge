@@ -3,6 +3,7 @@ package forge.ai.simulation;
 import com.google.common.collect.ArrayListMultimap;
 import forge.ai.ComputerUtilAbility;
 import forge.ai.ComputerUtilCard;
+import forge.ai.ComputerUtilCost;
 import forge.game.GameObject;
 import forge.game.ability.AbilityUtils;
 import forge.game.ability.ApiType;
@@ -71,7 +72,7 @@ public class PossibleTargetSelector {
 
         SimilarTargetSkipper skipper = new SimilarTargetSkipper();
         for (GameObject o : tgt.getAllCandidates(targetingSa)) {
-            if (pointlessCounterTarget(player, o) || pointlessUnpromisedGiftTarget(player, o)) {
+            if (sacrificedAsCost(o) || pointlessCounterTarget(player, o) || pointlessUnpromisedGiftTarget(player, o)) {
                 continue;
             }
             if (maxTargets == 1 && skipper.shouldSkipTarget(o)) {
@@ -79,6 +80,16 @@ public class PossibleTargetSelector {
             }
             validTargets.add(o);
         }
+    }
+
+    /**
+     * The host of an ability that sacrifices itself as a cost (Armor Thrull) is gone when the ability resolves, so
+     * targeting it only makes the ability fizzle. It must also be dropped before the {@link SimilarTargetSkipper} sees
+     * it: with three identical Thrulls the skipper keeps the first one it meets and drops the others as duplicates, and
+     * when that first one is the sacrificed host no real target is left.
+     */
+    private boolean sacrificedAsCost(final GameObject o) {
+        return o.equals(sa.getHostCard()) && ComputerUtilCost.isSacrificeSelfCost(sa.getPayCosts());
     }
 
     /**

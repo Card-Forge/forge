@@ -41,11 +41,69 @@ import forge.util.collect.FCollectionView;
 
 public class DrawAi extends SpellAbilityAi {
 
+    /**
+     * Asmodeus the Archfiend: the draws exile the top cards face down instead, and returning them costs as much life.
+     * Drawing is refused when the library would run low or the cards already exiled with it, plus these, would cost more
+     * than the life the AI can spare. The AI keeps {@link LifeDrawGuard#LIFE_FLOOR} (eight) life in reserve on top of that:
+     * the same floor Griselbrand's life payment uses, so that the AI is not left in burn or attack range once the cards come
+     * back, and the library keeps three cards beyond the draw so that it is not decked by the draw.
+     */
+    public static boolean drawsIntoExile(final Player ai, final SpellAbility sa) {
+        if (sa.usesTargeting() || !"You".equals(sa.getParamOrDefault("Defined", "You"))) {
+            return false;
+        }
+        for (final Card c : ai.getCardsIn(ZoneType.Battlefield)) {
+            for (final forge.game.replacement.ReplacementEffect re : c.getReplacementEffects()) {
+                if (re.getMode() != forge.game.replacement.ReplacementType.Draw || !re.hasParam("ReplaceWith")) {
+                    continue;
+                }
+                final String svar = c.getSVar(re.getParam("ReplaceWith"));
+                if (!svar.contains("Destination$ Exile")) {
+                    continue;
+                }
+                final int cards = AbilityUtils.calculateAmount(sa.getHostCard(), sa.getParamOrDefault("NumCards", "1"), sa);
+                final int exiled = forge.game.card.CardLists.filter(ai.getCardsIn(ZoneType.Exile),
+                        forge.game.card.CardPredicates.isExiledWith(c)).size();
+                if (ai.getCardsIn(ZoneType.Library).size() < cards + 3 || ai.getLife() < exiled + cards + LifeDrawGuard.LIFE_FLOOR) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static final String PEACE_IN_OUR_TIME = "PeaceInOurTime";
+    // peace counters that win the game at the upkeep
+    private static final int PEACE_WINNING_COUNTERS = 12;
+
+    // draw unless the attack is lethal, worth more than a card, or the counter would let an opponent win
+    private static boolean refusesPeaceInOurTime(final Player ai, final SpellAbility sa) {
+        return PEACE_IN_OUR_TIME.equals(sa.getParam("AILogic")) && !peaceInOurTimeDraw(ai, sa);
+    }
+
+    private static boolean peaceInOurTimeDraw(final Player ai, final SpellAbility sa) {
+        final Card host = sa.getHostCard();
+        // judge the attack on the opponent combat would pick
+        final Player defender = AiAttackController.choosePreferredDefenderPlayer(ai, true);
+        final boolean thisTurn = ai.getGame().getPhaseHandler().isPlayerTurn(ai);
+        if (AttackRestrictionDeal.attackIsLethal(ai, defender, thisTurn)) {
+            return false;
+        }
+        final Player controller = host.getController();
+        if (host.getCounters(CounterEnumType.PEACE) + 1 >= PEACE_WINNING_COUNTERS) {
+            return controller.equals(ai) || !controller.isOpponentOf(ai);
+        }
+        return AttackRestrictionDeal.worthTakingForGlobalAttackRestriction(ai, defender, thisTurn);
+    }
+
     /* (non-Javadoc)
      * @see forge.ai.SpellAbilityAi#checkApiLogic(forge.game.player.Player, forge.game.spellability.SpellAbility)
      */
     @Override
     protected AiAbilityDecision checkApiLogic(Player ai, SpellAbility sa) {
+        if (refusesPeaceInOurTime(ai, sa)) {
+            return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
+        }
         Card hostCard = sa.getHostCard();
         PhaseHandler ph = ai.getGame().getPhaseHandler();
         boolean aboutToBeMyTurn = ph.isPlayerNextTurn(ai) && ph.is(PhaseType.END_OF_TURN);
@@ -59,6 +117,10 @@ public class DrawAi extends SpellAbilityAi {
             if (player != null && player.isOpponentOf(ai) && !killsOpponent(ai, player, sa)) {
                 return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
             }
+        }
+
+        if (drawsIntoExile(ai, sa)) {
+            return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
         }
 
         if (ComputerUtil.playImmediately(ai, sa)) {
@@ -199,6 +261,9 @@ public class DrawAi extends SpellAbilityAi {
     protected boolean checkPhaseRestrictions(Player ai, SpellAbility sa, PhaseHandler ph, String logic) {
         if (drawsThroughDoomsdayPile(ai, sa)) {
             return true;
+        }
+        if (logic.equals(PEACE_IN_OUR_TIME)) {
+            return true; // timed by the card: the choice comes at the beginning of combat and is decided in checkApiLogic
         }
         if (logic.equals("VeilOfSummer")) {
             return SpecialCardAi.VeilOfSummer.consider(ai, sa); // this is more of a counterspell than a true draw card, so it's timed by the card-specific logic
@@ -627,6 +692,10 @@ public class DrawAi extends SpellAbilityAi {
 
     @Override
     protected AiAbilityDecision doTriggerNoCost(Player ai, SpellAbility sa, boolean mandatory) {
+        // triggers skip checkApiLogic, so decide the draw here too
+        if (refusesPeaceInOurTime(ai, sa)) {
+            return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
+        }
         if (targetAI(ai, sa, mandatory)) {
             return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
         }
