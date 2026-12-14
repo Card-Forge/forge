@@ -53,6 +53,11 @@ public class IncrementalUpdaterTest {
             String name = exchange.getRequestURI().getPath().substring(1);
             String range = exchange.getRequestHeaders().getFirst("Range");
             requests.add(name + (range == null ? "" : " " + range));
+            if (!new File(server, name).isFile()) {
+                exchange.sendResponseHeaders(404, -1);
+                exchange.close();
+                return;
+            }
             byte[] data = Files.readAllBytes(new File(server, name).toPath());
             int status = 200;
             if (range != null && ranges) {
@@ -208,6 +213,17 @@ public class IncrementalUpdaterTest {
         publish(map("res/a.txt", "alpha"), map("a/card.txt", "one"));
         ranges = false;
         Assert.assertThrows(HttpSource.RangeNotSupportedException.class, this::update);
+    }
+
+    /** A missing archive is reported so the caller can fall back, and nothing is changed. */
+    @Test
+    public void reportsMissingArchive() throws IOException {
+        publish(map("res/a.txt", "alpha"), map("a/card.txt", "one"));
+        Assert.assertTrue(new File(server, "cardsfolder.zip").delete());
+
+        Assert.assertThrows(HttpSource.RangeNotSupportedException.class, this::update);
+        Assert.assertFalse(new File(install, "res/a.txt").exists());
+        Assert.assertFalse(updater().wasInterrupted());
     }
 
     /** A manifest cannot name files outside the install folder. */

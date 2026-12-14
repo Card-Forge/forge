@@ -7,7 +7,7 @@ import java.net.Proxy;
 import java.net.URL;
 
 public final class HttpSource implements RemoteSource {
-    // The server answered a range request with something else, so only a full download will work.
+    // The server cannot supply part of a published file, so only a full download will work.
     public static final class RangeNotSupportedException extends IOException {
         private static final long serialVersionUID = 1L;
 
@@ -41,6 +41,11 @@ public final class HttpSource implements RemoteSource {
         if (code == HttpURLConnection.HTTP_OK) {
             conn.disconnect();
             throw new RangeNotSupportedException("Server ignored the range request for " + name);
+        }
+        // A build can publish the manifest without one of the archives it points into.
+        if (code == HttpURLConnection.HTTP_NOT_FOUND || code == HttpURLConnection.HTTP_GONE) {
+            conn.disconnect();
+            throw new RangeNotSupportedException("Published file is missing: " + name);
         }
         if (code != HttpURLConnection.HTTP_PARTIAL) {
             throw new IOException("HTTP " + code + " for " + name);
