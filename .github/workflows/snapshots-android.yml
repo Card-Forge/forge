@@ -45,6 +45,9 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
           cache: 'maven'
+          cache-dependency-path: |
+            **/pom.xml
+            .github/workflows/snapshots-android.yml
           server-id: cardforge-repo
           server-username: ${{ secrets.FTP_USERNAME }}
           server-password: ${{ secrets.FTP_PASSWORD }}
@@ -103,6 +106,8 @@ jobs:
           mkdir upload
           mv /home/runner/work/forge/forge/forge-gui-android/target/*-signed-aligned.apk upload/
           mv /home/runner/work/forge/forge/forge-gui-android/target/assets.zip upload/
+          mv /home/runner/work/forge/forge/forge-gui-android/target/cardsfolder.zip upload/
+          mv /home/runner/work/forge/forge/forge-gui-android/target/assets.manifest.gz upload/
           mv /home/runner/work/forge/forge/forge-gui-android/target/classes/assets/version.txt upload/
           cd upload
           ls

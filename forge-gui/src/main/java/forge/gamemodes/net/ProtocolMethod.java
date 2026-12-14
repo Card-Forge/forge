@@ -58,6 +58,9 @@ public enum ProtocolMethod implements IHasForgeLog {
     showOptionDialog    (Mode.SERVER, Integer.TYPE, String.class, String.class, FSkinProp.class, List/*String*/.class, Integer.TYPE),
     showInputDialog     (Mode.SERVER, String.class, String.class, String.class, FSkinProp.class, String.class, List/*String*/.class, Boolean.TYPE),
     confirm             (Mode.SERVER, Boolean.TYPE, CardView.class, String.class, Boolean.TYPE, List/*String*/.class),
+    confirmWithCards    (Mode.SERVER, Boolean.TYPE, CardView.class, List/*CardView*/.class, String.class, Boolean.TYPE, List/*String*/.class),
+    showAffectedCards   (Mode.SERVER, Void.TYPE, PlayerView.class, CardView.class, List/*CardView*/.class, String.class),
+    hideAffectedCards   (Mode.SERVER, Void.TYPE),
     getChoices          (Mode.SERVER, List.class, String.class, Integer.TYPE, Integer.TYPE, List.class, List.class, FSerializableFunction.class),
     order               (Mode.SERVER, OrderResult.class, String.class, String.class, Integer.TYPE, Integer.TYPE, List.class, List.class, CardView.class, Boolean.TYPE, Boolean.TYPE),
     sideboard           (Mode.SERVER, List.class, CardPool.class, CardPool.class, String.class),
@@ -95,8 +98,6 @@ public enum ProtocolMethod implements IHasForgeLog {
     reorderHand               (Mode.CLIENT, Void.TYPE, CardView.class, Integer.TYPE),
     requestResync             (Mode.CLIENT, Void.TYPE),
     sendYieldUpdate           (Mode.CLIENT, Void.TYPE, YieldUpdate.class),
-    setRememberedActions      (Mode.MACRO, Void.TYPE),
-    nextRememberedAction      (Mode.MACRO, Void.TYPE),
     repeatRememberedActions   (Mode.MACRO, Void.TYPE);
 
     private enum Mode {

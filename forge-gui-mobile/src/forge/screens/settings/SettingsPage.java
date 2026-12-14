@@ -6,7 +6,7 @@ import forge.Forge;
 import forge.Graphics;
 import forge.MulliganDefs;
 import forge.StaticData;
-import forge.adventure.util.Config;
+import forge.adventure.util.WindowMode;
 import forge.ai.AiProfileUtil;
 import forge.assets.*;
 import forge.game.GameLogEntryType;
@@ -40,6 +40,8 @@ import forge.util.Lang;
 import forge.util.Utils;
 
 import java.util.*;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 public class SettingsPage extends TabPage<SettingsScreen> {
     private final FTextField txtSearch = add(new FTextField());
@@ -122,6 +124,13 @@ public class SettingsPage extends TabPage<SettingsScreen> {
                 }
             };
         lstSettings.addItem(settingCJKFonts, 0);
+        final Set<String> systemFonts = Forge.getDeviceAdapter().getSystemFonts().keySet();
+        if (!systemFonts.isEmpty() && !FSkinFont.usesCjkFont()) { //a CJK language draws with its own font
+            lstSettings.addItem(new SystemFontSetting(FPref.UI_FONT_FAMILY, Forge.getLocalizer().getMessage("cbpFontFamily"),
+                Forge.getLocalizer().getMessage("nlFontFamily"), systemFonts), 0);
+            lstSettings.addItem(new SystemFontSetting(FPref.UI_CARD_IMAGE_RENDER_FONT_FAMILY, Forge.getLocalizer().getMessage("cbpCardTextFontFamily"),
+                Forge.getLocalizer().getMessage("nlCardTextFontFamily"), systemFonts), 0);
+        }
         if (GuiBase.isAndroid()) {
             lstSettings.addItem(new BooleanSetting(FPref.UI_LANDSCAPE_MODE,
                 Forge.getLocalizer().getMessage("lblLandscapeMode"),
@@ -144,15 +153,21 @@ public class SettingsPage extends TabPage<SettingsScreen> {
                 Forge.getLocalizer().getMessage("lblMinimizeScreenLock"),
                 Forge.getLocalizer().getMessage("nlMinimizeScreenLock")), 0);*/
         } else {
-            //fullscreen
-            lstSettings.addItem(new BooleanSetting(FPref.UI_FULLSCREEN_MODE,
-                Forge.getLocalizer().getMessage("lblFullScreenMode"),
-                Forge.getLocalizer().getMessage("nlFullScreenMode")) {
+            //windowed, fullscreen or borderless fullscreen, stored as two settings, see WindowMode
+            lstSettings.addItem(new CustomSelectSetting(FPref.UI_FULLSCREEN_MODE,
+                Forge.getLocalizer().getMessage("lblDisplayMode"),
+                Forge.getLocalizer().getMessage("nlDisplayMode"),
+                WindowMode.getAvailableLabels()) {
                     @Override
-                    public void select() {
-                        super.select();
-                        Config.instance().getSettingData().fullScreen = FModel.getPreferences().getPrefBoolean(FPref.UI_FULLSCREEN_MODE);
-                        Config.instance().saveSettings();
+                    protected String getCurrentValue() {
+                        return WindowMode.getCurrent().getLabel();
+                    }
+                    @Override
+                    public void valueChanged(String newValue) {
+                        WindowMode mode = WindowMode.fromLabel(newValue);
+                        if (mode != null) {
+                            mode.apply();
+                        }
                     }
                 }, 0);
             lstSettings.addItem(new BooleanSetting(FPref.UI_KEEP_MOUSE_IN_FULLSCREEN,
@@ -1035,19 +1050,23 @@ public class SettingsPage extends TabPage<SettingsScreen> {
             Forge.openScreen(new CustomSelectScreen());
         }
 
+        //the option shown as selected; override when the value isn't stored in this one preference
+        protected String getCurrentValue() {
+            if(pref instanceof FPref) {
+                return FModel.getPreferences().getPref((FPref) pref);
+            } else if(pref instanceof ForgeNetPreferences.FNetPref) {
+                return FModel.getNetPreferences().getPref((ForgeNetPreferences.FNetPref) pref);
+            }
+            return null;
+        }
+
         private class CustomSelectScreen extends FScreen {
             private final FList<String> lstOptions;
             private final String currentValue;
 
             private CustomSelectScreen() {
                 super("Select " + label.substring(0, label.length() - 1));
-                if(pref instanceof FPref) {
-                    currentValue = FModel.getPreferences().getPref((FPref) pref);
-                } else if(pref instanceof ForgeNetPreferences.FNetPref) {
-                    currentValue = FModel.getNetPreferences().getPref((ForgeNetPreferences.FNetPref) pref);
-                } else {
-                    currentValue = null;
-                }
+                currentValue = getCurrentValue();
                 lstOptions = add(new FList<>(options));
                 lstOptions.setListItemRenderer(new FList.DefaultListItemRenderer<String>() {
                     @Override
@@ -1096,15 +1115,49 @@ public class SettingsPage extends TabPage<SettingsScreen> {
 
         @Override
         public void drawPrefValue(Graphics g, FSkinFont font, FSkinColor color, float x, float y, float w, float h) {
-            String value;
-            if(pref instanceof FPref) {
-                value = FModel.getPreferences().getPref((FPref)pref);
-            } else if(pref instanceof ForgeNetPreferences.FNetPref) {
-                value = FModel.getNetPreferences().getPref((ForgeNetPreferences.FNetPref)pref);
-            } else {
-                value = "";
+            String value = getCurrentValue();
+            g.drawText(value == null ? "" : value, font, color, x, y, w, h, false, Align.right, false);
+        }
+    }
+
+    //an installed font, or the font of the skin when none is chosen or the chosen one isn't installed
+    private class SystemFontSetting extends CustomSelectSetting {
+        private final Set<String> fonts;
+
+        SystemFontSetting(FPref pref0, String label0, String description0, Set<String> fonts0) {
+            super(pref0, label0, description0, Stream.concat(Stream.of(Forge.getLocalizer().getMessage("lblDefault")), fonts0.stream()).collect(Collectors.toList()));
+            fonts = fonts0;
+        }
+
+        @Override
+        protected String getCurrentValue() {
+            final String family = super.getCurrentValue();
+            return fonts.contains(family) ? family : Forge.getLocalizer().getMessage("lblDefault");
+        }
+
+        @Override
+        public void valueChanged(String newValue) {
+            final String family = fonts.contains(newValue) ? newValue : "";
+            final String warning = family.isEmpty() ? null : FSkinFont.getMissingCharactersWarning(Forge.getDeviceAdapter().getSystemFonts().get(family));
+            if (warning == null) {
+                apply(family);
+                return;
             }
-            g.drawText(value, font, color, x, y, w, h, false, Align.right, false);
+            FOptionPane.showConfirmDialog(warning, family, Forge.getLocalizer().getMessage("lblApplyAnyway"), Forge.getLocalizer().getMessage("lblCancel"), result -> {
+                if (result) {
+                    apply(family);
+                }
+            });
+        }
+
+        private void apply(String family) {
+            super.valueChanged(family);
+            FOptionPane.showConfirmDialog(Forge.getLocalizer().getMessage("lblRestartForgeDescription"), Forge.getLocalizer().getMessage("lblRestartForge"),
+                Forge.getLocalizer().getMessage("lblRestart"), Forge.getLocalizer().getMessage("lblLater"), result -> {
+                    if (result) {
+                        Forge.restart(true);
+                    }
+                });
         }
     }
 

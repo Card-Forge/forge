@@ -10,6 +10,7 @@ import java.awt.Paint;
 import java.awt.Rectangle;
 import java.awt.Shape;
 import java.awt.RenderingHints;
+import java.awt.font.FontRenderContext;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.Ellipse2D;
 import java.awt.image.BufferedImage;
@@ -36,9 +37,11 @@ import forge.card.mana.ManaCost;
 import forge.game.card.CardView;
 import forge.game.card.CardView.CardStateView;
 import forge.gui.GuiBase;
+import forge.gui.GuiUtils;
 import forge.gui.card.CardDetailUtil;
 import forge.gui.card.CardDetailUtil.DetailColors;
 import forge.gui.card.CardTextRows;
+import forge.gui.util.FontCharacters;
 import forge.localinstance.properties.ForgePreferences.FPref;
 import forge.localinstance.skin.FSkinProp;
 import forge.model.FModel;
@@ -55,12 +58,15 @@ public class FCardImageRenderer {
     private static final float NAME_BOX_TINT = 0.2f;
     private static final float TEXT_BOX_TINT = 0.1f;
     private static final float PT_BOX_TINT = 0.2f;
+    /** The widest a set logo may be drawn, as a multiple of its height. */
+    private static final float MAX_SET_LOGO_ASPECT = 2f;
     private static float CARD_ART_RATIO;
     private static int PT_BOX_WIDTH, HEADER_PADDING, TYPE_PADDING, BLACK_BORDER_THICKNESS, BOX_LINE_THICKNESS;
     private static int ART_INSET, OUTER_BORDER_THICKNESS;
     private static Font NAME_FONT, TYPE_FONT, TEXT_FONT, REMINDER_FONT, PT_FONT, ARTIST_FONT;
     private static int NAME_SIZE, TYPE_SIZE, TEXT_SIZE, REMINDER_SIZE, PT_SIZE, ARTIST_SIZE;
     private static Map<Font, Font[]> cachedFonts;
+    private static float chosenFontScale;
     private static Color TEXT_COLOR;
 
     private static BreakIterator boundary;
@@ -91,8 +97,20 @@ public class FCardImageRenderer {
                 REMINDER_FONT = new Font(Font.SERIF, Font.ITALIC, 24);
             }
         }
-        PT_FONT = NAME_FONT;
         ARTIST_FONT = new Font(Font.SERIF, Font.BOLD, 20);
+        final Font chosen = GuiUtils.getPreferredFont(FPref.UI_CARD_IMAGE_RENDER_FONT_FAMILY);
+        float scale = 1;
+        if (chosen != null) {
+            final Font defaultNameFont = NAME_FONT;
+            NAME_FONT = chosen.deriveFont(NAME_FONT.getStyle(), NAME_FONT.getSize());
+            scale = getScaleToMatch(defaultNameFont, NAME_FONT);
+            TYPE_FONT = chosen.deriveFont(TYPE_FONT.getStyle(), TYPE_FONT.getSize());
+            TEXT_FONT = chosen.deriveFont(TEXT_FONT.getStyle(), TEXT_FONT.getSize());
+            REMINDER_FONT = chosen.deriveFont(REMINDER_FONT.getStyle(), REMINDER_FONT.getSize());
+            ARTIST_FONT = chosen.deriveFont(ARTIST_FONT.getStyle(), ARTIST_FONT.getSize());
+        }
+        PT_FONT = NAME_FONT;
+        chosenFontScale = scale;
 
         float screenScale = GuiBase.getInterface().getScreenScale();
         int arrayMultiplier = Math.round(2 * screenScale);
@@ -147,12 +165,26 @@ public class FCardImageRenderer {
         }
     }
 
+    //Smaller for a wider font. Bigger for a narrower one, but only until its capitals are as tall as the default font's,
+    //as the card boxes are sized for the default font.
+    private static float getScaleToMatch(final Font defaultFont, final Font chosenFont) {
+        final FontRenderContext frc = new FontRenderContext(null, true, true);
+        final double widthRatio = defaultFont.getStringBounds(FontCharacters.WIDTH_SAMPLE, frc).getWidth()
+                / chosenFont.getStringBounds(FontCharacters.WIDTH_SAMPLE, frc).getWidth();
+        final double capRatio = getCapHeight(defaultFont, frc) / getCapHeight(chosenFont, frc);
+        return (float) Math.min(widthRatio, Math.max(1, capRatio));
+    }
+
+    private static double getCapHeight(final Font font, final FontRenderContext frc) {
+        return font.createGlyphVector(frc, "H").getVisualBounds().getHeight();
+    }
+
     private static Font getFontBySize(Font orgFont, int newSize) {
-        if (newSize == orgFont.getSize())
+        if (newSize == orgFont.getSize() && chosenFontScale == 1)
             return orgFont;
         Font font = cachedFonts.get(orgFont)[newSize];
         if (font == null) {
-            font = orgFont.deriveFont((float)newSize);
+            font = orgFont.deriveFont(newSize * chosenFontScale);
             cachedFonts.get(orgFont)[newSize] = font;
         }
         return font;
@@ -229,13 +261,13 @@ public class FCardImageRenderer {
                 int halfWidth = Math.round(360 * ratio);
                 CARD_ART_RATIO = 2.719f;
                 updateAreaSizes(ratio, ratio);
-                drawCardStateImage(g, leftState, leftText, width, halfHeight, leftArt);
+                drawCardStateImage(g, leftState, leftText, width, halfHeight, leftArt, true);
                 CARD_ART_RATIO = 1.714f;
                 int widthAdjust = OUTER_BORDER_THICKNESS;
                 int heightAdjust = OUTER_BORDER_THICKNESS + PT_SIZE / 2;
                 g.translate((double) width - widthAdjust, (double)halfWidth);
                 g.rotate(Math.PI / 2.);
-                drawCardStateImage(g, rightState, rightText, height - halfWidth - heightAdjust, width, rightArt);
+                drawCardStateImage(g, rightState, rightText, height - halfWidth - heightAdjust, width, rightArt, false);
             } else {
                 if (art != null) {
                     leftArt = art.getSubimage(0, 0, art.getWidth() / 2, art.getHeight());
@@ -248,11 +280,11 @@ public class FCardImageRenderer {
                 AffineTransform tf = g.getTransform();
                 g.translate(0., (double)(height - widthAdjust));
                 g.rotate(-Math.PI / 2.);
-                drawCardStateImage(g, leftState, leftText, heightAdjust / 2, width + widthAdjust, leftArt);
+                drawCardStateImage(g, leftState, leftText, heightAdjust / 2, width + widthAdjust, leftArt, false);
                 g.setTransform(tf);
                 g.translate(0., (double)(heightAdjust / 2));
                 g.rotate(-Math.PI / 2.);
-                drawCardStateImage(g, rightState, rightText, heightAdjust / 2, width + widthAdjust, rightArt);
+                drawCardStateImage(g, rightState, rightText, heightAdjust / 2, width + widthAdjust, rightArt, true);
             }
         } else if (card.isFlipCard()) {
             boolean needTranslation = !card.isToken() || card.getCloneOrigin() != null;
@@ -286,12 +318,13 @@ public class FCardImageRenderer {
                 CARD_ART_RATIO = (float)art.getWidth() / (float)art.getHeight();
             }
             updateAreaSizes(ratio, ratio);
-            drawCardStateImage(g, state, text, width, height, art);
+            drawCardStateImage(g, state, text, width, height, art, true);
         }
         g.dispose();
     }
 
-    private static void drawCardStateImage(Graphics2D g, CardStateView state, String text, int w, int h, BufferedImage art) {
+    private static void drawCardStateImage(Graphics2D g, CardStateView state, String text, int w, int h, BufferedImage art,
+                                           boolean showSetSymbol) {
         int x = 0, y = 0;
 
         //determine colors for borders
@@ -325,11 +358,14 @@ public class FCardImageRenderer {
 
         // Adjust layout for Saga, Class, Case and Dungeon cards
         boolean isSaga = state.getType().hasSubtype("Saga");
+        boolean sagaCreatureLayout = isSaga && state.isCreature();
         boolean isClass = state.getType().hasSubtype("Class") || state.getType().hasSubtype("Case");
         boolean isDungeon = state.getType().isDungeon();
+        StringBuilder sagaFooterText = null;
         if (isSaga || isClass || isDungeon) {
-            // Move type line to the bottom
-            typeY = ptY - Math.round(typeBoxHeight * 1.2f);
+            // Move type line to the bottom. A creature Saga also reserves the lower rules section,
+            // but ptY itself stays unchanged so the P/T badge keeps its original anchor.
+            typeY = ptY - Math.round(typeBoxHeight * 1.2f) - (sagaCreatureLayout ? ptBoxHeight : 0);
             if (!isDungeon)
                 artWidth = artWidth / 2;
             artHeight = typeY - artY;
@@ -437,15 +473,21 @@ public class FCardImageRenderer {
             Color[] textBoxColors = tintColors(Color.WHITE, colors, TEXT_BOX_TINT);
             int textX = x + ART_INSET + (isClass ? artWidth : 0);
             // Station levels, loyalty abilities, Saga chapters and Class levels get a badge on the left of their text
-            List<CardTextRows.Row> rows = isDungeon ? Collections.<CardTextRows.Row>emptyList() : CardTextRows.parse(state, text);
+            sagaFooterText = sagaCreatureLayout ? new StringBuilder() : null;
+            List<CardTextRows.Row> rows = isDungeon ? Collections.<CardTextRows.Row>emptyList()
+                    : sagaCreatureLayout ? CardTextRows.parseSagaCreatureRows(state, text, sagaFooterText)
+                    : CardTextRows.parse(state, text);
             if (rows.isEmpty()) {
-                drawTextBox(g, state, text, textBoxColors, textX, textY, artWidth, textBoxHeight, ptBoxHeight > 0 ? 1 : 0);
+                drawTextBox(g, state, text, textBoxColors, textX, textY, artWidth, textBoxHeight,
+                        ptBoxHeight > 0 && !sagaCreatureLayout ? 1 : 0);
             } else {
-                drawTextBoxRows(g, state, rows, textBoxColors, colors, textX, textY, artWidth, textBoxHeight, ptBoxHeight > 0);
+                drawTextBoxRows(g, state, rows, textBoxColors, colors, textX, textY, artWidth, textBoxHeight,
+                        ptBoxHeight > 0 && !sagaCreatureLayout);
             }
 
-            //draw P/T box
-            if (ptBoxHeight > 0) {
+            // The creature-Saga P/T box is drawn after the type line and footer below, at the same
+            // ptY coordinate it would have used in the original layout.
+            if (ptBoxHeight > 0 && !sagaCreatureLayout) {
                 Color[] ptColors = tintColors(Color.WHITE, colors, PT_BOX_TINT);
                 ptY -= ptBoxHeight / 2;
                 drawPTBox(g, state, null, ptColors, x, ptY, w, ptBoxHeight);
@@ -457,7 +499,22 @@ public class FCardImageRenderer {
         drawHeader(g, state, headerColors, x, y, w, headerHeight, true, true);
 
         //draw type line
-        drawTypeLine(g, state, headerColors, x, typeY, w, typeBoxHeight, 0, true, true);
+        drawTypeLine(g, state, headerColors, x, typeY, w, typeBoxHeight, 0, showSetSymbol, true);
+
+        if (sagaCreatureLayout) {
+            // This is the printed full-width rectangular footer below the type line. It remains
+            // present when the card has no non-chapter abilities, just as on the physical card.
+            final int footerX = x + ART_INSET;
+            final int footerY = typeY + typeBoxHeight;
+            final int footerWidth = w - 2 * ART_INSET;
+            final int footerHeight = Math.max(ptY - footerY, 1);
+            final Color[] footerColors = tintColors(Color.WHITE, colors, TEXT_BOX_TINT);
+            drawTextBox(g, state, sagaFooterText == null ? "" : sagaFooterText.toString(),
+                    footerColors, footerX, footerY, footerWidth, footerHeight, 0);
+
+            final Color[] ptColors = tintColors(Color.WHITE, colors, PT_BOX_TINT);
+            drawPTBox(g, state, null, ptColors, x, ptY - ptBoxHeight / 2, w, ptBoxHeight);
+        }
     }
 
     private static void drawFlipCardImage(Graphics2D g, CardStateView state, String text, CardStateView flipState, String flipText, int w, int h, BufferedImage art) {
@@ -746,12 +803,21 @@ public class FCardImageRenderer {
 
         w -= adjust;
 
-        //draw square icon for rarity
+        //draw set logo, or else the square icon for rarity
         if (drawRarity) {
             int iconSize = Math.round(h * 0.9f);
             int iconPadding = (h - iconSize) / 2;
-            w -= iconSize + iconPadding * 2;
-            if (state.getRarity() == null) {
+            final BufferedImage logo = SetLogos.get(state.getSetCode());
+            // a logo is as high as the icon and as wide as it is, up to a limit: M11 is twice as wide as high
+            int iconWidth = iconSize;
+            if (logo != null) {
+                iconWidth = Math.round(Math.min(iconSize * (float) logo.getWidth() / logo.getHeight(),
+                        iconSize * MAX_SET_LOGO_ASPECT));
+            }
+            w -= iconWidth + iconPadding * 2;
+            if (logo != null) {
+                SetLogos.draw(g, logo, x + w + iconPadding, y + (h - iconSize + 1) / 2, iconWidth, iconSize);
+            } else if (state.getRarity() == null) {
                 FSkin.drawImage(g, FSkin.getImage(FSkinProp.IMG_SETLOGO_SPECIAL), x + w + iconPadding, y + (h - iconSize + 1) / 2, iconSize, iconSize);
             } else if (state.getRarity() == CardRarity.Special ) {
                 FSkin.drawImage(g, FSkin.getImage(FSkinProp.IMG_SETLOGO_SPECIAL), x + w + iconPadding, y + (h - iconSize + 1) / 2, iconSize, iconSize);
@@ -1157,15 +1223,22 @@ public class FCardImageRenderer {
         }
         else { return; }
 
-        Font font = getFontBySize(PT_FONT, PT_SIZE);
-        FontMetrics metrics = g.getFontMetrics(font);
-        int padding = PT_SIZE / 4;
-        int totalPieceWidth = -padding;
+        int size = PT_SIZE;
+        int totalPieceWidth;
         int[] pieceWidths = new int[pieces.size()];
-        for (int i = 0; i < pieces.size(); i++) {
-            int pieceWidth = metrics.stringWidth(pieces.get(i)) + padding;
-            pieceWidths[i] = pieceWidth;
-            totalPieceWidth += pieceWidth;
+        while (true) {
+            FontMetrics metrics = g.getFontMetrics(getFontBySize(PT_FONT, size));
+            int padding = size / 4;
+            totalPieceWidth = -padding;
+            for (int i = 0; i < pieces.size(); i++) {
+                int pieceWidth = metrics.stringWidth(pieces.get(i)) + padding;
+                pieceWidths[i] = pieceWidth;
+                totalPieceWidth += pieceWidth;
+            }
+            if (totalPieceWidth <= PT_BOX_WIDTH || size <= 8) {
+                break;
+            }
+            size--;
         }
         x += w - PT_BOX_WIDTH;
         w = PT_BOX_WIDTH;
@@ -1178,7 +1251,7 @@ public class FCardImageRenderer {
 
         x += (PT_BOX_WIDTH - totalPieceWidth) / 2;
         for (int i = 0; i < pieces.size(); i++) {
-            drawVerticallyCenteredString(g, pieces.get(i), new Rectangle(x, y - 2, w, h), PT_FONT, PT_SIZE);
+            drawVerticallyCenteredString(g, pieces.get(i), new Rectangle(x, y - 2, w, h), PT_FONT, size);
             x += pieceWidths[i];
         }
         TEXT_COLOR = Color.BLACK;

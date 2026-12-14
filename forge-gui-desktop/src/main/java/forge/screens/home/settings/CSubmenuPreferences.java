@@ -9,10 +9,12 @@ import forge.download.AutoUpdater;
 import forge.game.GameLogVerbosity;
 import forge.gamemodes.net.server.FServerManager;
 import forge.gui.GuiBase;
+import forge.gui.GuiUtils;
 import forge.gui.UiCommand;
 import forge.gui.download.CdnUuidCache;
 import forge.gui.framework.FScreen;
 import forge.gui.framework.ICDoc;
+import forge.gui.util.FontCharacters;
 import forge.localinstance.properties.ForgeConstants;
 import forge.localinstance.properties.ForgeNetPreferences;
 import forge.localinstance.properties.ForgePreferences;
@@ -31,6 +33,7 @@ import forge.toolbox.FComboBox;
 import forge.toolbox.FComboBoxPanel;
 import forge.toolbox.FLabel;
 import forge.toolbox.FOptionPane;
+import forge.util.FileUtil;
 import forge.util.Localizer;
 import forge.view.arcane.PlayArea;
 import org.apache.commons.lang3.StringUtils;
@@ -211,6 +214,8 @@ public enum CSubmenuPreferences implements ICDoc {
         initializeGameLogVerbosityComboBox();
         initializeCloseActionComboBox();
         initializeDefaultFontSizeComboBox();
+        initializeFontFamilyComboBox(view.getCbpFontFamilyComboBoxPanel(), FPref.UI_FONT_FAMILY);
+        initializeFontFamilyComboBox(view.getCbpCardTextFontFamilyComboBoxPanel(), FPref.UI_CARD_IMAGE_RENDER_FONT_FAMILY);
         initializeCardArtFormatComboBox();
         initializeCardArtPreference();
         initializeCardDownloadLanguageComboBox();
@@ -511,6 +516,37 @@ public enum CSubmenuPreferences implements ICDoc {
         final FComboBox<String> comboBox = createComboBox(choices, userSetting);
         final String selectedItem = this.prefs.getPref(userSetting);
         panel.setComboBox(comboBox, selectedItem);
+    }
+
+    private void initializeFontFamilyComboBox(final FComboBoxPanel<String> panel, final FPref userSetting) {
+        final String defaultLabel = localizer.getMessage("lblDefault");
+        final Map<String, String> mapping = new LinkedHashMap<>();
+        mapping.put(defaultLabel, "");
+        for (final String family : GuiUtils.getInstalledFontFamilies()) {
+            mapping.put(family, family);
+        }
+        final FComboBox<String> comboBox = new FComboBox<>(mapping.keySet().toArray(new String[0]));
+        comboBox.putClientProperty("JComboBox.isTableCellEditor", Boolean.TRUE); //arrow keys move through the list without choosing each font they pass
+        comboBox.addItemListener(e -> {
+            if (e.getStateChange() != ItemEvent.SELECTED) {
+                return;
+            }
+            final String family = mapping.get(comboBox.getSelectedItem());
+            final String saved = this.prefs.getPref(userSetting);
+            if (family.equals(saved)) {
+                return; //also the selection put back after a cancel
+            }
+            final String warning = family.isEmpty() ? null : FontCharacters.getMissingWarning(this.prefs.getPref(FPref.UI_LANGUAGE),
+                    FileUtil::readFile, new Font(family, Font.PLAIN, 1)::canDisplay);
+            if (warning != null && !FOptionPane.showConfirmDialog(warning, family, localizer.getMessage("lblApplyAnyway"), localizer.getMessage("lblCancel"), false)) {
+                SwingUtilities.invokeLater(() -> comboBox.setSelectedItem(mapping.containsKey(saved) ? saved : defaultLabel));
+                return;
+            }
+            this.prefs.setPref(userSetting, family);
+            this.prefs.save();
+        });
+        final String saved = this.prefs.getPref(userSetting);
+        panel.setComboBox(comboBox, mapping.containsKey(saved) ? saved : defaultLabel);
     }
 
     private void initializeCardArtFormatComboBox() {

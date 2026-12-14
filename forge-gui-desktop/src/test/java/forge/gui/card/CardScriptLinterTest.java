@@ -142,6 +142,9 @@ public class CardScriptLinterTest {
         assertEquals(codes(HEAD + "A:AB$ Mana | Cost$ T | Produced$ G | TriggersWhenSpent$ TA,TB\nSVar:TA:1\nSVar:TB:1"),
             List.of("REF-UNDEF"));
         assertEquals(codes(HEAD + "A:SP$ AddTurn | Defined$ You | NumTurns$ 1 | ExtraTurnDelayedTrigger$ DelTrig"), List.of("REF-UNDEF"));
+        // a replacement's ReplaceWith$ names an ability; elsewhere it may hold an amount
+        assertEquals(codes(HEAD + "R:Event$ Draw | ActiveZones$ Battlefield | ValidPlayer$ You | ReplaceWith$ DBX"), List.of("REF-UNDEF"));
+        assertTrue(!codes(HEAD + "S:Mode$ Continuous | ReplaceWith$ Result").contains("REF-UNDEF"));
         // dungeon rooms, and the rooms each one leads to
         String dungeon = "Name:Test\nManaCost:no cost\nTypes:Dungeon\nK:Dungeon:DBA,DBB\n";
         assertEquals(linter.lint(dungeon + "SVar:DBA:DB$ Draw | RoomName$ A | NextRoom$ DBB").get(0).message(),

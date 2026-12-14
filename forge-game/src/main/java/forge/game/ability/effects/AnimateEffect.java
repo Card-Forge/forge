@@ -7,6 +7,7 @@ import java.util.Map;
 import com.google.common.collect.Maps;
 import com.google.common.collect.Lists;
 
+import forge.game.player.PlayerController;
 import forge.card.CardType;
 import forge.card.ColorSet;
 import forge.game.Game;
@@ -165,7 +166,7 @@ public class AnimateEffect extends AnimateEffectBase {
                     : getStackDescription(sa);
 
             final Card cardToShow = tgts.size() == 1 ? tgts.get(0) : null;
-            if (!sa.getActivatingPlayer().getController().confirmAction(sa, null, message, cardToShow, null)) {
+            if (!sa.getActivatingPlayer().getController().confirmAction(sa, null, message, cardToShow, PlayerController.affectedCardsParams(tgts))) {
                 return;
             }
         }

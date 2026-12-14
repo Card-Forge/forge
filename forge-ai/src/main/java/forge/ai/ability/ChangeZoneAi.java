@@ -7,6 +7,8 @@ import com.google.common.collect.Multiset;
 import com.google.common.collect.Sets;
 
 import forge.ai.*;
+import forge.ai.simulation.AlurenPlan;
+import forge.ai.simulation.GoblinPlan;
 import forge.card.CardType;
 import forge.card.MagicColor;
 import forge.card.mana.ManaCostShard;
@@ -57,10 +59,6 @@ public class ChangeZoneAi extends SpellAbilityAi {
      * idea to re-factor ChangeZoneAi into more specific effects since it is really doing
      * too much: blink/bounce/exile/tutor/Raise Dead/Surgical Extraction/......
      */
-
-    // multipleCardsToChoose is used by Intuition and can be adapted to be used by other
-    // cards where multiple cards are fetched at once and they need to be coordinated
-    private static CardCollection multipleCardsToChoose = new CardCollection();
 
     protected boolean willPayCosts(Player payer, SpellAbility sa, Cost cost, Card source) {
         if (sa.isHidden()) {
@@ -150,7 +148,7 @@ public class ChangeZoneAi extends SpellAbilityAi {
 
     @Override
     protected AiAbilityDecision checkApiLogic(Player aiPlayer, SpellAbility sa) {
-        multipleCardsToChoose.clear();
+        AiCardMemory.clearMemorySet(aiPlayer, AiCardMemory.MemorySet.PLANNED_FETCHES);
         String aiLogic = sa.getParam("AILogic");
         if (aiLogic != null) {
             if (aiLogic.equals("Always")) {
@@ -168,9 +166,11 @@ public class ChangeZoneAi extends SpellAbilityAi {
             } else if (aiLogic.equals("SorinVengefulBloodlord")) {
                 return SpecialCardAi.SorinVengefulBloodlord.consider(aiPlayer, sa);
             } else if (aiLogic.equals("Intuition")) {
-                // This logic only fills the multiple cards array, the decision to play is made
+                // This logic only plans the cards to fetch, the decision to play is made
                 // separately in hiddenOriginCanPlayAI later.
-                multipleCardsToChoose = SpecialCardAi.Intuition.considerMultiple(aiPlayer, sa);
+                for (final Card c : SpecialCardAi.Intuition.considerMultiple(aiPlayer, sa)) {
+                    AiCardMemory.rememberCard(aiPlayer, c, AiCardMemory.MemorySet.PLANNED_FETCHES);
+                }
             } else if (aiLogic.equals("MazesEnd")) {
                 return SpecialCardAi.MazesEnd.consider(aiPlayer, sa);
             } else if (aiLogic.equals("Pongify")) {
@@ -255,7 +255,7 @@ public class ChangeZoneAi extends SpellAbilityAi {
         }
 
         if (sa.isHidden() && "Library".equals(sa.getParam("Destination")) && sa.hasParam("ChangeType")
-                && forge.ai.simulation.GoblinPlan.fetch(aiPlayer, sa, aiPlayer.getCardsIn(ZoneType.Library)) != null) {
+                && GoblinPlan.fetch(aiPlayer, sa, aiPlayer.getCardsIn(ZoneType.Library)) != null) {
             return new AiAbilityDecision(100, AiPlayDecision.WillPlay); // Boggart Harbinger for Conspicuous Snoop
         }
         if (sa.isHidden()) {
@@ -572,6 +572,8 @@ public class ChangeZoneAi extends SpellAbilityAi {
      * @return a {@link forge.game.card.Card} object.
      */
     private static Card basicManaFixing(final Player ai, List<Card> list) { // Search for a Basic Land
+        // with a Domain card around, the lands that add basic land types and make the colours the hand needs come first (#13125)
+        list = DomainLands.bestFetch(ai, list);
         final CardCollectionView combined = CardCollection.combine(ai.getCardsIn(ZoneType.Battlefield), ai.getCardsIn(ZoneType.Hand));
         final List<String> basics = new ArrayList<>();
 
@@ -1270,6 +1272,14 @@ public class ChangeZoneAi extends SpellAbilityAi {
                 return true;
             }
 
+            // "exile any number of creatures, return them later" (Morningtide's Light): an opposing token never comes
+            // back, so for the tokens this is mass removal, good at any time
+            if (destination == ZoneType.Exile && subApi == ApiType.DelayedTrigger && sa.getMaxTargets() > 1
+                    && !sa.hasParam("AITgtOwnCards") && (mandatory || game.getStack().isEmpty())
+                    && targetOpposingTokens(ai, sa, list, mandatory)) {
+                return true;
+            }
+
             // Combat bouncing
             if (sa.getMinTargets() <= 1) {
                 if (game.getPhaseHandler().is(PhaseType.COMBAT_DECLARE_BLOCKERS)) {
@@ -1583,6 +1593,260 @@ public class ChangeZoneAi extends SpellAbilityAi {
     }
 
     /**
+     * Targets the opposing tokens, best first, for an exile that only gives back cards. Unless the choice is forced, the
+     * tokens have to be worth a card: one big one, or several with some power between them.
+     */
+    private static boolean targetOpposingTokens(final Player ai, final SpellAbility sa, final CardCollectionView list,
+            final boolean mandatory) {
+        final CardCollection tokens = CardLists.filter(list, c -> c.isToken() && c.getController().isOpponentOf(ai));
+        if (tokens.isEmpty()) {
+            return false;
+        }
+        final int power = tokens.stream().mapToInt(c -> Math.max(0, c.getNetPower())).sum();
+        if (!mandatory && (power < 4 || tokens.size() < sa.getMinTargets())) {
+            return false;
+        }
+        ComputerUtilCard.sortByEvaluateCreature(tokens);
+        for (final Card token : tokens) {
+            if (!sa.canAddMoreTarget()) {
+                break;
+            }
+            if (sa.canTarget(token)) {
+                sa.getTargets().add(token);
+            }
+        }
+        if (sa.getTargets().isEmpty() || !sa.isTargetNumberValid()) {
+            sa.resetTargets();
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * Mardu Siegebreaker: exiles one of the AI's own creatures, and each attack makes a tapped and attacking copy of it
+     * that is sacrificed at the end step. Best is a creature with an enter-the-battlefield trigger (every copy has it),
+     * then one with a beneficial dies trigger (every copy pays it off when sacrificed). Otherwise a creature that does
+     * nothing but fight, possibly with static abilities that only concern itself (the copies keep those): one with other
+     * abilities is worth more where it is.
+     * No target is fine, the trigger says "up to one".
+     */
+    private static AiAbilityDecision doExileToCopyLogic(final Player ai, final SpellAbility sa) {
+        sa.resetTargets();
+        // a token would be gone for good, a stolen creature would return to its owner, and counters and auras are lost
+        final CardCollection own = CardLists.filter(CardUtil.getValidCardsToTarget(sa), c -> !c.isToken()
+                && ai.equals(c.getOwner()) && !c.isCommander() && !hasValuableCounters(c)
+                && c.getEnchantedBy().isEmpty());
+        // an enter trigger is run by every copy: first the ones that give something, then the ones that do no harm
+        // (Leveler exiles the whole library of its controller with each of them)
+        CardCollection choices = CardLists.filter(own, c -> hasBeneficialEtb(ai, c));
+        if (choices.isEmpty()) {
+            choices = CardLists.filter(own, c -> hasEnabledEtbTrigger(ai, c) && !hasHarmfulEtb(ai, c));
+        }
+        // a creature with an enter trigger that does harm is not a candidate for the later choices either, as
+        // onlyCopyableTriggers() lets only dies triggers through
+        if (choices.isEmpty()) {
+            choices = CardLists.filter(own, c -> c.getNetPower() > 0 && hasBeneficialDiesTrigger(c)
+                    && onlyCopyableTriggers(c) && onlySelfStaticAbilities(c) && !hasActivatedAbility(c));
+        }
+        if (choices.isEmpty()) {
+            choices = CardLists.filter(own, c -> c.getNetPower() > 0 && onlyCopyableTriggers(c)
+                    && onlySelfStaticAbilities(c) && !hasActivatedAbility(c));
+        }
+        if (!choices.isEmpty()) {
+            sa.getTargets().add(ComputerUtilCard.getBestCreatureAI(choices));
+        }
+        return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+    }
+
+    /** The enter-the-battlefield triggers of the card that are not turned off (see {@link #hasEnabledEtbTrigger}). */
+    private static List<Trigger> enabledEtbTriggers(final Player ai, final Card card) {
+        final List<Trigger> out = new ArrayList<>();
+        final Map<AbilityKey, Object> runParams = AbilityKey.mapFromCard(card);
+        runParams.put(AbilityKey.Destination, ZoneType.Battlefield.name());
+        for (final Trigger trigger : card.getTriggers()) {
+            if (trigger.getMode() == TriggerType.ChangesZone
+                    && ZoneType.Battlefield.toString().equals(trigger.getParam("Destination"))
+                    && !StaticAbilityDisableTriggers.disabled(ai.getGame(), trigger, runParams)) {
+                out.add(trigger);
+            }
+        }
+        return out;
+    }
+
+    /** The card has enter triggers, and every one of the enabled ones only gives its controller something ({@link #isSafeBeneficialEffect}). */
+    private static boolean hasBeneficialEtb(final Player ai, final Card card) {
+        final List<Trigger> triggers = enabledEtbTriggers(ai, card);
+        if (triggers.isEmpty()) {
+            return false;
+        }
+        for (final Trigger t : triggers) {
+            if (!isSafeBeneficialEffect(t.ensureAbility())) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean hasHarmfulEtb(final Player ai, final Card card) {
+        for (final Trigger t : enabledEtbTriggers(ai, card)) {
+            if (isHarmfulToController(t.ensureAbility())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * An effect, with all of its sub abilities, that is known to hurt the controller of the creature: it empties its
+     * library (Leveler), makes it lose life, take damage, discard, or sacrifice, destroys or exiles its own permanents.
+     * Effects that are not understood here are not called harmful, as an enter trigger is what the choice looks for.
+     */
+    private static boolean isHarmfulToController(final SpellAbility effect) {
+        for (SpellAbility e = effect; e != null; e = e.getSubAbility()) {
+            final ApiType api = e.getApi();
+            if (api == null) {
+                continue;
+            }
+            final String defined = e.getParamOrDefault("Defined", "You");
+            // no targets chosen and the player is the controller, or every player
+            final boolean hitsYou = !e.usesTargeting() && (defined.startsWith("You") || defined.equals("Player")
+                    || defined.startsWith("Player.You"));
+            switch (api) {
+                case LoseLife: case DealDamage: case Discard: case Mill: case Sacrifice: case SacrificeAll:
+                case Destroy: case DestroyAll:
+                case SkipTurn: case SkipPhase: // Eater of Days: every copy skips two more turns
+                case LosesGame: // Phage the Untouchable: a copy that was not cast from the hand makes its controller lose
+                    if (hitsYou || "Self".equals(defined) || "Self".equals(e.getParam("SacValid"))
+                            || "Card.Self".equals(e.getParam("SacValid"))) {
+                        return true;
+                    }
+                    break;
+                case ChangeZoneAll: {
+                    final String origin = e.getParamOrDefault("Origin", "");
+                    final String destination = e.getParamOrDefault("Destination", "");
+                    final String type = e.getParamOrDefault("ChangeType", "");
+                    final boolean lost = "Exile".equals(destination) || "Graveyard".equals(destination);
+                    final boolean ownCards = type.contains("YouOwn") || type.contains("YouCtrl") || !type.contains("Opp");
+                    if (lost && ownCards && (origin.contains("Library") || origin.contains("Battlefield")
+                            || origin.contains("Hand"))) {
+                        return true;
+                    }
+                    break;
+                }
+                default:
+                    break;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Counters that are lost when the card is exiled and are worth something: +1/+1 and keyword counters (unless the
+     * card has the keyword anyway) and anything else the counter categories rate as positive. Negative counters and
+     * counters that do nothing are not missed, and the exile even gets rid of the former.
+     */
+    private static boolean hasValuableCounters(final Card c) {
+        for (final Multiset.Entry<CounterType> e : c.getCounters().entrySet()) {
+            if (e.getCount() > 0 && (e.getElement().is(CounterEnumType.P1P1)
+                    || ComputerUtil.getCounterCategory(e.getElement(), c) == CounterAiCategory.Positive)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean hasActivatedAbility(final Card c) {
+        return c.getSpellAbilities().stream().anyMatch(SpellAbility::isActivatedAbility);
+    }
+
+    /** "When this creature dies" (or is put into a graveyard from the battlefield). */
+    private static boolean isDiesTrigger(final Trigger t) {
+        return t.getMode() == TriggerType.ChangesZone && "Battlefield".equals(t.getParam("Origin"))
+                && "Graveyard".equals(t.getParam("Destination")) && t.getParamOrDefault("ValidCard", "").contains("Self");
+    }
+
+    /** A dies trigger whose whole effect gives its controller something and costs nothing, which every sacrificed copy triggers. */
+    private static boolean hasBeneficialDiesTrigger(final Card c) {
+        for (final Trigger t : c.getTriggers()) {
+            if (isDiesTrigger(t) && isSafeBeneficialEffect(t.ensureAbility())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * An effect, with all of its sub abilities, that only does good for the controller of the creature: it is judged by
+     * who gets it and not by the kind of effect (Caustic Hound makes each player lose life, Blistergrub only the
+     * opponents). At least one part has to give something, and no part may be anything that is not understood here.
+     */
+    private static boolean isSafeBeneficialEffect(final SpellAbility effect) {
+        boolean gives = false;
+        for (SpellAbility e = effect; e != null; e = e.getSubAbility()) {
+            if (e.getApi() == ApiType.Cleanup) {
+                continue;
+            }
+            if (!isBeneficialToController(e)) {
+                return false;
+            }
+            gives = true;
+        }
+        return gives;
+    }
+
+    private static boolean isBeneficialToController(final SpellAbility e) {
+        final ApiType api = e.getApi();
+        final String defined = e.getParamOrDefault("Defined", "You");
+        if (api == ApiType.Draw || api == ApiType.GainLife || api == ApiType.Scry || api == ApiType.Surveil) {
+            return !e.usesTargeting() && "You".equals(defined);
+        }
+        if (api == ApiType.Token) {
+            return "You".equals(e.getParamOrDefault("TokenOwner", "You"));
+        }
+        if (api == ApiType.LoseLife || api == ApiType.DealDamage) {
+            if (e.usesTargeting()) {
+                // the AI aims damage well, but life loss is only trusted when the targets are restricted to opponents
+                return api == ApiType.DealDamage || e.getParamOrDefault("ValidTgts", "").contains("Opponent");
+            }
+            return defined.startsWith("Player.Opponent") || defined.startsWith("Opponent");
+        }
+        return false; // counters, sacrifices, discards, anything else: not known to be good for the controller
+    }
+
+    /**
+     * Triggers that do something for a copy that enters attacking and is sacrificed at the end step: only dies
+     * triggers whose effect is good for the controller (a harmful one, like Caustic Hound's, would be set off by every
+     * copy). Enter triggers are handled before. Upkeep, attack or "whenever you cast" triggers only work for the
+     * original that stays.
+     */
+    private static boolean onlyCopyableTriggers(final Card c) {
+        for (final Trigger t : c.getTriggers()) {
+            if (!isDiesTrigger(t) || !isSafeBeneficialEffect(t.ensureAbility())) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Static abilities that only concern the creature itself (they are copied), and not a lord effect lost while exiled.
+     * Characteristic-defining ones (Devoid) and the statics behind keywords (Defender, "ValidCard$ Card.Self") have no
+     * "Affected" and count as self.
+     */
+    private static boolean onlySelfStaticAbilities(final Card c) {
+        for (final StaticAbility st : c.getStaticAbilities()) {
+            if (st.hasParam("CharacteristicDefining")) {
+                continue;
+            }
+            final String affected = st.getParamOrDefault("Affected", st.getParamOrDefault("ValidCard", ""));
+            if (!affected.isEmpty() && !affected.startsWith("Card.Self") && !affected.startsWith("Creature.Self")) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
      * Checks if a permanent threatened by a stack ability or in combat can
      * be saved by bouncing.
      * @param ai controlling player
@@ -1800,6 +2064,8 @@ public class ChangeZoneAi extends SpellAbilityAi {
             return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
         } else if ("ExileCombatThreat".equals(logic)) {
             return doExileCombatThreatLogic(ai, sa);
+        } else if ("ExileToCopy".equals(logic)) {
+            return doExileToCopyLogic(ai, sa);
         }
 
         if (!sa.usesTargeting()) {
@@ -1864,7 +2130,7 @@ public class ChangeZoneAi extends SpellAbilityAi {
         if (destination == null) {
             return fetchList.isEmpty() ? null : ComputerUtilCard.getBestAI(fetchList);
         }
-        final Card goblin = forge.ai.simulation.GoblinPlan.fetch(decider, sa, fetchList);
+        final Card goblin = GoblinPlan.fetch(decider, sa, fetchList);
         if (goblin != null) {
             return goblin; // Boggart Harbinger for Conspicuous Snoop: Kiki-Jiki, then Sling-Gang Lieutenant
         }
@@ -1908,7 +2174,7 @@ public class ChangeZoneAi extends SpellAbilityAi {
                 Card source = sa.getHostCard();
                 // Cavern Harpy in the Aluren deck: the creature the running loop casts again, or the Harpy itself
                 final Card loopChoice = "Cavern Harpy".equals(source.getName()) && decider == player
-                        ? forge.ai.simulation.AlurenPlan.harpyBounce(decider, fetchList) : null;
+                        ? AlurenPlan.harpyBounce(decider, fetchList) : null;
                 if (loopChoice != null) {
                     return loopChoice;
                 }
@@ -1929,9 +2195,10 @@ public class ChangeZoneAi extends SpellAbilityAi {
             } else if ("MazesEnd".equals(logic)) {
                 return SpecialCardAi.MazesEnd.considerCardToGet(decider, sa);
             } else if ("Intuition".equals(logic)) {
-                if (!multipleCardsToChoose.isEmpty()) {
-                    Card choice = multipleCardsToChoose.get(0);
-                    multipleCardsToChoose.remove(0);
+                final Set<Card> planned = AiCardMemory.getMemorySet(decider, AiCardMemory.MemorySet.PLANNED_FETCHES);
+                if (planned != null && !planned.isEmpty()) {
+                    final Card choice = planned.iterator().next();
+                    AiCardMemory.forgetCard(decider, choice, AiCardMemory.MemorySet.PLANNED_FETCHES);
                     return choice;
                 }
             } else if ("UginLabyrinthImprint".equals(logic)) {
@@ -2047,8 +2314,8 @@ public class ChangeZoneAi extends SpellAbilityAi {
             }
             if (c == null) {
                 if (fetchList.allMatch(CardPredicates.LANDS)) {
-                    // we're only choosing from lands, so get the best land
-                    c = ComputerUtilCard.getBestLandAI(fetchList);
+                    // we're only choosing from lands, so get the best land (of those that add basic land types, for Domain)
+                    c = ComputerUtilCard.getBestLandAI(DomainLands.bestFetch(decider, fetchList));
                 } else {
                     fetchList = CardLists.getNotType(fetchList, "Land");
                     // Prefer to pull a creature, generally more useful for AI.
@@ -2189,21 +2456,42 @@ public class ChangeZoneAi extends SpellAbilityAi {
     }
 
     private AiAbilityDecision doSacAndUpgradeLogic(final Player ai, final SpellAbility sa) {
-        Card source = sa.getHostCard();
-        PhaseHandler ph = ai.getGame().getPhaseHandler();
-        String logic = sa.getParam("AILogic");
-        boolean sacWorst = logic.contains("SacWorst");
-
-        if (!ph.is(PhaseType.MAIN2)) {
+        if (!ai.getGame().getPhaseHandler().is(PhaseType.MAIN2)) {
             // Should be given a chance to cast other spells as well as to use a previously upgraded creature
             return new AiAbilityDecision(0, AiPlayDecision.WaitForMain2);
         }
 
+        return planSacAndUpgrade(ai, sa) ? new AiAbilityDecision(100, AiPlayDecision.WillPlay)
+                : new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
+    }
+
+    /**
+     * Looks for something to sacrifice that has an upgrade in the library, and if there is one, makes the payment of the
+     * sacrifice cost choose among permanents of that mana value.
+     *
+     * @return false if nothing the AI can sacrifice leads to a card in its library
+     */
+    public static boolean planSacAndUpgrade(final Player ai, final SpellAbility sa) {
+        Card source = sa.getHostCard();
+        String logic = sa.getParam("AILogic");
+        boolean sacWorst = logic.contains("SacWorst");
+
         String definedSac = StringUtils.split(source.getSVar("AIPreference"), "$")[1];
-        String definedGoal = sa.getParam("ChangeType");
+        String definedGoal = sa.getParamOrDefault("ChangeType", sa.getParam("Type")); // Spawning Pod seeks a Type$
+        if (definedGoal == null) {
+            return false;
+        }
         boolean anyCMC = !definedGoal.contains(".cmc");
 
         CardCollection listToSac = CardLists.getValidCards(ai.getCardsIn(ZoneType.Battlefield), definedSac, ai, source, sa);
+        // only what the cost really accepts: "another artifact" is never Repurposing Bay itself
+        if (sa.getPayCosts() != null) {
+            for (final CostPart part : sa.getPayCosts().getCostParts()) {
+                if (part instanceof CostSacrifice && !part.payCostFromSource()) {
+                    listToSac = CardLists.getValidCards(listToSac, part.getType().split(";"), ai, source, sa);
+                }
+            }
+        }
         listToSac.sort(!sacWorst ? CardLists.CmcComparatorInv : CardLists.CmcComparator);
 
         for (Card sacCandidate : listToSac) {
@@ -2234,12 +2522,12 @@ public class ChangeZoneAi extends SpellAbilityAi {
 
             if (!listGoal.isEmpty()) {
                 // make sure we're upgrading sacCMC->goalCMC
-                source.setSVar("AIPreferenceOverride", "Creature.cmcEQ" + sacCMC);
-                return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+                source.setSVar("AIPreferenceOverride", definedSac + (definedSac.contains(".") ? "+" : ".") + "cmcEQ" + sacCMC);
+                return true;
             }
         }
 
-        return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
+        return false;
     }
 
     public AiAbilityDecision doReturnCommanderLogic(SpellAbility sa, Player ai) {

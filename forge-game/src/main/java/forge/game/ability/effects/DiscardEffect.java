@@ -1,5 +1,6 @@
 package forge.game.ability.effects;
 
+import forge.game.player.PlayerController;
 import java.util.List;
 import java.util.Map;
 
@@ -143,7 +144,8 @@ public class DiscardEffect extends SpellAbilityEffect {
                     continue;
                 }
 
-                if (sa.hasParam("Optional") && !p.getController().confirmAction(sa, PlayerActionConfirmMode.Random, sa.getParam("DiscardMessage"), null)) {
+                if (sa.hasParam("Optional") && !p.getController().confirmAction(sa, PlayerActionConfirmMode.Random, sa.getParam("DiscardMessage"),
+                        PlayerController.affectedCardsParams(AbilityUtils.getDefinedCards(source, sa.getParam("DefinedCards"), sa)))) {
                     continue;
                 }
 
@@ -161,7 +163,9 @@ public class DiscardEffect extends SpellAbilityEffect {
 
                 String message = Localizer.getInstance().getMessage("lblDoYouWantDiscardYourHand");
                 if (sa.hasParam("Optional")) {
-                    if (!p.getController().confirmAction(sa, PlayerActionConfirmMode.Random, message, null)) {
+                    final Card cardToShow = toBeDiscarded.size() == 1 ? toBeDiscarded.get(0) : null;
+                    if (!p.getController().confirmAction(sa, PlayerActionConfirmMode.Random, message, cardToShow,
+                            PlayerController.affectedCardsParams(toBeDiscarded))) {
                         continue;
                     } else if (discarders.size() > 1) {
                         // later players need to know the decision

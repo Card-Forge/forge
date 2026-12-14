@@ -100,7 +100,6 @@ public class CDock implements ICDoc {
                 Map.entry(DockButtonId.YIELD_SETTINGS, () -> new VYieldSettings(matchUI).showDialog()),
                 Map.entry(DockButtonId.END_TURN,       () -> YieldController.endTurn(matchUI.getGameController(), matchUI.getCurrentPlayer())),
                 Map.entry(DockButtonId.AUTO_PASS,      this::toggleAutoPass),
-                Map.entry(DockButtonId.MACRO_RECORD,   this::toggleMacroRecording),
                 Map.entry(DockButtonId.MACRO_PLAY,     this::playMacro),
                 Map.entry(DockButtonId.VIEW_DECK_LIST, matchUI::viewDeckList),
                 Map.entry(DockButtonId.ALPHA_STRIKE,   () -> matchUI.getGameController().alphaStrike()),
@@ -117,12 +116,6 @@ public class CDock implements ICDoc {
         update();
     }
 
-    private void toggleMacroRecording() {
-        matchUI.getGameController().macros().setRememberedActions();
-        refreshMacroButtons();
-        showPromptTab();
-    }
-
     private void playMacro() {
         matchUI.getGameController().macros().repeatRememberedActions();
         refreshMacroButtons();
@@ -130,26 +123,20 @@ public class CDock implements ICDoc {
     }
 
     public void refreshMacroButtons() {
-        final VDock.DockButton recordButton = view.getButton(DockButtonId.MACRO_RECORD);
         final VDock.DockButton playButton = view.getButton(DockButtonId.MACRO_PLAY);
         if (matchUI.getGameController() == null) {
-            recordButton.setEnabled(false);
             playButton.setEnabled(false);
             return;
         }
 
         final IMacroSystem macros = matchUI.getGameController().macros();
-        final boolean recording = macros.isRecording();
-        final boolean replaying = macros.isReplaying();
+        final boolean replaying = macros.isReplaying() && !macros.isPaused();
         final boolean hasMacro = macros.hasRememberedActions();
 
-        configureMacroButton(recordButton, !replaying, recording
-                ? PRESSED : RAISED,
-                recording ? "lblMacroRecordStopTooltip" : "lblMacroRecordStartTooltip", FPref.SHORTCUT_MACRO_RECORD);
-        configureMacroButton(playButton, hasMacro && !recording && !replaying,
-                replaying ? PRESSED : hasMacro && !recording ? RAISED : FLAT,
+        configureMacroButton(playButton, macros.canRepeat(),
+                replaying ? PRESSED : hasMacro ? RAISED : FLAT,
                 replaying ? "lblMacroPlaybackActiveTooltip"
-                        : hasMacro ? "lblMacroPlayTooltip" : "lblMacroPlayUnavailableTooltip",
+                        : hasMacro ? "lblRepeatActionsTooltip" : "lblRepeatActionsUnavailableTooltip",
                 FPref.SHORTCUT_MACRO_REPEAT_ACTIONS);
     }
 

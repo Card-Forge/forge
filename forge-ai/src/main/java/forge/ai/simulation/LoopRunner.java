@@ -127,6 +127,18 @@ public final class LoopRunner {
         if (goblins != null) {
             return goblins;
         }
+        final SpellAbility ascendancy = AscendancyPlan.next(ai, candidates, approve);
+        if (ascendancy != null) {
+            return ascendancy;
+        }
+        final SpellAbility alarm = AlarmLoopPlan.next(ai, candidates, approve);
+        if (alarm != null) {
+            return alarm;
+        }
+        final SpellAbility engines = EngineLoopPlan.next(ai, candidates, approve);
+        if (engines != null) {
+            return engines;
+        }
         final SpellAbility artifacts = ArtifactLoopPlan.next(ai, candidates, approve);
         if (artifacts != null) {
             return artifacts;
@@ -134,6 +146,22 @@ public final class LoopRunner {
         final SpellAbility rings = StackLoops.next(ai, candidates, approve);
         if (rings != null) {
             return rings;
+        }
+        final SpellAbility auraUntap = AuraUntapLoopPlan.next(ai, candidates, approve);
+        if (auraUntap != null) {
+            return auraUntap;
+        }
+        final SpellAbility untapAll = UntapAllLoopPlan.next(ai, candidates, approve);
+        if (untapAll != null) {
+            return untapAll;
+        }
+        final SpellAbility assault = AssaultCombatPlan.next(ai, candidates, approve);
+        if (assault != null) {
+            return assault;
+        }
+        final SpellAbility imprintTurn = ImprintTurnPlan.next(ai, candidates, approve);
+        if (imprintTurn != null) {
+            return imprintTurn;
         }
         final SpellAbility manaLoop = ManaLoopPlan.next(ai, candidates, approve);
         if (manaLoop != null) {

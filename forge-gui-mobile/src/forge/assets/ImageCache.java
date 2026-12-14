@@ -753,12 +753,23 @@ public class ImageCache {
             final boolean useRgb565 = androidCardTexture && !preserveOriginalQuality
                     && (StringUtils.endsWithIgnoreCase(fileName, ".jpg")
                     || StringUtils.endsWithIgnoreCase(fileName, ".jpeg"));
-            p.textureData = new CardTextureData(fileName, useRgb565, preserveOriginalQuality);
+            p.textureData = new CardTextureData(fileName, useRgb565, preserveOriginalQuality, androidCardTexture);
             p.minFilter = Texture.TextureFilter.Linear;
             p.magFilter = Texture.TextureFilter.Linear;
             return p;
         }
         return Forge.getAssets().getTextureFilter();
+    }
+
+    /**
+     * Load parameter for card, token and booster images that other views (e.g. Adventure reward and
+     * shop actors) queue on the AssetManager directly instead of through {@link #getImage}.
+     * On iOS, downloaded images under Documents/cache must be decoded through {@link CardTextureData}:
+     * the stock FileHandle-based loader cannot reliably read them, so the texture never arrives and the
+     * card draws black. Other platforms and bundled images keep the stock texture filter.
+     */
+    public static TextureParameter textureParameterFor(String fileName) {
+        return cardTextureParameter(fileName, true);
     }
 
     private static boolean isDownloadedCardImage(String absolutePath) {
@@ -992,6 +1003,12 @@ public class ImageCache {
     private String getpixelColorOnce(Texture t) {
         try {
             TextureData data = t.getTextureData();
+            if (data instanceof CardTextureData cardTextureData
+                    && cardTextureData.hasCachedBorderSampleColor()) {
+                return new Color(cardTextureData.getCachedBorderSampleColor()).toString();
+            }
+
+            // Non-CardTextureData assets retain the original sampling path.
             if (!data.isPrepared()) data.prepare();
             // Sample the same spot as before the optimization: just inside the cropped card border. The raw corner
             // (1,1) is transparent or scan-white on images with rounded corners and misclassifies the border color.

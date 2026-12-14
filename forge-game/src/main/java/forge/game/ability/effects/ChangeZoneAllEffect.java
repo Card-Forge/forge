@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Map;
 
 import com.google.common.collect.Iterables;
+import forge.game.player.PlayerController;
 import forge.game.Game;
 import forge.game.GameActionUtil;
 import forge.game.GameEntityCounterTable;
@@ -88,7 +89,7 @@ public class ChangeZoneAllEffect extends SpellAbilityEffect {
             }
 
             final Card cardToShow = cards.size() == 1 ? cards.get(0) : null;
-            if (!sa.getActivatingPlayer().getController().confirmAction(sa, null, message, cardToShow, null)) {
+            if (!sa.getActivatingPlayer().getController().confirmAction(sa, null, message, cardToShow, PlayerController.affectedCardsParams(cards))) {
                 return;
             }
         }

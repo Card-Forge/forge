@@ -3,6 +3,7 @@ package forge.ai;
 import java.util.*;
 import java.util.function.Predicate;
 
+import forge.ai.ability.AttachAi;
 import forge.ai.ability.TapAi;
 import forge.ai.simulation.OpeningHand;
 import forge.card.mana.ManaAtom;
@@ -54,6 +55,8 @@ public final class LandPlanner {
     private static final double[] DECAY = { 1.0, 0.7, 0.5 };
     /** The best land must beat the next one by this much (about a tenth of a cheap spell) to be chosen by the planner. */
     static final double MIN_MARGIN = 10;
+    /** Scores this close are a tie in mana. */
+    static final double TIE_MARGIN = 1;
     /** Value of the first/second source of a colour that the library still asks for, at most (times the demand 0..1). */
     private static final double LIBRARY_COLOR_BONUS = 30;
     private static final int MAX_SPELLS = 12;
@@ -183,6 +186,8 @@ public final class LandPlanner {
             Card best = null;
             double bestScore = Double.NEGATIVE_INFINITY;
             double second = Double.NEGATIVE_INFINITY;
+            Card sickBest = null; // a land creature (Dryad Arbor) that scores as well as the best land
+            double sickScore = Double.NEGATIVE_INFINITY;
             final Set<String> seen = new HashSet<>();
             for (final Card land : playable) {
                 if (!seen.add(land.getName() + "|" + entersTapped.test(land))) {
@@ -198,6 +203,10 @@ public final class LandPlanner {
                 if (DEBUG) {
                     System.err.println("[landplanner] " + land + (entersTapped.test(land) ? " (tapped)" : "") + " = " + score);
                 }
+                if (land.isCreature() && !land.hasKeyword(Keyword.HASTE) && score > sickScore) {
+                    sickBest = land;
+                    sickScore = score;
+                }
                 if (score > bestScore) {
                     second = bestScore;
                     bestScore = score;
@@ -205,6 +214,11 @@ public final class LandPlanner {
                 } else if (score > second) {
                     second = score;
                 }
+            }
+            if (sickBest != null && bestScore - sickScore < TIE_MARGIN) {
+                // A tie on mana: the land creature is summoning sick whenever it comes, so play it first and let
+                // it be a body (and an Aura target) sooner instead of waiting behind a tapped land (#13104).
+                return sickBest;
             }
             if (best == null || second == Double.NEGATIVE_INFINITY || bestScore - second < MIN_MARGIN) {
                 return null;
@@ -533,7 +547,7 @@ public final class LandPlanner {
     static List<Spell> spellsWanted(final Player ai) {
         final List<Spell> out = new ArrayList<>();
         for (final Card c : ai.getCardsIn(ZoneType.Hand)) {
-            if (c.isLand()) {
+            if (c.isLand() || c.isAura() && !auraHasATarget(ai, c)) {
                 continue;
             }
             addSpell(out, c, 0, 1.0);
@@ -554,6 +568,31 @@ public final class LandPlanner {
             out.remove(out.size() - 1);
         }
         return out;
+    }
+
+    /**
+     * Whether an Aura has something on the battlefield it may enchant. The schedule pays every spell with mana alone, so an
+     * Aura with nothing to enchant (Daybreak Coronet enchants only a creature that already has another Aura; any Aura
+     * before a creature is in play) would be "cast" on turn 0 and make the land that pays for it look better than it is:
+     * Horizon Canopy beat the creature land that would give the Aura a target (#13104). The target must be one the AI
+     * would enchant ({@link AttachAi#hasPreferredTarget}): Rancor is not cast on an opposing creature.
+     */
+    private static boolean auraHasATarget(final Player ai, final Card aura) {
+        boolean restricted = false;
+        for (final SpellAbility spell : aura.getSpellAbilities()) {
+            if (!spell.isSpell()) {
+                continue;
+            }
+            final String valid = spell.getParam("ValidTgts");
+            if (valid == null) {
+                continue;
+            }
+            restricted = true;
+            if (AttachAi.hasPreferredTarget(ai, spell)) {
+                return true;
+            }
+        }
+        return !restricted; // an Aura whose script names no target restriction is left as it was
     }
 
     private static void addSpell(final List<Spell> out, final Card c, final int extraGeneric, final double factor) {

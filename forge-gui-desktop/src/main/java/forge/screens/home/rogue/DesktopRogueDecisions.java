@@ -117,6 +117,7 @@ class DesktopRogueDecisions implements RogueDecisions {
             offer.gold(),
             offer.title(),
             offer.rerollLabel(),
+            offer.rerollCost(),
             offer.tab());
         dialog.setRerollEnabled(offer.rerollEnabled());
         return dialog.show();
@@ -125,7 +126,7 @@ class DesktopRogueDecisions implements RogueDecisions {
     @Override
     public List<PaperCard> show(String title, List<PaperCard> cards, int maxSelections, String rerollLabel,
                                 int rerollCost, boolean rerollEnabled, int gold) {
-        return new CardRewardDialog(title, cards, maxSelections, rerollLabel, rerollEnabled, gold).show();
+        return new CardRewardDialog(title, cards, maxSelections, rerollLabel, rerollCost, rerollEnabled, gold).show();
     }
 
     @Override

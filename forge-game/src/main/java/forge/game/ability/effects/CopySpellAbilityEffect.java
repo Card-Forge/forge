@@ -1,5 +1,7 @@
 package forge.game.ability.effects;
 
+import forge.game.player.PlayerController;
+import java.util.Collections;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.Lists;
 import forge.game.Game;
@@ -96,7 +98,8 @@ public class CopySpellAbilityEffect extends SpellAbilityEffect {
             }
 
             for (SpellAbility chosenSA : copySpells) {
-                if (isOptional && !controller.getController().confirmAction(sa, null, Localizer.getInstance().getMessage("lblDoyouWantCopyTheSpell", chosenSA.getHostCard().getTranslatedName()), chosenSA.getHostCard(), null)) {
+                if (isOptional && !controller.getController().confirmAction(sa, null, Localizer.getInstance().getMessage("lblDoyouWantCopyTheSpell", chosenSA.getHostCard().getTranslatedName()), chosenSA.getHostCard(),
+                        PlayerController.affectedCardsParams(Collections.singletonList(chosenSA.getHostCard())))) {
                     continue;
                 }
 

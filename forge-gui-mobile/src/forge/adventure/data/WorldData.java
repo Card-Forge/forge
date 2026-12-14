@@ -89,6 +89,11 @@ public class WorldData implements Serializable {
         return sprites;
     }
 
+    public void disposeSprites() {
+        if (sprites != null)
+            sprites.dispose();
+    }
+
     public List<BiomeData> GetBiomes() {
         if (biomes == null) {
             try

@@ -43,6 +43,9 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
           cache: 'maven'
+          cache-dependency-path: |
+            **/pom.xml
+            .github/workflows/snapshot-both-pc-android.yml
           server-id: cardforge-repo
           server-username: ${{ secrets.FTP_USERNAME }}
           server-password: ${{ secrets.FTP_PASSWORD }}
@@ -107,6 +110,8 @@ jobs:
           # move android apk and assets.zip
           mv /home/runner/work/forge/forge/forge-gui-android/target/*-signed-aligned.apk izpack/
           mv /home/runner/work/forge/forge/forge-gui-android/target/assets.zip izpack/
+          mv /home/runner/work/forge/forge/forge-gui-android/target/cardsfolder.zip izpack/
+          mv /home/runner/work/forge/forge/forge-gui-android/target/assets.manifest.gz izpack/
           cd izpack
           # rename files and append date
           for file in *.jar; do

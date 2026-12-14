@@ -20,6 +20,7 @@ package forge.ai.ability;
 import com.google.common.collect.Iterables;
 import com.google.common.collect.Lists;
 import forge.ai.*;
+import forge.ai.simulation.FlickerLoopPlan;
 import forge.game.Game;
 import forge.game.ability.AbilityUtils;
 import forge.game.card.Card;
@@ -265,6 +266,15 @@ public class ControlGainAi extends SpellAbilityAi {
 
     @Override
     protected AiAbilityDecision doTriggerNoCost(Player ai, SpellAbility sa, boolean mandatory) {
+        final Card bigMana = FlickerLoopPlan.untapTarget(ai, sa);
+        if (bigMana != null && sa.usesTargeting() && sa.hasParam("Untap")) {
+            // the flicker loop: the creature that came back (Zealous Conscripts) untaps the big mana source
+            sa.resetTargets();
+            if (sa.canTarget(bigMana)) {
+                sa.getTargets().add(bigMana);
+                return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+            }
+        }
         if (!sa.usesTargeting()) {
             if (mandatory) {
                 return new AiAbilityDecision(100, AiPlayDecision.WillPlay);

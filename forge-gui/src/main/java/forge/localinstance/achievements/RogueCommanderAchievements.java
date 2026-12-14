@@ -144,7 +144,7 @@ public class RogueCommanderAchievements extends AchievementCollection {
                 updateAchievement("Gifted");
             }
             if (run.getDescensionLevel() == DescensionLevel.getMaxLevel()) {
-                updateAchievement(getHighestDescensionAchievementKey(run.getCurrentCommanderName()));
+                updateAchievement(getHighestDescensionAchievementKey(run.getStartingCommanderName()));
             }
         }
     }

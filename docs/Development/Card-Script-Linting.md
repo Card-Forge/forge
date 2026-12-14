@@ -1,18 +1,36 @@
 # Card-script linting
 
-The card-script linter checks card scripts against the engine code: whether each API, trigger mode and replacement event exists, and whether the engine actually reads each param a script sets. It runs on pull requests, where it comments on the changed lines, in the Card Workshop, and on request against any card or folder.
+The card-script linter checks card scripts for mistakes that stop a card working as written, such as a misspelt param, a param the engine doesn't read, or an SVar that the script never defines.
 
-## Checking your cards
+This page has two parts. [For card scripters](#for-card-scripters) explains how to check your cards and what the results mean. [For engine developers](#for-engine-developers) explains how the linter works and what to do when an engine change trips its checks.
 
-Check your scripts before you open a pull request. The pull request runs the same checks again and comments on what it finds, but it is a review step, not a place to test scripts.
+## For card scripters
 
-**Check before opening a pull request.** You need a clone of the repository, a JDK and Maven. From the repository root, run:
+The linter can run in three places:
+
+- on your machine, against any card or folder
+- in the desktop Workshop, as you edit
+- on every pull request that changes card scripts, where a bot comments on the lines it flags
+
+The pull request check is a review step, not a place to test scripts, so it is recommended to run the linter yourself before you open a pull request.
+
+### Checking your cards
+
+You need a clone of the repository, a JDK and Maven. Run these commands from the repository root.
+
+To check one card:
+
+```
+mvn -pl forge-gui-desktop -am test "-Dtest=CardScriptLinterTest#checkCards" "-Dsurefire.failIfNoSpecifiedTests=false" "-Dcardscript.path=forge-gui/res/cardsfolder/l/lightning_bolt.txt"
+```
+
+To check every card in a folder:
 
 ```
 mvn -pl forge-gui-desktop -am test "-Dtest=CardScriptLinterTest#checkCards" "-Dsurefire.failIfNoSpecifiedTests=false" "-Dcardscript.path=forge-gui/res/cardsfolder/upcoming"
 ```
 
-`cardscript.path` can be a single file, a folder, or all of `forge-gui/res/cardsfolder`, in the repository or anywhere else. The output lists every finding:
+`cardscript.path` can be any file or folder, in the repository or anywhere else. The output lists every finding:
 
 ```
 Findings in ...\forge-gui\res\cardsfolder\upcoming:
@@ -24,7 +42,13 @@ Findings in ...\forge-gui\res\cardsfolder\upcoming:
 
 Each line shows the file, the line number, the severity, a code, and what to change. If there are errors, the run ends in `BUILD FAILURE` and Maven's failure summary at the end of the output lists them again. Warnings don't fail the run, so with only warnings it ends in `BUILD SUCCESS` and the warnings are in the list above.
 
-**Review on the pull request.** When the PR build finishes, a bot comments on the lines your PR changes. For example:
+### In the Workshop
+
+In the desktop Workshop, turn on **Workshop Syntax Checker** under Advanced Settings in Preferences to highlight errors as you edit. The Workshop shows errors only, not warnings, and doesn't yet check params for every API.
+
+### On a pull request
+
+When the PR build finishes, a bot comments on the lines your PR changes. For example:
 
 > `PreCostDesc$` → `PrecostDesc$` (params are case-sensitive)
 
@@ -36,9 +60,11 @@ The last comment comes from comparing the card with its printed version on Scryf
 
 The review also adds a "Card-script review" row to the PR's checks. It shows a green tick when the changed cards have no findings, and a neutral mark when they do or when the build stopped before the linter ran. Its Details page lists every finding in the changed cards, including those on lines the PR didn't change.
 
+An error on a line your PR changes fails the build. An error on a line it didn't change doesn't, even if the PR caused it: for example, deleting an SVar that an unchanged line still refers to. Check the Details page for these.
+
 ### Errors and warnings
 
-- **Error:** the engine ignores this part of the script or fails on it, so the card doesn't work as written. A PR build fails if one of its changed lines has an error.
+- **Error:** the engine ignores this part of the script or fails on it, so the card doesn't work as written.
 - **Warning:** probably a mistake, but check before you change it. Some params are read by shared engine code that the linter can't attribute to one API yet, so a correct param is sometimes reported as not used.
 
 ### What the codes mean
@@ -71,7 +97,9 @@ The review also adds a "Card-script review" row to the PR's checks. It shows a g
 
 The linter doesn't yet check param values (`Defined$`, `Valid*$`, values that must be `True`), keyword (`K:`) lines, or whether the script matches the Oracle text.
 
-## How it works
+## For engine developers
+
+### How it works
 
 | Step | What it does | Where | Runs in |
 |---|---|---|---|
@@ -127,7 +155,7 @@ mvn -pl forge-gui-desktop -am test "-Dtest=CardScriptParamDeclarationTest" "-Dsu
 
 It also lists the shared code that still has to declare, and candidates for `REQUIRED_PARAMS` and `INTERNAL_PARAMS`. A required-param candidate is a param that 99.5% of an API's abilities in the card corpus set. Check the effect's code before declaring it required: a param with a default value isn't required.
 
-### When a build fails
+### How CI runs the lint
 
 | | CI on a PR | `checkCards` | Card Workshop |
 |---|---|---|---|
@@ -135,8 +163,6 @@ It also lists the shared code that still has to declare, and candidates for `REQ
 | **Warning** | commented | printed | not shown |
 
 On a PR, CI passes the PR's `git diff -U0` to `lintCorpus` as `-Dcardscript.diff`. It lints every script but only fails on errors in the lines the PR changes, so existing errors in other cards don't block it. It also writes every finding to `forge-gui-desktop/target/card-script-findings.json`, which the review workflow posts as comments. Without a diff, as in a local test run, `lintCorpus` is skipped.
-
-An error on a line the PR didn't change doesn't fail the build, even if the PR caused it: for example, deleting an SVar that an unchanged line still refers to.
 
 The Card Workshop only knows declared params. Until an API declares its params, the Workshop doesn't flag param typos on that API's lines.
 

@@ -60,7 +60,7 @@ public class RogueTraitsScreen extends RogueScreen {
 
     @Override
     protected List<List<RogueButton>> buttonRows() {
-        return List.of(List.of(mapTab, traits, deck));
+        return List.of(List.of(mapTab, deck, traits));
     }
 
     @Override
