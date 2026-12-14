@@ -30,7 +30,9 @@ import forge.deck.CardPool;
 import forge.deck.Deck;
 import forge.deck.DeckSection;
 import forge.game.Game;
+import forge.game.GameEntityCounterTable;
 import forge.game.GameObject;
+import forge.game.ability.AbilityKey;
 import forge.game.ability.AbilityUtils;
 import forge.game.ability.ApiType;
 import forge.game.card.Card;
@@ -56,6 +58,8 @@ import forge.game.phase.PhaseType;
 import forge.game.player.Player;
 import forge.game.replacement.ReplacementEffect;
 import forge.game.replacement.ReplacementLayer;
+import forge.game.replacement.ReplacementType;
+import forge.game.spellability.AbilityManaPart;
 import forge.game.spellability.SpellAbility;
 import forge.game.staticability.StaticAbility;
 import forge.game.staticability.StaticAbilityMode;
@@ -71,6 +75,29 @@ import forge.util.MyRandom;
 import forge.util.TextUtil;
 
 public class ComputerUtilCard {
+    /**
+     * Whether this land's own continuous ability makes it the basic land type chosen for it as it enters.
+     *
+     * <p>These lands gain their intrinsic mana ability from the chosen type, so they have no mana abilities while
+     * they are in hand or library. Detect the card-script behavior rather than listing card names, which also covers
+     * rebalanced versions and future lands that use the same implementation.</p>
+     */
+    public static boolean becomesChosenBasicLandType(final Card c) {
+        if (c == null || !c.isLand()) {
+            return false;
+        }
+        for (final StaticAbility st : c.getStaticAbilities()) {
+            if (!st.checkMode(StaticAbilityMode.Continuous) || !"ChosenType".equals(st.getParam("AddType"))) {
+                continue;
+            }
+            if ("Self".equals(st.getParam("AffectedDefined")) || "Self".equals(st.getParam("Affected"))
+                    || "Card.Self".equals(st.getParam("Affected"))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public static Card getMostExpensivePermanentAI(final CardCollectionView list, final SpellAbility spell, final boolean targeted) {
         CardCollectionView all = list;
         if (targeted) {
@@ -217,30 +244,67 @@ public class ComputerUtilCard {
      */
 
     /**
-     * Drops creatures whose copy would arrive dead under {@code newController}. A toughness-setting
-     * characteristic-defining ability reads its controller's board, so an opponent's 8/8 can be a
-     * 0/0 for us. Only cards with such an ability are priced, the rest are kept untouched.
+     * Drops creatures whose copy would arrive dead under {@code newController}. A copy gets no counters,
+     * so a 0/0 grown by +1/+1 counters keeps only the counters it gets on entry, and none if
+     * {@code enters} is false because an existing permanent becomes the copy.
+     * Static abilities and entry replacements read the copy's controller, so a copy of an opponent's
+     * creature is judged under {@code newController}: their 8/8 Nightmare can be a 0/0 for us.
      */
-    public static CardCollection filterOutFatalCopies(final Iterable<Card> list, final Player newController) {
+    public static CardCollection filterOutFatalCopies(final Iterable<Card> list, final Player newController, final boolean enters) {
         final Game game = newController.getGame();
         final MutableBoolean reset = new MutableBoolean(false);
         final CardCollection kept = CardLists.filter(list, c -> {
-            if (!c.isCreature() || c.getController().equals(newController)) {
+            if (!c.isCreature()) {
                 return true;
             }
-            if (c.getStaticAbilities().stream().anyMatch(st -> st.isCharacteristicDefining() && st.hasParam("SetToughness"))) {
-                final Card copy = CardCopyService.getLKICopy(c);
+            Card copy = c;
+            if (!c.getController().equals(newController)) {
+                // a copy keeps base toughness, so only a printed 0 or a toughness-setting CDA can arrive dead
+                if (c.getBaseToughness() > 0
+                        && c.getStaticAbilities().stream().noneMatch(st -> st.isCharacteristicDefining() && st.hasParam("SetToughness"))) {
+                    return true;
+                }
+                copy = CardCopyService.getLKICopy(c);
                 copy.setController(newController, game.getNextTimestamp());
+                // the LKI keeps the original's boosts, which the static pass below does not remove
+                copy.getPTBoostTable().clear();
                 game.getAction().checkStaticAbilities(false, Sets.newHashSet(copy), new CardCollection(copy));
                 reset.setTrue();
-                return copy.getNetToughness() > 0;
             }
-            return true;
+            final int toughness = copy.getNetToughness() + copy.getCounters(CounterEnumType.M1M1) - copy.getCounters(CounterEnumType.P1P1);
+            if (toughness > 0) {
+                return true;
+            }
+            return enters && toughness + countersOnEntry(copy) > 0;
         });
         if (reset.isTrue()) {
             game.getAction().checkStaticAbilities(false);
         }
         return kept;
+    }
+
+    /** The +1/+1 counters entry replacements would put on {@code c} if it entered now. */
+    private static int countersOnEntry(final Card c) {
+        final Map<AbilityKey, Object> repParams = AbilityKey.mapFromAffected(c);
+        repParams.put(AbilityKey.Destination, ZoneType.Battlefield);
+        final GameEntityCounterTable table = new GameEntityCounterTable();
+        repParams.put(AbilityKey.EffectOnly, true);
+        repParams.put(AbilityKey.CounterTable, table);
+        repParams.put(AbilityKey.CounterMap, table.column(c));
+
+        int amount = 0;
+        for (final ReplacementEffect re : c.getGame().getReplacementHandler().getReplacementList(ReplacementType.Moved, repParams, ReplacementLayer.Other)) {
+            final SpellAbility reSA = re.ensureAbility();
+            if (reSA == null || reSA.getApi() != ApiType.PutCounter || !"P1P1".equals(reSA.getParam("CounterType"))) {
+                continue;
+            }
+            reSA.setActivatingPlayer(reSA.getHostCard().getController());
+            if (reSA.metConditions()) {
+                // outside an actual entry, X counts as 0, as it does for a copy
+                amount += AbilityUtils.calculateAmount(reSA.getHostCard(), reSA.getParamOrDefault("CounterNum", "1"), reSA);
+            }
+        }
+        return amount;
     }
 
     public static Card getBestLandAI(final Iterable<Card> list) {
@@ -843,6 +907,9 @@ public class ComputerUtilCard {
     public static int evaluateCreature(final Card c, final boolean considerPT, final boolean considerCMC) {
         return creatureEvaluator.evaluateCreature(c, considerPT, considerCMC);
     }
+    public static int evaluateCreatureForUntap(final Card c) {
+        return creatureEvaluator.evaluateCreatureForUntap(c);
+    }
     public static int evaluateCreature(final SpellAbility sa) {
         final Card host = sa.getHostCard();
 
@@ -1188,6 +1255,16 @@ public class ComputerUtilCard {
     };
 
     public static List<String> chooseColor(SpellAbility sa, int min, int max, List<String> colorChoices) {
+        // during a payment, a mana ability chooses the color that the payment picked for it
+        for (SpellAbility part = sa.getSubAbility(); part != null; part = part.getSubAbility()) {
+            final AbilityManaPart mp = part.getManaPart();
+            if (mp != null && mp.choosesColorOnResolution(part) && !mp.getExpressChoice().isEmpty()) {
+                final String color = MagicColor.toLongString(MagicColor.fromName(mp.getExpressChoice()));
+                if (colorChoices.contains(color)) {
+                    return Lists.newArrayList(color);
+                }
+            }
+        }
         List<String> chosen = new ArrayList<>();
         Player ai = sa.getActivatingPlayer();
         final Game game = ai.getGame();
@@ -1222,8 +1299,11 @@ public class ComputerUtilCard {
             } else if (logic.equals("MostProminentInActivePlayerHand")) {
                 chosen.add(getMostProminentColor(game.getPhaseHandler().getPlayerTurn().getCardsIn(ZoneType.Hand), colorChoices));
             } else if (logic.equals("MostProminentInComputerDeckButGreen")) {
-                List<String> prominence = getColorByProminence(CardLists.filterControlledBy(game.getCardsInGame(), ai));
-                if (prominence.get(0).equals(MagicColor.Constant.GREEN)) {
+                CardCollection aiCards = CardLists.filterControlledBy(game.getCardsInGame(), ai);
+                List<String> prominence = getColorByProminence(aiCards);
+                // a mono-green deck is better served by green than by a color it has no cards of
+                if (prominence.get(0).equals(MagicColor.Constant.GREEN)
+                        && aiCards.anyMatch(c -> c.getColor().hasAnyColor(MagicColor.ALL_COLORS & ~MagicColor.GREEN))) {
                     chosen.add(prominence.get(1));
                 } else {
                     chosen.add(prominence.get(0));
@@ -1706,6 +1786,17 @@ public class ComputerUtilCard {
                 }
                 // combat Haste: only grant it if the creature will attack
                 if (doesSpecifiedCreatureAttackAI(ai, pumped)) {
+                    final int damage = ComputerUtilCombat.damageIfUnblocked(pumped, opp, combat, true);
+                    final Card pumpSource = sa.getHostCard();
+                    final boolean tapsPermanentSource = sa.isActivatedAbility() && sa.getPayCosts() != null
+                            && sa.getPayCosts().hasTapCost() && pumpSource != null && pumpSource.isInPlay();
+                    final int sourceDamage = tapsPermanentSource && pumpSource.isCreature()
+                            && doesSpecifiedCreatureAttackAI(ai, pumpSource)
+                            ? ComputerUtilCombat.damageIfUnblocked(pumpSource, opp, combat, true) : 0;
+                    if ((opp.getLife() > 0 && damage >= opp.getLife())
+                            || (tapsPermanentSource && (!pumpSource.isCreature() || sourceDamage == 0 || damage > sourceDamage))) {
+                        return true;
+                    }
                     combatChance += 0.5f + (0.5f * ComputerUtilCombat.damageIfUnblocked(pumped, opp, combat, true) / opp.getLife());
                 }
                 chance += nonCombatChance + combatChance;
@@ -2104,6 +2195,8 @@ public class ComputerUtilCard {
             return new AiAbilityDecision(0, AiPlayDecision.TargetingFailed);
         }
 
+        // reset move here
+        sa.resetTargets();
         CardCollection threatenedTargets = CardLists.getTargetableCards(ai.getCardsIn(ZoneType.Battlefield), sa);
         threatenedTargets = ComputerUtil.getSafeTargets(ai, sa, threatenedTargets);
         threatenedTargets.retainAll(objects);

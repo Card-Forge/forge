@@ -46,7 +46,6 @@ import forge.gamemodes.quest.data.QuestPreferences.QPref;
 import forge.gamemodes.quest.io.QuestDataIO;
 import forge.gui.SOverlayUtils;
 import forge.gui.framework.FScreen;
-import forge.gui.framework.InvalidLayoutFileException;
 import forge.gui.framework.SLayoutIO;
 import forge.gui.framework.SOverflowUtil;
 import forge.gui.framework.SResizingUtil;
@@ -59,6 +58,7 @@ import forge.menus.ForgeMenu;
 import forge.model.FModel;
 import forge.sound.SoundSystem;
 import forge.screens.deckeditor.CDeckEditorUI;
+import forge.screens.home.welcome.WelcomeWizardDialog;
 import forge.toolbox.FOptionPane;
 import forge.toolbox.FSkin;
 import forge.util.BuildInfo;
@@ -284,6 +284,7 @@ public enum FControl implements KeyEventDispatcher {
         setGlobalKeyboardHandler();
         FView.SINGLETON_INSTANCE.setSplashProgessBarMessage(getLocalizer().getMessage("lblOpeningMainWindow"));
         SwingUtilities.invokeLater(() -> Singletons.getView().initialize());
+        SwingUtilities.invokeLater(WelcomeWizardDialog::maybeShow);
     }
 
     public String getSnapshotNotification() {
@@ -342,11 +343,17 @@ public enum FControl implements KeyEventDispatcher {
         screen.getController().register();
         try {
             SLayoutIO.loadLayout(null);
-        } catch (final InvalidLayoutFileException ex) {
-            SOptionPane.showMessageDialog(String.format(getLocalizer().getMessage("lblerrLoadingLayoutFile"), screen.getTabCaption()), "Warning!");
-            if (screen.deleteLayoutFile()) {
-                SLayoutIO.loadLayout(null); //try again
+        } catch (final RuntimeException ex) {
+            // A saved layout that fails to load fails the same way every time this screen opens
+            if (screen.getLayoutFile() == null || !new File(screen.getLayoutFile().userPrefLoc).exists()) {
+                throw ex;
             }
+            ex.printStackTrace();
+            if (!screen.deleteLayoutFile()) {
+                throw ex;
+            }
+            SOptionPane.showMessageDialog(String.format(getLocalizer().getMessage("lblerrLoadingLayoutFile"), screen.getTabCaption()), "Warning!");
+            SLayoutIO.loadLayout(null); //try again
         }
 
         screen.getController().initialize();

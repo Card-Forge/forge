@@ -3,7 +3,6 @@ package forge.gamemodes.match;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.google.common.primitives.Ints;
-import org.apache.commons.lang3.EnumUtils;
 import org.apache.commons.lang3.StringUtils;
 
 import forge.LobbyPlayer;
@@ -165,7 +164,7 @@ public abstract class GameLobby implements IHasGameType {
         for (final String field : StringUtils.split(FModel.getPreferences().getPref(FPref.UI_LOBBY_SETUP), SETUP_SEPARATOR)) {
             if (field.startsWith(SETUP_VARIANTS)) {
                 for (final String name : StringUtils.split(field.substring(SETUP_VARIANTS.length()), ',')) {
-                    final GameType variant = EnumUtils.getEnum(GameType.class, name);
+                    final GameType variant = GameType.smartValueOf(name);
                     if (variant != null && (choices.contains(variant) || FormatChoices.VARIANTS.contains(variant))) {
                         applyVariant(variant);
                     }
@@ -367,6 +366,7 @@ public abstract class GameLobby implements IHasGameType {
             data.appliedVariants.remove(GameType.ArchenemyRumble);
             data.appliedVariants.remove(GameType.Oathbreaker);
             data.appliedVariants.remove(GameType.TinyLeaders);
+            data.appliedVariants.remove(GameType.DuelCommander);
             data.appliedVariants.remove(GameType.Brawl);
             if (hasVariant(GameType.Commander)) {
                 setGameType(GameType.Commander); // the desktop deck choosers follow the game type
@@ -376,6 +376,7 @@ public abstract class GameLobby implements IHasGameType {
         case Commander:
             data.appliedVariants.remove(GameType.Oathbreaker);
             data.appliedVariants.remove(GameType.TinyLeaders);
+            data.appliedVariants.remove(GameType.DuelCommander);
             data.appliedVariants.remove(GameType.Brawl);
             data.appliedVariants.remove(GameType.MomirBasic);
             data.appliedVariants.remove(GameType.MoJhoSto);
@@ -384,6 +385,7 @@ public abstract class GameLobby implements IHasGameType {
             data.appliedVariants.remove(GameType.TwoHeadedGiant);
             data.appliedVariants.remove(GameType.Commander);
             data.appliedVariants.remove(GameType.TinyLeaders);
+            data.appliedVariants.remove(GameType.DuelCommander);
             data.appliedVariants.remove(GameType.Brawl);
             data.appliedVariants.remove(GameType.MomirBasic);
             data.appliedVariants.remove(GameType.MoJhoSto);
@@ -392,6 +394,16 @@ public abstract class GameLobby implements IHasGameType {
             data.appliedVariants.remove(GameType.TwoHeadedGiant);
             data.appliedVariants.remove(GameType.Commander);
             data.appliedVariants.remove(GameType.Oathbreaker);
+            data.appliedVariants.remove(GameType.DuelCommander);
+            data.appliedVariants.remove(GameType.Brawl);
+            data.appliedVariants.remove(GameType.MomirBasic);
+            data.appliedVariants.remove(GameType.MoJhoSto);
+            break;
+        case DuelCommander:
+            data.appliedVariants.remove(GameType.TwoHeadedGiant);
+            data.appliedVariants.remove(GameType.Commander);
+            data.appliedVariants.remove(GameType.Oathbreaker);
+            data.appliedVariants.remove(GameType.TinyLeaders);
             data.appliedVariants.remove(GameType.Brawl);
             data.appliedVariants.remove(GameType.MomirBasic);
             data.appliedVariants.remove(GameType.MoJhoSto);
@@ -401,6 +413,7 @@ public abstract class GameLobby implements IHasGameType {
             data.appliedVariants.remove(GameType.Commander);
             data.appliedVariants.remove(GameType.Oathbreaker);
             data.appliedVariants.remove(GameType.TinyLeaders);
+            data.appliedVariants.remove(GameType.DuelCommander);
             data.appliedVariants.remove(GameType.MomirBasic);
             data.appliedVariants.remove(GameType.MoJhoSto);
             break;
@@ -416,6 +429,7 @@ public abstract class GameLobby implements IHasGameType {
             data.appliedVariants.remove(GameType.Commander);
             data.appliedVariants.remove(GameType.Oathbreaker);
             data.appliedVariants.remove(GameType.TinyLeaders);
+            data.appliedVariants.remove(GameType.DuelCommander);
             data.appliedVariants.remove(GameType.Brawl);
             data.appliedVariants.remove(GameType.Vanguard);
             data.appliedVariants.remove(GameType.MoJhoSto);
@@ -424,6 +438,7 @@ public abstract class GameLobby implements IHasGameType {
             data.appliedVariants.remove(GameType.Commander);
             data.appliedVariants.remove(GameType.Oathbreaker);
             data.appliedVariants.remove(GameType.TinyLeaders);
+            data.appliedVariants.remove(GameType.DuelCommander);
             data.appliedVariants.remove(GameType.Brawl);
             data.appliedVariants.remove(GameType.Vanguard);
             data.appliedVariants.remove(GameType.MomirBasic);
@@ -453,6 +468,8 @@ public abstract class GameLobby implements IHasGameType {
                 currentGameType = GameType.Oathbreaker;
             } else if (hasVariant(GameType.TinyLeaders)) {
                 currentGameType = GameType.TinyLeaders;
+            } else if (hasVariant(GameType.DuelCommander)) {
+                currentGameType = GameType.DuelCommander;
             } else if (hasVariant(GameType.Brawl)) {
                 currentGameType = GameType.Brawl;
             } else {
@@ -536,7 +553,7 @@ public abstract class GameLobby implements IHasGameType {
     private boolean isCommanderMatch() {
         final Set<GameType> variantTypes = data.appliedVariants;
         return variantTypes.contains(GameType.Brawl) || variantTypes.contains(GameType.TinyLeaders) || variantTypes.contains(GameType.Oathbreaker)
-                || variantTypes.contains(GameType.Commander);
+                || variantTypes.contains(GameType.DuelCommander) || variantTypes.contains(GameType.Commander);
     }
 
     /** The variant that deals every seat its deck, or null. A Commander match deals none. */
@@ -644,6 +661,7 @@ public abstract class GameLobby implements IHasGameType {
                 final GameType commanderGameType =
                         variantTypes.contains(GameType.Oathbreaker) ? GameType.Oathbreaker :
                             variantTypes.contains(GameType.TinyLeaders) ? GameType.TinyLeaders :
+                                variantTypes.contains(GameType.DuelCommander) ? GameType.DuelCommander :
                                 variantTypes.contains(GameType.Brawl) ? GameType.Brawl :
                                     baseGameType == GameType.CommanderDraft ? GameType.CommanderDraft :
                                         GameType.Commander;

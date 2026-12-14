@@ -190,6 +190,9 @@ public class ImageView<T extends InventoryItem> extends ItemView<T> {
             public void onLeftMouseDown(MouseEvent e) {
                 if (lockInput) { return; }
 
+                if (toggleFavoriteAt(e.getPoint())) {
+                    return;
+                }
                 if (!selectItem(e)) {
                     //if didn't click on item, see if clicked on group header
                     if (groupBy != null) {
@@ -214,6 +217,9 @@ public class ImageView<T extends InventoryItem> extends ItemView<T> {
                 if (lockInput) { return; }
 
                 ItemInfo item = getItemAtPoint(e.getPoint());
+                if (item != null && item.isOnFavoriteStar(e.getPoint())) {
+                    return; //rapid clicks on the star toggle it; don't treat them as activating the deck
+                }
                 if (item != null && item.selected) {
                     itemManager.activateSelectedItems();
                 }
@@ -694,6 +700,18 @@ public class ImageView<T extends InventoryItem> extends ItemView<T> {
         display.repaintSelf();
     }
 
+    /** Toggles the favorite star of the deck under p if p is on that star. */
+    private boolean toggleFavoriteAt(Point p) {
+        ItemInfo item = getItemAtPoint(p);
+        if (item == null || !item.isOnFavoriteStar(p)) {
+            return false;
+        }
+        DeckPreferences prefs = DeckPreferences.getPrefs((DeckProxy) item.item);
+        prefs.setStarCount(prefs.getStarCount() > 0 ? 0 : 1);
+        display.repaint();
+        return true;
+    }
+
     private ItemInfo getItemAtPoint(Point p) {
         for (int i = groups.size() - 1; i >= 0; i--) {
             Group group = groups.get(i);
@@ -960,9 +978,14 @@ public class ImageView<T extends InventoryItem> extends ItemView<T> {
         private int index;
         private boolean selected;
         private boolean alt;
+        private Rectangle favoriteStarBounds; //where the favorite star was last drawn, null if not drawn
 
         private ItemInfo(T item0) {
             item = item0;
+        }
+
+        private boolean isOnFavoriteStar(Point p) {
+            return favoriteStarBounds != null && item instanceof DeckProxy && favoriteStarBounds.contains(p);
         }
 
         @Override
@@ -1131,6 +1154,7 @@ public class ImageView<T extends InventoryItem> extends ItemView<T> {
             final int selBorderSize = 1;
             InventoryItem item = itemInfo.item;
             boolean deckSelectMode = item instanceof DeckProxy;
+            itemInfo.favoriteStarBounds = null;
 
             // Determine whether to render border from properties
             boolean noBorder = !isPreferenceEnabled(ForgePreferences.FPref.UI_RENDER_BLACK_BORDERS);
@@ -1209,8 +1233,13 @@ public class ImageView<T extends InventoryItem> extends ItemView<T> {
                             CardFaceSymbols.drawColorSet(g, deckColor, bounds.x + bounds.width - (scale*2) + cornerSize, bounds.y + bounds.height/2 - (scale*2), scale, true);
                         }
                         //favorite
+                        int starX = bounds.x;
+                        int starY = bounds.y + bounds.height/2 - (scaleArt*2);
+                        int starSize = scaleArt/2;
                         FSkin.drawImage(g, DeckPreferences.getPrefs(dp).getStarCount() > 0 ? FSkin.getImage(FSkinProp.IMG_STAR_FILLED) : FSkin.getImage(FSkinProp.IMG_STAR_OUTLINE),
-                                bounds.x, bounds.y + bounds.height/2 - (scaleArt*2), scaleArt/2, scaleArt/2);
+                                starX, starY, starSize, starSize);
+                        int pad = Math.max(2, starSize / 4); //slightly larger hit area than the icon
+                        itemInfo.favoriteStarBounds = new Rectangle(starX - pad, starY - pad, starSize + 2 * pad, starSize + 2 * pad);
                     }
                 }
                 g.setColor(Color.white);

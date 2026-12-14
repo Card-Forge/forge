@@ -2,15 +2,19 @@ package forge.ai.simulation;
 
 import com.google.common.collect.Lists;
 import forge.ai.ComputerUtilAbility;
+import forge.ai.PlayerControllerAi;
 import forge.card.CardStateName;
 import forge.card.MagicColor;
 import forge.game.Game;
+import forge.game.ability.AbilityFactory;
+import forge.game.ability.AbilityUtils;
 import forge.game.ability.ApiType;
 import forge.game.card.*;
 import forge.game.cost.Cost;
 import forge.game.keyword.Keyword;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
+import forge.game.replacement.ReplacementEffect;
 import forge.game.spellability.SpellAbility;
 import forge.game.zone.ZoneType;
 import forge.util.StreamUtil;
@@ -19,6 +23,7 @@ import org.testng.AssertJUnit;
 import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
 
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -275,6 +280,32 @@ public class GameSimulationTest extends SimulationTest {
         minusTwoCopy.setActivatingPlayer(copyP);
         AssertJUnit.assertFalse(minusTwoCopy.canPlay());
         AssertJUnit.assertEquals(1, minusTwoCopy.getActivationsThisTurn());
+    }
+
+    @Test
+    public void testAlternativeCostCountsTowardActivationLimit() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(1);
+        Card sheHulk = addCard("She-Hulk, Attorney-at-Law", p);
+        addCard("Advancing the Spirit", p);
+
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN1, p);
+        game.getAction().checkStateEffects(true);
+
+        SpellAbility powerUp = StreamUtil.stream(sheHulk.getSpellAbilities())
+                .filter(SpellAbility::isPowerUp).findFirst().orElse(null);
+        AssertJUnit.assertNotNull(powerUp);
+        SpellAbility freePowerUp = sheHulk.getAllPossibleAbilities(p, true).stream()
+                .filter(sa -> sa.isPowerUp() && sa != powerUp).findFirst().orElse(null);
+        AssertJUnit.assertNotNull(freePowerUp);
+
+        game.getStack().add(freePowerUp);
+        game.getStack().resolveStack();
+
+        powerUp.setActivatingPlayer(p);
+        AssertJUnit.assertEquals(1, powerUp.getActivationsThisGame());
+        AssertJUnit.assertFalse(powerUp.canPlay());
+        AssertJUnit.assertTrue(sheHulk.getAllPossibleAbilities(p, true).stream().noneMatch(SpellAbility::isPowerUp));
     }
 
     @Test
@@ -650,6 +681,27 @@ public class GameSimulationTest extends SimulationTest {
         AssertJUnit.assertEquals(1, scionCopy.getNetToughness());
         AssertJUnit.assertTrue(scionCopy.isSick());
         AssertJUnit.assertNotNull(findSAWithPrefix(scionCopy, "Sacrifice CARDNAME: Add {C}."));
+    }
+
+    @Test
+    public void testCopyAfterAPlayerLeft() {
+        Game game = initAndCreateGame(false, 3);
+        Player leaving = game.getPlayers().get(0);
+        Player damaged = game.getPlayers().get(1);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN1, damaged);
+        Card commander = addCard("Grizzly Bears", leaving);
+        leaving.addCommander(commander);
+        damaged.addCommanderDamage(commander, 5);
+
+        leaving.setLife(0, null);
+        game.getAction().checkStateEffects(true);
+        AssertJUnit.assertTrue(leaving.hasLost());
+        AssertJUnit.assertEquals(5, damaged.getCommanderDamage(commander));
+
+        GameCopier copier = new GameCopier(game);
+        Game copy = copier.makeCopy();
+        AssertJUnit.assertEquals(2, copy.getPlayers().size());
+        AssertJUnit.assertTrue(copier.find(leaving).hasLost());
     }
 
     @Test
@@ -1870,6 +1922,36 @@ public class GameSimulationTest extends SimulationTest {
         AssertJUnit.assertTrue(discardAfterRevert != null && discardAfterRevert.getApi() == ApiType.Discard);
     }
 
+    private static boolean hasEtbLoreCounterRep(Card c) {
+        for (ReplacementEffect re : c.getReplacementEffects()) {
+            SpellAbility sa = re.getOverridingAbility();
+            if (sa != null && sa.getApi() == ApiType.PutCounter && "LORE".equals(sa.getParam("CounterType"))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @Test
+    public void testExchangeTextBoxWithSaga() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(0);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN1, p);
+        Card bears = addCard("Grizzly Bears", p);
+        Card saga = addCard("Summon: Yojimbo", p);
+        game.getAction().checkStateEffects(true);
+
+        SpellAbility sa = AbilityFactory.getAbility("DB$ ExchangeTextBox | Defined$ Self & Remembered", bears);
+        bears.addRemembered(saga);
+        sa.setActivatingPlayer(p);
+        AbilityUtils.resolve(sa);
+
+        // the lore counter replacement comes from the Saga type, not the text box (CR 715.3a)
+        AssertJUnit.assertTrue(bears.hasChapter());
+        AssertJUnit.assertFalse(hasEtbLoreCounterRep(bears));
+        AssertJUnit.assertTrue(hasEtbLoreCounterRep(saga));
+    }
+
     @Test
     public void testSparkDoubleAndGideon() {
         Game game = initAndCreateGame();
@@ -2716,6 +2798,84 @@ public class GameSimulationTest extends SimulationTest {
     }
 
     @Test
+    public void testGameCopyPreservesOubliettePhasing() {
+        Game game = initAndCreateGame();
+        Player player = game.getPlayers().get(1);
+        Player opponent = game.getPlayers().get(0);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN1, player);
+
+        Card oubliette = addCard("Oubliette", player);
+        Card creature = addCard("Goblin Guide", opponent);
+        Card aura = addCard("Unstable Mutation", opponent);
+        aura.attachToEntity(creature, null);
+        creature.addRemembered(aura);
+
+        SpellAbility phaseOut = AbilityFactory.getAbility(oubliette.getSVar("TrigPhaseOut"), oubliette);
+        phaseOut.setActivatingPlayer(player);
+        phaseOut.getTargets().add(creature);
+        AbilityUtils.resolve(phaseOut);
+
+        AssertJUnit.assertTrue(creature.isPhasedOut());
+        AssertJUnit.assertTrue(aura.isPhasedOut());
+        Card effect = game.getCardsIn(ZoneType.Command).stream()
+                .filter(card -> card.isRemembered(creature))
+                .findFirst().orElseThrow();
+
+        GameCopier copier = new GameCopier(game);
+        Game copy = copier.makeCopy();
+        Card creatureCopy = (Card) copier.find(creature);
+        Card auraCopy = (Card) copier.find(aura);
+        Card effectCopy = (Card) copier.find(effect);
+
+        AssertJUnit.assertSame(creatureCopy, effectCopy.getRemembered().iterator().next());
+        AssertJUnit.assertSame(auraCopy, creatureCopy.getRemembered().iterator().next());
+        AssertJUnit.assertSame(copy.getPlayer(opponent.getId()), creatureCopy.getPhasedOut());
+        AssertJUnit.assertSame(creatureCopy.getPhasedOut(), auraCopy.getPhasedOut());
+        AssertJUnit.assertSame(creatureCopy, auraCopy.getEntityAttachedTo());
+        AssertJUnit.assertTrue(creatureCopy.isDirectlyPhasedOut());
+        AssertJUnit.assertFalse(auraCopy.isDirectlyPhasedOut());
+        AssertJUnit.assertFalse(copy.getCardsIn(ZoneType.Battlefield).contains(creatureCopy));
+        AssertJUnit.assertFalse(copy.getCardsIn(ZoneType.Battlefield).contains(auraCopy));
+
+        creatureCopy.phase(true);
+        AssertJUnit.assertTrue(creatureCopy.isPhasedOut());
+        creatureCopy.phase(false);
+        AssertJUnit.assertFalse(creatureCopy.isPhasedOut());
+        AssertJUnit.assertFalse(auraCopy.isPhasedOut());
+        AssertJUnit.assertSame(creatureCopy, auraCopy.getEntityAttachedTo());
+        AssertJUnit.assertTrue(creature.isPhasedOut());
+    }
+
+    @Test
+    public void testPhasedOutEquipmentWithAMissingHostPhasesInUnattachedInCopy() {
+        final Game game = initAndCreateGame();
+        final Player player = game.getPlayers().get(1);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN1, player);
+
+        final Card token = addToken("w_1_1_soldier", player);
+        final Card equipment = addCard("Short Sword", player);
+        equipment.attachToEntity(token, null);
+        equipment.phase(false);
+        game.getAction().moveToGraveyard(token, null);
+        game.getAction().checkStateEffects(true);
+
+        AssertJUnit.assertTrue(game.getCardsIn(ZoneType.Graveyard).isEmpty());
+        AssertJUnit.assertSame(token, equipment.getEntityAttachedTo());
+
+        final GameCopier copier = new GameCopier(game);
+        final Game copy = copier.makeCopy();
+        final Card equipmentCopy = copier.find(equipment);
+        AssertJUnit.assertTrue(equipmentCopy.isPhasedOut());
+        AssertJUnit.assertTrue(equipmentCopy.isDirectlyPhasedOut());
+
+        equipmentCopy.phase(true);
+        AssertJUnit.assertTrue(copy.getCardsIn(ZoneType.Battlefield).contains(equipmentCopy));
+        AssertJUnit.assertFalse(equipmentCopy.isAttachedToEntity());
+        AssertJUnit.assertTrue(equipment.isPhasedOut());
+        AssertJUnit.assertSame(token, equipment.getEntityAttachedTo());
+    }
+
+    @Test
     public void testGameCopyWiresPlayerEffectCards() {
         Game game = initAndCreateGame();
         Player p = game.getPlayers().get(1);
@@ -3004,6 +3164,34 @@ public class GameSimulationTest extends SimulationTest {
         AssertJUnit.assertTrue("Manifest without a ChoiceZone",
                 ApiType.Manifest.getSpellEffect().movesCardToOrFromLibrary(
                         new SpellAbility.EmptySa(ApiType.Manifest, c)));
+    }
+
+    @Test
+    public void testDiscardToNegativeMaximumHandSize() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(0);
+        Player opp = game.getPlayers().get(1);
+        addCard("Jin-Gitaxias, Core Augur", opp);
+        addCard("Gnat Miser", opp);
+        addCardToZone("Island", p, ZoneType.Hand);
+        addCardToZone("Island", p, ZoneType.Hand);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN2, p);
+        game.getAction().checkStateEffects(true);
+        AssertJUnit.assertEquals(-1, p.getMaxHandSize());
+
+        final List<Integer> asked = new ArrayList<>();
+        p.dangerouslySetController(new PlayerControllerAi(game, p, p.getLobbyPlayer()) {
+            @Override
+            public CardCollectionView chooseCardsToDiscardToMaximumHandSize(int numDiscard) {
+                asked.add(numDiscard);
+                return super.chooseCardsToDiscardToMaximumHandSize(numDiscard);
+            }
+        });
+        game.getPhaseHandler().devAdvanceToPhase(PhaseType.CLEANUP);
+
+        // a negative maximum means the whole hand is discarded, never more cards than are in it
+        AssertJUnit.assertEquals(List.of(2), asked);
+        AssertJUnit.assertEquals(0, p.getCardsIn(ZoneType.Hand).size());
     }
 
     @DataProvider(name = "costLibraryMovement")

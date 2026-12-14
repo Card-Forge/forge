@@ -185,6 +185,19 @@ public interface IGuiGame {
     }
     boolean confirm(CardView c, String question, boolean defaultIsYes, List<String> options);
 
+    /** Blocking confirmation showing the host card together with every affected card. */
+    default boolean confirmWithCards(CardView host, List<CardView> affected, String question, boolean defaultIsYes, List<String> options) {
+        return confirm(host, question, defaultIsYes, options);
+    }
+
+    /**
+     * Opens a view of the affected cards for a confirmation that is answered with the prompt buttons.
+     * Calling it again while the view is open must not undo the player hiding it.
+     */
+    default void showAffectedCards(PlayerView owner, CardView host, List<CardView> affected, String question) { }
+
+    default void hideAffectedCards() { }
+
     // returned Object will never be null
     default <T> List<T> getChoices(final String message, final int min, final int max, final List<T> choices) {
         return getChoices(message, min, max, choices, null, null);
@@ -258,8 +271,13 @@ public interface IGuiGame {
 
     List<GameEntityView> chooseEntitiesForEffect(String title, List<? extends GameEntityView> optionList, int min, int max, DelayedReveal delayedReveal);
 
-    // show a list of cards and allow some of them to be moved around and return new list
-    List<CardView> manipulateCardList(String title, final Iterable<CardView> cards, final Iterable<CardView> manipulable, boolean toTop, boolean toBottom, boolean toAnywhere);
+    /**
+     * Lets the player sort some cards of their library into two piles, the top of the library and a second one.
+     *
+     * @param secondPile the zone the second pile goes to, where the library means its bottom
+     * @return all the cards: the top pile, the cards that were not manipulable, and the second pile
+     */
+    List<CardView> manipulateCardList(String title, final Iterable<CardView> cards, final Iterable<CardView> manipulable, ZoneType secondPile);
 
     void setCard(CardView card);
 

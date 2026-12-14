@@ -17,7 +17,6 @@
  */
 package forge.screens.deckeditor.controllers;
 
-import forge.StaticData;
 import forge.card.CardRules;
 import forge.deck.CardPool;
 import forge.deck.Deck;
@@ -36,7 +35,6 @@ import forge.localinstance.properties.ForgePreferences.FPref;
 import forge.model.FModel;
 import forge.screens.deckeditor.AddBasicLandsDialog;
 import forge.screens.deckeditor.CDeckEditorUI;
-import forge.screens.deckeditor.ChangePrintingDialog;
 import forge.screens.deckeditor.SEditorIO;
 import forge.screens.match.controllers.CDetailPicture;
 import forge.toolbox.FComboBox;
@@ -114,6 +112,14 @@ public final class CEditorConstructed extends CDeckEditor<Deck> {
 
                 wantUnique = true;
                 break;
+            case DuelCommander:
+                allSections.add(DeckSection.Commander);
+
+                commanderPool = FModel.getDuelCommanderCommander();
+                normalPool = FModel.getAllCards();
+
+                wantUnique = true;
+                break;
             case Oathbreaker:
                 allSections.add(DeckSection.Commander);
 
@@ -181,6 +187,10 @@ public final class CEditorConstructed extends CDeckEditor<Deck> {
             case TinyLeaders:
                 this.controller = new DeckController<>(FModel.getDecks().getTinyLeaders(), this, newCreator);
                 break;
+            case DuelCommander:
+                // a Commander deck built and checked under Duel Commander rules
+                this.controller = new DeckController<>(FModel.getDecks().getCommander(), this, newCreator);
+                break;
             default:
         }
 
@@ -201,6 +211,7 @@ public final class CEditorConstructed extends CDeckEditor<Deck> {
                 case Commander:
                 case Oathbreaker:
                 case TinyLeaders:
+                case DuelCommander:
                 case Brawl:
                     return CardLimit.Singleton;
                 default:
@@ -217,7 +228,7 @@ public final class CEditorConstructed extends CDeckEditor<Deck> {
         case Commander:
             if (!items.iterator().hasNext()) { return; }
             PaperCard newCard = items.iterator().next().getKey(); //can only add one card at a time when on commander section
-            if (!confirmCommander(editor.gameType, newCard, null)) { return; }
+            if (!confirmCommander(editor.gameType, controller.getModel(), newCard, null)) { return; }
             int count = editor.getDeckManager().getItemCount();
             if (count > 0) {
                 if (editor.gameType == GameType.Oathbreaker) { //replace oathbreaker or signature spell if needed
@@ -411,42 +422,12 @@ public final class CEditorConstructed extends CDeckEditor<Deck> {
             cmb.addMoveItems(localizer.getMessage("lblRemove"), localizer.getMessage("lblfromstickersheets"));
             break;
         }
-        addChangePrintingEntryIfApplicable(cmb);
+        cmb.addChangePrintings();
         if (foilAvailable) {
             cmb.addMakeFoils();
         }
         cmb.addKeyCardToggle();
         cmb.addSetColorID();
-    }
-
-    private static void addChangePrintingEntryIfApplicable(EditorContextMenuBuilder cmb) {
-        // Hide in finite-pool editors (Quest) where the user could otherwise swap into a printing they don't own.
-        if (!CDeckEditorUI.SINGLETON_INSTANCE.getCurrentEditorController().getCatalogManager().isInfinite()) {
-            return;
-        }
-        PaperCard card = cmb.getItemManager().getSelectedItem();
-        if (card == null) {
-            return;
-        }
-        if (StaticData.instance().getCommonCards().getAllCardsNoAlt(card.getName()).size() <= 1) {
-            return;
-        }
-        GuiUtils.addMenuItem(cmb.getMenu(),
-                Localizer.getInstance().getMessage("lblChangePrinting"),
-                null,
-                () -> {
-                    PaperCard chosen = ChangePrintingDialog.show(card);
-                    if (chosen == null) { return; }
-                    PaperCard newCard = card.isFoil() ? chosen.getFoiled() : chosen;
-                    if (newCard.equals(card)) { return; }
-                    CardManager deckManager = (CardManager) cmb.getItemManager();
-                    deckManager.removeItem(card, 1);
-                    deckManager.addItem(newCard, 1);
-                    CDeckEditorUI.SINGLETON_INSTANCE.getCurrentEditorController()
-                            .getDeckController().notifyModelChanged();
-                },
-                true,
-                false);
     }
 
     /* (non-Javadoc)
@@ -514,7 +495,7 @@ public final class CEditorConstructed extends CDeckEditor<Deck> {
         if (ce.controller.getModel().getOrCreate(DeckSection.Commander).countByName(card) > 0) { return; }
         // A catalog add obeys the same copy limit as a normal add
         if (isAdd && ce.getAllowedAdditions(Collections.singletonMap(card, 1).entrySet()).isEmpty()) { return; }
-        if (!confirmCommander(ce.gameType, card, partnerOf)) { return; }
+        if (!confirmCommander(ce.gameType, ce.controller.getModel(), card, partnerOf)) { return; }
         if (!isAdd) {
             ce.deckManager.removeItem(card, 1);
         }
@@ -524,8 +505,8 @@ public final class CEditorConstructed extends CDeckEditor<Deck> {
         ce.getCbxSection().setSelectedItem(DeckSection.Commander);
     }
 
-    private static boolean confirmCommander(GameType gt, PaperCard card, PaperCard partnerOf) {
-        String warning = gt.getDeckFormat().getIllegalCommanderWarning(card, partnerOf);
+    private static boolean confirmCommander(GameType gt, Deck deck, PaperCard card, PaperCard partnerOf) {
+        String warning = gt.getDeckFormat().getIllegalCommanderWarning(deck, card, partnerOf);
         return warning == null || FOptionPane.showConfirmDialog(warning);
     }
 

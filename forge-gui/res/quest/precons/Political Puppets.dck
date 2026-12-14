@@ -1,13 +1,13 @@
 [metadata]
 Name=Political Puppets
+Description=Make allies early by giving gifts that grant life and knowledge! With Zedruu the Greathearted as your commander, your foes will curse you as your friends grow stronger. Explore your inner puppeteer with a game-twisting masterwork of maniacal manipulation.
+Set=CMD
+Image=political_puppets.png
 [shop]
 WinsToUnlock=0
 Credits=5000
 MinDifficulty=0
 MaxDifficulty=5
-Description=Make allies early by giving gifts that grant life and knowledge! With Zedruu the Greathearted as your commander, your foes will curse you as your friends grow stronger. Explore your inner puppeteer with a game-twisting masterwork of maniacal manipulation.
-Set=CMD
-Image=political_puppets.png
 [commander]
 1 Zedruu the Greathearted+|CMD
 [main]

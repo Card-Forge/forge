@@ -5,6 +5,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import forge.game.card.*;
 import forge.util.Lang;
@@ -38,7 +40,7 @@ public class SacrificeEffect extends SpellAbilityEffect {
         if (sa.hasParam("Echo")) {
             boolean isPaid;
             if (activator.hasKeyword("You may pay 0 rather than pay the echo cost for permanents you control.")
-                    && activator.getController().confirmAction(sa, null, Localizer.getInstance().getMessage("lblDoYouWantPayEcho") + " {0}?", null)) {
+                    && activator.getController().confirmAction(sa, null, Localizer.getInstance().getMessage("lblDoYouWantPayEcho") + " {0}?", host, null)) {
                 isPaid = true;
             } else {
                 isPaid = activator.getController().payCostToPreventEffect(new Cost(sa.getParam("Echo"), true), sa, false, new PlayerCollection(activator));
@@ -92,10 +94,11 @@ public class SacrificeEffect extends SpellAbilityEffect {
         Map<AbilityKey, Object> params = AbilityKey.newMap();
         CardZoneTable zoneMovements = AbilityKey.addCardZoneTableParams(params, sa);
 
+        // a self-sacrifice names no other card: the host is the sacrificed card and is shown once, as the host
         if (valid.equals("Self") && game.getZoneOf(host) != null) {
             if (host.getController().equals(activator) && game.getZoneOf(host).is(ZoneType.Battlefield) &&
                     (!optional || activator.getController().confirmAction(sa, null,
-                        Localizer.getInstance().getMessage("lblDoYouWantSacrificeThis", host.getDisplayName()), null))) {
+                        Localizer.getInstance().getMessage("lblDoYouWantSacrificeThis", host.getDisplayName()), host, null))) {
                 if (game.getAction().sacrifice(new CardCollection(host), sa, true, params) != null && remSacrificed) {
                     host.addRemembered(host);
                 }
@@ -108,7 +111,6 @@ public class SacrificeEffect extends SpellAbilityEffect {
 
                 if (sacEachValid) { // Sacrifice maximum permanents in any combination of types specified by SacValid
                     String [] validArray = valid.split(" & ");
-                    String [] msgArray = msg.split(" & ");
                     List<CardCollection> validTargetsList = new ArrayList<>(validArray.length);
                     for (String subValid : validArray) {
                         CardCollection validTargets = CardLists.filter(AbilityUtils.filterListByType(battlefield, subValid, sa), CardPredicates.canBeSacrificedBy(sa, true));
@@ -121,7 +123,7 @@ public class SacrificeEffect extends SpellAbilityEffect {
                         if (validTargets.size() > 1 && i < validArray.length - 1) {
                             removeCandidates(validTargets, validTargetsList, new HashSet<>(), i + 1, 0, amount);
                         }
-                        choosenToSacrifice = p.getController().choosePermanentsToSacrifice(sa, amount, amount, validTargets, msgArray[i]);
+                        choosenToSacrifice = p.getController().choosePermanentsToSacrifice(sa, amount, amount, validTargets, Lang.getInstance().formatValidDesc(validArray[i]));
                         for (int j = i + 1; j < validArray.length; ++j) {
                             validTargetsList.get(j).removeAll(choosenToSacrifice);
                         }
@@ -140,7 +142,8 @@ public class SacrificeEffect extends SpellAbilityEffect {
 
                     if (sa.hasParam("Random")) {
                         choosenToSacrifice = new CardCollection(Aggregates.random(validTargets, Math.min(amount, validTargets.size())));
-                    } else if (notEnoughTargets || (optional && !p.getController().confirmAction(sa, null, Localizer.getInstance().getMessage("lblDoYouWantSacrifice"), null))) {
+                    // validTargets are only the choices, nothing is sacrificed yet, so they are not passed as affected cards
+                    } else if (notEnoughTargets || (optional && !p.getController().confirmAction(sa, null, Localizer.getInstance().getMessage("lblDoYouWantSacrifice"), host, null))) {
                         choosenToSacrifice = CardCollection.EMPTY;
                     } else {
                         choosenToSacrifice = destroy ?
@@ -219,8 +222,13 @@ public class SacrificeEffect extends SpellAbilityEffect {
             if (sa.hasParam("SacMessage")) {
                 msg = sa.getParam("SacMessage");
                 // "Creature" in the script is a noun in the sentence ("non-Zombie Creature" keeps its subtype)
-                msg = java.util.regex.Pattern.compile("\\b(?:Creature|Permanent|Artifact|Enchantment|Land|Planeswalker|Battle|Card)\\b")
-                        .matcher(msg).replaceAll(m -> m.group().toLowerCase());
+                final StringBuffer sbMsg = new StringBuffer(); // StringBuffer: the StringBuilder overloads are API 34 too
+                final Matcher tm = Pattern.compile("\\b(?:Creature|Permanent|Artifact|Enchantment|Land|Planeswalker|Battle|Card)\\b").matcher(msg);
+                while (tm.find()) {
+                    tm.appendReplacement(sbMsg, Matcher.quoteReplacement(tm.group().toLowerCase()));
+                }
+                tm.appendTail(sbMsg);
+                msg = sbMsg.toString();
             } else {
                 msg = Lang.getInstance().buildValidDesc(List.of(valid.split(",")), false);
             }

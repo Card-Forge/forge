@@ -57,7 +57,7 @@ public class TriggerDestroyed extends Trigger {
         if (!matchesValidParam("ValidCauser", runParams.get(AbilityKey.Causer))) {
             return false;
         }
-        if (!matchesValidParam("ValidCard", runParams.get(AbilityKey.Card))) {
+        if (!matchesValidParam("ValidCard", runParams.get(AbilityKey.CardLKI))) {
             return false;
         }
         return true;
