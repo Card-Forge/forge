@@ -115,7 +115,7 @@ public final class OfflineLimited implements IHasForgeLog {
             channel.send(WebSession.error(Localizer.getInstance().getMessage("lblWebSessionNoPool", name)));
             return;
         }
-        decks.openPool(group.getHumanDeck(), e.storage(), poolType(e.type(), group.getHumanDeck()), null, channel);
+        decks.openPool(group.getHumanDeck(), e.storage(), poolType(e.type(), group.getHumanDeck()), channel);
     }
 
     private void deletePool(final BrowserChannel channel, final String name) {
@@ -181,7 +181,7 @@ public final class OfflineLimited implements IHasForgeLog {
                 session.move(now, new Event(EventFormat.SEALED, name));
             }
             session.tell(OfflinePools.pools());
-            decks.openPool(group.getHumanDeck(), FModel.getDecks().getSealed(), GameType.Sealed, null, session.browser());
+            decks.openPool(group.getHumanDeck(), FModel.getDecks().getSealed(), GameType.Sealed, session.browser());
         });
     }
 
@@ -265,7 +265,7 @@ public final class OfflineLimited implements IHasForgeLog {
                 session.move(now, new Event(EventFormat.BOOSTER_DRAFT, name));
             }
             session.tell(OfflinePools.pools());
-            decks.openPool(group.getHumanDeck(), drafts, poolType(GameType.Draft, group.getHumanDeck()), draft.freeCommander(), session.browser());
+            decks.openPool(group.getHumanDeck(), drafts, poolType(GameType.Draft, group.getHumanDeck()), session.browser());
         });
     }
 
