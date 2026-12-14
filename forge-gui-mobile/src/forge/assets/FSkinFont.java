@@ -578,15 +578,17 @@ public class FSkinFont {
     }
 
     public void draw(Batch batch, String text, Color color, float x, float y, float w, boolean wrap, int horzAlignment) {
-        updateScale();
         final BitmapFont font = base.font;
-        font.setColor(color);
-        if (style == FSkinFontStyle.REGULAR) {
-            restoreFilters(batch, font.getRegions());
-            font.draw(batch, text, x, y, w, horzAlignment, wrap);
-            return;
+        synchronized (font.getData()) { //a background measurement must not rescale the data mid draw
+            updateScale();
+            font.setColor(color);
+            if (style == FSkinFontStyle.REGULAR) {
+                restoreFilters(batch, font.getRegions());
+                font.draw(batch, text, x, y, w, horzAlignment, wrap);
+                return;
+            }
+            drawStyled(batch, font, text, x, y, w, wrap, horzAlignment);
         }
-        drawStyled(batch, font, text, x, y, w, wrap, horzAlignment);
     }
 
     //how much wider than its glyph advances a text of this style is, the same for any way it is broken into lines
