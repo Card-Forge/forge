@@ -99,6 +99,21 @@ public class MillAiTest extends AITest {
     }
 
     @Test
+    public void activatedSelfReturnRespectsExistingRestrictions() {
+        SpellAbility scour = setupScour(40, 40);
+        replaceOwnLibraryWithIslands();
+        Card ghoul = addCardToZone("Ashen Ghoul", ai, ZoneType.Library);
+        assertTarget(scour, opponent);
+        ai.getZone(ZoneType.Library).remove(ghoul);
+        addCardToZone("Ashen Ghoul", ai, ZoneType.Graveyard);
+        addCardToZone("Typhoid Rats", ai, ZoneType.Graveyard);
+        addCardToZone("Typhoid Rats", ai, ZoneType.Graveyard);
+        int unsupported = GraveyardPlan.fuelValue(ai);
+        addCardToZone("Typhoid Rats", ai, ZoneType.Graveyard);
+        AssertJUnit.assertTrue(GraveyardPlan.fuelValue(ai) > unsupported);
+    }
+
+    @Test
     public void unsupportedGraveyardConditionsAreNotAssumedUseful() {
         SpellAbility scour = setupScour(40, 40);
         replaceOwnLibraryWithIslands();

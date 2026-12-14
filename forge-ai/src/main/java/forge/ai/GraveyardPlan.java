@@ -1,5 +1,7 @@
 package forge.ai;
 
+import com.google.common.base.Supplier;
+import com.google.common.base.Suppliers;
 import forge.card.CardType;
 import forge.game.ability.AbilityUtils;
 import forge.game.ability.AbilityFactory;
@@ -159,7 +161,7 @@ public final class GraveyardPlan {
             return spellCount && hasSpells && spellCountNow < spellThreshold + RESERVE_FUEL
                     || delve && cardsNow < delveThreshold + RESERVE_FUEL
                     || escape && canAdvanceEscape(player, reachable, spellReaches ? spell : null)
-                    || reachable.stream().anyMatch(card -> hasReusableGraveyardValue(player, card, reachable))
+                    || reachable.stream().anyMatch(card -> hasReusableGraveyardValue(player, card, () -> reachable))
                     || spellMastery && hasSpells && canAdvanceSpellMastery(player)
                     || undergrowth && hasCreatures
                     || descend && canAdvanceDescend(player, reachable, descendThreshold, scalingDescend)
@@ -700,14 +702,14 @@ public final class GraveyardPlan {
     }
 
     private static boolean hasReusableGraveyardValue(final Player player, final Card card,
-            final CardCollectionView reachable) {
+            final Supplier<CardCollectionView> reachable) {
         return ComputerUtilAbility.hasGraveyardReuseKeyword(card)
                 || hasPlausibleSelfReturn(player, card, reachable);
     }
 
     private static boolean hasPlausibleSelfReturn(final Player player, final Card card,
-            final CardCollectionView reachable) {
-        if (!ComputerUtilAbility.worksFromGraveyard(card)) {
+            final Supplier<CardCollectionView> reachable) {
+        if (card.isLand()) {
             return false;
         }
         for (Trigger trigger : card.getTriggers()) {
@@ -716,25 +718,35 @@ public final class GraveyardPlan {
                 continue;
             }
             final SpellAbility ability = trigger.ensureAbility();
-            if (ability != null && isSelfReturn(ability) && hasPlausibleConditions(player, card, trigger)
-                    && hasPlausibleReturnCost(player, card, ability, reachable)) {
+            if (ability != null && hasPlausibleConditions(player, card, trigger)
+                    && hasPlausibleReturn(player, ability, reachable)) {
                 return true;
             }
         }
         for (SpellAbility ability : card.getSpellAbilities()) {
             if (ability.isActivatedAbility() && ability.getRestrictions() != null
-                    && ability.getRestrictions().getZone() == ZoneType.Graveyard && isSelfReturn(ability)
-                    && hasPlausibleReturnCost(player, card, ability, reachable)) {
+                    && ability.getRestrictions().getZone() == ZoneType.Graveyard
+                    && hasPlausibleReturn(player, ability, reachable)) {
                 return true;
             }
         }
         return false;
     }
 
-    private static boolean isSelfReturn(final SpellAbility ability) {
-        return !ability.usesTargeting() && "Self".equals(ability.getParamOrDefault("Defined", "Self"))
-                && (ComputerUtilAbility.isZoneChange(ability, ZoneType.Graveyard, ZoneType.Battlefield)
-                || ComputerUtilAbility.isZoneChange(ability, ZoneType.Graveyard, ZoneType.Hand));
+    /** Future spell counts and exile fuel are estimated separately; other return requirements must already hold. */
+    private static boolean hasPlausibleReturn(final Player player, final SpellAbility ability,
+            final Supplier<CardCollectionView> reachable) {
+        if (ability.usesTargeting() || !"Self".equals(ability.getParamOrDefault("Defined", "Self"))
+                || !(ComputerUtilAbility.isZoneChange(ability, ZoneType.Graveyard, ZoneType.Battlefield)
+                || ComputerUtilAbility.isZoneChange(ability, ZoneType.Graveyard, ZoneType.Hand))) {
+            return false;
+        }
+        final SpellAbility copy = ability.copy(player);
+        // Do not require the future return's zone, activation timing or mana.
+        return copy.getConditions().areMet(copy)
+                && (copy.getRestrictions() == null
+                || copy.getRestrictions().checkOtherRestrictions(copy.getHostCard(), copy, player))
+                && hasPlausibleReturnCost(player, copy.getHostCard(), copy, reachable);
     }
 
     private static boolean hasPlausibleConditions(final Player player, final Card card, final Trigger trigger) {
@@ -754,23 +766,27 @@ public final class GraveyardPlan {
             return false;
         }
         final String valid = expression.substring(prefix.length());
-        if (!valid.matches("(Instant|Sorcery|Creature|Artifact|Enchantment|Planeswalker|Battle|Card)\\.YouCtrl"
-                + "(,(Instant|Sorcery|Creature|Artifact|Enchantment|Planeswalker|Battle|Card)\\.YouCtrl)*")) {
-            return false;
+        for (String restriction : valid.split(",")) {
+            final String[] parts = restriction.split("\\.", -1);
+            if (parts.length != 2 || !"YouCtrl".equals(parts[1])
+                    || !("Card".equals(parts[0]) || CardType.isACardType(parts[0]))) {
+                return false;
+            }
         }
         final List<Card> cast = player.equals(player.getGame().getPhaseHandler().getPlayerTurn())
                 ? CardUtil.getThisTurnCast(valid, card, trigger, player) : Collections.emptyList();
         final CardCollection available = new CardCollection(player.getCardsIn(ZoneType.Hand));
         available.addAll(player.getCardsIn(ZoneType.Library));
         available.remove(card);
-        available.removeIf(candidate -> candidate.isLand() || cast.stream()
+        available.removeIf(candidate -> candidate.isLand()
+                || candidate.getSpellAbilities().stream().noneMatch(SpellAbility::isSpell) || cast.stream()
                 .anyMatch(previous -> previous.getId() == candidate.getId()));
         return cast.size() + CardLists.getValidCardCount(available, valid, player, card, trigger)
                 >= Integer.parseInt(comparison.substring(2));
     }
 
     private static boolean hasPlausibleReturnCost(final Player player, final Card card, final SpellAbility ability,
-            final CardCollectionView reachable) {
+            final Supplier<CardCollectionView> reachable) {
         final Cost cost = ability.getPayCosts();
         if (cost == null) {
             return true;
@@ -791,7 +807,7 @@ public final class GraveyardPlan {
             }
             final CardCollection eligible = eligibleExileFuel(player, card, ability, exile,
                     player.getCardsIn(ZoneType.Graveyard));
-            final CardCollection prospective = CardLists.getValidCards(reachable,
+            final CardCollection prospective = CardLists.getValidCards(reachable.get(),
                     exile.getType().split(";"), player, card, ability);
             prospective.remove(card);
             eligible.addAll(prospective);
@@ -1099,7 +1115,7 @@ public final class GraveyardPlan {
      */
     public static int fuelValue(final Player ai) {
         final Payoffs payoffs = new Payoffs(ai, true);
-        CardCollection reachable = null;
+        final Supplier<CardCollectionView> reachable = Suppliers.memoize(() -> reachableLibrary(ai));
         int spells = 0;
         int cards = 0;
         int reusable = 0;
@@ -1116,15 +1132,8 @@ public final class GraveyardPlan {
             if (card.isPermanent()) {
                 permanents++;
             }
-            if (ComputerUtilAbility.hasGraveyardReuseKeyword(card)) {
+            if (hasReusableGraveyardValue(ai, card, reachable)) {
                 reusable++;
-            } else if (ComputerUtilAbility.worksFromGraveyard(card)) {
-                if (reachable == null) {
-                    reachable = reachableLibrary(ai);
-                }
-                if (hasPlausibleSelfReturn(ai, card, reachable)) {
-                    reusable++;
-                }
             }
         }
         return (payoffs.spellCount ? fuelProgressValue(spells, payoffs.spellThreshold, 20) : 0)
