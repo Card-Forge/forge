@@ -49,7 +49,7 @@ public final class IncrementalUpdater {
         public long downloadSize() {
             long total = 0;
             for (AssetManifest.Entry e : downloads.values()) {
-                total += e.length;
+                total += e.length();
             }
             return total;
         }
@@ -67,7 +67,7 @@ public final class IncrementalUpdater {
         public List<String> affectedPaths() {
             List<String> result = new ArrayList<>(obsolete);
             for (AssetManifest.Entry e : changedFiles) {
-                result.add(e.path);
+                result.add(e.path());
             }
             return result;
         }
@@ -146,17 +146,17 @@ public final class IncrementalUpdater {
         }
         for (AssetManifest.Entry e : target.files().values()) {
             report(progress, "Checking files", ++done, total);
-            File file = new File(root, e.path);
-            boolean same = !obsoleteFolded.contains(e.path.toLowerCase(Locale.ROOT))
-                    && file.isFile() && file.length() == e.size;
+            File file = new File(root, e.path());
+            boolean same = !obsoleteFolded.contains(e.path().toLowerCase(Locale.ROOT))
+                    && file.isFile() && file.length() == e.size();
             if (same) {
-                AssetManifest.Entry old = trusted == null ? null : trusted.files().get(e.path);
-                same = e.sha256.equals(old == null ? Hashes.of(file) : old.sha256);
+                AssetManifest.Entry old = trusted == null ? null : trusted.files().get(e.path());
+                same = e.sha256().equals(old == null ? Hashes.of(file) : old.sha256());
             }
             if (!same) {
                 plan.changedFiles.add(e);
-                plan.downloadPaths.add(e.path);
-                plan.downloads.put(e.sha256, e);
+                plan.downloadPaths.add(e.path());
+                plan.downloads.put(e.sha256(), e);
             }
         }
         for (Map.Entry<String, Map<String, AssetManifest.Entry>> pack : target.packs().entrySet()) {
@@ -167,23 +167,23 @@ public final class IncrementalUpdater {
                         : !old.keySet().equals(pack.getValue().keySet()));
                 for (AssetManifest.Entry e : pack.getValue().values()) {
                     report(progress, "Checking files", ++done, total);
-                    ZipEntry local = zip == null ? null : zip.getEntry(e.path);
-                    boolean same = local != null && local.getSize() == e.size;
+                    ZipEntry local = zip == null ? null : zip.getEntry(e.path());
+                    boolean same = local != null && local.getSize() == e.size();
                     if (same) {
-                        AssetManifest.Entry recorded = old == null ? null : old.get(e.path);
+                        AssetManifest.Entry recorded = old == null ? null : old.get(e.path());
                         if (recorded != null) {
-                            same = e.sha256.equals(recorded.sha256);
+                            same = e.sha256().equals(recorded.sha256());
                         } else {
                             try (InputStream in = zip.getInputStream(local)) {
-                                same = e.sha256.equals(Hashes.copy(in, null));
+                                same = e.sha256().equals(Hashes.copy(in, null));
                             }
                         }
                     }
                     if (!same) {
                         changed = true;
-                        plan.downloads.put(e.sha256, e);
+                        plan.downloads.put(e.sha256(), e);
                         String zipName = pack.getKey().substring(pack.getKey().lastIndexOf('/') + 1);
-                        plan.downloadPaths.add(zipName + ": " + e.path);
+                        plan.downloadPaths.add(zipName + ": " + e.path());
                     }
                 }
             }
@@ -222,19 +222,19 @@ public final class IncrementalUpdater {
         }
         Map<String, Integer> uses = new HashMap<>();
         for (AssetManifest.Entry e : plan.changedFiles) {
-            Integer count = uses.get(e.sha256);
-            uses.put(e.sha256, count == null ? 1 : count + 1);
+            Integer count = uses.get(e.sha256());
+            uses.put(e.sha256(), count == null ? 1 : count + 1);
         }
         int done = 0;
         for (AssetManifest.Entry e : plan.changedFiles) {
             report(progress, "Installing files", ++done, plan.changedFiles.size());
-            File blob = new File(staging, e.sha256);
-            File file = new File(root, e.path);
+            File blob = new File(staging, e.sha256());
+            File file = new File(root, e.path());
             mkdirs(file.getParentFile());
-            int left = uses.get(e.sha256) - 1;
-            uses.put(e.sha256, left);
+            int left = uses.get(e.sha256()) - 1;
+            uses.put(e.sha256(), left);
             if (left > 0) {
-                File copy = new File(staging, e.sha256 + ".copy");
+                File copy = new File(staging, e.sha256() + ".copy");
                 try (InputStream in = new FileInputStream(blob); OutputStream out = new FileOutputStream(copy)) {
                     Hashes.copy(in, out);
                 }
@@ -261,8 +261,8 @@ public final class IncrementalUpdater {
         long total = plan.downloadSize();
         long[] done = {0};
         for (AssetManifest.Entry e : plan.downloads.values()) {
-            if (new File(staging, e.sha256).isFile()) {
-                done[0] += e.length;
+            if (new File(staging, e.sha256()).isFile()) {
+                done[0] += e.length();
                 continue;
             }
             List<AssetManifest.Entry> list = byArchive.get(e.archive());
@@ -274,16 +274,16 @@ public final class IncrementalUpdater {
         }
         for (Map.Entry<String, List<AssetManifest.Entry>> archive : byArchive.entrySet()) {
             List<AssetManifest.Entry> list = archive.getValue();
-            Collections.sort(list, Comparator.comparingLong(e -> e.offset));
+            Collections.sort(list, Comparator.comparingLong(e -> e.offset()));
             int first = 0;
             while (first < list.size()) {
                 // Neighbouring entries share one request.
-                long start = list.get(first).offset;
-                long end = start + list.get(first).length;
+                long start = list.get(first).offset();
+                long end = start + list.get(first).length();
                 int next = first + 1;
-                while (next < list.size() && list.get(next).offset - end <= MAX_GAP
-                        && list.get(next).offset + list.get(next).length - start <= MAX_REQUEST) {
-                    end = list.get(next).offset + list.get(next).length;
+                while (next < list.size() && list.get(next).offset() - end <= MAX_GAP
+                        && list.get(next).offset() + list.get(next).length() - start <= MAX_REQUEST) {
+                    end = list.get(next).offset() + list.get(next).length();
                     next++;
                 }
                 fetch(archive.getKey(), list.subList(first, next), progress, done, total);
@@ -297,18 +297,18 @@ public final class IncrementalUpdater {
         int index = 0;
         int failures = 0;
         while (index < entries.size()) {
-            long position = entries.get(index).offset;
+            long position = entries.get(index).offset();
             AssetManifest.Entry last = entries.get(entries.size() - 1);
-            long length = last.offset + last.length - position;
+            long length = last.offset() + last.length() - position;
             // Empty files need no request.
             try (InputStream in = length == 0 ? null : source.openRange(archive, position, length)) {
                 while (index < entries.size()) {
                     AssetManifest.Entry e = entries.get(index);
                     checkCancelled(progress);
-                    skip(in, e.offset - position);
-                    stage(e, readFully(in, e.length));
-                    position = e.offset + e.length;
-                    done[0] += e.length;
+                    skip(in, e.offset() - position);
+                    stage(e, readFully(in, e.length()));
+                    position = e.offset() + e.length();
+                    done[0] += e.length();
                     report(progress, "Downloading", done[0], total);
                     index++;
                 }
@@ -325,25 +325,25 @@ public final class IncrementalUpdater {
 
     // Decompresses one archive entry into staging and checks it against the manifest.
     private void stage(AssetManifest.Entry e, byte[] data) throws IOException {
-        File part = new File(staging, e.sha256 + ".part");
+        File part = new File(staging, e.sha256() + ".part");
         Inflater inflater = new Inflater(true);
         String hash;
         try (OutputStream out = new FileOutputStream(part)) {
             InputStream in = new java.io.ByteArrayInputStream(data);
-            if (e.method == ZipEntry.DEFLATED) {
+            if (e.method() == ZipEntry.DEFLATED) {
                 in = new InflaterInputStream(in, inflater);
-            } else if (e.method != ZipEntry.STORED) {
-                throw new IOException("Unsupported compression for " + e.path);
+            } else if (e.method() != ZipEntry.STORED) {
+                throw new IOException("Unsupported compression for " + e.path());
             }
             hash = Hashes.copy(in, out);
         } finally {
             inflater.end();
         }
-        if (!hash.equals(e.sha256) || part.length() != e.size) {
+        if (!hash.equals(e.sha256()) || part.length() != e.size()) {
             part.delete();
-            throw new IOException("Checksum mismatch for " + e.path);
+            throw new IOException("Checksum mismatch for " + e.path());
         }
-        replace(part, new File(staging, e.sha256));
+        replace(part, new File(staging, e.sha256()));
     }
 
     // Writes a new nested zip from unchanged local members and staged downloads.
@@ -357,12 +357,12 @@ public final class IncrementalUpdater {
             int done = 0;
             for (AssetManifest.Entry e : members.values()) {
                 report(progress, "Rebuilding " + e.archive(), ++done, members.size());
-                File blob = new File(staging, e.sha256);
-                ZipEntry local = old == null || blob.isFile() ? null : old.getEntry(e.path);
-                out.putNextEntry(new ZipEntry(e.path));
+                File blob = new File(staging, e.sha256());
+                ZipEntry local = old == null || blob.isFile() ? null : old.getEntry(e.path());
+                out.putNextEntry(new ZipEntry(e.path()));
                 try (InputStream in = local == null ? new FileInputStream(blob) : old.getInputStream(local)) {
-                    if (!e.sha256.equals(Hashes.copy(in, out))) {
-                        throw new IOException("Checksum mismatch for " + e.path);
+                    if (!e.sha256().equals(Hashes.copy(in, out))) {
+                        throw new IOException("Checksum mismatch for " + e.path());
                     }
                 }
                 out.closeEntry();

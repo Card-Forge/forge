@@ -26,23 +26,8 @@ public final class AssetManifest {
     private static final String HEADER = "forge-manifest\t1";
     private static final String LOOSE = "-";
 
-    public static final class Entry {
-        // Local zip that holds this member, or null for a plain file.
-        public final String pack;
-        public final String path, sha256;
-        public final long size, offset, length;
-        public final int method;
-
-        Entry(String pack, String path, String sha256, long size, long offset, long length, int method) {
-            this.pack = pack;
-            this.path = path;
-            this.sha256 = sha256;
-            this.size = size;
-            this.offset = offset;
-            this.length = length;
-            this.method = method;
-        }
-
+    // pack is the local zip holding this member, or null for a plain file.
+    public record Entry(String pack, String path, String sha256, long size, long offset, long length, int method) {
         // Name of the published archive that offset and length refer to.
         public String archive() {
             return pack == null ? MAIN_ARCHIVE : pack.substring(pack.lastIndexOf('/') + 1);

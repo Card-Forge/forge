@@ -246,7 +246,9 @@ public class AssetsDownloader {
         Forge.getSplashScreen().prepareForDialogs(); //ensure colors set up for showing message dialogs
 
         boolean canIgnoreDownload = resDir.exists() && FSkin.getAllSkins() != null && !FileUtil.readFileToString(versionFile.file()).isEmpty(); //don't allow ignoring download if resource files haven't been previously loaded
-        if (mandatory && connectedToInternet)
+        //after a failed update, let players skip instead of forcing the same download again
+        final FileHandle failedFile = assetsDir.child("update-failed.txt");
+        if (mandatory && connectedToInternet && !failedFile.exists())
             canIgnoreDownload = false;
 
         if (!connectedToInternet) {
@@ -319,10 +321,37 @@ public class AssetsDownloader {
                 GuiBase.getInterface().preventSystemSleep(false);
             }
         }
+        boolean complete = true;
         if (fullDownload) {
+            final GuiDownloadZipService service = new GuiDownloadZipService("", "resource files", assetBaseURL + "assets.zip",
+                    ASSETS_DIR, RES_DIR, Forge.getSplashScreen().getProgressBar(), allowDeletion);
+            final String zipFile = service.download("temp.zip");
+            if (zipFile == null) {
+                //nothing was replaced, so keep the old version and offer the update again next launch
+                assetsDir.child("temp.zip").delete();
+                FileUtil.writeFile(failedFile.file(), versionString);
+                final boolean hasResources = advBG.exists();
+                SOptionPane.showOptionDialog("Could not download the update. It will be offered again next time." +
+                        (hasResources ? "" : " Forge cannot start without these files."),
+                        "Update Failed", null, ImmutableList.of("Ok"));
+                if (hasResources) {
+                    run(runnable);
+                } else {
+                    Forge.isMobileAdventureMode = Forge.advStartup;
+                    Forge.exitAnimation(false);
+                }
+                return;
+            }
             updater.forget(); //the recorded manifest no longer describes the install
-            new GuiDownloadZipService("", "resource files", assetBaseURL + "assets.zip",
-                    ASSETS_DIR, RES_DIR, Forge.getSplashScreen().getProgressBar(), allowDeletion).downloadAndUnzip();
+            complete = service.extract(zipFile);
+        }
+        if (complete) {
+            failedFile.delete();
+        } else {
+            FileUtil.writeFile(failedFile.file(), versionString);
+            SOptionPane.showOptionDialog("Some resource files could not be installed. " +
+                    "Check your free space. The update will be offered again.",
+                    "Update Failed", null, ImmutableList.of("Ok"));
         }
 
         if (allowDeletion)
@@ -336,7 +365,7 @@ public class AssetsDownloader {
 
         //save version string to file once assets finish downloading
         //so they don't need to be re-downloaded until you upgrade again
-        if (connectedToInternet) {
+        if (connectedToInternet && complete) {
             if (versionFile.exists())
                 FileUtil.writeFile(versionFile.file(), versionString);
         }
