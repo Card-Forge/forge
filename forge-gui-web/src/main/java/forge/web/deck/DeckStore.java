@@ -37,6 +37,8 @@ public final class DeckStore {
     static GameType family(final GameType format) {
         return switch (format) {
             case Commander, Oathbreaker, Brawl, TinyLeaders, Planechase -> format;
+            // Kept with the Commander decks, as on desktop
+            case DuelCommander -> GameType.Commander;
             case Draft, Sealed -> GameType.Draft;
             default -> GameType.Constructed;
         };
@@ -45,7 +47,7 @@ public final class DeckStore {
     /** The same, for the format that a deck file records. */
     static GameType family(final DeckFormat format) {
         return switch (format) {
-            case Commander -> GameType.Commander;
+            case Commander, DuelCommander -> GameType.Commander;
             case Oathbreaker -> GameType.Oathbreaker;
             case Brawl -> GameType.Brawl;
             case TinyLeaders -> GameType.TinyLeaders;

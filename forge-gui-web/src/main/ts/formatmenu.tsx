@@ -46,6 +46,11 @@ function iconOf(f: Format): ComponentChildren {
   return f.commander ? ICONS.commander : ICONS.constructed;
 }
 
+/** The formats a deck can be built for: Constructed and the Commander family, in the Format menu's order. */
+export function deckFormats(formats: readonly Format[]): Format[] {
+  return formats.filter(f => !isCardPool(f) && (f.id === 'Constructed' || f.commander));
+}
+
 /** Formats under their heading, in the order the server lists them. */
 export function groupsOf(formats: readonly Format[]): [string, Format[]][] {
   const groups = new Map<string, Format[]>();
