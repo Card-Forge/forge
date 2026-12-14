@@ -72,11 +72,38 @@ public class DrawAi extends SpellAbilityAi {
         return false;
     }
 
+    private static final String PEACE_IN_OUR_TIME = "PeaceInOurTime";
+    // peace counters that win the game at the upkeep
+    private static final int PEACE_WINNING_COUNTERS = 12;
+
+    // draw unless the attack is lethal, worth more than a card, or the counter would let an opponent win
+    private static boolean refusesPeaceInOurTime(final Player ai, final SpellAbility sa) {
+        return PEACE_IN_OUR_TIME.equals(sa.getParam("AILogic")) && !peaceInOurTimeDraw(ai, sa);
+    }
+
+    private static boolean peaceInOurTimeDraw(final Player ai, final SpellAbility sa) {
+        final Card host = sa.getHostCard();
+        // judge the attack on the opponent combat would pick
+        final Player defender = AiAttackController.choosePreferredDefenderPlayer(ai, true);
+        final boolean thisTurn = ai.getGame().getPhaseHandler().isPlayerTurn(ai);
+        if (AttackRestrictionDeal.attackIsLethal(ai, defender, thisTurn)) {
+            return false;
+        }
+        final Player controller = host.getController();
+        if (host.getCounters(CounterEnumType.PEACE) + 1 >= PEACE_WINNING_COUNTERS) {
+            return controller.equals(ai) || !controller.isOpponentOf(ai);
+        }
+        return AttackRestrictionDeal.worthTakingForGlobalAttackRestriction(ai, defender, thisTurn);
+    }
+
     /* (non-Javadoc)
      * @see forge.ai.SpellAbilityAi#checkApiLogic(forge.game.player.Player, forge.game.spellability.SpellAbility)
      */
     @Override
     protected AiAbilityDecision checkApiLogic(Player ai, SpellAbility sa) {
+        if (refusesPeaceInOurTime(ai, sa)) {
+            return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
+        }
         Card hostCard = sa.getHostCard();
         PhaseHandler ph = ai.getGame().getPhaseHandler();
         boolean aboutToBeMyTurn = ph.isPlayerNextTurn(ai) && ph.is(PhaseType.END_OF_TURN);
@@ -234,6 +261,9 @@ public class DrawAi extends SpellAbilityAi {
     protected boolean checkPhaseRestrictions(Player ai, SpellAbility sa, PhaseHandler ph, String logic) {
         if (drawsThroughDoomsdayPile(ai, sa)) {
             return true;
+        }
+        if (logic.equals(PEACE_IN_OUR_TIME)) {
+            return true; // timed by the card: the choice comes at the beginning of combat and is decided in checkApiLogic
         }
         if (logic.equals("VeilOfSummer")) {
             return SpecialCardAi.VeilOfSummer.consider(ai, sa); // this is more of a counterspell than a true draw card, so it's timed by the card-specific logic
@@ -662,6 +692,10 @@ public class DrawAi extends SpellAbilityAi {
 
     @Override
     protected AiAbilityDecision doTriggerNoCost(Player ai, SpellAbility sa, boolean mandatory) {
+        // triggers skip checkApiLogic, so decide the draw here too
+        if (refusesPeaceInOurTime(ai, sa)) {
+            return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
+        }
         if (targetAI(ai, sa, mandatory)) {
             return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
         }
