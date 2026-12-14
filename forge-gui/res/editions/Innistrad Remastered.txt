@@ -24,8 +24,8 @@ Base=Uncommon:fromSheet("INR cards")
 Base=RareMythic:fromSheet("INR cards")
 
 [Land]
-Base=Land:fromSheet("INR cards")
-Replace=.20 Land:fromSheet("INR cards")+
+Base=BasicLand:fromSheet("INR cards")
+Replace=.20 BasicLand:fromSheet("INR cards")+
 
 [RetroFrame]
 Base=Uncommon:fromSheet("INR retro frame")

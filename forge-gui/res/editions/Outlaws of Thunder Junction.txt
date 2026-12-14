@@ -25,15 +25,18 @@ Base=RareMythic:fromSheet("OTJ cards")
 Replace=.025F RareMythic:!fromSheet("OTJ outlaw list")
 
 [Wildcard]
-Base=Any:!fromSheet("OTJ outlaw list")
-Replace=.0833F RareMythic:fromSheet("OTJ cards")
+Base=Common:fromSheet("OTJ cards"):!BasicLand:!fromSheet("OTJ outlaw list")
+Replace=.417F Uncommon:fromSheet("OTJ cards")
+Replace=.125F Rare:fromSheet("OTJ cards")
+Replace=.020F Mythic:fromSheet("OTJ cards")
 
 [WildcardOTP]
 Base=Uncommon:fromSheet("OTP cards")
 Replace=.3333F RareMythic:fromSheet("OTP cards")
 
 [Land]
-Base=Land:fromSheet("OTJ cards")
+Base=Common:Land:fromSheet("OTJ cards")
+Replace=.50F BasicLand:fromSheet("OTJ cards")
 
 [cards]
 1 R Another Round @Darrell Riche

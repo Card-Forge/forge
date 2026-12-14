@@ -32,7 +32,7 @@ Replace=.25F BasicLand:fromSheet("FDN cards"):!fromSheet("FDN gain lands")
 
 [Wildcard]
 Base=Uncommon:fromSheet("FDN cards")
-Replace=.167F Common:fromSheet("FDN cards")
+Replace=.167F Common:fromSheet("FDN cards"):!fromSheet("FDN gain lands")
 Replace=.163F Rare:fromSheet("FDN cards")
 Replace=.026F Mythic:fromSheet("FDN cards")
 Replace=.016F Common:fromSheet("FDN borderless")

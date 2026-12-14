@@ -12,10 +12,10 @@ Prerelease=6 Boosters, 1 RareMythic+
 BoosterBox=36
 
 [Common]
-Base=Common:fromSheet("DSK cards")
+Base=Common:fromSheet("DSK cards"):!fromSheet("DSK thirteen lands")
 
 [Common-Guest]
-Base=Common:fromSheet("DSK cards")
+Base=Common:fromSheet("DSK cards"):!fromSheet("DSK thirteen lands")
 Replace=.015625F fromSheet("DSK special guests")
 
 [Uncommon]
@@ -36,7 +36,7 @@ Replace=.133F Land:Rare:fromSheet("DSK cards")
 Replace=.033F Land:Rare:fromSheet("DSK cards")+
 
 [Wildcard]
-Base=Common:fromSheet("DSK cards")
+Base=Common:fromSheet("DSK cards"):!fromSheet("DSK thirteen lands")
 # I don't know about these numbers, so i'm just copying them from BLB
 Replace=.417F Uncommon:fromSheet("DSK cards")
 Replace=.078F RareMythic:fromSheet("DSK cards")

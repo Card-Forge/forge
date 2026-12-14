@@ -26,7 +26,10 @@ Base=RareMythic:fromSheet("MKM cards")
 Base=BasicLand:fromSheet("MKM cards")
 
 [Wildcard]
-Base=Any:fromSheet("MKM cards")
+Base=Common:fromSheet("MKM cards"):!BasicLand
+Replace=.417F Uncommon:fromSheet("MKM cards")
+Replace=.125F Rare:fromSheet("MKM cards")
+Replace=.020F Mythic:fromSheet("MKM cards")
 
 [PrereleasePromo]
 Base=Any:fromsheet("MKM prerelease promo")
