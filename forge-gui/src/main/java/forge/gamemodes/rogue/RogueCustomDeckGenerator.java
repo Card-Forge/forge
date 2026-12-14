@@ -34,6 +34,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import java.util.stream.StreamSupport;
 
 /** Builds a small, playable Rogue deck from Forge's Commander deck generator. */
 public final class RogueCustomDeckGenerator {
@@ -270,7 +272,16 @@ public final class RogueCustomDeckGenerator {
             List<Map.Entry<PaperCard, Integer>> rankedSynergy, int maxBracket,
             int targetStartingCreatures, ThemeMatches themeMatches) {}
 
-    private record ThemeMatches(Set<String> needs, Set<String> hints) {
+    record CommanderDeckCandidates(LinkedHashMap<String, PaperCard> generatedSpells,
+            LinkedHashMap<String, PaperCard> generatedRewardCards,
+            LinkedHashMap<String, PaperCard> generatedLands, ThemeMatches themeMatches,
+            long creatures, long nonlands) {
+        int targetCreatures(int spellCount, int emptyTarget) {
+            return nonlands == 0 ? emptyTarget : (int) Math.round((double) spellCount * creatures / nonlands);
+        }
+    }
+
+    record ThemeMatches(Set<String> needs, Set<String> hints) {
         private boolean matches(PaperCard card) {
             return needs.contains(card.getName()) || hints.contains(card.getName());
         }
@@ -308,14 +319,13 @@ public final class RogueCustomDeckGenerator {
         }
     }
 
-    private static Set<String> getThemeCardNames(DeckHints hints, List<PaperCard> candidates) {
-        Set<String> names = new HashSet<>();
-        if (hints != null && hints.isValid()) {
-            for (PaperCard card : hints.filter(candidates)) {
-                names.add(card.getName());
-            }
+    static Stream<PaperCard> matchingCards(DeckHints hint, Iterable<PaperCard> cards, boolean includeColor) {
+        if (hint == null || !hint.isValid()) {
+            return Stream.empty();
         }
-        return names;
+        return hint.filterByType(cards).entrySet().stream()
+            .filter(entry -> includeColor || entry.getKey() != DeckHints.Type.COLOR)
+            .flatMap(entry -> StreamSupport.stream(entry.getValue().spliterator(), false));
     }
 
     record CommanderInfo(ColorSet colorIdentity, Set<String> commanderNames, Set<String> bracketNames) {
@@ -350,25 +360,46 @@ public final class RogueCustomDeckGenerator {
         startingCards.removeIf(card -> excludedStartingCardNames.contains(card.getName()));
         Map<String, PaperCard> eligibleByName = indexByName(eligibleCards);
         Map<String, PaperCard> startingByName = indexByName(startingCards);
-        Set<String> needs = new HashSet<>();
-        Set<String> hints = new HashSet<>();
-        for (PaperCard commander : commanders) {
-            needs.addAll(getThemeCardNames(commander.getRules().getAiHints().getDeckNeeds(), eligibleCards));
-            hints.addAll(getThemeCardNames(commander.getRules().getAiHints().getDeckHints(), eligibleCards));
-        }
-        hints.removeAll(needs);
-        ThemeMatches themeMatches = new ThemeMatches(needs, hints);
-
         int commanderBracket = CommanderBracketCalculator.calculate(commanderInfo.bracketNames()).getBracket();
         int maxBracket = Math.max(MAX_STARTING_SUPPORT_BRACKET, commanderBracket);
         List<Map.Entry<PaperCard, Integer>> rankedSynergy = new ArrayList<>(synergy);
         Collections.shuffle(rankedSynergy, MyRandom.getRandom());
         rankedSynergy.sort((a, b) -> Integer.compare(b.getValue(), a.getValue()));
-        Deck generated = generateCommanderDeck(commanders, rankedSynergy, eligibleByName, maxBracket);
-        if (generated == null) {
+        CommanderDeckCandidates candidates = prepareCommanderDeckCandidates(commanders, rankedSynergy,
+            eligibleByName, startingByName, maxBracket);
+        if (candidates == null) {
             throw new IllegalStateException("Could not generate a deck for the selected commanders");
         }
 
+        return new DeckGenerationContext(ImmutableList.copyOf(commanders), commanderInfo.colorIdentity(),
+            startingCards, startingByName, eligibleCards,
+            eligibleByName, candidates.generatedSpells(), candidates.generatedRewardCards(), candidates.generatedLands(),
+            rankedSynergy, maxBracket, candidates.targetCreatures(STARTING_SPELL_COUNT, 0), candidates.themeMatches());
+    }
+
+    static CommanderDeckCandidates prepareCommanderDeckCandidates(List<PaperCard> commanders,
+            List<Map.Entry<PaperCard, Integer>> synergy, Map<String, PaperCard> eligibleByName,
+            Map<String, PaperCard> selectedPrintsByName, int maxBracket) {
+        Set<String> needs = new HashSet<>();
+        Set<String> hints = new HashSet<>();
+        for (PaperCard commander : commanders) {
+            matchingCards(commander.getRules().getAiHints().getDeckNeeds(), eligibleByName.values(), true)
+                .map(PaperCard::getName).forEach(needs::add);
+            matchingCards(commander.getRules().getAiHints().getDeckHints(), eligibleByName.values(), true)
+                .map(PaperCard::getName).forEach(hints::add);
+        }
+        hints.removeAll(needs);
+
+        Deck generated;
+        try {
+            generated = generateCommanderDeck(commanders, synergy, eligibleByName, maxBracket);
+        } catch (RuntimeException e) {
+            Logger.warn(e, "Could not generate Commander candidates for {}", commanders.get(0).getName());
+            return null;
+        }
+        if (generated == null) {
+            return null;
+        }
         LinkedHashMap<String, PaperCard> generatedSpells = new LinkedHashMap<>();
         LinkedHashMap<String, PaperCard> generatedRewardCards = new LinkedHashMap<>();
         LinkedHashMap<String, PaperCard> generatedLands = new LinkedHashMap<>();
@@ -378,18 +409,13 @@ public final class RogueCustomDeckGenerator {
         long generatedCreatures = generatedCards.stream()
             .filter(card -> !card.getRules().getType().isLand()
                 && card.getRules().getType().isCreature()).count();
-        // Scale Forge's full-deck creature mix to the smaller Rogue starting deck.
-        int targetStartingCreatures = generatedNonlands == 0 ? 0
-            : (int) Math.round((double) STARTING_SPELL_COUNT * generatedCreatures / generatedNonlands);
         for (PaperCard card : generatedCards) {
-            addGeneratedCard(card, startingByName, eligibleByName, generatedSpells,
+            addGeneratedCard(card, selectedPrintsByName, eligibleByName, generatedSpells,
                 generatedRewardCards, generatedLands);
         }
 
-        return new DeckGenerationContext(ImmutableList.copyOf(commanders), commanderInfo.colorIdentity(),
-            startingCards, startingByName, eligibleCards,
-            eligibleByName, generatedSpells, generatedRewardCards, generatedLands,
-            rankedSynergy, maxBracket, targetStartingCreatures, themeMatches);
+        return new CommanderDeckCandidates(generatedSpells, generatedRewardCards, generatedLands,
+            new ThemeMatches(needs, hints), generatedCreatures, generatedNonlands);
     }
 
     static List<PaperCard> getStartingPrints(List<PaperCard> eligibleCards,
@@ -623,11 +649,9 @@ public final class RogueCustomDeckGenerator {
     private static void addHighCurveSynergySpells(Map<String, PaperCard> spells,
             Set<String> supportingNames, Set<String> completeNames, DeckGenerationContext context) {
         // Reserve a few signature cards before the remaining Forge cards are sorted by cost.
-        for (Map.Entry<PaperCard, Integer> entry : context.rankedSynergy()) {
-            PaperCard card = context.generatedSpells().get(entry.getKey().getName());
-            if (card != null && card.getRules().getManaCost().getCMC() >= 4
-                && card.getRules().getManaCost().getCMC() <= MAX_STARTING_CMC
-                && isWithinStartingRatio(spells, card, context.targetStartingCreatures())) {
+        for (PaperCard card : getHighCurveSynergyCards(context.rankedSynergy(), context.generatedSpells(),
+                MAX_STARTING_CMC)) {
+            if (isWithinStartingRatio(spells, card, context.targetStartingCreatures())) {
                 addSupportingCard(spells, card, supportingNames, completeNames,
                     context.maxBracket());
                 if (spells.size() == 4) {
@@ -635,6 +659,14 @@ public final class RogueCustomDeckGenerator {
                 }
             }
         }
+    }
+
+    static List<PaperCard> getHighCurveSynergyCards(List<Map.Entry<PaperCard, Integer>> synergy,
+            Map<String, PaperCard> generatedSpells, int maxManaValue) {
+        return getSynergyCards(synergy, generatedSpells).stream()
+            .filter(card -> card.getRules().getManaCost().getCMC() >= 4
+                && card.getRules().getManaCost().getCMC() <= maxManaValue)
+            .collect(Collectors.toList());
     }
 
     private static List<PaperCard> getSynergyCards(List<Map.Entry<PaperCard, Integer>> synergy,

@@ -377,13 +377,18 @@ public final class RogueFlow {
             return false;
         }
 
-        RogueMetaProgress progress = RogueMetaProgress.getInstance();
-        currentRun.setEndlessLevel(currentRun.getEndlessLevel() + 1);
-        currentRun.setCurrentNodeIndex(0);
-        RoguePathGenerator.generateRandomPath(currentRun);
-        runStartBoon(currentRun, progress);
-        RogueIO.saveRun(currentRun);
-        return true;
+        decisions.setRunLoading(true);
+        try {
+            RogueMetaProgress progress = RogueMetaProgress.getInstance();
+            currentRun.setEndlessLevel(currentRun.getEndlessLevel() + 1);
+            currentRun.setCurrentNodeIndex(0);
+            RoguePathGenerator.generateRandomPath(currentRun);
+            runStartBoon(currentRun, progress);
+            RogueIO.saveRun(currentRun);
+            return true;
+        } finally {
+            decisions.setRunLoading(false);
+        }
     }
 
     public void devNextNode() {
@@ -496,62 +501,67 @@ public final class RogueFlow {
             return false;
         }
 
-        List<CustomRunModification> modifications = start.runModifications();
-        boolean chosenOne = modifications.contains(CustomRunModification.CHOSEN_ONE);
-        List<PaperCard> chosenCommanders = chosenOne
-            ? decisions.chooseCommanders() : List.of();
-        if (chosenOne && chosenCommanders.isEmpty()) {
-            return false;
+        decisions.setRunLoading(true);
+        try {
+            List<CustomRunModification> modifications = start.runModifications();
+            boolean chosenOne = modifications.contains(CustomRunModification.CHOSEN_ONE);
+            List<PaperCard> chosenCommanders = chosenOne
+                ? decisions.chooseCommanders() : List.of();
+            if (chosenOne && chosenCommanders.isEmpty()) {
+                return false;
+            }
+            RogueDeck runDeck = createRunDeck(start.deck(), modifications, chosenCommanders);
+            if (runDeck == null) {
+                decisions.showMessage(Localizer.getInstance().getMessage("lblRogueCustomRun"),
+                    Localizer.getInstance().getMessage("lblRogueCouldNotGenerateDeck"));
+                return false;
+            }
+            if (chosenOne) {
+                runDeck.setAvatarIndex(decisions.choosePortrait(chosenCommanders.get(0), runDeck.getAvatarIndex()));
+            }
+
+            List<RogueRun> runsToAbandon = getContinuableRunsToAbandon();
+            if (!runsToAbandon.isEmpty() && !decisions.confirmReplaceRun()) {
+                return false;
+            }
+            for (RogueRun run : runsToAbandon) {
+                run.getRunTimer().stop();
+            }
+
+            // Create new run and snapshot active Aetherworks
+            RogueRun newRun = new RogueRun(runDeck);
+            for (CustomRunModification modification : modifications) {
+                newRun.addCustomRunModification(modification);
+            }
+            newRun.getRunTimer().start();
+            starting = newRun;
+            newRun.setDescensionLevel(start.descension());
+            newRun.snapshotAetherEffects(progress);
+
+            // Generate path and apply run start effects
+            RoguePathGenerator.generateRandomPath(newRun);
+            runStartBoon(newRun, progress);
+
+            // Generate unique name for the run (used as filename)
+            // Format: DeckName_EpochMillis; a custom run keeps only letters, digits, _ and - of its deck name
+            String runName = (start.custom() ? runDeck.getName().replaceAll("[^a-zA-Z0-9_-]", "_")
+                : runDeck.getName()) + "_" + System.currentTimeMillis();
+            newRun.setName(runName);
+
+            // Track meta progress
+            RogueStats.fireOnRunStarted(newRun, progress);
+
+            // Until the new run is on disk, a start that is cut short must leave the old one
+            RogueIO.saveRun(newRun);
+            abandonPreviousRuns(runsToAbandon, newRun, progress);
+
+            currentRun = newRun;
+            starting = null;
+            decisions.runStarted(newRun);
+            return true;
+        } finally {
+            decisions.setRunLoading(false);
         }
-        RogueDeck runDeck = createRunDeck(start.deck(), modifications, chosenCommanders);
-        if (runDeck == null) {
-            decisions.showMessage(Localizer.getInstance().getMessage("lblRogueCustomRun"),
-                Localizer.getInstance().getMessage("lblRogueCouldNotGenerateDeck"));
-            return false;
-        }
-        if (chosenOne) {
-            runDeck.setAvatarIndex(decisions.choosePortrait(chosenCommanders.get(0), runDeck.getAvatarIndex()));
-        }
-
-        List<RogueRun> runsToAbandon = getContinuableRunsToAbandon();
-        if (!runsToAbandon.isEmpty() && !decisions.confirmReplaceRun()) {
-            return false;
-        }
-        for (RogueRun run : runsToAbandon) {
-            run.getRunTimer().stop();
-        }
-
-        // Create new run and snapshot active Aetherworks
-        RogueRun newRun = new RogueRun(runDeck);
-        for (CustomRunModification modification : modifications) {
-            newRun.addCustomRunModification(modification);
-        }
-        newRun.getRunTimer().start();
-        starting = newRun;
-        newRun.setDescensionLevel(start.descension());
-        newRun.snapshotAetherEffects(progress);
-
-        // Generate path and apply run start effects
-        RoguePathGenerator.generateRandomPath(newRun);
-        runStartBoon(newRun, progress);
-
-        // Generate unique name for the run (used as filename)
-        // Format: DeckName_EpochMillis; a custom run keeps only letters, digits, _ and - of its deck name
-        String runName = (start.custom() ? runDeck.getName().replaceAll("[^a-zA-Z0-9_-]", "_")
-            : runDeck.getName()) + "_" + System.currentTimeMillis();
-        newRun.setName(runName);
-
-        // Track meta progress
-        RogueStats.fireOnRunStarted(newRun, progress);
-
-        // Until the new run is on disk, a start that is cut short must leave the old one
-        RogueIO.saveRun(newRun);
-        abandonPreviousRuns(runsToAbandon, newRun, progress);
-
-        currentRun = newRun;
-        starting = null;
-        decisions.runStarted(newRun);
-        return true;
     }
 
     private RogueDeck createRunDeck(RogueDeck selectedDeck, List<CustomRunModification> modifications,

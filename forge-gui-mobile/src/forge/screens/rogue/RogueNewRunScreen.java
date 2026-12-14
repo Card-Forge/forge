@@ -320,7 +320,7 @@ public class RogueNewRunScreen extends RogueScreen {
     void begin() {
         RogueStart selection = selection();
         if (selection.canBegin(RogueMetaProgress.getInstance())) {
-            RogueController.get().submit(() -> RogueController.get().flow().begin(selection));
+            RogueController.get().begin(selection);
         }
     }
 

@@ -494,7 +494,7 @@ public class RogueConfig {
 
         return FModel.getMagicDb().getCommonCards().getUniqueCards().stream()
                 .filter(card -> passesOrdinaryCardRestrictions(card) && (filter == null || filter.test(card)))
-                .map(card -> isEligibleRogueCard(card) ? card
+                .map(card -> isEligibleRoguePrinting(card) ? card
                     : findPreferredPrint(card, effectiveFilter, null).orElse(null))
                 .filter(Objects::nonNull)
                 .collect(Collectors.toList());
@@ -526,7 +526,9 @@ public class RogueConfig {
     /** Random Rogue cards preferring the Commander's edition when one is supplied. */
     public static List<PaperCard> getRandomCardsForEdition(Predicate<PaperCard> filter,
             String preferredEdition) {
-        Predicate<PaperCard> eligible = RogueConfig::isEligibleForSingleOpponentDraw;
+        Map<CardRules, Boolean> eligibilityByRules = new IdentityHashMap<>();
+        Predicate<PaperCard> eligible = card -> eligibilityByRules.computeIfAbsent(card.getRules(),
+                rules -> isEligibleForSingleOpponentDraw(card));
         Predicate<PaperCard> randomFilter = filter == null ? eligible : filter.and(eligible);
         Predicate<PaperCard> effectiveFilter = getAllFilters(randomFilter);
         return getAllCards(randomFilter).stream()
