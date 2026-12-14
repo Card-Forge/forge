@@ -953,6 +953,12 @@ public class WebGuiGame extends NetworkGuiGame {
         return askOption("", question, c, options, defaultIsYes ? 0 : 1) == 0;
     }
 
+    /** Only a libgdx client is asked this way (InputConfirm). The web is not one, so this asks about the host card as confirm does. */
+    @Override
+    public boolean confirmWithCards(final CardView host, final List<CardView> affected, final String question, final boolean defaultIsYes, final List<String> options) {
+        return confirm(host, question, defaultIsYes, options);
+    }
+
     @Override
     public boolean showConfirmDialog(final String message, final String title, final String yesButtonText, final String noButtonText, final boolean defaultYes) {
         return askOption(title, message, null, List.of(yesButtonText, noButtonText), defaultYes ? 0 : 1) == 0;
