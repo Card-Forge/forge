@@ -4,6 +4,7 @@ import forge.game.GameView;
 import forge.gamemodes.rogue.CodexHelper;
 import forge.gamemodes.rogue.PreviewReference;
 import forge.gamemodes.rogue.PreviewReferenceType;
+import forge.gamemodes.rogue.RogueCommanderDeckGenerator;
 import forge.gamemodes.rogue.RogueConfig;
 import forge.gamemodes.rogue.RogueDeck;
 import forge.gamemodes.rogue.RogueIO;
@@ -492,6 +493,34 @@ public final class RogueFlow {
         } catch (IOException | RuntimeException e) {
             Logger.warn(e, "Could not generate Planebound deck for {}", commanders.get(0).getName());
             decisions.showMessage(title, localizer.getMessage("lblRogueCouldNotGeneratePlanebound", String.valueOf(e.getMessage())));
+        }
+    }
+
+    /** Exports a Chosen One Commander and its rewards without starting a run. Returns whether the files were saved. */
+    public boolean generateRogueCommander() {
+        List<PaperCard> commanders = decisions.chooseCommanders();
+        if (commanders.isEmpty()) {
+            return false;
+        }
+        Localizer localizer = Localizer.getInstance();
+        String title = localizer.getMessage("lblRogueGenerateCommander");
+        try {
+            RogueDeck generated = RogueCommanderDeckGenerator.generateForChosenCommander(commanders);
+            if (generated == null) {
+                throw new IllegalStateException(localizer.getMessage("lblRogueCouldNotGenerateDeck"));
+            }
+            generated.setAvatarIndex(decisions.choosePortrait(commanders.get(0), generated.getAvatarIndex()));
+            Path saved = RogueCommanderDeckGenerator.save(generated).toAbsolutePath();
+            String fileName = saved.getFileName().toString();
+            String stem = fileName.substring(0, fileName.length() - ".dck".length());
+            String files = saved + "\n" + saved.resolveSibling(stem + "_rewards.dck")
+                + "\n" + saved.resolveSibling(stem + ".meta");
+            decisions.showMessage(title, localizer.getMessage("lblRogueGeneratedContentSaved", files));
+            return true;
+        } catch (IOException | RuntimeException e) {
+            Logger.warn(e, "Could not generate Rogue Commander for {}", commanders.get(0).getName());
+            decisions.showMessage(title, localizer.getMessage("lblRogueGenerateContentFailed", String.valueOf(e.getMessage())));
+            return false;
         }
     }
 

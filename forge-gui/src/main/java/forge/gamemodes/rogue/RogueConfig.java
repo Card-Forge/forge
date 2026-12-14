@@ -215,7 +215,8 @@ public class RogueConfig {
         if (startDeck.has(DeckSection.Commander)) {
             CardPool commanders = startDeck.get(DeckSection.Commander);
             if (commanders != null && !commanders.isEmpty()) {
-                rogueDeck.setCommanderCardName(commanders.toFlatList().get(0).getName());
+                rogueDeck.setCommanderCardName(
+                    meta.getProperty("name", commanders.toFlatList().get(0).getName()));
             }
         }
 

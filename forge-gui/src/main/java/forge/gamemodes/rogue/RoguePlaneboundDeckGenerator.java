@@ -21,6 +21,7 @@ import java.io.IOException;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -408,7 +409,7 @@ public final class RoguePlaneboundDeckGenerator {
     }
 
     private static Path save(Deck deck, String planeName) throws IOException {
-        Path directory = Path.of(ForgeConstants.RES_DIR, "rogue", "planebounds");
+        Path directory = Paths.get(ForgeConstants.RES_DIR, "rogue", "planebounds");
         String slug = deck.getName().toLowerCase(Locale.ROOT)
             .replaceAll("[^a-z0-9]+", "_").replaceAll("^_|_$", "");
         String fileName = slug.isEmpty() ? "planebound" : slug;

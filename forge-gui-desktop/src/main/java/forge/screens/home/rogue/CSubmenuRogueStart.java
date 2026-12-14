@@ -15,11 +15,15 @@ import forge.gui.framework.EDocID;
 import forge.gui.framework.ICDoc;
 import forge.localinstance.properties.ForgePreferences;
 import forge.screens.home.CHomeUI;
+import forge.toolbox.FCheckBox;
 import forge.toolbox.FOptionPane;
+import forge.toolbox.FSkin.SkinnedPanel;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import javax.swing.BoxLayout;
+import javax.swing.ButtonGroup;
 import javax.swing.SwingUtilities;
 import org.tinylog.Logger;
 
@@ -49,7 +53,6 @@ public enum CSubmenuRogueStart implements ICDoc {
     view.getBtnStats().addActionListener(e -> openStats());
     view.getBtnAether().addActionListener(e -> openAether());
     view.getBtnHistory().addActionListener(e -> openHistory());
-    view.getBtnGeneratePlanebound().addActionListener(e -> CSubmenuRogueMap.SINGLETON_INSTANCE.getFlow().generatePlanebound());
     view.getChkCustomRuns().addItemListener(e -> onCustomRunsToggled());
     for (CustomRunModification modification : CustomRunModification.values()) {
       view.getChkCustomModification(modification).addItemListener(
@@ -61,7 +64,8 @@ public enum CSubmenuRogueStart implements ICDoc {
     view.getBtnCommanderPrevious().setCommand(() -> selectAdjacentCommander(-1));
     view.getBtnCommanderNext().setCommand(() -> selectAdjacentCommander(1));
     if (ForgePreferences.DEV_MODE) {
-      view.getBtnDevUnlockAll().addActionListener(e -> devToggleUnlockAll());
+      view.getBtnGenerateContent().addActionListener(e -> generateContent());
+      view.getBtnDevUnlockAll().addActionListener(e -> devUnlockContent());
       view.getBtnDevNPCProgress().addActionListener(e -> devEditNPCProgress());
     }
   }
@@ -78,12 +82,80 @@ public enum CSubmenuRogueStart implements ICDoc {
     CHomeUI.SINGLETON_INSTANCE.itemClick(EDocID.HOME_ROGUEHISTORY);
   }
 
-  private void devToggleUnlockAll() {
-    RogueMetaProgress progress = RogueMetaProgress.getInstance();
-    boolean newState = !progress.isDevUnlockAll();
-    progress.setDevUnlockAll(newState);
-    view.getBtnDevUnlockAll().setText(Localizer.getInstance().getMessage(
-        newState ? "lblRogueDevLockCommanders" : "lblRogueDevUnlockAll"));
+  private void generateContent() {
+    Localizer localizer = Localizer.getInstance();
+    FCheckBox chkPlanebound = new FCheckBox(localizer.getMessage("lblRogueGeneratePlanebound"));
+    FCheckBox chkCommander = new FCheckBox(localizer.getMessage("lblRogueGenerateCommander"));
+    ButtonGroup choices = new ButtonGroup();
+    choices.add(chkPlanebound);
+    choices.add(chkCommander);
+    SkinnedPanel panel = new SkinnedPanel();
+    panel.setOpaque(false);
+    panel.setLayout(new BoxLayout(panel, BoxLayout.Y_AXIS));
+    panel.add(chkPlanebound);
+    panel.add(chkCommander);
+
+    FOptionPane optionPane = new FOptionPane(null, localizer.getMessage("lblRogueDevGenerateContent"), null, panel,
+        List.of(localizer.getMessage("lblRogueGenerate"), localizer.getMessage("lblCancel")), 0);
+    optionPane.setButtonEnabled(0, false);
+    chkPlanebound.addItemListener(e -> optionPane.setButtonEnabled(0, choices.getSelection() != null));
+    chkCommander.addItemListener(e -> optionPane.setButtonEnabled(0, choices.getSelection() != null));
+    try {
+      optionPane.setVisible(true);
+      if (optionPane.getResult() != 0 || choices.getSelection() == null) {
+        return;
+      }
+    } finally {
+      optionPane.dispose();
+    }
+
+    boolean planebound = chkPlanebound.isSelected();
+    view.getBtnGenerateContent().setEnabled(false);
+    FThreads.invokeInBackgroundThread(() -> {
+      try {
+        RogueFlow flow = CSubmenuRogueMap.SINGLETON_INSTANCE.getFlow();
+        if (planebound) {
+          flow.generatePlanebound();
+        } else if (flow.generateRogueCommander()) {
+          FThreads.invokeInEdtLater(this::loadAvailableCommanders);
+        }
+      } finally {
+        FThreads.invokeInEdtLater(() -> view.getBtnGenerateContent().setEnabled(true));
+      }
+    });
+  }
+
+  private void devUnlockContent() {
+    Localizer localizer = Localizer.getInstance();
+    FCheckBox chkAllCommanders = new FCheckBox(localizer.getMessage("lblRogueDevUnlockAllCommanders"));
+    FCheckBox chkAetherCodexHistory = new FCheckBox(localizer.getMessage("lblRogueDevUnlockAetherCodexHistory"));
+    FCheckBox chkCustomRuns = new FCheckBox(localizer.getMessage("lblRogueDevUnlockCustomRuns"));
+    FCheckBox chkEndlessMode = new FCheckBox(localizer.getMessage("lblRogueDevUnlockEndlessMode"));
+    FCheckBox chkDescensionMode = new FCheckBox(localizer.getMessage("lblRogueDescensionMode"));
+    FCheckBox chkAllDescensionLevels = new FCheckBox(localizer.getMessage("lblRogueDevUnlockAllDescensionLevels"));
+    List<FCheckBox> checkBoxes = List.of(chkAllCommanders, chkAetherCodexHistory, chkCustomRuns,
+        chkEndlessMode, chkDescensionMode, chkAllDescensionLevels);
+    SkinnedPanel panel = new SkinnedPanel();
+    panel.setOpaque(false);
+    panel.setLayout(new BoxLayout(panel, BoxLayout.Y_AXIS));
+    for (FCheckBox checkBox : checkBoxes) {
+      panel.add(checkBox);
+    }
+
+    FOptionPane optionPane = new FOptionPane(null, localizer.getMessage("lblRogueDevUnlockAll"), null, panel,
+        List.of(localizer.getMessage("lblSave"), localizer.getMessage("lblCancel")), 0);
+    try {
+      optionPane.setVisible(true);
+      if (optionPane.getResult() != 0 || checkBoxes.stream().noneMatch(FCheckBox::isSelected)) {
+        return;
+      }
+    } finally {
+      optionPane.dispose();
+    }
+
+    RogueMetaProgress.getInstance().applyDevUnlocks(chkAllCommanders.isSelected(), chkAetherCodexHistory.isSelected(),
+        chkCustomRuns.isSelected(), chkEndlessMode.isSelected(), chkDescensionMode.isSelected(),
+        chkAllDescensionLevels.isSelected());
     loadAvailableCommanders();
   }
 
