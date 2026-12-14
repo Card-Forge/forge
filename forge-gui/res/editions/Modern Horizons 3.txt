@@ -27,8 +27,8 @@ Replace=.051F RareMythic:fromSheet("MH3 borderless")
 
 [Common-Land]
 Base=Common:fromSheet("MH3 cards")
-Replace=.20F Common:Land:fromSheet("MH3 cards")
-Replace=.133F Common:Land:fromSheet("MH3 cards")+
+Replace=.20F BasicLand:fromSheet("MH3 cards")
+Replace=.133F BasicLand:fromSheet("MH3 cards")+
 Replace=.10F fromSheet("MH3 full art")
 Replace=.067F fromSheet("MH3 full art")+
 

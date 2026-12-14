@@ -11,10 +11,10 @@ BoosterBox=36
 
 #Numbers from https://mtgscribe.com/2024/04/05/outlaws-of-thunder-junction-play-booster-fact-sheet/
 [Common]
-Base=Common:fromSheet("OTJ cards")
+Base=Common:fromSheet("OTJ cards"):!fromSheet("OTJ common duals")
 
 [Common-Guest]
-Base=Common:fromSheet("OTJ cards")
+Base=Common:fromSheet("OTJ cards"):!fromSheet("OTJ common duals")
 Replace=.20F fromSheet("OTJ outlaw list")
 
 [Uncommon]
@@ -25,17 +25,17 @@ Base=RareMythic:fromSheet("OTJ cards")
 Replace=.025F RareMythic:!fromSheet("OTJ outlaw list")
 
 [Wildcard]
-Base=Common:fromSheet("OTJ cards"):!BasicLand:!fromSheet("OTJ outlaw list")
+Base=Common:fromSheet("OTJ cards"):!BasicLand:!fromSheet("OTJ outlaw list"):!fromSheet("OTJ common duals")
 Replace=.417F Uncommon:fromSheet("OTJ cards")
-Replace=.125F Rare:fromSheet("OTJ cards")
-Replace=.020F Mythic:fromSheet("OTJ cards")
+Replace=.071F Rare:fromSheet("OTJ cards")
+Replace=.012F Mythic:fromSheet("OTJ cards")
 
 [WildcardOTP]
 Base=Uncommon:fromSheet("OTP cards")
 Replace=.3333F RareMythic:fromSheet("OTP cards")
 
 [Land]
-Base=Common:Land:fromSheet("OTJ cards")
+Base=fromSheet("OTJ common duals")
 Replace=.50F BasicLand:fromSheet("OTJ cards")
 
 [cards]
@@ -465,6 +465,18 @@ Replace=.50F BasicLand:fromSheet("OTJ cards")
 1 Transmutation Font|BIG
 1 Fomori Vault|BIG
 1 Tarnation Vista|BIG
+
+[common duals]
+1 Abraded Bluffs|OTJ
+1 Bristling Backwoods|OTJ
+1 Creosote Heath|OTJ
+1 Eroded Canyon|OTJ
+1 Festering Gulch|OTJ
+1 Forlorn Flats|OTJ
+1 Jagged Barrens|OTJ
+1 Lonely Arroyo|OTJ
+1 Lush Oasis|OTJ
+1 Soured Springs|OTJ
 
 [tokens]
 2 w_3_3_angel_flying @Leonardo Santanna

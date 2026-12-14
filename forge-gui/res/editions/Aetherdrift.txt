@@ -32,13 +32,13 @@ Replace=.5F BasicLand:fromSheet("DFT cards"):!fromSheet("DFT gain lands")
 
 [Wildcard]
 Base=Uncommon:fromSheet("DFT cards")
-Replace=.083F Common:fromSheet("DFT cards"):!fromSheet("DFT gain lands")
+Replace=.083F Common:fromSheet("DFT cards")
 Replace=.163F Rare:fromSheet("DFT cards")
 Replace=.026F Mythic:fromSheet("DFT cards")
 #Replace=.026F RevvedUp:fromSheet("DFT cards")
 
 [WildcardFoil]
-Base=Common:fromSheet("DFT cards"):!fromSheet("DFT gain lands")
+Base=Common:fromSheet("DFT cards")
 Replace=.30F Uncommon:fromSheet("DFT cards")
 Replace=.064F Rare:fromSheet("DFT cards")
 Replace=.011F Mythic:fromSheet("DFT cards")

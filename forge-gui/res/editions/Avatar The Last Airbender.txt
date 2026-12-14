@@ -36,7 +36,7 @@ Replace=.0005F Mythic:fromSheet("TLA borderless dfc saga")
 
 [Wildcard]
 Base=Uncommon:fromSheet("TLA cards")
-Replace=0.042F Common:fromSheet("TLA cards"):!fromSheet("TLA allied lands")
+Replace=0.042F Common:fromSheet("TLA cards")
 Replace=0.167F Rare:fromSheet("TLA cards")
 Replace=0.026F Mythic:fromSheet("TLA cards")
 Replace=0.008F Uncommon:fromSheet("TLA scene cards")
@@ -51,7 +51,7 @@ Replace=.0005F Mythic:fromSheet("TLA elemental frame")
 Replace=.0005F Mythic:fromSheet("TLA borderless dfc saga")
 
 [WildcardFoil]
-Base=Common:fromSheet("TLA cards"):!fromSheet("TLA allied lands")
+Base=Common:fromSheet("TLA cards")
 Replace=0.367F Uncommon:fromSheet("TLA cards")
 Replace=0.067F Rare:fromSheet("TLA cards")
 Replace=0.012F Mythic:fromSheet("TLA cards")

@@ -16,7 +16,7 @@ BoosterBox=30
 Base=Common:fromSheet("OM1 cards"):!fromSheet("OM1 allied lands")
 
 [BonusSheet]
-Base=Common:fromSheet("OM1 cards")
+Base=Common:fromSheet("OM1 cards"):!fromSheet("OM1 allied lands")
 Replace=.0416F fromSheet("OMB cards")
 
 [Uncommon]

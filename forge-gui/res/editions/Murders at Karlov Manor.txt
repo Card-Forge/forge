@@ -28,8 +28,9 @@ Base=BasicLand:fromSheet("MKM cards")
 [Wildcard]
 Base=Common:fromSheet("MKM cards"):!BasicLand
 Replace=.417F Uncommon:fromSheet("MKM cards")
-Replace=.125F Rare:fromSheet("MKM cards")
-Replace=.020F Mythic:fromSheet("MKM cards")
+Replace=.0833F fromSheet("MKM surveil lands")
+Replace=.071F Rare:fromSheet("MKM cards"):!fromSheet("MKM surveil lands")
+Replace=.012F Mythic:fromSheet("MKM cards")
 
 [PrereleasePromo]
 Base=Any:fromsheet("MKM prerelease promo")
@@ -532,6 +533,18 @@ Base=Any:fromsheet("MKM prerelease promo")
 1 Tireless Tracker|SPG
 1 Drown in the Loch|SPG
 1 Field of the Dead|SPG
+
+[surveil lands]
+1 Commercial District|MKM
+1 Elegant Parlor|MKM
+1 Hedge Maze|MKM
+1 Lush Portico|MKM
+1 Meticulous Archive|MKM
+1 Raucous Theater|MKM
+1 Shadowy Backstreet|MKM
+1 Thundering Falls|MKM
+1 Undercity Sewers|MKM
+1 Underground Mortuary|MKM
 
 [tokens]
 1 w_1_1_dog @Alayna Danner

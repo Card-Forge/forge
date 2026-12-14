@@ -13,7 +13,7 @@ Prerelease=6 Boosters, 1 RareMythic+
 BoosterBox=30
 
 [Common]
-Base=Common:fromSheet("SPM cards"):!fromSheet("SPM allied lands")
+Base=Common:fromSheet("SPM cards")
 
 [Common-Borderless]
 Base=Common:fromSheet("SPM cards")
@@ -34,7 +34,7 @@ Replace=.01F Rare:fromSheet("SPM scene cards")
 Replace=.0005F Mythic:fromSheet("SPM scene cards")
 
 [Wildcard]
-Base=Common:fromSheet("SPM cards"):!fromSheet("SPM allied lands")
+Base=Common:fromSheet("SPM cards")
 Replace=0.041F Uncommon:fromSheet("SPM cards")
 Replace=0.209F Rare:fromSheet("SPM cards")
 Replace=0.029F Mythic:fromSheet("SPM cards")
@@ -47,7 +47,7 @@ Replace=.001F Rare:fromSheet("SPM scene cards")
 Replace=.00005F Mythic:fromSheet("SPM scene cards")
 
 [WildcardFoil]
-Base=Common:fromSheet("SPM cards"):!fromSheet("SPM allied lands")
+Base=Common:fromSheet("SPM cards")
 Replace=0.241F Uncommon:fromSheet("SPM cards")
 Replace=0.078F Rare:fromSheet("SPM cards")
 Replace=0.011F Mythic:fromSheet("SPM cards")
