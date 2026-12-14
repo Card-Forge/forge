@@ -4,6 +4,8 @@ import forge.ai.*;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+
+import forge.ai.simulation.RampPlan;
 import forge.card.ColorSet;
 import forge.card.mana.ManaCostShard;
 import forge.game.ability.AbilityUtils;
@@ -190,16 +192,16 @@ public class TapAi extends TapAiBase {
         final int lifeAvailableWith = Math.max(0, projectedLife - amount - lifeFloor);
         final List<Byte> sourcesNow = new ArrayList<>();
         for (final Card land : untapped) {
-            sourcesNow.add(forge.ai.simulation.RampPlan.landColors(land));
+            sourcesNow.add(RampPlan.landColors(land));
         }
         // A dual land is one source: it can pay one coloured shard, not one shard of each colour.
         final List<Byte> sourcesWith = new ArrayList<>(sourcesNow);
-        sourcesWith.add(forge.ai.simulation.RampPlan.landColors(source));
+        sourcesWith.add(RampPlan.landColors(source));
         final List<Card> coming = new ArrayList<>(alsoThere);
         coming.add(source);
         final byte availableColors = ColorSet.fromNames(
                 ComputerUtilCost.getAvailableManaColors(payer, coming)).getColor();
-        final boolean creatureInPlay = payer.getGame().getCardsIn(ZoneType.Battlefield).anyMatch(CardPredicates.CREATURES);
+        final boolean creatureInPlay = payer.getGame().getCardsIn(ZoneType.Battlefield).anyMatch(CardPredicates.CREATURES.and(CardPredicates.isController(payer)));
         final List<Card> candidates = new ArrayList<>();
         for (final Card c : hand) {
             if (c.isLand() || c.isInstant() || c.hasKeyword(Keyword.FLASH)) {
@@ -226,10 +228,9 @@ public class TapAi extends TapAiBase {
     }
 
     /**
-     * Whether an Aura has something on the battlefield that it may enchant. A creature of the opponent does not count
-     * for an Aura that enchants "creature you control", the usual one for the AI's own creatures.
-     *
-     * @param creatureInPlay whether any creature is in play, for an Aura whose script says nothing about its target
+     * Whether an Aura has a target the AI would really enchant. AttachAi puts a beneficial Aura (Rancor) only on the
+     * AI's own permanents and a curse only on the opponent's, so a creature on the wrong side is no reason to pay
+     * 2 life for the land (#12929).
      */
     private static boolean auraHasATarget(final Player payer, final Card aura, final boolean creatureInPlay) {
         boolean restricted = false;
@@ -242,7 +243,7 @@ public class TapAi extends TapAiBase {
                 continue;
             }
             restricted = true;
-            if (!CardLists.getValidCards(payer.getGame().getCardsIn(ZoneType.Battlefield), valid, payer, aura, spell).isEmpty()) {
+            if (AttachAi.hasPreferredTarget(payer, spell)) { // the side AttachAi puts this Aura on, by its AttachAILogic
                 return true;
             }
         }
@@ -320,7 +321,7 @@ public class TapAi extends TapAiBase {
                         }
                     }
                     if (c.getCMC() <= mana) {
-                        bonus += forge.ai.simulation.RampPlan.tokenMana(c);
+                        bonus += RampPlan.tokenMana(c);
                     }
                 }
             }

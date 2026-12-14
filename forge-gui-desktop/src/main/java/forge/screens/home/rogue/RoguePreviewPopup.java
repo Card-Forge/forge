@@ -32,6 +32,7 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Supplier;
 import javax.swing.Box;
 import javax.swing.BorderFactory;
 import javax.swing.JComponent;
@@ -41,7 +42,7 @@ import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 
 /**
- * Shared anchored preview popup for Rogue Commander dialogs.
+ * Shared anchored preview popup for Rogue Commander.
  */
 public class RoguePreviewPopup {
     private static final Color KEYWORD_TITLE_COLOR = new Color(0xEE, 0x8C, 0xDD);
@@ -63,6 +64,7 @@ public class RoguePreviewPopup {
     private final List<CardPreviewPanel> currentCardPanels = new ArrayList<>();
     private JWindow popup;
     private CardUtil zoomUtil;
+    private CardUtil watchedZoom;
     private Window zoomWindow;
     private JComponent activeSourceComponent;
     private boolean hoveringSource;
@@ -89,22 +91,38 @@ public class RoguePreviewPopup {
                 .findFirst()
                 .orElse(null);
 
+        attachHover(component, () -> previewItems);
+        component.addMouseWheelListener(e -> handleWheel(component, primaryCard, e.getWheelRotation()));
+    }
+
+    void attachCards(JComponent component, Supplier<List<PaperCard>> cards) {
+        attachHover(component, () -> cards.get().stream().map(ResolvedPreviewItem::forCard).toList());
+    }
+
+    private void attachHover(JComponent component, Supplier<List<ResolvedPreviewItem>> items) {
         component.addMouseListener(new MouseAdapter() {
             @Override
             public void mouseEntered(MouseEvent e) {
+                if (!component.isShowing() || isZoomActive()) {
+                    return;
+                }
+                List<ResolvedPreviewItem> previewItems = items.get();
+                if (previewItems.isEmpty()) {
+                    hide();
+                    return;
+                }
                 hoveringSource = true;
-                cancelHide();
                 show(component, previewItems);
             }
 
             @Override
             public void mouseExited(MouseEvent e) {
-                hoveringSource = false;
-                scheduleHide();
+                if (activeSourceComponent == component) {
+                    hoveringSource = false;
+                    scheduleHide();
+                }
             }
         });
-
-        component.addMouseWheelListener(e -> handleWheel(component, primaryCard, e.getWheelRotation()));
     }
 
     public void hide() {
@@ -117,25 +135,30 @@ public class RoguePreviewPopup {
     private void show(JComponent component, List<ResolvedPreviewItem> previewItems) {
         cancelHide();
         hideNow();
-        ensureZoomUtil(component);
         activeSourceComponent = component;
 
         Point anchor = component.getLocationOnScreen();
         GraphicsConfiguration gc = component.getGraphicsConfiguration();
         Insets insets = Toolkit.getDefaultToolkit().getScreenInsets(gc);
 
+        int screenLeft = gc.getBounds().x + insets.left;
         int screenTop = gc.getBounds().y + insets.top;
         int screenRight = gc.getBounds().x + gc.getBounds().width - insets.right;
         int screenBottom = gc.getBounds().y + gc.getBounds().height - insets.bottom;
 
-        int x = anchor.x + component.getWidth() + PREVIEW_GAP;
-        int availableWidth = Math.max(0, screenRight - x);
-        buildPreviewPanels(previewItems, availableWidth);
+        int rightX = anchor.x + component.getWidth() + PREVIEW_GAP;
+        int leftEdge = anchor.x - PREVIEW_GAP;
+        int rightSpace = Math.max(0, screenRight - rightX);
+        int leftSpace = Math.max(0, leftEdge - screenLeft);
+        List<JComponent> panels = createPreviewPanels(previewItems);
+        boolean showOnLeft = rightSpace < calculateWidth(panels) && leftSpace > rightSpace;
+        buildPreviewPanels(panels, showOnLeft ? leftSpace : rightSpace);
         if (previewPanel.getComponentCount() == 0) {
             return;
         }
 
         Dimension size = previewPanel.getPreferredSize();
+        int x = showOnLeft ? leftEdge - size.width : rightX;
         int y = anchor.y + (component.getHeight() - size.height) / 2;
         if (y + size.height > screenBottom) {
             y = Math.max(screenTop, screenBottom - size.height);
@@ -159,11 +182,10 @@ public class RoguePreviewPopup {
         popup.setVisible(true);
     }
 
-    private void buildPreviewPanels(List<ResolvedPreviewItem> previewItems, int availableWidth) {
+    private void buildPreviewPanels(List<JComponent> panels, int availableWidth) {
         previewPanel.removeAll();
         currentCardPanels.clear();
 
-        List<JComponent> panels = createPreviewPanels(previewItems);
         List<JComponent> visiblePanels = capPreviewPanels(panels, availableWidth);
 
         boolean firstItem = true;
@@ -208,22 +230,30 @@ public class RoguePreviewPopup {
 
         if (wheelRotation < 0) {
             zoomUtil.showZoom(previewCard);
-        } else if (wheelRotation > 0 && isZoomActive()) {
+            hideDuringZoom(zoomUtil);
+        } else if (wheelRotation > 0 && zoomUtil.isZooming()) {
             zoomUtil.closeZoom();
         }
     }
 
-    private void scheduleHide() {
-        refreshHoverStateFromPointer();
-        if (hoveringSource || hoveringPreview) {
+    void hideDuringZoom(CardUtil zoom) {
+        if (popup == null || !zoom.isZooming()) {
             return;
         }
 
-        if (isZoomActive()) {
-            if (!zoomWatchTimer.isRunning()) {
-                zoomWatchTimer.start();
-            }
-        } else {
+        watchedZoom = zoom;
+        hideTimer.stop();
+        zoomWatchTimer.start();
+        popup.setVisible(false);
+    }
+
+    private void scheduleHide() {
+        if (zoomWatchTimer.isRunning()) {
+            return;
+        }
+
+        refreshHoverStateFromPointer();
+        if (!hoveringSource && !hoveringPreview) {
             hideTimer.restart();
         }
     }
@@ -235,6 +265,7 @@ public class RoguePreviewPopup {
         if (zoomWatchTimer.isRunning()) {
             zoomWatchTimer.stop();
         }
+        watchedZoom = null;
     }
 
     private void hideNow() {
@@ -250,19 +281,23 @@ public class RoguePreviewPopup {
     }
 
     private void handleZoomWatch() {
-        refreshHoverStateFromPointer();
-        if (hoveringSource || hoveringPreview) {
-            zoomWatchTimer.stop();
+        if (isZoomActive()) {
             return;
         }
-        if (!isZoomActive()) {
-            zoomWatchTimer.stop();
-            hideTimer.restart();
+
+        zoomWatchTimer.stop();
+        watchedZoom = null;
+        if (popup != null && activeSourceComponent != null && activeSourceComponent.isShowing()) {
+            popup.setVisible(true);
+            scheduleHide();
+        } else {
+            hideNow();
         }
     }
 
     private boolean isZoomActive() {
-        return zoomUtil != null && zoomUtil.isZooming();
+        CardUtil currentZoom = watchedZoom == null ? zoomUtil : watchedZoom;
+        return currentZoom != null && currentZoom.isZooming();
     }
 
     private void refreshHoverStateFromPointer() {
@@ -370,7 +405,7 @@ public class RoguePreviewPopup {
             public void mouseEntered(MouseEvent e) {
                 SwingUtilities.invokeLater(() -> {
                     refreshHoverStateFromPointer();
-                    cancelHide();
+                    hideTimer.stop();
                 });
             }
 

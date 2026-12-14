@@ -910,6 +910,23 @@ public final class CardDb implements ICardDatabase, IDeckGenPool {
         return artPrefs.getOrDefault(cardName, null) != null;
     }
 
+    /**
+     * Exact lookup of the print the user picked as preferred art for the given card name: only the saved edition
+     * and art index are considered, with no fallback to other editions (unlike {@link #getCard(String)}).
+     *
+     * @return the picked print, or null if none was picked or that print no longer exists.
+     */
+    public PaperCard getPreferredArt(String cardName) {
+        String entry = artPrefs.get(cardName);
+        if (entry == null)
+            return null;
+        CardRequest request = CardRequest.fromPreferredArtEntry(entry, false);
+        if (request == null || request.edition == null)
+            return null;
+        CardEdition edition = editions.get(request.edition.toUpperCase());
+        return this.getCardFromSet(request.cardName, edition, request.artIndex, IPaperCard.NO_COLLECTOR_NUMBER, false);
+    }
+
     @Override
     public CardArtPreference getCardArtPreference(){ return this.defaultCardArtPreference; }
     public void setCardArtPreference(boolean latestArt, boolean coreExpansionOnly){

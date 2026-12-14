@@ -7,6 +7,7 @@ import forge.Graphics;
 import forge.assets.FSkinImage;
 import forge.gamemodes.rogue.RogueMetaProgress;
 import forge.gamemodes.rogue.RogueRun;
+import forge.gamemodes.rogue.RogueRun.CommanderDisplay;
 import forge.toolbox.FContainer;
 import java.lang.ref.WeakReference;
 import java.util.function.Supplier;
@@ -141,14 +142,15 @@ public class RogueRunBar extends FContainer {
         float x;
         float y;
         float lifeGap;
+        CommanderDisplay commander = screen.commanderDisplay(r);
         if (compact) {
-            RogueLook.fit(g, r.getCurrentCommanderName(), 8 * u, 5 * u, 0.9f, RogueLook.SOFT, w - 16 * u, Align.left);
+            RogueLook.fit(g, commander.name(), 8 * u, 5 * u, 0.9f, RogueLook.SOFT, w - 16 * u, Align.left);
             x = 8 * u;
             y = 20 * u;
             lifeGap = 0;
         } else {
-            RogueLook.avatar(g, r.getSelectedRogueDeck().getAvatarIndex(), 9 * u, 8 * u, 28 * u);
-            RogueLook.fit(g, r.getCurrentCommanderName(), 44 * u, 4 * u, 1.15f, RogueLook.INK, w - 76 * u, Align.left);
+            RogueLook.avatar(g, commander.avatarIndex(), 9 * u, 8 * u, 28 * u);
+            RogueLook.fit(g, commander.name(), 44 * u, 4 * u, 1.15f, RogueLook.INK, w - 76 * u, Align.left);
             x = 44 * u;
             y = 21 * u;
             lifeGap = Math.max((w - 78 * u) / 4, 50 * u);

@@ -33,7 +33,7 @@ public class RogueRunHistoryEntry {
 
     public static RogueRunHistoryEntry fromRun(RogueRun run, String outcome, String bossOrDefeatedBy) {
         RogueRunHistoryEntry entry = new RogueRunHistoryEntry();
-        entry.commanderName = run.getCurrentCommanderName();
+        entry.commanderName = run.getStartingCommanderName();
         entry.avatarIndex = run.getSelectedRogueDeck().getAvatarIndex();
         entry.outcome = outcome;
         entry.bossOrDefeatedBy = bossOrDefeatedBy != null ? bossOrDefeatedBy : "";

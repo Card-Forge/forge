@@ -3200,9 +3200,10 @@ public final class ComboPlan {
         final Set<String> targets = new LinkedHashSet<>();
         int targetCopies = 0;
         for (final Card c : spells) {
-            if (AiCardLists.has(AiCardLists.Role.COPY_ENGINE, c.getName())) {
+            if (AiCardLists.has(AiCardLists.Role.COPY_ENGINE, c.getName()) || FlickerLoopPlan.hastyCopier(c)) {
                 engines.add(c.getName());
-            } else if (AiCardLists.has(AiCardLists.Role.COPY_TARGET, c.getName())) {
+            } else if (AiCardLists.has(AiCardLists.Role.COPY_TARGET, c.getName())
+                    || c.isCreature() && (FlickerLoopPlan.untapsAPermanent(c) || FlickerLoopPlan.flickersAnother(c))) {
                 targets.add(c.getName());
                 targetCopies++;
             }

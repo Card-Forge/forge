@@ -112,6 +112,18 @@ public class TokenAi extends SpellAbilityAi {
             }
         }
 
+        // Count$Valid Creature.attackingYou depends on the current combat. A combat object can
+        // still retain its attackers after the combat has ended, but Arachnogenesis and similar
+        // spells have no value once there is no active combat against the AI.
+        final String xExpression = source.getSVar("X");
+        if ("X".equals(tokenAmount) && xExpression != null && xExpression.contains("attackingYou")) {
+            final Combat combat = ai.getGame().getCombat();
+            if (ph.getPhase().isBefore(PhaseType.COMBAT_BEGIN) || ph.getPhase().isAfter(PhaseType.COMBAT_END)
+                    || !ph.getPlayerTurn().isOpponentOf(ai) || combat == null || combat.getAttackersOf(ai).isEmpty()) {
+                return false;
+            }
+        }
+
         if (canInterruptSacrifice(ai, sa, actualToken, tokenAmount)) {
             return true;
         }

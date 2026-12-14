@@ -346,7 +346,7 @@ public class PumpEffect extends SpellAbilityEffect {
         List<String> keywords = Lists.newArrayList();
         if (sa.hasParam("KW")) {
             keywords.addAll(Arrays.asList(sa.getParam("KW").split(" & ")));
-        } else if (sa.hasParam("KWChoice")) {
+        } else if (sa.hasParam("KWChoice") && !tgtCards.isEmpty()) {
             List<String> options = Arrays.asList(sa.getParam("KWChoice").split(","));
             String chosen = activator.getController().chooseKeywordForPump(options, sa,
                     Localizer.getInstance().getMessage("lblChooseKeyword"), tgtCards.get(0));

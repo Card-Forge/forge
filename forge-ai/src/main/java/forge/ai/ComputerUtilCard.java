@@ -75,6 +75,29 @@ import forge.util.MyRandom;
 import forge.util.TextUtil;
 
 public class ComputerUtilCard {
+    /**
+     * Whether this land's own continuous ability makes it the basic land type chosen for it as it enters.
+     *
+     * <p>These lands gain their intrinsic mana ability from the chosen type, so they have no mana abilities while
+     * they are in hand or library. Detect the card-script behavior rather than listing card names, which also covers
+     * rebalanced versions and future lands that use the same implementation.</p>
+     */
+    public static boolean becomesChosenBasicLandType(final Card c) {
+        if (c == null || !c.isLand()) {
+            return false;
+        }
+        for (final StaticAbility st : c.getStaticAbilities()) {
+            if (!st.checkMode(StaticAbilityMode.Continuous) || !"ChosenType".equals(st.getParam("AddType"))) {
+                continue;
+            }
+            if ("Self".equals(st.getParam("AffectedDefined")) || "Self".equals(st.getParam("Affected"))
+                    || "Card.Self".equals(st.getParam("Affected"))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public static Card getMostExpensivePermanentAI(final CardCollectionView list, final SpellAbility spell, final boolean targeted) {
         CardCollectionView all = list;
         if (targeted) {

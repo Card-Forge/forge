@@ -5,6 +5,9 @@ import forge.assets.FSkinImage;
 import forge.gamemodes.match.DrawOfferMessage;
 import forge.gamemodes.match.YieldController;
 import forge.gamemodes.match.YieldUpdate;
+import forge.gui.FThreads;
+import forge.interfaces.IGameController;
+import forge.interfaces.IMacroSystem;
 import forge.localinstance.properties.ForgePreferences.FPref;
 import forge.menu.FDropDownMenu;
 import forge.menu.FMenuItem;
@@ -36,6 +39,14 @@ public class VGameMenu extends FDropDownMenu {
         addItem(new FMenuItem(Forge.getLocalizer().getMessage("lblOfferDraw"), FSkinImage.OFFERDRAW, e ->
                 MatchController.instance.getGameController().drawOfferAction(DrawOfferMessage.Action.OFFER)
         ));
+        final IGameController controller = MatchController.instance.getGameController();
+        if (controller != null) {
+            final IMacroSystem macros = controller.macros();
+            // the step and count dialogs wait for an answer, so they must not run on the render thread
+            addItem(new FMenuItem(Forge.getLocalizer().getMessage("lblRepeatActionsTooltip"), FSkinImage.MACRO_RECORD, e ->
+                    FThreads.invokeInBackgroundThread(macros::repeatRememberedActions),
+                    macros.canRepeat()));
+        }
         /*addItem(new FMenuItem("Save Game", FSkinImage.SAVE, new FEventHandler() {
             @Override
             public void handleEvent(FEvent e) {

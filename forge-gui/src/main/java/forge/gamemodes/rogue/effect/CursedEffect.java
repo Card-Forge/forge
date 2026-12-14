@@ -24,6 +24,15 @@ public enum CursedEffect implements PlaneboundEffect {
             run.consumeEffect(getId());
         }
     },
+    AVARICIOUS("cursed_insight", "Avaricious",
+        "At the beginning of Planebound's draw step, that player draws an additional card.",
+        "Cursed - Avaricious") {
+        @Override
+        public void onMatchStart(RegisteredPlayer human, RegisteredPlayer opponent, RogueRun run) {
+            addEffectCardToCommandZone(human);
+            run.consumeEffect(getId());
+        }
+    },
     BARGAIN("cursed_bargain", "Bargain",
             "Planebound's spells cost {2} less to cast.",
         "Cursed - Bargain") {
@@ -70,7 +79,7 @@ public enum CursedEffect implements PlaneboundEffect {
         }
     },
     ETERNAL("cursed_bloodthirsty", "Bloodthirsty",
-        "Planebound's creatures get +2/+2 and have indestructible.",
+        "Creatures Planebound controls have indestructible.",
         "Cursed - Eternal") {
         @Override
         public void onMatchStart(RegisteredPlayer human, RegisteredPlayer opponent, RogueRun run) {
@@ -87,17 +96,6 @@ public enum CursedEffect implements PlaneboundEffect {
             run.consumeEffect(getId());
         }
     },
-    INSIGHT("cursed_insight", "Insight",
-            "Planebound draws 1 additional card at the start of each match.",
-        "Cursed - Insight") {
-        @Override
-        public void onMatchStart(RegisteredPlayer human, RegisteredPlayer opponent, RogueRun run) {
-            if (opponent == null) return;
-            opponent.setStartingHand(opponent.getStartingHand() + 1);
-            addEffectCardToCommandZone(human);
-            run.consumeEffect(getId());
-        }
-    },
     OVERLORD("cursed_overlord", "Overlord",
         "At the beginning of Planebound's upkeep, they may create a token that's a copy of up to one target nonland permanent they control.",
         "Cursed - Overlord") {
@@ -107,20 +105,19 @@ public enum CursedEffect implements PlaneboundEffect {
             run.consumeEffect(getId());
         }
     },
-    RAMP("cursed_ramp", "Ramp",
-        "At the beginning of Planebound's first upkeep, they reveal cards from the top of their library until they reveal a land card. "
-            + "They put that card onto the battlefield, then shuffle the rest into their library.",
-        "Cursed - Ramp") {
+    SUMMON("cursed_summon", "Summon",
+        "At the beginning of Planebound's first upkeep, they reveal cards from the top of their library until they reveal two nonland permanent cards with mana value 3 or less. "
+            + "They put those cards onto the battlefield, then shuffle the rest into their library.",
+        "Cursed - Summon") {
         @Override
         public void onMatchStart(RegisteredPlayer human, RegisteredPlayer opponent, RogueRun run) {
             addEffectCardToCommandZone(human);
             run.consumeEffect(getId());
         }
     },
-    SUMMON("cursed_summon", "Summon",
-        "At the beginning of Planebound's first upkeep, they reveal cards from the top of their library until they reveal a nonland permanent card with mana value 3 or less. "
-            + "They put that card onto the battlefield, then shuffle the rest into their library.",
-        "Cursed - Summon") {
+    TYRANT("wrathful_tyranny", "Tyrant",
+        "Planebound may play an additional land on each of their turns.",
+        "Cursed - Tyrant") {
         @Override
         public void onMatchStart(RegisteredPlayer human, RegisteredPlayer opponent, RogueRun run) {
             addEffectCardToCommandZone(human);

@@ -244,9 +244,6 @@ public class DigEffect extends SpellAbilityEffect {
                     valid = CardLists.getValidCards(valid, "Card.cmcLE" + totcmc, cont, host, sa);
                 }
                 if (!changeValid.isEmpty()) {
-                    if (changeValid.contains("ChosenType")) {
-                        changeValid = changeValid.replace("ChosenType", host.getChosenType());
-                    }
                     valid = CardLists.getValidCards(valid, changeValid, cont, host, sa);
                 } else if (!totalCMC && p == chooser && destZone1ChangeNum > 1) {
                     // If all the cards are valid choices, no need for a separate reveal dialog to the chooser

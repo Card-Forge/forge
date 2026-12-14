@@ -30,9 +30,10 @@ public class RogueLoadScreen extends LaunchScreen {
             float rh = Utils.AVG_FINGER_HEIGHT * 1.6f;
             float pad = Utils.scale(4);
             g.fillRect(FSkinColor.get(FSkinColor.Colors.CLR_ACTIVE), 0, 0, w, rh);
-            new CardAvatarImage(run.getSelectedRogueDeck().getStartDeck().getCommanders().get(0)).draw(g, pad, pad, rh - 2 * pad, rh - 2 * pad);
+            new CardAvatarImage(run.getSelectedRogueDeck().getCommanderCard())
+                .draw(g, pad, pad, rh - 2 * pad, rh - 2 * pad);
             float x = rh + pad;
-            g.drawText(run.getCurrentCommanderName(), FSkinFont.get(16), FLabel.getDefaultTextColor(), x, pad, w - x, rh / 2, false, Align.left, true);
+            g.drawText(run.getStartingCommanderName(), FSkinFont.get(16), FLabel.getDefaultTextColor(), x, pad, w - x, rh / 2, false, Align.left, true);
             String descension = run.getDescensionLevel() == 0 ? Forge.getLocalizer().getMessage("lblOff")
                 : String.valueOf(run.getDescensionLevel());
             String detail = Forge.getLocalizer().getMessage("lblRogueDescensionLevel", descension) + " - "

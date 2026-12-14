@@ -28,7 +28,7 @@ public enum WoundEffect implements RogueEffect {
             addEffectCardToCommandZone(human);
         }
     },
-    HEAD("head", "Head", "Start each match with 1 less card in hand.",
+    HEAD("head", "Head", "Start each match with one fewer card in hand. Your maximum hand size is reduced by one.",
             EffectType.PERMANENT, "Wound - Head") {
         @Override
         public void onMatchStart(RegisteredPlayer human, RegisteredPlayer opponent, RogueRun run) {
