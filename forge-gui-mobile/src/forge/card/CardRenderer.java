@@ -803,6 +803,18 @@ public class CardRenderer {
 
     static float markersHeight = 0f;
 
+    /** Whether a card drawn at this size gets the name shade. */
+    public static boolean hasNameShade(CardView card, float w, float h) {
+        return h - 2 * w * PADDING_MULTIPLIER <= NAME_COST_THRESHOLD
+                && MatchController.instance.mayView(card) && CardRendererUtils.showCardNameOverlay(card);
+    }
+
+    public static void drawNameShade(Graphics g, float x, float y, float w, float h) {
+        float padding = w * PADDING_MULTIPLIER;
+        g.fillGradientRect(NAME_OVERLAY_SHADE_TOP, NAME_OVERLAY_SHADE_BOTTOM, true,
+                x + padding * 0.5f, y + padding * 0.4f, w - padding, h * 0.4f);
+    }
+
     public static void drawCardWithOverlays(Graphics g, CardView card, float x, float y, float w, float h, CardStackPosition pos, boolean stackview, boolean showAltState, boolean isChoiceList) {
         boolean canShow = MatchController.instance.mayView(card);
         float oldAlpha = g.getfloatAlphaComposite();
@@ -837,9 +849,8 @@ public class CardRenderer {
         boolean onTop = (pos == CardStackPosition.Top);
         // Paint the name shade before drawing counters, ability icons and other overlays,
         // so those indicators remain at their normal brightness.
-        if (h <= NAME_COST_THRESHOLD && canShow && CardRendererUtils.showCardNameOverlay(card)) {
-            g.fillGradientRect(NAME_OVERLAY_SHADE_TOP, NAME_OVERLAY_SHADE_BOTTOM, true,
-                    cx + padding * 0.5f, cy + padding * 0.4f, cw - padding, ch * 0.4f);
+        if (hasNameShade(card, cw, ch)) {
+            drawNameShade(g, cx, cy, cw, ch);
         }
         if (canShow && ZoneType.Battlefield.equals(card.getZone())) {
             //locked room

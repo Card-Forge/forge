@@ -127,6 +127,8 @@ jobs:
           # move android apk and assets.zip
           mv /home/runner/work/forge/forge/forge-gui-android/target/*-signed-aligned.apk izpack/
           mv /home/runner/work/forge/forge/forge-gui-android/target/assets.zip izpack/
+          mv /home/runner/work/forge/forge/forge-gui-android/target/cardsfolder.zip izpack/
+          mv /home/runner/work/forge/forge/forge-gui-android/target/assets.manifest.gz izpack/
           cd izpack
           ls
           echo "GIT_TAG=`echo $(git describe --tags --abbrev=0)`" >> $GITHUB_ENV

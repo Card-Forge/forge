@@ -82,7 +82,7 @@ Fields in one action object run in a fixed order. Use separate objects when the 
 | `hasBlessing` | Blessing name | The player has this blessing. |
 | `actorID` | Object ID | The object is still on the map. |
 | `checkQuestFlag`, `checkMapFlag`, `checkCharacterFlag` | Flag name | The flag is set. |
-| `getQuestFlag`, `getMapFlag`, `getCharacterFlag` | `{ "key": "name", "op": ">=", "val": 2 }` | The flag compares true against `val`. `op` is `=`, `<`, `>`, `<=` or `>=`. |
+| `getQuestFlag`, `getMapFlag`, `getCharacterFlag` | `{ "key": "name", "op": ">=", "val": 2 }` | The flag compares true against `val`. `op` is `=`, `!=`, `<`, `>`, `<=` or `>=`. |
 
 A `get` condition fails on an unset flag, even with `not`. Test for an unset flag with `check` and `not`. A numeric test of 0 is skipped, except `hasMapReputation`.
 

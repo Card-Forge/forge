@@ -95,7 +95,7 @@ public enum VSubmenuRogueStart implements IVSubmenu<CSubmenuRogueStart> {
   private final FButton btnAether;
   private final FButton btnHistory;
 
-  private final FButton btnGeneratePlanebound = new FButton("Generate Planebound");
+  private final FButton btnGeneratePlanebound = new FButton(localizer.getMessage("lblRogueGeneratePlanebound"));
 
   // Dev buttons
   private final FButton btnDevUnlockAll = new FButton(localizer.getMessage("lblRogueDevUnlockAll"));
