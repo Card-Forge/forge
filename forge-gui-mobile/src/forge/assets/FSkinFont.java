@@ -482,13 +482,14 @@ public class FSkinFont {
             outBounds.set(0f, 0f);
             return;
         }
-        updateScale();
-
         try {
-            final float[] size = new float[2];
-            FTextScale.measure(font.getData(), str, start, end, 0, false, size);
+            synchronized (font.getData()) {
+                updateScale();
+                final float[] size = FTextScale.scratch().size;
+                FTextScale.measure(font.getData(), str, start, end, 0, false, size);
 
-            outBounds.set(size[0] + extraWidth(font, str, start, end), font.getData().capHeight);
+                outBounds.set(size[0] + extraWidth(font, str, start, end), font.getData().capHeight);
+            }
         } catch (Exception ignored) {
             // shouldn't be but lets have fallback approximation
             outBounds.set((end - start) * (font.getData().capHeight * 0.6f), font.getData().capHeight);
@@ -507,13 +508,14 @@ public class FSkinFont {
             outBounds.set(0f, 0f);
             return;
         }
-        updateScale();
-
         try {
-            final float[] size = new float[2];
-            FTextScale.measure(font.getData(), str, 0, str.length(), 0, false, size);
+            synchronized (font.getData()) {
+                updateScale();
+                final float[] size = FTextScale.scratch().size;
+                FTextScale.measure(font.getData(), str, 0, str.length(), 0, false, size);
 
-            outBounds.set(size[0] + extraWidth(font, str, 0, str.length()), size[1]);
+                outBounds.set(size[0] + extraWidth(font, str, 0, str.length()), size[1]);
+            }
         } catch (Exception ignored) {
             // shouldn't be but lets have fallback approximation
             outBounds.set(font.getData().capHeight * 10f, font.getData().capHeight);
@@ -531,15 +533,17 @@ public class FSkinFont {
             outBounds.set(0f, 0f);
             return;
         }
-        updateScale();
         if (wrapWidth <= 0) wrapWidth = Integer.MAX_VALUE;
 
         try {
-            final float extra = extraWidth(font, str, 0, str.length());
-            final float[] size = new float[2];
-            FTextScale.measure(font.getData(), str, 0, str.length(), layoutWidth(wrapWidth, extra, true), true, size);
+            synchronized (font.getData()) {
+                updateScale();
+                final float extra = extraWidth(font, str, 0, str.length());
+                final float[] size = FTextScale.scratch().size;
+                FTextScale.measure(font.getData(), str, 0, str.length(), layoutWidth(wrapWidth, extra, true), true, size);
 
-            outBounds.set(size[0] + extra, size[1]);
+                outBounds.set(size[0] + extra, size[1]);
+            }
         } catch (Exception ignored) {
             // shouldn't be but lets have fallback approximation
             outBounds.set(Math.min(wrapWidth, font.getData().capHeight * 10f), font.getData().capHeight * 2f);
@@ -549,22 +553,28 @@ public class FSkinFont {
         final BitmapFont font = base.font;
         if (font == null)
             return 0f;
-        updateScale();
-        return font.getAscent();
+        synchronized (font.getData()) {
+            updateScale();
+            return font.getAscent();
+        }
     }
     public float getCapHeight() {
         final BitmapFont font = base.font;
         if (font == null)
             return 0f;
-        updateScale();
-        return font.getCapHeight();
+        synchronized (font.getData()) {
+            updateScale();
+            return font.getCapHeight();
+        }
     }
     public float getLineHeight() {
         final BitmapFont font = base.font;
         if (font == null)
             return 0f;
-        updateScale();
-        return font.getLineHeight();
+        synchronized (font.getData()) {
+            updateScale();
+            return font.getLineHeight();
+        }
     }
 
     public void draw(Batch batch, String text, Color color, float x, float y, float w, boolean wrap, int horzAlignment) {
@@ -590,7 +600,9 @@ public class FSkinFont {
 
     //how far the glyphs of the text reach above and below the baseline, which only italic needs
     private float[] measureInk(BitmapFont font, CharSequence str, int start, int end) {
-        final float[] ink = new float[2];
+        final float[] ink = FTextScale.scratch().ink;
+        ink[0] = 0;
+        ink[1] = 0;
         if (style.isItalic()) {
             FSkinFontStyle.accumulateInk(font.getData(), font.isFlipped(), str, start, end, ink);
         }
@@ -713,9 +725,7 @@ public class FSkinFont {
     private void updateScale() {
         final BitmapFont font = base.font;
         try {
-            if (font.getScaleX() != scale) {
-                font.getData().setScale(scale);
-            }
+            FTextScale.applyScale(font.getData(), scale);
         } catch (Exception e) {
             e.printStackTrace();
         }
