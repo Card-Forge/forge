@@ -48,7 +48,7 @@ public final class CommanderBracketCalculator {
     }
 
     public static int getBracket(final Deck deck) {
-        return calculate(deck).getBracket();
+        return calculate(deck).bracket();
     }
 
     public static String getExplanation(final Deck deck) {
@@ -139,55 +139,22 @@ public final class CommanderBracketCalculator {
         }
     }
 
-    public static final class Combo {
-        private final String category;
-        private final String card1;
-        private final String card2;
-
-        private Combo(final String category, final String card1, final String card2) {
-            this.category = category;
-            this.card1 = card1;
-            this.card2 = card2;
-        }
-
-        public String getCategory() {
-            return category;
-        }
-
-        public String getCard1() {
-            return card1;
-        }
-
-        public String getCard2() {
-            return card2;
-        }
-
+    public record Combo(String category, String card1, String card2) {
         @Override
         public String toString() {
             return card1 + " + " + card2;
         }
     }
 
-    public static final class Result {
-        private final int bracket;
-        private final List<String> gamechangers;
-        private final List<String> massLandDenial;
-        private final List<String> extraTurns;
-        private final List<String> chainedExtraTurns;
-        private final List<Combo> lateGameCombos;
-        private final List<Combo> earlyGameCombos;
-
+    /** bracket is the highest bracket any of the lists puts the deck in, and at least 1. */
+    public record Result(int bracket, List<String> gamechangers, List<String> massLandDenial, List<String> extraTurns,
+                         List<String> chainedExtraTurns, List<Combo> lateGameCombos, List<Combo> earlyGameCombos) {
         private Result(final List<String> gamechangers, final List<String> massLandDenial,
                        final List<String> extraTurns, final List<String> chainedExtraTurns,
                        final List<Combo> lateGameCombos, final List<Combo> earlyGameCombos) {
-            this.gamechangers = gamechangers;
-            this.massLandDenial = massLandDenial;
-            this.extraTurns = extraTurns;
-            this.chainedExtraTurns = chainedExtraTurns;
-            this.lateGameCombos = lateGameCombos;
-            this.earlyGameCombos = earlyGameCombos;
-            this.bracket = IntStream.of(1, getGamechangersBracket(), getMassLandDenialBracket(), getExtraTurnsBracket(),
-                    getChainedExtraTurnsBracket(), getLateGameCombosBracket(), getEarlyGameCombosBracket()).max().getAsInt();
+            this(IntStream.of(1, gamechangersBracket(gamechangers), massLandDenialBracket(massLandDenial), extraTurnsBracket(extraTurns),
+                    chainedExtraTurnsBracket(chainedExtraTurns), lateGameCombosBracket(lateGameCombos), earlyGameCombosBracket(earlyGameCombos)).max().getAsInt(),
+                    gamechangers, massLandDenial, extraTurns, chainedExtraTurns, lateGameCombos, earlyGameCombos);
         }
 
         private static Result empty() {
@@ -195,55 +162,51 @@ public final class CommanderBracketCalculator {
                     Collections.emptyList(), Collections.emptyList(), Collections.emptyList());
         }
 
-        public int getBracket() {
-            return bracket;
-        }
-
-        public List<String> getGamechangers() {
-            return gamechangers;
-        }
-
-        public List<String> getMassLandDenial() {
-            return massLandDenial;
-        }
-
-        public List<String> getExtraTurns() {
-            return extraTurns;
-        }
-
-        public List<String> getChainedExtraTurns() {
-            return chainedExtraTurns;
-        }
-
-        public List<Combo> getLateGameCombos() {
-            return lateGameCombos;
-        }
-
-        public List<Combo> getEarlyGameCombos() {
-            return earlyGameCombos;
-        }
-
         public int getGamechangersBracket() {
-            return gamechangers.size() >= 4 ? 4 : gamechangers.isEmpty() ? 0 : 3;
+            return gamechangersBracket(gamechangers);
         }
 
         public int getMassLandDenialBracket() {
-            return massLandDenial.isEmpty() ? 0 : 4;
+            return massLandDenialBracket(massLandDenial);
         }
 
         public int getExtraTurnsBracket() {
-            return extraTurns.size() >= 4 ? 4 : extraTurns.size() >= 3 ? 3 : extraTurns.size() >= 2 ? 2 : 0;
+            return extraTurnsBracket(extraTurns);
         }
 
         public int getChainedExtraTurnsBracket() {
-            return chainedExtraTurns.isEmpty() ? 0 : 4;
+            return chainedExtraTurnsBracket(chainedExtraTurns);
         }
 
         public int getLateGameCombosBracket() {
-            return lateGameCombos.isEmpty() ? 0 : 3;
+            return lateGameCombosBracket(lateGameCombos);
         }
 
         public int getEarlyGameCombosBracket() {
+            return earlyGameCombosBracket(earlyGameCombos);
+        }
+
+        private static int gamechangersBracket(final List<String> gamechangers) {
+            return gamechangers.size() >= 4 ? 4 : gamechangers.isEmpty() ? 0 : 3;
+        }
+
+        private static int massLandDenialBracket(final List<String> massLandDenial) {
+            return massLandDenial.isEmpty() ? 0 : 4;
+        }
+
+        private static int extraTurnsBracket(final List<String> extraTurns) {
+            return extraTurns.size() >= 4 ? 4 : extraTurns.size() >= 3 ? 3 : extraTurns.size() >= 2 ? 2 : 0;
+        }
+
+        private static int chainedExtraTurnsBracket(final List<String> chainedExtraTurns) {
+            return chainedExtraTurns.isEmpty() ? 0 : 4;
+        }
+
+        private static int lateGameCombosBracket(final List<Combo> lateGameCombos) {
+            return lateGameCombos.isEmpty() ? 0 : 3;
+        }
+
+        private static int earlyGameCombosBracket(final List<Combo> earlyGameCombos) {
             return earlyGameCombos.isEmpty() ? 0 : 4;
         }
 

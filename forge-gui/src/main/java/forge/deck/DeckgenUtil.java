@@ -806,7 +806,7 @@ public class DeckgenUtil {
             final Set<String> candidateDeckNames = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
             candidateDeckNames.addAll(prospectiveDeckNames);
             candidateDeckNames.addAll(cardNames);
-            if (CommanderBracketCalculator.calculate(candidateDeckNames).getBracket() <= maxBracket) {
+            if (CommanderBracketCalculator.calculate(candidateDeckNames).bracket() <= maxBracket) {
                 result.add(card);
                 prospectiveDeckNames = candidateDeckNames;
             }

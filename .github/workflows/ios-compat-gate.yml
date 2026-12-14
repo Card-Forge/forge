@@ -31,14 +31,17 @@ jobs:
       # only compiles/transforms — nothing is signed or installed.
       APP_ID: forge.ios.ci
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Setup java
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v6
         with:
           distribution: 'temurin'
           java-version: '17'
           cache: 'maven'
+          cache-dependency-path: |
+            **/pom.xml
+            .github/workflows/ios-compat-gate.yml
 
       - name: Cache pipeline tool jars
         uses: actions/cache@v5
