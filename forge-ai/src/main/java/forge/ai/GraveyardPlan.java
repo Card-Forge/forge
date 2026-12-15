@@ -30,7 +30,6 @@ import forge.game.replacement.ReplacementType;
 import forge.game.spellability.SpellAbility;
 import forge.game.spellability.SpellAbilityCondition;
 import forge.game.staticability.StaticAbility;
-import forge.game.staticability.StaticAbilityCantDraw;
 import forge.game.staticability.StaticAbilityMode;
 import forge.game.trigger.Trigger;
 import forge.game.trigger.TriggerType;
@@ -844,9 +843,6 @@ public final class GraveyardPlan {
         final int required = Integer.parseInt(trigger.getParamOrDefault("Number", "1"));
         // At most one ordinary draw; each available draw spell is counted once, without assuming library order.
         final int drawnThisTurn = player.getNumDrawnThisTurn();
-        if (futureTurn && drawnThisTurn < required) {
-            return false;
-        }
         final int drawn = futureTurn ? 0 : drawnThisTurn;
         int possible = Math.max(1, drawn);
         for (Card candidate : futureSpells(player, card)) {
@@ -879,8 +875,7 @@ public final class GraveyardPlan {
         }
         final int remaining = player.getCardsIn(ZoneType.Library).size() - (card.isInZone(ZoneType.Library) ? 1 : 0);
         if (required <= drawn || required > possible || required - drawn > remaining
-                || (futureTurn ? StaticAbilityCantDraw.canDrawAmount(player, required, 0) < required
-                : !player.canDraw(required - drawn))) {
+                || !futureTurn && !player.canDraw(required - drawn)) {
             return false;
         }
         event.put(AbilityKey.Number, required);

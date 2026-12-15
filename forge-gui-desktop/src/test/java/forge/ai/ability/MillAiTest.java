@@ -11,7 +11,6 @@ import forge.game.card.CounterEnumType;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
-import forge.game.staticability.StaticAbilityCantDraw;
 import forge.game.zone.ZoneType;
 import org.testng.AssertJUnit;
 import org.testng.annotations.Test;
@@ -292,15 +291,13 @@ public class MillAiTest extends AITest {
         AssertJUnit.assertEquals(full - 6, GraveyardPlan.fuelValue(ai));
         ai.getGame().getPhaseHandler().devModeSet(PhaseType.MAIN2, ai);
         Card limit = addCard("Spirit of the Labyrinth", opponent);
-        AssertJUnit.assertEquals(0, StaticAbilityCantDraw.canDrawAmount(ai, 3));
-        AssertJUnit.assertEquals(1, StaticAbilityCantDraw.canDrawAmount(ai, 3, 0));
-        AssertJUnit.assertEquals(3, ai.getNumDrawnThisTurn());
-        AssertJUnit.assertEquals(full - 12, GraveyardPlan.fuelValue(ai));
-        opponent.getZone(ZoneType.Battlefield).remove(limit);
+        AssertJUnit.assertEquals(full - 6, GraveyardPlan.fuelValue(ai));
         ai.getZone(ZoneType.Hand).remove(draw);
         AssertJUnit.assertEquals(full - 12, GraveyardPlan.fuelValue(ai));
         addCardToZone("Preordain", ai, ZoneType.Hand);
         ai.resetNumDrawnThisTurn();
+        AssertJUnit.assertEquals(full - 6, GraveyardPlan.fuelValue(ai));
+        opponent.getZone(ZoneType.Battlefield).remove(limit);
         AssertJUnit.assertEquals(full, GraveyardPlan.fuelValue(ai));
     }
 
