@@ -15,6 +15,7 @@ import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JComponent;
+import javax.swing.JDialog;
 import javax.swing.JFileChooser;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
@@ -30,6 +31,8 @@ import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
 import javax.swing.UIManager;
 import javax.swing.WindowConstants;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
 import javax.swing.plaf.basic.BasicProgressBarUI;
 import javax.swing.table.AbstractTableModel;
 import javax.swing.table.DefaultTableCellRenderer;
@@ -48,6 +51,11 @@ import java.awt.GridBagLayout;
 import java.awt.Image;
 import java.awt.Insets;
 import java.awt.RenderingHints;
+import java.awt.Shape;
+import java.awt.geom.AffineTransform;
+import java.awt.geom.Area;
+import java.awt.geom.Ellipse2D;
+import java.awt.geom.RoundRectangle2D;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.awt.image.BufferedImage;
@@ -101,6 +109,8 @@ final class LauncherFrame extends JFrame {
     private static final String CLIENT_RUNNING = "Forge is running.\nClose Forge and Forge Adventure, then try again.";
     private static final String DISCLAIMER = "<html><center>Forge is not affiliated in any way with Wizards of the Coast.<br>"
             + "Forge is open source software, released under the GNU General Public License.</center></html>";
+    private static final int DIALOG_COLUMNS = 38;
+    private static final int[] MEMORY_CHOICES = {0, 2048, 6144, 8192, 12288, 16384};
 
     private final boolean editableFolder;
     private final List<String> restartCommand;
@@ -338,6 +348,13 @@ final class LauncherFrame extends JFrame {
             subtitle.setMaximumSize(new Dimension(Integer.MAX_VALUE, subtitle.getPreferredSize().height));
             text.add(subtitle);
         }
+        String options = describe(JavaOptions.read(installDir, client.startScript()));
+        if (options != null) {
+            JLabel custom = new JLabel(options);
+            custom.setForeground(ACCENT);
+            custom.setMaximumSize(new Dimension(Integer.MAX_VALUE, custom.getPreferredSize().height));
+            text.add(custom);
+        }
         text.add(Box.createVerticalGlue());
         row.add(text, BorderLayout.CENTER);
 
@@ -346,7 +363,15 @@ final class LauncherFrame extends JFrame {
         play.setPreferredSize(new Dimension(120, editor ? 36 : 44));
         play.addActionListener(e -> startClient(client));
         playButtons.add(play);
+        JButton cog = new JButton(new CogIcon(18));
+        cog.setToolTipText("Java options");
+        cog.getAccessibleContext().setAccessibleName("Java options for " + client.title());
+        cog.setPreferredSize(new Dimension(36, 36));
+        cog.addActionListener(e -> showJavaOptions(client));
+        playButtons.add(cog);
         JPanel holder = clear(new JPanel(new GridBagLayout()));
+        holder.add(cog);
+        holder.add(Box.createHorizontalStrut(8));
         holder.add(play);
         row.add(holder, BorderLayout.EAST);
         row.setMaximumSize(new Dimension(Integer.MAX_VALUE, row.getPreferredSize().height));
@@ -454,6 +479,36 @@ final class LauncherFrame extends JFrame {
         }
     }
 
+    /** Drawn as a shape, so it stays sharp when the system scales the window. */
+    private record CogIcon(int size) implements Icon {
+        @Override
+        public void paintIcon(Component c, Graphics g, int x, int y) {
+            double r = size / 2.0;
+            Area cog = new Area(new Ellipse2D.Double(-r * 0.72, -r * 0.72, r * 1.44, r * 1.44));
+            Shape tooth = new RoundRectangle2D.Double(-r * 0.2, -r, r * 0.4, r * 0.5, r * 0.12, r * 0.12);
+            for (int i = 0; i < 8; i++) {
+                cog.add(new Area(AffineTransform.getRotateInstance(i * Math.PI / 4).createTransformedShape(tooth)));
+            }
+            cog.subtract(new Area(new Ellipse2D.Double(-r * 0.3, -r * 0.3, r * 0.6, r * 0.6)));
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g2.translate(x + r, y + r);
+            g2.setColor(c.isEnabled() ? new Color(0x555555) : LINE);
+            g2.fill(cog);
+            g2.dispose();
+        }
+
+        @Override
+        public int getIconWidth() {
+            return size;
+        }
+
+        @Override
+        public int getIconHeight() {
+            return size;
+        }
+    }
+
     private void setPlayEnabled(boolean enabled) {
         playButtons.forEach(b -> b.setEnabled(enabled));
         playUpdateButton.setEnabled(enabled && !applying);
@@ -461,12 +516,149 @@ final class LauncherFrame extends JFrame {
 
     private void startClient(Client client) {
         try {
-            new ProcessBuilder(startCommand(client.startScript())).directory(installDir.toFile()).start();
+            JavaOptions options = JavaOptions.read(installDir, client.startScript());
+            List<String> command = options.isDefault() ? startCommand(client.startScript())
+                    : options.command(Integration.java(), startScript(client));
+            new ProcessBuilder(command).directory(installDir.toFile()).start();
             System.exit(0);
         } catch (IOException e) {
             JOptionPane.showMessageDialog(this, "Could not start " + client.title() + ": " + e.getMessage(),
                     "Forge Launcher", JOptionPane.ERROR_MESSAGE);
         }
+    }
+
+    /** Every install has the .sh script whatever the system, so it is the one read for the client's Java arguments. */
+    private JavaOptions.StartScript startScript(Client client) throws IOException {
+        return JavaOptions.StartScript.read(installDir.resolve(client.startScript() + ".sh"));
+    }
+
+    /** What the Play tab shows under a client with Java options of its own, or null. */
+    private static String describe(JavaOptions options) {
+        List<String> parts = new ArrayList<>();
+        if (options.memory() > 0) {
+            parts.add(memoryName(options.memory()) + " memory");
+        }
+        int count = options.arguments().isBlank() ? 0 : options.arguments().trim().split("\\s+").length;
+        if (count > 0) {
+            parts.add(count + (count == 1 ? " extra argument" : " extra arguments"));
+        }
+        return parts.isEmpty() ? null : "Java options: " + String.join(", ", parts);
+    }
+
+    private static String memoryName(int megabytes) {
+        return megabytes == 0 ? "Default (4 GB)" : megabytes / 1024 + " GB";
+    }
+
+    private void showJavaOptions(Client client) {
+        JavaOptions saved = JavaOptions.read(installDir, client.startScript());
+        JDialog dialog = new JDialog(this, client.title() + ": Java options", true);
+        JComboBox<String> memory = new JComboBox<>();
+        for (int m : MEMORY_CHOICES) {
+            memory.addItem(memoryName(m));
+        }
+        memory.setSelectedItem(memoryName(saved.memory()));
+        JTextArea arguments = new JTextArea(saved.arguments(), 3, DIALOG_COLUMNS);
+        arguments.setLineWrap(true);
+        arguments.setWrapStyleWord(true);
+        arguments.setFont(UIManager.getFont("TextField.font"));
+        JTextArea command = pathBox();
+        command.setWrapStyleWord(true);
+        command.setColumns(DIALOG_COLUMNS);
+        command.setRows(3);
+        Supplier<JavaOptions> chosen = () -> new JavaOptions(MEMORY_CHOICES[memory.getSelectedIndex()], arguments.getText());
+        Runnable preview = () -> {
+            try {
+                JavaOptions.StartScript script = new JavaOptions.StartScript(List.of("[the client's own arguments]"), startScript(client).jar());
+                command.setText(String.join(" ", chosen.get().command("java", script)));
+            } catch (IOException e) {
+                command.setText("Could not read " + client.startScript() + ".sh: " + e.getMessage());
+            }
+        };
+        memory.addActionListener(e -> preview.run());
+        arguments.getDocument().addDocumentListener(new DocumentListener() {
+            @Override
+            public void insertUpdate(DocumentEvent e) {
+                preview.run();
+            }
+
+            @Override
+            public void removeUpdate(DocumentEvent e) {
+                preview.run();
+            }
+
+            @Override
+            public void changedUpdate(DocumentEvent e) {
+                preview.run();
+            }
+        });
+        preview.run();
+
+        JPanel form = new JPanel(new GridBagLayout());
+        form.setBorder(BorderFactory.createEmptyBorder(16, 16, 8, 16));
+        JScrollPane argumentsBox = new JScrollPane(arguments, JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED, JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+        JPanel memoryValue = clear(new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0)));
+        memoryValue.add(memory);
+        addRow(form, 0, formLabel("Maximum memory"), memoryValue);
+        addRow(form, 1, new JLabel(), hint("Forge uses 4 GB unless you choose otherwise."));
+        addRow(form, 2, formLabel("Extra Java arguments"), argumentsBox);
+        addRow(form, 3, new JLabel(), hint("Added after the arguments Forge needs to run. Separate them with spaces or line breaks."));
+        addRow(form, 4, formLabel("Command"), command);
+
+        JButton restore = new JButton("Restore defaults");
+        restore.addActionListener(e -> {
+            memory.setSelectedIndex(0);
+            arguments.setText("");
+        });
+        JButton cancel = new JButton("Cancel");
+        cancel.addActionListener(e -> dialog.dispose());
+        JButton save = new JButton("Save");
+        save.addActionListener(e -> {
+            // java takes the first word without a dash as the class to run, so the client would not start
+            String stray = chosen.get().extra().stream().filter(a -> !a.startsWith("-")).findFirst().orElse(null);
+            if (stray != null) {
+                JOptionPane.showMessageDialog(dialog, "Java arguments start with a dash: " + stray,
+                        "Forge Launcher", JOptionPane.ERROR_MESSAGE);
+                return;
+            }
+            try {
+                chosen.get().write(installDir, client.startScript());
+                dialog.dispose();
+                refreshPlay();
+            } catch (IOException ex) {
+                JOptionPane.showMessageDialog(dialog, "Could not save the Java options: " + ex.getMessage(),
+                        "Forge Launcher", JOptionPane.ERROR_MESSAGE);
+            }
+        });
+        JPanel buttons = new JPanel(new BorderLayout());
+        buttons.setBorder(BorderFactory.createEmptyBorder(8, 16, 16, 16));
+        buttons.add(restore, BorderLayout.WEST);
+        JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        right.add(cancel);
+        right.add(save);
+        buttons.add(right, BorderLayout.EAST);
+
+        dialog.getContentPane().add(form, BorderLayout.NORTH);
+        dialog.getContentPane().add(buttons, BorderLayout.SOUTH);
+        dialog.getRootPane().setDefaultButton(save);
+        dialog.pack();
+        dialog.setLocationRelativeTo(this);
+        dialog.setVisible(true);
+    }
+
+    /** Grey text that wraps to its column instead of running out of the dialog. */
+    private static JTextArea hint(String text) {
+        JTextArea hint = new JTextArea(text);
+        hint.setEditable(false);
+        hint.setFocusable(false);
+        hint.setLineWrap(true);
+        hint.setWrapStyleWord(true);
+        // a fixed width, since wrapped text can only report its height once its width is known
+        hint.setColumns(DIALOG_COLUMNS);
+        hint.setOpaque(false);
+        hint.setBorder(null);
+        hint.setFont(UIManager.getFont("Label.font"));
+        hint.setForeground(UIManager.getColor("Label.disabledForeground"));
+        return hint;
     }
 
     /** Windows clients start through their .exe, or the .cmd script where there is none; other systems through the .sh script. */
