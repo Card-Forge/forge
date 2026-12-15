@@ -6,6 +6,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.ConcurrentHashMap;
 
 import com.badlogic.gdx.Gdx;
@@ -467,7 +468,7 @@ public class FSkinFont {
     }
     //measuring is done on other threads too, so it must not use a GlyphLayout or any shared scratch
     public TextBounds getBounds(CharSequence str, int start, int end) {
-        final TextBounds bounds = new TextBounds();
+        final TextBounds bounds = FTextScale.scratch().bounds;
         getBounds(str, start, end, bounds);
         return bounds;
     }
@@ -494,7 +495,7 @@ public class FSkinFont {
 
     }
     public TextBounds getMultiLineBounds(CharSequence str) {
-        final TextBounds bounds = new TextBounds();
+        final TextBounds bounds = FTextScale.scratch().bounds;
         getMultiLineBounds(str, bounds);
         return bounds;
     }
@@ -516,7 +517,7 @@ public class FSkinFont {
         }
     }
     public TextBounds getWrappedBounds(CharSequence str, float wrapWidth) {
-        final TextBounds bounds = new TextBounds();
+        final TextBounds bounds = FTextScale.scratch().bounds;
         getWrappedBounds(str, wrapWidth, bounds);
         return bounds;
     }
@@ -759,8 +760,16 @@ public class FSkinFont {
         }
     }
 
+    //counts every font replaced, so a cached total over the fonts knows when it is stale
+    private static final AtomicInteger FONT_VERSION = new AtomicInteger();
+
+    static int getFontVersion() {
+        return FONT_VERSION.get();
+    }
+
     //sizes outside the generated ones share its glyphs and pages, only the metrics are their own and never rescaled again
     private void setFont(final BitmapFont source) {
+        FONT_VERSION.incrementAndGet();
         if (source == null || scale == 1) {
             font = source;
             return;

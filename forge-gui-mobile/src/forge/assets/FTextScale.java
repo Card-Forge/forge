@@ -9,6 +9,7 @@ import com.badlogic.gdx.graphics.g2d.BitmapFont.Glyph;
 import com.badlogic.gdx.graphics.g2d.GlyphLayout.GlyphRun;
 import com.badlogic.gdx.utils.Array;
 import com.badlogic.gdx.utils.FloatArray;
+import forge.util.TextBounds;
 
 //mirrors GlyphLayout without its shared run pool, which is not thread safe
 final class FTextScale {
@@ -20,6 +21,7 @@ final class FTextScale {
     static final class Scratch {
         final float[] size = new float[2];
         final float[] ink = new float[2];
+        final TextBounds bounds = new TextBounds(); //handed out by the measuring methods that return one, so the next measuring on the thread overwrites it
         private final GlyphRun run = new GlyphRun(); //not from the pool
         private final StringBuilder untagged = new StringBuilder();
     }

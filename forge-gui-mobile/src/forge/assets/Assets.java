@@ -101,7 +101,7 @@ public class Assets implements Disposable {
     private Texture defaultImage, blackTexture;
     private TextureParameter textureParameter;
     private ObjectMap<String, Font> textrafonts;
-    private int cFB = 0, cTM = 0, cSF = 0, cCF = 0;
+    private int cFB = 0, cTM = 0, cSF = 0, cCF = 0, cSFVersion = -1;
     private long cFBVal = 0, cTMVal = 0, cSFVal = 0, cCFVal = 0;
     private Texture whiteTexture, backdropTexture, grayTexture, holofoil, miniMapTexture, coinHead, coinTail;
     private FrameBuffer cardFrameBuffer, itemFrameBuffer;
@@ -857,9 +857,11 @@ public class Assets implements Disposable {
             final int count = (fonts == null ? 0 : fonts.size()) + (cardFonts == null ? 0 : cardFonts.size());
             if (count == 0)
                 return 0;
-            if (cSF == count)
+            final int version = FSkinFont.getFontVersion(); //read first, a font replaced while summing makes the next call sum again
+            if (cSF == count && cSFVersion == version)
                 return cSFVal;
             cSF = count;
+            cSFVersion = version;
             long val = 0;
             IdentityHashMap<Texture, Boolean> countedTextures = new IdentityHashMap<>();
             if (fonts != null) {
