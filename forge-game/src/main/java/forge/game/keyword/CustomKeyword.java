@@ -220,6 +220,9 @@ public abstract class CustomKeyword extends KeywordInstance<CustomKeyword> {
                 }
                 this.parseLine(line);
             }
+            if (displayName == null) {
+                displayName = name;
+            }
         }
 
         public String getName() { return name; }

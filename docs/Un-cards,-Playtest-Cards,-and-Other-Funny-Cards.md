@@ -303,6 +303,8 @@ Cards prefixed with (P) are playtest cards. Cards prefixed with (Uk) were exclus
 1. Nearby Planet
 1. (Uk) Phyrexian Esthetician
 1. (Uk) Hound of Urabrask
+1. (Uk) Urza's Hot Dog Stand
+1. (P) Innocuous Insect
 
 
 #### Functional Variants
