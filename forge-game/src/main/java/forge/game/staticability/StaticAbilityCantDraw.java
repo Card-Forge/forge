@@ -14,6 +14,11 @@ public class StaticAbilityCantDraw {
         return startAmount <= canDrawAmount(player, startAmount);
     }
     public static int canDrawAmount(final Player player, int startAmount) {
+        return canDrawAmount(player, startAmount, player.getNumDrawnThisTurn());
+    }
+
+    /** Estimate a draw with an explicit turn count without modifying the player. */
+    public static int canDrawAmount(final Player player, int startAmount, int alreadyDrawn) {
         int amount = startAmount;
         if (startAmount <= 0)
             return 0;
@@ -23,18 +28,22 @@ public class StaticAbilityCantDraw {
                 if (!stAb.checkConditions(StaticAbilityMode.CantDraw)) {
                     continue;
                 }
-                amount = applyCantDrawAmountAbility(stAb, player, amount);
+                amount = applyCantDrawAmountAbility(stAb, player, amount, alreadyDrawn);
             }
         }
         return amount;
     }
 
     public static int applyCantDrawAmountAbility(final StaticAbility stAb, final Player player, int amount) {
+        return applyCantDrawAmountAbility(stAb, player, amount, player.getNumDrawnThisTurn());
+    }
+
+    private static int applyCantDrawAmountAbility(final StaticAbility stAb, final Player player, int amount,
+            int alreadyDrawn) {
         if (!stAb.matchesValidParam("ValidPlayer", player)) {
             return amount;
         }
         int limit = Integer.parseInt(stAb.getParamOrDefault("DrawLimit", "0"));
-        int drawn = player.getNumDrawnThisTurn();
-        return Math.min(Math.max(limit - drawn, 0), amount);
+        return Math.min(Math.max(limit - alreadyDrawn, 0), amount);
     }
 }

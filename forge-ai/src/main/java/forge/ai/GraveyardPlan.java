@@ -28,7 +28,9 @@ import forge.game.replacement.ReplacementEffect;
 import forge.game.replacement.ReplacementLayer;
 import forge.game.replacement.ReplacementType;
 import forge.game.spellability.SpellAbility;
+import forge.game.spellability.SpellAbilityCondition;
 import forge.game.staticability.StaticAbility;
+import forge.game.staticability.StaticAbilityCantDraw;
 import forge.game.staticability.StaticAbilityMode;
 import forge.game.trigger.Trigger;
 import forge.game.trigger.TriggerType;
@@ -704,11 +706,11 @@ public final class GraveyardPlan {
     private static boolean hasReusableGraveyardValue(final Player player, final Card card,
             final Supplier<CardCollectionView> reachable) {
         return ComputerUtilAbility.hasGraveyardReuseKeyword(card)
-                || hasPlausibleSelfReturn(player, card, reachable);
+                || hasPlausibleSelfReturn(player, card, reachable, false);
     }
 
     private static boolean hasPlausibleSelfReturn(final Player player, final Card card,
-            final Supplier<CardCollectionView> reachable) {
+            final Supplier<CardCollectionView> reachable, final boolean futureTurn) {
         if (card.isLand()) {
             return false;
         }
@@ -719,11 +721,14 @@ public final class GraveyardPlan {
                 continue;
             }
             final SpellAbility ability = trigger.ensureAbility();
-            if (ability != null && hasPlausibleConditions(player, card, trigger)
+            if (ability != null && hasPlausibleConditions(player, card, trigger, futureTurn)
                     && hasPlausibleReturn(player, ability, reachable)
-                    && hasPlausibleEvent(player, card, trigger)) {
+                    && hasPlausibleEvent(player, card, trigger, futureTurn)) {
                 return true;
             }
+        }
+        if (futureTurn) {
+            return false;
         }
         for (SpellAbility ability : card.getSpellAbilities()) {
             if (ability.isActivatedAbility() && ability.getRestrictions() != null
@@ -751,7 +756,8 @@ public final class GraveyardPlan {
                 && hasPlausibleReturnCost(player, copy.getHostCard(), copy, reachable);
     }
 
-    private static boolean hasPlausibleConditions(final Player player, final Card card, final Trigger trigger) {
+    private static boolean hasPlausibleConditions(final Player player, final Card card, final Trigger trigger,
+            final boolean futureTurn) {
         for (String param : CardTraitBase.OPTIONAL_PARAMS) {
             if (trigger.hasParam(param) && !param.equals("CheckSVar") && !param.equals("SVarCompare")
                     && !param.equals("Secondary")) {
@@ -779,9 +785,15 @@ public final class GraveyardPlan {
             }
         }
         final boolean ownTurn = player.equals(player.getGame().getPhaseHandler().getPlayerTurn());
-        final List<Card> previous = !ownTurn ? Collections.emptyList() : casts
+        final List<Card> previous = !ownTurn && trigger.getMode() != TriggerType.SpellCast
+                ? Collections.emptyList() : casts
                 ? CardUtil.getThisTurnCast(valid, card, trigger, player)
                 : CardUtil.getThisTurnEntered(ZoneType.Graveyard, ZoneType.Battlefield, valid, card, trigger, player);
+        final int required = Integer.parseInt(comparison.substring(2));
+        final int minimum = previous.size() + (trigger.getMode() == TriggerType.SpellCast ? 1 : 0);
+        if (futureTurn && (!comparison.startsWith("EQ") || minimum <= required)) {
+            return false;
+        }
         final CardCollection available = futureSpells(player, card);
         if (!casts) {
             available.addAll(player.getGame().getCardsIn(ZoneType.Battlefield));
@@ -789,14 +801,12 @@ public final class GraveyardPlan {
             available.removeIf(candidate -> !candidate.isCreature()
                     || !canReachGraveyard(player, candidate, ZoneType.Battlefield, false));
         }
-        available.removeIf(candidate -> previous.stream()
-                .anyMatch(earlier -> earlier.getId() == candidate.getId()));
         final int potential = CardLists.getValidCardCount(available, valid, player, card, trigger);
-        final int required = Integer.parseInt(comparison.substring(2));
+        final int past = futureTurn ? 0 : previous.size();
+        final int nextEventCount = past + (trigger.getMode() == TriggerType.SpellCast ? 1 : 0);
         // EQ asks whether a prefix of the available events can meet the count, not whether all of them do.
-        final int minimum = previous.size() + (trigger.getMode() == TriggerType.SpellCast ? 1 : 0);
-        return previous.size() + potential >= required
-                && (!comparison.startsWith("EQ") || minimum <= required);
+        return past + potential >= required
+                && (!comparison.startsWith("EQ") || nextEventCount <= required);
     }
 
     private static CardCollection futureSpells(final Player player, final Card card) {
@@ -808,7 +818,8 @@ public final class GraveyardPlan {
         return available;
     }
 
-    private static boolean hasPlausibleEvent(final Player player, final Card card, final Trigger trigger) {
+    private static boolean hasPlausibleEvent(final Player player, final Card card, final Trigger trigger,
+            final boolean futureTurn) {
         final Map<AbilityKey, Object> event = AbilityKey.mapFromPlayer(player);
         if (trigger.getMode() == TriggerType.Phase) {
             return trigger.performTest(event);
@@ -832,8 +843,11 @@ public final class GraveyardPlan {
         }
         final int required = Integer.parseInt(trigger.getParamOrDefault("Number", "1"));
         // At most one ordinary draw; each available draw spell is counted once, without assuming library order.
-        final int drawn = player.equals(player.getGame().getPhaseHandler().getPlayerTurn())
-                ? player.getNumDrawnThisTurn() : 0;
+        final int drawnThisTurn = player.getNumDrawnThisTurn();
+        if (futureTurn && drawnThisTurn < required) {
+            return false;
+        }
+        final int drawn = futureTurn ? 0 : drawnThisTurn;
         int possible = Math.max(1, drawn);
         for (Card candidate : futureSpells(player, card)) {
             int best = 0;
@@ -843,7 +857,14 @@ public final class GraveyardPlan {
                 }
                 int draws = 0;
                 for (SpellAbility node = spell.copy(player); node != null; node = node.getSubAbility()) {
-                    if (!node.getConditions().areMet(node) || node.hasParam("UnlessCost")) {
+                    boolean conditional = false;
+                    for (String param : SpellAbilityCondition.OPTIONAL_PARAMS) {
+                        if (node.hasParam(param)) {
+                            conditional = true;
+                            break;
+                        }
+                    }
+                    if (conditional || !node.getConditions().areMet(node) || node.hasParam("UnlessCost")) {
                         break;
                     }
                     if (node.getApi() == ApiType.Draw && !node.usesTargeting()
@@ -858,7 +879,8 @@ public final class GraveyardPlan {
         }
         final int remaining = player.getCardsIn(ZoneType.Library).size() - (card.isInZone(ZoneType.Library) ? 1 : 0);
         if (required <= drawn || required > possible || required - drawn > remaining
-                || !player.canDraw(required - drawn)) {
+                || (futureTurn ? StaticAbilityCantDraw.canDrawAmount(player, required, 0) < required
+                : !player.canDraw(required - drawn))) {
             return false;
         }
         event.put(AbilityKey.Number, required);
@@ -1207,6 +1229,7 @@ public final class GraveyardPlan {
         int spells = 0;
         int cards = 0;
         int reusable = 0;
+        int futureReusable = 0;
         int creatures = 0;
         int permanents = 0;
         for (Card card : ai.getCardsIn(ZoneType.Graveyard)) {
@@ -1222,6 +1245,8 @@ public final class GraveyardPlan {
             }
             if (hasReusableGraveyardValue(ai, card, reachable)) {
                 reusable++;
+            } else if (hasPlausibleSelfReturn(ai, card, reachable, true)) {
+                futureReusable++;
             }
         }
         return (payoffs.spellCount ? fuelProgressValue(spells, payoffs.spellThreshold, 20) : 0)
@@ -1235,6 +1260,7 @@ public final class GraveyardPlan {
                 + (payoffs.leavingGraveyard && canUseLeavingGraveyardPayoff(ai, true) ? Math.min(cards, 6) * 10 : 0)
                 + (payoffs.threshold ? Math.min(cards, 7) * 5 : 0)
                 + (payoffs.delirium ? cardTypeFuelValue(ai.getCardsIn(ZoneType.Graveyard), 4, 10) : 0)
-                + Math.min(reusable, 3) * 12;
+                + Math.min(reusable, 3) * 12
+                + Math.min(futureReusable, Math.max(0, 3 - reusable)) * 6;
     }
 }

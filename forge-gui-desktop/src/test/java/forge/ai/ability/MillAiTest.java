@@ -11,6 +11,7 @@ import forge.game.card.CounterEnumType;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
+import forge.game.staticability.StaticAbilityCantDraw;
 import forge.game.zone.ZoneType;
 import org.testng.AssertJUnit;
 import org.testng.annotations.Test;
@@ -140,10 +141,11 @@ public class MillAiTest extends AITest {
         replaceOwnLibraryWithIslands();
         addCardToZone("Arclight Phoenix", ai, ZoneType.Library);
         addCardToZone("Lightning Bolt", ai, ZoneType.Hand);
+        scour.setHostCard(ai.getGame().getAction().moveToStack(scour.getHostCard(), scour));
         ai.getGame().getStack().getSpellsCastThisTurn().add(scour);
-        assertTarget(scour, opponent);
+        AssertJUnit.assertFalse(GraveyardPlan.wantsFuel(ai, scour));
         addCardToZone("Shock", ai, ZoneType.Hand);
-        assertTarget(scour, ai);
+        AssertJUnit.assertTrue(GraveyardPlan.wantsFuel(ai, scour));
     }
 
     @Test
@@ -161,13 +163,17 @@ public class MillAiTest extends AITest {
         ai.getZone(ZoneType.Hand).remove(extra);
         SpellAbility cast = first.getFirstSpellAbility();
         cast.setActivatingPlayer(ai);
+        cast.setHostCard(ai.getGame().getAction().moveToStack(first, cast));
         ai.getGame().getStack().getSpellsCastThisTurn().add(cast);
         assertTarget(scour, ai);
         cast = second.getFirstSpellAbility();
         cast.setActivatingPlayer(ai);
+        cast.setHostCard(ai.getGame().getAction().moveToStack(second, cast));
         ai.getGame().getStack().getSpellsCastThisTurn().add(cast);
         assertTarget(scour, opponent);
         ai.getGame().getStack().getSpellsCastThisTurn().clear();
+        addCardToZone("Runeclaw Bear", ai, ZoneType.Hand);
+        second = addCardToZone("Typhoid Rats", ai, ZoneType.Library);
         ai.getZone(ZoneType.Library).remove(vine);
         addCardToZone("Vengevine", ai, ZoneType.Graveyard);
         int supported = GraveyardPlan.fuelValue(ai);
@@ -216,6 +222,111 @@ public class MillAiTest extends AITest {
         AssertJUnit.assertEquals(supported, GraveyardPlan.fuelValue(ai));
         ai.drawCards(1);
         AssertJUnit.assertTrue(supported > GraveyardPlan.fuelValue(ai));
+    }
+
+    @Test
+    public void conditionalDrawDoesNotJustifySelfMill() {
+        SpellAbility scour = setupScour(40, 40);
+        replaceOwnLibraryWithIslands();
+        addCardToZone("Sneaky Snacker", ai, ZoneType.Library);
+        addCardToZone("Raze to the Ground", ai, ZoneType.Hand);
+        addCard("Mind Stone", opponent);
+        ai.drawCards(1);
+        assertTarget(scour, opponent);
+        addCardToZone("Preordain", ai, ZoneType.Hand);
+        assertTarget(scour, ai);
+    }
+
+    @Test
+    public void previouslyCastCreatureCanBeCastAgainAfterReturningToHand() {
+        setupScour(40, 40);
+        replaceOwnLibraryWithIslands();
+        Card bear = addCard("Runeclaw Bear", ai);
+        SpellAbility cast = bear.getFirstSpellAbility();
+        cast.setActivatingPlayer(ai);
+        ai.getGame().getStack().getSpellsCastThisTurn().add(cast);
+        ai.getGame().getAction().moveToHand(bear, null);
+        addCardToZone("Vengevine", ai, ZoneType.Graveyard);
+        int supported = GraveyardPlan.fuelValue(ai);
+        ai.getGame().getStack().getSpellsCastThisTurn().clear();
+        AssertJUnit.assertEquals(12, supported - GraveyardPlan.fuelValue(ai));
+    }
+
+    @Test
+    public void passedExactCastGetsReducedValueOnlyWithFutureSupport() {
+        setupScour(40, 40);
+        replaceOwnLibraryWithIslands();
+        addCardToZone("Vengevine", ai, ZoneType.Graveyard);
+        Card first = addCardToZone("Runeclaw Bear", ai, ZoneType.Hand);
+        Card second = addCardToZone("Typhoid Rats", ai, ZoneType.Hand);
+        int full = GraveyardPlan.fuelValue(ai);
+        for (int i = 0; i < 2; i++) {
+            Card previous = addCardToZone("Grizzly Bears", ai, ZoneType.Graveyard);
+            SpellAbility cast = previous.getFirstSpellAbility();
+            cast.setActivatingPlayer(ai);
+            ai.getGame().getStack().getSpellsCastThisTurn().add(cast);
+        }
+        AssertJUnit.assertEquals(full - 6, GraveyardPlan.fuelValue(ai));
+        ai.getGame().getPhaseHandler().devModeSet(PhaseType.MAIN2, opponent);
+        AssertJUnit.assertEquals(full - 6, GraveyardPlan.fuelValue(ai));
+        ai.getGame().getPhaseHandler().devModeSet(PhaseType.MAIN2, ai);
+        ai.getZone(ZoneType.Hand).remove(second);
+        AssertJUnit.assertEquals(full - 12, GraveyardPlan.fuelValue(ai));
+        ai.getGame().getStack().getSpellsCastThisTurn().clear();
+        ai.getZone(ZoneType.Hand).remove(first);
+        addCardToZone("Runeclaw Bear", ai, ZoneType.Hand);
+        addCardToZone("Typhoid Rats", ai, ZoneType.Hand);
+        AssertJUnit.assertEquals(full, GraveyardPlan.fuelValue(ai));
+    }
+
+    @Test
+    public void passedNumberedDrawGetsReducedValueOnlyWithFutureSupport() {
+        setupScour(40, 40);
+        replaceOwnLibraryWithIslands();
+        addCardToZone("Sneaky Snacker", ai, ZoneType.Graveyard);
+        Card draw = addCardToZone("Preordain", ai, ZoneType.Hand);
+        int full = GraveyardPlan.fuelValue(ai);
+        ai.drawCards(3);
+        AssertJUnit.assertEquals(full - 6, GraveyardPlan.fuelValue(ai));
+        ai.getGame().getPhaseHandler().devModeSet(PhaseType.MAIN2, opponent);
+        AssertJUnit.assertEquals(full - 6, GraveyardPlan.fuelValue(ai));
+        ai.getGame().getPhaseHandler().devModeSet(PhaseType.MAIN2, ai);
+        Card limit = addCard("Spirit of the Labyrinth", opponent);
+        AssertJUnit.assertEquals(0, StaticAbilityCantDraw.canDrawAmount(ai, 3));
+        AssertJUnit.assertEquals(1, StaticAbilityCantDraw.canDrawAmount(ai, 3, 0));
+        AssertJUnit.assertEquals(3, ai.getNumDrawnThisTurn());
+        AssertJUnit.assertEquals(full - 12, GraveyardPlan.fuelValue(ai));
+        opponent.getZone(ZoneType.Battlefield).remove(limit);
+        ai.getZone(ZoneType.Hand).remove(draw);
+        AssertJUnit.assertEquals(full - 12, GraveyardPlan.fuelValue(ai));
+        addCardToZone("Preordain", ai, ZoneType.Hand);
+        ai.resetNumDrawnThisTurn();
+        AssertJUnit.assertEquals(full, GraveyardPlan.fuelValue(ai));
+    }
+
+    @Test
+    public void reducedReturnValuesShareTheExistingReusableCap() {
+        setupScour(40, 40);
+        replaceOwnLibraryWithIslands();
+        addCardToZone("Runeclaw Bear", ai, ZoneType.Hand);
+        addCardToZone("Typhoid Rats", ai, ZoneType.Hand);
+        for (int i = 0; i < 2; i++) {
+            Card previous = addCardToZone("Grizzly Bears", ai, ZoneType.Graveyard);
+            SpellAbility cast = previous.getFirstSpellAbility();
+            cast.setActivatingPlayer(ai);
+            ai.getGame().getStack().getSpellsCastThisTurn().add(cast);
+        }
+        int base = GraveyardPlan.fuelValue(ai);
+        for (int i = 0; i < 3; i++) {
+            addCardToZone("Vengevine", ai, ZoneType.Graveyard);
+        }
+        AssertJUnit.assertEquals(base + 18, GraveyardPlan.fuelValue(ai));
+        for (int i = 1; i <= 3; i++) {
+            addCardToZone("Squee, Goblin Nabob", ai, ZoneType.Graveyard);
+            AssertJUnit.assertEquals(base + 18 + i * 6, GraveyardPlan.fuelValue(ai));
+        }
+        addCardToZone("Squee, Goblin Nabob", ai, ZoneType.Graveyard);
+        AssertJUnit.assertEquals(base + 36, GraveyardPlan.fuelValue(ai));
     }
 
     @Test
