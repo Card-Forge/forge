@@ -2,6 +2,7 @@ package forge.launcher;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
@@ -11,6 +12,10 @@ import java.util.Properties;
 record UserData(Path userDir, Path contentDir, boolean userDirIsDefault, boolean contentDirIsDefault) {
     static final String USER_MARKER = "preferences";
     static final String CONTENT_MARKER = "pics";
+    static final String PROFILE = "forge.profile.properties";
+    /** A portable install's data folders, relative so they move with the install folder. */
+    static final String PORTABLE_USER = "user";
+    static final String PORTABLE_CONTENT = "cache";
 
     static UserData locate(Path installDir) {
         return locate(installDir, System.getProperty("os.name"), System.getenv(), Path.of(System.getProperty("user.home")));
@@ -38,7 +43,7 @@ record UserData(Path userDir, Path contentDir, boolean userDirIsDefault, boolean
             content = home.resolve(".cache/forge");
         }
         Properties profile = new Properties();
-        Path file = installDir.resolve("forge.profile.properties");
+        Path file = installDir.resolve(PROFILE);
         if (Files.isRegularFile(file)) {
             try (InputStream in = Files.newInputStream(file)) {
                 profile.load(in);
@@ -54,6 +59,34 @@ record UserData(Path userDir, Path contentDir, boolean userDirIsDefault, boolean
     private static Path dir(Properties profile, String key, Path fallback, Path installDir) {
         String value = profile.getProperty(key, "").trim();
         return value.isEmpty() ? fallback : installDir.resolve(value).normalize();
+    }
+
+    /** Points Forge at the chosen data folders; null keeps a default. Writes nothing over a profile already there. */
+    static void writeProfile(Path installDir, String userDir, String contentDir) throws IOException {
+        Path file = installDir.resolve(PROFILE);
+        if (Files.exists(file)) {
+            return;
+        }
+        Properties profile = new Properties();
+        if (userDir != null) {
+            profile.setProperty("userDir", userDir);
+        }
+        if (contentDir != null) {
+            profile.setProperty("cacheDir", contentDir);
+        }
+        // Properties.load reads Latin-1 with escapes, so store writes it the same way
+        try (OutputStream out = Files.newOutputStream(file)) {
+            profile.store(out, null);
+        }
+    }
+
+    /** The folder itself when it is empty or already holds Forge's data, else a Forge folder inside it. */
+    static Path safeFolder(Path folder, String marker) {
+        try {
+            return !Release.hasFiles(folder) || Files.isDirectory(folder.resolve(marker)) ? folder : folder.resolve("Forge");
+        } catch (IOException e) {
+            return folder.resolve("Forge");
+        }
     }
 
     /**
