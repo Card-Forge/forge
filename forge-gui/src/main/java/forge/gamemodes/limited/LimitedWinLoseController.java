@@ -31,6 +31,11 @@ public abstract class LimitedWinLoseController {
         resetView();
         nextRound = false;
 
+        if (limitedMatch.isRoundRobin()) {
+            showRoundRobinOutcome();
+            return;
+        }
+
         if (lastGame.isWinner(GamePlayerUtil.getGuiPlayer())) {
             limitedMatch.addWin();
         } else {
@@ -64,8 +69,49 @@ public abstract class LimitedWinLoseController {
         });
     }
 
+    private void showRoundRobinOutcome() {
+        final LimitedRoundRobin rr = limitedMatch.getRoundRobin();
+        showOutcome(() -> {
+            final String roundInfo = localizer.getMessage("lblRoundRobinRound",
+                    String.valueOf(limitedMatch.getCurrentRound()), String.valueOf(rr.getRounds()));
+            if (!lastGame.isMatchOver()) {
+                showMessage(roundInfo, localizer.getMessage("lblRoundRobin"));
+                return;
+            }
+
+            limitedMatch.recordRoundRobinMatch(lastGame);
+            // the result is saved: replaying the match would not change it
+            view.getBtnRestart().setEnabled(false);
+            view.getBtnRestart().setVisible(false);
+
+            final String title;
+            if (rr.getNextHumanPairing() != null) {
+                nextRound = true;
+                view.getBtnContinue().setText(localizer.getMessage("btnNextRound") + " ("
+                        + rr.getNextHumanPairing().round + "/" + rr.getRounds() + ")");
+                view.getBtnContinue().setEnabled(true);
+                view.getBtnContinue().setVisible(true);
+                title = localizer.getMessage(wonMatch ? "lblRoundRobinWonMatch" : "lblRoundRobinLostMatch") + " - " + roundInfo;
+            } else {
+                view.getBtnContinue().setEnabled(false);
+                view.getBtnContinue().setVisible(false);
+                title = localizer.getMessage("lblRoundRobinComplete", String.valueOf(rr.getHumanRank()),
+                        String.valueOf(rr.getAiCount() + 1));
+            }
+            showStandings(rr.getStandingsText(), title);
+        });
+    }
+
     public final boolean actionOnContinue() {
         resetView();
+        if (nextRound && limitedMatch.isRoundRobin()) {
+            nextRound = false;
+            view.hide();
+            saveOptions();
+            limitedMatch.endRoundRobinMatch();
+            runRoundRobinRound(limitedMatch);
+            return true;
+        }
         if (nextRound) {
             view.hide();
             saveOptions();
@@ -74,6 +120,17 @@ public abstract class LimitedWinLoseController {
         }
         return false;
     }
+
+    /** Shows the standings of the round robin, by default as a message of the outcome panel. */
+    protected void showStandings(String standings, String title) {
+        showMessage(standings, title);
+    }
+
+    /**
+     * Simulates the AI matches of the current round robin in a background thread (with some progress feedback),
+     * then starts the human's next match from the GUI thread.
+     */
+    protected abstract void runRoundRobinRound(LimitedMatch match);
 
     public final void actionOnRestart() {
         resetView();

@@ -15,6 +15,7 @@ import forge.deck.FDeckEditor;
 import forge.deck.io.DeckPreferences;
 import forge.game.GameType;
 import forge.gamemodes.limited.LimitedMatch;
+import forge.gamemodes.limited.LimitedRoundRobin;
 import forge.gamemodes.net.EventFormat;
 import forge.gui.FThreads;
 import forge.gui.util.SGuiChoose;
@@ -56,6 +57,7 @@ public class LoadSealedScreen extends LaunchScreen {
         cbMode.setFont(GAME_MODE_FONT);
         cbMode.addItem(Forge.getLocalizer().getMessage("lblGauntlet"));
         cbMode.addItem(Forge.getLocalizer().getMessage("lblSingleMatch"));
+        cbMode.addItem(Forge.getLocalizer().getMessage("lblRoundRobin"));
 
         lstDecks.setup(ItemManagerConfig.SEALED_DECKS);
         lstDecks.setItemActivateHandler(event -> editSelectedDeck());
@@ -70,6 +72,8 @@ public class LoadSealedScreen extends LaunchScreen {
     @Override
     public void onActivate() {
         List<DeckProxy> combined = new ArrayList<>(DeckProxy.getAllSealedDecks());
+        // forget the round robins of decks deleted or renamed since
+        LimitedRoundRobin.deleteOrphans();
         for (DeckProxy p : DeckProxy.getAllNetworkEventDecks()) {
             if (EventFormat.SEALED.name().equals(DeckProxy.getEventTag(p.getDeck(), "eventFormat"))) {
                 combined.add(p);
@@ -133,6 +137,19 @@ public class LoadSealedScreen extends LaunchScreen {
                     FOptionPane.showErrorDialog(
                         Forge.getLocalizer().getMessage("lblEventDeckEditOnly"),
                         Forge.getLocalizer().getMessage("lblNoOpponentsForEventDeck")));
+                return;
+            }
+
+            if (cbMode.getSelectedItem().equals(Forge.getLocalizer().getMessage("lblRoundRobin"))) {
+                final boolean[] legal = new boolean[1];
+                FThreads.invokeInEdtAndWait(() -> legal[0] = checkDeckLegality(humanDeck));
+                if (!legal[0]) {
+                    return;
+                }
+                final LimitedMatch roundRobin = RoundRobinRunner.prepare(GameType.Sealed, humanDeck.getDeck());
+                if (roundRobin != null) {
+                    FThreads.invokeInEdtLater(() -> RoundRobinRunner.runPrepared(roundRobin));
+                }
                 return;
             }
 

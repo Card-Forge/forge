@@ -56,6 +56,7 @@ public enum VSubmenuDraft implements IVSubmenu<CSubmenuDraft> {
     private final JRadioButton radSingle = new FRadioButton(localizer.getMessage("lblPlayAnOpponent"));
     private final JRadioButton radMultiple = new FRadioButton(localizer.getMessage("lblPlayMultipleOpponents"));
     private final JRadioButton radAll = new FRadioButton(localizer.getMessage("lblPlayAll7opponents"));
+    private final JRadioButton radRoundRobin = new FRadioButton(localizer.getMessage("lblPlayRoundRobin"));
 
     private final JComboBox<String> cbOpponent = new JComboBox<>();
 
@@ -99,6 +100,7 @@ public enum VSubmenuDraft implements IVSubmenu<CSubmenuDraft> {
         grpPanel.add(radSingle, "w 200px!, h 30px!");
         grpPanel.add(radMultiple, "w 200px!, h 30px!");
         grpPanel.add(radAll, "w 200px!, h 30px!");
+        grpPanel.add(radRoundRobin, "w 200px!, h 30px!");
         radSingle.setSelected(true);
         grpPanel.add(cbOpponent, "w 200px!, h 30px!");
 
@@ -157,6 +159,9 @@ public enum VSubmenuDraft implements IVSubmenu<CSubmenuDraft> {
     public boolean isGauntlet() {
         return radAll.isSelected();
     }
+    public boolean isRoundRobin() {
+        return radRoundRobin.isSelected();
+    }
 
     /** @return {@link forge.itemmanager.DeckManager} */
     public DeckManager getLstDecks() {
@@ -167,6 +172,7 @@ public enum VSubmenuDraft implements IVSubmenu<CSubmenuDraft> {
     public JRadioButton getRadSingle() { return radSingle; }
     public JRadioButton getRadMultiple() { return radMultiple; }
     public JRadioButton getRadAll() { return radAll; }
+    public JRadioButton getRadRoundRobin() { return radRoundRobin; }
     public SwingPrefBinders.ComboBox getGamesInMatchBinder() { return gamesInMatchBinder; }
 
     //========== Overridden from IVDoc

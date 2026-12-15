@@ -18,7 +18,11 @@ package forge.screens.match.winlose;
  */
 
 import forge.game.GameView;
+import forge.gamemodes.limited.LimitedMatch;
 import forge.gamemodes.limited.LimitedWinLoseController;
+import forge.gui.FThreads;
+import forge.gui.util.SOptionPane;
+import forge.screens.limited.RoundRobinRunner;
 
 /**
  * The Win/Lose handler for 'gauntlet' type tournament
@@ -53,6 +57,17 @@ public class LimitedWinLose extends ControlWinLose {
             @Override
             protected void saveOptions() {
                 LimitedWinLose.this.saveOptions();
+            }
+
+            @Override
+            protected void showStandings(String standings, String title) {
+                // the outcome panel has no room for a table on mobile: show the standings in a dialog
+                FThreads.invokeInBackgroundThread(() -> SOptionPane.showMessageDialog(standings, title, SOptionPane.INFORMATION_ICON));
+            }
+
+            @Override
+            protected void runRoundRobinRound(LimitedMatch match) {
+                RoundRobinRunner.runRound(match);
             }
         };
     }

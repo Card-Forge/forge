@@ -29,6 +29,7 @@ import forge.game.GameFormat;
 import forge.game.GameType;
 import forge.game.IHasGameType;
 import forge.gamemodes.limited.CommanderDraftUtil;
+import forge.gamemodes.limited.LimitedRoundRobin;
 import forge.gamemodes.quest.QuestWorld;
 import forge.gui.GuiUtils;
 import forge.gui.UiCommand;
@@ -502,9 +503,13 @@ public final class DeckManager extends ItemManager<DeckProxy> implements IHasGam
             case TinyLeaders:
             case DuelCommander:
             case Constructed:
+                deck.deleteFromStorage();
+                break;
             case Draft:
             case Sealed:
                 deck.deleteFromStorage();
+                // its round robin, if it had one, goes with it
+                LimitedRoundRobin.deleteForDeck(this.gameType, deck.getName());
                 break;
             case Quest:
                 deck.deleteFromStorage();

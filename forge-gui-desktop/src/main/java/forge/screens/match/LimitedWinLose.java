@@ -22,7 +22,9 @@ import java.awt.Dimension;
 import javax.swing.SwingConstants;
 
 import forge.game.GameView;
+import forge.gamemodes.limited.LimitedMatch;
 import forge.gamemodes.limited.LimitedWinLoseController;
+import forge.screens.home.sanctioned.RoundRobinRunner;
 import forge.toolbox.FSkin;
 import forge.toolbox.FSkin.Colors;
 import forge.toolbox.FSkin.SkinColor;
@@ -69,6 +71,23 @@ public class LimitedWinLose extends ControlWinLose {
             @Override
             protected void saveOptions() {
                 LimitedWinLose.this.saveOptions();
+            }
+
+            @Override
+            protected void showStandings(String standings, String title) {
+                TitleLabel lblTitle = new TitleLabel(title);
+                SkinnedLabel lblStandings = new SkinnedLabel("<html>" + standings
+                        .replace("&", "&amp;").replace("<", "&lt;").replace("\n", "<br>") + "</html>");
+                lblStandings.setHorizontalAlignment(SwingConstants.CENTER);
+                lblStandings.setFont(FSkin.getRelativeFont(15));
+                lblStandings.setForeground(FORE_COLOR);
+                getView().getPnlCustom().add(lblTitle, LimitedWinLose.CONSTRAINTS_TITLE);
+                getView().getPnlCustom().add(lblStandings, "w 95%!, gap 0 0 0 20px");
+            }
+
+            @Override
+            protected void runRoundRobinRound(LimitedMatch match) {
+                RoundRobinRunner.runRound(match);
             }
         };
     }
