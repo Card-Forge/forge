@@ -718,8 +718,16 @@ public final class ActivationGuard {
      * not the blue, the black and the red creature that Demon's Herald asks for.
      */
     static boolean sacrificesNeedMoreCards(final Player ai, final SpellAbility sa, final Cost cost) {
+        return sacrificesNeedMoreCards(ai, sa, cost, Collections.emptyList());
+    }
+
+    public static boolean sacrificesNeedMoreCards(final Player ai, final SpellAbility sa, final Cost cost,
+                                                  final Collection<Card> sacrificedForMana) {
         final Card host = sa.getHostCard();
         final List<CardCollection> slots = new ArrayList<>(); // one for each permanent the cost sacrifices
+        for (final Card source : sacrificedForMana) {
+            slots.add(new CardCollection(source));
+        }
         for (final CostPart part : cost.getCostParts()) {
             if (!(part instanceof CostSacrifice)) {
                 continue;

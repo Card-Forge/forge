@@ -522,6 +522,14 @@ public class AiCostDecision extends CostDecisionMakerBase {
         // "paid" with a permanent that is already gone.
         final AiController aic = ((PlayerControllerAi)player.getController()).getAi();
         final CardCollection exclude = new CardCollection(sacrificed);
+        // Mana abilities resolve before the spell's costs are paid (CR 601.2g-h).
+        if (ability.isSpell() && !isEffect() && ability.getPayCosts() != null && ability.getPayCosts().hasManaCost()) {
+            final CardCollection spent = ComputerUtilMana.sacrificesForSpellMana(ability, player);
+            if (spent == null) {
+                return null;
+            }
+            exclude.addAll(spent);
+        }
         if (ability.getParamOrDefault("AILogic", "").startsWith("AristocratCounters")) {
             exclude.add(source);
         }
