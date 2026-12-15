@@ -130,6 +130,11 @@ public class FSkinFont {
         return Lang.initInstance(Forge.locale).getFontFile() != null && !Forge.forcedEnglishonCJKMissing;
     }
 
+    //Cumulative diagnostic count of scaled BitmapFonts created since startup.
+    public static int getScaledFontCount() {
+        return FTextScale.getScaledFontCount();
+    }
+
     //the chosen installed font, else the font file of the skin or of the default skin, null for none or for a CJK language
     private static FileHandle getCardTtfFile() {
         if (usesCjkFont()) { //its font has to draw all the text, and the language can change after the skin is loaded

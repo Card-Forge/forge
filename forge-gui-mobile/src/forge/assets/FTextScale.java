@@ -1,5 +1,7 @@
 package forge.assets;
 
+import java.util.concurrent.atomic.AtomicInteger;
+
 import com.badlogic.gdx.graphics.Colors;
 import com.badlogic.gdx.graphics.g2d.BitmapFont;
 import com.badlogic.gdx.graphics.g2d.BitmapFont.BitmapFontData;
@@ -12,6 +14,8 @@ import com.badlogic.gdx.utils.FloatArray;
 final class FTextScale {
     private static final float EPSILON = 0.0001f; //the same as in GlyphLayout
     private static final int NO_TAG = -1, ESCAPED_BRACKET = -2;
+    //Cumulative diagnostic count; scaled fonts share glyphs and texture pages.
+    private static final AtomicInteger SCALED_FONT_COUNT = new AtomicInteger();
 
     static final class Scratch {
         final float[] size = new float[2];
@@ -30,6 +34,10 @@ final class FTextScale {
     private FTextScale() {
     }
 
+    static int getScaledFontCount() {
+        return SCALED_FONT_COUNT.get();
+    }
+
     static Scratch scratch() {
         return SCRATCH.get();
     }
@@ -38,11 +46,13 @@ final class FTextScale {
     static BitmapFont scaledFont(final BitmapFont source, final float scale) {
         final BitmapFontData data = scaledData(source.getData(), scale);
         //the glyphs have their texture coordinates already and are shared, so the constructor must not set them again
-        return new BitmapFont(data, source.getRegions(), source.usesIntegerPositions()) {
+        BitmapFont scaled = new BitmapFont(data, source.getRegions(), source.usesIntegerPositions()) {
             @Override
             protected void load(final BitmapFontData data) {
             }
         };
+        SCALED_FONT_COUNT.incrementAndGet();
+        return scaled;
     }
 
     //only the metrics are copied, never change the shared glyphs or their pages after this
