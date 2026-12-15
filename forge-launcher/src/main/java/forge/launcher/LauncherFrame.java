@@ -94,6 +94,7 @@ final class LauncherFrame extends JFrame {
     private static final String CONTENT_DIR_HOLDS = "downloaded card images";
     private static final String CUSTOM_FOLDER = "You chose this folder, so it may hold other files. Open it to delete what you no longer need.";
     private static final String NO_RELEASE = "No release can be installed by the launcher yet, so Snapshot is chosen.";
+    private static final String CLIENT_RUNNING = "Forge is running.\nClose Forge and Forge Adventure, then try again.";
 
     private final boolean editableFolder;
     private final List<String> restartCommand;
@@ -459,6 +460,19 @@ final class LauncherFrame extends JFrame {
         settingsPanel.add(Box.createVerticalGlue());
     }
 
+    /** Says so when a client is running from this folder, which would hold files open or write them back on exit. */
+    private boolean warnIfClientRunning() {
+        try {
+            if (!Release.clientRunning(installDir)) {
+                return false;
+            }
+        } catch (IOException e) {
+            return false;
+        }
+        JOptionPane.showMessageDialog(this, CLIENT_RUNNING, "Forge Launcher", JOptionPane.WARNING_MESSAGE);
+        return true;
+    }
+
     private static JPanel checkboxRow(JPanel row, JCheckBox first, JCheckBox second) {
         clear(row);
         row.add(clear(first));
@@ -661,6 +675,9 @@ final class LauncherFrame extends JFrame {
     }
 
     private void deleteData(String name, Path dir, String holds) {
+        if (warnIfClientRunning()) {
+            return;
+        }
         if (JOptionPane.showConfirmDialog(this, "Delete the " + name + "?\n" + dir + "\n" + holds + " will be deleted and cannot be restored.",
                 "Delete " + name, JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE) != JOptionPane.YES_OPTION) {
             return;
@@ -983,6 +1000,9 @@ final class LauncherFrame extends JFrame {
     }
 
     private void startUpdate(Set<String> modules) {
+        if (warnIfClientRunning()) {
+            return;
+        }
         applying = true;
         statusUpdate.setText(" ");
         stripBar.setValue(0);
@@ -1105,6 +1125,9 @@ final class LauncherFrame extends JFrame {
     }
 
     private void startUninstall() {
+        if (warnIfClientRunning()) {
+            return;
+        }
         if (JOptionPane.showConfirmDialog(this, "Remove Forge from " + installDir + "?\nFiles you added, such as custom skins, are kept.",
                 "Uninstall Forge", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE) != JOptionPane.YES_OPTION) {
             return;
