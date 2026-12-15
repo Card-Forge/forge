@@ -299,6 +299,7 @@ Cards prefixed with (P) are playtest cards. Cards prefixed with (Uk) were exclus
 1. (Uk) The Crab Queen
 1. (Uk) The Scholar of Seas
 1. (Uk) The Wise Sable
+1. GO TO JAIL
 
 
 #### Functional Variants
@@ -416,6 +417,7 @@ Cards prefixed with (P) are playtest cards. Cards prefixed with (Uk) were exclus
 
 1. Ass Whuppin - Implemented as "Destroy target silver bordered permanent," leaving off the Acorn errata and the ability to target other games.
 1. Spatula of the Ages - Implemented to look for silver border, but has since been errata'd to include acorn cards. (See also: Un-Cards, tier 2.)
+1. Underdome - Implemented as "Spend this mana only on spells and abilities of silver-bordered cards," leaving off acorn cards. (See also: Un-Cards, tier 2.)
 1. Border Guardian - Borders are only tracked on an edition level. Silver-bordered SLD cards and borderless prints won't behave correctly. (See also: Border Color Matters, tier 3)
 1. (P) Planequake - "Uncovered Cavern" plot booster still doesn't exist.
 1. Sword of Dungeons & Dragons - Dragon token is colorless, not gold. See "NonWUBRG Colors" in Tier 5.
@@ -474,7 +476,6 @@ Cards prefixed with (P) are playtest cards. Cards prefixed with (Uk) were exclus
 **Either works within the rules, or could be scripted without engine changes.**
 
 1. Gerrymandering
-1. GO TO JAIL
 1. The Big Idea
 1. Krark's Other Thumb
 1. (P) Baneslayer Aspirant
@@ -989,8 +990,7 @@ Cards prefixed with (P) are playtest cards. Cards prefixed with (Uk) were exclus
 #### Un-Cards
 (Looks for Silver Bordered or Acorn cards, but not playtest or Heroes cards. This category probably needs to be defined anyway.)
 1. Everythingamajig B
-1. Underdome
-1. (See also: "Spatula of the Ages", tier 0.5)
+1. (See also: "Spatula of the Ages" and "Underdome", tier 0.5)
 
 #### Playtest Matters
 (Looks for playtest cards. Similar to the above, this should probably be a defined category anyway.)

@@ -83,8 +83,8 @@ public class RogueMetaProgress {
     private List<RogueRunHistoryEntry> runHistory;
     private long totalPlaytimeMillis;
 
-    // Dev-only: bypass all commander unlock checks (not serialized)
-    private transient boolean devUnlockAll;
+    // Dev-only: persistent bypass of all commander unlock checks
+    private boolean devUnlockAllCommanders;
 
     // Private constructor for singleton
     private RogueMetaProgress() {
@@ -125,11 +125,7 @@ public class RogueMetaProgress {
      * Force reload from disk (useful after external changes).
      */
     public static synchronized void reload() {
-        RogueMetaProgress loaded = load();
-        if (instance != null) {
-            loaded.devUnlockAll = instance.devUnlockAll;
-        }
-        instance = loaded;
+        instance = load();
     }
 
     /**
@@ -145,6 +141,7 @@ public class RogueMetaProgress {
         endlessModeUnlocked = false;
         maxEndlessCompletedPerCommander = new HashMap<>();
         codexProgress = new CodexProgress();
+        devUnlockAllCommanders = false;
 
         // Reset Aether system
         totalEchoes = 0;
@@ -608,8 +605,61 @@ public class RogueMetaProgress {
         return getDistinctCommandersWon() >= 3;
     }
 
-    public boolean isDevUnlockAll() { return devUnlockAll; }
-    public void setDevUnlockAll(boolean value) { devUnlockAll = value; }
+    public boolean isDevUnlockAllCommanders() { return devUnlockAllCommanders; }
+    public void setDevUnlockAllCommanders(boolean value) { devUnlockAllCommanders = value; }
+
+    public void applyDevUnlocks(boolean allCommanders, boolean aetherCodexHistory, boolean customRuns,
+                                boolean endlessMode, boolean descensionMode, boolean allDescensionLevels) {
+        if (!allCommanders && !aetherCodexHistory && !customRuns && !endlessMode
+                && !descensionMode && !allDescensionLevels) {
+            return;
+        }
+
+        if (allCommanders) {
+            setDevUnlockAllCommanders(true);
+        }
+        if (statValues == null) statValues = new HashMap<>();
+        if (aetherCodexHistory) {
+            statValues.merge(RogueStats.RUNS_COMPLETED.getConditionKey(), 1, Integer::max);
+        }
+        if (customRuns) {
+            statValues.merge(RogueStats.RUNS_WON.getConditionKey(), 2, Integer::max);
+        }
+        if (endlessMode) {
+            endlessModeUnlocked = true;
+        }
+        if (descensionMode || allDescensionLevels) {
+            applyDevDescensionUnlocks(allDescensionLevels);
+        }
+
+        updateDevRunTotals();
+        save();
+    }
+
+    private void applyDevDescensionUnlocks(boolean allDescensionLevels) {
+        if (allDescensionLevels && maxDescensionWonPerCommander == null) {
+            maxDescensionWonPerCommander = new HashMap<>();
+        }
+        for (RogueConfig.CommanderUnlock commander : RogueConfig.getCommanderUnlocks()) {
+            if (commander.experimental()) {
+                continue;
+            }
+            String commanderName = commander.commanderName();
+            runsWonPerCommander.merge(commanderName, 1, Integer::max);
+            if (allDescensionLevels) {
+                maxDescensionWonPerCommander.merge(commanderName,
+                    DescensionLevel.getMaxLevel() - 1, Integer::max);
+            }
+        }
+    }
+
+    private void updateDevRunTotals() {
+        int runsWon = runsWonPerCommander.values().stream().mapToInt(Integer::intValue).sum();
+        statValues.merge(RogueStats.RUNS_WON.getConditionKey(), runsWon, Integer::max);
+        int runsCompleted = Math.max(getProgressionTotalRunsCompleted(), getProgressionTotalRunsWon());
+        statValues.put(RogueStats.RUNS_COMPLETED.getConditionKey(), runsCompleted);
+        statValues.merge(RogueStats.RUNS_STARTED.getConditionKey(), runsCompleted, Integer::max);
+    }
 
     // ==================== Aether System ====================
 
