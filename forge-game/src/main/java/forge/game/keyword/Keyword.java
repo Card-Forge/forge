@@ -383,7 +383,7 @@ public enum Keyword {
                 } else if (reader.getType().equals("KeywordWithAmount")) {
                     type = WithAmountCustom;
                 }
-                keywordMap.put(reader.getDisplayName(), new ImmutablePair<>(type,  reader));
+                keywordMap.put(reader.getName(), new ImmutablePair<>(type,  reader));
             } catch (Exception e) {
                 Logger.error(e, "Error loading Keyword {}", cardFile.getName());
             }

@@ -48,6 +48,7 @@ public class CustomKeywordWithCost extends CustomKeyword implements KeywordWithC
     public String applyTokensToText(String text) {
         text = super.applyTokensToText(text);
         text = text.replaceAll("KEYWORDCOST", costString);
+        text = text.replaceAll("KEYWORDSIMPlECOSTSTRING", cost.toSimpleString());
         text = text.replaceAll("PARSEDKEYWORDMANACOST", ManaCostParser.parse(costString));
         return text;
     }

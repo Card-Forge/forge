@@ -200,6 +200,7 @@ public abstract class CustomKeyword extends KeywordInstance<CustomKeyword> {
 
     // Reads cardname.txt
     public final static class Reader {
+        private String name;
         private String displayName;
         private String type;
         private boolean isMultipleRedundant = false;
@@ -220,6 +221,8 @@ public abstract class CustomKeyword extends KeywordInstance<CustomKeyword> {
                 this.parseLine(line);
             }
         }
+
+        public String getName() { return name; }
 
         public String getDisplayName() {
             return displayName;
@@ -266,7 +269,8 @@ public abstract class CustomKeyword extends KeywordInstance<CustomKeyword> {
             String key = colonPos > 0 ? line.substring(0, colonPos) : line;
             String value = colonPos > 0 ? line.substring(1 + colonPos).trim() : null;
             switch (key) {
-                case "Name": displayName = value; break;
+                case "Name": name = value; break;
+                case "DisplayName": displayName = value; break;
                 case "Type": type = value; break;
                 case "IsMultipleRedundant": isMultipleRedundant = Boolean.parseBoolean(value); break;
                 case "ListKeyword": listKeyword = Boolean.parseBoolean(value); break;
