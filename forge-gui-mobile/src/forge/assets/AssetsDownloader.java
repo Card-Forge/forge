@@ -9,6 +9,7 @@ import java.util.Date;
 import java.util.List;
 
 import com.badlogic.gdx.files.FileHandle;
+import forge.download.Launcher;
 import forge.gui.GuiBase;
 import forge.util.BuildInfo;
 import forge.util.DateUtil;
@@ -23,6 +24,7 @@ import forge.gui.download.GuiDownloadZipService;
 import forge.gui.util.SOptionPane;
 import forge.update.HttpSource;
 import forge.update.IncrementalUpdater;
+import forge.update.ReleaseModules;
 import forge.util.FileUtil;
 import org.tinylog.Logger;
 
@@ -129,6 +131,12 @@ public class AssetsDownloader {
                         if (!GuiBase.isAndroid())
                             run(runnable);
                     } else if (SOptionPane.showConfirmDialog(message, "New Version Available", "Update Now", "Update Later", true, true)) {
+                        if (!GuiBase.isAndroid() && Launcher.isAvailable(versionString)
+                                && Launcher.launch(versionString, "forge-adventure")) {
+                            Forge.isMobileAdventureMode = Forge.advStartup;
+                            Forge.exitAnimation(false);
+                            return;
+                        }
                         String installer = new GuiDownloadZipService("", "update", installerURL,
                                 Forge.getDeviceAdapter().getDownloadsDir(), null, Forge.getSplashScreen().getProgressBar()).download(filename);
                         if (installer != null) {
@@ -225,12 +233,14 @@ public class AssetsDownloader {
 
         //work out which files actually changed; stays null if this build has no manifest
         final IncrementalUpdater updater = new IncrementalUpdater(new File(ASSETS_DIR),
-                new HttpSource(assetBaseURL, Proxy.NO_PROXY), "res");
+                new HttpSource(assetBaseURL, Proxy.NO_PROXY), path -> path.startsWith("res/"));
         final IncrementalUpdater.Progress progress = splashProgress();
         IncrementalUpdater.Plan plan = null;
         if (connectedToInternet) {
             try {
-                plan = updater.plan(updater.fetchManifest(), allowDeletion, progress);
+                //the desktop clients share this manifest
+                plan = updater.plan(updater.fetchManifest().only(e -> !ReleaseModules.CLIENTS_ARCHIVE.equals(e.archive())),
+                        allowDeletion, progress);
             } catch (IOException | RuntimeException e) {
                 Logger.warn(e, "Incremental update unavailable, using the full download");
             }
