@@ -54,6 +54,7 @@ import forge.card.mana.ManaCost;
 import forge.game.card.Card;
 import forge.game.card.CardView;
 import forge.game.card.CardView.CardStateView;
+import forge.gui.card.CardDetailUtil;
 import forge.game.card.CounterType;
 import forge.game.keyword.Keyword;
 import forge.game.zone.ZoneType;
@@ -131,7 +132,7 @@ public class CardPanel extends SkinnedPanel implements CardContainer, IDisposabl
     private CachedCardImage cachedImage;
     private int groupCount;
     private int hotkeyDigit; // 1..9 paints a numbered badge for Ctrl+digit selection; 0 hides
-    private boolean showViewableFaceDown; // draw the real face of a face-down card the local player may look at
+    private final boolean showViewableFaceDown;
     private Font badgeFont;
     private int badgeFontCardWidth; // cardWidth when badgeFont was last computed
 
@@ -170,7 +171,16 @@ public class CardPanel extends SkinnedPanel implements CardContainer, IDisposabl
     }
 
     public CardPanel(final CMatchUI matchUI, final CardView card0) {
+        this(matchUI, card0, false);
+    }
+
+    CardPanel(final CardPanel source) {
+        this(source.matchUI, source.card, source.showViewableFaceDown);
+    }
+
+    public CardPanel(final CMatchUI matchUI, final CardView card0, final boolean showViewableFaceDown) {
         this.matchUI = matchUI;
+        this.showViewableFaceDown = showViewableFaceDown;
 
         setBackground(Color.black);
         setOpaque(false);
@@ -248,9 +258,8 @@ public class CardPanel extends SkinnedPanel implements CardContainer, IDisposabl
         final float screenScale = GuiBase.getInterface().getScreenScale();
         int imageWidth = Math.round(imagePanel.getWidth() * screenScale);
         int imageHeight = Math.round(imagePanel.getHeight() * screenScale);
-        final CardStateView viewableFace = getViewableFaceDownFace();
-        final String imageKeyOverride = viewableFace != null ? viewableFace.getImageKey() : null;
-        cachedImage = new CachedCardImage(card, matchUI.getImageViewers(card), imageWidth, imageHeight, imageKeyOverride) {
+        cachedImage = new CachedCardImage(card, matchUI.getImageViewers(card), imageWidth, imageHeight,
+                getViewableFaceDownFace()) {
             @Override
             public void onImageFetched() {
                 if (cachedImage != null) {
@@ -609,27 +618,8 @@ public class CardPanel extends SkinnedPanel implements CardContainer, IDisposabl
         return hotkeyDigit;
     }
 
-    /**
-     * Draw face-down cards the local player may look at (e.g. exiled by Scroll Rack) by their real face,
-     * the way the card detail panel does. For dialogs where the player has to tell such cards apart.
-     */
-    public void setShowViewableFaceDown(final boolean show) {
-        if (showViewableFaceDown == show) return;
-        showViewableFaceDown = show;
-        if (card != null) {
-            updateText();
-            updateImage();
-        }
-        repaint();
-    }
-
-    /** The real face to draw instead of the card back, or null to draw the card as it is. */
     private CardStateView getViewableFaceDownFace() {
-        if (!showViewableFaceDown || card == null || !card.isFaceDown() || !matchUI.mayFlip(card)) {
-            return null;
-        }
-        final CardStateView realFace = card.getAlternateState();
-        return realFace != null && !realFace.getName().isEmpty() ? realFace : null;
+        return showViewableFaceDown ? CardDetailUtil.getViewableFaceDownState(card, matchUI) : null;
     }
 
     public void setHotkeyDigit(final int digit) {

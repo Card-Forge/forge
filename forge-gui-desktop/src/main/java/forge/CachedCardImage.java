@@ -3,6 +3,7 @@ package forge;
 import java.awt.image.BufferedImage;
 
 import forge.game.card.CardView;
+import forge.game.card.CardView.CardStateView;
 import forge.game.player.PlayerView;
 import forge.util.ImageFetcher;
 import forge.util.SwingImageFetcher;
@@ -13,8 +14,7 @@ public abstract class CachedCardImage implements ImageFetcher.Callback {
     final Iterable<PlayerView> viewers;
     final int width;
     final int height;
-    /** When set, drawn in place of the card's current face (e.g. the real face of a face-down card the viewer may look at). */
-    final String imageKeyOverride;
+    private final CardStateView revealedFace;
 
     static final SwingImageFetcher fetcher = new SwingImageFetcher();
 
@@ -22,29 +22,27 @@ public abstract class CachedCardImage implements ImageFetcher.Callback {
         this(card, viewers, width, height, null);
     }
 
-    public CachedCardImage(final CardView card, final Iterable<PlayerView> viewers, final int width, final int height, final String imageKeyOverride) {
+    public CachedCardImage(final CardView card, final Iterable<PlayerView> viewers, final int width, final int height, final CardStateView revealedFace) {
         this.card = card;
         this.viewers = viewers;
         this.width = width;
         this.height = height;
-        this.imageKeyOverride = imageKeyOverride;
+        this.revealedFace = revealedFace;
         if (ImageCache.isSupportedImageSize(width, height)) {
-            BufferedImage image = imageKeyOverride != null
-                    ? ImageCache.scaleImage(imageKeyOverride, width, height, false, card)
-                    : ImageCache.getImageNoDefault(card, viewers, width, height);
-            if (image == null) {
-                String key = imageKeyOverride != null ? imageKeyOverride : card.getCurrentState().getImageKey(viewers);
+            final String key = getImageKey();
+            if (ImageCache.scaleImage(key, width, height, false, card) == null) {
                 Logger.debug("Fetch due to missing key: " + key + " for " + card);
                 fetcher.fetchImage(key, this);
             }
         }
     }
 
+    private String getImageKey() {
+        return revealedFace == null ? card.getCurrentState().getImageKey(viewers) : revealedFace.getImageKey();
+    }
+
     public BufferedImage getImage() {
-        if (imageKeyOverride != null) {
-            return ImageCache.scaleImage(imageKeyOverride, width, height, true, card);
-        }
-        return ImageCache.getImage(card, viewers, width, height);
+        return ImageCache.scaleImage(getImageKey(), width, height, true, card);
     }
 
     public abstract void onImageFetched();

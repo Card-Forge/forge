@@ -27,6 +27,7 @@ import forge.game.card.CardView;
 import forge.game.card.CardView.CardStateView;
 import forge.game.spellability.SpellAbilityView;
 import forge.game.trigger.WrappedAbility;
+import forge.gui.card.CardDetailUtil;
 import forge.item.IPaperCard;
 import forge.item.PaperCard;
 import forge.screens.match.CMatchUI;
@@ -36,7 +37,6 @@ import forge.toolbox.FLabel;
 import forge.toolbox.FList;
 import forge.toolbox.FPanel;
 import forge.toolbox.FScrollPane;
-import forge.util.CardTranslation;
 import forge.util.Localizer;
 import forge.view.FDialog;
 
@@ -221,17 +221,10 @@ public class DualListBox<T> extends FDialog {
         }
     }
 
-    /**
-     * A face-down card the local player may look at (e.g. exiled by Scroll Rack) would otherwise be
-     * listed as "Face-down card", leaving nothing to choose by.
-     */
     private String labelOf(final Object item) {
-        if (item instanceof CardView cv && cv.isFaceDown() && matchUI != null && matchUI.mayFlip(cv)) {
-            final CardStateView realState = cv.getAlternateState();
-            if (realState != null && !realState.getName().isEmpty()) {
-                return Localizer.getInstance().getMessage("lblViewableFaceDownCard",
-                        CardTranslation.getTranslatedName(realState.getName()), String.valueOf(cv.getHiddenId()));
-            }
+        if (item instanceof CardView card && card.isFaceDown()) {
+            final CardStateView face = CardDetailUtil.getViewableFaceDownState(card, matchUI);
+            return CardDetailUtil.formatFaceDownCard(card, face);
         }
         return String.valueOf(item);
     }

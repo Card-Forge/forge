@@ -564,8 +564,7 @@ public class DualCardBox extends FDialog {
             for (final CardView card : visible) {
                 CardPanel panel = getCardPanel(card.getId());
                 if (panel == null) {
-                    panel = new CardPanel(matchUI, card);
-                    panel.setShowViewableFaceDown(true);
+                    panel = new CardPanel(matchUI, card, true);
                     panel.setDisplayEnabled(true);
                 } else {
                     panel.setCard(card);

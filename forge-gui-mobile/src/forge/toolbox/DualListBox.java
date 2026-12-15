@@ -9,6 +9,15 @@ import com.badlogic.gdx.Input.Keys;
 import com.badlogic.gdx.utils.Align;
 
 import forge.Forge;
+import forge.Graphics;
+import forge.assets.FImageComplex;
+import forge.assets.FSkinColor;
+import forge.assets.FSkinFont;
+import forge.card.CardRenderer;
+import forge.game.card.CardView;
+import forge.game.card.CardView.CardStateView;
+import forge.gui.card.CardDetailUtil;
+import forge.screens.match.MatchController;
 import forge.toolbox.FEvent.FEventHandler;
 import forge.toolbox.FEvent.FEventType;
 
@@ -217,6 +226,25 @@ public class DualListBox<T> extends FDialog {
         private ChoiceList(Collection<T> items, final T typeItem, final FEventHandler onActivate0) {
             super(items != null ? items : new ArrayList<>(), typeItem); //handle null without crashing
             onActivate = onActivate0;
+        }
+
+        @Override
+        protected void drawCardItem(Graphics g, FSkinFont font, FSkinColor foreColor, CardView card, float x, float y, float w, float h) {
+            if (!card.isFaceDown()) {
+                super.drawCardItem(g, font, foreColor, card, x, y, w, h);
+                return;
+            }
+
+            final CardStateView face = CardDetailUtil.getViewableFaceDownState(card, MatchController.instance);
+            final CardStateView display = face == null ? card.getCurrentState() : face;
+            final float artHeight = h + 2 * FList.PADDING;
+            final float artWidth = artHeight * CardRenderer.CARD_ART_RATIO;
+            final FImageComplex art = CardRenderer.getAlternateCardArt(display.getImageKey(), display.isPlaneswalker());
+            if (art != null) {
+                g.drawImage(art, x - FList.PADDING, y - FList.PADDING, artWidth, artHeight);
+            }
+            g.drawText(CardDetailUtil.formatFaceDownCard(card, face), font, foreColor,
+                    x + artWidth, y, w - artWidth, h, true, Align.left, true);
         }
 
         protected void onItemActivate(Integer index, T value) {
