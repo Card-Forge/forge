@@ -7,6 +7,7 @@ import com.badlogic.gdx.graphics.g2d.GlyphLayout.GlyphRun;
 import com.badlogic.gdx.utils.Array;
 import com.badlogic.gdx.utils.FloatArray;
 
+//mirrors GlyphLayout without its shared run pool, which is not thread safe
 final class FTextScale {
     private static final float EPSILON = 0.0001f; //the same as in GlyphLayout
     private static final int NO_TAG = -1, ESCAPED_BRACKET = -2;
@@ -32,13 +33,71 @@ final class FTextScale {
         return SCRATCH.get();
     }
 
-    //setScale multiplies the metrics, so lock data from here until done reading them
-    static void applyScale(final BitmapFontData data, final float scale) {
-        synchronized (data) {
-            if (data.scaleX != scale) {
-                data.setScale(scale);
+    //a scaled copy of the metrics and glyphs, as setScale on a shared data would change it for all its users
+    static BitmapFontData scaledCopy(final BitmapFontData source, final float scale) {
+        final BitmapFontData copy = new BitmapFontData();
+        copy.name = source.name;
+        copy.imagePaths = source.imagePaths;
+        copy.fontFile = source.fontFile;
+        copy.flipped = source.flipped;
+        copy.padTop = source.padTop;
+        copy.padRight = source.padRight;
+        copy.padBottom = source.padBottom;
+        copy.padLeft = source.padLeft;
+        copy.lineHeight = source.lineHeight;
+        copy.capHeight = source.capHeight;
+        copy.ascent = source.ascent;
+        copy.descent = source.descent;
+        copy.down = source.down;
+        copy.blankLineScale = source.blankLineScale;
+        copy.scaleX = source.scaleX;
+        copy.scaleY = source.scaleY;
+        copy.markupEnabled = source.markupEnabled;
+        copy.cursorX = source.cursorX;
+        copy.spaceXadvance = source.spaceXadvance;
+        copy.xHeight = source.xHeight;
+        copy.breakChars = source.breakChars;
+        copy.xChars = source.xChars;
+        copy.capChars = source.capChars;
+        for (int page = 0; page < source.glyphs.length; page++) {
+            final Glyph[] glyphs = source.glyphs[page];
+            if (glyphs == null) {
+                continue;
+            }
+            copy.glyphs[page] = new Glyph[glyphs.length];
+            for (int i = 0; i < glyphs.length; i++) {
+                if (glyphs[i] != null) {
+                    copy.glyphs[page][i] = copyOf(glyphs[i]);
+                }
             }
         }
+        if (source.missingGlyph != null) {
+            final Glyph same = copy.getGlyph((char) source.missingGlyph.id);
+            copy.missingGlyph = same != null && source.getGlyph((char) source.missingGlyph.id) == source.missingGlyph
+                    ? same : copyOf(source.missingGlyph);
+        }
+        copy.setScale(scale);
+        return copy;
+    }
+
+    private static Glyph copyOf(final Glyph source) {
+        final Glyph copy = new Glyph();
+        copy.id = source.id;
+        copy.srcX = source.srcX;
+        copy.srcY = source.srcY;
+        copy.width = source.width;
+        copy.height = source.height;
+        copy.u = source.u;
+        copy.v = source.v;
+        copy.u2 = source.u2;
+        copy.v2 = source.v2;
+        copy.xoffset = source.xoffset;
+        copy.yoffset = source.yoffset;
+        copy.xadvance = source.xadvance;
+        copy.kerning = source.kerning; //not changed after loading
+        copy.fixedWidth = source.fixedWidth;
+        copy.page = source.page;
+        return copy;
     }
 
     //leaves width and height in size, wrapWidth is only used when wrap is set
