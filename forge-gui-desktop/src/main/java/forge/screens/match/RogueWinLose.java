@@ -4,12 +4,15 @@ import forge.game.GameView;
 import forge.gamemodes.rogue.RogueMetaProgress;
 import forge.gamemodes.rogue.RogueWinLoseController;
 import forge.gamemodes.rogue.flow.RogueFlow;
+import forge.gui.FThreads;
 import forge.gui.framework.EDocID;
 import forge.localinstance.skin.FSkinProp;
 import forge.screens.home.CHomeUI;
 import forge.screens.home.rogue.CSubmenuRogueMap;
 import forge.screens.home.rogue.RogueUIHelper;
+import forge.toolbox.FOptionPane;
 import forge.util.Localizer;
+import org.tinylog.Logger;
 
 /**
  * Win/Lose handler for Rogue Commander mode.
@@ -87,11 +90,28 @@ public class RogueWinLose extends ControlWinLose {
     }
 
     private void leaveWinLose(boolean goEndless) {
-        flow.resultLeft(controller, goEndless);
-        if (flow.run() != null) {
-            CHomeUI.SINGLETON_INSTANCE.itemClick(EDocID.HOME_ROGUEMAP);
-        }
+        Runnable leave = () -> {
+            flow.resultLeft(controller, goEndless);
+            FThreads.invokeInEdtAndWait(() -> {
+                if (flow.run() != null) {
+                    CHomeUI.SINGLETON_INSTANCE.itemClick(EDocID.HOME_ROGUEMAP);
+                }
+                super.actionOnQuit();
+            });
+        };
 
-        super.actionOnQuit();
+        if (goEndless) {
+            FThreads.invokeInBackgroundThread(() -> {
+                try {
+                    leave.run();
+                } catch (RuntimeException e) {
+                    Logger.error(e, "Could not continue Rogue Commander run in Endless Mode");
+                    FThreads.invokeInEdtLater(() -> FOptionPane.showErrorDialog(
+                        localizer.getMessage("lblRogueStepFailedNoRun"), localizer.getMessage("lblRogueCommander")));
+                }
+            });
+        } else {
+            leave.run();
+        }
     }
 }

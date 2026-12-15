@@ -52,6 +52,8 @@ public class RogueMapView extends FScrollPane {
     private float raySpin;
     private boolean raysTurning;
     private RogueRun run;
+    /** The path used to build the tiles, retained while Endless replaces the run's path. */
+    private RoguePath path;
     private Set<Integer> open = Set.of();
     private final Set<RoguePathNode> live = new HashSet<>();
     private final List<NodeTile> tiles = new ArrayList<>();
@@ -119,15 +121,15 @@ public class RogueMapView extends FScrollPane {
     /** Reads the path; call while the flow is idle or asking. */
     public void setRun(RogueRun run, Set<Integer> open) {
         this.run = run;
+        this.path = run == null ? null : run.getPath();
         this.open = open;
         clear();
         tiles.clear();
         live.clear();
         lastCompleted = null;
-        if (run == null || run.getPath() == null) {
+        if (path == null) {
             return;
         }
-        RoguePath path = run.getPath();
         for (RoguePathNode node : path.getNodes()) {
             if (node.isCompleted()) {
                 lastCompleted = node;
@@ -171,11 +173,11 @@ public class RogueMapView extends FScrollPane {
 
     @Override
     protected ScrollBounds layoutAndGetScrollBounds(float visibleWidth, float visibleHeight) {
-        if (run == null || run.getPath() == null) {
+        if (path == null) {
             return new ScrollBounds(visibleWidth, visibleHeight);
         }
         float fit = Math.min(1, visibleWidth / fullWidth());
-        float fullHeight = (run.getPath().getMaxRow() + 1) * rowStep() + 30 * RogueLook.unit();
+        float fullHeight = (path.getMaxRow() + 1) * rowStep() + 30 * RogueLook.unit();
         float all = Math.min(fit, visibleHeight / fullHeight);
         zoom = fit + (all - fit) * Interpolation.smooth.apply(wholeness);
         ScrollBounds[] bounds = new ScrollBounds[1];
@@ -185,7 +187,6 @@ public class RogueMapView extends FScrollPane {
 
     /** The widest row at full size, with a margin at each side. */
     private float fullWidth() {
-        RoguePath path = run.getPath();
         int widest = 1;
         for (int row = 0; row <= path.getMaxRow(); row++) {
             widest = Math.max(widest, path.getNodesInRow(row).size());
@@ -195,7 +196,6 @@ public class RogueMapView extends FScrollPane {
     }
 
     private ScrollBounds layout(float visibleWidth, float visibleHeight) {
-        RoguePath path = run.getPath();
         float u = RogueLook.unit();
         float tw = (Forge.isLandscapeMode() ? 70 : 55) * u;
         float th = (Forge.isLandscapeMode() ? 46 : 52) * u;
@@ -243,11 +243,10 @@ public class RogueMapView extends FScrollPane {
 
     @Override
     protected void drawBackground(Graphics g) {
-        if (run == null) {
+        if (path == null) {
             return;
         }
         drawBossLight(g);
-        RoguePath path = run.getPath();
         for (NodeTile from : tiles) {
             for (RoguePathNode next : path.getReachableNodes(from.node)) {
                 NodeTile to = tiles.get(path.getNodes().indexOf(next));
@@ -344,8 +343,8 @@ public class RogueMapView extends FScrollPane {
             facesRun = new WeakReference<>(run);
             faceUp.clear();
             turning.clear();
-            for (int i = 0; i < run.getPath().getNodeCount(); i++) {
-                if (run.getPath().getNode(i) instanceof NodePlanebound p && !run.getPath().isFaceDown(run, p)) {
+            for (int i = 0; i < path.getNodeCount(); i++) {
+                if (path.getNode(i) instanceof NodePlanebound p && !path.isFaceDown(run, p)) {
                     faceUp.add(i);
                 }
             }
@@ -391,7 +390,7 @@ public class RogueMapView extends FScrollPane {
             boolean chosen = inspected >= 0 ? index == inspected : node == run.getCurrentNode();
             float alpha = node.isCompleted() ? 0.75f : live.contains(node) ? 1 : 0.38f;
             if (node instanceof NodePlanebound plane) {
-                float turn = turned(index, run.getPath().isFaceDown(run, plane));
+                float turn = turned(index, path.isFaceDown(run, plane));
                 if (turn > 0 && turn < 1) {
                     drawTurning(g, plane, turn, alpha);
                     return;
@@ -443,7 +442,7 @@ public class RogueMapView extends FScrollPane {
             float tw = getWidth();
             float th = getHeight();
             float art = th - 23 * u;
-            boolean down = run.getPath().isFaceDown(run, plane);
+            boolean down = path.isFaceDown(run, plane);
             Color ink = new Color(0.12f, 0.1f, 0.08f, Math.max(alpha, 0.5f));
             if (here || chosen) {
                 g.fillRect(chosen ? RogueLook.INK : new Color(0.12f, 0.1f, 0.08f, 0.45f), -4 * u, -4 * u, tw + 8 * u, th + 8 * u);
@@ -459,7 +458,7 @@ public class RogueMapView extends FScrollPane {
             }
             RogueLook.fit(g, down ? "???" : plane.getRoguePlanebound().planeName(), u, art - 0.5f * u, 0.85f, ink, tw - 2 * u, Align.center);
             RogueLook.item(g, "Life", 2 * u, th - 11.5f * u, 10 * u);
-            RogueLook.text(g, String.valueOf(plane.getPlaneboundLife(run.getPath().countPlaneboundRowsUpTo(plane.getRowIndex()))),
+            RogueLook.text(g, String.valueOf(plane.getPlaneboundLife(path.countPlaneboundRowsUpTo(plane.getRowIndex()))),
                 13 * u, th - 12.5f * u, 0.85f, ink);
             float ix = tw - 11 * u;
             float iy = th - 12 * u;
