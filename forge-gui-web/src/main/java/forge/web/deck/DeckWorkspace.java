@@ -285,6 +285,7 @@ public final class DeckWorkspace implements IHasForgeLog {
             case remove -> editor.remove(e.name(), from, Math.max(1, e.count()));
             case move -> editor.move(e.name(), from, to, Math.max(1, e.count()));
             case commander -> editor.makeCommander(e.name(), e.from());
+            case partner -> editor.makePartner(e.name(), e.from());
             case printings -> editor.setPrintings(e.name(), from, counts(e.printings()));
             case lands -> editor.setLands(counts(e.lands()));
             case foil -> editor.toggleFoil(e.name(), from);

@@ -266,6 +266,15 @@ public final class DeckEditor {
 
     /** Makes a card the commander, from a section of the deck or, when from is null, from the catalogue. A commander it replaces goes to the main deck, or back to the pool in Commander Draft. */
     String makeCommander(final String name, final DeckSection from) {
+        return placeLeader(name, from, false);
+    }
+
+    /** Adds a card to the commanders beside the current one, as the desktop editor's partner action does. */
+    String makePartner(final String name, final DeckSection from) {
+        return placeLeader(name, from, true);
+    }
+
+    private String placeLeader(final String name, final DeckSection from, final boolean partner) {
         final DeckFormat df = check.deckFormat();
         if (!df.hasCommander()) {
             return Localizer.getInstance().getMessage("lblWebCardMenuOnlyCommanderFormats");
@@ -288,6 +297,9 @@ public final class DeckEditor {
         if (commanders.countByName(name) > 0) {
             return Localizer.getInstance().getMessage("lblWebEditorAlreadyCommander", String.valueOf(name));
         }
+        if (partner && df.getPartnerableCommander(deck, card, Legality.enforced()) == null) {
+            return Localizer.getInstance().getMessage("lblWebEditorCannotPartner", String.valueOf(name));
+        }
         if (source == null && !commanderDraft()) {
             final String limit = overLimit(card, 1);
             if (limit != null) {
@@ -296,7 +308,7 @@ public final class DeckEditor {
         }
         return change(name, () -> {
             // Before the card leaves the pool, which the Commander Draft partner rule reads
-            placeCommander(card, commanders);
+            placeCommander(card, commanders, partner);
             if (source != null) {
                 source.remove(card, 1);
             }
@@ -500,11 +512,13 @@ public final class DeckEditor {
         final List<PaperCard> leaders = Legality.commanders(deck, check);
         final Legality.Result legality = Legality.check(deck, check);
         final boolean wanted = df.hasCommander() && (leaders.isEmpty() || (df.hasSignatureSpell() && deck.getSignatureSpell() == null));
+        // Real partners already pair through makeCommander, so the partner action is only needed when legality is off
+        final boolean anyPartner = !Legality.enforced() && df.hasCommander() && !df.hasSignatureSpell() && !deck.getCommanders().isEmpty();
         final int most = planar() ? 1 : df.getMaxCardCopies();
         return new EditorState(deck.getName(), check.label(), check.format(),
                 check.pool() == null ? null : check.pool().getName(), check.unrestricted(),
                 target instanceof Device, copyOf,
-                CardCatalog.cards(deck.get(DeckSection.Commander), legality), df.hasCommander(), wanted, most == Integer.MAX_VALUE ? null : most,
+                CardCatalog.cards(deck.get(DeckSection.Commander), legality), df.hasCommander(), wanted, anyPartner, most == Integer.MAX_VALUE ? null : most,
                 Legality.identityLetters(leaders),
                 CardCatalog.groups(planar() ? deck.getOrCreate(DeckSection.Planes) : deck.getMain(), legality),
                 CardCatalog.cards(deck.get(DeckSection.Sideboard), legality), lands(),
@@ -639,8 +653,8 @@ public final class DeckEditor {
         }
     }
 
-    /** Puts a card in the command zone as desktop's editors do. A partner joins the commander, any other card replaces it, and in Oathbreaker each slot holds one card. Desktop keeps a copy of this rule in each of its editors, so there is no shared one to call. */
-    private void placeCommander(final PaperCard card, final CardPool commanders) {
+    /** Puts a card in the command zone as desktop's editors do. A partner, or any card the partner action adds, joins the commander, any other card replaces it, and in Oathbreaker each slot holds one card. Desktop keeps a copy of this rule in each of its editors, so there is no shared one to call. */
+    private void placeCommander(final PaperCard card, final CardPool commanders, final boolean join) {
         if (check.format() == GameType.Oathbreaker) {
             final boolean oathbreaker = card.getRules().canBeOathbreaker();
             final PaperCard sameSlot = commanders.find(c -> c.getRules().canBeOathbreaker() == oathbreaker);
@@ -648,7 +662,7 @@ public final class DeckEditor {
                 deck.getMain().add(sameSlot, commanders.count(sameSlot));
                 commanders.remove(sameSlot, commanders.count(sameSlot));
             }
-        } else if (commanders.countAll() > 0) {
+        } else if (!join && commanders.countAll() > 0) {
             final List<PaperCard> existing = commanders.toFlatList();
             final boolean partner = existing.size() == 1 && (card.getRules().canBePartnerCommander()
                     && existing.get(0).getRules().canBePartnerCommanders(card.getRules())
