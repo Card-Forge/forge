@@ -798,17 +798,17 @@ public class DeckgenUtil {
         }
 
         final List<PaperCard> result = new ArrayList<>();
-        final Set<String> prospectiveDeckNames = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        Set<String> prospectiveDeckNames = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
         prospectiveDeckNames.addAll(CommanderBracketCalculator.getCardNames(commander));
         prospectiveDeckNames.addAll(CommanderBracketCalculator.getCardNames(selectedPartner));
         for (final PaperCard card : cards) {
-            final Set<String> addedNames = CommanderBracketCalculator.getCardNames(card);
-            addedNames.removeAll(prospectiveDeckNames);
-            prospectiveDeckNames.addAll(addedNames);
-            if (CommanderBracketCalculator.calculate(prospectiveDeckNames).getBracket() <= maxBracket) {
+            final Set<String> cardNames = CommanderBracketCalculator.getCardNames(card);
+            final Set<String> candidateDeckNames = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+            candidateDeckNames.addAll(prospectiveDeckNames);
+            candidateDeckNames.addAll(cardNames);
+            if (CommanderBracketCalculator.calculate(candidateDeckNames).getBracket() <= maxBracket) {
                 result.add(card);
-            } else {
-                prospectiveDeckNames.removeAll(addedNames);
+                prospectiveDeckNames = candidateDeckNames;
             }
         }
         return result;
