@@ -49,6 +49,7 @@ import java.awt.RenderingHints;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.awt.image.BufferedImage;
+import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URL;
@@ -92,6 +93,7 @@ final class LauncherFrame extends JFrame {
     private static final String USER_DIR_HOLDS = "decks, preferences and saves";
     private static final String CONTENT_DIR_HOLDS = "downloaded card images";
     private static final String CUSTOM_FOLDER = "You chose this folder, so it may hold other files. Open it to delete what you no longer need.";
+    private static final String NO_RELEASE = "No release can be installed by the launcher yet, so Snapshot is chosen.";
 
     private final boolean editableFolder;
     private final List<String> restartCommand;
@@ -861,6 +863,12 @@ final class LauncherFrame extends JFrame {
                 try {
                     get();
                 } catch (Exception e) {
+                    if (e.getCause() instanceof FileNotFoundException && channelBox.getSelectedIndex() == 0) {
+                        // the channel box's listener loads the snapshot instead
+                        channelBox.setSelectedIndex(1);
+                        channelDescription.setText(NO_RELEASE);
+                        return;
+                    }
                     releaseError = rootMessage(e);
                     footer.setText("Could not read the release: " + releaseError);
                     installed = newInstalled;
