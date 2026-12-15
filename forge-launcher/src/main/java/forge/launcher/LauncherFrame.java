@@ -88,7 +88,8 @@ final class LauncherFrame extends JFrame {
     private static final List<Client> CLIENTS = List.of(
             new Client(ReleaseModules.DESKTOP, "Forge", "forge", "res/skins/default/hd_logo.png"),
             new Client(ReleaseModules.MOBILE, "Forge Adventure", "forge-adventure", "res/skins/default/adv_logo.png"),
-            new Client(ReleaseModules.EDITOR, "Adventure editor", "adventure-editor", null));
+            new Client(ReleaseModules.EDITOR, "Adventure editor", "adventure-editor", null),
+            new Client(ReleaseModules.WEB, "Forge Web", "forge-web", null));
     private static final String USER_DIR_HOLDS = "decks, preferences and saves";
     private static final String CONTENT_DIR_HOLDS = "downloaded card images";
     private static final String CUSTOM_FOLDER = "You chose this folder, so it may hold other files. Open it to delete what you no longer need.";
@@ -1168,7 +1169,7 @@ final class LauncherFrame extends JFrame {
             return restartCommand;
         }
         boolean windows = Integration.WINDOWS;
-        for (String script : List.of("forge", "forge-adventure")) {
+        for (String script : List.of("forge", "forge-adventure", "forge-web")) {
             Path exe = installDir.resolve(script + ".exe");
             Path sh = installDir.resolve(script + ".sh");
             if (windows && Files.isRegularFile(exe)) {
