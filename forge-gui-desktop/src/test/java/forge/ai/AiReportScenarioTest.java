@@ -1,5 +1,9 @@
 package forge.ai;
 
+import java.util.Set;
+import java.util.Collections;
+import java.util.HashSet;
+import forge.game.mana.ManaCostBeingPaid;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -8,11 +12,15 @@ import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import forge.card.mana.ManaAtom;
 import forge.game.ability.AbilityKey;
 import forge.game.ability.AbilityUtils;
 import forge.game.ability.ApiType;
 import forge.game.card.CardLists;
 import forge.game.cost.Cost;
+import forge.game.cost.CostSacrifice;
+import forge.game.cost.CostTapType;
+import forge.game.mana.Mana;
 import org.testng.AssertJUnit;
 import org.testng.SkipException;
 import org.testng.annotations.AfterClass;
@@ -29,6 +37,7 @@ import forge.game.Game;
 import forge.game.GameObject;
 import forge.game.card.Card;
 import forge.game.card.CardCollection;
+import forge.game.combat.CombatUtil;
 import forge.game.card.CounterEnumType;
 import forge.game.card.CounterType;
 import forge.game.combat.Combat;
@@ -36,6 +45,7 @@ import forge.game.keyword.Keyword;
 import forge.game.keyword.KeywordInterface;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
+import forge.game.spellability.AbilitySub;
 import forge.game.spellability.SpellAbility;
 import forge.game.zone.ZoneType;
 import forge.util.collect.FCollection;
@@ -566,6 +576,79 @@ public class AiReportScenarioTest extends AITest {
         c.game.getTriggerHandler().runWaitingTriggers();
         c.game.getStack().addAllTriggeredAbilitiesToStack();
         return c.game.getStack().isEmpty() ? "setup: the Smothering Tithe trigger never reached the stack" : null;
+    }
+
+    /**
+     * Peace in Our Time's beginning-of-combat trigger is dispatched through the trigger handler. If the AI declines the
+     * optional draw, Forge does not put that trigger ability onto the stack, so the trigger activation is checked separately.
+     * @return null when the trigger fired and the AI drew (or declined to draw) as expected
+     */
+    private static String peaceTrigger(final Ctx c, final boolean shouldDraw) {
+        if (c.game.getCombat() != null && !c.game.getCombat().getAttackers().isEmpty()) {
+            return "setup: the beginning-of-combat choice must be made before attackers are declared";
+        }
+        final Card peace = c.ai.getGame().getCardsIn(ZoneType.Battlefield).stream()
+                .filter(k -> k.getName().equals("Peace in Our Time")).findFirst().orElseThrow();
+        final int hand = c.ai.getCardsIn(ZoneType.Hand).size();
+        final int counters = peace.getCounters(CounterEnumType.PEACE);
+        final forge.game.trigger.Trigger beginCombat = peace.getTriggers().stream()
+                .filter(t -> t.getMode() == forge.game.trigger.TriggerType.Phase && "BeginCombat".equals(t.getParam("Phase")))
+                .findFirst().orElseThrow();
+        beginCombat.ensureAbility();
+        final int triggerRuns = beginCombat.getActivationsThisTurn();
+        c.decisions++; // resolveAll orders the queued optional trigger through PlayerControllerAi, even when it declines it
+        c.game.getTriggerHandler().runTrigger(forge.game.trigger.TriggerType.Phase, AbilityKey.mapFromPlayer(c.ai), false);
+        if (beginCombat.getActivationsThisTurn() == triggerRuns) {
+            return "setup: the beginning-of-combat trigger did not fire";
+        }
+        c.resolveAll();
+        final boolean drew = c.ai.getCardsIn(ZoneType.Hand).size() > hand;
+        final boolean counted = peace.getCounters(CounterEnumType.PEACE) > counters;
+        if (drew != counted) {
+            return "the card and the peace counter went together wrongly: drew=" + drew + " counter=" + counted;
+        }
+        if (drew == shouldDraw) {
+            return null;
+        }
+        return shouldDraw ? "declined the card although the attack it gives up is small or the counter wins" : "took the card" + c.trace;
+    }
+
+    /**
+     * The only mana source of the player is a Mishra's Factory: its own mana ability has to be chosen to animate it,
+     * and the creature that results is tapped, so it can neither attack nor block.
+     * @return null when the forecast shows exactly that
+     */
+    private static String factoryPaysForItself(final Ctx c, final Player owner) {
+        final Card factory = owner.getCardsIn(ZoneType.Battlefield).stream()
+                .filter(k -> "Mishra's Factory".equals(k.getName())).findFirst().orElseThrow();
+        final SpellAbility animate = animateAbility(factory);
+        animate.setActivatingPlayer(owner);
+        final List<SpellAbility> payment = ComputerUtilMana.getManaAbilitiesToPayWithHost(
+                ComputerUtilMana.calculateManaCost(animate.getPayCosts(), animate, owner, true, 0, false),
+                animate, owner, false, new CardCollection(), null, new CardCollection(), new CardCollection(), 0);
+        if (payment == null || payment.size() != 1 || !payment.get(0).isManaAbility()
+                || payment.get(0).getHostCard() != factory) {
+            return "the Factory's own mana ability was not selected to pay: " + payment;
+        }
+        final Card projected = AiAttackController.getPotentialCombatCreatures(owner).stream()
+                .filter(k -> k.isCreature() && "Mishra's Factory".equals(k.getName())).findFirst().orElse(null);
+        if (projected == null) {
+            return "the animated Factory is missing from the forecast";
+        }
+        final Player enemy = owner.getWeakestOpponent();
+        if (!projected.isTapped() || CombatUtil.canAttack(projected, enemy) || CombatUtil.canBlock(projected)) {
+            return "a Factory that paid for itself must not be able to attack or block";
+        }
+        return null;
+    }
+
+    private static SpellAbility animateAbility(final Card card) {
+        for (final SpellAbility sa : card.getSpellAbilities()) {
+            if (sa.getApi() == ApiType.Animate) {
+                return sa;
+            }
+        }
+        throw new AssertionError(card + " has no animate ability");
     }
 
     private static boolean hasTreasure(final Ctx c) {
@@ -2455,6 +2538,213 @@ public class AiReportScenarioTest extends AITest {
         l.add(new Scenario("attack-deal-assign-as-unblocked", "An attacker that assigns damage as unblocked still hits the player when blocked", Fid.APPROX, "END_OF_TURN", false,
                 c -> { c.opp.setLife(5, null); c.bf("Thorn Elemental", c.ai); c.bf("Grizzly Bears", c.opp); },
                 c -> AttackRestrictionDeal.worthTaking(c.ai, c.opp) ? "damage-as-unblocked was incorrectly treated as stopped by a blocker" : null));
+        // ---- Peace in Our Time: the real beginning-of-combat trigger fires on the AI's turn and the AI answers "may draw"
+        final java.util.function.BiFunction<Integer, Boolean, Setup> peaceBoard = (peaceCounters, aiOwnsPeace) -> c -> {
+            c.lib("Plains", 10, c.ai);
+            c.counters(c.bf("Peace in Our Time", aiOwnsPeace ? c.ai : c.opp), CounterEnumType.PEACE, peaceCounters);
+        };
+        l.add(new Scenario("peace-lethal-attack", "Peace in Our Time: three Hill Giants against 5 life is lethal, so the AI does not take the card", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> { peaceBoard.apply(0, false).run(c); c.opp.setLife(5, null); c.bf("Hill Giant", 3, c.ai); },
+                c -> peaceTrigger(c, false)));
+        l.add(new Scenario("peace-real-attack", "Peace in Our Time: three Hill Giants against 20 life is the plan, so the AI does not take the card", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> { peaceBoard.apply(0, false).run(c); c.bf("Hill Giant", 3, c.ai); },
+                c -> peaceTrigger(c, false)));
+        l.add(new Scenario("peace-small-attack", "Peace in Our Time: a lone Grizzly Bears is not worth giving up a card for, so the AI draws", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> { peaceBoard.apply(0, false).run(c); c.bf("Grizzly Bears", c.ai); },
+                c -> peaceTrigger(c, true)));
+        l.add(new Scenario("peace-opponents-twelfth-counter", "Peace in Our Time: the draw would put the twelfth counter on the opponent's enchantment, so the AI does not take it", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> { peaceBoard.apply(11, false).run(c); c.bf("Grizzly Bears", c.ai); },
+                c -> peaceTrigger(c, false)));
+        l.add(new Scenario("peace-opponents-eleventh-counter", "Peace in Our Time: control, the eleventh counter on the opponent's enchantment is still fine to give", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> { peaceBoard.apply(10, false).run(c); c.bf("Grizzly Bears", c.ai); },
+                c -> peaceTrigger(c, true)));
+        l.add(new Scenario("peace-own-twelfth-counter", "Peace in Our Time: the draw is the AI's own twelfth counter, so it takes the card even though it would rather attack", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> { peaceBoard.apply(11, true).run(c); c.bf("Hill Giant", 3, c.ai); },
+                c -> peaceTrigger(c, true)));
+        l.add(new Scenario("peace-own-twelfth-counter-lethal", "Peace in Our Time: a lethal attack still beats the AI's own twelfth counter", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> { peaceBoard.apply(11, true).run(c); c.opp.setLife(5, null); c.bf("Hill Giant", 3, c.ai); },
+                c -> peaceTrigger(c, false)));
+        l.add(new Scenario("peace-commander-damage-lethal", "Peace in Our Time: a commander that has dealt 19 damage already kills with 3 more, whatever the life total", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> { peaceBoard.apply(0, false).run(c); c.game.getRules().addAppliedVariant(forge.game.GameType.Commander); c.opp.setLife(40, null);
+                       final Card giant = c.bf("Hill Giant", c.ai); giant.setCommander(true); c.opp.addCommanderDamage(giant, 19); },
+                c -> peaceTrigger(c, false)));
+        l.add(new Scenario("peace-commander-infect-damage-lethal", "Peace in Our Time: 18 previous commander damage plus 3 Infect damage is lethal without reaching the poison limit", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> { peaceBoard.apply(0, false).run(c); c.game.getRules().addAppliedVariant(forge.game.GameType.Commander); c.opp.setLife(40, null);
+                       final Card giant = c.bf("Hill Giant", c.ai); giant.addIntrinsicKeyword("Infect"); giant.setCommander(true);
+                       c.opp.addCommanderDamage(giant, 18); },
+                c -> peaceTrigger(c, false)));
+        l.add(new Scenario("peace-commander-trample-attack-trigger-lethal", "Peace in Our Time: a blocked trampling commander gets its predicted attack-trigger bonus before commander damage is checked", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> {
+                    peaceBoard.apply(0, false).run(c);
+                    c.game.getRules().addAppliedVariant(forge.game.GameType.Commander);
+                    c.opp.setLife(40, null);
+                    final Card commander = c.bf("Grizzly Bears", c.ai);
+                    commander.addIntrinsicKeyword("Trample");
+                    commander.setCommander(true);
+                    c.opp.addCommanderDamage(commander, 19);
+                    // Renegade Warlord's battle cry gives other attacking creatures +1/+0. It is a legal,
+                    // zero-power attacker here, so its trigger helps the commander without adding damage itself.
+                    final Card warlord = c.bf("Renegade Warlord", c.ai);
+                    warlord.addIntrinsicKeyword("Flying");
+                    warlord.setBasePower(0);
+                    c.bf("Memnite", c.opp);
+                },
+                c -> peaceTrigger(c, false)));
+        l.add(new Scenario("peace-trample-attack-trigger-life-lethal", "Peace in Our Time: a blocked trampler gets the attack-trigger bonus before ordinary life lethal is checked", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> {
+                    peaceBoard.apply(0, false).run(c);
+                    c.opp.setLife(3, null);
+                    final Card trampler = c.bf("Hill Giant", c.ai); // 3 power; battle cry makes 3 trample through a 1/1
+                    trampler.addIntrinsicKeyword("Trample");
+                    final Card warlord = c.bf("Renegade Warlord", c.ai);
+                    warlord.addIntrinsicKeyword("Flying");
+                    warlord.setBasePower(0);
+                    c.bf("Memnite", c.opp);
+                },
+                c -> peaceTrigger(c, false)));
+        l.add(new Scenario("peace-battle-only-trigger-not-counted-against-player",
+                "Peace in Our Time: a Battle-only attack pump is not predicted when attacking a player", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> {
+                    peaceBoard.apply(0, false).run(c);
+                    c.game.getRules().addAppliedVariant(forge.game.GameType.Commander);
+                    c.opp.setLife(40, null);
+                    final Card frontliner = c.bf("Thrashing Frontliner", c.ai);
+                    frontliner.setCommander(true);
+                    c.opp.addCommanderDamage(frontliner, 19);
+                    c.bf("Memnite", c.opp);
+                },
+                c -> peaceTrigger(c, true)));
+        l.add(new Scenario("peace-player-opponent-trigger-counted",
+                "Peace in Our Time: an attack trigger restricted to an opponent player is included in the lethal estimate", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> {
+                    peaceBoard.apply(0, false).run(c);
+                    c.opp.setLife(3, null);
+                    final Card commander = c.bf("Grizzly Bears", c.ai);
+                    commander.addIntrinsicKeyword("Trample");
+                    commander.setCommander(true);
+                    final Card gahiji = c.bf("Gahiji, Honored One", c.ai);
+                    gahiji.setTapped(true); // its trigger still applies, but Gahiji itself is not an attacker
+                    c.bf("Memnite", c.opp);
+                },
+                c -> peaceTrigger(c, false)));
+        l.add(new Scenario("peace-blocked-trampler-ignores-attacker-unblocked-pump",
+                "Peace in Our Time: a blocked trampler does not receive an AttackerUnblocked pump", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> {
+                    peaceBoard.apply(0, false).run(c);
+                    c.opp.setLife(3, null);
+                    final Card dwellers = c.bf("Murk Dwellers", c.ai);
+                    dwellers.addIntrinsicKeyword("Trample");
+                    c.bf("Memnite", c.opp);
+                },
+                c -> peaceTrigger(c, true)));
+        l.add(new Scenario("peace-zero-power-unblocked-pump-is-lethal",
+                "Peace in Our Time: a zero power attacker is lethal through its AttackerUnblocked pump", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> {
+                    peaceBoard.apply(0, false).run(c);
+                    c.opp.setLife(2, null);
+                    c.bf("Murk Dwellers", c.ai).setBasePower(0); // only the unblocked pump deals damage
+                },
+                c -> peaceTrigger(c, false)));
+        l.add(new Scenario("peace-zero-power-unblocked-pump-blocked",
+                "Peace in Our Time: control: blocked, the zero power attacker gets no pump", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> {
+                    peaceBoard.apply(0, false).run(c);
+                    c.opp.setLife(2, null);
+                    c.bf("Murk Dwellers", c.ai).setBasePower(0); // only the unblocked pump deals damage
+                    c.bf("Memnite", c.opp);
+                },
+                c -> peaceTrigger(c, true)));
+        l.add(new Scenario("peace-phased-out-blocker-does-not-stop-lethal-attack",
+                "Peace in Our Time: a phased-out creature cannot block the AI's lethal attack", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> {
+                    peaceBoard.apply(0, false).run(c);
+                    c.opp.setLife(3, null);
+                    c.bf("Hill Giant", c.ai);
+                    c.bf("Grizzly Bears", c.opp).setPhasedOut(c.opp);
+                },
+                c -> peaceTrigger(c, false)));
+        l.add(new Scenario("peace-animated-factory-blocks-lethal-attack",
+                "Peace in Our Time: an opponent's animated Mishra's Factory can block the predicted lethal attack when another land pays", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> {
+                    peaceBoard.apply(0, false).run(c);
+                    c.opp.setLife(3, null);
+                    c.bf("Hill Giant", c.ai);
+                    c.bf("Mishra's Factory", c.opp);
+                    c.bf("Mountain", c.opp); // pay for animation without tapping the Factory
+                },
+                c -> {
+                    final Card factory = AiAttackController.getPotentialCombatCreatures(c.opp).stream()
+                            .filter(k -> k.isCreature() && "Mishra's Factory".equals(k.getName()))
+                            .findFirst().orElse(null);
+                    return factory == null || factory.isTapped()
+                            ? "setup: the Factory should be available as an untapped blocker" : peaceTrigger(c, true);
+                }));
+        l.add(new Scenario("peace-animated-factory-taps-itself-to-block",
+                "Peace in Our Time: a Factory with no other mana source is not an available blocker", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> {
+                    peaceBoard.apply(0, false).run(c);
+                    c.opp.setLife(3, null);
+                    c.bf("Hill Giant", c.ai);
+                    c.bf("Mishra's Factory", c.opp); // the opponent's only mana source
+                },
+                c -> {
+                    final String failure = factoryPaysForItself(c, c.opp);
+                    return failure != null ? failure : peaceTrigger(c, false);
+                }));
+        l.add(new Scenario("peace-animated-factory-can-attack-this-turn",
+                "Peace in Our Time: the AI includes its own animated Mishra's Factory in the current-turn attack when another land pays", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> {
+                    peaceBoard.apply(0, false).run(c);
+                    c.opp.setLife(2, null);
+                    c.bf("Mishra's Factory", c.ai);
+                    c.bf("Mountain", c.ai); // pay for animation without tapping the Factory
+                },
+                c -> {
+                    final Card factory = AiAttackController.getPotentialCombatCreatures(c.ai).stream()
+                            .filter(k -> k.isCreature() && "Mishra's Factory".equals(k.getName()))
+                            .findFirst().orElse(null);
+                    return factory == null || factory.isTapped()
+                            ? "setup: the Factory should be available as an untapped attacker" : peaceTrigger(c, false);
+                }));
+        l.add(new Scenario("peace-animated-factory-taps-itself-to-attack",
+                "Peace in Our Time: a Factory with no other mana source is not an available attacker", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> {
+                    peaceBoard.apply(0, false).run(c);
+                    c.opp.setLife(2, null);
+                    c.bf("Mishra's Factory", c.ai); // the AI's only mana source
+                },
+                c -> {
+                    final String failure = factoryPaysForItself(c, c.ai);
+                    return failure != null ? failure : peaceTrigger(c, true);
+                }));
+        l.add(new Scenario("peace-nonlethal-infect", "Peace in Our Time: 8 Infect damage against 1 poison counter is not lethal but is worth more than a card", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> { peaceBoard.apply(0, false).run(c); c.opp.setLife(40, null); c.opp.setCounters(CounterEnumType.POISON, 1);
+                       final Card giant = c.bf("Hill Giant", c.ai); giant.addIntrinsicKeyword("Infect"); giant.setBasePower(8); },
+                c -> peaceTrigger(c, false)));
+        l.add(new Scenario("peace-small-infect", "Peace in Our Time: control, 2 Infect damage is a small attack, so the AI draws", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> { peaceBoard.apply(0, false).run(c); c.opp.setLife(40, null);
+                       final Card bears = c.bf("Grizzly Bears", c.ai); bears.addIntrinsicKeyword("Infect"); },
+                c -> peaceTrigger(c, true)));
+        l.add(new Scenario("peace-commander-damage-progress", "Peace in Our Time: 3 more damage from a commander that already dealt 10 is real progress towards 21", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> { peaceBoard.apply(0, false).run(c); c.game.getRules().addAppliedVariant(forge.game.GameType.Commander); c.opp.setLife(40, null);
+                       final Card giant = c.bf("Hill Giant", c.ai); giant.setCommander(true); c.opp.addCommanderDamage(giant, 10); },
+                c -> peaceTrigger(c, false)));
+        l.add(new Scenario("peace-commander-damage-per-commander", "Peace in Our Time: control, damage dealt by another commander does not count for the attacking one", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> { peaceBoard.apply(0, false).run(c); c.game.getRules().addAppliedVariant(forge.game.GameType.Commander); c.opp.setLife(40, null);
+                       final Card other = c.bf("Grizzly Bears", c.ai); other.setCommander(true); other.setTapped(true); c.opp.addCommanderDamage(other, 10);
+                       c.bf("Hill Giant", c.ai).setCommander(true); },
+                c -> peaceTrigger(c, true)));
+        l.add(new Scenario("peace-commander-fresh", "Peace in Our Time: control, the same commander with no damage dealt yet is a small attack against 40 life, so the AI draws", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> { peaceBoard.apply(0, false).run(c); c.game.getRules().addAppliedVariant(forge.game.GameType.Commander); c.opp.setLife(40, null); c.bf("Hill Giant", c.ai).setCommander(true); },
+                c -> peaceTrigger(c, true)));
+        l.add(new Scenario("peace-commander-damage-not-applied", "Peace in Our Time: control, Brawl has no commander damage, so 19 dealt before changes nothing", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> { peaceBoard.apply(0, false).run(c); c.opp.setLife(40, null); c.game.getRules().addAppliedVariant(forge.game.GameType.Brawl);
+                       final Card giant = c.bf("Hill Giant", c.ai); giant.setCommander(true); c.opp.addCommanderDamage(giant, 19); },
+                c -> peaceTrigger(c, true)));
+        l.add(new Scenario("peace-commander-damage-constructed", "Peace in Our Time: Constructed does not use commander damage as a loss condition", Fid.APPROX, "COMBAT_BEGIN", true,
+                c -> { peaceBoard.apply(0, false).run(c); c.opp.setLife(40, null);
+                       final Card giant = c.bf("Hill Giant", c.ai); giant.setCommander(true); c.opp.addCommanderDamage(giant, 18); },
+                c -> peaceTrigger(c, true)));
         // ---- the real cards that offer "take X, then you can't attack me": The Second Doctor, Orzhov Advokist, Willie Lumpkin
         final java.util.function.Function<Ctx, SpellAbility> doctor = c -> c.bf("The Second Doctor", c.opp).getTriggers().get(0).ensureAbility();
         final java.util.function.Function<Ctx, SpellAbility> advokist = c -> c.bf("Orzhov Advokist", c.opp).getTriggers().get(0).ensureAbility();
@@ -4436,6 +4726,39 @@ public class AiReportScenarioTest extends AITest {
                     final int charges = resolved == null ? 0 : resolved.getCounters(CounterEnumType.CHARGE);
                     return charges == 2 ? null : "Chalice entered with " + charges + " charge counters instead of 2" + c.trace;
                 }));
+        l.add(new Scenario("discord-blacksmiths-skill",
+                "Blacksmith's Skill answers Darksteel Mutation on the creature it targets, not on another permanent", Fid.APPROX, "MAIN1", false,
+                c -> {
+                    // as in a game: without a profile the AI does not count a harmful Aura as a threat
+                    ((LobbyPlayerAi) c.ai.getLobbyPlayer()).setAiProfile("Default");
+                    final Card threatened = c.bf("Beloved Chaplain", c.ai);
+                    c.bf("Grizzly Bears", c.ai); // something else to aim at
+                    c.bf("Plains", c.ai);
+                    c.hand("Blacksmith's Skill", c.ai);
+                    c.castOnStack(c.opp, "Darksteel Mutation", threatened);
+                },
+                c -> {
+                    final SpellAbility skill = c.playOf("Blacksmith's Skill");
+                    if (skill == null) { return "AI did not cast Blacksmith's Skill" + c.why("Blacksmith's Skill"); }
+                    final Card aimed = c.target(skill);
+                    return aimed != null && "Beloved Chaplain".equals(aimed.getName()) ? null : "Blacksmith's Skill targets " + aimed;
+                }));
+        l.add(noPlay("discord-rise-of-the-deathbringer",
+                "Rise of the Deathbringer is not cast to draw with no creatures", Fid.EXACT,
+                "MAIN2", true, "Rise of the Deathbringer",
+                c -> {
+                    c.bf("Swamp", 5, c.ai);
+                    c.hand("Rise of the Deathbringer", c.ai);
+                    c.bf("Liliana the Repentant", c.opp);
+                }));
+        l.add(play("discord-rise-of-the-deathbringer-control",
+                "control: Rise of the Deathbringer still draws when the AI has a creature", Fid.APPROX,
+                "MAIN2", true, "Rise of the Deathbringer",
+                c -> {
+                    c.bf("Swamp", 5, c.ai);
+                    c.bf("Grizzly Bears", c.ai);
+                    c.hand("Rise of the Deathbringer", c.ai);
+                }));
         return l;
     }
 
@@ -4553,6 +4876,512 @@ public class AiReportScenarioTest extends AITest {
         }
         SUMMARY.add((failure == null ? (e2e ? "OK     " : "OK-HELPER ") : "BUG    ") + s + (failure == null ? "" : " -> " + failure));
         AssertJUnit.assertNull(s + (failure == null ? "" : " -> " + failure), failure); // the reason is in the assertion, not only in the summary
+    }
+
+    @Test
+    public void peaceInOurTimeDoesNotRechooseTheMultiplayerDefender() {
+        final Game game = initAndCreateThreePlayerGame();
+        game.AI_FLAT_MONTE_CARLO = FLAT_MC;
+        game.AI_TIMEOUT = 10;
+        final Ctx c = new Ctx(game);
+        final Player otherOpponent = game.getPlayers().get(2);
+        game.getPhaseHandler().devModeSet(PhaseType.COMBAT_BEGIN, c.ai);
+        c.lib("Plains", 10, c.ai);
+        c.bf("Peace in Our Time", c.ai);
+        c.bf("Hill Giant", c.ai); // 3 damage is not lethal at 4 life, but is still worth keeping over one card
+        c.opp.setLife(4, null);
+        otherOpponent.setLife(4, null); // equally preferred: either opponent may be selected
+        game.getAction().checkStateEffects(true);
+
+        final java.util.Random previousRandom = forge.util.MyRandom.getRandom();
+        try {
+            class AlternatingDefenderRandom extends java.util.Random {
+                private int choice;
+                @Override
+                public int nextInt() {
+                    // Aggregates.random receives a HashMap key set and samples each item with unbounded nextInt().
+                    // This sequence makes consecutive two-item selections alternate their winner.
+                    return new int[] { 0, 1, 2, 1 }[choice++ & 3];
+                }
+                @Override
+                public int nextInt(final int bound) {
+                    return 0;
+                }
+            }
+            forge.util.MyRandom.setRandom(new AlternatingDefenderRandom());
+            final Player first = AiAttackController.choosePreferredDefenderPlayer(c.ai);
+            final Player second = AiAttackController.choosePreferredDefenderPlayer(c.ai);
+            AssertJUnit.assertNotSame("the regression setup must make consecutive preferred-defender selections differ",
+                    first, second);
+
+            forge.util.MyRandom.setRandom(new AlternatingDefenderRandom());
+            AssertJUnit.assertNull("a second preferred-defender selection must not turn a worthwhile attack into a free draw",
+                    peaceTrigger(c, false));
+        } finally {
+            forge.util.MyRandom.setRandom(previousRandom);
+        }
+    }
+
+    @Test
+    public void peaceInOurTimeJudgesTheAttackOnTheMonarch() {
+        // the default choice is the opponent on lower life, against whom 3 damage is worth keeping; combat goes for the
+        // monarch on 20 life instead, against whom it is not, so the card is taken
+        peaceAgainstCombatDefender(true, 14, 20, true);
+    }
+
+    @Test
+    public void peaceInOurTimeJudgesTheAttackOnTheInitiativeHolder() {
+        // against the opponent on lower life (the default choice) a 2 power Infect attacker is not worth keeping; combat
+        // goes for the initiative holder, whom its 2 poison counters would kill
+        peaceAgainstCombatDefender(false, 14, 20, false);
+    }
+
+    private void peaceAgainstCombatDefender(final boolean monarch, final int lowLife, final int otherLife,
+            final boolean shouldDraw) {
+        final Game game = initAndCreateThreePlayerGame();
+        game.AI_FLAT_MONTE_CARLO = FLAT_MC;
+        game.AI_TIMEOUT = 10;
+        final Ctx c = new Ctx(game);
+        final Player special = game.getPlayers().get(2);
+        game.getPhaseHandler().devModeSet(PhaseType.COMBAT_BEGIN, c.ai);
+        c.lib("Plains", 10, c.ai);
+        c.bf("Peace in Our Time", c.ai);
+        final Card attacker = c.bf(monarch ? "Hill Giant" : "Grizzly Bears", c.ai);
+        c.opp.setLife(lowLife, null);
+        special.setLife(otherLife, null);
+        if (monarch) {
+            game.getAction().becomeMonarch(special, null);
+        } else {
+            attacker.addIntrinsicKeyword("Infect");
+            special.setCounters(CounterEnumType.POISON, 8);
+            game.getAction().takeInitiative(special, null);
+            c.resolveAll(); // venturing into Undercity
+        }
+        game.getAction().checkStateEffects(true);
+
+        AssertJUnit.assertSame("setup: the default policy should prefer the opponent on lower life",
+                c.opp, AiAttackController.choosePreferredDefenderPlayer(c.ai));
+        AssertJUnit.assertSame("setup: the combat policy should prefer the other opponent",
+                special, AiAttackController.choosePreferredDefenderPlayer(c.ai, true));
+        AssertJUnit.assertNull(peaceTrigger(c, shouldDraw));
+    }
+
+    @Test
+    public void combatForecastRestoresExistingCostMemory() {
+        final Game game = initAndCreateGame();
+        final Ctx c = new Ctx(game);
+        final Card reserved = c.bf("Grizzly Bears", c.ai);
+        c.bf("Mishra's Factory", c.ai);
+        c.bf("Mountain", c.ai);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN1, c.ai);
+        game.getAction().checkStateEffects(true);
+        AiCardMemory.rememberCard(c.ai, reserved, AiCardMemory.MemorySet.PAYS_TAP_COST);
+        AiCardMemory.rememberCard(c.ai, reserved, AiCardMemory.MemorySet.PAYS_SAC_COST);
+
+        AiAttackController.getPotentialCombatCreatures(c.ai);
+
+        AssertJUnit.assertTrue("combat forecasting must preserve existing tap-cost reservations",
+                AiCardMemory.isRememberedCard(c.ai, reserved, AiCardMemory.MemorySet.PAYS_TAP_COST));
+        AssertJUnit.assertTrue("combat forecasting must preserve existing sacrifice-cost reservations",
+                AiCardMemory.isRememberedCard(c.ai, reserved, AiCardMemory.MemorySet.PAYS_SAC_COST));
+        AiCardMemory.forgetCard(c.ai, reserved, AiCardMemory.MemorySet.PAYS_TAP_COST);
+        AiCardMemory.forgetCard(c.ai, reserved, AiCardMemory.MemorySet.PAYS_SAC_COST);
+    }
+
+    @Test
+    public void combatForecastDoesNotReuseManaSacrificeFodder() {
+        final Game game = initAndCreateGame();
+        final Ctx c = new Ctx(game);
+        for (int i = 0; i < 3; i++) {
+            final Card relic = c.bf("Darksteel Relic", c.ai);
+            relic.addSpellAbility(forge.game.ability.AbilityFactory.getAbility(
+                    "AB$ Animate | Cost$ 1 | Defined$ Self | Power$ 2 | Toughness$ 2 "
+                            + "| Types$ Artifact,Creature,Golem | SpellDescription$ CARDNAME becomes a 2/2 Golem artifact creature until end of turn.",
+                    relic));
+        }
+        c.bf("Phyrexian Altar", c.ai);
+        final List<Card> fodder = addTokens("w_1_1_soldier", 2, c.ai);
+        for (final Card token : fodder) {
+            token.setSVar("SacMe", "1");
+        }
+
+        final List<Card> projectedArtifacts = AiAttackController.getPotentialCombatCreatures(c.ai).stream()
+                .filter(k -> k.isCreature() && "Darksteel Relic".equals(k.getName()))
+                .collect(Collectors.toList());
+        AssertJUnit.assertEquals("two distinct Soldier tokens should pay for exactly two animations",
+                2, projectedArtifacts.size());
+        AssertJUnit.assertEquals("Phyrexian Altar does not tap, so both projected artifacts remain untapped",
+                0, (int) projectedArtifacts.stream().filter(Card::isTapped).count());
+    }
+
+    @Test
+    public void combatForecastRespectsSorceryTiming() {
+        final Game game = initAndCreateGame();
+        final Ctx c = new Ctx(game);
+        final Card factory = c.bf("Mishra's Factory", c.ai);
+        c.bf("Mountain", c.ai);
+        final java.util.function.BooleanSupplier projected = () -> AiAttackController.getPotentialCombatCreatures(c.ai)
+                .stream().anyMatch(k -> k.isCreature() && "Mishra's Factory".equals(k.getName()));
+
+        game.getPhaseHandler().devModeSet(PhaseType.COMBAT_BEGIN, c.ai);
+        game.getAction().checkStateEffects(true);
+        AssertJUnit.assertTrue("an instant-speed animation counts at beginning of combat", projected.getAsBoolean());
+        game.getPhaseHandler().devModeSet(PhaseType.COMBAT_BEGIN, c.opp);
+        AssertJUnit.assertTrue("an instant-speed animation counts in an opponent's combat", projected.getAsBoolean());
+
+        animateAbility(factory).getRestrictions().setSorcerySpeed(true);
+        AssertJUnit.assertFalse("a sorcery-speed animation is not available in an opponent's combat",
+                projected.getAsBoolean());
+        game.getPhaseHandler().devModeSet(PhaseType.COMBAT_BEGIN, c.ai);
+        AssertJUnit.assertFalse("a sorcery-speed animation is not available at beginning of combat",
+                projected.getAsBoolean());
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN1, c.ai);
+        AssertJUnit.assertTrue("control: the same ability counts in the main phase", projected.getAsBoolean());
+    }
+
+    @Test
+    public void combatForecastDoesNotReuseFloatingMana() {
+        final Game game = initAndCreateGame();
+        final Ctx c = new Ctx(game);
+        c.bf("Mishra's Factory", c.ai);
+        c.bf("Mishra's Factory", c.ai);
+        final Card wastes = c.bf("Wastes", c.ai);
+        final SpellAbility manaAbility = wastes.getManaAbilities().get(0);
+        wastes.setTapped(true);
+        c.ai.getManaPool().addManaNoEvent(new Mana((byte) ManaAtom.COLORLESS, wastes, manaAbility.getManaPart(), c.ai));
+
+        final List<Card> projectedFactories = AiAttackController.getPotentialCombatCreatures(c.ai).stream()
+                .filter(k -> k.isCreature() && "Mishra's Factory".equals(k.getName()))
+                .collect(Collectors.toList());
+        AssertJUnit.assertEquals("both Factories can animate, but only one can use the single floating mana",
+                2, projectedFactories.size());
+        AssertJUnit.assertEquals("one projected Factory must be tapped to pay for the other animation", 1,
+                (int) projectedFactories.stream().filter(Card::isTapped).count());
+        AssertJUnit.assertEquals("only one Factory can remain untapped after one floating mana is reserved", 1,
+                (int) projectedFactories.stream().filter(k -> !k.isTapped()).count());
+        AssertJUnit.assertEquals("the forecast must restore the real mana pool", 1, c.ai.getManaPool().totalMana());
+    }
+
+    @Test
+    public void combatForecastReservesAnimationSacrificeCosts() {
+        final Game game = initAndCreateGame();
+        final Ctx c = new Ctx(game);
+        final Card factory = c.bf("Mishra's Factory", c.ai);
+        final SpellAbility animate = animateAbility(factory);
+        final Cost cost = animate.getPayCosts().copy();
+        cost.getCostParts().add(new CostSacrifice("1", "CARDNAME", "this permanent"));
+        animate.setPayCosts(cost);
+
+        AssertJUnit.assertFalse("a Factory sacrificed as an animation cost cannot be projected as a creature",
+                AiAttackController.getPotentialCombatCreatures(c.ai).stream()
+                        .anyMatch(k -> k.isCreature() && "Mishra's Factory".equals(k.getName())));
+    }
+
+    @Test
+    public void combatForecastRejectsUnpayableAnimationSacrificeCosts() {
+        final Game game = initAndCreateGame();
+        final Ctx c = new Ctx(game);
+        final Card factory = c.bf("Mishra's Factory", c.ai);
+        c.bf("Mountain", c.ai);
+        final SpellAbility animate = animateAbility(factory);
+        final Cost cost = animate.getPayCosts().copy();
+        cost.getCostParts().add(new CostSacrifice("1", "Creature", "a creature"));
+        animate.setPayCosts(cost);
+
+        AssertJUnit.assertFalse("host mana cannot make an animation with no legal sacrifice payable",
+                AiAttackController.getPotentialCombatCreatures(c.ai).stream()
+                        .anyMatch(k -> k.isCreature() && "Mishra's Factory".equals(k.getName())));
+    }
+
+    @Test
+    public void combatForecastReservesAnimationTapTypeCosts() {
+        final Game game = initAndCreateGame();
+        final Ctx c = new Ctx(game);
+        final Card factory = c.bf("Mishra's Factory", c.ai);
+        c.bf("Mountain", c.ai);
+        final Card creature = c.bf("Grizzly Bears", c.ai);
+        creature.setSickness(false);
+        final SpellAbility animate = animateAbility(factory);
+        final Cost cost = animate.getPayCosts().copy();
+        cost.getCostParts().add(new CostTapType("1", "Creature", "a creature", false));
+        animate.setPayCosts(cost);
+
+        final List<Card> projected = AiAttackController.getPotentialCombatCreatures(c.ai);
+        AssertJUnit.assertFalse("the creature tapped to pay the animation's tap-type cost cannot attack or block",
+                projected.contains(creature));
+        AssertJUnit.assertTrue("the Factory is still projected after the Mountain and creature pay its costs",
+                projected.stream().anyMatch(k -> k.isCreature() && "Mishra's Factory".equals(k.getName())));
+    }
+
+    @Test
+    public void peaceInOurTimeIgnoresPreventedBlockedTrampleDamage() {
+        final Game game = initAndCreateGame();
+        final Ctx c = new Ctx(game);
+        game.getPhaseHandler().devModeSet(PhaseType.COMBAT_BEGIN, c.ai);
+        c.lib("Plains", 10, c.ai);
+        c.bf("Peace in Our Time", c.ai);
+        final Card trampler = c.bf("Craw Wurm", c.ai);
+        trampler.addIntrinsicKeyword("Trample");
+        c.bf("Solitary Confinement", c.opp);
+        c.bf("Memnite", c.opp);
+        c.opp.setLife(3, null);
+        game.getAction().checkStateEffects(true);
+
+        AssertJUnit.assertNull("blocked trample damage prevented by Solitary Confinement is not lethal or significant",
+                peaceTrigger(c, true));
+    }
+
+    @Test
+    public void failedCombatForecastLeavesUnpaidCostsAlone() {
+        final Game game = initAndCreateGame();
+        final Ctx c = new Ctx(game);
+        final Card factory = c.bf("Mishra's Factory", c.ai);
+        c.bf("Mountain", c.ai);
+        game.getPhaseHandler().devModeSet(PhaseType.COMBAT_BEGIN, c.ai);
+        game.getAction().checkStateEffects(true);
+        final SpellAbility animate = animateAbility(factory);
+        animate.setPayCosts(new Cost("5", true)); // more than the player can pay
+        final Set<ManaCostBeingPaid> unpaid = AiCardMemory.getMemorySet(c.ai, AiCardMemory.MemorySetMana.UNPAID_COSTS);
+        final ManaCostBeingPaid earlier = new ManaCostBeingPaid(new Cost("G", true).getTotalMana());
+        unpaid.clear();
+        unpaid.add(earlier);
+
+        AiAttackController.getPotentialCombatCreatures(c.ai);
+
+        AssertJUnit.assertEquals("the forecast must not record its own failed payments",
+                Collections.singleton(earlier), new HashSet<>(unpaid));
+    }
+
+    private static void addAbility(final Card card, final String script) {
+        card.addSpellAbility(forge.game.ability.AbilityFactory.getAbility(script, card));
+    }
+
+    private static String golemAnimation(final String cost) {
+        return "AB$ Animate | Cost$ " + cost + " | Defined$ Self | Power$ 2 | Toughness$ 2 "
+                + "| Types$ Artifact,Creature,Golem | SpellDescription$ CARDNAME becomes a Golem until end of turn.";
+    }
+
+    private static boolean projectedAsCreature(final Player player, final Card card) {
+        return AiAttackController.getPotentialCombatCreatures(player).stream()
+                .anyMatch(k -> k.isCreature() && k.getId() == card.getId());
+    }
+
+    /** An attacker that may ignore its blockers can still be blocked, which stops its unblocked triggers. */
+    @Test
+    public void peaceInOurTimeLetsABlockerStopThePumpOfAnUnstoppableAttacker() {
+        final Game game = initAndCreateGame();
+        final Ctx c = new Ctx(game);
+        game.getPhaseHandler().devModeSet(PhaseType.COMBAT_BEGIN, c.ai);
+        c.lib("Plains", 10, c.ai);
+        c.bf("Peace in Our Time", c.ai);
+        final Card dwellers = c.bf("Murk Dwellers", c.ai);
+        dwellers.setBasePower(0); // only the unblocked pump deals damage
+        dwellers.addStaticAbility("Mode$ AssignCombatDamageAsUnblocked | ValidCard$ Card.Self | Optional$ True "
+                + "| Description$ CARDNAME may assign its combat damage as though it weren't blocked.");
+        c.bf("Memnite", c.opp);
+        c.opp.setLife(2, null);
+        game.getAction().checkStateEffects(true);
+
+        AssertJUnit.assertNull("a blocked attacker gets no AttackerUnblocked pump, so no attack is given up",
+                peaceTrigger(c, true));
+    }
+
+    /** The first animation taps the second permanent, whose own animation needs {T}. */
+    @Test
+    public void combatForecastDoesNotTapAPermanentTwice() {
+        final Game game = initAndCreateGame();
+        final Ctx c = new Ctx(game);
+        final Card first = c.bf("Darksteel Relic", c.ai);
+        addAbility(first, golemAnimation("tapXType<1/Artifact.Other>"));
+        final Card second = c.bf("Darksteel Relic", c.ai);
+        addAbility(second, golemAnimation("T"));
+        game.getAction().checkStateEffects(true);
+
+        AssertJUnit.assertTrue("control: the first animation is payable", projectedAsCreature(c.ai, first));
+        AssertJUnit.assertFalse("a permanent already tapped cannot pay {T}", projectedAsCreature(c.ai, second));
+    }
+
+    @Test
+    public void combatForecastSkipsHostManaThatConsumesAnotherPermanent() {
+        for (final String extra : List.of("Sac<1/Creature>", "tapXType<1/Creature>")) {
+            final Game game = initAndCreateGame();
+            final Ctx c = new Ctx(game);
+            final Card host = c.bf("Darksteel Relic", c.ai);
+            addAbility(host, "AB$ Mana | Cost$ T " + extra + " | Produced$ C | SpellDescription$ Add {C}.");
+            addAbility(host, golemAnimation("1"));
+            addTokens("w_1_1_soldier", 1, c.ai).get(0).setSVar("SacMe", "1");
+            game.getAction().checkStateEffects(true);
+
+            AssertJUnit.assertFalse("the forecast can't reserve what " + extra + " takes",
+                    projectedAsCreature(c.ai, host));
+        }
+    }
+
+    /** A mana ability whose tap cost fails must not keep the creature it would have sacrificed. */
+    @Test
+    public void failedTapCostReleasesTheManaSacrifice() {
+        final Game game = initAndCreateGame();
+        final Ctx c = new Ctx(game);
+        final Card working = c.bf("Darksteel Relic", c.ai);
+        addAbility(working, "AB$ Mana | Cost$ Sac<1/Creature.token> | Produced$ C | SpellDescription$ Add {C}.");
+        final Card broken = c.bf("Darksteel Relic", c.ai);
+        addAbility(broken, "AB$ Mana | Cost$ Sac<1/Creature.token> tapXType<1/Elf> | Produced$ C | SpellDescription$ Add {C}.");
+        // other abilities make a source more valuable, so the working one is tried last
+        addAbility(working, golemAnimation("8"));
+        addAbility(working, golemAnimation("9"));
+        final Card golem = c.bf("Darksteel Relic", c.ai);
+        addAbility(golem, golemAnimation("1"));
+        final Card elf = c.bf("Elvish Visionary", c.ai);
+        addTokens("w_1_1_soldier", 1, c.ai).get(0).setSVar("SacMe", "1");
+        game.getAction().checkStateEffects(true);
+        final SpellAbility animate = animateAbility(golem);
+        animate.setActivatingPlayer(c.ai);
+
+        // the Elf is already reserved, so only the second mana ability can be activated
+        final List<SpellAbility> payment = ComputerUtilMana.getManaAbilitiesToPayCost(
+                ComputerUtilMana.calculateManaCost(animate.getPayCosts(), animate, c.ai, true, 0, false),
+                animate, c.ai, false, new CardCollection(), null, new CardCollection(elf), new CardCollection(), 0);
+
+        AssertJUnit.assertNotNull("the second mana ability can use the same creature", payment);
+        AssertJUnit.assertSame(working, payment.get(0).getHostCard());
+    }
+
+    private static final String PAY_LIFE_MANA =
+            "AB$ Mana | Cost$ T PayLife<1> | Produced$ C | SpellDescription$ Add {C}.";
+
+    private static long projectedGolems(final Player player) {
+        return AiAttackController.getPotentialCombatCreatures(player).stream()
+                .filter(k -> k.isCreature() && "Darksteel Relic".equals(k.getName())).count();
+    }
+
+    /** Life paid for one projection is gone for the next, whether it paid for mana or for the animation itself. */
+    @Test
+    public void combatForecastDoesNotSpendTheSameLifeTwice() {
+        for (final String where : List.of("host mana", "other mana", "activation cost")) {
+            for (final int life : new int[] {2, 3}) {
+                final Game game = initAndCreateGame();
+                final Ctx c = new Ctx(game);
+                for (int i = 0; i < 2; i++) {
+                    final Card golem = c.bf("Darksteel Relic", c.ai);
+                    addAbility(golem, golemAnimation("activation cost".equals(where) ? "PayLife<1>" : "1"));
+                    if ("host mana".equals(where)) {
+                        addAbility(golem, PAY_LIFE_MANA);
+                    } else if ("other mana".equals(where)) {
+                        addAbility(c.bf("Darksteel Pendant", c.ai), PAY_LIFE_MANA);
+                    }
+                }
+                c.ai.setLife(life, null);
+                game.getAction().checkStateEffects(true);
+
+                AssertJUnit.assertEquals(where + " at " + life + " life", life - 1, projectedGolems(c.ai));
+            }
+        }
+    }
+
+    /** The other sources can't spend the life that the host's own mana ability needs. */
+    @Test
+    public void hostManaCountsLifeTogetherWithOtherSources() {
+        final Game game = initAndCreateGame();
+        final Ctx c = new Ctx(game);
+        final Card golem = c.bf("Darksteel Relic", c.ai);
+        addAbility(golem, golemAnimation("2"));
+        addAbility(golem, PAY_LIFE_MANA);
+        addAbility(c.bf("Darksteel Relic", c.ai), PAY_LIFE_MANA);
+        game.getAction().checkStateEffects(true);
+        final SpellAbility animate = animateAbility(golem);
+        animate.setActivatingPlayer(c.ai);
+
+        for (final int life : new int[] {2, 3}) {
+            c.ai.setLife(life, null);
+            final List<SpellAbility> payment = ComputerUtilMana.getManaAbilitiesToPayWithHost(
+                    ComputerUtilMana.calculateManaCost(animate.getPayCosts(), animate, c.ai, true, 0, false),
+                    animate, c.ai, false, new CardCollection(), null, new CardCollection(), new CardCollection(), 0);
+            AssertJUnit.assertEquals("two 1-life sources at " + life + " life", life > 2, payment != null);
+        }
+    }
+
+    /** A {T} animation can't get its mana from its own host, but another source can pay. */
+    @Test
+    public void combatForecastDoesNotPayATapAnimationWithItsHost() {
+        for (final boolean otherSource : new boolean[] {false, true}) {
+            final Game game = initAndCreateGame();
+            final Ctx c = new Ctx(game);
+            final Card host = c.bf("Darksteel Relic", c.ai);
+            addAbility(host, "AB$ Mana | Cost$ T | Produced$ C | SpellDescription$ Add {C}.");
+            addAbility(host, golemAnimation("T 1"));
+            if (otherSource) {
+                c.bf("Wastes", c.ai);
+            }
+            game.getAction().checkStateEffects(true);
+
+            AssertJUnit.assertEquals("other source: " + otherSource, otherSource, projectedAsCreature(c.ai, host));
+        }
+    }
+
+    /** Another source's tap cost can't use the host that the animation itself has to tap. */
+    @Test
+    public void combatForecastDoesNotTapTheHostForAnotherSourcesMana() {
+        for (final String cost : List.of("1", "T 1")) {
+            final Game game = initAndCreateGame();
+            final Ctx c = new Ctx(game);
+            final Card host = c.bf("Darksteel Relic", c.ai);
+            addAbility(host, golemAnimation(cost));
+            addAbility(c.bf("Darksteel Pendant", c.ai),
+                    "AB$ Mana | Cost$ tapXType<1/Artifact.Other> | Produced$ C | SpellDescription$ Add {C}.");
+            game.getAction().checkStateEffects(true);
+
+            AssertJUnit.assertEquals("animation cost " + cost, "1".equals(cost), projectedAsCreature(c.ai, host));
+        }
+    }
+
+    @Test
+    public void failedMultiPartSacrificeCostReservesNothing() {
+        final Game game = initAndCreateGame();
+        final Ctx c = new Ctx(game);
+        final Card factory = c.bf("Mishra's Factory", c.ai);
+        c.bf("Grizzly Bears", c.ai);
+        game.getAction().checkStateEffects(true);
+        final SpellAbility ability = animateAbility(factory);
+        ability.setActivatingPlayer(c.ai);
+        AiCardMemory.clearMemorySet(c.ai, AiCardMemory.MemorySet.PAYS_SAC_COST);
+
+        AssertJUnit.assertFalse("there is no artifact to sacrifice", ComputerUtilCost.checkForManaSacrificeCost(
+                c.ai, new Cost("Sac<1/Creature> Sac<1/Artifact>", true), ability, false));
+        AssertJUnit.assertTrue("the creature must not stay reserved",
+                AiCardMemory.getMemorySet(c.ai, AiCardMemory.MemorySet.PAYS_SAC_COST).isEmpty());
+
+        c.bf("Darksteel Relic", c.ai);
+        AssertJUnit.assertTrue("control: both parts can be paid", ComputerUtilCost.checkForManaSacrificeCost(
+                c.ai, new Cost("Sac<1/Creature> Sac<1/Artifact>", true), ability, false));
+        AssertJUnit.assertEquals(2, AiCardMemory.getMemorySet(c.ai, AiCardMemory.MemorySet.PAYS_SAC_COST).size());
+    }
+
+    @Test
+    public void failedMultiPartTapCostReservesNothing() {
+        final Game game = initAndCreateGame();
+        final Ctx c = new Ctx(game);
+        final Card factory = c.bf("Mishra's Factory", c.ai);
+        c.bf("Grizzly Bears", c.ai);
+        c.bf("Hill Giant", c.ai);
+        game.getAction().checkStateEffects(true);
+        final SpellAbility ability = animateAbility(factory);
+        ability.setActivatingPlayer(c.ai);
+        final CardCollection tapped = new CardCollection();
+
+        AssertJUnit.assertFalse("there is no artifact to tap", ComputerUtilCost.checkTapTypeCost(c.ai,
+                new Cost("tapXType<1/Creature> tapXType<1/Artifact>", true), factory, ability, tapped));
+        AssertJUnit.assertTrue("the creature must not stay reserved", tapped.isEmpty());
+        AssertJUnit.assertFalse("there is no artifact to tap", ComputerUtilCost.checkTapTypeCost(c.ai,
+                new Cost("tapXType<Any/Creature+withTotalPowerGE2> tapXType<1/Artifact>", true), factory, ability,
+                tapped));
+        AssertJUnit.assertTrue("the crewing creature must not stay reserved", tapped.isEmpty());
+
+        c.bf("Darksteel Relic", c.ai);
+        AssertJUnit.assertTrue("control: both parts and the source's own {T} can be paid",
+                ComputerUtilCost.checkTapTypeCost(c.ai, new Cost("T tapXType<1/Creature> tapXType<1/Artifact>", true),
+                        factory, ability, tapped));
+        AssertJUnit.assertEquals("a creature, an artifact and the source", 3, tapped.size());
+        AssertJUnit.assertTrue(tapped.contains(factory));
     }
 
     @Test
@@ -5486,6 +6315,82 @@ public class AiReportScenarioTest extends AITest {
         final AiController controller = new AiController(ai, game);
         AssertJUnit.assertTrue("the search must not fall back to requirement-blind blocks after exceeding its old assignment estimate",
                 controller.safeAgainstEveryBlock(attacker, opponent, new Combat(ai)));
+    }
+
+    /** The draw mode of Rise of the Deathbringer with its Charm as parent, as it is looked at when a mode is chosen. */
+    private static AbilitySub riseDrawMode(final Ctx c, final Card rise) {
+        final SpellAbility charm = rise.getFirstSpellAbility();
+        charm.setActivatingPlayer(c.ai);
+        final AbilitySub draw = (AbilitySub) forge.game.ability.AbilityFactory.getAbility(rise, "DBDraw");
+        draw.setParent(charm);
+        draw.setActivatingPlayer(c.ai);
+        return draw;
+    }
+
+    @Test
+    public void riseOfTheDeathbringerDrawModeIsAcceptableWhenTheAiCanDraw() {
+        final Game game = initAndCreateGame();
+        final Ctx c = new Ctx(game);
+        c.lib("Plains", 20, c.ai);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN2, c.ai);
+        c.bf("Swamp", 5, c.ai);
+        c.bf("Grizzly Bears", c.ai);
+        final Card rise = c.hand("Rise of the Deathbringer", c.ai);
+        game.getAction().checkStateEffects(true);
+
+        AssertJUnit.assertTrue("setup: the AI can draw", c.ai.canDraw());
+        final AbilitySub draw = riseDrawMode(c, rise);
+        AssertJUnit.assertTrue(SpellApiToAi.Converter.get(draw).chkDrawbackWithSubs(c.ai, draw).willingToPlay());
+    }
+
+    @Test
+    public void riseOfTheDeathbringerDrawModeIsNotChosenWhenADrawRestrictionStopsTheAiFromDrawing() {
+        final Game game = initAndCreateGame();
+        final Ctx c = new Ctx(game);
+        c.lib("Plains", 20, c.ai);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN2, c.ai);
+        c.bf("Spirit of the Labyrinth", c.opp); // each player can't draw more than one card each turn
+        c.bf("Swamp", 5, c.ai);
+        c.bf("Grizzly Bears", c.ai);
+        final Card rise = c.hand("Rise of the Deathbringer", c.ai);
+        game.getAction().checkStateEffects(true);
+        c.ai.drawCards(1); // the turn's one draw is used up
+        AssertJUnit.assertFalse("setup: the AI cannot draw", c.ai.canDraw());
+
+        final AbilitySub draw = riseDrawMode(c, rise);
+        AssertJUnit.assertFalse(SpellApiToAi.Converter.get(draw).chkDrawbackWithSubs(c.ai, draw).willingToPlay());
+    }
+
+    @Test
+    public void saveFromRemovalIgnoresATargetLeftOnTheAbility() {
+        final Game game = initAndCreateGame();
+        final Ctx c = new Ctx(game);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN2, c.ai);
+        final Card left = c.bf("Grizzly Bears", c.ai);
+        final Card threatened = c.bf("Grizzly Bears", c.ai);
+        final Card oppBears = c.bf("Grizzly Bears", c.opp);
+        game.getAction().checkStateEffects(true);
+
+        // up to two creatures of the AI, total mana value 2 or less: the creature already chosen (mana value 2) leaves no
+        // room for another one, so canTarget() refuses the threatened one for as long as the old target stays chosen
+        final SpellAbility save = forge.game.ability.AbilityFactory.getAbility("AB$ Pump | Cost$ 0 | ValidTgts$ Creature.YouCtrl"
+                + " | TargetMin$ 0 | TargetMax$ 2 | MaxTotalTargetCMC$ 2 | KW$ Indestructible", left);
+        save.setActivatingPlayer(c.ai);
+        save.getTargets().add(left);
+
+        final SpellAbility kill = forge.game.ability.AbilityFactory.getAbility("AB$ Destroy | Cost$ 0 | ValidTgts$ Creature", oppBears);
+        kill.getTargets().add(threatened);
+        kill.setActivatingPlayer(c.opp);
+        game.getStack().add(kill);
+        AssertJUnit.assertFalse("setup: the destroy ability is on the stack", game.getStack().isEmpty());
+        AssertJUnit.assertTrue("setup: the creature is threatened",
+                ComputerUtil.predictThreatenedObjects(c.ai, save, true).contains(threatened));
+
+        final AiAbilityDecision decision = ComputerUtilCard.canPumpAgainstRemoval(c.ai, save);
+
+        AssertJUnit.assertTrue("the threatened creature is saved", decision.willingToPlay());
+        AssertJUnit.assertTrue(save.getTargets().contains(threatened));
+        AssertJUnit.assertFalse("the target left over is gone", save.getTargets().contains(left));
     }
 
     @AfterClass

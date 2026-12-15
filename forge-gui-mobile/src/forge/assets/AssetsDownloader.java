@@ -1,6 +1,8 @@
 package forge.assets;
 
+import java.io.File;
 import java.io.IOException;
+import java.net.Proxy;
 import java.net.URL;
 import java.text.SimpleDateFormat;
 import java.util.Date;
@@ -19,7 +21,10 @@ import forge.Forge;
 import forge.gui.FThreads;
 import forge.gui.download.GuiDownloadZipService;
 import forge.gui.util.SOptionPane;
+import forge.update.HttpSource;
+import forge.update.IncrementalUpdater;
 import forge.util.FileUtil;
+import org.tinylog.Logger;
 
 import static forge.localinstance.properties.ForgeConstants.ADV_TEXTURE_BG_FILE;
 import static forge.localinstance.properties.ForgeConstants.ASSETS_DIR;
@@ -214,10 +219,36 @@ public class AssetsDownloader {
             }
         }
 
+        //allow deletion on Android 10 or if using app-specific directory
+        boolean allowDeletion = Forge.androidVersion < 30 || GuiBase.isUsingAppDirectory();
+        final String assetBaseURL = isSnapshots ? snapsURL : releaseURL + versionString + "/";
+
+        //work out which files actually changed; stays null if this build has no manifest
+        final IncrementalUpdater updater = new IncrementalUpdater(new File(ASSETS_DIR),
+                new HttpSource(assetBaseURL, Proxy.NO_PROXY), "res");
+        final IncrementalUpdater.Progress progress = splashProgress();
+        IncrementalUpdater.Plan plan = null;
+        if (connectedToInternet) {
+            try {
+                plan = updater.plan(updater.fetchManifest(), allowDeletion, progress);
+            } catch (IOException | RuntimeException e) {
+                Logger.warn(e, "Incremental update unavailable, using the full download");
+            }
+        }
+        if (plan != null && plan.isUpToDate()) {
+            FileUtil.writeFile(versionFile.file(), versionString);
+            run(runnable);
+            return;
+        }
+        if (updater.wasInterrupted())
+            mandatory = true;
+
         Forge.getSplashScreen().prepareForDialogs(); //ensure colors set up for showing message dialogs
 
         boolean canIgnoreDownload = resDir.exists() && FSkin.getAllSkins() != null && !FileUtil.readFileToString(versionFile.file()).isEmpty(); //don't allow ignoring download if resource files haven't been previously loaded
-        if (mandatory && connectedToInternet)
+        //after a failed update, let players skip instead of forcing the same download again
+        final FileHandle failedFile = assetsDir.child("update-failed.txt");
+        if (mandatory && connectedToInternet && !failedFile.exists())
             canIgnoreDownload = false;
 
         if (!connectedToInternet) {
@@ -239,8 +270,9 @@ public class AssetsDownloader {
         }
 
         //prompt user whether they wish to download the updated resource files
+        final String downloadSize = plan == null ? packageSize : formatSize(plan.downloadSize());
         message = "There are updated resource files to download. " +
-                "This download is around " + packageSize + ", ";
+                "This download is around " + downloadSize + ", ";
         if (Forge.getDeviceAdapter().isConnectedToWifi()) {
             message += "which shouldn't take long if your wifi connection is good.";
         } else {
@@ -248,6 +280,8 @@ public class AssetsDownloader {
         }
         final List<String> options;
         message += "\n\n";
+        if (plan != null)
+            message += describeFiles(plan.downloadPaths()) + "\n\n";
         if (canIgnoreDownload) {
             message += "If you choose to ignore this download, you may miss out on card fixes or experience other problems.";
             options = downloadIgnoreExit;
@@ -272,11 +306,53 @@ public class AssetsDownloader {
                 return;
         }
 
-        //allow deletion on Android 10 or if using app-specific directory
-        boolean allowDeletion = Forge.androidVersion < 30 || GuiBase.isUsingAppDirectory();
-        String assetURL = isSnapshots ? snapsURL + "assets.zip" : releaseURL + versionString + "/" + "assets.zip";
-        new GuiDownloadZipService("", "resource files", assetURL,
-                ASSETS_DIR, RES_DIR, Forge.getSplashScreen().getProgressBar(), allowDeletion).downloadAndUnzip();
+        boolean fullDownload = plan == null;
+        if (plan != null) {
+            GuiBase.getInterface().preventSystemSleep(true);
+            try {
+                updater.apply(plan, progress);
+            } catch (IOException | RuntimeException e) {
+                //never leave players stuck: any failure falls back to the full download
+                Logger.error(e, "Incremental update failed, using the full download");
+                SOptionPane.showOptionDialog("The quick update did not work, so the full resource package (" +
+                        packageSize + ") will be downloaded instead.", "", null, ImmutableList.of("Ok"));
+                fullDownload = true;
+            } finally {
+                GuiBase.getInterface().preventSystemSleep(false);
+            }
+        }
+        boolean complete = true;
+        if (fullDownload) {
+            final GuiDownloadZipService service = new GuiDownloadZipService("", "resource files", assetBaseURL + "assets.zip",
+                    ASSETS_DIR, RES_DIR, Forge.getSplashScreen().getProgressBar(), allowDeletion);
+            final String zipFile = service.download("temp.zip");
+            if (zipFile == null) {
+                //nothing was replaced, so keep the old version and offer the update again next launch
+                assetsDir.child("temp.zip").delete();
+                FileUtil.writeFile(failedFile.file(), versionString);
+                final boolean hasResources = advBG.exists();
+                SOptionPane.showOptionDialog("Could not download the update. It will be offered again next time." +
+                        (hasResources ? "" : " Forge cannot start without these files."),
+                        "Update Failed", null, ImmutableList.of("Ok"));
+                if (hasResources) {
+                    run(runnable);
+                } else {
+                    Forge.isMobileAdventureMode = Forge.advStartup;
+                    Forge.exitAnimation(false);
+                }
+                return;
+            }
+            updater.forget(); //the recorded manifest no longer describes the install
+            complete = service.extract(zipFile);
+        }
+        if (complete) {
+            failedFile.delete();
+        } else {
+            FileUtil.writeFile(failedFile.file(), versionString);
+            SOptionPane.showOptionDialog("Some resource files could not be installed. " +
+                    "Check your free space. The update will be offered again.",
+                    "Update Failed", null, ImmutableList.of("Ok"));
+        }
 
         if (allowDeletion)
             FSkinFont.deleteCachedFiles(); //delete cached font files in case any skin's .ttf file changed
@@ -289,7 +365,7 @@ public class AssetsDownloader {
 
         //save version string to file once assets finish downloading
         //so they don't need to be re-downloaded until you upgrade again
-        if (connectedToInternet) {
+        if (connectedToInternet && complete) {
             if (versionFile.exists())
                 FileUtil.writeFile(versionFile.file(), versionString);
         }
@@ -303,6 +379,45 @@ public class AssetsDownloader {
         // auto restart after update
         Forge.isMobileAdventureMode = Forge.advStartup;
         Forge.exitAnimation(true);
+    }
+
+    private static String formatSize(long bytes) {
+        if (bytes < 1048576)
+            return Math.max(1, bytes / 1024) + "KB";
+        return Math.round(bytes / 1048576f) + "MB";
+    }
+
+    // Lists the first few files so the dialog still fits a phone screen.
+    private static String describeFiles(List<String> paths) {
+        final int shown = 8;
+        if (paths.isEmpty())
+            return "No new files; outdated files will be cleaned up.";
+        StringBuilder text = new StringBuilder("Files to download (" + paths.size() + "):");
+        for (String path : paths.subList(0, Math.min(shown, paths.size())))
+            text.append("\n- ").append(path);
+        if (paths.size() > shown)
+            text.append("\n...and ").append(paths.size() - shown).append(" more");
+        return text.toString();
+    }
+
+    // Shows updater progress on the splash bar, redrawing only when the percentage moves.
+    private static IncrementalUpdater.Progress splashProgress() {
+        final int[] shown = {-1};
+        final String[] current = {""};
+        return (stage, done, total) -> {
+            final int percent = total > 0 ? (int) (100 * done / total) : 100;
+            if (percent == shown[0] && stage.equals(current[0]))
+                return;
+            if (!stage.equals(current[0])) {
+                Forge.getSplashScreen().getProgressBar().reset();
+                Forge.getSplashScreen().getProgressBar().setPercentMode(true);
+                Forge.getSplashScreen().getProgressBar().setMaximum(100);
+                Forge.getSplashScreen().getProgressBar().setDescription(stage);
+            }
+            shown[0] = percent;
+            current[0] = stage;
+            Forge.getSplashScreen().getProgressBar().setValue(percent);
+        };
     }
 
     private static void run(Runnable toRun) {
