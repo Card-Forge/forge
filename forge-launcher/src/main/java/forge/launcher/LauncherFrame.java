@@ -170,6 +170,7 @@ final class LauncherFrame extends JFrame {
     private boolean nothingToChange;
     private final JButton deleteUserButton = new JButton("Delete...");
     private final JButton deleteContentButton = new JButton("Delete...");
+    private final JButton resetPreferencesButton = new JButton("Reset preferences...");
     private final JPanel helpPanel = new JPanel();
     private final JButton exportLogsButton = new JButton("Export Logs");
     private final JLabel exportResult = formLabel(" ");
@@ -506,7 +507,29 @@ final class LauncherFrame extends JFrame {
             desktopSetting.addActionListener(e -> changeShortcuts());
             addSection(settingsPanel, "Shortcuts", shortcuts, formLabel("Adds a Forge Launcher shortcut. Changes apply straight away."));
         }
+        JPanel reset = clear(new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0)));
+        reset.add(resetPreferencesButton);
+        reset.add(Box.createHorizontalStrut(12));
+        reset.add(formLabel("Returns Forge's settings to their defaults. Decks, saves and card images are kept."));
+        resetPreferencesButton.addActionListener(e -> resetPreferences());
+        addSection(settingsPanel, "Preferences", reset);
         settingsPanel.add(Box.createVerticalGlue());
+    }
+
+    private Path preferencesFile() {
+        return userData.userDir().resolve("preferences").resolve("forge.preferences");
+    }
+
+    private void resetPreferences() {
+        if (warnIfClientRunning()) {
+            return;
+        }
+        if (JOptionPane.showConfirmDialog(this, "This will reset all preferences to their defaults.\n\nReset preferences?",
+                "Reset preferences", JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE) != JOptionPane.YES_OPTION) {
+            return;
+        }
+        Path file = preferencesFile();
+        runLocked("The preferences could not be reset", () -> Files.deleteIfExists(file));
     }
 
     /** Says so when a client is running from this folder, which would hold files open or write them back on exit. */
@@ -749,6 +772,7 @@ final class LauncherFrame extends JFrame {
         repairButton.setEnabled(!busy && hasRecord && remote != null && installed != null);
         deleteUserButton.setEnabled(!busy && UserData.canDelete(userData.userDir(), userData.userDirIsDefault(), UserData.USER_MARKER, installDir));
         deleteContentButton.setEnabled(!busy && UserData.canDelete(userData.contentDir(), userData.contentDirIsDefault(), UserData.CONTENT_MARKER, installDir));
+        resetPreferencesButton.setEnabled(!busy && Files.isRegularFile(preferencesFile()));
         deleteUserButton.setToolTipText(userData.userDirIsDefault() ? null : CUSTOM_FOLDER);
         deleteContentButton.setToolTipText(userData.contentDirIsDefault() ? null : CUSTOM_FOLDER);
     }
