@@ -713,13 +713,15 @@ public final class GraveyardPlan {
             return false;
         }
         for (Trigger trigger : card.getTriggers()) {
-            if (trigger.getMode() != TriggerType.Phase || trigger.getActiveZone() == null
+            if ((trigger.getMode() != TriggerType.Phase && trigger.getMode() != TriggerType.SpellCast
+                    && trigger.getMode() != TriggerType.Drawn) || trigger.getActiveZone() == null
                     || !trigger.getActiveZone().contains(ZoneType.Graveyard)) {
                 continue;
             }
             final SpellAbility ability = trigger.ensureAbility();
             if (ability != null && hasPlausibleConditions(player, card, trigger)
-                    && hasPlausibleReturn(player, ability, reachable)) {
+                    && hasPlausibleReturn(player, ability, reachable)
+                    && hasPlausibleEvent(player, card, trigger)) {
                 return true;
             }
         }
@@ -733,7 +735,7 @@ public final class GraveyardPlan {
         return false;
     }
 
-    /** Future spell counts and exile fuel are estimated separately; other return requirements must already hold. */
+    /** Future event counts and exile fuel are estimated separately; other return requirements must already hold. */
     private static boolean hasPlausibleReturn(final Player player, final SpellAbility ability,
             final Supplier<CardCollectionView> reachable) {
         if (ability.usesTargeting() || !"Self".equals(ability.getParamOrDefault("Defined", "Self"))
@@ -760,29 +762,115 @@ public final class GraveyardPlan {
             return !trigger.hasParam("SVarCompare");
         }
         final String expression = trigger.getSVar(trigger.getParam("CheckSVar"));
-        final String prefix = "Count$ThisTurnCast_";
+        final String castPrefix = "Count$ThisTurnCast_";
+        final String deathPrefix = "Count$ThisTurnEntered_Graveyard_from_Battlefield_";
         final String comparison = trigger.getParamOrDefault("SVarCompare", "");
-        if (!expression.startsWith(prefix) || !comparison.matches("GE[0-9]+")) {
+        final boolean casts = expression.startsWith(castPrefix);
+        if ((!casts && !expression.startsWith(deathPrefix)) || !comparison.matches("(GE|EQ)[0-9]+")) {
             return false;
         }
-        final String valid = expression.substring(prefix.length());
+        final String valid = expression.substring((casts ? castPrefix : deathPrefix).length());
         for (String restriction : valid.split(",")) {
             final String[] parts = restriction.split("\\.", -1);
-            if (parts.length != 2 || !"YouCtrl".equals(parts[1])
+            if (parts.length > 2 || (parts.length == 2 && !"YouCtrl".equals(parts[1])
+                    && !"YouOwn".equals(parts[1]))
                     || !("Card".equals(parts[0]) || CardType.isACardType(parts[0]))) {
                 return false;
             }
         }
-        final List<Card> cast = player.equals(player.getGame().getPhaseHandler().getPlayerTurn())
-                ? CardUtil.getThisTurnCast(valid, card, trigger, player) : Collections.emptyList();
+        final boolean ownTurn = player.equals(player.getGame().getPhaseHandler().getPlayerTurn());
+        final List<Card> previous = !ownTurn ? Collections.emptyList() : casts
+                ? CardUtil.getThisTurnCast(valid, card, trigger, player)
+                : CardUtil.getThisTurnEntered(ZoneType.Graveyard, ZoneType.Battlefield, valid, card, trigger, player);
+        final CardCollection available = futureSpells(player, card);
+        if (!casts) {
+            available.addAll(player.getGame().getCardsIn(ZoneType.Battlefield));
+            available.remove(card);
+            available.removeIf(candidate -> !candidate.isCreature()
+                    || !canReachGraveyard(player, candidate, ZoneType.Battlefield, false));
+        }
+        available.removeIf(candidate -> previous.stream()
+                .anyMatch(earlier -> earlier.getId() == candidate.getId()));
+        final int potential = CardLists.getValidCardCount(available, valid, player, card, trigger);
+        final int required = Integer.parseInt(comparison.substring(2));
+        // EQ asks whether a prefix of the available events can meet the count, not whether all of them do.
+        final int minimum = previous.size() + (trigger.getMode() == TriggerType.SpellCast ? 1 : 0);
+        return previous.size() + potential >= required
+                && (!comparison.startsWith("EQ") || minimum <= required);
+    }
+
+    private static CardCollection futureSpells(final Player player, final Card card) {
         final CardCollection available = new CardCollection(player.getCardsIn(ZoneType.Hand));
         available.addAll(player.getCardsIn(ZoneType.Library));
         available.remove(card);
         available.removeIf(candidate -> candidate.isLand()
-                || candidate.getSpellAbilities().stream().noneMatch(SpellAbility::isSpell) || cast.stream()
-                .anyMatch(previous -> previous.getId() == candidate.getId()));
-        return cast.size() + CardLists.getValidCardCount(available, valid, player, card, trigger)
-                >= Integer.parseInt(comparison.substring(2));
+                || candidate.getSpellAbilities().stream().noneMatch(SpellAbility::isSpell));
+        return available;
+    }
+
+    private static boolean hasPlausibleEvent(final Player player, final Card card, final Trigger trigger) {
+        final Map<AbilityKey, Object> event = AbilityKey.mapFromPlayer(player);
+        if (trigger.getMode() == TriggerType.Phase) {
+            return trigger.performTest(event);
+        }
+        if (trigger.getMode() == TriggerType.SpellCast) {
+            event.put(AbilityKey.Activator, player);
+            for (Card candidate : futureSpells(player, card)) {
+                for (SpellAbility spell : candidate.getSpellAbilities()) {
+                    if (spell.isSpell()) {
+                        event.put(AbilityKey.SpellAbility, spell.copy(player));
+                        if (trigger.performTest(event)) {
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+        if (trigger.getMode() != TriggerType.Drawn || trigger.hasParam("FirstCardInDrawStep")
+                || trigger.hasParam("ForReveal") || !trigger.getParamOrDefault("Number", "1").matches("[0-9]+")) {
+            return false;
+        }
+        final int required = Integer.parseInt(trigger.getParamOrDefault("Number", "1"));
+        // At most one ordinary draw; each available draw spell is counted once, without assuming library order.
+        final int drawn = player.equals(player.getGame().getPhaseHandler().getPlayerTurn())
+                ? player.getNumDrawnThisTurn() : 0;
+        int possible = Math.max(1, drawn);
+        for (Card candidate : futureSpells(player, card)) {
+            int best = 0;
+            for (SpellAbility spell : candidate.getSpellAbilities()) {
+                if (!spell.isSpell()) {
+                    continue;
+                }
+                int draws = 0;
+                for (SpellAbility node = spell.copy(player); node != null; node = node.getSubAbility()) {
+                    if (!node.getConditions().areMet(node) || node.hasParam("UnlessCost")) {
+                        break;
+                    }
+                    if (node.getApi() == ApiType.Draw && !node.usesTargeting()
+                            && "You".equals(node.getParamOrDefault("Defined", "You"))
+                            && node.getParamOrDefault("NumCards", "1").matches("[0-9]+")) {
+                        draws += Integer.parseInt(node.getParamOrDefault("NumCards", "1"));
+                    }
+                }
+                best = Math.max(best, draws);
+            }
+            possible += best;
+        }
+        final int remaining = player.getCardsIn(ZoneType.Library).size() - (card.isInZone(ZoneType.Library) ? 1 : 0);
+        if (required <= drawn || required > possible || required - drawn > remaining
+                || !player.canDraw(required - drawn)) {
+            return false;
+        }
+        event.put(AbilityKey.Number, required);
+        for (Card candidate : player.getCardsIn(ZoneType.Library)) {
+            if (!candidate.equals(card)) {
+                event.put(AbilityKey.Card, candidate);
+                if (trigger.performTest(event)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static boolean hasPlausibleReturnCost(final Player player, final Card card, final SpellAbility ability,

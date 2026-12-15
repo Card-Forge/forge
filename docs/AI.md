@@ -11,6 +11,12 @@ Defining general concepts of smart play can help improve the win rate much easie
 
 If you want to train a model for the AI, please do. We would love to see something like that implemented in Forge.
 
+## Graveyard self-return estimates
+
+The self-mill and graveyard-fuel heuristics recognize direct self-return abilities using phase, spell-cast, and draw triggers. They read supported spell-cast and creature-death counts from card scripts, including `GE` (at least) and `EQ` (exactly) thresholds, and use Forge's event matchers for trigger restrictions. Exactly-counted events that have already happened are not treated as future triggers.
+
+These are possibility estimates, not predictions of legal play: available spells in hand or library and visible battlefield creatures can provide future events, without proving mana, combat outcomes, or library order. Numbered draw triggers allow one ordinary draw plus fixed self-draws from available spells whose checked conditions already hold, each spell counted once and subject to current draw limits. Other scripted conditions and costs must already hold or remain unsupported; activated and triggered draw engines are not forecast.
+
 # AI Matches from Command Line
 The AI can battle itself in the command line, allowing the tests to be performed on headless servers or on computers that have poor graphic performance, and when you just don't need to see the match. This can be useful if you want to script testing of decks, test a large tournament, or just bash 100's of games out to see how well a deck performs.
 

@@ -117,9 +117,9 @@ public class MillAiTest extends AITest {
     public void unsupportedGraveyardConditionsAreNotAssumedUseful() {
         SpellAbility scour = setupScour(40, 40);
         replaceOwnLibraryWithIslands();
-        Card phoenix = addCardToZone("Darklight Phoenix", ai, ZoneType.Library);
+        Card ghoul = addCardToZone("Silversmote Ghoul", ai, ZoneType.Library);
         assertTarget(scour, opponent);
-        ai.getZone(ZoneType.Library).remove(phoenix);
+        ai.getZone(ZoneType.Library).remove(ghoul);
         addCardToZone("Bridge from Below", ai, ZoneType.Library);
         assertTarget(scour, opponent);
     }
@@ -144,6 +144,78 @@ public class MillAiTest extends AITest {
         assertTarget(scour, opponent);
         addCardToZone("Shock", ai, ZoneType.Hand);
         assertTarget(scour, ai);
+    }
+
+    @Test
+    public void spellCastSelfReturnNeedsEnoughMatchingSpells() {
+        SpellAbility scour = setupScour(40, 40);
+        replaceOwnLibraryWithIslands();
+        Card vine = addCardToZone("Vengevine", ai, ZoneType.Library);
+        addCardToZone("Lightning Bolt", ai, ZoneType.Hand);
+        Card first = addCardToZone("Runeclaw Bear", ai, ZoneType.Hand);
+        assertTarget(scour, opponent);
+        Card second = addCardToZone("Typhoid Rats", ai, ZoneType.Library);
+        assertTarget(scour, ai);
+        Card extra = addCardToZone("Grizzly Bears", ai, ZoneType.Hand);
+        assertTarget(scour, ai);
+        ai.getZone(ZoneType.Hand).remove(extra);
+        SpellAbility cast = first.getFirstSpellAbility();
+        cast.setActivatingPlayer(ai);
+        ai.getGame().getStack().getSpellsCastThisTurn().add(cast);
+        assertTarget(scour, ai);
+        cast = second.getFirstSpellAbility();
+        cast.setActivatingPlayer(ai);
+        ai.getGame().getStack().getSpellsCastThisTurn().add(cast);
+        assertTarget(scour, opponent);
+        ai.getGame().getStack().getSpellsCastThisTurn().clear();
+        ai.getZone(ZoneType.Library).remove(vine);
+        addCardToZone("Vengevine", ai, ZoneType.Graveyard);
+        int supported = GraveyardPlan.fuelValue(ai);
+        ai.getZone(ZoneType.Library).remove(second);
+        AssertJUnit.assertTrue(supported > GraveyardPlan.fuelValue(ai));
+    }
+
+    @Test
+    public void deathCountSelfReturnNeedsOtherCreatures() {
+        SpellAbility scour = setupScour(40, 40);
+        replaceOwnLibraryWithIslands();
+        Card phoenix = addCardToZone("Darklight Phoenix", ai, ZoneType.Library);
+        addCardToZone("Runeclaw Bear", ai, ZoneType.Hand);
+        assertTarget(scour, opponent);
+        Card second = addCard("Typhoid Rats", ai);
+        assertTarget(scour, ai);
+        ai.getZone(ZoneType.Library).remove(phoenix);
+        addCardToZone("Darklight Phoenix", ai, ZoneType.Graveyard);
+        int supported = GraveyardPlan.fuelValue(ai);
+        ai.getZone(ZoneType.Battlefield).remove(second);
+        AssertJUnit.assertTrue(supported > GraveyardPlan.fuelValue(ai));
+        Card dead = addCard("Typhoid Rats", opponent);
+        ai.getGame().getAction().moveToGraveyard(dead, null);
+        AssertJUnit.assertEquals(supported, GraveyardPlan.fuelValue(ai));
+        ai.getGame().getPhaseHandler().devModeSet(PhaseType.MAIN2, opponent);
+        AssertJUnit.assertTrue(supported > GraveyardPlan.fuelValue(ai));
+    }
+
+    @Test
+    public void numberedDrawSelfReturnNeedsAdditionalDraws() {
+        SpellAbility scour = setupScour(40, 40);
+        replaceOwnLibraryWithIslands();
+        Card snacker = addCardToZone("Sneaky Snacker", ai, ZoneType.Library);
+        assertTarget(scour, opponent);
+        Card draw = addCardToZone("Preordain", ai, ZoneType.Library);
+        assertTarget(scour, ai);
+        Card limit = addCard("Spirit of the Labyrinth", opponent);
+        assertTarget(scour, opponent);
+        opponent.getZone(ZoneType.Battlefield).remove(limit);
+        ai.getZone(ZoneType.Library).remove(snacker);
+        addCardToZone("Sneaky Snacker", ai, ZoneType.Graveyard);
+        int supported = GraveyardPlan.fuelValue(ai);
+        ai.getZone(ZoneType.Library).remove(draw);
+        AssertJUnit.assertTrue(supported > GraveyardPlan.fuelValue(ai));
+        ai.drawCards(2);
+        AssertJUnit.assertEquals(supported, GraveyardPlan.fuelValue(ai));
+        ai.drawCards(1);
+        AssertJUnit.assertTrue(supported > GraveyardPlan.fuelValue(ai));
     }
 
     @Test
