@@ -135,6 +135,9 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
 
+      - name: Add desktop clients and the update manifest
+        run: bash .github/scripts/release-manifest.sh
+
       - name: Upload snapshot to GitHub Prerelease
         uses: ncipollo/release-action@v1
         env:

@@ -138,6 +138,9 @@ jobs:
           git tag -f daily-snapshots origin/master
           git push origin -f daily-snapshots
 
+      - name: Add desktop clients and the update manifest
+        run: bash .github/scripts/release-manifest.sh
+
       - name: Upload snapshot to GitHub Prerelease
         uses: ncipollo/release-action@v1
         env:
