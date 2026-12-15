@@ -1,6 +1,5 @@
 package forge.game.keyword;
 
-import forge.card.mana.ManaCostParser;
 import forge.util.Lang;
 
 public class CustomKeywordWithAmount extends CustomKeyword {

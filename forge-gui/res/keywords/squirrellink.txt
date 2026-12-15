@@ -1,6 +1,6 @@
 Name:Squirrellink
 Type:SimpleKeyword
-IsMultipleRedundant:False
+IsMultipleRedundant:True
 VariantOf:Lifelink
 T:Mode$ DamageDone | ValidSource$ Card.Self | Execute$ TrigToken | TriggerZones$ Battlefield | Static$ True
 SVar:TrigToken:DB$ Token | TokenAmount$ X | TokenScript$ g_1_1_squirrel | TokenOwner$ You

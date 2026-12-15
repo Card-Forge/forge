@@ -7767,6 +7767,15 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
             if ((startOf && kw.startsWith(keyword)) || kw.equals(keyword)) {
                 result.setTrue();
             }
+            if (inst.isVariant()) {
+                Keyword v = inst.getVariantOf();
+                int idx = kw.indexOf(':');
+                String buildVariant = idx > 0 ? v.toString() + kw.substring(idx) : v.toString();
+                if ((startOf && buildVariant.startsWith(keyword)) || buildVariant.equals(keyword)) {
+                    result.setTrue();
+                }
+
+            }
             return result.isFalse();
         }
         public boolean getResult() {

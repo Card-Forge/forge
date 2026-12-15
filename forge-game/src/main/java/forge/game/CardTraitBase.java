@@ -164,7 +164,7 @@ public abstract class CardTraitBase implements GameObject, IHasCardView, IHasSVa
     }
 
     public boolean isKeyword(Keyword kw) {
-        return this.keyword != null && this.keyword.getKeyword() == kw;
+        return this.keyword != null && (this.keyword.getKeyword() == kw || this.keyword.isVariantOf(kw));
     }
     public KeywordInterface getKeyword() {
         return this.keyword;

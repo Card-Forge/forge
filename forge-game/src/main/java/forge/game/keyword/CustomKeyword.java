@@ -21,6 +21,7 @@ import java.util.TreeMap;
 public abstract class CustomKeyword extends KeywordInstance<CustomKeyword> {
     protected Reader reader;
     protected Map<String, String> sVars;
+    protected Keyword variantOf;
 
     public String getTitle() {
         return reader.displayName;
@@ -29,6 +30,7 @@ public abstract class CustomKeyword extends KeywordInstance<CustomKeyword> {
     protected void initialize(String original0, Keyword keyword0, String details, Reader reader) {
         super.initialize(original0, keyword0, details);
         this.reader = reader;
+        this.variantOf = Keyword.smartValueOf(this.reader.variantOf);
     }
 
     @Override
@@ -59,6 +61,21 @@ public abstract class CustomKeyword extends KeywordInstance<CustomKeyword> {
             }
         }
         return false;
+    }
+
+    @Override
+    public boolean isVariantOf(Keyword keyword) {
+        return super.isVariantOf(keyword) || keyword == variantOf;
+    }
+
+    @Override
+    public boolean isVariant() {
+        return variantOf != null && variantOf != Keyword.UNDEFINED;
+    }
+
+    @Override
+    public Keyword getVariantOf() {
+        return variantOf;
     }
 
     @Override
