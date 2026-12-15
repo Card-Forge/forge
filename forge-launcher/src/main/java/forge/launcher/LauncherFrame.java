@@ -106,7 +106,6 @@ final class LauncherFrame extends JFrame {
             new Client(ReleaseModules.EDITOR, "Adventure editor", "adventure-editor", null));
     private static final String USER_DIR_HOLDS = "decks, preferences and saves";
     private static final String CONTENT_DIR_HOLDS = "downloaded card images";
-    private static final String CUSTOM_FOLDER = "You chose this folder, so it may hold other files. Open it to delete what you no longer need.";
     private static final String NO_RELEASE = "No release can be installed by the launcher yet, so Snapshot is chosen.";
     private static final String CLIENT_RUNNING = "Forge is running.\nClose Forge and Forge Adventure, then try again.";
     private static final String DISCLAIMER = "<html><center>Forge is not affiliated in any way with Wizards of the Coast.<br>"
@@ -121,7 +120,6 @@ final class LauncherFrame extends JFrame {
     private long forgePid;
     private boolean applying;
     private boolean partlyInstalled;
-    private String finishedMessage;
     private Path installDir;
     private String baseUrl;
 
@@ -169,7 +167,6 @@ final class LauncherFrame extends JFrame {
     private final JPanel installerPanel = new JPanel(new BorderLayout(0, 12));
     private final JPanel settingsPanel = new JPanel();
     private UserData userData;
-    private boolean uninstalled;
     private boolean controlsEnabled = true;
     private final JTextArea installDirValue = pathBox();
     private final JTextArea userDirValue = pathBox();
@@ -183,8 +180,8 @@ final class LauncherFrame extends JFrame {
     private final JButton repairButton = new JButton("Repair");
     /** Whether the footer's Install or Update has something to do and room to do it. */
     private boolean canApply;
-    private final JButton deleteUserButton = new JButton("Delete...");
-    private final JButton deleteContentButton = new JButton("Delete...");
+    private final JButton changeUserButton = new JButton("Change...");
+    private final JButton changeContentButton = new JButton("Change...");
     private final JButton resetPreferencesButton = new JButton("Reset preferences...");
     private final JPanel helpPanel = new JPanel();
     private final JButton exportLogsButton = new JButton("Export Logs");
@@ -710,17 +707,17 @@ final class LauncherFrame extends JFrame {
         folders.setLayout(new BoxLayout(folders, BoxLayout.Y_AXIS));
         folders.setBorder(BorderFactory.createLineBorder(LINE, 1, true));
         folders.add(folderRow("Install folder", installDirValue, null, false, () -> installDir,
-                openInstallButton, repairButton, uninstallButton));
+                openInstallButton, uninstallButton));
         folders.add(folderRow("User directory", userDirValue, "The user directory holds your " + USER_DIR_HOLDS + ".", false,
-                () -> userData.userDir(), openUserButton, deleteUserButton));
+                () -> userData.userDir(), openUserButton, changeUserButton));
         folders.add(folderRow("Content directory", contentDirValue, "The content directory holds " + CONTENT_DIR_HOLDS + ".", true,
-                () -> userData.contentDir(), openContentButton, deleteContentButton));
+                () -> userData.contentDir(), openContentButton, changeContentButton));
+        uninstallButton.setForeground(DANGER);
         uninstallButton.addActionListener(e -> startUninstall());
-        repairButton.addActionListener(e -> startUpdate(installedModules));
-        repairButton.setToolTipText("Checks every installed file and downloads any that are missing or damaged.");
-        deleteUserButton.addActionListener(e -> deleteData("user directory", userData.userDir(), "Your " + USER_DIR_HOLDS));
-        deleteContentButton.addActionListener(e -> deleteData("content directory", userData.contentDir(),
-                "The " + CONTENT_DIR_HOLDS));
+        changeUserButton.addActionListener(e -> changeDataFolder("user directory", UserData.USER_KEY, userData.userDir(),
+                userData.canDeleteUserDir(installDir), UserData.USER_MARKER, "your " + USER_DIR_HOLDS));
+        changeContentButton.addActionListener(e -> changeDataFolder("content directory", UserData.CONTENT_KEY,
+                userData.contentDir(), userData.canDeleteContentDir(installDir), UserData.CONTENT_MARKER, CONTENT_DIR_HOLDS));
         addSection(settingsPanel, "Folders", folders);
 
         if (Integration.isSupported()) {
@@ -1030,7 +1027,7 @@ final class LauncherFrame extends JFrame {
         portableBox.setEnabled(controlsEnabled && !fixed);
         browseUserButton.setEnabled(controlsEnabled && !fixed && !portable);
         browseContentButton.setEnabled(controlsEnabled && !fixed && !portable);
-        flowWarning.setVisible(installed == null && folderHasFiles);
+        flowWarning.setVisible(installed == null && !installedModules.isEmpty());
     }
 
     private void refreshModuleRows() {
@@ -1124,7 +1121,7 @@ final class LauncherFrame extends JFrame {
         panel.add(section);
     }
 
-    /** A folder's name and buttons, its full path, and what it holds; the first button opens the folder, the last removes it. */
+    /** A folder's name and buttons, its full path, and what it holds; the first button opens the folder. */
     private JPanel folderRow(String name, JTextArea path, String note, boolean last, Supplier<Path> dir, JButton... buttons) {
         JPanel row = clear(new JPanel(new GridBagLayout()));
         row.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0, 0, last ? 0 : 1, 0, ROW_LINE),
@@ -1135,7 +1132,6 @@ final class LauncherFrame extends JFrame {
         for (JButton button : buttons) {
             actions.add(button);
         }
-        buttons[buttons.length - 1].setForeground(DANGER);
         GridBagConstraints c = new GridBagConstraints();
         c.gridx = 0;
         c.weightx = 1;
@@ -1184,14 +1180,12 @@ final class LauncherFrame extends JFrame {
         Component selected = tabs.getSelectedComponent();
         center.removeAll();
         tabs.removeAll();
-        inFlow = !hasRecord && !uninstalled;
+        inFlow = !hasRecord;
         // the channel picker sits on the Installer tab, or on the first-install screens
         (inFlow ? flowChannelHolder : formChannelHolder).add(channels);
         if (!inFlow) {
-            if (!uninstalled) {
-                tabs.addTab("Play", playPanel);
-                tabs.addTab("Installer", installerPanel);
-            }
+            tabs.addTab("Play", playPanel);
+            tabs.addTab("Installer", installerPanel);
             tabs.addTab("Settings", settingsPanel);
             tabs.addTab("Help", helpPanel);
             if (selected != null && tabs.indexOfComponent(selected) >= 0) {
@@ -1229,29 +1223,24 @@ final class LauncherFrame extends JFrame {
         desktopSetting.setEnabled(!busy && hasRecord);
         uninstallButton.setEnabled(!busy && hasRecord);
         repairButton.setEnabled(!busy && hasRecord && remote != null && installed != null);
-        deleteUserButton.setEnabled(!busy && UserData.canDelete(userData.userDir(), userData.userDirIsDefault(), UserData.USER_MARKER, installDir));
-        deleteContentButton.setEnabled(!busy && UserData.canDelete(userData.contentDir(), userData.contentDirIsDefault(), UserData.CONTENT_MARKER, installDir));
+        changeUserButton.setEnabled(!busy);
+        changeContentButton.setEnabled(!busy);
         resetPreferencesButton.setEnabled(!busy && Files.isRegularFile(preferencesFile()));
-        deleteUserButton.setToolTipText(userData.userDirIsDefault() ? null : CUSTOM_FOLDER);
-        deleteContentButton.setToolTipText(userData.contentDirIsDefault() ? null : CUSTOM_FOLDER);
     }
 
     /** Only the Installer tab has anything to confirm, so elsewhere the footer only shows progress or a result. */
     private void tabChanged() {
         boolean installer = inFlow || tabs.getSelectedComponent() == installerPanel;
-        boolean finished = finishedMessage != null;
         boolean play = !inFlow && tabs.getSelectedComponent() == playPanel;
         // the Installing screen and the Play tab's status strip show any progress themselves
         boolean ownProgress = play || inFlow && (step == Step.WELCOME || step == Step.INSTALLING);
-        footer.setVisible(!ownProgress && (applying || installer || finished));
-        if (finished) {
-            footer.setText(finishedMessage);
-        }
+        footer.setVisible(!ownProgress && (applying || installer));
         boolean stepping = inFlow && (step == Step.WELCOME || step == Step.MODULES);
         nextButton.setVisible(stepping);
         nextButton.setText(step == Step.WELCOME ? "Install" : "Next");
         nextButton.setEnabled(step == Step.WELCOME || remote != null && Release.hasGui(remote, Release.withDependencies(remote, ticked)));
-        actionButton.setVisible(installer && !stepping && !finished && !applying);
+        actionButton.setVisible(installer && !stepping && !applying);
+        repairButton.setVisible(installer && !inFlow && !applying);
         actionButton.setText(!inFlow ? "Update" : step == Step.INSTALLING ? "Retry" : "Install");
         backButton.setVisible(inFlow && !applying && step != Step.WELCOME);
         cancelButton.setVisible(inFlow && applying);
@@ -1288,15 +1277,48 @@ final class LauncherFrame extends JFrame {
         });
     }
 
-    private void deleteData(String name, Path dir, String holds) {
+    /**
+     * Points Forge at another data folder, and offers to move the data there unless that folder already holds Forge's
+     * data. After a move the old folder is deleted only where the uninstall could delete it, since one the user chose may
+     * hold their files.
+     */
+    private void changeDataFolder(String name, String key, Path current, boolean deletable, String marker, String holds) {
         if (warnIfClientRunning()) {
             return;
         }
-        if (JOptionPane.showConfirmDialog(this, "Delete the " + name + "?\n" + dir + "\n" + holds + " will be deleted and cannot be restored.",
-                "Delete " + name, JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE) != JOptionPane.YES_OPTION) {
+        Path chosen = chooseFolder(current);
+        if (chosen == null) {
             return;
         }
-        runLocked("The " + name + " could not be deleted", () -> Release.deleteTree(dir));
+        Path target = UserData.safeFolder(chosen.toAbsolutePath().normalize(), marker);
+        if (target.equals(current)) {
+            return;
+        }
+        if (target.startsWith(current)) {
+            JOptionPane.showMessageDialog(this, "Choose a folder outside the current " + name + ".",
+                    "Change " + name, JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        boolean move = false;
+        if (Files.isDirectory(current.resolve(marker)) && !Files.isDirectory(target.resolve(marker))) {
+            int answer = JOptionPane.showConfirmDialog(this, "Move " + holds + " to " + target + "?\nIf not, they stay in "
+                    + current + ".", "Change " + name, JOptionPane.YES_NO_CANCEL_OPTION, JOptionPane.QUESTION_MESSAGE);
+            if (answer != JOptionPane.YES_OPTION && answer != JOptionPane.NO_OPTION) {
+                return;
+            }
+            move = answer == JOptionPane.YES_OPTION;
+        }
+        boolean moveData = move;
+        Path install = installDir;
+        runLocked("The " + name + " could not be changed", () -> {
+            if (moveData) {
+                Release.copyTree(current, target);
+                if (deletable) {
+                    Release.deleteTree(current);
+                }
+            }
+            UserData.setFolder(install, key, target);
+        });
     }
 
     private interface FileTask {
@@ -1398,10 +1420,14 @@ final class LauncherFrame extends JFrame {
         actionButton.setPreferredSize(new Dimension(Math.max(110, actionButton.getPreferredSize().width), 34));
         footerBar.setPreferredSize(new Dimension(220, 12));
         nextButton.setPreferredSize(actionButton.getPreferredSize());
+        repairButton.setPreferredSize(actionButton.getPreferredSize());
+        repairButton.addActionListener(e -> startUpdate(installedModules));
+        repairButton.setToolTipText("Checks every installed file and downloads any that are missing or damaged.");
         footerBar.setVisible(false);
         buttons.add(footerBar);
         buttons.add(cancelButton);
         buttons.add(nextButton);
+        buttons.add(repairButton);
         buttons.add(actionButton);
         footerPanel.add(backButton, BorderLayout.WEST);
         footerPanel.add(buttons, BorderLayout.EAST);
@@ -1444,10 +1470,8 @@ final class LauncherFrame extends JFrame {
     }
 
     private void loadRelease() {
-        if (finishedMessage == null) {
-            actionButton.setEnabled(false);
-            footer.setText(forgePid > 0 ? "Waiting for Forge to close..." : "Checking for updates...");
-        }
+        actionButton.setEnabled(false);
+        footer.setText(forgePid > 0 ? "Waiting for Forge to close..." : "Checking for updates...");
         checking = true;
         refreshPlay();
         Path dir = installDir;
@@ -1540,7 +1564,7 @@ final class LauncherFrame extends JFrame {
         if (installed != null) {
             installedValue.setText(installed.version() == null ? "" : installed.version());
         }
-        warning.setVisible(installed == null && folderHasFiles);
+        warning.setVisible(installed == null && !installedModules.isEmpty());
         tableModel.fireTableDataChanged();
         refreshModuleRows();
         refreshFolders();
@@ -1550,7 +1574,7 @@ final class LauncherFrame extends JFrame {
     }
 
     private void refreshFooter() {
-        canApply = finishedMessage == null && showWhatApplyDoes();
+        canApply = showWhatApplyDoes();
         actionButton.setEnabled(canApply);
         tabChanged();
     }
@@ -1796,14 +1820,36 @@ final class LauncherFrame extends JFrame {
         tabChanged();
     }
 
+    private static JLabel indented(String text) {
+        JLabel label = new JLabel(text);
+        label.setBorder(BorderFactory.createEmptyBorder(0, 24, 0, 0));
+        return label;
+    }
+
     private void startUninstall() {
         if (warnIfClientRunning()) {
             return;
         }
-        if (JOptionPane.showConfirmDialog(this, "Remove Forge from " + installDir + "?\nFiles you added, such as custom skins, are kept.",
+        UserData data = UserData.locate(installDir);
+        boolean user = data.canDeleteUserDir(installDir);
+        boolean content = data.canDeleteContentDir(installDir);
+        List<Object> message = new ArrayList<>();
+        message.add("Remove Forge from " + installDir + "?\nFiles you added, such as custom skins, are kept.");
+        JCheckBox deleteData = new JCheckBox(user && content ? "Also delete your data folders" : "Also delete your data folder");
+        if (user || content) {
+            message.add(deleteData);
+        }
+        if (user) {
+            message.add(indented(data.userDir() + ": your " + USER_DIR_HOLDS));
+        }
+        if (content) {
+            message.add(indented(data.contentDir() + ": " + CONTENT_DIR_HOLDS));
+        }
+        if (JOptionPane.showConfirmDialog(this, message.toArray(),
                 "Uninstall Forge", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE) != JOptionPane.YES_OPTION) {
             return;
         }
+        boolean wipe = deleteData.isSelected();
         setControlsEnabled(false);
         applying = true;
         footer.setText("Uninstalling...");
@@ -1813,6 +1859,13 @@ final class LauncherFrame extends JFrame {
                 List<String> shortcuts = Integration.Settings.read(installDir).shortcuts();
                 Release.uninstall(installDir);
                 Integration.remove(installDir, shortcuts);
+                if (wipe && user) {
+                    Release.deleteTree(data.userDir());
+                }
+                if (wipe && content) {
+                    Release.deleteTree(data.contentDir());
+                }
+                UserData.forgetMissingFolders(installDir);
                 return null;
             }
 
@@ -1822,10 +1875,9 @@ final class LauncherFrame extends JFrame {
                 setControlsEnabled(true);
                 try {
                     get();
-                    uninstalled = true;
-                    finishedMessage = "Forge is uninstalled.";
-                    footer.setText(finishedMessage);
+                    showStep(Step.WELCOME);
                     refreshLayout();
+                    loadRelease();
                 } catch (Exception e) {
                     footer.setText("Uninstall failed: " + rootMessage(e));
                 }
