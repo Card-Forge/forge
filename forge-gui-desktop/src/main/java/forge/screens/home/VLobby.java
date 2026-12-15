@@ -683,12 +683,12 @@ public class VLobby implements ILobbyView {
             updateCommanderPickButton(index);
             return deck;
         }
-        commanderOptions.put(index, CommanderOptions.getOptions(deck, DeckFormat.Commander));
+        commanderOptions.put(index, CommanderOptions.getOptions(deck, DeckFormat.named(DeckFormat.COMMANDER)));
 
         Deck result = deck;
         if (previousPick != null && previousBase != null
                 && deck.getName().equals(previousBase.getName())
-                && CommanderPicks.isValidPick(deck, previousPick, DeckFormat.Commander)) {
+                && CommanderPicks.isValidPick(deck, previousPick, DeckFormat.named(DeckFormat.COMMANDER))) {
             result = CommanderOptions.withCommanders(deck, previousPick);
             commanderPicks.put(index, previousPick);
         }
@@ -717,11 +717,11 @@ public class VLobby implements ILobbyView {
         List<PaperCard> picked = option.getCommanders();
         if (picked.size() == 1) {
             final PaperCard commander = picked.get(0);
-            final List<PaperCard> partners = CommanderOptions.getPartnerOptions(base, commander, DeckFormat.Commander);
+            final List<PaperCard> partners = CommanderOptions.getPartnerOptions(base, commander, DeckFormat.named(DeckFormat.COMMANDER));
             if (!partners.isEmpty()) {
                 // Optional.empty() stands for "No partner"; null means the dialog was cancelled
                 final List<Optional<PaperCard>> partnerChoices = new ArrayList<>();
-                if (CommanderPicks.allowsNoPartner(base, option, DeckFormat.Commander)) {
+                if (CommanderPicks.allowsNoPartner(base, option, DeckFormat.named(DeckFormat.COMMANDER))) {
                     partnerChoices.add(Optional.empty());
                 }
                 final int currentPartner = CommanderPicks.indexOfCurrentPartner(partners, commander, current);
@@ -765,7 +765,7 @@ public class VLobby implements ILobbyView {
             return;
         }
         panel.setCommanderPick(CommanderPicks.describeCurrent(base, commanderPicks.get(index)),
-                CommanderPicks.hasChoices(base, options, DeckFormat.Commander));
+                CommanderPicks.hasChoices(base, options, DeckFormat.named(DeckFormat.COMMANDER)));
     }
 
     private void selectSchemeDeck(final int playerIndex) {

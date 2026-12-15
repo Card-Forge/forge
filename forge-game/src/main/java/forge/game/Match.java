@@ -256,7 +256,7 @@ public class Match {
         boolean canSideBoard = !isFirstGame && rules.getGameType().isSideboardingAllowed();
         // Only allow this if feature flag is on AND for certain match types
         boolean sideboardForAIs = rules.getSideboardForAI() &&
-            rules.getGameType().getDeckFormat().equals(DeckFormat.Constructed);
+            rules.getGameType().getDeckFormat().getName().equals(DeckFormat.CONSTRUCTED);
         playedMains.clear();
         if (canSideBoard) {
             for (final RegisteredPlayer rp : playersConditions) {

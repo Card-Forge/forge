@@ -46,7 +46,7 @@ public class PlanarConquestCommanderGeneraterGA extends PlanarConquestGeneraterG
 
         PlanarConquestCommanderGeneraterGA ga = new PlanarConquestCommanderGeneraterGA(new GameRules(GameType.Constructed),
                 new GameFormat("conquest",sets,null),
-                DeckFormat.PlanarConquest,
+                DeckFormat.named(DeckFormat.PLANAR_CONQUEST),
                 4,
                 12,
                 16);

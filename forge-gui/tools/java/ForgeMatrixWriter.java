@@ -1,5 +1,6 @@
 import forge.CardStorageReader;
 import forge.StaticData;
+import forge.game.GameFormat;
 import forge.gui.GuiBase;
 import forge.gui.download.GuiDownloadService;
 import forge.gui.interfaces.IGuiBase;
@@ -73,6 +74,7 @@ public final class ForgeMatrixWriter {
                 false,
                 false,
                 null);
+        cards.setFormats(new GameFormat.Collection(new GameFormat.Reader(forgeGuiDir.resolve("res/formats").toFile(), null, false)));
 
         HashMap<String, List<Map.Entry<PaperCard, Integer>>> matrix = new HashMap<>();
         int rows = 0;

@@ -60,7 +60,7 @@ public class DeckFileHeader {
     private static final String PLAYER_TYPE = "PlayerType";
     public static final String AI_HINTS = "AiHints";
 
-    private final DeckFormat deckType;
+    private final String deckType;
     private final String sourceUrl;
     private final String releaseSet;
     private final LocalDate releaseDate;
@@ -91,7 +91,7 @@ public class DeckFileHeader {
     public DeckFileHeader(final FileSection kvPairs) {
         this.name = kvPairs.get(DeckFileHeader.NAME);
         this.comment = kvPairs.get(DeckFileHeader.COMMENT);
-        this.deckType = DeckFormat.smartValueOf(kvPairs.get(DeckFileHeader.DECK_TYPE), DeckFormat.Constructed);
+        this.deckType = kvPairs.get(DeckFileHeader.DECK_TYPE, DeckFormat.CONSTRUCTED);
         this.sourceUrl = kvPairs.get(DeckFileHeader.SOURCE_URL);
         this.releaseSet = kvPairs.get(DeckFileHeader.SET);
         this.releaseDate = parseDate(kvPairs.get(DeckFileHeader.DATE));
@@ -161,7 +161,7 @@ public class DeckFileHeader {
         return this.comment;
     }
 
-    public final DeckFormat getDeckType() {
+    public final String getDeckType() {
         return this.deckType;
     }
 

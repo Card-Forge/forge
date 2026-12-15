@@ -41,7 +41,7 @@ public class ArchivedFormatSelect extends FScreen {
                         lstFormats.addGroup(group.name() + "-" + subgroup.name());
                     }
                 }
-            }else {
+            }else if (group != GameFormat.FormatType.INTERNAL) {
                 lstFormats.addGroup(group.name());
             }
         }

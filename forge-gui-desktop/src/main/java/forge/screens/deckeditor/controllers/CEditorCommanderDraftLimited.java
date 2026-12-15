@@ -238,7 +238,7 @@ public final class CEditorCommanderDraftLimited extends CEditorLimited<DeckGroup
         final CardPool cmdPool = getHumanDeck().getOrCreate(DeckSection.Commander);
         final List<PaperCard> current = new ArrayList<>(cmdPool.toFlatList());
 
-        final boolean isValidPartnerAdd = DeckFormat.CommanderDraft.getPartnerableCommander(getHumanDeck(), newCard, true) != null;
+        final boolean isValidPartnerAdd = DeckFormat.named(DeckFormat.COMMANDER_DRAFT).getPartnerableCommander(getHumanDeck(), newCard, true) != null;
 
         if (!isValidPartnerAdd) {
             // Replace all existing commanders

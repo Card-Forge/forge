@@ -449,9 +449,9 @@ public class DeckProxy implements InventoryItem {
     public static Iterable<DeckProxy> getAllTinyLeadersDecks(Predicate<Deck> filter) {
         final List<DeckProxy> result = new ArrayList<>();
         if (filter == null) {
-            filter = DeckFormat.TinyLeaders.hasLegalCardsPredicate(FModel.getPreferences().getPrefBoolean(FPref.ENFORCE_DECK_LEGALITY));
+            filter = DeckFormat.named(DeckFormat.TINY_LEADERS).hasLegalCardsPredicate(FModel.getPreferences().getPrefBoolean(FPref.ENFORCE_DECK_LEGALITY));
         } else {
-            filter = filter.and(DeckFormat.TinyLeaders.hasLegalCardsPredicate(FModel.getPreferences().getPrefBoolean(FPref.ENFORCE_DECK_LEGALITY)));
+            filter = filter.and(DeckFormat.named(DeckFormat.TINY_LEADERS).hasLegalCardsPredicate(FModel.getPreferences().getPrefBoolean(FPref.ENFORCE_DECK_LEGALITY)));
         }
         addDecksRecursivelly("Tiny Leaders", GameType.TinyLeaders, result, "", FModel.getDecks().getTinyLeaders(), filter);
         return result;
@@ -464,9 +464,9 @@ public class DeckProxy implements InventoryItem {
     public static Iterable<DeckProxy> getAllDuelCommanderDecks(Predicate<Deck> filter) {
         final List<DeckProxy> result = new ArrayList<>();
         if (filter == null) {
-            filter = DeckFormat.DuelCommander.hasLegalCardsPredicate(FModel.getPreferences().getPrefBoolean(FPref.ENFORCE_DECK_LEGALITY));
+            filter = DeckFormat.named(DeckFormat.DUEL_COMMANDER).hasLegalCardsPredicate(FModel.getPreferences().getPrefBoolean(FPref.ENFORCE_DECK_LEGALITY));
         } else {
-            filter = filter.and(DeckFormat.DuelCommander.hasLegalCardsPredicate(FModel.getPreferences().getPrefBoolean(FPref.ENFORCE_DECK_LEGALITY)));
+            filter = filter.and(DeckFormat.named(DeckFormat.DUEL_COMMANDER).hasLegalCardsPredicate(FModel.getPreferences().getPrefBoolean(FPref.ENFORCE_DECK_LEGALITY)));
         }
         addDecksRecursivelly("Commander", GameType.DuelCommander, result, "", FModel.getDecks().getCommander(), filter);
         return result;
@@ -478,9 +478,9 @@ public class DeckProxy implements InventoryItem {
     public static Iterable<DeckProxy> getAllBrawlDecks(Predicate<Deck> filter) {
         final List<DeckProxy> result = new ArrayList<>();
         if (filter == null) {
-            filter = DeckFormat.Brawl.hasLegalCardsPredicate(FModel.getPreferences().getPrefBoolean(FPref.ENFORCE_DECK_LEGALITY));
+            filter = DeckFormat.named(DeckFormat.BRAWL).hasLegalCardsPredicate(FModel.getPreferences().getPrefBoolean(FPref.ENFORCE_DECK_LEGALITY));
         } else {
-            filter = filter.and(DeckFormat.Brawl.hasLegalCardsPredicate(FModel.getPreferences().getPrefBoolean(FPref.ENFORCE_DECK_LEGALITY)));
+            filter = filter.and(DeckFormat.named(DeckFormat.BRAWL).hasLegalCardsPredicate(FModel.getPreferences().getPrefBoolean(FPref.ENFORCE_DECK_LEGALITY)));
         }
         addDecksRecursivelly("Brawl", GameType.Brawl, result, "", FModel.getDecks().getBrawl(), filter);
         return result;

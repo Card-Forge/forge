@@ -168,7 +168,7 @@ public class FDeckEditor extends TabPageScreen<FDeckEditor> {
         @Override public DeckFormat getDeckFormat() { return deckFormat; }
         @Override public IDeckController getController() { return controller; }
         @Override public Predicate<PaperCard> getCardFilter() { return cardFilter; }
-        @Override public boolean isLimited() { return deckFormat == DeckFormat.Limited || deckFormat == DeckFormat.CommanderDraft; }
+        @Override public boolean isLimited() { return deckFormat.hasDraftedExtraSections() || deckFormat.hasDraftedCommanders(); }
         @Override public boolean isDraft() { return gameType.isDraft(); }
         @Override public boolean hasCommander() { return deckFormat.hasCommander(); }
 
@@ -347,14 +347,14 @@ public class FDeckEditor extends TabPageScreen<FDeckEditor> {
             new FileDeckController<>(FModel.getDecks().getOathbreaker(), Deck::new, DeckPreferences::setOathbreakerDeck));
     public static DeckEditorConfig EditorConfigTinyLeaders = new GameTypeDeckEditorConfig(GameType.TinyLeaders,
             new FileDeckController<>(FModel.getDecks().getTinyLeaders(), Deck::new, DeckPreferences::setTinyLeadersDeck))
-            .setCardFilter(DeckFormat.TinyLeaders.isLegalCardPredicate());
+            .setCardFilter(DeckFormat.named(DeckFormat.TINY_LEADERS).isLegalCardPredicate());
     public static DeckEditorConfig EditorConfigDuelCommander = new GameTypeDeckEditorConfig(GameType.DuelCommander,
             new FileDeckController<>(FModel.getDecks().getCommander(), Deck::new, DeckPreferences::setCommanderDeck))
-            .setCardFilter(DeckFormat.DuelCommander.isLegalCardPredicate());
+            .setCardFilter(DeckFormat.named(DeckFormat.DUEL_COMMANDER).isLegalCardPredicate());
 
     public static DeckEditorConfig EditorConfigBrawl = new GameTypeDeckEditorConfig(GameType.Brawl,
             new FileDeckController<>(FModel.getDecks().getBrawl(), Deck::new, DeckPreferences::setBrawlDeck))
-            .setCardFilter(DeckFormat.Brawl.isLegalCardPredicate());
+            .setCardFilter(DeckFormat.named(DeckFormat.BRAWL).isLegalCardPredicate());
 
     public static DeckEditorConfig EditorConfigArchenemy = new GameTypeDeckEditorConfig(GameType.Archenemy,
             new FileDeckController<>(FModel.getDecks().getScheme(), Deck::new, DeckPreferences::setSchemeDeck))
@@ -1677,7 +1677,7 @@ public class FDeckEditor extends TabPageScreen<FDeckEditor> {
 
         private DeckFormat getCommanderFormat() {
             DeckFormat format = parentScreen.editorConfig.getDeckFormat();
-            return format == null ? DeckFormat.Commander : format;
+            return format == null ? DeckFormat.named(DeckFormat.COMMANDER) : format;
         }
 
         protected boolean canBePartnerCommander(final PaperCard card) {

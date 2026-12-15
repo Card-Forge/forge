@@ -92,7 +92,9 @@ public class DeckImportController {
         } else {
             // get the game format with the same name of current game type (if any)
             this.currentDeckFormat = gameType.getDeckFormat();
-            this.currentGameFormat = FModel.getFormats().get(gameType.name());
+            final GameFormat format = FModel.getFormats().get(gameType.name());
+            // An internal format shares its game type's name but sets no import constraint
+            this.currentGameFormat = format == null || format.getFormatType() == GameFormat.FormatType.INTERNAL ? null : format;
             this.currentGameType = gameType;
         }
     }

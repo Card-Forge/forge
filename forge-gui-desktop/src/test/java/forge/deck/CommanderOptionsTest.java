@@ -57,7 +57,7 @@ public class CommanderOptionsTest extends AITest {
         deck.addAltCommander("Azusa, Lost but Seeking");
         deck.addAltCommander("Anafenza, the Foremost");
 
-        final List<CommanderOptions.Option> options = CommanderOptions.getOptions(deck, DeckFormat.Commander);
+        final List<CommanderOptions.Option> options = CommanderOptions.getOptions(deck, DeckFormat.named(DeckFormat.COMMANDER));
 
         // Azusa is mono-green, so the deck's white and black cards rule her out.
         // Raised by Giants is a Background, which can't be a commander on its own.
@@ -74,11 +74,11 @@ public class CommanderOptionsTest extends AITest {
         final Deck deck = abzanDeck();
         final PaperCard tymna = card("Tymna the Weaver");
 
-        assertFalse(CommanderOptions.canLeadAlone(deck, tymna, DeckFormat.Commander));
-        assertTrue(CommanderOptions.canLeadAlone(deck, card("Anafenza, the Foremost"), DeckFormat.Commander));
-        assertEquals(CommanderOptions.getPartnerOptions(deck, tymna, DeckFormat.Commander),
+        assertFalse(CommanderOptions.canLeadAlone(deck, tymna, DeckFormat.named(DeckFormat.COMMANDER)));
+        assertTrue(CommanderOptions.canLeadAlone(deck, card("Anafenza, the Foremost"), DeckFormat.named(DeckFormat.COMMANDER)));
+        assertEquals(CommanderOptions.getPartnerOptions(deck, tymna, DeckFormat.named(DeckFormat.COMMANDER)),
                 Collections.singletonList(card("Ikra Shidiqi, the Usurper")));
-        assertTrue(CommanderOptions.getPartnerOptions(deck, card("Anafenza, the Foremost"), DeckFormat.Commander).isEmpty());
+        assertTrue(CommanderOptions.getPartnerOptions(deck, card("Anafenza, the Foremost"), DeckFormat.named(DeckFormat.COMMANDER)).isEmpty());
     }
 
     @Test
@@ -107,7 +107,7 @@ public class CommanderOptionsTest extends AITest {
         assertEquals(pair.getMain().countAll(), mainSize - 1);
         assertTrue(pair.getMain().contains(ghave));
         assertTrue(pair.getMain().contains(anafenza));
-        assertNull(DeckFormat.Commander.getCommanderConformanceProblem(pair));
+        assertNull(DeckFormat.named(DeckFormat.COMMANDER).getCommanderConformanceProblem(pair));
     }
 
     @Test
@@ -118,7 +118,7 @@ public class CommanderOptionsTest extends AITest {
         final Deck deck = CommanderOptions.withCommanders(abzanDeck(), Arrays.asList(tymna, ikra));
         deck.getMain().add(reyhan);
 
-        final List<CommanderOptions.Option> options = CommanderOptions.getOptions(deck, DeckFormat.Commander);
+        final List<CommanderOptions.Option> options = CommanderOptions.getOptions(deck, DeckFormat.named(DeckFormat.COMMANDER));
 
         assertEquals(options.get(0).getKind(), CommanderOptions.Kind.DEFAULT);
         assertEquals(options.get(0).getCommanders().size(), 2);
@@ -129,7 +129,7 @@ public class CommanderOptionsTest extends AITest {
                 "Anafenza, the Foremost:OTHER",
                 "Ghave, Guru of Spores:OTHER",
                 "Reyhan, Last of the Abzan:OTHER"));
-        assertEquals(CommanderOptions.getPartnerOptions(deck, tymna, DeckFormat.Commander), Arrays.asList(ikra, reyhan));
+        assertEquals(CommanderOptions.getPartnerOptions(deck, tymna, DeckFormat.named(DeckFormat.COMMANDER)), Arrays.asList(ikra, reyhan));
     }
 
     @Test
@@ -137,11 +137,11 @@ public class CommanderOptionsTest extends AITest {
         final Deck deck = CommanderOptions.withCommanders(abzanDeck(),
                 Collections.singletonList(card("Azusa, Lost but Seeking")));
 
-        final String problem = DeckFormat.Commander.getCommanderConformanceProblem(deck);
+        final String problem = DeckFormat.named(DeckFormat.COMMANDER).getCommanderConformanceProblem(deck);
         assertNotNull(problem);
         assertTrue(problem.startsWith("contains one or more cards that do not match the commanders color identity"), problem);
         // The full deck check reports the same problem before looking at the deck size
-        assertEquals(DeckFormat.Commander.getDeckConformanceProblem(deck), problem);
+        assertEquals(DeckFormat.named(DeckFormat.COMMANDER).getDeckConformanceProblem(deck), problem);
     }
 
     @Test

@@ -50,9 +50,10 @@ public final class FormatChoices {
         choices.add(GameType.Constructed);
         GameFormat.FormatType group = null;
         for (final GameFormat format : FModel.getFormats().getOrderedList()) {
-            // Archived formats open from ARCHIVED. Commander card pools are listed through their game types below.
+            // Archived formats open from ARCHIVED. Commander and command-zone formats are listed only through the game types below.
             if (format.getFormatType() == GameFormat.FormatType.ARCHIVED
-                    || format.getFormatSubType() == GameFormat.FormatSubType.COMMANDER) {
+                    || format.getFormatSubType() == GameFormat.FormatSubType.COMMANDER
+                    || format.getDeckRules().commandZone()) {
                 continue;
             }
             if (format.getFormatType() != group) {

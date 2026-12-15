@@ -80,7 +80,7 @@ public class CardThemedDeckBuilder extends DeckGeneratorBase {
     }
 
     public CardThemedDeckBuilder(PaperCard keyCard0, PaperCard secondKeyCard0, final List<PaperCard> dList, GameFormat format, boolean isForAI){
-        this(keyCard0,secondKeyCard0, dList, format, isForAI, DeckFormat.Constructed);
+        this(keyCard0,secondKeyCard0, dList, format, isForAI, DeckFormat.named(DeckFormat.CONSTRUCTED));
     }
 
     /**
@@ -719,7 +719,7 @@ public class CardThemedDeckBuilder extends DeckGeneratorBase {
     private int[] calculateLandNeeds() {
         final int[] clrCnts = { 0,0,0,0,0 };
         // CR 903.12e Brawl allows colourless commanders to have any number of one basic land to fill out the deck
-        if (format.equals(DeckFormat.Brawl) && keyCard.getRules().getColorIdentity().isColorless()) {
+        if (format.getName().equals(DeckFormat.BRAWL) && keyCard.getRules().getColorIdentity().isColorless()) {
             clrCnts[MyRandom.getRandom().nextInt(5)] = 1;
             return clrCnts;
         }

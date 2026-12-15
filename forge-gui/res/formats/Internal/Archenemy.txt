@@ -1,0 +1,5 @@
+[format]
+Name:Archenemy
+Type:Internal
+Sideboard:0
+Sections:Schemes

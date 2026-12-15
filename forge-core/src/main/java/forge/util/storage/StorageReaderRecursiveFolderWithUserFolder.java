@@ -84,14 +84,13 @@ public abstract class StorageReaderRecursiveFolderWithUserFolder<T> extends Stor
     @Override
     public Map<String, T> readAll() {
         final Map<String, T> result = createMap();
+        // User files are read last so that one with the same key replaces the built-in object
+        readInto(result, listFileTree(directory));
+        readInto(result, listFileTree(userDirectory));
+        return result;
+    }
 
-        Collection<File> forgeFormats = listFileTree(directory);
-        Collection<File> customFormats = listFileTree(userDirectory);
-
-        forgeFormats.addAll(customFormats);
-
-        final File[] files = forgeFormats.toArray(new File[0]);
-
+    private void readInto(final Map<String, T> result, final Collection<File> files) {
         for (final File file : files) {
             try {
                 final T newDeck = this.read(file);
@@ -110,7 +109,6 @@ public abstract class StorageReaderRecursiveFolderWithUserFolder<T> extends Stor
                 objectsThatFailedToLoad.add(message);
             }
         }
-        return result;
     }
 
     private Collection<File> listFileTree(File dir) {

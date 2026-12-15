@@ -74,7 +74,7 @@ public class LimitedDeckBuilder extends DeckGeneratorBase {
      *            Chosen colors.
      */
     public LimitedDeckBuilder(final List<PaperCard> dList, final DeckColors pClrs) {
-        super(FModel.getMagicDb().getCommonCards(), DeckFormat.Limited);
+        super(FModel.getMagicDb().getCommonCards(), DeckFormat.named(DeckFormat.LIMITED));
         this.availableList = dList;
         this.deckColors = pClrs;
         this.colors = pClrs.getChosenColors();

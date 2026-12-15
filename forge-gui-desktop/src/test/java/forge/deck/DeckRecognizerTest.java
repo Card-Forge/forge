@@ -1804,7 +1804,7 @@ public class DeckRecognizerTest extends CardMockTestCase {
         assertEquals(ancestralCard.getEdition(), "30A");
         assertTrue(cardToken.cardRequestHasNoCode());
 
-        recognizer.setDeckFormatConstraint(DeckFormat.TinyLeaders);
+        recognizer.setDeckFormatConstraint(DeckFormat.named(DeckFormat.TINY_LEADERS));
         cardToken = recognizer.recogniseCardToken(lineRequest, null);
         assertNotNull(cardToken);
         assertEquals(cardToken.getType(), TokenType.LIMITED_CARD);
@@ -2136,7 +2136,7 @@ public class DeckRecognizerTest extends CardMockTestCase {
         assertTrue(cardToken.cardRequestHasNoCode());
 
         recognizer.setDateConstraint(2012, 0); // Jan 2012
-        recognizer.setDeckFormatConstraint(DeckFormat.TinyLeaders);
+        recognizer.setDeckFormatConstraint(DeckFormat.named(DeckFormat.TINY_LEADERS));
 
         lineRequest = "Flash";
         cardToken = recognizer.recogniseCardToken(lineRequest, null);
@@ -2193,7 +2193,7 @@ public class DeckRecognizerTest extends CardMockTestCase {
         assertTrue(cardToken.cardRequestHasNoCode());
 
         recognizer.setGameFormatConstraint(Arrays.asList("MIR", "VIS", "WTH"), null, null);
-        recognizer.setDeckFormatConstraint(DeckFormat.TinyLeaders);
+        recognizer.setDeckFormatConstraint(DeckFormat.named(DeckFormat.TINY_LEADERS));
 
         cardToken = recognizer.recogniseCardToken(lineRequest, null);
         assertNotNull(cardToken);
@@ -2272,7 +2272,7 @@ public class DeckRecognizerTest extends CardMockTestCase {
         assertTrue(cardToken.cardRequestHasNoCode());
 
         recognizer.setGameFormatConstraint(Arrays.asList("MIR", "VIS", "WTH"), null, null);
-        recognizer.setDeckFormatConstraint(DeckFormat.TinyLeaders);
+        recognizer.setDeckFormatConstraint(DeckFormat.named(DeckFormat.TINY_LEADERS));
         recognizer.setDateConstraint(1999, 2); // March '99
 
         cardToken = recognizer.recogniseCardToken(lineRequest, null);
