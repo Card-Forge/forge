@@ -1687,7 +1687,9 @@ public class FDeckEditor extends TabPageScreen<FDeckEditor> {
         }
 
         private PaperCard getPartnerableCommander(final PaperCard card) {
-            return getCommanderFormat().getPartnerableCommander(parentScreen.getDeck(), card, parentScreen.shouldEnforceConformity());
+            // Planar Conquest checks its decks' commanders whatever the setting, so it must not offer illegal partners
+            boolean enforce = parentScreen.shouldEnforceConformity() || !canEditMainCommander();
+            return getCommanderFormat().getPartnerableCommander(parentScreen.getDeck(), card, enforce);
         }
 
         protected boolean canBeSignatureSpell(final PaperCard card) {
