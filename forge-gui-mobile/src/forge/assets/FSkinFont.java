@@ -116,9 +116,7 @@ public class FSkinFont {
         }
         int size = low;
         if (size == MAX_FONT_SIZE) { //bigger sizes are the biggest one scaled up
-            while (_getCard(size + 1).getLineHeight() <= fitHeight) {
-                size++;
-            }
+            size = FTextScale.biggestFittingSize(MAX_FONT_SIZE, fitHeight, s -> _getCard(s).getLineHeight());
         }
         skinFont = _getCard(size);
         if (CARD_HEIGHT_FONTS.size() >= MAX_CACHED_CARD_HEIGHTS) {
@@ -212,14 +210,12 @@ public class FSkinFont {
     }
 
     public static FSkinFont forHeight(final float height) {
-        int size = MIN_FONT_SIZE + 1;
-        while (true) {
-            FSkinFont f = _get(size);
-            if (f != null && f.getLineHeight() > height) {
+        for (int size = MIN_FONT_SIZE + 1; size <= MAX_FONT_SIZE; size++) {
+            if (_get(size).getLineHeight() > height) {
                 return _get(size - 1);
             }
-            size++;
         }
+        return _get(FTextScale.biggestFittingSize(MAX_FONT_SIZE, height, size -> _get(size).getLineHeight()));
     }
 
     //pre-load all supported font sizes
@@ -758,13 +754,13 @@ public class FSkinFont {
         }
     }
 
-    //sizes outside the generated ones share its pages but have their own data, which is never rescaled once in use
+    //sizes outside the generated ones share its glyphs and pages, only the metrics are their own and never rescaled again
     private void setFont(final BitmapFont source) {
         if (source == null || scale == 1) {
             font = source;
             return;
         }
-        font = new BitmapFont(FTextScale.scaledCopy(source.getData(), scale), source.getRegions(), source.usesIntegerPositions());
+        font = FTextScale.scaledFont(source, scale);
     }
 
     private void updateFont() {

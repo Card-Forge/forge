@@ -1,6 +1,7 @@
 package forge.assets;
 
 import com.badlogic.gdx.graphics.Colors;
+import com.badlogic.gdx.graphics.g2d.BitmapFont;
 import com.badlogic.gdx.graphics.g2d.BitmapFont.BitmapFontData;
 import com.badlogic.gdx.graphics.g2d.BitmapFont.Glyph;
 import com.badlogic.gdx.graphics.g2d.GlyphLayout.GlyphRun;
@@ -33,8 +34,19 @@ final class FTextScale {
         return SCRATCH.get();
     }
 
-    //a scaled copy of the metrics and glyphs, as setScale on a shared data would change it for all its users
-    static BitmapFontData scaledCopy(final BitmapFontData source, final float scale) {
+    //how a size outside the generated ones is made: the glyphs and their pages are shared, as setScale only changes metrics
+    static BitmapFont scaledFont(final BitmapFont source, final float scale) {
+        final BitmapFontData data = scaledData(source.getData(), scale);
+        //the glyphs have their texture coordinates already and are shared, so the constructor must not set them again
+        return new BitmapFont(data, source.getRegions(), source.usesIntegerPositions()) {
+            @Override
+            protected void load(final BitmapFontData data) {
+            }
+        };
+    }
+
+    //only the metrics are copied, never change the shared glyphs or their pages after this
+    static BitmapFontData scaledData(final BitmapFontData source, final float scale) {
         final BitmapFontData copy = new BitmapFontData();
         copy.name = source.name;
         copy.imagePaths = source.imagePaths;
@@ -60,44 +72,34 @@ final class FTextScale {
         copy.xChars = source.xChars;
         copy.capChars = source.capChars;
         for (int page = 0; page < source.glyphs.length; page++) {
-            final Glyph[] glyphs = source.glyphs[page];
-            if (glyphs == null) {
-                continue;
-            }
-            copy.glyphs[page] = new Glyph[glyphs.length];
-            for (int i = 0; i < glyphs.length; i++) {
-                if (glyphs[i] != null) {
-                    copy.glyphs[page][i] = copyOf(glyphs[i]);
-                }
-            }
+            copy.glyphs[page] = source.glyphs[page]; //the array itself
         }
-        if (source.missingGlyph != null) {
-            final Glyph same = copy.getGlyph((char) source.missingGlyph.id);
-            copy.missingGlyph = same != null && source.getGlyph((char) source.missingGlyph.id) == source.missingGlyph
-                    ? same : copyOf(source.missingGlyph);
-        }
+        copy.missingGlyph = source.missingGlyph;
         copy.setScale(scale);
         return copy;
     }
 
-    private static Glyph copyOf(final Glyph source) {
-        final Glyph copy = new Glyph();
-        copy.id = source.id;
-        copy.srcX = source.srcX;
-        copy.srcY = source.srcY;
-        copy.width = source.width;
-        copy.height = source.height;
-        copy.u = source.u;
-        copy.v = source.v;
-        copy.u2 = source.u2;
-        copy.v2 = source.v2;
-        copy.xoffset = source.xoffset;
-        copy.yoffset = source.yoffset;
-        copy.xadvance = source.xadvance;
-        copy.kerning = source.kerning; //not changed after loading
-        copy.fixedWidth = source.fixedWidth;
-        copy.page = source.page;
-        return copy;
+    //how a line height is found for a size
+    interface LineHeights {
+        float of(int size);
+    }
+
+    //The biggest size above max whose line height fits, or max. The line height grows in proportion to the size there,
+    //so it is estimated and only the sizes around the estimate are made, not every size in between.
+    static int biggestFittingSize(final int max, final float height, final LineHeights lineHeights) {
+        final float atMax = lineHeights.of(max);
+        if (!(atMax > 0) || atMax > height) {
+            return max;
+        }
+        final double estimate = Math.floor((double) height / atMax * max);
+        int size = (int) Math.max(max, Math.min(estimate, Integer.MAX_VALUE - 2));
+        while (size > max && lineHeights.of(size) > height) {
+            size--;
+        }
+        while (lineHeights.of(size + 1) <= height) {
+            size++;
+        }
+        return size;
     }
 
     //leaves width and height in size, wrapWidth is only used when wrap is set
