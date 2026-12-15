@@ -29,6 +29,8 @@ import forge.game.replacement.ReplacementLayer;
 import forge.game.replacement.ReplacementType;
 import forge.game.spellability.SpellAbility;
 import forge.game.spellability.SpellAbilityCondition;
+import forge.game.spellability.OptionalCost;
+import forge.game.spellability.OptionalCostValue;
 import forge.game.staticability.StaticAbility;
 import forge.game.staticability.StaticAbilityMode;
 import forge.game.trigger.Trigger;
@@ -811,10 +813,54 @@ public final class GraveyardPlan {
     private static CardCollection futureSpells(final Player player, final Card card) {
         final CardCollection available = new CardCollection(player.getCardsIn(ZoneType.Hand));
         available.addAll(player.getCardsIn(ZoneType.Library));
+        for (Card candidate : player.getCardsIn(ZoneType.Graveyard)) {
+            if (!candidate.equals(card) && !graveyardSpells(player, candidate).isEmpty()) {
+                available.add(candidate);
+            }
+        }
         available.remove(card);
         available.removeIf(candidate -> candidate.isLand()
                 || candidate.getSpellAbilities().stream().noneMatch(SpellAbility::isSpell));
         return available;
+    }
+
+    private static List<SpellAbility> graveyardSpells(final Player player, final Card card) {
+        final List<SpellAbility> spells = new ArrayList<>();
+        for (SpellAbility ability : card.getSpellAbilities()) {
+            if (!ability.isSpell()) {
+                continue;
+            }
+            final SpellAbility copy = ability.copy(player);
+            if (copy.getRestrictions() != null && copy.getRestrictions().getZone() == ZoneType.Graveyard) {
+                spells.add(copy);
+            }
+            if (card.hasKeyword(Keyword.FLASHBACK) || card.hasKeyword(Keyword.ESCAPE)
+                    || card.hasKeyword(Keyword.HARMONIZE)) {
+                for (SpellAbility alternative : GameActionUtil.getAlternativeCosts(copy, player, false)) {
+                    if (alternative.getRestrictions() != null
+                            && alternative.getRestrictions().getZone() == ZoneType.Graveyard) {
+                        spells.add(alternative);
+                    }
+                }
+            }
+            if (card.hasKeyword(Keyword.RETRACE) || card.hasKeyword(Keyword.JUMP_START)) {
+                for (OptionalCostValue optional : GameActionUtil.getOptionalCostValues(copy)) {
+                    if (optional.getType() == OptionalCost.Retrace || optional.getType() == OptionalCost.Jumpstart) {
+                        spells.add(GameActionUtil.addOptionalCosts(copy, Collections.singletonList(optional)));
+                    }
+                }
+            }
+        }
+        spells.removeIf(spell -> !spell.getConditions().areMet(spell)
+                || !spell.getRestrictions().checkOtherRestrictions(card, spell, player)
+                || spell.getPayCosts() != null && spell.getPayCosts().getCostParts().stream()
+                .anyMatch(part -> !(part instanceof CostPartMana) && !part.canPay(spell, player, false)));
+        return spells;
+    }
+
+    private static Iterable<SpellAbility> futureSpellAbilities(final Player player, final Card candidate) {
+        return candidate.isInZone(ZoneType.Graveyard)
+                ? graveyardSpells(player, candidate) : candidate.getSpellAbilities();
     }
 
     private static boolean hasPlausibleEvent(final Player player, final Card card, final Trigger trigger,
@@ -826,7 +872,7 @@ public final class GraveyardPlan {
         if (trigger.getMode() == TriggerType.SpellCast) {
             event.put(AbilityKey.Activator, player);
             for (Card candidate : futureSpells(player, card)) {
-                for (SpellAbility spell : candidate.getSpellAbilities()) {
+                for (SpellAbility spell : futureSpellAbilities(player, candidate)) {
                     if (spell.isSpell()) {
                         event.put(AbilityKey.SpellAbility, spell.copy(player));
                         if (trigger.performTest(event)) {
@@ -847,7 +893,7 @@ public final class GraveyardPlan {
         int possible = Math.max(1, drawn);
         for (Card candidate : futureSpells(player, card)) {
             int best = 0;
-            for (SpellAbility spell : candidate.getSpellAbilities()) {
+            for (SpellAbility spell : futureSpellAbilities(player, candidate)) {
                 if (!spell.isSpell()) {
                     continue;
                 }

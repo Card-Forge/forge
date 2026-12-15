@@ -135,6 +135,107 @@ public class MillAiTest extends AITest {
     }
 
     @Test
+    public void graveyardFlashbackCanSupportSpellCountReturn() {
+        SpellAbility scour = setupScour(40, 40);
+        replaceOwnLibraryWithIslands();
+        Card phoenix = addCardToZone("Arclight Phoenix", ai, ZoneType.Library);
+        Card bolt = addCardToZone("Lightning Bolt", ai, ZoneType.Hand);
+        Card used = addCardToZone("Shock", ai, ZoneType.Graveyard);
+        assertTarget(scour, opponent);
+        ai.getZone(ZoneType.Graveyard).remove(used);
+        Card looting = addCardToZone("Faithless Looting", ai, ZoneType.Graveyard);
+        assertTarget(scour, ai);
+        ai.getZone(ZoneType.Hand).remove(bolt);
+        assertTarget(scour, opponent);
+        addCardToZone("Lightning Bolt", ai, ZoneType.Hand);
+        ai.getZone(ZoneType.Library).remove(phoenix);
+        addCardToZone("Arclight Phoenix", ai, ZoneType.Graveyard);
+        int supported = GraveyardPlan.fuelValue(ai);
+        ai.getZone(ZoneType.Graveyard).remove(looting);
+        AssertJUnit.assertEquals(24, supported - GraveyardPlan.fuelValue(ai));
+    }
+
+    @Test
+    public void graveyardFlashbackCanSupportNumberedDrawReturn() {
+        SpellAbility scour = setupScour(40, 40);
+        replaceOwnLibraryWithIslands();
+        Card snacker = addCardToZone("Sneaky Snacker", ai, ZoneType.Library);
+        Card used = addCardToZone("Divination", ai, ZoneType.Graveyard);
+        assertTarget(scour, opponent);
+        ai.getZone(ZoneType.Graveyard).remove(used);
+        Card looting = addCardToZone("Faithless Looting", ai, ZoneType.Graveyard);
+        assertTarget(scour, ai);
+        ai.getZone(ZoneType.Library).remove(snacker);
+        addCardToZone("Sneaky Snacker", ai, ZoneType.Graveyard);
+        int supported = GraveyardPlan.fuelValue(ai);
+        ai.getZone(ZoneType.Graveyard).remove(looting);
+        AssertJUnit.assertEquals(24, supported - GraveyardPlan.fuelValue(ai));
+    }
+
+    @Test
+    public void graveyardSpellNeedsItsAdditionalFlashbackCost() {
+        SpellAbility scour = setupScour(40, 40);
+        replaceOwnLibraryWithIslands();
+        addCardToZone("Arclight Phoenix", ai, ZoneType.Library);
+        addCardToZone("Lightning Bolt", ai, ZoneType.Hand);
+        addCardToZone("Cabal Therapy", ai, ZoneType.Graveyard);
+        assertTarget(scour, opponent);
+        addCard("Typhoid Rats", ai);
+        assertTarget(scour, ai);
+    }
+
+    @Test
+    public void graveyardJumpStartNeedsDiscardFuel() {
+        SpellAbility scour = setupScour(40, 40);
+        replaceOwnLibraryWithIslands();
+        ai.getZone(ZoneType.Hand).remove(scour.getHostCard());
+        addCardToZone("Arclight Phoenix", ai, ZoneType.Graveyard);
+        addCardToZone("Lightning Bolt", ai, ZoneType.Library);
+        addCardToZone("Shock", ai, ZoneType.Library);
+        addCardToZone("Radical Idea", ai, ZoneType.Graveyard);
+        int withoutDiscard = GraveyardPlan.fuelValue(ai);
+        Card discard = addCardToZone("Island", ai, ZoneType.Hand);
+        AssertJUnit.assertEquals(withoutDiscard + 12, GraveyardPlan.fuelValue(ai));
+        ai.getZone(ZoneType.Hand).remove(discard);
+        AssertJUnit.assertEquals(withoutDiscard, GraveyardPlan.fuelValue(ai));
+    }
+
+    @Test
+    public void graveyardFlashbackCanSupportLaterNumberedDraw() {
+        setupScour(40, 40);
+        replaceOwnLibraryWithIslands();
+        addCardToZone("Sneaky Snacker", ai, ZoneType.Graveyard);
+        Card looting = addCardToZone("Faithless Looting", ai, ZoneType.Graveyard);
+        int full = GraveyardPlan.fuelValue(ai);
+        ai.drawCards(3);
+        AssertJUnit.assertEquals(full - 6, GraveyardPlan.fuelValue(ai));
+        ai.getZone(ZoneType.Graveyard).remove(looting);
+        AssertJUnit.assertEquals(0, GraveyardPlan.fuelValue(ai));
+    }
+
+    @Test
+    public void graveyardEscapeCreatureCanSupportOtherSelfReturnTriggers() {
+        setupScour(40, 40);
+        replaceOwnLibraryWithIslands();
+        addCardToZone("Runeclaw Bear", ai, ZoneType.Hand);
+        for (int i = 0; i < 6; i++) {
+            addCardToZone("Island", ai, ZoneType.Graveyard);
+        }
+        Card vine = addCardToZone("Vengevine", ai, ZoneType.Graveyard);
+        int withoutEscape = GraveyardPlan.fuelValue(ai);
+        ai.getZone(ZoneType.Graveyard).remove(vine);
+        AssertJUnit.assertEquals(withoutEscape, GraveyardPlan.fuelValue(ai));
+
+        addCardToZone("Kroxa, Titan of Death's Hunger", ai, ZoneType.Graveyard);
+        int base = GraveyardPlan.fuelValue(ai);
+        vine = addCardToZone("Vengevine", ai, ZoneType.Graveyard);
+        AssertJUnit.assertEquals(base + 12, GraveyardPlan.fuelValue(ai));
+        ai.getZone(ZoneType.Graveyard).remove(vine);
+        addCardToZone("Darklight Phoenix", ai, ZoneType.Graveyard);
+        AssertJUnit.assertEquals(base + 12, GraveyardPlan.fuelValue(ai));
+    }
+
+    @Test
     public void graveyardSelfReturnDoesNotCountACastTwice() {
         SpellAbility scour = setupScour(40, 40);
         replaceOwnLibraryWithIslands();
