@@ -1,0 +1,5 @@
+Name:Rangeling
+Type:SimpleKeyword
+IsMultipleRedundant:True
+S:Mode$ Continuous | Affected$ Card.Self | CharacteristicDefining$ True | AddType$ AllBasicLandType & AllNonBasicLandType
+ReminderText:This card is every land type, including Plains, Island, Swamp, Mountain, Forest, Desert, Gate, Lair, Locus, and all those Urza’s ones.

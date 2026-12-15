@@ -407,7 +407,7 @@ public abstract class KeywordInstance<T extends KeywordInstance<?>> implements K
     }
 
     @Override
-    public final void setSVar(final String name, final String value) {
+    public void setSVar(final String name, final String value) {
 
     }
 

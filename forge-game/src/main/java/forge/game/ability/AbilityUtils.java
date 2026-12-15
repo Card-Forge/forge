@@ -409,6 +409,11 @@ public class AbilityUtils implements IHasForgeParams {
         }
         else if (ability != null) {
             svarval = ability.getSVar(amount);
+            if (StringUtils.isBlank(svarval)) {
+                if (ability.getKeyword() != null) {
+                    svarval = ability.getKeyword().getSVar(amount);
+                }
+            }
         }
         if (StringUtils.isBlank(svarval)) {
             if ((ability != null) && (ability instanceof SpellAbility) && !(ability instanceof SpellPermanent)) {

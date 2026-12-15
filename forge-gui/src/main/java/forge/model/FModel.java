@@ -36,6 +36,7 @@ import forge.error.ExceptionHandler;
 import forge.game.GameFormat;
 import forge.game.GameType;
 import forge.game.card.CardUtil;
+import forge.game.keyword.Keyword;
 import forge.game.spellability.Spell;
 import forge.gamemodes.gauntlet.GauntletData;
 import forge.gui.GuiBase;
@@ -572,6 +573,12 @@ public final class FModel {
                     }
                 }
             }
+            File cardsDir = new File(ForgeConstants.KEYWORD_DATA_DIR);
+            File[] cardFiles = cardsDir.listFiles((dir, name) -> name.endsWith(".txt"));
+            if (cardFiles == null) {
+                cardFiles = new File[0];
+            }
+            Keyword.initializeCustomKeywords(List.of(cardFiles));
             keywordsLoaded = true;
         }
     }

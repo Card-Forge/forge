@@ -34,6 +34,8 @@ public interface KeywordInterface extends Cloneable, IHasSVars, ICardTraitChange
     long getIdx();
     void setIdx(long i);
 
+    default boolean listKeyword() { return true; }
+
     default void createTraits(final Card host, final boolean intrinsic) {
         createTraits(host, intrinsic, false);
     }

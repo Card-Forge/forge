@@ -2,8 +2,15 @@ package forge.game.keyword;
 
 import forge.card.CardSplitType;
 import forge.item.PaperCard;
+import forge.util.FileUtil;
+import org.apache.commons.lang3.tuple.ImmutablePair;
 import org.apache.commons.lang3.tuple.Pair;
+import org.tinylog.Logger;
 
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 public enum Keyword {
@@ -214,11 +221,15 @@ public enum Keyword {
     MAYFLASHCOST("MayFlashCost", KeywordWithCost.class, false, "You may cast CARDNAME as though it had flash if you pay %s more to cast it."),
     MAYFLASHSAC("MayFlashSac", SimpleKeyword.class, false, "You may cast CARDNAME as though it had flash. If you cast it any time a sorcery couldn't have been cast, the controller of the permanent it becomes sacrifices it at the beginning of the next cleanup step."),
 
+    SimpleCustom("SimpleCustom", CustomSimpleKeyword.class, false, ""),
+    WithCostCustom("WithCostCustom", CustomKeywordWithCost.class, false, ""),
+    WithAmountCustom("WithAmountCustom", CustomKeywordWithAmount.class, false, ""),
     ;
 
     protected final Class<? extends KeywordInstance<?>> type;
     protected final boolean isMultipleRedundant;
     protected final String reminderText, displayName;
+    protected static Map<String, Pair<Keyword, CustomKeyword.Reader>> customKeywords;
 
     Keyword(String displayName0, Class<? extends KeywordInstance<?>> type0, boolean isMultipleRedundant0, String reminderText0) {
         type = type0;
@@ -271,7 +282,12 @@ public enum Keyword {
         } catch (Exception e) {
             inst = new SimpleKeyword();
         }
-        inst.initialize(k, p.getKey(), p.getValue());
+        if (inst instanceof CustomKeyword) {
+            Pair<Keyword, CustomKeyword.Reader> custom = customKeywords.get(k.split(":")[0]);
+            ((CustomKeyword)inst).initialize(k, p.getKey(), p.getValue(), custom.getRight());
+        } else {
+            inst.initialize(k, p.getKey(), p.getValue());
+        }
         return inst;
     }
 
@@ -331,6 +347,11 @@ public enum Keyword {
             }
         }
 
+        Pair<Keyword, CustomKeyword.Reader> custom = customKeywords.get(value);
+        if (custom != null) {
+            return custom.getLeft();
+        }
+
         return UNDEFINED;
     }
 
@@ -343,6 +364,31 @@ public enum Keyword {
             }
         }
         return result;
+    }
+
+    public static void initializeCustomKeywords(List<File> cardFiles) {
+        customKeywords = loadCustomKeywords(cardFiles);
+    }
+
+    private static Map<String, Pair<Keyword, CustomKeyword.Reader>> loadCustomKeywords(List<File> cardFiles) {
+        Map<String, Pair<Keyword, CustomKeyword.Reader>> keywordMap = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        for (File cardFile: cardFiles) {
+            try (FileInputStream fis = new FileInputStream(cardFile);
+                 InputStreamReader isr = new InputStreamReader(fis, StandardCharsets.UTF_8)) {
+                List<String> lines = FileUtil.readAllLines(isr, true);
+                CustomKeyword.Reader reader = new CustomKeyword.Reader(lines);
+                Keyword type = SimpleCustom;
+                if (reader.getType().equals("KeywordWithCost")) {
+                    type = WithCostCustom;
+                } else if (reader.getType().equals("KeywordWithAmount")) {
+                    type = WithAmountCustom;
+                }
+                keywordMap.put(reader.getDisplayName(), new ImmutablePair<>(type,  reader));
+            } catch (Exception e) {
+                Logger.error(e, "Error loading Keyword {}", cardFile.getName());
+            }
+        }
+        return keywordMap;
     }
 
     public String getReminderText() {

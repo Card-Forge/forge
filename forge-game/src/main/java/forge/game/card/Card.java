@@ -2469,6 +2469,20 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         int i = 0;
         for (KeywordInterface inst : keywords) {
             String keyword = inst.getOriginal();
+            if (inst instanceof CustomKeyword) {
+                if (!inst.listKeyword()) {
+                    continue;
+                }
+                if (sb.length() != 0) {
+                    sb.append("\r\n");
+                }
+                sb.append(keyword);
+                if (!printedKW.contains(keyword) && !inst.getReminderText().isEmpty()) {
+                    sb.append(" (").append(inst.getReminderText()).append(")");
+                    printedKW.add(keyword);
+                }
+                continue;
+            }
             try {
                 if (keyword.startsWith("etbCounter")) {
                     final String[] p = keyword.split(":");
