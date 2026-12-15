@@ -4,10 +4,12 @@ import forge.update.AssetManifest;
 import forge.update.HttpSource;
 import forge.update.IncrementalUpdater;
 import forge.update.ReleaseModules;
+import forge.util.LogFiles;
 
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
+import javax.swing.Icon;
 import javax.swing.ImageIcon;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
@@ -49,9 +51,11 @@ import java.awt.RenderingHints;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.awt.image.BufferedImage;
+import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.URI;
 import java.net.URL;
 import java.net.Proxy;
 import java.nio.file.Files;
@@ -95,6 +99,8 @@ final class LauncherFrame extends JFrame {
     private static final String CUSTOM_FOLDER = "You chose this folder, so it may hold other files. Open it to delete what you no longer need.";
     private static final String NO_RELEASE = "No release can be installed by the launcher yet, so Snapshot is chosen.";
     private static final String CLIENT_RUNNING = "Forge is running.\nClose Forge and Forge Adventure, then try again.";
+    private static final String DISCLAIMER = "<html><center>Forge is not affiliated in any way with Wizards of the Coast.<br>"
+            + "Forge is open source software, released under the GNU General Public License.</center></html>";
 
     private final boolean editableFolder;
     private final List<String> restartCommand;
@@ -164,6 +170,9 @@ final class LauncherFrame extends JFrame {
     private boolean nothingToChange;
     private final JButton deleteUserButton = new JButton("Delete...");
     private final JButton deleteContentButton = new JButton("Delete...");
+    private final JPanel helpPanel = new JPanel();
+    private final JButton exportLogsButton = new JButton("Export Logs");
+    private final JLabel exportResult = formLabel(" ");
 
     /** @param forgePid the Forge process to wait for before changing any file, or -1 */
     LauncherFrame(Path installDir, boolean editableFolder, String channel, long forgePid, List<String> restartCommand,
@@ -181,6 +190,7 @@ final class LauncherFrame extends JFrame {
         installerPanel.add(buildTable(), BorderLayout.CENTER);
         buildPlay();
         buildSettings();
+        buildHelp();
         // the system tabs are sized for dense dialogs, but these three are the window's main navigation
         UIManager.put("TabbedPane.tabInsets", new Insets(4, 14, 4, 14));
         // the bold label marks the selected tab, so the dotted focus outline only adds noise
@@ -404,6 +414,45 @@ final class LauncherFrame extends JFrame {
         return new ImageIcon(image.getScaledInstance(ICON_SIZE, ICON_SIZE, Image.SCALE_SMOOTH));
     }
 
+    /**
+     * Shrinks the image to the pixels it takes on screen, which depend on the system's scaling, and caches that. A copy
+     * shrunk to the icon's own size blurs once the system enlarges it, and one large step down breaks thin lines.
+     */
+    private static final class ScaledIcon implements Icon {
+        private final Image image;
+        private final int size;
+        private Image scaled;
+        private int scaledPixels;
+
+        ScaledIcon(Image image, int size) {
+            this.image = image;
+            this.size = size;
+        }
+
+        @Override
+        public void paintIcon(Component c, Graphics g, int x, int y) {
+            Graphics2D g2 = (Graphics2D) g.create();
+            int pixels = (int) Math.round(size * g2.getTransform().getScaleX());
+            if (pixels != scaledPixels) {
+                // ImageIcon waits for the scaled image, which would otherwise draw blank the first time
+                scaled = new ImageIcon(image.getScaledInstance(pixels, pixels, Image.SCALE_AREA_AVERAGING)).getImage();
+                scaledPixels = pixels;
+            }
+            g2.drawImage(scaled, x, y, size, size, c);
+            g2.dispose();
+        }
+
+        @Override
+        public int getIconWidth() {
+            return size;
+        }
+
+        @Override
+        public int getIconHeight() {
+            return size;
+        }
+    }
+
     private void setPlayEnabled(boolean enabled) {
         playButtons.forEach(b -> b.setEnabled(enabled));
         playUpdateButton.setEnabled(enabled && !applying);
@@ -449,13 +498,13 @@ final class LauncherFrame extends JFrame {
         deleteUserButton.addActionListener(e -> deleteData("user directory", userData.userDir(), "Your " + USER_DIR_HOLDS));
         deleteContentButton.addActionListener(e -> deleteData("content directory", userData.contentDir(),
                 "The " + CONTENT_DIR_HOLDS));
-        addSection("Folders", folders);
+        addSection(settingsPanel, "Folders", folders);
 
         if (Integration.isSupported()) {
             JPanel shortcuts = checkboxRow(new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0)), startMenuSetting, desktopSetting);
             startMenuSetting.addActionListener(e -> changeShortcuts());
             desktopSetting.addActionListener(e -> changeShortcuts());
-            addSection("Shortcuts", shortcuts, formLabel("Adds a Forge Launcher shortcut. Changes apply straight away."));
+            addSection(settingsPanel, "Shortcuts", shortcuts, formLabel("Adds a Forge Launcher shortcut. Changes apply straight away."));
         }
         settingsPanel.add(Box.createVerticalGlue());
     }
@@ -473,6 +522,90 @@ final class LauncherFrame extends JFrame {
         return true;
     }
 
+    private void buildHelp() {
+        helpPanel.setLayout(new BoxLayout(helpPanel, BoxLayout.Y_AXIS));
+        helpPanel.setBorder(BorderFactory.createEmptyBorder(14, 16, 14, 16));
+        helpPanel.setBackground(Color.WHITE);
+
+        JPanel links = clear(new JPanel());
+        links.setLayout(new BoxLayout(links, BoxLayout.Y_AXIS));
+        links.setBorder(BorderFactory.createLineBorder(LINE, 1, true));
+        // every row's button takes the wider label's width, so the buttons line up
+        int buttonWidth = Math.max(new JButton("Join").getPreferredSize().width, new JButton("Open").getPreferredSize().width);
+        links.add(linkRow("discord.png", "Forge Discord", "Ask questions, share feedback, and chat with other players.",
+                "Join", "https://discord.gg/HcPJNyD66a", buttonWidth, false));
+        links.add(linkRow("guide.png", "Forge User Guide",
+                "Help with running Forge and understanding its settings.",
+                "Open", "https://github.com/Card-Forge/forge/wiki/User-Guide", buttonWidth, false));
+        links.add(linkRow("github.png", "GitHub", "Report a bug, follow what is being worked on, or read the source code.",
+                "Open", "https://github.com/Card-Forge/forge", buttonWidth, true));
+        addSection(helpPanel, "Links", links);
+
+        JPanel logs = clear(new JPanel(new BorderLayout(12, 6)));
+        logs.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(LINE, 1, true),
+                BorderFactory.createEmptyBorder(10, 12, 10, 12)));
+        logs.add(new JLabel("Export forge.log files and network debug logs to Downloads folder as a zip"), BorderLayout.CENTER);
+        logs.add(exportLogsButton, BorderLayout.EAST);
+        logs.add(exportResult, BorderLayout.SOUTH);
+        exportResult.setVisible(false);
+        exportLogsButton.addActionListener(e -> exportLogs());
+        addSection(helpPanel, "Logs", logs);
+
+        helpPanel.add(Box.createVerticalGlue());
+        JLabel disclaimer = formLabel(DISCLAIMER);
+        disclaimer.setHorizontalAlignment(JLabel.CENTER);
+        disclaimer.setAlignmentX(LEFT_ALIGNMENT);
+        disclaimer.setMaximumSize(new Dimension(Integer.MAX_VALUE, disclaimer.getPreferredSize().height));
+        helpPanel.add(disclaimer);
+    }
+
+    private JPanel linkRow(String icon, String name, String description, String action, String url, int buttonWidth, boolean last) {
+        JPanel row = clear(new JPanel(new BorderLayout(12, 0)));
+        row.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0, 0, last ? 0 : 1, 0, ROW_LINE),
+                BorderFactory.createEmptyBorder(10, 12, 10, 12)));
+        row.add(new JLabel(new ScaledIcon(new ImageIcon(LauncherFrame.class.getResource(icon)).getImage(), 28)), BorderLayout.WEST);
+        JLabel title = new JLabel(name);
+        title.setFont(title.getFont().deriveFont(Font.BOLD));
+        JPanel text = clear(new JPanel(new BorderLayout(0, 2)));
+        text.add(title, BorderLayout.NORTH);
+        text.add(formLabel("<html>" + description + "</html>"), BorderLayout.CENTER);
+        row.add(text, BorderLayout.CENTER);
+        JButton open = new JButton(action);
+        open.addActionListener(e -> {
+            try {
+                Desktop.getDesktop().browse(URI.create(url));
+            } catch (IOException | UnsupportedOperationException ex) {
+                JOptionPane.showMessageDialog(this, "Could not open " + url, "Forge Launcher", JOptionPane.ERROR_MESSAGE);
+            }
+        });
+        open.setPreferredSize(new Dimension(buttonWidth, open.getPreferredSize().height));
+        JPanel holder = clear(new JPanel(new GridBagLayout()));
+        holder.add(open);
+        row.add(holder, BorderLayout.EAST);
+        row.setAlignmentX(LEFT_ALIGNMENT);
+        return row;
+    }
+
+    /** The same zip the clients' Export Logs makes, saved where they save it. */
+    private void exportLogs() {
+        if (warnIfClientRunning()) {
+            return;
+        }
+        File downloads = new File(System.getProperty("user.home"), "Downloads");
+        File dest = downloads.isDirectory() ? downloads : new File(System.getProperty("user.home"));
+        List<File> files = LogFiles.collect(userData.userDir().toFile());
+        exportResult.setVisible(true);
+        if (files.isEmpty()) {
+            exportResult.setText("No log files found");
+            return;
+        }
+        try {
+            exportResult.setText("Saved " + LogFiles.zip(files, dest));
+        } catch (IOException e) {
+            exportResult.setText("Export failed: " + e.getMessage());
+        }
+    }
+
     private static JPanel checkboxRow(JPanel row, JCheckBox first, JCheckBox second) {
         clear(row);
         row.add(clear(first));
@@ -486,7 +619,7 @@ final class LauncherFrame extends JFrame {
         return component;
     }
 
-    private void addSection(String heading, JComponent... parts) {
+    private void addSection(JPanel panel, String heading, JComponent... parts) {
         JLabel label = new JLabel(heading);
         label.setFont(label.getFont().deriveFont(Font.BOLD, label.getFont().getSize2D() + 1));
         // stretched, since a bold label measures a pixel short of what it draws
@@ -501,10 +634,10 @@ final class LauncherFrame extends JFrame {
             section.add(part);
         }
         section.setMaximumSize(new Dimension(Integer.MAX_VALUE, section.getPreferredSize().height));
-        if (settingsPanel.getComponentCount() > 0) {
-            settingsPanel.add(Box.createVerticalStrut(22));
+        if (panel.getComponentCount() > 0) {
+            panel.add(Box.createVerticalStrut(22));
         }
-        settingsPanel.add(section);
+        panel.add(section);
     }
 
     /** A folder's name and buttons, its full path, and what it holds; the first button opens the folder, the last removes it. */
@@ -575,6 +708,7 @@ final class LauncherFrame extends JFrame {
                 tabs.addTab("Installer", installerPanel);
             }
             tabs.addTab("Settings", settingsPanel);
+            tabs.addTab("Help", helpPanel);
             if (selected != null && tabs.indexOfComponent(selected) >= 0) {
                 tabs.setSelectedComponent(selected);
             }
