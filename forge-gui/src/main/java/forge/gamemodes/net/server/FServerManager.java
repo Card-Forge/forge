@@ -502,9 +502,46 @@ public final class FServerManager implements IHasForgeLog, HostingServer.Server 
     }
 
     public void setLobby(final ServerGameLobby lobby) {
-        // Seats held for a reconnect belong to the old lobby
-        forgetDisconnectedClients();
-        this.localLobby = lobby;
+        synchronized (disconnectedClients) {
+            // Seats held for a reconnect belong to the old lobby
+            forgetDisconnectedClients();
+            this.localLobby = lobby;
+        }
+    }
+
+    /** Holds a seat for a reconnect, unless setLobby replaced the lobby since the disconnect was seen. Such a hold, or its timeout, would act on the next table. */
+    private boolean holdForReconnect(final ServerGameLobby lobby, final String username, final RemoteClient client, final boolean timeout) {
+        synchronized (disconnectedClients) {
+            if (lobby != localLobby) {
+                netLog.info("[Disconnect] {} left a lobby that has been replaced; no seat held.", username);
+                return false;
+            }
+            disconnectedClients.put(username, client);
+            if (timeout) {
+                startReconnectTimeout(username);
+            }
+            return true;
+        }
+    }
+
+    private void startReconnectTimeout(final String username) {
+        // Start periodic countdown timer (ticks every 30s)
+        final int[] remaining = {RECONNECT_TIMEOUT_SECONDS};
+        final Timer timer = new Timer("reconnect-timeout-" + username, true);
+        reconnectTimers.put(username, timer);
+        timer.scheduleAtFixedRate(new TimerTask() {
+            @Override
+            public void run() {
+                remaining[0] -= 30;
+                if (remaining[0] <= 0) {
+                    cancel();
+                    handleReconnectTimeout(username);
+                } else {
+                    broadcast(new MessageEvent(
+                        String.format("%s: %s remaining to reconnect.", username, formatTime(remaining[0]))));
+                }
+            }
+        }, 30_000L, 30_000L);
     }
 
     private void forgetDisconnectedClients() {
@@ -1183,32 +1220,18 @@ public final class FServerManager implements IHasForgeLog, HostingServer.Server 
 
             netLog.info("[Disconnect] Client disconnected: index={}, username={}", playerIndex, username);
 
-            final boolean draftInProgress = localLobby != null
-                    && localLobby.getCurrentEvent() != null
-                    && localLobby.getCurrentEvent().getPhase() == EventPhase.DRAFTING;
+            final ServerGameLobby lobby = localLobby;
+            final boolean draftInProgress = lobby != null
+                    && lobby.getCurrentEvent() != null
+                    && lobby.getCurrentEvent().getPhase() == EventPhase.DRAFTING;
 
-            if (isMatchActive() && client.hasValidSlot()) {
+            if (lobby != null && lobby.isMatchActive() && client.hasValidSlot()) {
                 // Match is active — pause, store for reconnect, run 5-minute reclaim timer.
                 pauseRemoteClientGuiGame(client);
-                disconnectedClients.put(username, client);
-
-                // Start periodic countdown timer (ticks every 30s)
-                final int[] remaining = {RECONNECT_TIMEOUT_SECONDS};
-                final Timer timer = new Timer("reconnect-timeout-" + username, true);
-                reconnectTimers.put(username, timer);
-                timer.scheduleAtFixedRate(new TimerTask() {
-                    @Override
-                    public void run() {
-                        remaining[0] -= 30;
-                        if (remaining[0] <= 0) {
-                            cancel();
-                            handleReconnectTimeout(username);
-                        } else {
-                            broadcast(new MessageEvent(
-                                String.format("%s: %s remaining to reconnect.", username, formatTime(remaining[0]))));
-                        }
-                    }
-                }, 30_000L, 30_000L);
+                if (!holdForReconnect(lobby, username, client, true)) {
+                    super.channelInactive(ctx);
+                    return;
+                }
 
                 broadcast(MessageEvent.warning(
                     String.format("%s disconnected. Waiting %s for reconnect...", username, formatTime(RECONNECT_TIMEOUT_SECONDS))));
@@ -1218,13 +1241,14 @@ public final class FServerManager implements IHasForgeLog, HostingServer.Server 
                 // Draft is in progress — let the draft host own the grace window and
                 // chat announcements. Keep the client in disconnectedClients so the
                 // reconnect handshake can find them; no 5-minute slot-reclaim timer.
-                final int seat = localLobby.findSeatForLobbySlot(playerIndex);
-                final BoosterDraftHost host = localLobby.getDraftHost();
+                final int seat = lobby.findSeatForLobbySlot(playerIndex);
+                final BoosterDraftHost host = lobby.getDraftHost();
                 if (seat >= 0 && host != null) {
                     host.onSeatDisconnected(seat);
                 }
-                disconnectedClients.put(username, client);
-                netLog.info("[Disconnect] Draft client disconnected: {} (slot {}). Grace started.", username, playerIndex);
+                if (holdForReconnect(lobby, username, client, false)) {
+                    netLog.info("[Disconnect] Draft client disconnected: {} (slot {}). Grace started.", username, playerIndex);
+                }
             } else if (client.hasValidSlot()) {
                 // Peer completed registration but match isn't active (or slot was freed earlier)
                 localLobby.disconnectPlayer(playerIndex);
