@@ -7,6 +7,7 @@ import type { ManipulateRequest, OrderRequest, RequestOption, CardView, Sideboar
 import { t, tNodes } from '../text';
 import { make, reducedMotion } from '../dom';
 import { isPortrait } from '../form';
+import { ICONS, Icon } from '../icons';
 import { trackDrag } from '../press';
 import { BoardCard, Button, ButtonRow, OkKey, OptionView, offerAnswer, useCardFit, type Answer } from './questionparts';
 
@@ -242,6 +243,7 @@ export function Order({ req, model, answer }: { req: OrderRequest; model: Model;
                 ? <AbilityRow model={model} opt={req.options[i]} text={words[i].text} detail={tellsApart ? words[i].detail : ''}
                     tag={pos === 0 ? req.top : undefined} onClick={hold} />
                 : <OptionView model={model} opt={req.options[i]} onClick={hold} />}
+              {req.faceDown.includes(i) && <span class="face-down-tag"><Icon d={ICONS.eye} />{t('lblWebDialogFaceDown')}</span>}
               {/* The number is the card's place in the order, which is what the dialog asks for */}
               <span class="order-number">{pos + 1}</span>
               {!listed && !railed && pos === 0 && req.top && <span class="order-end">{req.top}</span>}

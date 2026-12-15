@@ -563,10 +563,10 @@ public final class ToBrowser {
     public record OrderAnswer(List<Integer> indices, boolean remember) {
     }
 
-    /** bottom is the label of the other end, for an order with a top and a bottom such as a library. */
+    /** bottom is the label of the other end, for an order with a top and a bottom such as a library. faceDown lists the options that are face-down cards shown by their face. */
     @Request("order")
     public record OrderRequest(@Nullable String title, @Nullable String top, @Nullable String bottom, int min, int max, List<RequestOption> options,
-            List<Integer> selected, boolean remember, @Nullable CardView card, @SerializedName("default") OrderAnswer defaultAnswer) {
+            List<Integer> faceDown, List<Integer> selected, boolean remember, @Nullable CardView card, @SerializedName("default") OrderAnswer defaultAnswer) {
     }
 
     /** Scry and surveil: the whole library, with only the top cards movable. secondPile is where the other pile goes, the library meaning its bottom. */
