@@ -79,24 +79,20 @@ final class FTextScale {
         return copy;
     }
 
-    //how a line height is found for a size
-    interface LineHeights {
-        float of(int size);
-    }
+    //no screen needs a bigger font, and it keeps a bad height from making endless sizes
+    static final int LARGEST_SIZE = 16384;
 
-    //The biggest size above max whose line height fits, or max. The line height grows in proportion to the size there,
-    //so it is estimated and only the sizes around the estimate are made, not every size in between.
-    static int biggestFittingSize(final int max, final float height, final LineHeights lineHeights) {
-        final float atMax = lineHeights.of(max);
-        if (!(atMax > 0) || atMax > height) {
+    //The biggest size above max whose line height fits, or max. Above max the line height grows in proportion to the size,
+    //so it is worked out from the line height at max, and no font is made just to try a size.
+    static int biggestFittingSize(final int max, final float height, final float lineHeightAtMax) {
+        if (!(lineHeightAtMax > 0) || !(height > lineHeightAtMax) || Float.isInfinite(height)) { //also not a number
             return max;
         }
-        final double estimate = Math.floor((double) height / atMax * max);
-        int size = (int) Math.max(max, Math.min(estimate, Integer.MAX_VALUE - 2));
-        while (size > max && lineHeights.of(size) > height) {
+        int size = (int) Math.max(max, Math.min(LARGEST_SIZE, Math.floor((double) height / lineHeightAtMax * max)));
+        while (size > max && lineHeightAtMax * ((float) size / max) > height) { //the estimate can be off by rounding
             size--;
         }
-        while (lineHeights.of(size + 1) <= height) {
+        while (size < LARGEST_SIZE && lineHeightAtMax * ((float) (size + 1) / max) <= height) {
             size++;
         }
         return size;

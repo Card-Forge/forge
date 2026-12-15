@@ -116,7 +116,7 @@ public class FSkinFont {
         }
         int size = low;
         if (size == MAX_FONT_SIZE) { //bigger sizes are the biggest one scaled up
-            size = FTextScale.biggestFittingSize(MAX_FONT_SIZE, fitHeight, s -> _getCard(s).getLineHeight());
+            size = FTextScale.biggestFittingSize(MAX_FONT_SIZE, fitHeight, _getCard(MAX_FONT_SIZE).getLineHeight());
         }
         skinFont = _getCard(size);
         if (CARD_HEIGHT_FONTS.size() >= MAX_CACHED_CARD_HEIGHTS) {
@@ -215,7 +215,7 @@ public class FSkinFont {
                 return _get(size - 1);
             }
         }
-        return _get(FTextScale.biggestFittingSize(MAX_FONT_SIZE, height, size -> _get(size).getLineHeight()));
+        return _get(FTextScale.biggestFittingSize(MAX_FONT_SIZE, height, _get(MAX_FONT_SIZE).getLineHeight()));
     }
 
     //pre-load all supported font sizes
