@@ -3197,7 +3197,19 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
 
         for (final KeywordInterface inst : getKeywords(state)) {
             final String keyword = inst.getOriginal();
-
+            if (inst instanceof CustomKeyword) {
+                if (!inst.listKeyword()) {
+                    continue;
+                }
+                if (sb.length() != 0) {
+                    sb.append("\r\n");
+                }
+                sb.append(keyword);
+                if (!inst.getReminderText().isEmpty()) {
+                    sb.append(" (").append(inst.getReminderText()).append(")");
+                }
+                continue;
+            }
             try {
                 if (keyword.equals("Ascend")  || keyword.equals("Changeling")
                         || keyword.equals("Aftermath") || keyword.equals("Wither")
