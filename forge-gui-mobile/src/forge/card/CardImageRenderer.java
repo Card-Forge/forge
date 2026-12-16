@@ -649,7 +649,7 @@ public class CardImageRenderer {
     /**
      * The key a generated frame is cached under. It holds everything the frame is drawn from, and nothing that is only
      * about which copy of the card it is (like its id), so identical cards share one frame. Whatever the drawing code reads
-     * from the card must be in here, or two cards that look different share a frame; CardImageRendererKeyTest checks that.
+     * from the card must be in here, or two cards that look different share a frame;
      */
     static String frameCacheKey(final CardView card, final CardStateView state, final boolean altState, final boolean isChoiceList, final CardStackPosition pos,
                                 final boolean useCardBGTexture, final boolean noText, final boolean showArtist, final boolean showArtBox, final boolean useEditionLabel,
