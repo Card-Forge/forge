@@ -647,18 +647,13 @@ public class CardImageRenderer {
         fixedLayout = fixed;
     }
 
-    /**
-     * The key a generated frame is cached under. It holds everything the frame is drawn from, and nothing that is only
-     * about which copy of the card it is (like its id), so identical cards share one frame. Whatever the drawing code reads
-     * from the card must be in here, or two cards that look different share a frame;
-     */
+    // Cache key of a generated frame: all it is drawn from, but not the card id, so identical cards share a frame.
     static String frameCacheKey(final CardView card, final CardStateView state, final boolean altState, final boolean isChoiceList, final CardStackPosition pos,
                                 final boolean useCardBGTexture, final boolean noText, final boolean showArtist, final boolean showArtBox, final boolean useEditionLabel,
                                 final int cw, final int ch, final Object art) {
-        // a card with another face (adventure, split, flip, double faced, prepared) draws from that face as well, so these
-        // rare cards also stay apart per copy; plain cards, the many lands of a stack, share one frame
+        // cards with another face stay apart per copy, plain cards share a frame
         final boolean special = card.hasSecondaryState() || card.hasPreparedSpell() || card.getAlternateState() != null;
-        // a card that cannot be seen is drawn as the sleeve of its owner, and each player has their own
+        // a hidden card is drawn as its owner's sleeve
         final boolean hidden = card.isFaceDown() || !MatchController.instance.mayView(card);
         return (special ? card.getId() + "#" : "") + state.getSetCode() + "|" + card.isToken() + (card.getCloneOrigin() != null) + "|" + altState + "|" + isChoiceList + "|" + card.isFaceDown() + "|" + !hidden
                 + (hidden ? "|" + sleeveFingerprint(card.getOwner()) : "")
@@ -679,15 +674,10 @@ public class CardImageRenderer {
         String value;
     }
     private static final long FINGERPRINT_MAX_AGE_MS = 250;
-    // weak keys: a card that is gone takes its entry with it
+    // weak keys, so a gone card takes its entry with it
     private static final Map<CardView, FingerprintMemo> FINGERPRINTS = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
 
-    /**
-     * What belongs to this copy of the card: the text of the card, which holds the attraction lights, chosen and remembered
-     * values, stickers and the like, and everything of its other faces. It costs a rebuild of the card's whole text, so it is
-     * worked out at most every {@link #FINGERPRINT_MAX_AGE_MS} per card instead of for every frame; a change of the card then
-     * shows up in the frame a fraction of a second later.
-     */
+    // Per-copy text and other faces of a card, remembered briefly because building the text is costly.
     private static String instanceFingerprint(final CardView card, final CardStateView state) {
         final long now = System.currentTimeMillis();
         FingerprintMemo memo = FINGERPRINTS.get(card);
@@ -702,7 +692,7 @@ public class CardImageRenderer {
         sb.append(safeText(card, state));
         sb.append('|').append(stateFingerprint(card.getAlternateState())).append('|').append(stateFingerprint(card.getLeftSplitState())).append('|').append(stateFingerprint(card.getRightSplitState()));
         if (backup != null) {
-            //a clone of an ordinary card has a backup without another face, so each part is checked
+            // a clone of a plain card has a backup with no other face
             final CardStateView backupCurrent = backup.getCurrentState();
             final CardStateView backupAlternate = backup.getAlternateState();
             sb.append('|').append(safeText(backup, backupCurrent)).append('|').append(stateFingerprint(backupCurrent));
@@ -714,12 +704,12 @@ public class CardImageRenderer {
         return memo.value;
     }
 
-    /** The text of a card as shown, or nothing when there is no state to show it from. */
+    // Text of a card for a state, empty when there is none.
     private static String safeText(final CardView card, final CardStateView state) {
         return state == null ? "" : card.getText(state, null);
     }
 
-    /** Everything a frame is drawn from a state. */
+    // Everything a frame is drawn from a state.
     private static String stateFingerprint(final CardStateView s) {
         if (s == null) {
             return "-";
