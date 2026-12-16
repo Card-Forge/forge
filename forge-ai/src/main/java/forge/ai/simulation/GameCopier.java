@@ -29,8 +29,10 @@ import forge.item.PaperCard;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 public class GameCopier {
     private static final ZoneType[] ZONES = new ZoneType[] {
@@ -147,6 +149,13 @@ public class GameCopier {
             }
             playerMap.put(origPlayer, newPlayer);
         }
+        // the new game is made from all the match's players, a player who left the game included
+        for (Player origPlayer : origGame.getLostPlayers()) {
+            Player newPlayer = newGame.getPlayer(origPlayer.getId());
+            newPlayer.getStats().setOutcome(origPlayer.getOutcome());
+            newGame.markPlayerAsLeft(newPlayer);
+            playerMap.put(origPlayer, newPlayer);
+        }
 
         PhaseHandler origPhaseHandler = origGame.getPhaseHandler();
         Player newPlayerTurn = playerMap.get(origPhaseHandler.getPlayerTurn());
@@ -157,18 +166,21 @@ public class GameCopier {
         }
 
         copyGameState(newGame, aiPlayer);
+        final IEntityMap lenient = lenientMap(newGame);
 
-        for (Player origPlayer : playerMap.keySet()) {
+        for (Player origPlayer : origGame.getPlayers()) {
             Player newPlayer = playerMap.get(origPlayer);
-            origPlayer.copyCommandersToSnapshot(newPlayer, gameObjectMap::map);
+            // a commander whose owner left the game ceased to exist, but the damage it dealt is still recorded
+            origPlayer.copyCommandersToSnapshot(newPlayer, c -> (Card) lenient.map(c));
             origPlayer.copyKnownTopCardToSnapshot(newPlayer, gameObjectMap::map);
             origPlayer.copyEffectCardsToSnapshot(newPlayer, gameObjectMap::map);
             ((PlayerZoneBattlefield) newPlayer.getZone(ZoneType.Battlefield)).setTriggers(true);
         }
         newGame.getTriggerHandler().clearSuppression(TriggerType.ChangesZone);
 
-        for (Card c : newGame.getCardsInGame()) {
-            Card origCard = (Card) reverseFind(c);
+        for (Map.Entry<Card, Card> entry : cardMap.entrySet()) {
+            Card origCard = entry.getKey();
+            Card c = entry.getValue();
             if (origCard.hasRemembered()) {
                 for (Object o : origCard.getRemembered()) {
                     if (o instanceof GameObject) {
@@ -190,11 +202,14 @@ public class GameCopier {
                     }
                 }
             }
-            for (SpellAbility sa : c.getSpellAbilities()) {
+            for (SpellAbility sa : abilitiesOfAllStates(c)) {
                 Player activatingPlayer = sa.getActivatingPlayer();
                 if (activatingPlayer != null && activatingPlayer.getGame() != newGame) {
                     sa.setActivatingPlayer(gameObjectMap.map(activatingPlayer));
                 }
+                // The abilities of a token or a Clone are copied from the originals, targets included, and those are
+                // objects of the original game: resolving with one of them changes the real game.
+                clearTargets(sa);
             }
         }
 
@@ -203,7 +218,6 @@ public class GameCopier {
         // with the copies a zone change made ("TODO filter out old copies from zone change"): such a source is a
         // different object than the card in the zone, with the same id. Find it by id too, and skip an effect whose
         // card is no longer in the game at all, there is nothing to undo for it in the copy.
-        final IEntityMap lenient = lenientMap(newGame);
         for (StaticEffect effect : origGame.getStaticEffects().getEffects()) {
             if (lenient.map(effect.getSource()) != null) {
                 effect.removeMapped(lenient);
@@ -216,6 +230,12 @@ public class GameCopier {
 
         newGame.getAction().checkStateEffects(true); //ensure state based effects and triggers are updated
         newGame.getTriggerHandler().resetActiveTriggers();
+
+        // The combat was copied while continuous effects were still undone, so a card that is not a creature right now
+        // (a god without devotion) was listed as a possible attacker. Rebuild the constraints now they are applied.
+        if (newGame.getPhaseHandler().getCombat() != null) {
+            newGame.getPhaseHandler().getCombat().refreshAttackConstraints();
+        }
 
         if (copyStack)
             copyStack(origGame, newGame, gameObjectMap);
@@ -247,22 +267,56 @@ public class GameCopier {
             }
             if (newSa != null) {
                 newSa.setActivatingPlayer(map.map(origSa.getActivatingPlayer()));
-                if (origSa.usesTargeting()) {
-                    try {
-                        for (GameObject o : origSa.getTargets()) {
-                            newSa.getTargets().add(map.map(o));
-                        }
-                    } catch (final RuntimeException e) {
-                        // a target that is not in the copy (it left the game meanwhile): leave this entry out rather
-                        // than lose the whole copy
-                        newSa.resetTargets();
-                        continue;
-                    }
+                try {
+                    SpellAbilityChoiceCopier.copyTargets(origSa, newSa, map::map);
+                } catch (final RuntimeException e) {
+                    // a target that is not in the copy (it left the game meanwhile): leave this entry out rather
+                    // than lose the whole copy
+                    clearTargets(newSa);
+                    continue;
                 }
                 newGame.getStack().add(newSa);
                 stackMap.put(origSa, newSa);
             }
         } 
+    }
+
+    /**
+     * The abilities of every state of a card, including the faces that are not up and those under or over a copy effect.
+     * Unlike Card.getAllSpellAbilities this avoids Card.getState, which gives a card that is a copy any face it lacks.
+     */
+    private static Iterable<SpellAbility> abilitiesOfAllStates(final Card c) {
+        // Nearly every card has a single state, and copying is a hot path, so that case collects nothing twice.
+        if (c.getCloneStates().isEmpty() && c.getStates().size() == 1 && c.getCurrentStateName() == CardStateName.Original) {
+            return c.getSpellAbilities();
+        }
+        final Set<CardState> states = Sets.newLinkedHashSet();
+        states.add(c.getCurrentState());
+        for (final CardStateName name : c.getStates()) {
+            states.add(c.getOriginalState(name));
+        }
+        for (final CardCloneStates clone : c.getCloneStates().values()) {
+            states.addAll(clone.values());
+        }
+        // by identity: SpellAbility equality goes by id, which last known information copies share
+        final Set<SpellAbility> result = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (final CardState state : states) {
+            state.getSpellAbilities().forEach(result::add);
+        }
+        return result;
+    }
+
+    /** Drops the targets of an ability, of its sub-abilities and of its modes. */
+    private static void clearTargets(final SpellAbility sa) {
+        if (sa == null) {
+            return;
+        }
+        if (sa.usesTargeting()) {
+            sa.resetTargets();
+        }
+        clearTargets(sa.getSubAbility());
+        sa.getAdditionalAbilities().values().forEach(GameCopier::clearTargets);
+        sa.getAdditionalAbilityLists().values().forEach(list -> list.forEach(GameCopier::clearTargets));
     }
 
     private RegisteredPlayer clonePlayer(RegisteredPlayer p) {
@@ -304,24 +358,31 @@ public class GameCopier {
             newGame.setDayTime(origGame.getDayTime());
         }
 
+        final CardCollectionView battlefield = origGame.getCardsIncludePhasingIn(ZoneType.Battlefield);
         for (ZoneType zone : ZONES) {
-            for (Card card : origGame.getCardsIn(zone)) {
+            final CardCollectionView cards = zone == ZoneType.Battlefield ? battlefield : origGame.getCardsIn(zone);
+            for (Card card : cards) {
                 addCard(newGame, zone, card, aiPlayer);
             }
             // TODO CardsAddedThisTurn is now messed up
         }
         gameObjectMap = new CopiedGameObjectMap(newGame);
 
-        for (Card card : origGame.getCardsIn(ZoneType.Battlefield)) {
+        for (Card card : battlefield) {
             Card otherCard = cardMap.get(card);
             otherCard.setGameTimestamp(card.getGameTimestamp());
             otherCard.setLayerTimestamp(card.getLayerTimestamp());
             otherCard.setSickness(card.hasSickness());
             otherCard.setState(card.getCurrentStateName(), false);
             if (card.isAttachedToEntity()) {
-                GameEntity ge = gameObjectMap.map(card.getEntityAttachedTo());
-                otherCard.setEntityAttachedTo(ge);
-                ge.addAttachedCard(otherCard);
+                final GameEntity host = card.getEntityAttachedTo();
+                // A phased-out attachment can still point to a token that ceased to exist.
+                final GameEntity copiedHost = card.isPhasedOut() && host instanceof Card
+                        ? cardMap.get(host) : gameObjectMap.map(host);
+                if (copiedHost != null) {
+                    otherCard.setEntityAttachedTo(copiedHost);
+                    copiedHost.addAttachedCard(otherCard);
+                }
             }
             if (card.getCrewedByThisTurn() != null) {
                 otherCard.setCrewedByThisTurn(card.getCrewedByThisTurn());
@@ -475,6 +536,12 @@ public class GameCopier {
             // TODO: Controllers' list with timestamps should be copied.
             zoneOwner = playerMap.get(c.getController());
             newCard.setController(zoneOwner, 0);
+
+            if (c.isPhasedOut()) {
+                newCard.setPhasedOut(playerMap.get(c.getPhasedOut()));
+                newCard.setDirectlyPhasedOut(c.isDirectlyPhasedOut());
+                newCard.setWontPhaseInNormal(c.isWontPhaseInNormal());
+            }
 
             if (c.isBattle()) {
                 newCard.setProtectingPlayer(playerMap.get(c.getProtectingPlayer()));
