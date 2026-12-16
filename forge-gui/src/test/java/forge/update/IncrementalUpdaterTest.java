@@ -1,6 +1,7 @@
 package forge.update;
 
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
@@ -13,6 +14,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -239,9 +241,58 @@ public class IncrementalUpdaterTest {
                 () -> AssetManifest.read(new ByteArrayInputStream(bytes.toByteArray())));
     }
 
+    /** A manifest from before modules existed still reads, with every file counted as a resource. */
+    @Test
+    public void readsVersionOneManifest() throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        String hash = String.join("", Collections.nCopies(64, "0"));
+        try (OutputStream out = new GZIPOutputStream(bytes)) {
+            out.write(("forge-manifest\t1\n-\t" + hash + "\t1\t0\t1\t0\tres/a.txt\n"
+                    + PACK + "\t" + hash + "\t1\t0\t1\t0\ta/card.txt\nend\t2\n").getBytes(StandardCharsets.UTF_8));
+        }
+        AssetManifest manifest = AssetManifest.read(new ByteArrayInputStream(bytes.toByteArray()));
+        AssetManifest.Entry file = manifest.files().get("res/a.txt");
+        AssetManifest.Entry card = manifest.packs().get(PACK).get("a/card.txt");
+        Assert.assertEquals(file.archive(), AssetManifest.MAIN_ARCHIVE);
+        Assert.assertEquals(card.archive(), "cardsfolder.zip");
+        Assert.assertEquals(file.module(), ReleaseModules.RES);
+    }
+
+    /** A desktop install fetches only the chosen modules, from both archives, and drops a module it no longer wants. */
+    @Test
+    public void installsOnlyTheChosenModules() throws IOException {
+        publishDesktop(map("res/a.txt", "alpha", "res/adventure/p/map.txt", "plane"),
+                map("forge-gui-desktop-1.jar", "desktop", "forge-adventure.sh", "adventure"));
+        updateModules(ReleaseModules.RES, ReleaseModules.DESKTOP);
+        assertFile("res/a.txt", "alpha");
+        assertFile("forge-gui-desktop-1.jar", "desktop");
+        Assert.assertFalse(new File(install, "res/adventure/p/map.txt").exists());
+        Assert.assertFalse(new File(install, "forge-adventure.sh").exists());
+
+        updateModules(ReleaseModules.RES, ReleaseModules.MOBILE);
+        assertFile("res/adventure/p/map.txt", "plane");
+        assertFile("forge-adventure.sh", "adventure");
+        Assert.assertFalse(new File(install, "forge-gui-desktop-1.jar").exists());
+    }
+
+    /** Only a change to a module the install holds makes the release count as newer. */
+    @Test
+    public void releaseDiffersOnlyInInstalledModules() throws IOException {
+        publishDesktop(map("res/a.txt", "alpha"), map("forge-gui-desktop-1.jar", "desktop", "forge-adventure.sh", "adventure"));
+        updateModules(ReleaseModules.RES, ReleaseModules.DESKTOP);
+        AssetManifest installed = IncrementalUpdater.installed(install);
+        Assert.assertFalse(ReleaseModules.differs(updater().fetchManifest(), installed));
+
+        publishDesktop(map("res/a.txt", "alpha"), map("forge-gui-desktop-1.jar", "desktop", "forge-adventure.sh", "changed"));
+        Assert.assertFalse(ReleaseModules.differs(updater().fetchManifest(), installed));
+
+        publishDesktop(map("res/a.txt", "alpha2"), map("forge-gui-desktop-1.jar", "desktop", "forge-adventure.sh", "changed"));
+        Assert.assertTrue(ReleaseModules.differs(updater().fetchManifest(), installed));
+    }
+
     private IncrementalUpdater updater() {
         String url = "http://127.0.0.1:" + http.getAddress().getPort() + "/";
-        return new IncrementalUpdater(install, new HttpSource(url, Proxy.NO_PROXY), "res");
+        return new IncrementalUpdater(install, new HttpSource(url, Proxy.NO_PROXY), path -> path.startsWith("res/"));
     }
 
     private IncrementalUpdater.Plan plan() throws IOException {
@@ -253,6 +304,22 @@ public class IncrementalUpdaterTest {
         updater().apply(plan(), null);
     }
 
+    private void updateModules(String... modules) throws IOException {
+        List<String> wanted = Arrays.asList(modules);
+        IncrementalUpdater updater = updater();
+        updater.apply(updater.plan(updater.fetchManifest().only(e -> wanted.contains(e.module())), true, null), null);
+    }
+
+    // Builds the resources and clients archives and their one manifest, as a desktop release does.
+    private void publishDesktop(Map<String, String> resources, Map<String, String> clients) throws IOException {
+        File assets = new File(server, AssetManifest.MAIN_ARCHIVE);
+        File clientsZip = new File(server, ReleaseModules.CLIENTS_ARCHIVE);
+        zip(assets, resources);
+        zip(clientsZip, clients);
+        ManifestGenerator.main(new String[] {new File(server, AssetManifest.FILE_NAME).getPath(), "1.0",
+                assets.getPath(), clientsZip.getPath()});
+    }
+
     // Builds the three published files the same way the Android build does.
     private void publish(Map<String, String> files, Map<String, String> cards) throws IOException {
         File pack = new File(server, "cardsfolder.zip");
@@ -261,8 +328,8 @@ public class IncrementalUpdaterTest {
         Map<String, String> all = new LinkedHashMap<>(files);
         all.put(PACK, "placeholder for the nested zip");
         zip(assets, all);
-        ManifestGenerator.main(new String[] {assets.getPath(),
-                new File(server, AssetManifest.FILE_NAME).getPath(), PACK + "=" + pack.getPath()});
+        ManifestGenerator.main(new String[] {new File(server, AssetManifest.FILE_NAME).getPath(), "1.0",
+                assets.getPath(), PACK + "=" + pack.getPath()});
     }
 
     private static void zip(File file, Map<String, String> entries) throws IOException {

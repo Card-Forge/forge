@@ -1,6 +1,7 @@
 package forge.gamemodes.rogue;
 
 import static org.testng.Assert.assertEquals;
+import static org.testng.Assert.assertFalse;
 import static org.testng.Assert.assertTrue;
 
 import forge.card.CardDb;
@@ -9,9 +10,11 @@ import forge.deck.CardPool;
 import forge.deck.Deck;
 import forge.item.PaperCard;
 import forge.model.FModel;
+import forge.util.Localizer;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
+import org.mockito.Mockito;
 import org.testng.annotations.Test;
 
 public class CardRewardHelperTest extends CardMockTestCase {
@@ -20,7 +23,8 @@ public class CardRewardHelperTest extends CardMockTestCase {
     public void rerollThenClaimReward() {
         List<PaperCard> rewardCards = createRewardCards();
         PaperCard chosenCard = rewardCards.get(0);
-        RogueRun run = createRun(rewardCards, CardRewardHelper.REROLL_BASE_COST);
+        int secondRerollCost = CardRewardHelper.getRerollCost(1);
+        RogueRun run = createRun(rewardCards, CardRewardHelper.REROLL_BASE_COST + secondRerollCost);
         AtomicBoolean reroll = new AtomicBoolean(true);
 
         List<PaperCard> chosenCards = CardRewardHelper.runReward(run, (title, cards, maxSelections,
@@ -29,12 +33,14 @@ public class CardRewardHelperTest extends CardMockTestCase {
                 assertTrue(rerollEnabled);
                 return null;
             }
+            assertTrue(gold >= rerollCost);
+            assertFalse(rerollEnabled);
             assertTrue(cards.contains(chosenCard));
             return List.of(chosenCard);
         }, false, null, null);
 
         assertEquals(chosenCards, List.of(chosenCard));
-        assertEquals(run.getCurrentGold(), 0);
+        assertEquals(run.getCurrentGold(), secondRerollCost);
         assertEquals(run.getCurrentDeck().getMain().count(chosenCard), 1);
 
         // Draw without the owned-card filter so it cannot hide a failed pool removal.
@@ -63,6 +69,9 @@ public class CardRewardHelperTest extends CardMockTestCase {
     }
 
     private RogueRun createRun(List<PaperCard> rewardCards, int gold) {
+        Mockito.when(Localizer.getInstance().getMessage(Mockito.eq("lblRoguePaidRerollsRemaining"),
+            Mockito.anyInt(), Mockito.anyInt())).thenReturn(MOCKED_LOCALISED_STRING);
+
         CardPool rewardPool = new CardPool();
         rewardPool.add(rewardCards);
         RogueDeck rogueDeck = new RogueDeck();
