@@ -6,7 +6,6 @@ import com.badlogic.gdx.utils.Align;
 import forge.Forge;
 import forge.assets.FSkinColor;
 import forge.assets.FSkinFont;
-import forge.card.DraftOptions;
 import forge.deck.Deck;
 import forge.deck.DeckProxy;
 import forge.deck.DeckType;
@@ -233,12 +232,17 @@ public class OnlineLobbyScreen extends LobbyScreen implements IOnlineLobby, IDra
             if (!pastEvents.isEmpty()) {
                 String create = Forge.getLocalizer().getMessage("lblNetworkSetUpEventCreate");
                 String loadPast = Forge.getLocalizer().getMessage("lblNetworkSetUpEventLoadPast");
+                String deletePast = Forge.getLocalizer().getMessage("lblNetworkSetUpEventDeletePast");
                 String setupChoice = SGuiChoose.oneOrNone(
                         Forge.getLocalizer().getMessage("lblNetworkSetUpEventPrompt"),
-                        Arrays.asList(create, loadPast));
+                        Arrays.asList(create, loadPast, deletePast));
                 if (setupChoice == null) return;
                 if (setupChoice.equals(loadPast)) {
                     loadPastEvent(pastEvents);
+                    return;
+                }
+                if (setupChoice.equals(deletePast)) {
+                    deletePastEvent(pastEvents);
                     return;
                 }
             }
@@ -283,25 +287,14 @@ public class OnlineLobbyScreen extends LobbyScreen implements IOnlineLobby, IDra
                 Integer chosenPod = SGuiChoose.oneOrNone(
                         Forge.getLocalizer().getMessage("lblNetworkPodSizePrompt"), podSizes,
                         podSizes.contains(recommendedPod) ? recommendedPod : podSizes.get(0),
-                        n -> NetworkEvent.markSetDefault(
+                        n -> BoosterDraft.markSetDefault(
                                 NetworkEvent.podSizeLabel(n), n == recommendedPod));
                 if (chosenPod == null) return;
                 draft.setPodSize(chosenPod);
 
-                DraftOptions.DoublePick defaultPicks = NetworkEvent.defaultPicksFor(draft, chosenPod);
-                List<DraftOptions.DoublePick> pickRules = Arrays.asList(
-                        DraftOptions.DoublePick.NEVER,
-                        DraftOptions.DoublePick.FIRST_PICK,
-                        DraftOptions.DoublePick.ALWAYS);
-                DraftOptions.DoublePick chosenPicks = SGuiChoose.oneOrNone(
-                        Forge.getLocalizer().getMessage("lblNetworkPicksPrompt"), pickRules,
-                        defaultPicks,
-                        rule -> NetworkEvent.markSetDefault(
-                                NetworkEvent.picksLabel(rule), rule == defaultPicks));
-                if (chosenPicks == null) return;
-                draft.setDoublePick(chosenPicks);
+                if (!draft.choosePicks()) return;
 
-                String timersTitle = Forge.getLocalizer().getMessage("lblNetworkDraftSettingsTitle");
+                String timersTitle = Forge.getLocalizer().getMessage("lblDraftSettingsTitle");
                 String pickStr = SOptionPane.showInputDialog(
                         Forge.getLocalizer().getMessage("lblNetworkPickTimerPrompt"),
                         timersTitle, null, String.valueOf(timerSeconds), null, true);
@@ -315,6 +308,9 @@ public class OnlineLobbyScreen extends LobbyScreen implements IOnlineLobby, IDra
                         parseSecondsOrDefault(pickStr, timerSeconds),
                         parseSecondsOrDefault(graceStr, graceSeconds));
             } else {
+                Integer podSize = NetworkEvent.chooseSealedPodSize(sgl.getNumberOfSlots());
+                if (podSize == null) return;
+                event.setSealedPodSize(podSize);
                 finishConfigureEvent(sgl, poolType, null, timerSeconds, graceSeconds);
             }
         });
@@ -370,6 +366,23 @@ public class OnlineLobbyScreen extends LobbyScreen implements IOnlineLobby, IDra
             activeConformance = true;
             cbDeckConformance.setSelected(true);
             broadcastEventSelection();
+            updateDeckListFilter();
+            refreshEventPanel();
+            updateActionButtons();
+            revalidate();
+        });
+    }
+
+    private void deletePastEvent(List<NetworkEvent.EventChoice> pastEvents) {
+        NetworkEvent.EventChoice chosen = SGuiChoose.oneOrNone(
+                Forge.getLocalizer().getMessage("lblNetworkDeletePastEventPrompt"), pastEvents);
+        if (chosen == null || !NetworkEvent.confirmDeleteEvent(chosen)) return;
+        FThreads.invokeInEdtLater(() -> {
+            NetworkEvent.deleteEventDecks(chosen.id());
+            if (chosen.id().equals(activeEventId)) {
+                activeEventId = null;
+                broadcastEventSelection();
+            }
             updateDeckListFilter();
             refreshEventPanel();
             updateActionButtons();

@@ -80,6 +80,38 @@ public class WorldSaveHeader implements java.io.Serializable, Disposable {
         preview.dispose();
     }
 
+    /**
+     * Builds a fixed size preview from the mini map, centred on the player, so it does
+     * not depend on what is on screen or on the screen layout.
+     *
+     * @param xRatio player position from the left of the world, 0 to 1
+     * @param yRatio player position from the bottom of the world, 0 to 1
+     */
+    public void createMapPreview(Pixmap biomeImage, float xRatio, float yRatio) {
+        final int width = 256, height = 256, zoom = 2;
+        final int sourceWidth = width / zoom, sourceHeight = height / zoom;
+        final int playerX = (int) (xRatio * biomeImage.getWidth());
+        final int playerY = (int) ((1 - yRatio) * biomeImage.getHeight());
+        // keep the crop inside the map near its edges
+        final int x = Math.max(0, Math.min(playerX - sourceWidth / 2, biomeImage.getWidth() - sourceWidth));
+        final int y = Math.max(0, Math.min(playerY - sourceHeight / 2, biomeImage.getHeight() - sourceHeight));
+
+        Pixmap pixmap = new Pixmap(width, height, Pixmap.Format.RGBA8888);
+        pixmap.setFilter(Pixmap.Filter.NearestNeighbour);
+        pixmap.drawPixmap(biomeImage, x, y, sourceWidth, sourceHeight, 0, 0, width, height);
+
+        // player marker: red square with a white border
+        final int markerX = (playerX - x) * zoom, markerY = (playerY - y) * zoom;
+        pixmap.setColor(1, 1, 1, 1);
+        pixmap.fillRectangle(markerX - 4, markerY - 4, 9, 9);
+        pixmap.setColor(1, 0, 0, 1);
+        pixmap.fillRectangle(markerX - 2, markerY - 2, 5, 5);
+
+        if (preview != null)
+            preview.dispose();
+        preview = pixmap;
+    }
+
     public void createPreview() {
         try {
             if (preview != null)

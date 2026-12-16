@@ -2,6 +2,7 @@ package forge.game.ability.effects;
 
 import java.util.Map;
 
+import forge.game.player.PlayerController;
 import forge.card.CardStateName;
 import forge.game.Game;
 import forge.game.GameLogEntryType;
@@ -23,6 +24,11 @@ import forge.util.Lang;
 import forge.util.TextUtil;
 
 public class AlterAttributeEffect extends SpellAbilityEffect {
+    public static final String[] OPTIONAL_PARAMS = {
+        "Activate", "Defined", "OptionQuestion", "Optional", "RememberAltered",
+    };
+    public static final String[][] REQUIRED_PARAMS = {{"Attributes"}};
+
     @Override
     public void resolve(SpellAbility sa) {
         Player activator = sa.getActivatingPlayer();
@@ -38,7 +44,7 @@ public class AlterAttributeEffect extends SpellAbilityEffect {
                     : getStackDescription(sa);
 
             final Card cardToShow = defined.size() == 1 ? defined.get(0) : null;
-            if (!activator.getController().confirmAction(sa, null, message, cardToShow, null)) {
+            if (!activator.getController().confirmAction(sa, null, message, cardToShow, PlayerController.affectedCardsParams(defined))) {
                 return;
             }
         }

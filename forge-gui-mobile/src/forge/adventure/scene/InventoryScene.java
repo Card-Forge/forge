@@ -13,6 +13,7 @@ import com.badlogic.gdx.scenes.scene2d.actions.Actions;
 import com.badlogic.gdx.scenes.scene2d.actions.TemporalAction;
 import com.badlogic.gdx.scenes.scene2d.ui.*;
 import com.badlogic.gdx.scenes.scene2d.utils.ChangeListener;
+import com.badlogic.gdx.scenes.scene2d.utils.ClickListener;
 import com.badlogic.gdx.scenes.scene2d.utils.NinePatchDrawable;
 import com.badlogic.gdx.utils.Align;
 import com.badlogic.gdx.utils.Array;
@@ -571,6 +572,16 @@ public class InventoryScene extends UIScene {
                     }
                 }
             });
+            newActor.addListener(new ClickListener() {
+                @Override
+                public void clicked(InputEvent event, float x, float y) {
+                    if (getTapCount() == 2) {
+                        setSelected(newActor);
+                        if (!equipButton.isDisabled())
+                            equip();
+                    }
+                }
+            });
             itemSlotsUsed++;
         }
 
@@ -647,7 +658,12 @@ public class InventoryScene extends UIScene {
         }
         clearItemDescription();
         updateInventory();
+        // the text was moved into a pane made in code, so the pane takes any move a UI Scaling change gives the text
+        float textX = itemDescription.getX();
+        float textY = itemDescription.getY();
         super.enter();
+        itemDescriptionPane.moveBy(itemDescription.getX() - textX, itemDescription.getY() - textY);
+        itemDescription.setPosition(textX, textY);
     }
 
     public Button createInventorySlot() {

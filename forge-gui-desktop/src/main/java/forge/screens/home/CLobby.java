@@ -15,7 +15,6 @@ import javax.swing.SwingUtilities;
 import com.google.common.collect.Iterables;
 
 import forge.Singletons;
-import forge.card.DraftOptions;
 import forge.deck.Deck;
 import forge.deck.DeckProxy;
 import forge.gamemodes.limited.BoosterDraft;
@@ -286,17 +285,22 @@ public class CLobby implements IDraftEventHandler {
         if (!(view.getLobby() instanceof ServerGameLobby serverLobby)) return;
         Localizer localizer = Localizer.getInstance();
 
-        // Step 0: If past events exist, offer a choice between creating new and loading one
+        // Step 0: If past events exist, offer a choice between creating new, loading one and deleting one
         if (!eventIdsByDropdownIndex.isEmpty()) {
             String[] setupOptions = {
                     localizer.getMessage("lblNetworkSetUpEventCreate"),
-                    localizer.getMessage("lblNetworkSetUpEventLoadPast")
+                    localizer.getMessage("lblNetworkSetUpEventLoadPast"),
+                    localizer.getMessage("lblNetworkSetUpEventDeletePast")
             };
             String setupChoice = GuiChoose.oneOrNone(
                     localizer.getMessage("lblNetworkSetUpEventPrompt"), setupOptions);
             if (setupChoice == null) return;
             if (setupChoice.equals(setupOptions[1])) {
                 openLoadPastEventDialog();
+                return;
+            }
+            if (setupChoice.equals(setupOptions[2])) {
+                openDeletePastEventDialog();
                 return;
             }
         }
@@ -330,7 +334,7 @@ public class CLobby implements IDraftEventHandler {
         NetworkEvent event = serverLobby.getCurrentEvent();
         if (event == null) return;
 
-        // Step 4: Pod size, picks per pack, pick timer and disconnect grace (draft only)
+        // Step 4: Pod size; for draft also picks per pack, pick timer and disconnect grace
         int timerSeconds = event.getPickTimerSeconds();
         int graceSeconds = event.getDisconnectGraceSeconds();
         if (isDraft) {
@@ -343,43 +347,23 @@ public class CLobby implements IDraftEventHandler {
             for (int n = floor; n <= BoosterDraft.N_PLAYERS; n++) {
                 podSizes.add(n);
             }
-            List<DraftOptions.DoublePick> pickRules = Arrays.asList(
-                    DraftOptions.DoublePick.NEVER,
-                    DraftOptions.DoublePick.FIRST_PICK,
-                    DraftOptions.DoublePick.ALWAYS);
-
             FComboBox<String> podCombo = new FComboBox<>();
             for (int n : podSizes) {
-                podCombo.addItem(NetworkEvent.markSetDefault(
+                podCombo.addItem(BoosterDraft.markSetDefault(
                         NetworkEvent.podSizeLabel(n), n == recommendedPod));
             }
             podCombo.setSelectedIndex(Math.max(0, podSizes.indexOf(recommendedPod)));
 
-            FComboBox<String> picksCombo = new FComboBox<>();
-
             FLabel podLbl = new FLabel.Builder().fontSize(12).text(localizer.getMessage("lblNetworkPodSizeLabel")).build();
             FLabel podHelp = new FLabel.Builder().fontSize(11).text(localizer.getMessage("lblNetworkPodSizeHelp")).build();
-            FLabel picksLbl = new FLabel.Builder().fontSize(12).text(localizer.getMessage("lblNetworkPicksLabel")).build();
-            FLabel picksHelp = new FLabel.Builder().fontSize(11).text(localizer.getMessage("lblNetworkPicksHelp")).build();
             FTextField pickField = new FTextField.Builder().text(String.valueOf(timerSeconds)).build();
             FTextField graceField = new FTextField.Builder().text(String.valueOf(graceSeconds)).build();
             FLabel pickLbl = new FLabel.Builder().fontSize(12).text(localizer.getMessage("lblNetworkPickTimerPrompt")).build();
             FLabel graceLbl1 = new FLabel.Builder().fontSize(12).text(localizer.getMessage("lblNetworkGraceTimerPromptLine1")).build();
             FLabel graceLbl2 = new FLabel.Builder().fontSize(12).text(localizer.getMessage("lblNetworkGraceTimerPromptLine2")).build();
 
-            // A set's pick rule can depend on pod size, so both the marker and the selection follow it.
-            Runnable refreshPicks = () -> {
-                DraftOptions.DoublePick defaultPicks = NetworkEvent.defaultPicksFor(
-                        podDraft, podSizes.get(podCombo.getSelectedIndex()));
-                picksCombo.removeAllItems();
-                for (DraftOptions.DoublePick rule : pickRules) {
-                    picksCombo.addItem(NetworkEvent.markSetDefault(
-                            NetworkEvent.picksLabel(rule), rule == defaultPicks));
-                }
-                picksCombo.setSelectedIndex(pickRules.indexOf(defaultPicks));
-            };
-            refreshPicks.run();
-            podCombo.addActionListener(e -> refreshPicks.run());
+            DraftPicksSelector picks = new DraftPicksSelector(podDraft, podSizes.get(podCombo.getSelectedIndex()));
+            podCombo.addActionListener(e -> picks.refresh(podSizes.get(podCombo.getSelectedIndex())));
 
             JPanel panel = new JPanel(new MigLayout("insets 4, gap 2 4, wrap 1"));
             panel.setOpaque(false);
@@ -390,9 +374,7 @@ public class CLobby implements IDraftEventHandler {
                 panel.add(new FLabel.Builder().fontSize(11)
                         .text(localizer.getMessage("lblNetworkPodSizeFloor", floor)).build());
             }
-            panel.add(picksLbl, "gaptop 10");
-            panel.add(picksCombo, "w 200!");
-            panel.add(picksHelp);
+            picks.addTo(panel);
             panel.add(pickLbl, "gaptop 10");
             panel.add(pickField, "w 80!");
             panel.add(graceLbl1, "gaptop 10");
@@ -401,7 +383,7 @@ public class CLobby implements IDraftEventHandler {
 
             int result = FOptionPane.showOptionDialog(
                     null,
-                    localizer.getMessage("lblNetworkDraftSettingsTitle"),
+                    localizer.getMessage("lblDraftSettingsTitle"),
                     null,
                     panel,
                     Arrays.asList(
@@ -410,7 +392,7 @@ public class CLobby implements IDraftEventHandler {
             if (result != 0) return;
 
             podDraft.setPodSize(podSizes.get(podCombo.getSelectedIndex()));
-            podDraft.setDoublePick(pickRules.get(picksCombo.getSelectedIndex()));
+            podDraft.setDoublePick(picks.getSelected());
             try {
                 int parsed = Integer.parseInt(pickField.getText().trim());
                 if (parsed >= 0) timerSeconds = parsed;
@@ -419,6 +401,10 @@ public class CLobby implements IDraftEventHandler {
                 int parsed = Integer.parseInt(graceField.getText().trim());
                 if (parsed >= 0) graceSeconds = parsed;
             } catch (NumberFormatException ignored) { }
+        } else {
+            Integer podSize = NetworkEvent.chooseSealedPodSize(serverLobby.getNumberOfSlots());
+            if (podSize == null) return;
+            event.setSealedPodSize(podSize);
         }
 
         if (!serverLobby.configureEvent(chosen, draft, timerSeconds, graceSeconds)) {
@@ -428,14 +414,18 @@ public class CLobby implements IDraftEventHandler {
         view.updateActionButtons();
     }
 
-    void openLoadPastEventDialog() {
-        if (eventIdsByDropdownIndex.isEmpty()) return;
+    private List<NetworkEvent.EventChoice> pastEventChoices() {
         List<NetworkEvent.EventChoice> choices = new ArrayList<>(eventIdsByDropdownIndex.size());
         for (String id : eventIdsByDropdownIndex) {
             choices.add(new NetworkEvent.EventChoice(id, NetworkEvent.getEventDisplayLabel(id)));
         }
+        return choices;
+    }
+
+    void openLoadPastEventDialog() {
+        if (eventIdsByDropdownIndex.isEmpty()) return;
         NetworkEvent.EventChoice chosen = GuiChoose.oneOrNone(
-                Localizer.getInstance().getMessage("lblNetworkLoadPastEventPrompt"), choices);
+                Localizer.getInstance().getMessage("lblNetworkLoadPastEventPrompt"), pastEventChoices());
         if (chosen == null) return;
         activeEventId = chosen.id();
         activeConformance = true;
@@ -444,6 +434,21 @@ public class CLobby implements IDraftEventHandler {
         view.updateActionButtons();
         view.updateDeckListFilter();
         broadcastEventSelection();
+    }
+
+    private void openDeletePastEventDialog() {
+        NetworkEvent.EventChoice chosen = GuiChoose.oneOrNone(
+                Localizer.getInstance().getMessage("lblNetworkDeletePastEventPrompt"), pastEventChoices());
+        if (chosen == null || !NetworkEvent.confirmDeleteEvent(chosen)) return;
+        NetworkEvent.deleteEventDecks(chosen.id());
+        scanAvailableEvents();
+        if (chosen.id().equals(activeEventId)) {
+            activeEventId = null;
+            broadcastEventSelection();
+        }
+        view.updateEventPanelState();
+        view.updateActionButtons();
+        view.updateDeckListFilter();
     }
 
     void startEvent() {

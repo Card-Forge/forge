@@ -247,16 +247,24 @@ public final class GameActionUtil {
                 }
 
                 // some needs to check after ability was put on the stack
-                if (game.getAction().hasStaticAbilityAffectingZone(ZoneType.Stack, StaticAbilityLayer.ABILITIES)) {
-                    Map<StaticAbility, CardPlayOption> oldMayPlay = source.getMayPlay();
-                    Zone oldZone = source.getLastKnownZone();
-                    Card stackCopy = source;
+                final Map<StaticAbility, CardPlayOption> oldMayPlay = source.getMayPlay();
+                final Zone oldZone = source.getLastKnownZone();
+                Card stackCopy = source;
+                boolean checkOnStack = game.getAction().hasStaticAbilityAffectingZone(ZoneType.Stack, StaticAbilityLayer.ABILITIES);
+                if (checkOnStack) {
                     if (!source.isLKI()) {
                         stackCopy = CardCopyService.getLKICopy(source);
                     }
                     stackCopy.setLastKnownZone(game.getStackZone());
                     stackCopy.setCastFrom(oldZone);
                     stackCopy.setCastSA(sa);
+                    // The check above only says that some static ability somewhere applies to the stack. Two full static
+                    // checks (this one and the reset below) are only worth it if one of them can affect this very spell.
+                    // An LKI source is the card itself and not a throwaway copy, so keep the full check for that case.
+                    checkOnStack = stackCopy == source
+                            || game.getAction().hasStaticAbilityAffectingCard(ZoneType.Stack, stackCopy);
+                }
+                if (checkOnStack) {
                     lkicheck = true;
 
                     stackCopy.clearStaticChangedCardKeywords(false);
@@ -346,6 +354,10 @@ public final class GameActionUtil {
             // non basic are only allowed if PayManaCost is yes
             if ((!sa.isBasicSpell() || (sa.costHasManaX() && sa.getPayCosts().getCostMana() != null
                     && sa.getPayCosts().getCostMana().getXMin() > 0)) && o.getPayManaCost() == PayManaCost.NO) {
+                continue;
+            }
+            // CR 118.9a: only one alternative cost
+            if (o.getAltManaCost() != null && sa.getAlternativeCost() != null) {
                 continue;
             }
             // Timeline Culler overrides zone restriction
@@ -950,7 +962,12 @@ public final class GameActionUtil {
         return completeList;
     }
 
-    public static void rollbackAbility(SpellAbility ability, final Zone fromZone, final int zonePosition, CostPayment payment, Card oldCard) {
+    /**
+     * Undoes a cast or activation that couldn't be completed.
+     * @param waitingMark the waiting trigger count before the cast began: only the triggers since then are cleared
+     */
+    public static void rollbackAbility(SpellAbility ability, final Zone fromZone, final int zonePosition, CostPayment payment, Card oldCard,
+            final int waitingMark) {
         // cancel ability during target choosing
         final Game game = ability.getActivatingPlayer().getGame();
 
@@ -1020,8 +1037,8 @@ public final class GameActionUtil {
         ability.resetOnceResolved();
         payment.refundPayment();
 
-        game.getStack().clearFrozen();
-        game.getTriggerHandler().clearWaitingTriggers();
+        game.getStack().setFrozen(false);
+        game.getTriggerHandler().clearWaitingTriggersFrom(waitingMark);
     }
 
 }

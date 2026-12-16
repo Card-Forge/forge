@@ -34,7 +34,6 @@ import forge.game.combat.CombatUtil;
 import forge.game.cost.CostPart;
 import forge.game.cost.CostSacrifice;
 import forge.game.keyword.Keyword;
-import forge.game.mana.ManaCostBeingPaid;
 import forge.game.phase.PhaseHandler;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
@@ -121,28 +120,19 @@ public class SpecialCardAi {
         }
     }
 
-    // Black Lotus and Lotus Bloom
+    // Shared by mana abilities with AILogic$ BlackLotus, including granted abilities.
     public static class BlackLotus {
-        public static boolean consider(final Player ai, final SpellAbility sa, final ManaCostBeingPaid cost) {
-            CardCollection manaSources = ComputerUtilMana.getAvailableManaSources(ai, true);
-            int numManaSrcs = manaSources.size();
-
-            CardCollection allCards = CardLists.filter(ai.getAllCards(), Arrays.asList(CardPredicates.NON_TOKEN,
-                    CardPredicates.NON_LANDS, CardPredicates.isOwner(ai)));
-
-            int numHighCMC = CardLists.count(allCards, CardPredicates.greaterCMC(5));
-            int numLowCMC = CardLists.count(allCards, CardPredicates.lessCMC(3));
-
-            boolean isLowCMCDeck = numHighCMC <= 6 && numLowCMC >= 25;
-
-            int minCMC = isLowCMCDeck ? 3 : 4; // probably not worth wasting a lotus on a low-CMC spell (<4 CMC), except in low-CMC decks, where 3 CMC may be fine
-            int paidCMC = cost.getConvertedManaCost();
-            if (paidCMC < minCMC) {
-                // if it's a CMC 3 spell and we're more than one mana source short for it, might be worth it anyway
-                return paidCMC == 3 && numManaSrcs < 3;
+        public static boolean shouldSpend(final Player ai, final int unpaidMana) {
+            if (unpaidMana != 3) {
+                return unpaidMana >= 4;
             }
 
-            return true;
+            // Three mana is worth a Lotus for a low-curve deck, or when sources are scarce.
+            final CardCollection cards = CardLists.filter(ai.getAllCards(), Arrays.asList(CardPredicates.NON_TOKEN,
+                    CardPredicates.NON_LANDS, CardPredicates.isOwner(ai)));
+            final boolean lowCurve = CardLists.count(cards, CardPredicates.greaterCMC(5)) <= 6
+                    && CardLists.count(cards, CardPredicates.lessCMC(3)) >= 25;
+            return lowCurve || ComputerUtilMana.getAvailableManaSources(ai, true).size() < 3;
         }
     }
 
@@ -231,6 +221,12 @@ public class SpecialCardAi {
     // Chain of Smog
     public static class ChainOfSmog {
         public static AiAbilityDecision consider(final Player ai, final SpellAbility sa) {
+            if (forge.ai.simulation.StackLoops.chainLoop(ai)) {
+                // Witherbloom Apprentice: aimed at itself, with nothing to discard, every copy of the Chain is a drain
+                sa.getParent().resetTargets();
+                sa.getParent().getTargets().add(ai);
+                return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+            }
             if (ai.getCardsIn(ZoneType.Hand).isEmpty()) {
                 // to avoid failure to add to stack, provide a legal target opponent first (choosing random at this point)
                 // TODO: this makes the AI target opponents with 0 cards in hand, but bailing from here causes a
@@ -300,8 +296,27 @@ public class SpecialCardAi {
         }
     }
 
+    /**
+     * The names the other copies of the card have already chosen (Meddling Mage, Pithing Needle ...): a second copy that
+     * names the same card adds nothing (#12801, #5896).
+     */
+    public static Set<String> namesTakenByOtherCopies(final Player ai, final SpellAbility sa) {
+        final Set<String> taken = new HashSet<>();
+        final Card host = sa.getHostCard();
+        if (host == null) {
+            return taken;
+        }
+        for (final Card c : ai.getCardsIn(ZoneType.Battlefield)) {
+            if (c != host && c.getName().equals(host.getName())) {
+                taken.addAll(c.getNamedCards());
+            }
+        }
+        taken.remove("");
+        return taken;
+    }
+
     public static class PithingNeedle {
-        // TODO Build out exclusion list based off cards in my deck and cards that other needles have chosen
+        // TODO Build out exclusion list based off cards in my deck
         public static String chooseCard(final Player ai, final SpellAbility sa) {
             String keyCardChoice = chooseCardViaKeyCard(ai, sa);
             if (keyCardChoice != null) {
@@ -398,13 +413,17 @@ public class SpecialCardAi {
 
             String bestKeyCard = null;
             int bestScore = Integer.MIN_VALUE;
+            final Set<String> taken = namesTakenByOtherCopies(ai, sa);
 
             for (Player opp : ai.getOpponents()) {
+                if (opp.getRegisteredPlayer() == null || opp.getRegisteredPlayer().getDeck() == null) {
+                    continue;
+                }
                 List<String> keyCards = opp.getRegisteredPlayer().getDeck().getKeyCards();
 
                 for (Card c : opp.getAllCards()) {
                     String name = c.getName();
-                    if (!keyCards.contains(name)) {
+                    if (!keyCards.contains(name) || taken.contains(name)) {
                         continue;
                     }
 
@@ -505,6 +524,7 @@ public class SpecialCardAi {
                 }
             }
 
+            namesTakenByOtherCopies(ai, sa).forEach(nameToScore::remove);
             if (nameToScore.isEmpty()) {
                 return null;
             }
@@ -1474,25 +1494,45 @@ public class SpecialCardAi {
 
     // Phyrexian Dreadnought
     public static class PhyrexianDreadnought {
-        public static CardCollection reviseCreatureSacList(final Player ai, final SpellAbility sa, final CardCollection choices) {
-            choices.sort(ComputerUtilCard.getCachedCreatureComparator());
+        /** The power the trigger needs: "total power 12 or greater". */
+        static final int NEEDED = 12;
+
+        /**
+         * The creatures to sacrifice: from the full legal candidate pool (not only the generic chooser's preliminary
+         * selections), the cheapest ones that add up to 12 power, and no more than needed. When the legal candidates
+         * cannot reach 12, nothing is chosen: the Dreadnought dies either way and the creatures stay.
+         */
+        public static CardCollection reviseCreatureSacList(final Player ai, final SpellAbility sa, final CardCollection eligibleChoices) {
+            final String source = ComputerUtilAbility.getAbilitySourceName(sa);
+            final CardCollection pool = CardLists.filter(eligibleChoices,
+                    c -> !c.getName().equals(source) // not worth it sac'ing another Dreadnaught
+                    && c.getNetPower() >= 1); // others contribute nothing to the requirement
+            pool.sort(ComputerUtilCard.getCachedCreatureComparator()); // worst first
+            int available = 0;
+            for (final Card c : pool) {
+                available += c.getNetPower();
+            }
+            if (available < NEEDED) {
+                return new CardCollection();
+            }
+            final List<Card> toSac = Lists.newArrayList();
             int power = 0;
-            List<Card> toKeep = Lists.newArrayList();
-            for (Card c : choices) {
-                if (c.getName().equals(ComputerUtilAbility.getAbilitySourceName(sa))) {
-                    continue; // not worth it sac'ing another Dreadnaught
-                }
-                if (c.getNetPower() < 1) {
-                    continue; // contributes nothing to Dreadnought requirements
-                }
-                if (power >= 12) {
+            for (final Card c : pool) {
+                if (power >= NEEDED) {
                     break;
                 }
-                toKeep.add(c);
+                toSac.add(c);
                 power += c.getNetPower();
             }
-
-            return new CardCollection(toKeep);
+            // the last one added may have made an earlier, better one unnecessary: give those back, best first
+            for (int i = toSac.size() - 1; i >= 0; i--) {
+                final Card c = toSac.get(i);
+                if (power - c.getNetPower() >= NEEDED) {
+                    toSac.remove(i);
+                    power -= c.getNetPower();
+                }
+            }
+            return new CardCollection(toSac);
         }
     }
 

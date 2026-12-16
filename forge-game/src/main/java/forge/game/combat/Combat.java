@@ -124,8 +124,7 @@ public class Combat {
         for (Table.Cell<Card, GameEntity, Integer> entry : combat.damageMap.get().cellSet()) {
             damageMap.get().put(map.map(entry.getRowKey()), map.map(entry.getColumnKey()), entry.getValue());
         }
-
-        attackConstraints = new AttackConstraints(this);
+        // attackConstraints is not built here: the copied game may not have its continuous effects applied yet
     }
 
     private boolean isRealCombat() {
@@ -137,6 +136,14 @@ public class Combat {
         attackableEntries.get().clear();
         // Create keys for all possible attack targets
         attackableEntries.get().addAll(CombatUtil.getAllPossibleDefenders(playerWhoAttacks));
+        refreshAttackConstraints();
+    }
+
+    /**
+     * Rebuilds only the attack constraints. Unlike {@link #initConstraints()} it keeps the possible defenders, so the
+     * existing combat assignments are not affected.
+     */
+    public final void refreshAttackConstraints() {
         attackConstraints = new AttackConstraints(this);
     }
 
@@ -204,6 +211,9 @@ public class Combat {
     }
 
     public final AttackConstraints getAttackConstraints() {
+        if (attackConstraints == null) { // a copied combat builds them when first needed
+            refreshAttackConstraints();
+        }
         return attackConstraints;
     }
     public final FCollectionView<GameEntity> getDefenders() {
@@ -899,7 +909,7 @@ public class Combat {
                     Card chosen = attacker.getController().getController().chooseCardsForEffect(getDefendersCreatures(),
                             emptySA, Localizer.getInstance().getMessage("lblChooseCreature"), 1, 1, false, null).get(0);
                     damageMap.get().put(attacker, chosen, damageDealt);
-                } else if (trampler || !band.isBlocked()) { // this is called after declare blockers, no worries 'bout nulls in isBlocked
+                } else if (trampler || !Boolean.TRUE.equals(band.isBlocked())) { // null = never marked as blocked (e.g. joined combat after blockers were declared, or a simulated copy): unblocked
                     if (defender == null) {
                         defender = getDefenderPlayerByAttacker(attacker);
                         System.err.println("[COMBAT] defender is null, getDefenderPlayerByAttacker(attacker) result: " + defender);

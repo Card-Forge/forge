@@ -9,14 +9,14 @@ SVar:DBCheckImprinted:DB$ Branch | BranchConditionSVar$ NumImprintedCard | TrueS
 SVar:DBCompareCMC:DB$ Branch | BranchConditionSVar$ CMCRememberedCard | BranchConditionSVarCompare$ GTCMCImprintedCard | TrueSubAbility$ DBImprintForget | FalseSubAbility$ DBCompareCMC2
 SVar:DBCompareCMC2:DB$ Branch | BranchConditionSVar$ CMCRememberedCard | BranchConditionSVarCompare$ EQCMCImprintedCard | TrueSubAbility$ DBImprint
 SVar:DBImprintForget:DB$ Cleanup | ClearImprinted$ True | SubAbility$ DBImprint
-SVar:DBImprint:DB$ Pump | ImprintCards$ Remembered
+SVar:DBImprint:DB$ Bookkeeping | ImprintCards$ Remembered
 SVar:DBChangeTargets:DB$ ChangeTargets | Defined$ TriggeredSourceSA | Chooser$ ImprintedOwner | Optional$ True | ConditionDefined$ Imprinted | ConditionPresent$ Card | ConditionCompare$ EQ1 | SubAbility$ DBCleanupImprinted
 SVar:DBCleanupRemembered:DB$ Cleanup | ClearRemembered$ True
 SVar:DBCleanupImprinted:DB$ Cleanup | ClearImprinted$ True
 SVar:NumRememberedCard:Remembered$Valid Card
 SVar:NumImprintedCard:Imprinted$Valid Card
 SVar:CMCRememberedCard:Remembered$CardManaCost
-SVar:CMCImprintedCard:Count$ImprintedCardManaCost
+SVar:CMCImprintedCard:Imprinted$GreatestCardManaCost
 SVar:NonStackingEffect:True
 AI:RemoveDeck:Random
 Oracle:Whenever a player chooses one or more targets, each player reveals the top card of their library. The player who reveals the card with the highest mana value may change the target or targets. If two or more cards are tied for highest, the target or targets remain unchanged. Changing targets this way doesn't trigger abilities of permanents named Psychic Battle.

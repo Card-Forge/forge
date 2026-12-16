@@ -99,7 +99,7 @@ public class ChooseCardNameEffect extends SpellAbilityEffect {
                 Predicate<ICardFace> cpp = x -> true;
                 if (sa.hasParam("ValidCards")) {
                     List<String> newValid = Lists.newArrayList();
-                    for (String v: valid.split(",")) {
+                    for (String v : valid.split(",")) {
                         //Calculating/replacing this must happen before running valid in CardFacePredicates
                         if (v.contains("cmcEQ") && !StringUtils.isNumeric(v.split("cmcEQ")[1])) {
                             String s = v.split("cmcEQ")[1];
