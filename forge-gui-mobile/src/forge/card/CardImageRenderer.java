@@ -2,6 +2,7 @@ package forge.card;
 
 import static forge.assets.FSkin.getDefaultSkinFile;
 
+import forge.game.player.PlayerView;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -654,21 +655,68 @@ public class CardImageRenderer {
     static String frameCacheKey(final CardView card, final CardStateView state, final boolean altState, final boolean isChoiceList, final CardStackPosition pos,
                                 final boolean useCardBGTexture, final boolean noText, final boolean showArtist, final boolean showArtBox, final boolean useEditionLabel,
                                 final int cw, final int ch, final Object art) {
-        final CardView backup = card.getBackup();
-        // a card with another face (adventure, split, flip, double faced, prepared) draws from that face as well, and the
-        // text of any card holds what belongs to this copy only (attraction lights, chosen and remembered values, stickers),
-        // so these are fingerprinted completely, and these rare cards also stay apart per copy
+        // a card with another face (adventure, split, flip, double faced, prepared) draws from that face as well, so these
+        // rare cards also stay apart per copy; plain cards, the many lands of a stack, share one frame
         final boolean special = card.hasSecondaryState() || card.hasPreparedSpell() || card.getAlternateState() != null;
-        return (special ? card.getId() + "#" : "") + state.getSetCode() + "|" + card.isToken() + (card.getCloneOrigin() != null) + "|" + altState + "|" + isChoiceList + "|" + card.isFaceDown() + "|" + MatchController.instance.mayView(card)
+        // a card that cannot be seen is drawn as the sleeve of its owner, and each player has their own
+        final boolean hidden = card.isFaceDown() || !MatchController.instance.mayView(card);
+        return (special ? card.getId() + "#" : "") + state.getSetCode() + "|" + card.isToken() + (card.getCloneOrigin() != null) + "|" + altState + "|" + isChoiceList + "|" + card.isFaceDown() + "|" + !hidden
+                + (hidden ? "|" + sleeveFingerprint(card.getOwner()) : "")
                 + "|" + pos + "|" + useCardBGTexture + Forge.allowCardBG + noText + showArtist + showArtBox + useEditionLabel + "|" + cw + "x" + ch
                 + "|" + stateFingerprint(state) + "|" + state.getRarity() + "|" + state.hasPrintedPT()
-                + "|" + card.getText(state, null)
                 + "|" + card.getZone() + "|" + card.hasPreparedSpell() + "|" + card.hasSecondaryState()
-                + "|" + stateFingerprint(card.getAlternateState()) + "|" + stateFingerprint(card.getLeftSplitState()) + "|" + stateFingerprint(card.getRightSplitState())
-                + "|" + stateFingerprint(card.getState(true)) + "|" + stateFingerprint(card.getState(false))
-                + "|" + (backup == null ? "" : backup.getText(backup.getState(true), null) + "|" + backup.getText(backup.getState(false), null)
-                        + "|" + stateFingerprint(backup.getState(true)) + "|" + stateFingerprint(backup.getState(false)))
+                + "|" + instanceFingerprint(card, state)
                 + "|" + System.identityHashCode(art);
+    }
+
+    private static String sleeveFingerprint(final PlayerView owner) {
+        return owner == null ? "-" : owner.getSleeveArtKey() + "/" + owner.getSleeveArtOffset() + "/" + owner.getSleeveIndex();
+    }
+
+    private static final class FingerprintMemo {
+        long at;
+        int stateId;
+        String value;
+    }
+    private static final long FINGERPRINT_MAX_AGE_MS = 250;
+    // weak keys: a card that is gone takes its entry with it
+    private static final Map<CardView, FingerprintMemo> FINGERPRINTS = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+
+    /**
+     * What belongs to this copy of the card: the text of the card, which holds the attraction lights, chosen and remembered
+     * values, stickers and the like, and everything of its other faces. It costs a rebuild of the card's whole text, so it is
+     * worked out at most every {@link #FINGERPRINT_MAX_AGE_MS} per card instead of for every frame; a change of the card then
+     * shows up in the frame a fraction of a second later.
+     */
+    private static String instanceFingerprint(final CardView card, final CardStateView state) {
+        final long now = System.currentTimeMillis();
+        FingerprintMemo memo = FINGERPRINTS.get(card);
+        if (memo == null) {
+            memo = new FingerprintMemo();
+            FINGERPRINTS.put(card, memo);
+        } else if (memo.value != null && now - memo.at < FINGERPRINT_MAX_AGE_MS && memo.stateId == System.identityHashCode(state)) {
+            return memo.value;
+        }
+        final CardView backup = card.getBackup();
+        final StringBuilder sb = new StringBuilder();
+        sb.append(safeText(card, state));
+        sb.append('|').append(stateFingerprint(card.getAlternateState())).append('|').append(stateFingerprint(card.getLeftSplitState())).append('|').append(stateFingerprint(card.getRightSplitState()));
+        if (backup != null) {
+            //a clone of an ordinary card has a backup without another face, so each part is checked
+            final CardStateView backupCurrent = backup.getCurrentState();
+            final CardStateView backupAlternate = backup.getAlternateState();
+            sb.append('|').append(safeText(backup, backupCurrent)).append('|').append(stateFingerprint(backupCurrent));
+            sb.append('|').append(safeText(backup, backupAlternate)).append('|').append(stateFingerprint(backupAlternate));
+        }
+        memo.at = now;
+        memo.stateId = System.identityHashCode(state);
+        memo.value = sb.toString();
+        return memo.value;
+    }
+
+    /** The text of a card as shown, or nothing when there is no state to show it from. */
+    private static String safeText(final CardView card, final CardStateView state) {
+        return state == null ? "" : card.getText(state, null);
     }
 
     /** Everything a frame is drawn from a state. */
