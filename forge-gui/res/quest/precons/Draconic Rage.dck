@@ -1,13 +1,13 @@
 [metadata]
 Name=Draconic Rage
+Description=Harness the power of rage with Vrondiss, calling upon the spirits of his dragonborn ancestors to incinerate your enemies.
+Set=AFC
+Image=draconic_rage.png
 [shop]
 WinsToUnlock=0
 Credits=5000
 MinDifficulty=0
 MaxDifficulty=5
-Description=Harness the power of rage with Vrondiss, calling upon the spirits of his dragonborn ancestors to incinerate your enemies.
-Set=AFC
-Image=draconic_rage.png
 [commander]
 1 Vrondiss, Rage of Ancients+|AFC
 [main]

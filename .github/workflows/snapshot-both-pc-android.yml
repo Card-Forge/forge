@@ -110,6 +110,8 @@ jobs:
           # move android apk and assets.zip
           mv /home/runner/work/forge/forge/forge-gui-android/target/*-signed-aligned.apk izpack/
           mv /home/runner/work/forge/forge/forge-gui-android/target/assets.zip izpack/
+          mv /home/runner/work/forge/forge/forge-gui-android/target/cardsfolder.zip izpack/
+          mv /home/runner/work/forge/forge/forge-gui-android/target/assets.manifest.gz izpack/
           cd izpack
           # rename files and append date
           for file in *.jar; do
@@ -135,6 +137,9 @@ jobs:
           git fetch origin master
           git tag -f daily-snapshots origin/master
           git push origin -f daily-snapshots
+
+      - name: Add desktop clients and the update manifest
+        run: bash .github/scripts/release-manifest.sh
 
       - name: Upload snapshot to GitHub Prerelease
         uses: ncipollo/release-action@v1
