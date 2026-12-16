@@ -45,6 +45,7 @@ import forge.game.keyword.Keyword;
 import forge.game.keyword.KeywordInterface;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
+import forge.game.spellability.AbilitySub;
 import forge.game.spellability.SpellAbility;
 import forge.game.zone.ZoneType;
 import forge.util.collect.FCollection;
@@ -4725,6 +4726,39 @@ public class AiReportScenarioTest extends AITest {
                     final int charges = resolved == null ? 0 : resolved.getCounters(CounterEnumType.CHARGE);
                     return charges == 2 ? null : "Chalice entered with " + charges + " charge counters instead of 2" + c.trace;
                 }));
+        l.add(new Scenario("discord-blacksmiths-skill",
+                "Blacksmith's Skill answers Darksteel Mutation on the creature it targets, not on another permanent", Fid.APPROX, "MAIN1", false,
+                c -> {
+                    // as in a game: without a profile the AI does not count a harmful Aura as a threat
+                    ((LobbyPlayerAi) c.ai.getLobbyPlayer()).setAiProfile("Default");
+                    final Card threatened = c.bf("Beloved Chaplain", c.ai);
+                    c.bf("Grizzly Bears", c.ai); // something else to aim at
+                    c.bf("Plains", c.ai);
+                    c.hand("Blacksmith's Skill", c.ai);
+                    c.castOnStack(c.opp, "Darksteel Mutation", threatened);
+                },
+                c -> {
+                    final SpellAbility skill = c.playOf("Blacksmith's Skill");
+                    if (skill == null) { return "AI did not cast Blacksmith's Skill" + c.why("Blacksmith's Skill"); }
+                    final Card aimed = c.target(skill);
+                    return aimed != null && "Beloved Chaplain".equals(aimed.getName()) ? null : "Blacksmith's Skill targets " + aimed;
+                }));
+        l.add(noPlay("discord-rise-of-the-deathbringer",
+                "Rise of the Deathbringer is not cast to draw with no creatures", Fid.EXACT,
+                "MAIN2", true, "Rise of the Deathbringer",
+                c -> {
+                    c.bf("Swamp", 5, c.ai);
+                    c.hand("Rise of the Deathbringer", c.ai);
+                    c.bf("Liliana the Repentant", c.opp);
+                }));
+        l.add(play("discord-rise-of-the-deathbringer-control",
+                "control: Rise of the Deathbringer still draws when the AI has a creature", Fid.APPROX,
+                "MAIN2", true, "Rise of the Deathbringer",
+                c -> {
+                    c.bf("Swamp", 5, c.ai);
+                    c.bf("Grizzly Bears", c.ai);
+                    c.hand("Rise of the Deathbringer", c.ai);
+                }));
         return l;
     }
 
@@ -6281,6 +6315,82 @@ public class AiReportScenarioTest extends AITest {
         final AiController controller = new AiController(ai, game);
         AssertJUnit.assertTrue("the search must not fall back to requirement-blind blocks after exceeding its old assignment estimate",
                 controller.safeAgainstEveryBlock(attacker, opponent, new Combat(ai)));
+    }
+
+    /** The draw mode of Rise of the Deathbringer with its Charm as parent, as it is looked at when a mode is chosen. */
+    private static AbilitySub riseDrawMode(final Ctx c, final Card rise) {
+        final SpellAbility charm = rise.getFirstSpellAbility();
+        charm.setActivatingPlayer(c.ai);
+        final AbilitySub draw = (AbilitySub) forge.game.ability.AbilityFactory.getAbility(rise, "DBDraw");
+        draw.setParent(charm);
+        draw.setActivatingPlayer(c.ai);
+        return draw;
+    }
+
+    @Test
+    public void riseOfTheDeathbringerDrawModeIsAcceptableWhenTheAiCanDraw() {
+        final Game game = initAndCreateGame();
+        final Ctx c = new Ctx(game);
+        c.lib("Plains", 20, c.ai);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN2, c.ai);
+        c.bf("Swamp", 5, c.ai);
+        c.bf("Grizzly Bears", c.ai);
+        final Card rise = c.hand("Rise of the Deathbringer", c.ai);
+        game.getAction().checkStateEffects(true);
+
+        AssertJUnit.assertTrue("setup: the AI can draw", c.ai.canDraw());
+        final AbilitySub draw = riseDrawMode(c, rise);
+        AssertJUnit.assertTrue(SpellApiToAi.Converter.get(draw).chkDrawbackWithSubs(c.ai, draw).willingToPlay());
+    }
+
+    @Test
+    public void riseOfTheDeathbringerDrawModeIsNotChosenWhenADrawRestrictionStopsTheAiFromDrawing() {
+        final Game game = initAndCreateGame();
+        final Ctx c = new Ctx(game);
+        c.lib("Plains", 20, c.ai);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN2, c.ai);
+        c.bf("Spirit of the Labyrinth", c.opp); // each player can't draw more than one card each turn
+        c.bf("Swamp", 5, c.ai);
+        c.bf("Grizzly Bears", c.ai);
+        final Card rise = c.hand("Rise of the Deathbringer", c.ai);
+        game.getAction().checkStateEffects(true);
+        c.ai.drawCards(1); // the turn's one draw is used up
+        AssertJUnit.assertFalse("setup: the AI cannot draw", c.ai.canDraw());
+
+        final AbilitySub draw = riseDrawMode(c, rise);
+        AssertJUnit.assertFalse(SpellApiToAi.Converter.get(draw).chkDrawbackWithSubs(c.ai, draw).willingToPlay());
+    }
+
+    @Test
+    public void saveFromRemovalIgnoresATargetLeftOnTheAbility() {
+        final Game game = initAndCreateGame();
+        final Ctx c = new Ctx(game);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN2, c.ai);
+        final Card left = c.bf("Grizzly Bears", c.ai);
+        final Card threatened = c.bf("Grizzly Bears", c.ai);
+        final Card oppBears = c.bf("Grizzly Bears", c.opp);
+        game.getAction().checkStateEffects(true);
+
+        // up to two creatures of the AI, total mana value 2 or less: the creature already chosen (mana value 2) leaves no
+        // room for another one, so canTarget() refuses the threatened one for as long as the old target stays chosen
+        final SpellAbility save = forge.game.ability.AbilityFactory.getAbility("AB$ Pump | Cost$ 0 | ValidTgts$ Creature.YouCtrl"
+                + " | TargetMin$ 0 | TargetMax$ 2 | MaxTotalTargetCMC$ 2 | KW$ Indestructible", left);
+        save.setActivatingPlayer(c.ai);
+        save.getTargets().add(left);
+
+        final SpellAbility kill = forge.game.ability.AbilityFactory.getAbility("AB$ Destroy | Cost$ 0 | ValidTgts$ Creature", oppBears);
+        kill.getTargets().add(threatened);
+        kill.setActivatingPlayer(c.opp);
+        game.getStack().add(kill);
+        AssertJUnit.assertFalse("setup: the destroy ability is on the stack", game.getStack().isEmpty());
+        AssertJUnit.assertTrue("setup: the creature is threatened",
+                ComputerUtil.predictThreatenedObjects(c.ai, save, true).contains(threatened));
+
+        final AiAbilityDecision decision = ComputerUtilCard.canPumpAgainstRemoval(c.ai, save);
+
+        AssertJUnit.assertTrue("the threatened creature is saved", decision.willingToPlay());
+        AssertJUnit.assertTrue(save.getTargets().contains(threatened));
+        AssertJUnit.assertFalse("the target left over is gone", save.getTargets().contains(left));
     }
 
     @AfterClass

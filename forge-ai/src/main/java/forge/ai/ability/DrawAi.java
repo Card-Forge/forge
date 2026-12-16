@@ -379,6 +379,8 @@ public class DrawAi extends SpellAbilityAi {
         final String logic = sa.getParamOrDefault("AILogic", "");
         final boolean considerPrimary = logic.equals("ConsiderPrimary");
         final boolean drawback = sa.getParent() != null && !considerPrimary;
+        // the mode of a modal spell has a parent too, but it is not a rider: drawing nothing is all it would do
+        final boolean mode = sa.getParent() != null && sa.getParent().getApi() == ApiType.Charm;
         boolean assumeSafeX = false; // if true, the AI will assume that the X value has been set to a value that is safe to draw
 
         int computerHandSize = ai.getCardsIn(ZoneType.Hand).size();
@@ -453,7 +455,7 @@ public class DrawAi extends SpellAbilityAi {
             sa.resetTargets();
 
             // if it wouldn't draw anything and its not mandatory, skip it
-            if (numCards == 0 && !mandatory && !drawback) {
+            if (numCards == 0 && !mandatory && (!drawback || mode)) {
                 return false;
             }
 
@@ -659,7 +661,7 @@ public class DrawAi extends SpellAbilityAi {
 
             // TODO: consider if human is the defined player
 
-            if ((numCards == 0 || !ai.canDraw()) && !drawback) {
+            if ((numCards == 0 || !ai.canDraw()) && (!drawback || mode)) {
                 return false;
             }
 
