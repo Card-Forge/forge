@@ -41,7 +41,7 @@ Join the **Forge community** on [Discord](https://discord.gg/HcPJNyD66a)!
 ---
 
 ## 🎮 Modes of Play
-Forge offers various exciting gameplay options. In desktop and mobile card order dialogs, face-down cards you are allowed to look at are shown by their face, such as cards exiled by your Scroll Rack.
+Forge offers various exciting gameplay options:
 
 ### 🌍 Adventure Mode
 Embark on a thrilling single-player journey where you can:
