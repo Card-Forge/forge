@@ -655,15 +655,30 @@ public class CardImageRenderer {
                                 final boolean useCardBGTexture, final boolean noText, final boolean showArtist, final boolean showArtBox, final boolean useEditionLabel,
                                 final int cw, final int ch, final Object art) {
         final CardView backup = card.getBackup();
-        final CardStateView backupState = backup == null ? null : backup.getCurrentState();
-        return state.getSetCode() + "|" + card.isToken() + (card.getCloneOrigin() != null) + "|" + altState + "|" + isChoiceList + "|" + card.isFaceDown() + "|" + MatchController.instance.mayView(card)
+        // a card with another face (adventure, split, flip, double faced, prepared) draws from that face as well, and the
+        // text of any card holds what belongs to this copy only (attraction lights, chosen and remembered values, stickers),
+        // so these are fingerprinted completely, and these rare cards also stay apart per copy
+        final boolean special = card.hasSecondaryState() || card.hasPreparedSpell() || card.getAlternateState() != null;
+        return (special ? card.getId() + "#" : "") + state.getSetCode() + "|" + card.isToken() + (card.getCloneOrigin() != null) + "|" + altState + "|" + isChoiceList + "|" + card.isFaceDown() + "|" + MatchController.instance.mayView(card)
                 + "|" + pos + "|" + useCardBGTexture + Forge.allowCardBG + noText + showArtist + showArtBox + useEditionLabel + "|" + cw + "x" + ch
-                + "|" + state.getName() + "|" + state.getManaCost() + "|" + state.getOriginalManaCost() + "|" + state.getType() + "|" + state.getColors() + "|" + state.getOracleText()
-                + "|" + state.getRulesText() + "|" + state.getAbilityText() + "|" + state.getRarity() + "|" + state.hasPrintedPT()
-                + "|" + state.getPower() + "/" + state.getToughness() + "/" + state.getLoyalty() + "/" + state.getDefense() + "|" + state.getImageKey()
+                + "|" + stateFingerprint(state) + "|" + state.getRarity() + "|" + state.hasPrintedPT()
+                + "|" + card.getText(state, null)
                 + "|" + card.getZone() + "|" + card.hasPreparedSpell() + "|" + card.hasSecondaryState()
-                + "|" + (backupState == null ? "" : backupState.getName() + "|" + backupState.getImageKey())
+                + "|" + stateFingerprint(card.getAlternateState()) + "|" + stateFingerprint(card.getLeftSplitState()) + "|" + stateFingerprint(card.getRightSplitState())
+                + "|" + stateFingerprint(card.getState(true)) + "|" + stateFingerprint(card.getState(false))
+                + "|" + (backup == null ? "" : backup.getText(backup.getState(true), null) + "|" + backup.getText(backup.getState(false), null)
+                        + "|" + stateFingerprint(backup.getState(true)) + "|" + stateFingerprint(backup.getState(false)))
                 + "|" + System.identityHashCode(art);
+    }
+
+    /** Everything a frame is drawn from a state. */
+    private static String stateFingerprint(final CardStateView s) {
+        if (s == null) {
+            return "-";
+        }
+        return s.getName() + "|" + s.getManaCost() + "|" + s.getOriginalManaCost() + "|" + s.getType() + "|" + s.getColors() + "|" + s.getOracleText()
+                + "|" + s.getRulesText() + "|" + s.getAbilityText() + "|" + s.getPower() + "/" + s.getToughness() + "/" + s.getLoyalty() + "/" + s.getDefense()
+                + "|" + s.getImageKey();
     }
 
     public static void drawCardImage(Graphics g, CardView card, boolean altState, float x, float y, float w, float h, CardStackPosition pos, boolean useCardBGTexture, boolean noText, boolean isChoiceList, boolean showArtist, boolean showArtBox, boolean useEditionLabel) {
