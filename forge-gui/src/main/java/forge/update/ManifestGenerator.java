@@ -7,27 +7,38 @@ import java.io.RandomAccessFile;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
-// Build tool: ManifestGenerator <assets.zip> <output> [<local path of nested zip>=<that zip>]...
+// Build tool: ManifestGenerator <output> <version> <archive>... [<local path of nested zip>=<that zip>]...
+// Where two archives hold the same path, the first one listed supplies it.
 public final class ManifestGenerator {
     private ManifestGenerator() {
     }
 
     public static void main(String[] args) throws IOException {
-        if (args.length < 2) {
-            throw new IllegalArgumentException("usage: ManifestGenerator assets.zip output [path=nested.zip]...");
+        if (args.length < 3) {
+            throw new IllegalArgumentException("usage: ManifestGenerator output version archive... [path=nested.zip]...");
         }
-        AssetManifest manifest = new AssetManifest();
-        String[] packPaths = new String[args.length - 2];
+        AssetManifest manifest = new AssetManifest(args[1], ReleaseModules.ALL);
+        List<String> archives = new ArrayList<>();
+        List<String> packPaths = new ArrayList<>();
         for (int i = 2; i < args.length; i++) {
             int split = args[i].indexOf('=');
-            packPaths[i - 2] = args[i].substring(0, split);
-            addArchive(manifest, new File(args[i].substring(split + 1)), packPaths[i - 2], null);
+            if (split < 0) {
+                archives.add(args[i]);
+                continue;
+            }
+            String packPath = args[i].substring(0, split);
+            packPaths.add(packPath);
+            addArchive(manifest, new File(args[i].substring(split + 1)), packPath, null);
         }
-        addArchive(manifest, new File(args[0]), null, packPaths);
-        manifest.write(new File(args[1]));
+        for (String archive : archives) {
+            addArchive(manifest, new File(archive), null, packPaths.toArray(new String[0]));
+        }
+        manifest.write(new File(args[0]));
     }
 
     static void addArchive(AssetManifest manifest, File archive, String pack, String[] skip) throws IOException {
@@ -59,7 +70,7 @@ public final class ManifestGenerator {
                 directory.get(nameBytes);
                 String name = new String(nameBytes, StandardCharsets.UTF_8);
                 at += 46 + nameLength + (directory.getShort(at + 30) & 0xffff) + (directory.getShort(at + 32) & 0xffff);
-                if (name.endsWith("/") || contains(skip, name)) {
+                if (name.endsWith("/") || contains(skip, name) || pack == null && manifest.files().containsKey(name)) {
                     continue;
                 }
                 // Data follows the local header, whose extra field can differ from the directory's.
@@ -73,7 +84,8 @@ public final class ManifestGenerator {
                 try (InputStream in = zip.getInputStream(entry)) {
                     hash = Hashes.copy(in, null);
                 }
-                manifest.add(new AssetManifest.Entry(pack, name, hash, entry.getSize(), offset, compressed, method));
+                manifest.add(new AssetManifest.Entry(archive.getName(), pack, ReleaseModules.of(pack == null ? name : pack),
+                        name, hash, entry.getSize(), offset, compressed, method));
             }
         }
     }

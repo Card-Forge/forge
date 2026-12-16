@@ -378,6 +378,10 @@ public final class DeckManager extends ItemManager<DeckProxy> implements IHasGam
     }
 
     private static DeckType getReadOnlyDeckType(final ItemManagerConfig config) {
+        // Null when a deck editor list panel restores the preferred deck before setup()
+        if (config == null) {
+            return null;
+        }
         switch (config) {
             case PRECON_DECKS:
                 return DeckType.PRECONSTRUCTED_DECK;

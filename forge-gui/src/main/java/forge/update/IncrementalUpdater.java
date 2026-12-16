@@ -6,6 +6,9 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -17,6 +20,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.zip.Deflater;
 import java.util.zip.Inflater;
 import java.util.zip.InflaterInputStream;
@@ -77,19 +81,30 @@ public final class IncrementalUpdater {
     private static final long MAX_REQUEST = 16 * 1024 * 1024;
     private static final int ATTEMPTS = 3;
 
+    public static final String STATE_DIR = ".update";
+
     private final File root, state, staging, installedFile, applyingFile;
     private final RemoteSource source;
-    private final String pruneDir;
+    private final Predicate<String> owned;
 
-    // pruneDir is the folder wholly owned by the updater, cleared of unlisted files on first use.
-    public IncrementalUpdater(File root, RemoteSource source, String pruneDir) {
+    // owned picks the unlisted files the first update may delete; a folder is searched only if it accepts the folder's path plus "/".
+    public IncrementalUpdater(File root, RemoteSource source, Predicate<String> owned) {
         this.root = root;
         this.source = source;
-        this.pruneDir = pruneDir;
-        state = new File(root, ".update");
+        this.owned = owned;
+        state = new File(root, STATE_DIR);
         staging = new File(state, "staging");
-        installedFile = new File(state, "installed.manifest.gz");
+        installedFile = recordFile(root);
         applyingFile = new File(state, "applying.manifest.gz");
+    }
+
+    // What the last finished update installed in root, or null if no update has.
+    public static AssetManifest installed(File root) {
+        return readQuietly(recordFile(root));
+    }
+
+    public static File recordFile(File root) {
+        return new File(new File(root, STATE_DIR), "installed.manifest.gz");
     }
 
     // True if an earlier apply stopped part way, so the install may be mixed.
@@ -120,7 +135,7 @@ public final class IncrementalUpdater {
         Set<String> obsolete = new HashSet<>();
         if (allowDeletion) {
             if (installed == null) {
-                listFiles(new File(root, pruneDir), pruneDir, obsolete);
+                listFiles(root, "", obsolete);
             } else {
                 obsolete.addAll(installed.files().keySet());
             }
@@ -241,6 +256,10 @@ public final class IncrementalUpdater {
                 blob = copy;
             }
             replace(blob, file);
+            // Zip entries carry no permissions, so launchers would lose their executable bit.
+            if (e.path().endsWith(".sh") || e.path().endsWith(".command")) {
+                file.setExecutable(true, false);
+            }
         }
         record(plan.target);
     }
@@ -443,18 +462,31 @@ public final class IncrementalUpdater {
         }
     }
 
-    private static void listFiles(File dir, String path, Set<String> result) {
+    private void listFiles(File dir, String path, Set<String> result) {
         File[] children = dir.listFiles();
         if (children == null) {
             return;
         }
         for (File child : children) {
-            String childPath = path + "/" + child.getName();
+            String childPath = path + child.getName();
             if (child.isDirectory()) {
-                listFiles(child, childPath, result);
-            } else {
+                // A linked folder's files live elsewhere, so they are never Forge's to delete.
+                if (!isLink(child) && owned.test(childPath + "/")) {
+                    listFiles(child, childPath + "/", result);
+                }
+            } else if (owned.test(childPath)) {
                 result.add(childPath);
             }
+        }
+    }
+
+    private static boolean isLink(File dir) {
+        try {
+            // A Windows junction reads as "other" rather than as a symbolic link.
+            BasicFileAttributes attrs = Files.readAttributes(dir.toPath(), BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            return attrs.isSymbolicLink() || attrs.isOther();
+        } catch (IOException e) {
+            return true;
         }
     }
 

@@ -8,6 +8,7 @@ import forge.gamemodes.rogue.RogueRunHistoryEntry;
 import forge.gamemodes.rogue.effect.RogueEffect;
 import forge.gui.GuiChoose;
 import forge.localinstance.skin.FSkinProp;
+import forge.toolbox.FButton;
 import forge.toolbox.FCheckBox;
 import forge.toolbox.FLabel;
 import forge.toolbox.FOptionPane;
@@ -110,9 +111,11 @@ public final class RogueUIHelper {
 
     final int minimumButtonWidth = 150;
     final int buttonGap = 10;
-    List<Component> buttons = Arrays.stream(panel.getComponents()).filter(Component::isVisible).toList();
+    List<FButton> buttons = Arrays.stream(panel.getComponents())
+        .filter(Component::isVisible).map(FButton.class::cast).toList();
     int[] widths = buttons.stream()
-        .mapToInt(button -> Math.min(availableWidth, Math.max(minimumButtonWidth, button.getPreferredSize().width)))
+        .mapToInt(button -> Math.min(availableWidth,
+            RogueButtonHelper.getCompactButtonSize(button, minimumButtonWidth, 40).width))
         .toArray();
 
     int[] buttonColumns = new int[widths.length];

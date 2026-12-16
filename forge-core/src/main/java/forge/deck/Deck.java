@@ -398,8 +398,8 @@ public class Deck extends DeckBase implements Iterable<Entry<DeckSection, CardPo
             for (Entry<PaperCard, Integer> entry : pool) {
                 PaperCard card = entry.getKey();
                 String normalizedRequest = getPoolRequest(entry, namesToKeepWithNoEdition);
-                // The deck editors allow any creature as commander when deck legality is off
-                if(deckSection.validate(card) || (deckSection == DeckSection.Commander && card.getRules().canBeCreature()))
+                // The deck editors allow any card as commander when deck legality is off
+                if(deckSection.validate(card) || (deckSection == DeckSection.Commander && DeckSection.Main.validate(card)))
                     validatedSection.add(normalizedRequest);
                 else {
                     // Card was in the wrong section. Move it to the right section.
