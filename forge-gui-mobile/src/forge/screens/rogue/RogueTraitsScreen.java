@@ -10,6 +10,7 @@ import forge.card.CardZoom;
 import forge.gamemodes.rogue.RogueRun;
 import forge.gamemodes.rogue.effect.AetherEffect;
 import forge.gamemodes.rogue.effect.ChestEffect;
+import forge.gamemodes.rogue.effect.EndlessMode;
 import forge.gamemodes.rogue.effect.EventEffect;
 import forge.gamemodes.rogue.effect.NPCEffect;
 import forge.gamemodes.rogue.effect.RogueEffect;
@@ -212,7 +213,9 @@ public class RogueTraitsScreen extends RogueScreen {
                 RogueLook.tile(g, 0, 0, w, h, false);
             }
             mark(g, effect, 19 * u, h / 2, 13 * u);
-            RogueLook.fit(g, name(effect), 38 * u, 2 * u, 1.15f, RogueLook.DEEP, w - 42 * u, Align.left);
+            String displayName = effect instanceof EndlessMode
+                ? Localizer.getInstance().getMessage("lblRogueEndlessLevel", run.getEndlessLevel()) : name(effect);
+            RogueLook.fit(g, displayName, 38 * u, 2 * u, 1.15f, RogueLook.DEEP, w - 42 * u, Align.left);
         }
     }
 
