@@ -646,6 +646,26 @@ public class CardImageRenderer {
         fixedLayout = fixed;
     }
 
+    /**
+     * The key a generated frame is cached under. It holds everything the frame is drawn from, and nothing that is only
+     * about which copy of the card it is (like its id), so identical cards share one frame. Whatever the drawing code reads
+     * from the card must be in here, or two cards that look different share a frame; CardImageRendererKeyTest checks that.
+     */
+    static String frameCacheKey(final CardView card, final CardStateView state, final boolean altState, final boolean isChoiceList, final CardStackPosition pos,
+                                final boolean useCardBGTexture, final boolean noText, final boolean showArtist, final boolean showArtBox, final boolean useEditionLabel,
+                                final int cw, final int ch, final Object art) {
+        final CardView backup = card.getBackup();
+        final CardStateView backupState = backup == null ? null : backup.getCurrentState();
+        return state.getSetCode() + "|" + card.isToken() + (card.getCloneOrigin() != null) + "|" + altState + "|" + isChoiceList + "|" + card.isFaceDown() + "|" + MatchController.instance.mayView(card)
+                + "|" + pos + "|" + useCardBGTexture + Forge.allowCardBG + noText + showArtist + showArtBox + useEditionLabel + "|" + cw + "x" + ch
+                + "|" + state.getName() + "|" + state.getManaCost() + "|" + state.getOriginalManaCost() + "|" + state.getType() + "|" + state.getColors() + "|" + state.getOracleText()
+                + "|" + state.getRulesText() + "|" + state.getAbilityText() + "|" + state.getRarity() + "|" + state.hasPrintedPT()
+                + "|" + state.getPower() + "/" + state.getToughness() + "/" + state.getLoyalty() + "/" + state.getDefense() + "|" + state.getImageKey()
+                + "|" + card.getZone() + "|" + card.hasPreparedSpell() + "|" + card.hasSecondaryState()
+                + "|" + (backupState == null ? "" : backupState.getName() + "|" + backupState.getImageKey())
+                + "|" + System.identityHashCode(art);
+    }
+
     public static void drawCardImage(Graphics g, CardView card, boolean altState, float x, float y, float w, float h, CardStackPosition pos, boolean useCardBGTexture, boolean noText, boolean isChoiceList, boolean showArtist, boolean showArtBox, boolean useEditionLabel) {
         if (MODERN_FRAME && splitHalf == null && pos == CardStackPosition.Top && !altState && !isChoiceList && card.isSplitCard() && !card.isFaceDown()
                 && card.getAlternateState() != null && card.getZone() != ZoneType.Stack && card.getZone() != ZoneType.Battlefield //on the stack and the battlefield it is the one half that was cast
@@ -654,7 +674,7 @@ public class CardImageRenderer {
             drawSplitFrames(g, card, x, y, w, h, useCardBGTexture, noText, showArtist, useEditionLabel);
             return;
         }
-        if (!MODERN_FRAME || !frameCacheEnabled || pos != CardStackPosition.Top || !g.getBatch().isDrawing() || w < 16 || h < 16) {
+        if (!MODERN_FRAME || !frameCacheEnabled || !g.getBatch().isDrawing() || w < 16 || h < 16) {
             drawCardImageLive(g, card, altState, x, y, w, h, pos, useCardBGTexture, noText, isChoiceList, showArtist, showArtBox, useEditionLabel);
             return;
         }
@@ -673,11 +693,7 @@ public class CardImageRenderer {
         final int cw = fixedLayout || cardShaped ? (int) (BASE_IMAGE_WIDTH * refScale) : (int) Math.ceil(w / 8f) * 8;
         final int ch = fixedLayout || cardShaped ? (int) (BASE_IMAGE_HEIGHT * refScale) : (int) Math.ceil(h / 8f) * 8;
         final Object art = CardRenderer.getCardArt(card); //the art can arrive later, then the picture changes
-        final String key = card.getId() + "|" + altState + "|" + isChoiceList + "|" + card.isFaceDown() + "|" + MatchController.instance.mayView(card)
-                + "|" + useCardBGTexture + Forge.allowCardBG + noText + showArtist + showArtBox + useEditionLabel + "|" + cw + "x" + ch
-                + "|" + state.getName() + "|" + state.getManaCost() + "|" + state.getType() + "|" + state.getColors() + "|" + state.getOracleText()
-                + "|" + state.getPower() + "/" + state.getToughness() + "/" + state.getLoyalty() + "/" + state.getDefense() + "|" + state.getImageKey()
-                + "|" + System.identityHashCode(art);
+        final String key = frameCacheKey(card, state, altState, isChoiceList, pos, useCardBGTexture, noText, showArtist, showArtBox, useEditionLabel, cw, ch, art);
         FBufferedImage image = frameCache.get(key);
         if (image == null) {
             image = new FBufferedImage(cw, ch) {
@@ -688,7 +704,7 @@ public class CardImageRenderer {
 
                 @Override
                 protected void draw(Graphics fg, float fw, float fh) {
-                    drawCardImageLive(fg, card, altState, 0, 0, fw, fh, CardStackPosition.Top, useCardBGTexture, noText, isChoiceList, showArtist, showArtBox, useEditionLabel);
+                    drawCardImageLive(fg, card, altState, 0, 0, fw, fh, pos, useCardBGTexture, noText, isChoiceList, showArtist, showArtBox, useEditionLabel);
                 }
             };
             frameCache.put(key, image);
