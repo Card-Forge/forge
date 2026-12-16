@@ -86,7 +86,7 @@ final class LauncherFrame extends JFrame {
             "The latest release of Forge.",
             "Automated daily builds with the latest bug fixes, features and cards."};
     private static final Color DANGER = new Color(0xb42318);
-    private static final Color ACCENT = new Color(0x0b5cad);
+    static final Color ACCENT = new Color(0x0b5cad);
     private static final Color ZEBRA = new Color(0xf5f5f5);
     private static final Color LINE = new Color(0xdcdcdc);
     private static final Color UPDATE_BACKGROUND = new Color(0xeaf2fb);
@@ -149,8 +149,6 @@ final class LauncherFrame extends JFrame {
     private final JCheckBox startMenuBox = new JCheckBox("Start menu", true);
     private final JCheckBox desktopBox = new JCheckBox("Desktop", true);
     private final JButton actionButton = accentButton("Install");
-    private final JProgressBar footerBar = accentBar();
-    private final JProgressBar stripBar = accentBar();
     private boolean checking = true;
 
     private final JTabbedPane tabs = new JTabbedPane();
@@ -209,8 +207,12 @@ final class LauncherFrame extends JFrame {
     private final JButton backButton = new JButton("Back");
     private final JButton cancelButton = new JButton("Cancel");
     private volatile boolean cancelRequested;
+    /** Whether an install or update is running, which shows the Installing screen in place of the tabs too. */
+    private boolean installing;
+    private final JLabel installingTitle = new JLabel(" ");
+    private final JLabel installingModules = new JLabel(" ");
+    private final InstallSteps installSteps = new InstallSteps();
     private final JLabel installingText = new JLabel(" ");
-    private final JProgressBar installingBar = accentBar();
 
     /** @param forgePid the Forge process to wait for before changing any file, or -1 */
     LauncherFrame(Path installDir, boolean editableFolder, String channel, long forgePid, List<String> restartCommand,
@@ -308,8 +310,6 @@ final class LauncherFrame extends JFrame {
         JPanel right = clear(new JPanel(new GridBagLayout()));
         right.add(statusRight);
         right.add(playUpdateButton);
-        stripBar.setPreferredSize(new Dimension(220, 12));
-        right.add(stripBar);
         statusStrip.add(text, BorderLayout.CENTER);
         statusStrip.add(right, BorderLayout.EAST);
         playUpdateButton.addActionListener(e -> startUpdate(installedModules));
@@ -331,14 +331,10 @@ final class LauncherFrame extends JFrame {
                 : "Installed: " + (installed.version() == null ? "" : installed.version()) + "      Release channel: " + channel);
         long bytes = remote == null || installed == null ? 0
                 : Release.withDependencies(remote, installedModules).stream().mapToLong(m -> changedBytes.getOrDefault(m, 0L)).sum();
-        boolean busy = applying && installed != null;
-        boolean update = busy || !checking && bytes > 0;
+        boolean update = !checking && bytes > 0;
         statusUpdate.setVisible(update);
-        if (!busy) {
-            statusUpdate.setText(update ? "Update available: " + remote.version() + ", about " + megabytes(bytes) : "");
-        }
-        playUpdateButton.setVisible(update && !busy);
-        stripBar.setVisible(busy);
+        statusUpdate.setText(update ? "Update available: " + remote.version() + ", about " + megabytes(bytes) : "");
+        playUpdateButton.setVisible(update);
         statusRight.setVisible(!update);
         statusRight.setText(releaseError != null ? "Could not check for updates" : checking ? "Checking for updates..." : "Up to date");
         statusRight.setToolTipText(releaseError);
@@ -431,7 +427,7 @@ final class LauncherFrame extends JFrame {
     }
 
     /** The system bar draws in its own green, so this one takes the accent colour like the buttons. */
-    private static JProgressBar accentBar() {
+    static JProgressBar accentBar() {
         JProgressBar bar = new JProgressBar(0, 100);
         bar.setUI(new BasicProgressBarUI() {
             // no gaps between cells, so the bar fills solidly
@@ -923,10 +919,20 @@ final class LauncherFrame extends JFrame {
 
         JPanel installing = flowScreen(null);
         installing.setLayout(new GridBagLayout());
-        JPanel progress = clear(new JPanel(new BorderLayout(0, 10)));
-        progress.add(installingText, BorderLayout.NORTH);
-        installingBar.setPreferredSize(new Dimension(440, 12));
-        progress.add(installingBar, BorderLayout.CENTER);
+        JPanel progress = clear(new JPanel());
+        progress.setLayout(new BoxLayout(progress, BoxLayout.Y_AXIS));
+        installingTitle.setFont(installingTitle.getFont().deriveFont(Font.BOLD, installingTitle.getFont().getSize2D() + 3));
+        installingModules.setForeground(UPDATE_TEXT);
+        for (JComponent part : List.of(installingTitle, installingModules, installSteps, installingText)) {
+            part.setAlignmentX(LEFT_ALIGNMENT);
+        }
+        progress.add(installingTitle);
+        progress.add(Box.createVerticalStrut(4));
+        progress.add(installingModules);
+        progress.add(Box.createVerticalStrut(18));
+        progress.add(installSteps);
+        progress.add(Box.createVerticalStrut(14));
+        progress.add(installingText);
         installing.add(progress);
         flowPanel.add(installing, Step.INSTALLING.name());
 
@@ -1232,8 +1238,8 @@ final class LauncherFrame extends JFrame {
     private void tabChanged() {
         boolean installer = inFlow || tabs.getSelectedComponent() == installerPanel;
         boolean play = !inFlow && tabs.getSelectedComponent() == playPanel;
-        // the Installing screen and the Play tab's status strip show any progress themselves
-        boolean ownProgress = play || inFlow && (step == Step.WELCOME || step == Step.INSTALLING);
+        // the Installing screen and the Play tab's status strip show their own status
+        boolean ownProgress = installing || play || inFlow && (step == Step.WELCOME || step == Step.INSTALLING);
         footer.setVisible(!ownProgress && (applying || installer));
         boolean stepping = inFlow && (step == Step.WELCOME || step == Step.MODULES);
         nextButton.setVisible(stepping);
@@ -1243,9 +1249,8 @@ final class LauncherFrame extends JFrame {
         repairButton.setVisible(installer && !inFlow && !applying);
         actionButton.setText(!inFlow ? "Update" : step == Step.INSTALLING ? "Retry" : "Install");
         backButton.setVisible(inFlow && !applying && step != Step.WELCOME);
-        cancelButton.setVisible(inFlow && applying);
+        cancelButton.setVisible(installing);
         footer.setHorizontalAlignment(inFlow ? JLabel.RIGHT : JLabel.LEADING);
-        footerBar.setVisible(!ownProgress && applying);
         getRootPane().setDefaultButton(stepping ? nextButton : actionButton);
         styleTabs();
     }
@@ -1418,13 +1423,10 @@ final class LauncherFrame extends JFrame {
         footerPanel.add(footer, BorderLayout.CENTER);
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
         actionButton.setPreferredSize(new Dimension(Math.max(110, actionButton.getPreferredSize().width), 34));
-        footerBar.setPreferredSize(new Dimension(220, 12));
         nextButton.setPreferredSize(actionButton.getPreferredSize());
         repairButton.setPreferredSize(actionButton.getPreferredSize());
         repairButton.addActionListener(e -> startUpdate(installedModules));
         repairButton.setToolTipText("Checks every installed file and downloads any that are missing or damaged.");
-        footerBar.setVisible(false);
-        buttons.add(footerBar);
         buttons.add(cancelButton);
         buttons.add(nextButton);
         buttons.add(repairButton);
@@ -1657,7 +1659,7 @@ final class LauncherFrame extends JFrame {
         return Status.NOT_INSTALLED;
     }
 
-    private static String megabytes(long bytes) {
+    static String megabytes(long bytes) {
         return Math.max(bytes == 0 ? 0 : 1, Math.round(bytes / (1024.0 * 1024.0))) + " MB";
     }
 
@@ -1666,15 +1668,22 @@ final class LauncherFrame extends JFrame {
             return;
         }
         applying = true;
+        installing = true;
         cancelRequested = false;
         cancelButton.setEnabled(true);
-        statusUpdate.setText(" ");
+        installingTitle.setText(installed == null ? "Installing Forge" : "Updating Forge");
+        installingModules.setText(" ");
         installingText.setText(" ");
-        stripBar.setValue(0);
-        footerBar.setValue(0);
-        installingBar.setValue(0);
+        installSteps.start(Integration.isSupported());
         if (inFlow) {
             showStep(Step.INSTALLING);
+        } else {
+            ((CardLayout) flowPanel.getLayout()).show(flowPanel, Step.INSTALLING.name());
+            center.removeAll();
+            center.add(flowPanel);
+            center.revalidate();
+            center.repaint();
+            tabChanged();
         }
         setControlsEnabled(false);
         refreshPlay();
@@ -1713,6 +1722,8 @@ final class LauncherFrame extends JFrame {
                 SwingUtilities.invokeLater(() -> {
                     downloading.addAll(changed);
                     tableModel.fireTableDataChanged();
+                    installingModules.setText(String.join(", ", LauncherFrame.this.modules.stream()
+                            .filter(m -> changed.contains(m.id())).map(AssetManifest.Module::name).toList()));
                 });
                 updater.apply(plan, progress);
                 finishInstall();
@@ -1732,10 +1743,7 @@ final class LauncherFrame extends JFrame {
 
                 @Override
                 public void report(String stage, long done, long total) {
-                    String text = stage.equals("Downloading")
-                            ? "Downloading " + megabytes(done) + " of " + megabytes(total)
-                            : stage + "... " + (total > 0 ? done * 100 / total : 100) + "%";
-                    int percent = (int) (total > 0 ? done * 100 / total : 100);
+                    String text = stage + " " + InstallSteps.detail(stage, done, total);
                     // the updater reports every file, so only a change of text repaints
                     if (!text.equals(lastText)) {
                         lastText = text;
@@ -1743,12 +1751,7 @@ final class LauncherFrame extends JFrame {
                         boolean cancellable = !stage.equals("Installing files");
                         SwingUtilities.invokeLater(() -> {
                             cancelButton.setEnabled(cancellable && !cancelRequested);
-                            footer.setText(text);
-                            statusUpdate.setText(text);
-                            installingText.setText(text);
-                            stripBar.setValue(percent);
-                            footerBar.setValue(percent);
-                            installingBar.setValue(percent);
+                            installSteps.report(stage, done, total);
                         });
                     }
                 }
@@ -1764,6 +1767,7 @@ final class LauncherFrame extends JFrame {
                 if (!Integration.isSupported()) {
                     return;
                 }
+                progress.report("Creating shortcuts", 0, 0);
                 try {
                     Integration.apply(dir, startMenu, desktop);
                 } catch (IOException | RuntimeException e) {
@@ -1774,6 +1778,7 @@ final class LauncherFrame extends JFrame {
             @Override
             protected void done() {
                 applying = false;
+                installing = false;
                 downloading.clear();
                 refreshPlay();
                 tableModel.fireTableDataChanged();
@@ -1787,6 +1792,9 @@ final class LauncherFrame extends JFrame {
                 } catch (Exception e) {
                     partlyInstalled = updater.wasInterrupted();
                     // the Installer tab shows the error and the Update button that finishes the job
+                    if (!inFlow) {
+                        refreshLayout();
+                    }
                     if (tabs.indexOfComponent(installerPanel) >= 0) {
                         tabs.setSelectedComponent(installerPanel);
                     }
