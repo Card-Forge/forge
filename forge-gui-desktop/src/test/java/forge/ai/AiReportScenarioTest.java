@@ -4967,6 +4967,22 @@ public class AiReportScenarioTest extends AITest {
     }
 
     @Test
+    public void attackIgnoresPlaneswalkerOfOpponentNotChosen() {
+        final Game game = initAndCreateThreePlayerGame();
+        final Ctx c = new Ctx(game);
+        final Player other = game.getPlayers().get(2);
+        game.getPhaseHandler().devModeSet(PhaseType.COMBAT_BEGIN, c.ai);
+        c.bf("Grizzly Bears", c.ai);
+        c.opp.setLife(6, null);
+        c.counters(c.bf("Jace Beleren", other), CounterEnumType.LOYALTY, 3);
+        game.getAction().checkStateEffects(true);
+
+        AssertJUnit.assertSame("setup: the threat score should prefer the opponent on low life",
+                c.opp, AiAttackController.choosePreferredDefenderPlayer(c.ai, true));
+        AssertJUnit.assertSame(c.opp, new AiAttackController(c.ai).predictDefender());
+    }
+
+    @Test
     public void combatForecastRestoresExistingCostMemory() {
         final Game game = initAndCreateGame();
         final Ctx c = new Ctx(game);
