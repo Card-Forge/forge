@@ -43,9 +43,55 @@ public class UserDataTest {
         UserData dirs = UserData.locate(install, "Linux", Map.of(), Path.of("/home/me"));
 
         assertEquals(dirs.userDir(), custom);
-        assertFalse(dirs.userDirIsDefault());
+        assertFalse(dirs.userDirIsForges());
         assertEquals(dirs.contentDir(), Path.of("/home/me/.cache/forge"));
-        assertTrue(dirs.contentDirIsDefault());
+        assertTrue(dirs.contentDirIsForges());
+    }
+
+    @Test
+    public void portableFoldersCountAsForges() throws IOException {
+        Path install = Files.createTempDirectory("inst");
+        Files.writeString(install.resolve("forge.profile.properties"), "userDir=user\ncacheDir=cache\n");
+
+        UserData dirs = UserData.locate(install, "Linux", Map.of(), Path.of("/home/me"));
+
+        assertEquals(dirs.userDir(), install.resolve("user"));
+        assertTrue(dirs.userDirIsForges());
+        assertTrue(dirs.contentDirIsForges());
+    }
+
+    @Test
+    public void setFolderKeepsOtherSettingsAndStaysPortable() throws IOException {
+        Path install = Files.createTempDirectory("inst");
+        Path elsewhere = Files.createTempDirectory("elsewhere");
+        Files.writeString(install.resolve("forge.profile.properties"), "cacheDir=cache\ndecksDir=/decks\n");
+
+        UserData.setFolder(install, UserData.USER_KEY, install.resolve("data/user"));
+        UserData.setFolder(install, UserData.CONTENT_KEY, elsewhere);
+        UserData dirs = UserData.locate(install, "Linux", Map.of(), Path.of("/home/me"));
+
+        assertEquals(dirs.userDir(), install.resolve("data/user"));
+        assertEquals(dirs.contentDir(), elsewhere);
+        assertTrue(Files.readString(install.resolve("forge.profile.properties")).contains("userDir=data/user"));
+        assertTrue(Files.readString(install.resolve("forge.profile.properties")).contains("decksDir=/decks"));
+    }
+
+    @Test
+    public void forgetsOnlyMissingFoldersAndThenTheProfile() throws IOException {
+        Path install = Files.createTempDirectory("inst");
+        Path profile = install.resolve("forge.profile.properties");
+        Files.createDirectories(install.resolve("cache"));
+        Files.writeString(profile, "userDir=user\ncacheDir=cache\ndecksDir=/decks\n");
+
+        UserData.forgetMissingFolders(install);
+        String kept = Files.readString(profile);
+        assertFalse(kept.contains("userDir"));
+        assertTrue(kept.contains("cacheDir=cache"));
+        assertTrue(kept.contains("decksDir=/decks"));
+
+        Files.writeString(profile, "userDir=user\ncacheDir=\n");
+        UserData.forgetMissingFolders(install);
+        assertFalse(Files.exists(profile));
     }
 
     @Test
