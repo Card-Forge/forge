@@ -21,6 +21,8 @@ export function resetGameOver(): void {
   titleReady = true;
   finalRunning = false;
   byId('match').classList.remove('ending');
+  // A portrait still breaking would stay over the page the player goes to next
+  for (const layer of document.querySelectorAll('.shatter-layer')) layer.remove();
   const over = byId('game-over');
   over.hidden = true;
   over.replaceChildren();
