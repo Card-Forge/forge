@@ -270,6 +270,24 @@ public class CardDetailUtil {
         return showCurColors ? curColors : "";
     }
 
+    public static String getCardTextForDisplay(final CardView card, final CardStateView state) {
+        final boolean needTranslation = !card.isToken() || card.getCloneOrigin() != null;
+        if (card.isSplitCard()) {
+            return card.getText(state, needTranslation ? CardTranslation.getTranslationTexts(card.getLeftSplitState(), card.getRightSplitState()) : null);
+        }
+        if (state == null) {
+            return "";
+        }
+
+        final String text = card.getText(state, needTranslation ? CardTranslation.getTranslationTexts(state) : null);
+        // Some command zone cards describe effects handled outside their scripted abilities.
+        if (StringUtils.isEmpty(text) && card.getZone() == ZoneType.Command && !card.isFaceDown()) {
+            final String translated = needTranslation ? CardTranslation.getTranslatedOracle(state) : null;
+            return StringUtils.defaultIfEmpty(translated, state.getOracleText());
+        }
+        return text;
+    }
+
     public static String composeCardText(final CardStateView state, final GameView gameView, final boolean canShow) {
         if (!canShow || state == null) {
             return "";
@@ -298,15 +316,7 @@ public class CardDetailUtil {
         // card text
         area.append("\n");
 
-        boolean needTranslation = true;
-        if (card.isToken() && card.getCloneOrigin() == null) {
-            needTranslation = false;
-        }
-
-        String text = !card.isSplitCard() ?
-                card.getText(state, needTranslation ? CardTranslation.getTranslationTexts(state) : null) :
-                card.getText(state, needTranslation ? CardTranslation.getTranslationTexts(card.getLeftSplitState(), card.getRightSplitState()) : null);
-
+        String text = getCardTextForDisplay(card, state);
         if (text != null) {
             // Bracket P/T for Level up
             if (text.contains("LEVEL")) {
