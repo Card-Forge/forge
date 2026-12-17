@@ -651,72 +651,18 @@ public class CardImageRenderer {
     static String frameCacheKey(final CardView card, final CardStateView state, final boolean altState, final boolean isChoiceList, final CardStackPosition pos,
                                 final boolean useCardBGTexture, final boolean noText, final boolean showArtist, final boolean showArtBox, final boolean useEditionLabel,
                                 final int cw, final int ch, final Object art) {
-        // cards with another face stay apart per copy, plain cards share a frame
-        final boolean special = card.hasSecondaryState() || card.hasPreparedSpell() || card.getAlternateState() != null;
+        // cards with another face, and commanders whose text holds their owner's info, stay apart per copy
+        final boolean special = card.hasSecondaryState() || card.hasPreparedSpell() || card.getAlternateState() != null || card.isCommander();
         // a hidden card is drawn as its owner's sleeve
         final boolean hidden = card.isFaceDown() || !MatchController.instance.mayView(card);
         return (special ? card.getId() + "#" : "") + state.getSetCode() + "|" + card.isToken() + (card.getCloneOrigin() != null) + "|" + altState + "|" + isChoiceList + "|" + card.isFaceDown() + "|" + !hidden
                 + (hidden ? "|" + sleeveFingerprint(card.getOwner()) : "")
                 + "|" + pos + "|" + useCardBGTexture + Forge.allowCardBG + noText + showArtist + showArtBox + useEditionLabel + "|" + cw + "x" + ch
-                + "|" + stateFingerprint(state) + "|" + state.getRarity() + "|" + state.hasPrintedPT()
-                + "|" + card.getZone() + "|" + card.hasPreparedSpell() + "|" + card.hasSecondaryState()
-                + "|" + instanceFingerprint(card, state)
-                + "|" + System.identityHashCode(art);
+                + "|" + CardFrameFingerprint.of(card) + "|" + System.identityHashCode(art);
     }
 
     private static String sleeveFingerprint(final PlayerView owner) {
         return owner == null ? "-" : owner.getSleeveArtKey() + "/" + owner.getSleeveArtOffset() + "/" + owner.getSleeveIndex();
-    }
-
-    private static final class FingerprintMemo {
-        long at;
-        int stateId;
-        String value;
-    }
-    private static final long FINGERPRINT_MAX_AGE_MS = 250;
-    // weak keys, so a gone card takes its entry with it
-    private static final Map<CardView, FingerprintMemo> FINGERPRINTS = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
-
-    // Per-copy text and other faces of a card, remembered briefly because building the text is costly.
-    private static String instanceFingerprint(final CardView card, final CardStateView state) {
-        final long now = System.currentTimeMillis();
-        FingerprintMemo memo = FINGERPRINTS.get(card);
-        if (memo == null) {
-            memo = new FingerprintMemo();
-            FINGERPRINTS.put(card, memo);
-        } else if (memo.value != null && now - memo.at < FINGERPRINT_MAX_AGE_MS && memo.stateId == System.identityHashCode(state)) {
-            return memo.value;
-        }
-        final CardView backup = card.getBackup();
-        final StringBuilder sb = new StringBuilder();
-        sb.append(safeText(card, state));
-        sb.append('|').append(stateFingerprint(card.getAlternateState())).append('|').append(stateFingerprint(card.getLeftSplitState())).append('|').append(stateFingerprint(card.getRightSplitState()));
-        if (backup != null) {
-            // a clone of a plain card has a backup with no other face
-            final CardStateView backupCurrent = backup.getCurrentState();
-            final CardStateView backupAlternate = backup.getAlternateState();
-            sb.append('|').append(safeText(backup, backupCurrent)).append('|').append(stateFingerprint(backupCurrent));
-            sb.append('|').append(safeText(backup, backupAlternate)).append('|').append(stateFingerprint(backupAlternate));
-        }
-        memo.at = now;
-        memo.stateId = System.identityHashCode(state);
-        memo.value = sb.toString();
-        return memo.value;
-    }
-
-    // Text of a card for a state, empty when there is none.
-    private static String safeText(final CardView card, final CardStateView state) {
-        return state == null ? "" : card.getText(state, null);
-    }
-
-    // Everything a frame is drawn from a state.
-    private static String stateFingerprint(final CardStateView s) {
-        if (s == null) {
-            return "-";
-        }
-        return s.getName() + "|" + s.getManaCost() + "|" + s.getOriginalManaCost() + "|" + s.getType() + "|" + s.getColors() + "|" + s.getOracleText()
-                + "|" + s.getRulesText() + "|" + s.getAbilityText() + "|" + s.getPower() + "/" + s.getToughness() + "/" + s.getLoyalty() + "/" + s.getDefense()
-                + "|" + s.getImageKey();
     }
 
     public static void drawCardImage(Graphics g, CardView card, boolean altState, float x, float y, float w, float h, CardStackPosition pos, boolean useCardBGTexture, boolean noText, boolean isChoiceList, boolean showArtist, boolean showArtBox, boolean useEditionLabel) {
