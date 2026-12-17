@@ -753,7 +753,8 @@ public class CardRenderer {
         TextureRegion crack_overlay = FSkin.getCracks().get(getCrackOverlay(card.getDamage()));
         FImage sleeves = MatchController.getPlayerSleeve(card.getOwner());
         // Cover with the sleeve unless this viewer may see the card
-        if (MatchController.instance.isImageHidden(card)) {
+        if (MatchController.instance.isImageHidden(card)
+                && !(canshow && (magnify || showAltState))) {
             g.drawCardImage(sleeves, crack_overlay, x, y, w, h,
                     CardRendererUtils.drawGray(card), CardRendererUtils.drawCracks(card, magnify));
             return;

@@ -648,7 +648,8 @@ public class CardImageRenderer {
 
     public static void drawCardImage(Graphics g, CardView card, boolean altState, float x, float y, float w, float h, CardStackPosition pos, boolean useCardBGTexture, boolean noText, boolean isChoiceList, boolean showArtist, boolean showArtBox, boolean useEditionLabel) {
         // Handle this before requesting card art or entering the frame cache
-        if (MatchController.instance.isImageHidden(card)) {
+        if (MatchController.instance.isImageHidden(card)
+                && !(MatchController.instance.mayView(card) && altState)) {
             drawFaceDownCard(card, g, x, y, w, h);
             return;
         }
