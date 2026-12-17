@@ -25,9 +25,6 @@ import java.util.stream.Collectors;
  */
 public class CardRewardHelper {
 
-    public static final int REROLL_BASE_COST = 3;
-    public static final int REROLL_COST_INCREMENT = 2;
-
     /**
      * Platform-agnostic callback for showing the card reward dialog.
      * Returns selected cards, or null if reroll was clicked.
@@ -39,25 +36,18 @@ public class CardRewardHelper {
                              String rerollLabel, int rerollCost, boolean rerollEnabled, int gold);
     }
 
-    /**
-     * Calculate reroll gold cost for a given paid reroll index (0-indexed).
-     */
-    public static int getRerollCost(int paidRerollIndex) {
-        return REROLL_BASE_COST + paidRerollIndex * REROLL_COST_INCREMENT;
-    }
-
-    public static CardSelectionContext createCardSelectionContext(RogueRun run, int paidRerollCount,
+    public static CardSelectionContext createCardSelectionContext(RogueRun run, int rerollCount,
                                                                   boolean rerollAvailable) {
         CardSelectionContext ctx = new CardSelectionContext();
         ctx.maxRerolls = rerollAvailable ? 1 : 0;
-        if (rerollAvailable) {
-            ctx.rerollCost = getRerollCost(paidRerollCount);
-        }
         RogueEffectComposite.INSTANCE.onCardSelection(ctx, run);
         if (rerollAvailable) {
-            int remainingRerolls = Math.max(0, ctx.maxRerolls - paidRerollCount);
-            ctx.rerollLabel = Localizer.getInstance().getMessage("lblRoguePaidRerollsRemaining",
-                remainingRerolls, ctx.rerollCost);
+            ctx.rerollCost = ctx.firstRerollFree && rerollCount == 0 ? 0 : 3;
+            int remainingRerolls = Math.max(0, ctx.maxRerolls - rerollCount);
+            Localizer localizer = Localizer.getInstance();
+            ctx.rerollLabel = ctx.rerollCost == 0
+                ? localizer.getMessage("lblRogueRerollsRemaining", remainingRerolls)
+                : localizer.getMessage("lblRoguePaidRerollsRemaining", remainingRerolls, ctx.rerollCost);
         }
         return ctx;
     }
@@ -95,16 +85,16 @@ public class CardRewardHelper {
         String title = getRewardTitle(rewardCtx, mythicOnly);
 
         List<PaperCard> chosenCards;
-        int paidRerollCount = 0;
+        int rerollCount = 0;
         boolean rerollRequested;
         do {
-            CardSelectionContext selCtx = createCardSelectionContext(run, paidRerollCount, !customReward);
+            CardSelectionContext selCtx = createCardSelectionContext(run, rerollCount, !customReward);
             List<PaperCard> rewardOptions = buildRewardOptions(run, rogueDeck, mythicOnly, rewardCtx, selCtx,
                 customReward);
             if (rewardOptions.isEmpty()) return ImmutableList.of();
             CodexHelper.recordCardRewardOptions(run, rewardOptions);
 
-            boolean rerollEnabled = selCtx.rerollLabel != null && paidRerollCount < selCtx.maxRerolls
+            boolean rerollEnabled = selCtx.rerollLabel != null && rerollCount < selCtx.maxRerolls
                 && run.hasEnoughGold(selCtx.rerollCost);
             chosenCards = dialog.show(title, rewardOptions, maxPicks, selCtx.rerollLabel, selCtx.rerollCost,
                 rerollEnabled, run.getCurrentGold());
@@ -114,7 +104,7 @@ public class CardRewardHelper {
             rerollRequested = rerollEnabled && chosenCards == null;
             if (rerollRequested) {
                 run.spendGold(selCtx.rerollCost);
-                paidRerollCount++;
+                rerollCount++;
                 RogueEffectComposite.INSTANCE.onCardOfferReroll(selCtx.rerollCost, run);
             }
         } while (rerollRequested);

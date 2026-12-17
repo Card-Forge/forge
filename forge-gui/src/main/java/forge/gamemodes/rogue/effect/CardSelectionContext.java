@@ -9,4 +9,5 @@ public class CardSelectionContext {
     public String rerollLabel; // null when rerolling is unavailable
     public int rerollCost;
     public int maxRerolls;
+    public boolean firstRerollFree;
 }
