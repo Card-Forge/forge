@@ -23,6 +23,32 @@ import static org.testng.AssertJUnit.assertTrue;
 public class StackDescriptionTest extends AITest {
 
     @Test
+    public void pumpKeywordTextNamesTarget() {
+        final Game game = initAndCreateGame();
+        final Player opp = game.getPlayers().get(0);
+        final Player ai = game.getPlayers().get(1);
+        final Card bear = addCardToZone("Grizzly Bears", opp, ZoneType.Battlefield);
+        final Card kiora = addCardToZone("Kiora, the Crashing Wave", ai, ZoneType.Battlefield);
+        game.getAction().checkStateEffects(true);
+
+        SpellAbility pump = null;
+        for (final SpellAbility ability : kiora.getSpellAbilities()) {
+            if (ability.hasParam("KW")) {
+                pump = ability;
+                break;
+            }
+        }
+        assertTrue("Kiora should have a pump ability", pump != null);
+        pump.setActivatingPlayer(ai);
+        assertTrue("Kiora's ability should be able to target Grizzly Bears", pump.canTarget(bear));
+        pump.getTargets().add(bear);
+
+        final String text = pump.getStackDescription();
+        assertTrue(text, text.contains("Grizzly Bears") && text.contains("dealt to and dealt by Grizzly Bears\""));
+        assertTrue(text, !text.contains("dealt to and dealt by Kiora"));
+    }
+
+    @Test
     public void sharedDescriptionCleanupPreservesSentenceCase() {
         assertEquals("Haste. It gains haste.",
                 SpellAbilityEffect.tidyDescription("haste . It  gains haste .", false));
