@@ -661,7 +661,7 @@ public class CardImageRenderer {
             drawSplitFrames(g, card, x, y, w, h, useCardBGTexture, noText, showArtist, useEditionLabel);
             return;
         }
-        if (!MODERN_FRAME || !frameCacheEnabled || pos != CardStackPosition.Top || !g.getBatch().isDrawing() || w < 16 || h < 16) {
+        if (!MODERN_FRAME || !frameCacheEnabled || !g.getBatch().isDrawing() || w < 16 || h < 16) {
             drawCardImageLive(g, card, altState, x, y, w, h, pos, useCardBGTexture, noText, isChoiceList, showArtist, showArtBox, useEditionLabel);
             return;
         }
@@ -679,7 +679,7 @@ public class CardImageRenderer {
         final int cw = fixedLayout || cardShaped ? (int) (BASE_IMAGE_WIDTH * refScale) : (int) Math.ceil(w / 8f) * 8;
         final int ch = fixedLayout || cardShaped ? (int) (BASE_IMAGE_HEIGHT * refScale) : (int) Math.ceil(h / 8f) * 8;
         final Object art = CardRenderer.getCardArt(card); //the art can arrive later, then the picture changes
-        final String key = card.getId() + "|" + altState + "|" + isChoiceList + "|" + card.isFaceDown() + "|" + MatchController.instance.mayView(card)
+        final String key = card.getId() + "|" + pos + "|" + altState + "|" + isChoiceList + "|" + card.isFaceDown() + "|" + MatchController.instance.mayView(card)
                 + "|" + useCardBGTexture + Forge.allowCardBG + noText + showArtist + showArtBox + useEditionLabel + "|" + cw + "x" + ch
                 + "|" + state.getName() + "|" + state.getManaCost() + "|" + state.getType() + "|" + state.getColors() + "|" + state.getOracleText()
                 + "|" + state.getPower() + "/" + state.getToughness() + "/" + state.getLoyalty() + "/" + state.getDefense() + "|" + state.getImageKey()
@@ -694,7 +694,7 @@ public class CardImageRenderer {
 
                 @Override
                 protected void draw(Graphics fg, float fw, float fh) {
-                    drawCardImageLive(fg, card, altState, 0, 0, fw, fh, CardStackPosition.Top, useCardBGTexture, noText, isChoiceList, showArtist, showArtBox, useEditionLabel);
+                    drawCardImageLive(fg, card, altState, 0, 0, fw, fh, pos, useCardBGTexture, noText, isChoiceList, showArtist, showArtBox, useEditionLabel);
                 }
             };
             frameCache.put(key, image);
