@@ -431,6 +431,18 @@ public class FlatMonteCarloVintageScenarioTest extends AITest {
     }
 
     @Test
+    public void paradoxicalOutcomeDoesNotTakeScapegoat() {
+        // Scapegoat is a ChangeZone from the battlefield to the hand aimed at "YouCtrl" permanents as well
+        setUp(PhaseType.MAIN1);
+        addCards("Plains", 2, ai);
+        for (int i = 0; i < 5; i++) {
+            addCard("Grizzly Bears", ai);
+        }
+        final Card scapegoat = addCardToZone("Scapegoat", ai, ZoneType.Hand);
+        AssertJUnit.assertNull("Scapegoat is not Paradoxical Outcome\n" + gameStateToString(game), ParadoxOutcome.sureCast(ai, abilitiesOf(scapegoat)));
+    }
+
+    @Test
     public void paradoxicalOutcomeWaitsForEnoughPermanents() {
         AssertJUnit.assertNull("two artifacts are not worth the spell", paradoxWith("Sol Ring", "Mox Pearl"));
     }
