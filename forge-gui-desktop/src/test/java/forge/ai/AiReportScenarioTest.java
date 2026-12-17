@@ -6393,6 +6393,98 @@ public class AiReportScenarioTest extends AITest {
         AssertJUnit.assertFalse("the target left over is gone", save.getTargets().contains(left));
     }
 
+    /**
+     * The Gitrog Monster + Life from the Loam, the deck of the reported "Waiting for The Gitrog Monster..." freeze: a land
+     * that reaches the graveyard draws a card, the draw is dredged (Loam comes back), the AI casts Loam again, and so on.
+     * Each cycle is driven through the real engine (draw replacement, triggers, the AI's own play decision) and has to end:
+     * the stack must empty, and a Loam the AI chose to cast must have a legal targeting (the "no legal targets" line in
+     * the report).
+     */
+    private void gitrogLoamCycles(final int librarySize, final int cycles) {
+        final Game game = initAndCreateGame();
+        final Ctx c = new Ctx(game);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN1, c.ai);
+        c.bf("The Gitrog Monster", c.ai);
+        c.bf("Forest", 3, c.ai);
+        c.gy("Life from the Loam", c.ai);
+        c.gy("Forest", c.ai);
+        c.lib("Forest", librarySize, c.ai);
+        game.getAction().checkStateEffects(true);
+
+        final StringBuilder log = new StringBuilder();
+        for (int cycle = 0; cycle < cycles; cycle++) {
+            final int libBefore = c.ai.getCardsIn(ZoneType.Library).size();
+            c.ai.drawCards(1);
+            int steps = 0;
+            for (; steps < 200; steps++) {
+                game.getStack().addAllTriggeredAbilitiesToStack();
+                if (game.getStack().isEmpty()) { break; }
+                game.getStack().resolveStack();
+                game.getAction().checkStateEffects(true);
+            }
+            log.append("\n cycle ").append(cycle).append(": library ").append(libBefore).append("->")
+                    .append(c.ai.getCardsIn(ZoneType.Library).size()).append(", stack steps ").append(steps)
+                    .append(", Loam in hand ").append(c.ai.getCardsIn(ZoneType.Hand).anyMatch(k -> k.getName().equals("Life from the Loam")))
+                    .append(", graveyard ").append(c.ai.getCardsIn(ZoneType.Graveyard).size());
+            AssertJUnit.assertTrue("the stack never emptied: a draw / dredge / Gitrog loop" + log, steps < 200);
+
+            final SpellAbility loam = c.playOf("Life from the Loam");
+            if (loam != null) {
+                AssertJUnit.assertTrue("the AI chose Loam but its targeting is not legal (the 'no legal targets' line)" + log
+                        + "\n targets: " + loam.getTargets(), game.getStack().hasLegalTargeting(loam));
+                AssertJUnit.assertTrue("Loam could not be put on the stack" + log, ComputerUtil.playStack(loam, c.ai, game));
+                for (int i = 0; i < 200 && !(game.getStack().isEmpty()); i++) {
+                    game.getStack().resolveStack();
+                    game.getAction().checkStateEffects(true);
+                    game.getStack().addAllTriggeredAbilitiesToStack();
+                }
+                log.append(" | Loam cast");
+            }
+            // untap for the next cycle and get rid of the extra lands in hand so that the graveyard holds a land again
+            for (final Card k : c.ai.getCardsIn(ZoneType.Battlefield)) { k.setTapped(false); }
+            if (c.ai.getCardsIn(ZoneType.Graveyard).anyMatch(k -> k.getName().equals("Life from the Loam")) == false
+                    && c.ai.getCardsIn(ZoneType.Hand).anyMatch(k -> k.getName().equals("Life from the Loam")) == false) {
+                break; // Loam is gone: nothing left to dredge
+            }
+        }
+        System.out.println("gitrogLoamCycles(library=" + librarySize + "):" + log);
+    }
+
+    @Test(timeOut = 180000)
+    public void gitrogMonsterWithLifeFromTheLoamBigLibraryTerminates() { gitrogLoamCycles(30, 12); }
+
+    @Test(timeOut = 180000)
+    public void gitrogMonsterWithLifeFromTheLoamLibraryAtTheDredgeCutoffTerminates() { gitrogLoamCycles(9, 12); }
+
+    @Test(timeOut = 180000)
+    public void gitrogMonsterWithLifeFromTheLoamShortLibraryTerminates() { gitrogLoamCycles(5, 12); }
+
+    /**
+     * "AI looped too much with: [Return up to three target land cards ...]": a play that could not be put on the stack
+     * (the AI noted the failed cast) must not be handed back by chooseSpellAbilityToPlay again in the same turn, whichever
+     * way the play is chosen, or the priority loop asks again 999 times.
+     */
+    @Test(timeOut = 120000)
+    public void aFailedCastIsNeverChosenAgainThisTurn() {
+        final Game game = initAndCreateGame();
+        final Ctx c = new Ctx(game);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN1, c.ai);
+        c.bf("Forest", 3, c.ai);
+        c.bf("The Gitrog Monster", c.ai);
+        c.gy("Forest", c.ai);
+        c.gy("Swamp", c.ai);
+        c.lib("Forest", 20, c.ai);
+        final Card loam = c.hand("Life from the Loam", c.ai);
+        game.getAction().checkStateEffects(true);
+
+        final SpellAbility sa = loam.getFirstSpellAbility();
+        sa.setActivatingPlayer(c.ai);
+        c.controller().noteFailedCast(AiController.castKey(sa));
+        for (int i = 0; i < 5; i++) {
+            AssertJUnit.assertNull("Life from the Loam was chosen again after its cast failed this turn", c.playOf("Life from the Loam"));
+        }
+    }
+
     @AfterClass
     public void printSummary() {
         System.out.println("===== AI report scenarios (profile: " + (PROFILE.isEmpty() ? "default" : PROFILE) + ", FlatMC: " + FLAT_MC + ") =====");

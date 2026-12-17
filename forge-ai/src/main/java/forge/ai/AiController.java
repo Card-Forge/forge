@@ -2028,7 +2028,7 @@ public class AiController {
             if (SimAudit.ENABLED) {
                 SimAudit.checkpoint(game, player);
             }
-            final List<SpellAbility> chosen = chooseSpellAbilityToPlayImpl();
+            final List<SpellAbility> chosen = withoutFailedCasts(chooseSpellAbilityToPlayImpl());
             if (SimAudit.ENABLED) {
                 SimAudit.afterChoice(game, player, chosen);
             }
@@ -2039,6 +2039,27 @@ public class AiController {
             AITimeoutTracker.disarm(limit);
             AITimeoutTracker.end(id);
         }
+    }
+
+    /**
+     * A play that could not be put on the stack earlier this turn (see {@link #noteFailedCast}) is never handed back to
+     * the game. Some of the ways a play is chosen (the rollouts, a combo plan) do not look at that memory, and the
+     * game's priority loop treats every chosen play as an action and asks again, so the same play was chosen and refused
+     * until the loop's limit of 999 ("AI looped too much with: ..."), each time after a full search. Nothing left to
+     * play means passing priority.
+     */
+    private List<SpellAbility> withoutFailedCasts(final List<SpellAbility> chosen) {
+        if (chosen == null || chosen.isEmpty() || failedCasts.isEmpty()) {
+            return chosen;
+        }
+        final List<SpellAbility> kept = new ArrayList<>(chosen.size());
+        for (final SpellAbility sa : chosen) {
+            if (sa != null && !sa.isCopied() && !sa.isTrigger() && hasFailedToCast(sa)) {
+                continue;
+            }
+            kept.add(sa);
+        }
+        return kept.isEmpty() ? null : kept;
     }
 
     /**

@@ -61,15 +61,23 @@ public final class ParadoxOutcome {
             final Card host = sa == null ? null : sa.getHostCard();
             if (host == null || !sa.isSpell() || !host.isInZone(ZoneType.Hand) || sa.getApi() != ApiType.ChangeZone
                     || !"Hand".equals(sa.getParamOrDefault("Destination", "")) || !sa.usesTargeting()
+                    || !"Battlefield".equals(sa.getParamOrDefault("Origin", ""))
                     || !sa.getParamOrDefault("ValidTgts", "").contains("YouCtrl")) {
-                continue;
+                continue; // Life from the Loam is also a ChangeZone to the hand aimed at "YouCtrl" cards: its cards are in the graveyard
             }
             sa.setActivatingPlayer(ai);
             sa.resetTargets();
+            final int max = sa.getTargetRestrictions().getMaxTargets(host, sa);
             for (final Card c : returned) {
-                sa.getTargets().add(c);
+                if (sa.getTargets().size() >= max) {
+                    break;
+                }
+                if (sa.canTarget(c)) { // whatever the card is, only what it can really target
+                    sa.getTargets().add(c);
+                }
             }
-            if (sa.canPlay() && ComputerUtilCost.canPayCost(sa, ai, false)) {
+            if (sa.getTargets().size() >= MIN_TARGETS && game.getStack().hasLegalTargeting(sa) && sa.canPlay()
+                    && ComputerUtilCost.canPayCost(sa, ai, false)) {
                 return sa;
             }
             sa.resetTargets();
