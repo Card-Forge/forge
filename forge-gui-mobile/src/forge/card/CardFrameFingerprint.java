@@ -1,7 +1,6 @@
 package forge.card;
 
 import forge.game.card.CardView;
-import forge.game.card.CardView.CardStateView;
 import forge.trackable.TrackableObject;
 import forge.trackable.TrackableProperty;
 
