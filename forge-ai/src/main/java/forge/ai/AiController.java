@@ -2042,13 +2042,8 @@ public class AiController {
         }
     }
 
-    /**
-     * A play of the AI's own that could not be put on the stack earlier this turn (copies and triggers are not casts). Such
-     * a play is not a candidate: the lists the choice is made from are without it (see {@link #getSpellAbilityToPlay}), and a
-     * play that comes from a plan of its own, not from that list, is checked where it is taken, so that the choice goes on
-     * to the next best play instead of ending with this one. Nothing left to play means passing priority.
-     */
-    private boolean isFailedCast(final SpellAbility sa) {
+    // a failed cast of this turn is no play (copies and triggers are not casts): every candidate source skips it
+    public boolean isFailedCast(final SpellAbility sa) {
         return sa != null && !sa.isCopied() && !sa.isTrigger() && hasFailedToCast(sa);
     }
 
@@ -2884,6 +2879,9 @@ public class AiController {
                     continue;
                 }
                 counter.setActivatingPlayer(player);
+                if (isFailedCast(counter)) {
+                    continue;
+                }
                 if (wastedCounter(counter, top)) {
                     continue; // the spell can't be countered (#13124)
                 }
@@ -3558,6 +3556,11 @@ public class AiController {
                 final boolean isLifeInDanger = massReanimation && ComputerUtil.aiLifeInDanger(player, true, 0);
                 for (final SpellAbility sa : ComputerUtilAbility.getOriginalAndAltCostAbilities(all, player)) {
                     AITimeoutTracker.check();
+
+                    // checked after the alternative costs are expanded, so every list that is chosen from is covered
+                    if (isFailedCast(sa)) {
+                        continue;
+                    }
 
                     // Don't add Counterspells to the "normal" playcard lookups
                     if (skipCounter && sa.getApi() == ApiType.Counter) {
