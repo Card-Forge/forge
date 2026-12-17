@@ -205,7 +205,23 @@ public class ImageCache {
 
     private static int sleeveIndexOf(final CardView cardView) {
         final PlayerView owner = cardView != null ? cardView.getOwner() : null;
-        return owner != null ? owner.getSleeveIndex() : 0;
+        if (owner != null) {
+            return owner.getSleeveIndex();
+        }
+
+        // Card previews without a game owner use the local player's selected sleeve.
+        final String[] selectedSleeves = FModel.getPreferences().getPref(FPref.UI_SLEEVES).split(",");
+        if (selectedSleeves.length > 0) {
+            try {
+                final int selectedIndex = Integer.parseInt(selectedSleeves[0].trim());
+                if (selectedIndex >= 0 && selectedIndex < FSkin.getSleeves().size()) {
+                    return selectedIndex;
+                }
+            } catch (NumberFormatException ignored) {
+                // Fall through to the default sleeve.
+            }
+        }
+        return 0;
     }
 
     private static String hiddenSleeveCacheKey(final CardView cardView, final int width, final int height) {
@@ -375,7 +391,7 @@ public class ImageCache {
         }
 
         // Owner's sleeve as the back for any card the viewer can't see
-        // With no sleeve set, fall through so the standard t:hidden back renders
+        // For ownerless previews, sleeveIndexOf() uses the local player's selected sleeve.
         if (imageKey.equals(ImageKeys.getTokenKey(ImageKeys.HIDDEN_CARD))) {
             final BufferedImage artBack = customSleeveBack(cardView);
             if (artBack != null) {
