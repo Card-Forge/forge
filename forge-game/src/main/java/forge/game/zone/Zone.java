@@ -102,12 +102,23 @@ public class Zone implements java.io.Serializable, Iterable<Card> {
             return;
         }
 
-        //ensure commander returns to being first card in command zone
-        if (index == null && zoneType == ZoneType.Command && c.isCommander()) {
-            index = 0;
-            if (game.getRules().hasAppliedVariant(GameType.Oathbreaker) && c.getRules().canBeSignatureSpell()
-                    && !cardList.isEmpty() && cardList.get(0).isCommander()) {
-                index = 1; //signature spell should return to being second card in command zone if oathbreaker is there too
+        // Prioritize commanders, the planar die, and planes in the command zone.
+        if (index == null && zoneType == ZoneType.Command) {
+            if (c.isCommander()) {
+                index = 0;
+                if (game.getRules().hasAppliedVariant(GameType.Oathbreaker) && c.getRules().canBeSignatureSpell()
+                        && !cardList.isEmpty() && cardList.get(0).isCommander()) {
+                    index = 1; //signature spell should return to being second card in command zone if oathbreaker is there too
+                }
+            } else if ("Planar Dice".equals(c.getName()) || c.isPlane()) {
+                index = 0;
+                for (final Card card : cardList) {
+                    if (!card.isCommander() && !"Planar Dice".equals(card.getName())
+                            && !(c.isPlane() && card.isPlane())) {
+                        break;
+                    }
+                    index++;
+                }
             }
         }
 

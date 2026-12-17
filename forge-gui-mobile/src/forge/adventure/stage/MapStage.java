@@ -15,7 +15,6 @@ import com.badlogic.gdx.scenes.scene2d.Actor;
 import com.badlogic.gdx.scenes.scene2d.Group;
 import com.badlogic.gdx.scenes.scene2d.InputEvent;
 import com.badlogic.gdx.scenes.scene2d.actions.Actions;
-import com.badlogic.gdx.scenes.scene2d.ui.Button;
 import com.badlogic.gdx.scenes.scene2d.utils.ClickListener;
 import com.badlogic.gdx.utils.*;
 import com.badlogic.gdx.utils.Timer;
@@ -76,7 +75,6 @@ public class MapStage extends GameStage {
     private String currentMap;
     private boolean preventEscape = false; //Prevents player from escaping the dungeon by any means that aren't an exit.
 
-    public InputEvent eventTouchDown, eventTouchUp;
     private boolean respawnEnemies;
     private boolean canFailDungeon = false;
     protected ArrayList<EnemySprite> enemies = new ArrayList<>();
@@ -132,17 +130,18 @@ public class MapStage extends GameStage {
     public PointOfInterestChanges getChanges() {
         return TileMapScene.instance().getPointOfInterestChanges();
     }
+
+    //The same on every visit: the town's seed, then the map (submaps share the town's seed and repeat object ids)
+    private static long shopSeed(String map, int objectId) {
+        long townSeed = WorldSave.getCurrentSave().getWorld().getSeed() + TileMapScene.instance().rootPoint.getSeedOffset();
+        return new Random((townSeed * 31 + String.valueOf(map).hashCode()) * 31 + objectId).nextLong();
+    }
+
     private boolean freezeAllEnemyBehaviors = false;
 
     protected MapStage() {
         disposeWorld();
         createNewWorld();
-        eventTouchDown = new InputEvent();
-        eventTouchDown.setPointer(-1);
-        eventTouchDown.setType(InputEvent.Type.touchDown);
-        eventTouchUp = new InputEvent();
-        eventTouchUp.setPointer(-1);
-        eventTouchUp.setType(InputEvent.Type.touchUp);
     }
 
     public static MapStage getInstance() {
@@ -156,6 +155,7 @@ public class MapStage extends GameStage {
 
     public void disposeWorld() {
         Forge.safeDispose(gdxWorld);
+        gdxWorld = null; // double dispose crashes in native code so we have to be careful not to call this twice
     }
 
     public void addMapActor(MapObject obj, MapActor newActor) {
@@ -551,6 +551,10 @@ public class MapStage extends GameStage {
                             if (dialogObject != null && !dialogObject.toString().isEmpty()) {
                                 mob.ignoreGlobalEffect = Boolean.parseBoolean(dialogObject.toString());
                             }
+                            dialogObject = prop.get("ignoreExcludedSets");
+                            if (dialogObject != null && !dialogObject.toString().isEmpty()) {
+                                mob.ignoreExcludedSets = Boolean.parseBoolean(dialogObject.toString());
+                            }
                             dialogObject = prop.get("ignoreBiomeEffect");
                             if (dialogObject != null && !dialogObject.toString().isEmpty()) {
                                 mob.ignoreBiomeEffect = Boolean.parseBoolean(dialogObject.toString());
@@ -762,10 +766,18 @@ public class MapStage extends GameStage {
                         if (shops.size == 0) continue;
 
                         ShopData data = shops.get(WorldSave.getCurrentSave().getWorld().getRandom().nextInt(shops.size));
+                        // picking again only on a miss keeps every other town's shops when the exclusions change
+                        if (data.sellsOnlyExcludedCards()) {
+                            Array<ShopData> allowed = new Array<>();
+                            for (ShopData candidate : new Array.ArrayIterator<>(shops))
+                                if (!candidate.sellsOnlyExcludedCards())
+                                    allowed.add(candidate);
+                            if (allowed.size == 0) continue;
+                            data = allowed.get(WorldSave.getCurrentSave().getWorld().getRandom().nextInt(allowed.size));
+                        }
                         shopsAlreadyPresent.add(data.name);
-                        //Make sure the seed exists now (it is created from the world random the first time), but don't
-                        //generate the shop's cards until the player actually opens it. See ShopActor.getRewardData.
-                        changes.getShopSeed(id);
+                        //Not from the world random: the first visit would draw more from it than later ones
+                        changes.initShopSeed(id, shopSeed(currentMap, id));
                         ShopActor actor = new ShopActor(this, id, data, changes);
                         addMapActor(obj, actor);
                         if (prop.containsKey("hasSign") && (boolean) prop.get("hasSign") && prop.containsKey("signYOffset") && prop.containsKey("signXOffset")) {
@@ -801,7 +813,66 @@ public class MapStage extends GameStage {
         return InnScene.instance(TileMapScene.instance(), TileMapScene.instance().rootPoint.getID(), changes, localInnID);
     }
 
+    public void recordFloorProgress() {
+        if (!isInMap || TileMapScene.instance().isAutoHealLocation())
+            return;
+        // Enemies and rewards come from the map file, because a quest reset mid-visit leaves the live actors stale
+        boolean hadEnemiesOrRewards = false;
+        boolean cleared = true;
+        for (MapLayer layer : tiledMap.getLayers()) {
+            for (MapObject obj : layer.getObjects()) {
+                MapProperties prop = obj.getProperties();
+                if (!countsTowardClearing(prop))
+                    continue;
+                hadEnemiesOrRewards = true;
+                cleared &= isDealtWith(prop);
+            }
+        }
+        String poiId = TileMapScene.instance().rootPoint.getID();
+        List<String> exitKeys = new ArrayList<>();
+        for (MapActor actor : new Array.ArrayIterator<>(actors)) {
+            if (actor instanceof EntryActor entry && !entry.getTargetMap().isEmpty())
+                exitKeys.add(PointOfInterestChanges.changesKey(poiId, entry.getTargetMap()));
+        }
+        getChanges().recordFloor(PointOfInterestChanges.changesKey(poiId, currentMap), cleared, hadEnemiesOrRewards, exitKeys);
+    }
+
+    private boolean countsTowardClearing(MapProperties prop) {
+        String type = prop.get("type", String.class);
+        if (!"enemy".equals(type) && !"reward".equals(type) && !"dialog".equals(type))
+            return false;
+        Object content = prop.get(type);
+        if (content == null || content.toString().isEmpty())
+            return false;
+        if ("dialog".equals(type))
+            return MapDialog.isFreeLoot(content.toString(), prop.get("id", int.class));
+        if (!canSpawn(prop))
+            return false;
+        if ("reward".equals(type))
+            return true;
+        EnemyData data = WorldData.getEnemy(content.toString());
+        if (staysDefeated(data != null && data.boss))
+            return true;
+        // Where enemies respawn, one that its defeat dialogue removes is still beaten for good
+        int id = prop.get("id", int.class);
+        EnemySprite mob = getEnemyByID(id);
+        return changes.isObjectDeleted(id) || mob != null && mob.defeatDialog != null && mob.defeatDialog.removesSelf();
+    }
+
+    private boolean isDealtWith(MapProperties prop) {
+        int id = prop.get("id", int.class);
+        if (changes.isObjectDeleted(id))
+            return true;
+        EnemySprite mob = getEnemyByID(id);
+        return mob != null && mob.dialog != null && mob.dialog.isTalkOnly() && changes.wasTalkedTo(id);
+    }
+
+    private boolean staysDefeated(boolean boss) {
+        return !respawnEnemies || boss;
+    }
+
     public boolean exitDungeon(boolean defeated, boolean defeatedByBoss) {
+        recordFloorProgress();
         if (mustClearOnExit) {
             mustClearOnExit = false;
             PointOfInterest poi = AdventureQuestController.instance().mostRecentPOI;
@@ -988,7 +1059,7 @@ public class MapStage extends GameStage {
         if (currentMob.defeatDialog == null) {
             currentMob.remove();
             actors.removeValue(currentMob, true);
-            if (!respawnEnemies || currentMob.getData().boss)
+            if (staysDefeated(currentMob.getData().boss))
                 changes.deleteObject(currentMob.getId());
                 enemies.remove(currentMob);
         } else {
@@ -1115,6 +1186,8 @@ public class MapStage extends GameStage {
                     currentMob = mob;
                     resetPosition();
                     if (mob.dialog != null && mob.dialog.canShow()) {
+                        if (mob.dialog.isTalkOnly())
+                            changes.markTalkedTo(mob.getId());
                         mob.dialog.activate();
                     } else { // Duel the enemy
                         beginDuel(mob);
@@ -1128,12 +1201,17 @@ public class MapStage extends GameStage {
 
                     if (rewards.size == 1) {
                         Reward reward = rewards.get(0);
+                        int goldRoom = AdventurePlayer.current().getGoldRoom();
+                        if (reward.getType() == Reward.Type.Gold && reward.getCount() > goldRoom)
+                            reward = new Reward(goldRoom);
                         final String rewardTypeName = reward.getType().name();
 
                         switch (reward.getType()) {
                             case Life:
                             case Shards:
                             case Gold:
+                                if (reward.getCount() == 0)
+                                    break;
                                 String message = Forge.getLocalizer().getMessageorUseDefault(reward.getType().getLabelKey(), rewardTypeName);
                                 AdventurePlayer.current().addStatusMessage(rewardTypeName, message, reward.getCount(), actor.getX(), actor.getY() + player.getHeight());
                                 AdventurePlayer.current().addReward(reward);
@@ -1288,68 +1366,6 @@ public class MapStage extends GameStage {
 
     public void resetQuestFlags() {
         changes.getMapFlags().clear();
-    }
-
-    public boolean dialogInput(int keycode) {
-        if (dialogOnlyInput) {
-            if (KeyBinding.Up.isPressed(keycode)) {
-                selectPreviousDialogButton();
-            }
-            if (KeyBinding.Down.isPressed(keycode)) {
-                selectNextDialogButton();
-            }
-            if (KeyBinding.Use.isPressed(keycode)) {
-                performTouch(dialogStage.getKeyboardFocus());
-            }
-        }
-        return true;
-    }
-
-    public void performTouch(Actor actor) {
-        if (actor == null)
-            return;
-        actor.fire(eventTouchDown);
-        Timer.schedule(new Timer.Task() {
-            @Override
-            public void run() {
-                actor.fire(eventTouchUp);
-            }
-        }, 0.10f);
-    }
-
-    private void selectNextDialogButton() {
-        if (dialogButtonMap.size < 2)
-            return;
-        if (!(dialogStage.getKeyboardFocus() instanceof Button)) {
-            dialogStage.setKeyboardFocus(dialogButtonMap.first());
-            return;
-        }
-        for (int i = 0; i < dialogButtonMap.size; i++) {
-            if (dialogStage.getKeyboardFocus() == dialogButtonMap.get(i)) {
-                i += 1;
-                i %= dialogButtonMap.size;
-                dialogStage.setKeyboardFocus(dialogButtonMap.get(i));
-                return;
-            }
-        }
-    }
-
-    private void selectPreviousDialogButton() {
-        if (dialogButtonMap.size < 2)
-            return;
-        if (!(dialogStage.getKeyboardFocus() instanceof Button)) {
-            dialogStage.setKeyboardFocus(dialogButtonMap.first());
-            return;
-        }
-        for (int i = 0; i < dialogButtonMap.size; i++) {
-            if (dialogStage.getKeyboardFocus() == dialogButtonMap.get(i)) {
-                i -= 1;
-                if (i < 0)
-                    i = dialogButtonMap.size - 1;
-                dialogStage.setKeyboardFocus(dialogButtonMap.get(i));
-                return;
-            }
-        }
     }
 
     public void clearOnExit() {

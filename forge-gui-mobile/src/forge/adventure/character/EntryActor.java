@@ -35,6 +35,10 @@ public class EntryActor extends MapActor {
         return stage;
     }
 
+    public String getTargetMap() {
+        return targetMap;
+    }
+
     @Override
     public void onPlayerCollide() {
         if (targetMap == null || targetMap.isEmpty()) {

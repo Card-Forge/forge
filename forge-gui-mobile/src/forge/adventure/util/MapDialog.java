@@ -5,6 +5,7 @@ import com.badlogic.gdx.audio.Music;
 import com.badlogic.gdx.files.FileHandle;
 import com.badlogic.gdx.graphics.g2d.Sprite;
 import com.badlogic.gdx.scenes.scene2d.Actor;
+import com.badlogic.gdx.scenes.scene2d.Group;
 import com.badlogic.gdx.scenes.scene2d.InputEvent;
 import com.badlogic.gdx.scenes.scene2d.ui.Dialog;
 import com.badlogic.gdx.scenes.scene2d.ui.Image;
@@ -34,8 +35,10 @@ import forge.util.Localizer;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
+import java.util.function.Predicate;
 
 /**
  * MapDialog
@@ -68,6 +71,25 @@ public class MapDialog {
     private float volumeFade = 1.0f;
     private int volumeFadeStepCount = 0;
 
+    /**
+     * Finds the dialogue's TypingLabel, including labels nested inside
+     * scrolling containers and other Scene2D groups.
+     */
+    private static TypingLabel findTypingLabel(Actor actor) {
+        if (actor instanceof TypingLabel label)
+            return label;
+
+        if (actor instanceof Group group) {
+            for (Actor child : group.getChildren()) {
+                TypingLabel label = findTypingLabel(child);
+                if (label != null)
+                    return label;
+            }
+        }
+
+        return null;
+    }
+
     public MapDialog(String S, MapStage stage, int parentID) {
         this(S, stage, parentID, null);
     }
@@ -75,17 +97,25 @@ public class MapDialog {
     public MapDialog(String S, MapStage stage, int parentID, String sourceMapFile) {
         this.stage = stage;
         this.parentID = parentID;
-        this.signalChangeListener = null;
+        // An "issueQuest" action in a map object's dialog gives the player that quest (unless they already have it).
+        this.signalChangeListener = new ChangeListener() {
+            @Override
+            public void changed(ChangeEvent changeEvent, Actor actor) {
+                if (questAccepted == null || questAccepted.isEmpty())
+                    return;
+                int questID = Integer.parseInt(questAccepted);
+                if (Current.player().getQuests().stream().noneMatch(q -> q.getID() == questID))
+                    Current.player().addQuest(questID, false);
+            }
+        };
+        addQuestAcceptedListener(signalChangeListener);
         this.skipClickListener = new ClickListener() {
             @Override
             public void clicked(InputEvent event, float x, float y) {
                 if (event.getListenerActor() instanceof Dialog d) {
-                    for (Actor child : d.getContentTable().getChildren()) {
-                        if (child instanceof TypingLabel) {
-                            ((TypingLabel) child).skipToTheEnd();
-                            break;
-                        }
-                    }
+                    TypingLabel label = findTypingLabel(d.getContentTable());
+                    if (label != null)
+                        label.skipToTheEnd();
                 }
                 super.clicked(event, x, y);
             }
@@ -110,12 +140,9 @@ public class MapDialog {
             @Override
             public void clicked(InputEvent event, float x, float y) {
                 if (event.getListenerActor() instanceof Dialog d) {
-                    for (Actor child : d.getContentTable().getChildren()) {
-                        if (child instanceof TypingLabel) {
-                            ((TypingLabel) child).skipToTheEnd();
-                            break;
-                        }
-                    }
+                    TypingLabel label = findTypingLabel(d.getContentTable());
+                    if (label != null)
+                        label.skipToTheEnd();
                 }
                 super.clicked(event, x, y);
             }
@@ -208,7 +235,7 @@ public class MapDialog {
         Sprite sprite = null;
 
         Actor actor = stage.getByID(parentID);
-        if (actor instanceof CharacterSprite)
+        if (actor instanceof CharacterSprite && !dialog.narrator)
             sprite = ((CharacterSprite) actor).getAvatar();
         String text; //Check for localized string (locname), otherwise print text.
         if (dialog.loctext != null && !dialog.loctext.isEmpty()) text = L.getMessageorUseDefault(dialog.loctext, dialog.text);
@@ -273,7 +300,6 @@ public class MapDialog {
         } else {
             width = WIDTH;
         }
-        D.getContentTable().add(A).width(width); //Add() returns a Cell, which is what the width is being applied to.
         if (dialog.options != null) {
             int i = 0;
             for (DialogData option : dialog.options) {
@@ -311,6 +337,7 @@ public class MapDialog {
                 return false;
             }
             else{
+                stage.addScrollingText(A, width);
                 stage.showDialog();
                 return true;
             }
@@ -484,6 +511,56 @@ public class MapDialog {
         return false;
     }
 
+    /** True when this dialogue shows in place of a duel right now, and no branch of it fights or removes its own actor. */
+    public boolean isTalkOnly() {
+        return canShow() && !anyBranch(data, branch -> anyAction(branch,
+                action -> isSelf(action.battleWithActorID, parentID) || isSelf(action.deleteMapObject, parentID)));
+    }
+
+    public boolean removesSelf() {
+        return anyBranch(data, branch -> anyAction(branch, action -> isSelf(action.deleteMapObject, parentID)));
+    }
+
+    /** True when some branch of a map object's dialogue gives loot at no cost and removes the object. Paid stock is a shop, not loot. */
+    public static boolean isFreeLoot(String json, int objectID) {
+        Array<DialogData> dialogs = JSONStringLoader.parse(Array.class, DialogData.class, json, "[]");
+        return anyBranch(dialogs, branch -> anyAction(branch, MapDialog::givesLoot)
+                && anyAction(branch, action -> isSelf(action.deleteMapObject, objectID))
+                && !anyAction(branch, MapDialog::costsSomething));
+    }
+
+    private static boolean givesLoot(DialogData.ActionData action) {
+        return action.addItem != null && !action.addItem.isEmpty() || action.addGold > 0 || action.addShards > 0
+                || action.grantRewards != null && action.grantRewards.length > 0
+                || action.grantRewardsChoice != null && action.grantRewardsChoice.length > 0;
+    }
+
+    private static boolean costsSomething(DialogData.ActionData action) {
+        return action.addGold < 0 || action.addShards < 0 || action.removeItem != null && !action.removeItem.isEmpty();
+    }
+
+    private static boolean anyBranch(Iterable<DialogData> dialogs, Predicate<DialogData> test) {
+        if (dialogs == null) return false;
+        for (DialogData dialog : dialogs) {
+            if (test.test(dialog) || dialog.options != null && anyBranch(Arrays.asList(dialog.options), test))
+                return true;
+        }
+        return false;
+    }
+
+    private static boolean anyAction(DialogData dialog, Predicate<DialogData.ActionData> test) {
+        if (dialog.action == null) return false;
+        for (DialogData.ActionData action : dialog.action) {
+            if (action != null && test.test(action))
+                return true;
+        }
+        return false;
+    }
+
+    private static boolean isSelf(int actorID, int ownerID) {
+        return actorID < 0 || actorID == ownerID;
+    }
+
     public boolean isConditionOk(DialogData.ConditionData[] data) {
         if (data == null) return true;
         AdventurePlayer player = Current.player();
@@ -584,7 +661,7 @@ public class MapDialog {
         return true;
     }
 
-    private boolean checkFlagCondition(int flag, String condition, int value) {
+    public static boolean checkFlagCondition(int flag, String condition, int value) {
         if (condition == null) return false;
 
         String upperCondition = upperCaseMap.get(condition);
@@ -598,6 +675,9 @@ public class MapDialog {
             case "EQUAL":
             case "=":
                 return flag == value;
+            case "NOTEQUAL":
+            case "!=":
+                return flag != value;
             case "LESSTHAN":
             case "<":
                 return flag < value;

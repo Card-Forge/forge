@@ -12,6 +12,7 @@ import forge.control.KeyboardShortcuts;
 import forge.gamemodes.match.DrawOfferMessage;
 import forge.gamemodes.match.YieldController;
 import forge.gamemodes.match.YieldUpdate;
+import forge.interfaces.IMacroSystem;
 import forge.localinstance.properties.ForgePreferences;
 import forge.localinstance.properties.ForgePreferences.FPref;
 import forge.model.FModel;
@@ -41,6 +42,8 @@ public final class GameMenu {
         menu.add(getMenuItem_OfferDraw());
         menu.add(getMenuItem_EndTurn());
         menu.add(getMenuItem_AlphaStrike());
+        final SkinnedMenuItem repeatItem = getMenuItem_RepeatActions();
+        menu.add(repeatItem);
         menu.addSeparator();
         menu.add(getMenuItem_ViewDeckList());
         menu.addSeparator();
@@ -52,6 +55,8 @@ public final class GameMenu {
         menu.addMenuListener(new MenuListener() {
             @Override public void menuSelected(final MenuEvent e) {
                 autoPassItem.setState(prefs.getPrefBoolean(FPref.YIELD_AUTO_PASS_NO_ACTIONS));
+                final IMacroSystem macros = matchUI.getGameController() == null ? null : matchUI.getGameController().macros();
+                repeatItem.setEnabled(macros != null && macros.canRepeat());
             }
             @Override public void menuDeselected(final MenuEvent e) {}
             @Override public void menuCanceled(final MenuEvent e) {}
@@ -101,6 +106,14 @@ public final class GameMenu {
         final SkinnedMenuItem menuItem = new SkinnedMenuItem(localizer.getMessage("lblAlphaStrike"));
         setAcceleratorFromPref(menuItem, FPref.SHORTCUT_ALPHASTRIKE);
         menuItem.addActionListener(e -> matchUI.getGameController().alphaStrike());
+        return menuItem;
+    }
+
+    private SkinnedMenuItem getMenuItem_RepeatActions() {
+        final Localizer localizer = Localizer.getInstance();
+        final SkinnedMenuItem menuItem = new SkinnedMenuItem(localizer.getMessage("lblRepeatActionsTooltip"));
+        setAcceleratorFromPref(menuItem, FPref.SHORTCUT_MACRO_REPEAT_ACTIONS);
+        menuItem.addActionListener(e -> matchUI.getGameController().macros().repeatRememberedActions());
         return menuItem;
     }
 

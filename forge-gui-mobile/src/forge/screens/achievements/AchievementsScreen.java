@@ -45,6 +45,9 @@ public class AchievementsScreen extends FScreen {
         if (achievementsScreen == null) {
             achievementsScreen = new AchievementsScreen();
         }
+        else { //show achievements earned since the screen was created, and rebuild their images
+            achievementsScreen.setAchievements(achievementsScreen.cbCollections.getSelectedItem());
+        }
         Forge.openScreen(achievementsScreen);
     }
 
@@ -89,6 +92,9 @@ public class AchievementsScreen extends FScreen {
             trophyCase.shelfCount = MIN_SHELVES;
         }
         for (Achievement achievement : achievements0) {
+            //rebuild the image, since a cached one can be blank after switching between Adventure and Classic mode
+            ((FBufferedImage)achievement.getImage()).dispose();
+            achievement.updateTrophyImage();
             //call getImage() and getTexture() here so images are loaded before the first draw
             ((FBufferedImage)achievement.getImage()).getTexture();
         }

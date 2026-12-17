@@ -280,7 +280,8 @@ public class PhaseHandler implements IHasForgeLog {
     private void discardToHandSize(final Player player) {
         final int handSize = player.getZone(ZoneType.Hand).size();
         final int max = player.getMaxHandSize();
-        int numDiscard = player.isUnlimitedHandSize() || handSize <= max || handSize == 0 ? 0 : handSize - max;
+        // a negative maximum hand size still only means discarding the whole hand
+        int numDiscard = player.isUnlimitedHandSize() || handSize <= max ? 0 : handSize - Math.max(max, 0);
         if (numDiscard <= 0) {
             return;
         }
@@ -1232,6 +1233,7 @@ public class PhaseHandler implements IHasForgeLog {
                 if (acted) {
                     // all opponents have to pass before stack is allowed to resolve; a team keeps priority (CR 805.5)
                     setPriority(teamLead(pPlayerPriority));
+                    updatePriorityForView();
                 }
                 // Don't copy last state if we're in the middle of rolling back a spell...
                 if (!rollback) {
@@ -1301,6 +1303,10 @@ public class PhaseHandler implements IHasForgeLog {
             return;
         }
 
+        updatePriorityForView();
+    }
+
+    private void updatePriorityForView() {
         for (final Player p : game.getPlayers()) {
             p.setHasPriority(getPriorityPlayer() == p);
         }
