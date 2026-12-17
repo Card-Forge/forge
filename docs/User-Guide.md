@@ -68,7 +68,7 @@ The memory requirements for Forge have fluctuated over time. The default  settin
 
 We have created several scripts that will launch Forge with a greater allotment of system resources. (We do this by passing `-Xmx4096m` as an argument to the Java VM.)
 
-The [Forge Launcher](#forge-launcher) can change the maximum memory for you. Click the cog beside Forge or Forge Adventure in its Play tab.
+The [Forge Launcher](#forge-launcher) can change the maximum memory for you. Click the cog beside each client in its Play tab.
 
 If you plan to eventually download all card images make sure you have several gigabytes of free drive space.
 

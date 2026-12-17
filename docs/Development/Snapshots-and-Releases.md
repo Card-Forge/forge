@@ -46,7 +46,7 @@ Each build includes these files for it:
 * `assets.manifest.gz`: the manifest. It lists every file in the archives below, with its hash, its module and its position in the archive.
 * `assets.zip`: resources. Android also downloads this in full if an incremental update isn't possible.
 * `cardsfolder.zip`: card scripts. They are also inside `assets.zip`, but this separate copy lets a single changed script be downloaded.
-* `forge-clients.zip`: the desktop and Adventure clients, start scripts and docs. Only the Forge Launcher uses it.
+* `forge-clients.zip`: the clients, their start scripts and docs. Only the Forge Launcher uses it.
 * `forge-launcher.jar`: the launcher itself, for new desktop installs.
 
 `.github/scripts/release-manifest.sh` adds the desktop files and writes the manifest once the archives are built. The manifest only matches the archives it was built from, so always upload them together from the same build.
