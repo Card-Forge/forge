@@ -418,6 +418,12 @@ public final class DeckManager extends ItemManager<DeckProxy> implements IHasGam
                 DeckPreferences.setCommanderDeck((deck != null) ? deck.toString() : "");
                 editorCtrl = new CEditorConstructed(getCDetailPicture(), this.gameType);
                 break;
+            case CommanderGauntlet:
+                // Commander Gauntlet screens list ordinary Commander decks, so edit them in the Commander editor
+                screen = FScreen.DECK_EDITOR_CONSTRUCTED;
+                DeckPreferences.setCommanderDeck((deck != null) ? deck.toString() : "");
+                editorCtrl = new CEditorConstructed(getCDetailPicture(), GameType.Commander);
+                break;
             case Oathbreaker:
                 screen = FScreen.DECK_EDITOR_CONSTRUCTED;  // re-use "Deck Editor", rather than creating a new top level tab
                 DeckPreferences.setCommanderDeck((deck != null) ? deck.toString() : "");
@@ -498,6 +504,7 @@ public final class DeckManager extends ItemManager<DeckProxy> implements IHasGam
         switch(this.gameType) {
             case Brawl:
             case Commander:
+            case CommanderGauntlet:
             case Oathbreaker:
             case TinyLeaders:
             case DuelCommander:

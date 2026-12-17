@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.LongConsumer;
 import java.util.function.Predicate;
 import java.util.zip.Deflater;
 import java.util.zip.Inflater;
@@ -80,6 +81,7 @@ public final class IncrementalUpdater {
     private static final int MAX_GAP = 64 * 1024;
     private static final long MAX_REQUEST = 16 * 1024 * 1024;
     private static final int ATTEMPTS = 3;
+    private static final int READ_CHUNK = 64 * 1024;
 
     public static final String STATE_DIR = ".update";
 
@@ -325,10 +327,10 @@ public final class IncrementalUpdater {
                     AssetManifest.Entry e = entries.get(index);
                     checkCancelled(progress);
                     skip(in, e.offset() - position);
-                    stage(e, readFully(in, e.length()));
+                    long before = done[0];
+                    stage(e, readFully(in, e.length(), progress, read -> report(progress, "Downloading", before + read, total)));
                     position = e.offset() + e.length();
                     done[0] += e.length();
-                    report(progress, "Downloading", done[0], total);
                     index++;
                 }
             } catch (HttpSource.RangeNotSupportedException e) {
@@ -406,19 +408,22 @@ public final class IncrementalUpdater {
 
     private static void skip(InputStream in, long count) throws IOException {
         if (count > 0) {
-            readFully(in, count);
+            readFully(in, count, null, read -> { });
         }
     }
 
-    private static byte[] readFully(InputStream in, long length) throws IOException {
+    /** Reads in chunks and passes the bytes read so far after each, so progress moves within a large file. */
+    private static byte[] readFully(InputStream in, long length, Progress progress, LongConsumer onRead) throws IOException {
         byte[] data = new byte[(int) length];
         int at = 0;
         while (at < data.length) {
-            int count = in.read(data, at, data.length - at);
+            checkCancelled(progress);
+            int count = in.read(data, at, Math.min(READ_CHUNK, data.length - at));
             if (count < 0) {
                 throw new IOException("Download ended early");
             }
             at += count;
+            onRead.accept(at);
         }
         return data;
     }
