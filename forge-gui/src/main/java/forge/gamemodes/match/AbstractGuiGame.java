@@ -2,7 +2,6 @@ package forge.gamemodes.match;
 
 import com.google.common.collect.*;
 
-import forge.ImageKeys;
 import forge.deck.Deck;
 import forge.game.Game;
 import forge.game.GameEndReason;
@@ -262,11 +261,6 @@ public abstract class AbstractGuiGame implements IGuiGame, IMayViewCards {
      */
     public final Iterable<PlayerView> getImageViewers(final CardView c) {
         return c != null && mayView(c) ? null : getLocalPlayers();
-    }
-
-    // Whether the card's picture must be covered by a sleeve, following the same rule as mayView
-    public final boolean isImageHidden(final CardView c) {
-        return ImageKeys.getTokenKey(ImageKeys.HIDDEN_CARD).equals(c.getCurrentState().getImageKey(getImageViewers(c)));
     }
 
     @Override

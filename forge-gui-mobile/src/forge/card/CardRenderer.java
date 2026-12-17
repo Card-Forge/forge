@@ -59,6 +59,7 @@ public class CardRenderer {
     private static final ArrayList<String> listItemPtPieces = new ArrayList<>(8);
     private static final float[] listItemPtWidths = new float[8];
     private static final StringBuilder stringBuilder = new StringBuilder(128);
+    private static final String HIDDEN_CARD_KEY = ImageKeys.getTokenKey(ImageKeys.HIDDEN_CARD);
     // Darkens only the top name region; shared colors avoid per-card allocations during rendering.
     private static final Color NAME_OVERLAY_SHADE_TOP = new Color(0f, 0f, 0f, 0.42f);
     private static final Color NAME_OVERLAY_SHADE_BOTTOM = new Color(0f, 0f, 0f, 0f);
@@ -752,14 +753,14 @@ public class CardRenderer {
         boolean showsleeves = card.isFaceDown() && card.isInZone(EnumSet.of(ZoneType.Exile)); //fix facedown card image ie gonti lord of luxury
         TextureRegion crack_overlay = FSkin.getCracks().get(getCrackOverlay(card.getDamage()));
         FImage sleeves = MatchController.getPlayerSleeve(card.getOwner());
-        // Cover with the sleeve unless this viewer may see the card
-        if (MatchController.instance.isImageHidden(card)
-                && !(canshow && (magnify || showAltState))) {
+        final CardStateView drawnState = showAltState ? card.getAlternateState() : card.getCurrentState();
+        final String imageKey = drawnState.getImageKey(MatchController.instance.getImageViewers(card));
+        if (HIDDEN_CARD_KEY.equals(imageKey)) {
             g.drawCardImage(sleeves, crack_overlay, x, y, w, h,
                     CardRendererUtils.drawGray(card), CardRendererUtils.drawCracks(card, magnify));
             return;
         }
-        Texture image = new RendererCachedCardImage(card, false).getImage(showAltState ? card.getAlternateState().getImageKey() : card.getCurrentState().getImageKey());
+        Texture image = new RendererCachedCardImage(imageKey, false).getImage();
         float radius = (h - w) / 8;
         float croppedArea = isModernFrame(card) ? CROP_MULTIPLIER : 0.97f;
         float minusxy = isModernFrame(card) ? 0.0f : 0.13f * radius;
