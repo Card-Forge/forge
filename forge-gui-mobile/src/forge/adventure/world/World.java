@@ -430,13 +430,18 @@ public class World implements Disposable, SaveFileContent {
             if (position == null || occupied.stream().anyMatch(area -> area.contains(position)))
                 continue;
             PointOfInterest newPoint = new PointOfInterest(poi, position, random);
-            if (!mapPoiIds.add(newPoint))
+            if (!onMap(newPoint) || !mapPoiIds.add(newPoint))
                 continue;
             occupied.add(occupiedArea(position.x, position.y));
             clearTerrain((int) (position.x / data.tileSize), (int) (position.y / data.tileSize), 3);
             return newPoint;
         }
         return null;
+    }
+
+    /** A position is a sprite's bottom-left corner, so a point of interest near the top or right edge can hang off the map. */
+    private boolean onMap(PointOfInterest point) {
+        return new Rectangle(0, 0, getWidthInPixels(), getHeightInPixels()).contains(point.getBoundingRectangle());
     }
 
     private Rectangle occupiedArea(float x, float y) {
@@ -671,8 +676,10 @@ public class World implements Disposable, SaveFileContent {
                                         continue;
                                     }
                                 }
-                                otherPoints.add(occupiedArea(x, y));
                                 PointOfInterest newPoint = new PointOfInterest(poi, new Vector2(x, y), random);
+                                if (!onMap(newPoint))
+                                    continue;
+                                otherPoints.add(occupiedArea(x, y));
                                 clearTerrain((int) (x / data.tileSize), (int) (y / data.tileSize), 3);
                                 mapPoiIds.add(newPoint);
 
