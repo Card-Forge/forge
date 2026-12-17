@@ -2616,7 +2616,7 @@ public class AiAttackController {
         if (defendingPlayer == null) {
             return false;
         }
-        new AiBlockController(defendingPlayer, true).assignBlockersForCombat(mock);
+        new AiBlockController(defendingPlayer, ai).assignBlockersForCombat(mock);
 
         if (defender instanceof Player) {
             final Player p = (Player) defender;
