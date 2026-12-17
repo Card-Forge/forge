@@ -864,6 +864,9 @@ public class AiController {
 
         for (final SpellAbility sa : ComputerUtilAbility.getOriginalAndAltCostAbilities(possibleCounters, player)) {
             sa.setActivatingPlayer(player);
+            if (isFailedCast(sa)) {
+                continue; // do not offer a counterspell whose cast already failed this turn
+            }
             if (StifleCombo.keepsForDreadnought(player, sa)) {
                 continue; // the Stifle is for the Dreadnought's own trigger, not for whatever the opponent does first
             }
