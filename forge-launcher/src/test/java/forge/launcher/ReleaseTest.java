@@ -22,6 +22,25 @@ import static org.testng.Assert.assertThrows;
 import static org.testng.Assert.assertTrue;
 
 public class ReleaseTest {
+    /** A check stopped between its renames must not leave Forge without its jar, or count as running ever after. */
+    @Test
+    public void restoresAJarLeftRenamedByACheck() throws IOException {
+        Path install = Files.createTempDirectory("inst");
+        Path desktop = install.resolve("forge-gui-desktop-2.0-jar-with-dependencies.jar");
+        Path mobile = install.resolve("forge-gui-mobile-dev-2.0-jar-with-dependencies.jar");
+        Files.writeString(install.resolve(desktop.getFileName() + ".check"), "desktop");
+        Files.writeString(mobile, "mobile");
+        Files.writeString(install.resolve(mobile.getFileName() + ".check"), "stale");
+
+        Release.restoreProbes(install);
+
+        assertEquals(Files.readString(desktop), "desktop");
+        assertEquals(Files.readString(mobile), "mobile");
+        try (Stream<Path> files = Files.list(install)) {
+            assertEquals(files.count(), 2);
+        }
+    }
+
     @Test
     public void adoptionDeletesStrayForgeFilesButKeepsUserFiles() throws IOException {
         Predicate<String> owned = Release.owned(release("1.0", "res/adventure/common/world.json"));

@@ -8,10 +8,13 @@ import java.io.IOException;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
@@ -155,6 +158,63 @@ final class Release {
         }
     }
 
+    /**
+     * Whether a client runs from this folder. Windows locks a running client's jar, so it cannot be renamed; other
+     * systems lock nothing, but show the jar in the process's command line.
+     */
+    private static final String PROBE = ".check";
+
+    /** Puts back a jar that a check stopped between its two renames left renamed. */
+    static void restoreProbes(Path installDir) throws IOException {
+        List<Path> probes;
+        try (Stream<Path> entries = Files.list(installDir)) {
+            probes = entries.filter(p -> p.getFileName().toString().endsWith("-jar-with-dependencies.jar" + PROBE)).toList();
+        } catch (NoSuchFileException e) {
+            return;
+        }
+        for (Path probe : probes) {
+            String name = probe.getFileName().toString();
+            Path jar = probe.resolveSibling(name.substring(0, name.length() - PROBE.length()));
+            if (Files.exists(jar)) {
+                Files.delete(probe);
+            } else {
+                Files.move(probe, jar);
+            }
+        }
+    }
+
+    static boolean clientRunning(Path installDir) throws IOException {
+        if (Integration.WINDOWS) {
+            restoreProbes(installDir);
+        }
+        List<Path> jars;
+        try (Stream<Path> entries = Files.list(installDir)) {
+            jars = entries.filter(p -> p.getFileName().toString().endsWith("-jar-with-dependencies.jar")).toList();
+        } catch (NoSuchFileException e) {
+            return false;
+        }
+        if (Integration.WINDOWS) {
+            for (Path jar : jars) {
+                Path probe = jar.resolveSibling(jar.getFileName() + PROBE);
+                try {
+                    Files.move(jar, probe);
+                } catch (IOException e) {
+                    return true;
+                }
+                try {
+                    Files.move(probe, jar);
+                } catch (IOException e) {
+                    // the next check puts the jar back; until then the client cannot start, so it counts as running
+                    return true;
+                }
+            }
+            return false;
+        }
+        List<String> names = jars.stream().map(p -> p.getFileName().toString()).toList();
+        return ProcessHandle.allProcesses().anyMatch(p -> p.info().commandLine()
+                .map(line -> names.stream().anyMatch(line::contains)).orElse(false));
+    }
+
     /** Deletes every file the install record lists, then the update state. Files the user added stay. */
     static void uninstall(Path installDir) throws IOException {
         AssetManifest record = IncrementalUpdater.installed(installDir.toFile());
@@ -182,6 +242,23 @@ final class Release {
             Files.delete(dir);
             dir = dir.getParent();
         }
+    }
+
+    /** Copies a folder's files into another folder, replacing any of the same name there. */
+    static void copyTree(Path from, Path to) throws IOException {
+        Files.walkFileTree(from, new SimpleFileVisitor<>() {
+            @Override
+            public FileVisitResult preVisitDirectory(Path d, BasicFileAttributes attrs) throws IOException {
+                Files.createDirectories(to.resolve(from.relativize(d)));
+                return FileVisitResult.CONTINUE;
+            }
+
+            @Override
+            public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
+                Files.copy(file, to.resolve(from.relativize(file)), StandardCopyOption.REPLACE_EXISTING);
+                return FileVisitResult.CONTINUE;
+            }
+        });
     }
 
     /** Deletes a folder and what is in it. A linked folder inside, such as a Windows junction, loses only the link. */
