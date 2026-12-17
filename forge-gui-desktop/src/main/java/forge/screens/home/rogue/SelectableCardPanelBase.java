@@ -12,7 +12,6 @@ import forge.toolbox.FSkin;
 import forge.toolbox.FSkin.SkinnedPanel;
 import forge.util.ImageFetcher;
 import java.awt.*;
-import java.awt.dnd.DragSource;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.geom.AffineTransform;
@@ -78,9 +77,8 @@ public abstract class SelectableCardPanelBase extends SkinnedPanel implements
 
   private void installMouseListeners(Supplier<CardUtil> zoomUtilSupplier,
       ZoomActivation zoomActivation) {
-    final int dragThreshold = DragSource.getDragThreshold();
     MouseAdapter listener = new MouseAdapter() {
-      private Point leftPress;
+      private boolean leftPressed;
 
       @Override
       public void mouseClicked(MouseEvent e) {
@@ -92,27 +90,19 @@ public abstract class SelectableCardPanelBase extends SkinnedPanel implements
       @Override
       public void mousePressed(MouseEvent e) {
         if (e.getButton() == MouseEvent.BUTTON1) {
-          leftPress = contains(e.getX(), e.getY()) ? e.getPoint() : null;
+          leftPressed = contains(e.getX(), e.getY());
         } else if (isMiddleButtonZoom(e, zoomActivation)) {
           showZoom(zoomUtilSupplier);
         }
       }
 
       @Override
-      public void mouseDragged(MouseEvent e) {
-        if (leftPress != null && leftPress.distance(e.getX(), e.getY()) > dragThreshold) {
-          leftPress = null;
-        }
-      }
-
-      @Override
       public void mouseReleased(MouseEvent e) {
         if (e.getButton() == MouseEvent.BUTTON1) {
-          Point press = leftPress;
-          leftPress = null;
-          // AWT can omit mouseClicked after even a small movement.
-          if (press != null && contains(e.getX(), e.getY())
-              && press.distance(e.getX(), e.getY()) <= dragThreshold) {
+          boolean pressed = leftPressed;
+          leftPressed = false;
+          // Handle left clicks on release so drags ending on this card select it once.
+          if (pressed && contains(e.getX(), e.getY())) {
             handleCardClick(e);
           }
         } else if (isMiddleButtonZoom(e, zoomActivation)) {
@@ -138,7 +128,6 @@ public abstract class SelectableCardPanelBase extends SkinnedPanel implements
       }
     };
     addMouseListener(listener);
-    addMouseMotionListener(listener);
 
     if (zoomActivation == ZoomActivation.MOUSE_WHEEL) {
       addMouseWheelListener(e -> {
