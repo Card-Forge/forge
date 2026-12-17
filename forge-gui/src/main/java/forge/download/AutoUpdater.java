@@ -18,6 +18,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
+import java.util.function.BooleanSupplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -50,7 +51,17 @@ public class AutoUpdater {
         return snapsBuildDate;
     }
 
-    public boolean attemptToUpdate(CompletableFuture<String> cf) {
+    /** @param canExit asks the user whether Forge may close, before an update closes it */
+    public boolean attemptToUpdate(CompletableFuture<String> cf, BooleanSupplier canExit) {
+        // the launcher compares versions itself and downloads only what changed, so it replaces the check below
+        if (Launcher.isAvailable(buildVersion)) {
+            if (!canExit.getAsBoolean()) {
+                return false;
+            }
+            if (Launcher.launch(buildVersion, "forge")) {
+                System.exit(0);
+            }
+        }
         if (!verifyUpdateable()) {
             return false;
         }

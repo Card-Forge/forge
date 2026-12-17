@@ -54,6 +54,9 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
           cache: 'maven'
+          cache-dependency-path: |
+            **/pom.xml
+            .github/workflows/test-web.yml
 
       - name: Run tests
         run: |

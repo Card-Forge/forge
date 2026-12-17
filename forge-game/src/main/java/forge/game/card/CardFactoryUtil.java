@@ -1843,7 +1843,6 @@ public class CardFactoryUtil {
             final Trigger parsedUpkeepTrig = TriggerHandler.parseTrigger(upkeepTrig.toString(), card, intrinsic);
             parsedUpkeepTrig.setOverridingAbility(AbilityFactory.getAbility(abRemove, card));
 
-            //play trigger
             StringBuilder playTrig = new StringBuilder();
 
             playTrig.append("Mode$ CounterRemoved | TriggerZones$ Exile | ValidCard$ Card.Self | CounterType$ TIME | NewCounterAmount$ 0 | Secondary$ True");
@@ -2946,7 +2945,7 @@ public class CardFactoryUtil {
             final Cost evokedCost = new Cost(k[1], false);
             final SpellAbility sa = card.getFirstSpellAbility();
 
-            final SpellAbility newSA = sa.copyWithDefinedCost(evokedCost);
+            final SpellAbility newSA = sa.copyWithManaCostReplaced(host.getController(), evokedCost);
 
             final StringBuilder desc = new StringBuilder();
             boolean onlyMana = evokedCost.isOnlyManaCost();

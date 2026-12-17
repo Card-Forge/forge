@@ -5,7 +5,6 @@ import { useDismiss } from '../hooks';
 import { Catalogue } from './catalogue';
 import { CardMenu, PrintingPicker, type MenuAt } from './cardmenu';
 import { DeckHalf } from './deckhalf';
-import { DECK_FORMATS } from './deckview';
 import { isPlanar, PlanarDeck, planarCount } from './planareditor';
 import { addCard } from './preferred';
 import { saveText } from '../dom';
@@ -17,7 +16,7 @@ import type { Actions } from '../actions';
 import type { Model } from '../model';
 import type { DeckSection, EditorState, GameType } from '../protocol';
 import { t } from '../text';
-import { FormatMenu, gameOf, groupsOf, isCardPool } from '../formatmenu';
+import { deckFormats, FormatMenu, gameOf, groupsOf, isCardPool } from '../formatmenu';
 import { Backdrop, Dropdown } from '../dialog';
 import { ICONS, Icon } from '../icons';
 import { showNotice } from '../notices';
@@ -135,8 +134,8 @@ export function Editor({ model, actions }: { model: Model; actions: Actions }) {
             {menu === 'new' && (
               <div class="deck-menu" role="menu">
                 <span class="menu-cap">{t('lblWebEditorNewDeckFor')}</span>
-                {DECK_FORMATS.map(([id, name]) => (
-                  <button key={id} role="menuitem" onClick={() => { setMenu(null); actions.openEditor({ newFormat: id }); }}>{t(name)}</button>
+                {deckFormats(model.formats).map(f => (
+                  <button key={f.id} role="menuitem" onClick={() => { setMenu(null); actions.openEditor({ newFormat: gameOf(f) }); }}>{f.name}</button>
                 ))}
               </div>
             )}
@@ -223,7 +222,7 @@ export interface Check {
 }
 
 export function CheckSelect({ model, value, change }: { model: Model; value: Check; change: (check: Check) => void }) {
-  const offered = model.formats.filter(f => isCardPool(f) || DECK_FORMATS.some(([id]) => id === f.id));
+  const offered = model.formats.filter(f => isCardPool(f) || deckFormats(model.formats).includes(f));
   const chosen = value.unrestricted ? undefined
     : offered.find(f => (value.cardPool ? isCardPool(f) && f.id === value.cardPool : !isCardPool(f) && f.id === value.format));
   return (

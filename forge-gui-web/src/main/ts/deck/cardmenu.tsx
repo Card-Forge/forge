@@ -74,6 +74,11 @@ export function CardMenu({ at, state, actions, close, printings }: {
             {t('lblWebCardMenuMakeCommander')}
           </button>
         )}
+        {state.anyPartner && zone !== 'Commander' && (
+          <button role="menuitem" onClick={act(() => actions.edit({ op: 'partner', name: at.name, from: zone ?? undefined, count: 1 }))}>
+            {t('lblWebCardMenuMakePartner')}
+          </button>
+        )}
       </>);
   }
   return shell(<>
@@ -97,6 +102,11 @@ export function CardMenu({ at, state, actions, close, printings }: {
         <button role="menuitem" disabled={!state.commanderZone} title={state.commanderZone ? undefined : t('lblWebCardMenuOnlyCommanderFormats')}
           onClick={act(() => actions.edit({ op: 'commander', name: at.name, from: zone ?? undefined, count: 1 }))}>
           {t('lblWebCardMenuMakeCommander')}
+        </button>
+      )}
+      {state.anyPartner && zone !== 'Commander' && (
+        <button role="menuitem" onClick={act(() => actions.edit({ op: 'partner', name: at.name, from: zone ?? undefined, count: 1 }))}>
+          {t('lblWebCardMenuMakePartner')}
         </button>
       )}
       {/* For a card in the deck this changes the printing of its copies. For a catalogue card it sets the printing this browser prefers. */}

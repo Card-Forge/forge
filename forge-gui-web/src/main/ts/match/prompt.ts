@@ -111,7 +111,6 @@ function drawPrompt(model: Model, actions: Actions): void {
         <button class="end-turn">${iconSvg(ICONS.yields)}</button>
         <button class="auto-pass">${iconSvg(ICONS.autoPass)}</button>
         <button class="undo">${iconSvg(ICONS.undo)}</button>
-        <button class="macro" hidden></button>
         <span class="tools-gap" aria-hidden="true"></span>
         <button class="volume"></button>
         <button class="more">${iconSvg(ICONS.ellipsis)}</button>
@@ -204,19 +203,6 @@ function drawPrompt(model: Model, actions: Actions): void {
   endTurnButton.title = endingTurn ? t('lblWebPromptEndingTurnTip')
     : t('lblWebPromptEndTurnTip', shortcut('SHORTCUT_ENDTURN'));
   q(tools, '.more').classList.toggle('open', !!ui.gameMenu);
-  // While a macro is recording or recorded, the prompt has a button for it. A press stops the recording or plays the macro again
-  const macro = q<HTMLButtonElement>(tools, '.macro');
-  macro.hidden = ui.macro === 'none';
-  macro.classList.toggle('recording', ui.macro === 'recording');
-  macro.textContent = t(ui.macro === 'recording' ? 'lblWebPromptMacroStop' : 'lblWebPromptMacroRepeat');
-  macro.onclick = () => {
-    if (ui.macro === 'recording') {
-      actions.macroRecord();
-      changeUi(u => { u.macro = 'recorded'; });
-    } else {
-      actions.macroRepeat();
-    }
-  };
   const ok = q<HTMLButtonElement>(root, '.ok');
   const cancel = q<HTMLButtonElement>(root, '.cancel');
   ok.onclick = () => actions.ok();

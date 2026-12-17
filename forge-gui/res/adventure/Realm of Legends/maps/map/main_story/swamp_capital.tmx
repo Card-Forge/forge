@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.11.2" orientation="orthogonal" renderorder="right-down" width="40" height="40" tilewidth="16" tileheight="16" infinite="0" nextlayerid="7" nextobjectid="111">
+<map version="1.10" tiledversion="1.11.2" orientation="orthogonal" renderorder="right-down" width="40" height="40" tilewidth="16" tileheight="16" infinite="0" nextlayerid="7" nextobjectid="112">
  <editorsettings>
   <export format="tmx"/>
  </editorsettings>
@@ -18,7 +18,7 @@
  </layer>
  <layer id="6" name="Ground2" width="40" height="40">
   <data encoding="base64" compression="zlib">
-   eJztV0tOwzAQNWLlpMkVCruSJUeoaBHdc4Ryj5YTcAdK2zuwofy2XABUqrDjBmzwKB0ytezEnqCmqvKkJyeW63md53FsIRo0aLAvuI2EmNTEu6hcXzcWoq/4uWX2FM9iN30wbpjwiFhIIR4VnxSfFV8UX6W9v+up7/6wOn3gq291wCNgW/owjk2LLWf4/K78/kiK45n0XRX8BseNw4z9IKdrny+/Av/8BZLPUFE6jIP/Be1xy19flfqdq5jXYXmsMRmj67N5TMdx6xb0TSVf3yCxa6yaP9RXNX82/NVHklNHWf5GKm5PrfmU1ECqEWvLVh+DEn+rrD/QZ6qPo9bmM75z6uNBxVowcgdw9dcU13Uc3Vt/oowzmWmAVifVZ/JX95k+c/Y/3Hd9iDXbJt7peyH1Fd85/tr8M+UOaPNU73/rmFtffTcyoyvQU93L82BzL/zumFtffadBRgD6B7CdTebER+of1ufliVtcV32oKdXOALSfvkOefGuWq28W5evYtGeZ+sP1N417f5lGbvqWnveGFM6Kcf7NXa77OHeQlYM+iotksy0C1IfNX30el/l8tQ1L5hyFxWeW/9TGQVH+dgGcb+42UeZv3XA9M9eFXV9/7fU5pEGDfcIviJZOsg==
+   eJztV0tOwzAQNWLlpOkVCrsSiQ1HqGgR3XOEco+WE3CHQts7sKH8VkhcAFSqsOMGbLCVDnFGdjKeorSq8qQnJ5breZ3ncWwhatSosSsYR0LcbIi3Ubm+TlOInuJnxewqnjZp+vS4QcwjYC6FeFB8VHxSfFZ8ke7+jqe+u/316QNffcs9HjWq0gdxXFpcOYPnd+X3R1wcz6bvsuA3MG4UpuwFGal9vvwK/PMXSD5DRUkYp/+Xbg8b/vp8ahavv5mKeRWWxxoZY7A+l8fmOG7dan0TydfXj90aOfl7Pc4I+tbNnwt/9RFnxMD5GoZZnQC7as0nRg0kiFBbrvrol/i7zvrTem31cdDIP8M7pz7uVdw5IXe2/Y/qry0udZy5t/5EKacy1aBbTFPf0OIv9tl85ux/eD1RCDXbMrzDe6HpK7xz/HX5Z8udpstT3P/Wtre++q5lSirAU+zlWZDfC7/b9tZX30mQUgP803CdTWaGj6Z/UJ8XR7S4VH2gKUFnALPffNd58q1Zrr5plK1j255l6w9X3zTu/WUS0fQtPO8NiT4rNrNv7mLVx7mDLAn6TJzH+bYIuj5c/uJ5KPP5ahuUzDkMi88s/6mNg6L8bQM439wqUebvpkE9M28K277+WqtzSI0au4Rf+TdRIw==
   </data>
  </layer>
  <layer id="3" name="Walls" width="40" height="40">
@@ -26,7 +26,7 @@
    <property name="spriteLayer" type="bool" value="true"/>
   </properties>
   <data encoding="base64" compression="zlib">
-   eJxjYBgFo2AUjIJRMAqoB45rMTCc0EIVe6jJwPBIE1XsIpB/CYgbtSCYXuAx0K4nQHxbByH2F+iOf5qoYm+B/HdQMWLcBzMXBr4D9f7QxK1+FIyC4QqQ0z4x7FFAf/BZl4HhCxBr6+HH2AA94hdU7oLcxwwsU1mg5Sou9igYOuA5ME28ICJd4Et/tAITOYlPb6PpDztYyksahoElJOpD108LICOAYMsJ4FY3CkbBKBgFo2AUjIKhAQC5iEeF
+   eJxjYBgFo2AUjIJRMAqoB45rMTCc0EIVe6jJwPBIE1XsIpB/CYgbtSCYXuAx0K4nQHxbByH2F+iOf5qoYm+B/HdQMWLcBzMXBr4D9f7QxK1+FIwCQsBcn4HBAogt9QfaJdhBMNBdIUAciuY+5LRPDHsU0B981mVg+ALE2nr4MTZAj/gFlbsg9zEDy1QWaLmKiz0Khg54DkwTL4hIF/jSH63ARE7i09to+sMOlvKShmFgCYn60PXTAsgIINhyArjVjYJRMApGwSgYBaNgaAAA2HVKQw==
   </data>
  </layer>
  <layer id="5" name="Overlay" width="40" height="40">
@@ -187,9 +187,9 @@
    </properties>
   </object>
   <object id="97" template="../../../../common/maps/obj/collision.tx" x="353.5" y="127.7" width="190" height="17.1004"/>
-  <object id="98" template="../../../../common/maps/obj/collision.tx" x="99" y="285.95" width="219" height="17.1004"/>
-  <object id="99" template="../../../../common/maps/obj/collision.tx" x="97" y="254.45" width="219" height="17.1004"/>
-  <object id="100" template="../../../../common/maps/obj/collision.tx" x="100.5" y="223.45" width="219" height="17.1004"/>
+  <object id="98" template="../../../../common/maps/obj/collision.tx" x="99" y="285.95" width="170" height="17.1004"/>
+  <object id="99" template="../../../../common/maps/obj/collision.tx" x="97" y="254.45" width="173" height="17.1004"/>
+  <object id="100" template="../../../../common/maps/obj/collision.tx" x="100.5" y="223.45" width="169" height="17.1004"/>
   <object id="103" template="../../../../common/maps/obj/collision.tx" x="100" y="128.45" width="219" height="17.1004"/>
   <object id="104" template="../../../../common/maps/obj/collision.tx" x="449" y="350.95" width="13.5" height="32.6004"/>
   <object id="105" template="../../../../common/maps/obj/collision.tx" x="481.75" y="350.7" width="13.5" height="32.6004"/>
@@ -205,7 +205,7 @@
 				{
 					&quot;name&quot;: &quot;Sengir has been slain.&quot;,
                     &quot;text&quot;: &quot;The vampiric attendants rush inside with the bowl. An intimidating vampire woman with a fearsome aura strides out soon after. 'I must thank you for reviving me. Slaying the Baron was no easy feat, I'm certain. Now I can continue my eternal vigil over this city, as I swore to do so very long ago.'&quot;,
-					&quot;action&quot;: [ { &quot;deleteMapObject&quot;: -1 },
+					&quot;action&quot;: [{&quot;setQuestFlag&quot;: {&quot;key&quot;: &quot;RoL_Quest122_TurnedIn&quot;, &quot;val&quot;: 1}},  { &quot;deleteMapObject&quot;: -1 },
                     {&quot;grantRewards&quot;: [
 						{&quot;type&quot;: &quot;life&quot;, &quot;count&quot;: 1},
 						{ &quot;type&quot;: &quot;card&quot;, &quot;cardName&quot;: &quot;Blood Money&quot;, &quot;count&quot;: 1 },
@@ -226,7 +226,7 @@
 					&quot;text&quot;: &quot;'Not all vampires are solely devoted to cruelty. One such ancient protected our city until recently. But the bowl of ancient blood she supped upon so as not to need to slake her thirst upon our people has been stolen by a rival, the Dark Baron Sengir.'&quot;,
 					&quot;options&quot;: [ { &quot;name&quot;: &quot;Truly worthy of the title legend, that one.&quot;,
 					&quot;text&quot;: &quot;'Certainly. He dwells in his castle elsewhere within the swamps, which looks quite similar to this one. Slay him and retrieve the bowl and you shall have the favor of our patroness and a fitting reward as well.'&quot;,
-					&quot;options&quot;: [ { &quot;name&quot;: &quot;Time to put an end to an elder vampire.&quot; } ]
+					&quot;options&quot;: [ { &quot;name&quot;: &quot;Time to put an end to an elder vampire.&quot;, &quot;action&quot;: [{&quot;issueQuest&quot;: &quot;122&quot;}] } ]
 					 }]
 				},
                 {
@@ -250,7 +250,7 @@
 				{
 					&quot;name&quot;: &quot;Sheoldred is slain.&quot;,
                     &quot;text&quot;: &quot;'Your power was great indeed. Perhaps we may have future use for you, but for now, you have the reward you were promised, and our gratitude, though it may pain some of us to give it.'&quot;,
-					&quot;action&quot;: [ { &quot;deleteMapObject&quot;: -1 },
+					&quot;action&quot;: [{&quot;setQuestFlag&quot;: {&quot;key&quot;: &quot;RoL_Quest123_TurnedIn&quot;, &quot;val&quot;: 1}},  { &quot;deleteMapObject&quot;: -1 },
                     {&quot;grantRewards&quot;: [
 						{&quot;type&quot;: &quot;life&quot;, &quot;count&quot;: 1},
 						{ &quot;type&quot;: &quot;card&quot;, &quot;cardName&quot;: &quot;Avenger of the Fallen&quot;, &quot;count&quot;: 1 },
@@ -267,7 +267,7 @@
 					&quot;text&quot;: &quot;'Excellent. We will not dither - the one that must die is the phyrexian praetor Sheoldred herself. The Whispering One. The Apocalypse. These eipthets are well-earned, but die she must. If you can make that happen, you will receive great favor from our city and a large sum of gold.'&quot;,
 					&quot;options&quot;: [ { &quot;name&quot;: &quot;Seems straightfoward enough, if difficult.&quot;,
 					&quot;text&quot;: &quot;'Indeed. One more thing. Sheoldred has hidden the location of her stronghold from our scrying methods. but it is easy to spot should you come across it in your travels - it is a feastering wound on the land in the shape of the phyrexian sigil.'&quot;,
-					&quot;options&quot;: [ { &quot;name&quot;: &quot;Sheoldred shall fall by my hand.&quot; } ]
+					&quot;options&quot;: [ { &quot;name&quot;: &quot;Sheoldred shall fall by my hand.&quot;, &quot;action&quot;: [{&quot;issueQuest&quot;: &quot;123&quot;}] } ]
 					 }]
 				},
                 {
@@ -291,7 +291,7 @@
 				{
 					&quot;name&quot;: &quot;All three pieces of your magic statue, just like you wanted.&quot;,
                     &quot;text&quot;: &quot;The gravediggers slot the pieces back together and with the careful application of some foul-smelling black goo, they're held back in place surprisingly well. 'Good as new! Thank ya mightily for yer service!'&quot;,
-					&quot;action&quot;: [ { &quot;deleteMapObject&quot;: -1 },
+					&quot;action&quot;: [{&quot;setQuestFlag&quot;: {&quot;key&quot;: &quot;RoL_Quest124_TurnedIn&quot;, &quot;val&quot;: 1}},  { &quot;deleteMapObject&quot;: -1 },
                     {&quot;grantRewards&quot;: [
 						{&quot;type&quot;: &quot;life&quot;, &quot;count&quot;: 1},
 						{ &quot;type&quot;: &quot;card&quot;, &quot;cardName&quot;: &quot;Orbs of Warding&quot;, &quot;count&quot;: 1 },
@@ -315,7 +315,7 @@
 					&quot;text&quot;: &quot;'As you can see, our precious warding statue, that keeps all'a these here dead folk in our graveyard sleepin' all peaceful got shattered! Pieces got stolen too! Without it, there's gonna be a real crisis come the next new moon.'&quot;,
 					&quot;options&quot;: [ { &quot;name&quot;: &quot;So who took the pieces?&quot;,
 					&quot;text&quot;: &quot;'Buncha nasty folks from Innistrad. Pretty but crazy lady by the name'a Gisa, mean science type called Geralf, and some zombie-looking dude goes by Wilhelt. They're over in a big graveyard of their own somewhere. Pretty sure they each got a piece. Get us back all three and you'll have our sincere gratitude, and I'm pretty sure we can dig up some kinda monetary reward ta boot.'&quot;,
-					&quot;options&quot;: [ { &quot;name&quot;: &quot;Your statue is as good as fixed.&quot; } ]
+					&quot;options&quot;: [ { &quot;name&quot;: &quot;Your statue is as good as fixed.&quot;, &quot;action&quot;: [{&quot;issueQuest&quot;: &quot;124&quot;}] } ]
 					 }]
 				},
                 {
@@ -339,7 +339,7 @@
 				{
 					&quot;name&quot;: &quot;The three great threats are ended.&quot;,
                     &quot;text&quot;: &quot;'The dark ones are pleased! Their worshippers are now free to continue their supplication! You have the city's gratitude.'&quot;,
-					&quot;action&quot;: [ { &quot;deleteMapObject&quot;: -1 },
+					&quot;action&quot;: [{&quot;setQuestFlag&quot;: {&quot;key&quot;: &quot;RoL_Quest125_TurnedIn&quot;, &quot;val&quot;: 1}},  { &quot;deleteMapObject&quot;: -1 },
                     {&quot;grantRewards&quot;: [
 	               {&quot;type&quot;: &quot;item&quot;, &quot;count&quot;: 1, &quot;itemName&quot;: &quot;Massacre Helm&quot;},
                         {&quot;type&quot;: &quot;card&quot;, &quot;count&quot;: 1, &quot;cardName&quot;: &quot;Vampiric Tutor&quot;},
@@ -355,7 +355,7 @@
 					&quot;text&quot;: &quot;'There are many horrifically powerful legends that threaten the swamps. I offer three sacred treasures to any who can defeat the three worst.'&quot;,
 					&quot;options&quot;: [ { &quot;name&quot;: &quot;Which three are we speaking of?&quot;,
 					&quot;text&quot;: &quot;'The vampiric progenitor, Edgar Markov. The terror eater Valgavoth. And the horror of Zhava, the Gitrog Monster. Slay them all and show me the relics they once possessed to receive the blessings of my dark god.'&quot;,
-					&quot;options&quot;: [ { &quot;name&quot;: &quot;I will see what I can do.&quot; } ]
+					&quot;options&quot;: [ { &quot;name&quot;: &quot;I will see what I can do.&quot;, &quot;action&quot;: [{&quot;issueQuest&quot;: &quot;125&quot;}] } ]
 					 }]
 				},
                 {
@@ -366,6 +366,12 @@
 			]
 	}
 ]</property>
+   </properties>
+  </object>
+  <object id="111" template="../../../../common/maps/obj/door_down.tx" x="274.727" y="276" width="44.5455" height="16">
+   <properties>
+    <property name="teleport" value="../Realm of Legends/maps/map/main_story/Commanders_Library.tmx"/>
+    <property name="teleportObjectId" value="81"/>
    </properties>
   </object>
  </objectgroup>

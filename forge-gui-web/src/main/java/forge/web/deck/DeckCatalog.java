@@ -13,6 +13,7 @@ import forge.deck.DeckProxy;
 import forge.deck.DeckSection;
 import forge.deck.DeckUrlLoader;
 import forge.deck.DeckgenUtil;
+import forge.deck.FormatChoices;
 import forge.deck.NetDeckCategory;
 import forge.deck.io.DeckPreferences;
 import forge.game.GameFormat;
@@ -121,12 +122,13 @@ public final class DeckCatalog {
                 case Oathbreaker -> DeckProxy.getAllOathbreakerDecks();
                 case Brawl -> DeckProxy.getAllBrawlDecks();
                 case TinyLeaders -> DeckProxy.getAllTinyLeadersDecks();
+                case DuelCommander -> DeckProxy.getAllDuelCommanderDecks();
                 default -> DeckProxy.getAllConstructedDecks();
             }, MINE);
             if (format == GameType.Commander) {
                 add(out, format, DeckProxy.getAllCommanderPreconDecks(), PRECON);
             }
-            if (format == GameType.Commander || format == GameType.Oathbreaker || format == GameType.Brawl || format == GameType.TinyLeaders) {
+            if (FormatChoices.COMMANDER_GAME_TYPES.contains(format)) {
                 addCommanderGenerators(out, format);
             } else if (format == GameType.Constructed) {
                 add(out, format, DeckProxy.getAllPreconstructedDecks(QuestController.getPrecons()), PRECON);

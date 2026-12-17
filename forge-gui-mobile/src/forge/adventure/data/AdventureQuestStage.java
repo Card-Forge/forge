@@ -1,6 +1,7 @@
 package forge.adventure.data;
 
 import forge.adventure.character.EnemySprite;
+import forge.adventure.player.AdventurePlayer;
 import forge.adventure.pointofintrest.PointOfInterest;
 import forge.adventure.scene.TileMapScene;
 import forge.adventure.stage.MapStage;
@@ -59,6 +60,7 @@ public class AdventureQuestStage implements Serializable {
     private transient List<Integer> _parsedPrerequisiteNames;
     private transient List<PointOfInterest> validPOIs;
     public boolean allowInactivePOI = false;
+    public boolean unseen; // status changed since the quest log last showed this quest
 
     public UUID stageID;
 
@@ -78,6 +80,7 @@ public class AdventureQuestStage implements Serializable {
             }
         }
         status = ACTIVE;
+        unseen = true;
     }
 
     public AdventureQuestController.QuestStatus getStatus() {
@@ -205,6 +208,7 @@ public class AdventureQuestStage implements Serializable {
 
     public AdventureQuestStage(AdventureQuestStage other) {
         this.status = other.status;
+        this.unseen = other.unseen;
         this.prologueDisplayed = other.prologueDisplayed;
         this.prologue = new DialogData(other.prologue);
         this.epilogueDisplayed = other.epilogueDisplayed;
@@ -240,6 +244,10 @@ public class AdventureQuestStage implements Serializable {
         this.allowInactivePOI = other.allowInactivePOI;
     }
 
+    /** Compares by ID, because a loaded save holds its own copies of the quest's POIs. */
+    public boolean hasValidPOI(PointOfInterest poi) {
+        return poi != null && getValidPOIs().stream().anyMatch(valid -> valid.getID().equals(poi.getID()));
+    }
 
     public List<PointOfInterest> getValidPOIs() {
         if (worldMapOK)
@@ -266,6 +274,14 @@ public class AdventureQuestStage implements Serializable {
     }
 
     public AdventureQuestController.QuestStatus handleEvent(AdventureQuestEvent event) {
+        boolean wasComplete = status == COMPLETE;
+        updateStatus(event);
+        if (!wasComplete && status == COMPLETE)
+            unseen = true;
+        return status;
+    }
+
+    private AdventureQuestController.QuestStatus updateStatus(AdventureQuestEvent event) {
         if (objective == Fetch && hasRequiredFetchItems()) {
             status = COMPLETE;
             return status;
@@ -385,18 +401,48 @@ public class AdventureQuestStage implements Serializable {
         return status;
     }
 
+    /** Completes an active stage whose condition holds, such as an item won somewhere other than the stage's target. */
+    public void completeIfConditionHolds() {
+        if (status == ACTIVE && conditionHolds()) {
+            status = COMPLETE;
+            unseen = true;
+        }
+    }
+
+    private boolean conditionHolds() {
+        AdventurePlayer player = Current.player();
+        boolean atTarget = MapStage.getInstance().isInMap() && checkIfTargetLocation();
+        switch (objective) {
+            case Fetch:
+                return hasRequiredFetchItems();
+            case QuestFlag:
+                return player.checkQuestFlag(mapFlag) && player.getQuestFlag(mapFlag) >= mapFlagValue;
+            case CharacterFlag:
+                return player.checkCharacterFlag(mapFlag) && player.getCharacterFlag(mapFlag) >= mapFlagValue;
+            case MapFlag:
+                return atTarget && MapStage.getInstance().checkQuestFlag(mapFlag) && MapStage.getInstance().getQuestFlag(mapFlag) >= mapFlagValue;
+            case HaveReputation:
+            case HaveReputationInCurrentLocation:
+                return atTarget && TileMapScene.instance().getPointOfInterestChanges().getMapReputation() >= count3;
+            default:
+                return false;
+        }
+    }
+
     public boolean hasRequiredFetchItems() {
         if (objective != Fetch || itemNames == null || itemNames.isEmpty()) {
             return false;
         }
 
+        // An unset count1 means one item, as it does when the stage counts items received
+        int required = Math.max(count1, 1);
         int owned = 0;
         for (String itemName : itemNames) {
             if (itemName == null || itemName.isEmpty()) {
                 continue;
             }
             owned += Current.player().countItem(itemName);
-            if (owned >= count1) {
+            if (owned >= required) {
                 return true;
             }
         }

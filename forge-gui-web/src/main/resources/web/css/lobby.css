@@ -217,8 +217,6 @@ html[data-way] :is(.modes .mode, .kind-card).plaque { animation-duration: 0s; an
 .seat-extra .extra-problem { color: var(--danger); font-size: 11.5px; white-space: nowrap; }
 .facts { display: flex; flex-wrap: wrap; gap: 5px; }
 .fact { font-size: 11.5px; color: var(--text); background: var(--surface-2); border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; }
-.format-play { margin: 0; font-size: 12px; line-height: 1.45; color: var(--muted); }
-.format-play b { color: var(--text); font-weight: 600; }
 
 .seats { display: grid; justify-content: center; gap: 18px; grid-template-columns: repeat(2, auto); }
 /* Two-Headed Giant's teams are seats 1 and 2 against 3 and 4, so each team fills a column. A phone lists the seats in one column, already in team order */
@@ -924,7 +922,6 @@ html[data-motion="reduced"] .dock-new { animation: none; }
 .game-card h5 { margin: 0; font-size: 17px; }
 .game-card .desc { margin: 0; font-size: 13px; line-height: 1.5; color: var(--muted); }
 .game-card .fact { font-size: 12px; padding: 2px 9px; }
-.game-card .format-play { border-top: 1px solid var(--line); padding-top: 10px; }
 .variant-menu { width: min(300px, calc(100vw - 32px)); }
 .variant-menu button:disabled { opacity: .55; }
 /* On a phone the card would sit below the whole list, so only the deck size beside each name is shown */

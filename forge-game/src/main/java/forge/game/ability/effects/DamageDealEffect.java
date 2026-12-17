@@ -7,6 +7,7 @@ import java.util.Map.Entry;
 import com.google.common.collect.Iterables;
 import com.google.common.collect.Lists;
 
+import forge.game.player.PlayerController;
 import forge.game.Game;
 import forge.game.GameEntity;
 import forge.game.GameEntityCounterTable;
@@ -27,6 +28,14 @@ import forge.util.*;
 import forge.util.collect.FCollection;
 
 public class DamageDealEffect extends DamageBaseEffect {
+    public static final String[] OPTIONAL_PARAMS = {
+        "CardChoices", "ChoiceAmount", "ChoicePrompt", "DamageMap", "DamageSource", "Defined",
+        "DivideEvenly", "DividerOnResolution", "ExcessDamage", "ExcessDamageCondition",
+        "OptionalDecider", "PlayerChoices", "Radiance", "Random", "RelativeTarget",
+        "RememberRedirectedExcess", "ReplaceDyingCondition", "ReplaceDyingDefined",
+        "ReplaceDyingExiledWith", "ReplaceDyingValid", "ReplaceDyingZone",
+    };
+    public static final String[][] REQUIRED_PARAMS = {{"NumDmg"}};
 
     /* (non-Javadoc)
      * @see forge.game.ability.SpellAbilityEffect#getStackDescription(forge.game.spellability.SpellAbility)
@@ -181,7 +190,7 @@ public class DamageDealEffect extends DamageBaseEffect {
             Player decider = Iterables.getFirst(AbilityUtils.getDefinedPlayers(hostCard, sa.getParam("OptionalDecider"), sa), null);
             final Card cardToShow = tgts.size() == 1 && tgts.get(0) instanceof Card ? (Card) tgts.get(0) : null;
             if (decider != null && !decider.getController().confirmAction(sa, null,
-                    Localizer.getInstance().getMessage("lblDoyouWantDealTargetDamageToTarget", dmg, tgts), cardToShow, null)) {
+                    Localizer.getInstance().getMessage("lblDoyouWantDealTargetDamageToTarget", dmg, tgts), cardToShow, PlayerController.affectedCardsParams(tgts))) {
                 return;
             }
         }

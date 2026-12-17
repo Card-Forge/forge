@@ -3,18 +3,12 @@
 import { useState } from 'preact/hooks';
 import { isPortrait } from '../form';
 import { imageUrl } from '../images';
-import type { EditorCard, GameType } from '../protocol';
+import type { EditorCard } from '../protocol';
 import { store, stored } from '../storage';
-import { t, type TextKey } from '../text';
+import { t } from '../text';
 import { headingText } from './decklist';
 
 const VIEW_KEY = 'forge.deckView';
-
-/** The formats a deck can be built for, as the lobby names them. */
-export const DECK_FORMATS: [GameType, TextKey][] = [
-  ['Constructed', 'lblConstructed'], ['Commander', 'lblCommander'], ['Oathbreaker', 'lblOathbreaker'], ['Brawl', 'lblBrawl'],
-  ['TinyLeaders', 'lblTinyLeaders'],
-];
 
 /** Whether a deck is drawn as cards or as a list, and a setter for it. The editor and the deck finder share this choice. */
 export function useDeckView(): [boolean, (asCards: boolean) => void] {

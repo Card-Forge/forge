@@ -1,7 +1,9 @@
 package forge.ai.simulation;
 
 import com.google.common.collect.ArrayListMultimap;
+import forge.ai.ComputerUtilAbility;
 import forge.ai.ComputerUtilCard;
+import forge.ai.ComputerUtilCost;
 import forge.game.GameObject;
 import forge.game.ability.AbilityUtils;
 import forge.game.ability.ApiType;
@@ -70,7 +72,7 @@ public class PossibleTargetSelector {
 
         SimilarTargetSkipper skipper = new SimilarTargetSkipper();
         for (GameObject o : tgt.getAllCandidates(targetingSa)) {
-            if (pointlessCounterTarget(player, o)) {
+            if (sacrificedAsCost(o) || pointlessCounterTarget(player, o) || pointlessUnpromisedGiftTarget(player, o)) {
                 continue;
             }
             if (maxTargets == 1 && skipper.shouldSkipTarget(o)) {
@@ -78,6 +80,16 @@ public class PossibleTargetSelector {
             }
             validTargets.add(o);
         }
+    }
+
+    /**
+     * The host of an ability that sacrifices itself as a cost (Armor Thrull) is gone when the ability resolves, so
+     * targeting it only makes the ability fizzle. It must also be dropped before the {@link SimilarTargetSkipper} sees
+     * it: with three identical Thrulls the skipper keeps the first one it meets and drops the others as duplicates, and
+     * when that first one is the sacrificed host no real target is left.
+     */
+    private boolean sacrificedAsCost(final GameObject o) {
+        return o.equals(sa.getHostCard()) && ComputerUtilCost.isSacrificeSelfCost(sa.getPayCosts());
     }
 
     /**
@@ -95,6 +107,18 @@ public class PossibleTargetSelector {
         }
         final Card c = (Card) o;
         return !c.isCreature() || c.getController().isOpponentOf(player);
+    }
+
+    /**
+     * An unpromised Gift spell returns its opposing target later, so that target is not useful removal.
+     * The separate Promise Gift spell ability remains available and can still target opposing creatures.
+     */
+    private boolean pointlessUnpromisedGiftTarget(final Player player, final GameObject o) {
+        if (!(o instanceof Card) || ((Card) o).getOwner() == null
+                || !((Card) o).getOwner().isOpponentOf(player)) {
+            return false;
+        }
+        return ComputerUtilAbility.hasUnpromisedGiftReturn(targetingSa);
     }
 
     private static class SimilarTargetSkipper {

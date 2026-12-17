@@ -166,12 +166,31 @@ public class DeckEditorTest {
     @Test
     public void aCommanderDraftPairsTwoOneColourLegends() {
         final Deck pool = new Deck("Draft");
-        pool.getOrCreate(DeckSection.Sideboard).add(StaticData.instance().getCommonCards().getCard("Isamaru, Hound of Konda"), 1);
-        pool.getOrCreate(DeckSection.Sideboard).add(StaticData.instance().getCommonCards().getCard("Krenko, Mob Boss"), 1);
+        pool.getOrCreate(DeckSection.Sideboard).add(StaticData.instance().getCommonCards().getCard("Rishkar, Peema Renegade", "CMM"), 1);
+        pool.getOrCreate(DeckSection.Sideboard).add(StaticData.instance().getCommonCards().getCard("Pianna, Nomad Captain", "CMM"), 1);
         final DeckEditor e = editor(pool, GameType.CommanderDraft);
-        Assert.assertNull(e.makeCommander("Isamaru, Hound of Konda", null));
-        Assert.assertNull(e.makeCommander("Krenko, Mob Boss", null));
+        Assert.assertNull(e.makeCommander("Rishkar, Peema Renegade", null));
+        Assert.assertNull(e.makeCommander("Pianna, Nomad Captain", null));
         Assert.assertEquals(e.deck().getCommanders().size(), 2);
+    }
+
+    // Fails if, while deck legality is off, the partner action replaces the commander or is offered, or if making a commander stops replacing the others
+    @Test
+    public void anyCardJoinsTheCommandersWhileLegalityIsOff() {
+        final DeckEditor e = editor(new Deck("Partners"), GameType.Commander);
+        Assert.assertNull(e.makeCommander("Llanowar Elves", null));
+        Assert.assertTrue(e.state().anyPartner());
+        Assert.assertNull(e.makePartner("Lightning Bolt", null));
+        Assert.assertNull(e.makePartner("Grizzly Bears", null));
+        Assert.assertEquals(e.deck().getCommanders().size(), 3);
+        FModel.getPreferences().setPref(FPref.ENFORCE_DECK_LEGALITY, true);
+        try {
+            Assert.assertFalse(e.state().anyPartner(), "the partner action was offered while deck legality is on");
+        } finally {
+            FModel.getPreferences().setPref(FPref.ENFORCE_DECK_LEGALITY, false);
+        }
+        Assert.assertNull(e.makeCommander("Shivan Dragon", null));
+        Assert.assertEquals(e.deck().getCommanders().stream().map(PaperCard::getName).toList(), List.of("Shivan Dragon"));
     }
 
     // Fails if a planar deck takes a second copy of a plane or a phenomenon or a card that is no plane, is saved with the Constructed decks, stays illegal once it is full, or can be moved to another format

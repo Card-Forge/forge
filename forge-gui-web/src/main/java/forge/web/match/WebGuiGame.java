@@ -20,6 +20,7 @@ import forge.game.GameLog;
 import forge.game.GameView;
 import forge.game.card.CardFaceView;
 import forge.game.card.CardView;
+import forge.game.card.CardView.CardStateView;
 import forge.game.event.GameEvent;
 import forge.game.event.GameEventGameOutcome;
 import forge.game.event.GameEventZone;
@@ -41,6 +42,7 @@ import forge.gamemodes.net.DeltaPacket;
 import forge.gamemodes.net.NetworkGuiGame;
 import forge.gamemodes.net.server.DeltaSyncManager;
 import forge.interfaces.IGameController;
+import forge.interfaces.IMacroSystem;
 import forge.item.PaperCard;
 import forge.localinstance.properties.ForgePreferences.FPref;
 import forge.localinstance.skin.FSkinProp;
@@ -118,8 +120,7 @@ public class WebGuiGame extends NetworkGuiGame {
                 g.send(g.controlsMessage());
             }))
             .on(Plain.undo, play((g, controller, c) -> controller.undoLastAction()))
-            // The host records the player's actions and asks how many times to repeat them, as desktop's dock buttons do
-            .on(Plain.macroRecord, play((g, controller, c) -> controller.macros().setRememberedActions()))
+            // The host offers its saved loops and this turn's actions, then asks how many times to repeat, as desktop's Repeat Actions does
             .on(Plain.macroRepeat, play((g, controller, c) -> controller.macros().repeatRememberedActions()))
             .on(Plain.autoPass, play((g, controller, c) -> {
                 Options.set(g.settings, controller, "autoPassNoActions", String.valueOf(!g.settings.getBoolean(FPref.YIELD_AUTO_PASS_NO_ACTIONS)));
@@ -527,11 +528,17 @@ public class WebGuiGame extends NetworkGuiGame {
                 settings.getBoolean(FPref.YIELD_AUTO_PASS_NO_ACTIONS), getDayTime(),
                 marker == null ? null : new TurnMarker(marker.getPhase(), isLocalPlayer(marker.getPhaseOwner())),
                 yields != null && yields.autoPassUntilEndOfTurn(), yields != null && yields.autoPassUntilStackEmpty(),
-                Options.values(settings));
+                controller != null && controller.macros().canRepeat(), Options.values(settings));
     }
 
     @Override
     public void refreshYieldUi(final PlayerView player) {
+        send(controlsMessage());
+    }
+
+    @Override
+    public void applyMacroState(final IMacroSystem.State state) {
+        super.applyMacroState(state);
         send(controlsMessage());
     }
 
@@ -641,6 +648,14 @@ public class WebGuiGame extends NetworkGuiGame {
 
     @Override
     public void updateButtons(final PlayerView owner, final String label1, final String label2, final boolean enable1, final boolean enable2, final boolean focus1) {
+        // During playback OK pauses or steps it and Cancel stops it, whatever the prompt is, as on mobile
+        final IGameController controller = getGameController();
+        if (controller != null && controller.macros().isReplaying()) {
+            final Localizer localizer = Localizer.getInstance();
+            prompt.buttons(localizer.getMessage(controller.macros().isPaused() ? "lblMacroNextStepButton" : "lblMacroPause"),
+                    localizer.getMessage("lblCancel"), true, true, true);
+            return;
+        }
         prompt.buttons(label1, label2, enable1, enable2, focus1);
     }
 
@@ -910,7 +925,17 @@ public class WebGuiGame extends NetworkGuiGame {
         final Localizer loc = Localizer.getInstance();
         final String bottom = loc.getMessage("lblClosestToTop").equals(top) ? loc.getMessage("lblClosestToBottom")
                 : loc.getMessage("lblClosestToBottom").equals(top) ? loc.getMessage("lblClosestToTop") : null;
-        final OrderRequest request = new OrderRequest(title, top, bottom, min, max, options(items, null), preselected,
+        final List<RequestOption> options = options(items, null);
+        final List<Integer> faceDown = new ArrayList<>();
+        // A face-down card the player may look at, such as one Scroll Rack exiled, is shown by its face so the order can be chosen
+        for (int i = 0; i < items.size(); i++) {
+            if (items.get(i) instanceof CardView card && card.isFaceDown() && mayFlip(card)) {
+                final CardStateView face = card.getAlternateState();
+                options.set(i, new RequestOption(options.get(i).label(), null, face.getName(), Foil.key(card, face), null, null, null, sideways(face.getType())));
+                faceDown.add(i);
+            }
+        }
+        final OrderRequest request = new OrderRequest(title, top, bottom, min, max, options, faceDown, preselected,
                 showRememberCheckbox, referenceCard, new OrderAnswer(preselected, false));
         final Predicate<JsonElement> indicesOk = Answers.indexList(items.size(), min, max);
         final JsonElement reply = ask(request, v -> v.isJsonObject() && v.getAsJsonObject().has("indices") && indicesOk.test(v.getAsJsonObject().get("indices")));
@@ -919,11 +944,11 @@ public class WebGuiGame extends NetworkGuiGame {
     }
 
     @Override
-    public List<CardView> manipulateCardList(final String title, final Iterable<CardView> cards, final Iterable<CardView> manipulable, final boolean toTop, final boolean toBottom, final boolean toAnywhere) {
+    public List<CardView> manipulateCardList(final String title, final Iterable<CardView> cards, final Iterable<CardView> manipulable, final ZoneType secondPile) {
         final List<CardView> list = Lists.newArrayList(cards);
         // The original order is always a valid answer. arrangeForMove throws on an empty list
         final ManipulateRequest request = new ManipulateRequest(title, options(list, null),
-                Answers.indicesOf(list, Lists.newArrayList(manipulable)), toTop, toBottom, IntStream.range(0, list.size()).boxed().toList());
+                Answers.indicesOf(list, Lists.newArrayList(manipulable)), secondPile, IntStream.range(0, list.size()).boxed().toList());
         return Answers.pick(list, ask(request, Answers.indexList(list.size(), list.size(), list.size())));
     }
 

@@ -22,7 +22,7 @@ public final class FromBrowser {
 
     /** Messages that are only a name. */
     public enum Plain { decks, join, lobby, leaveLobby, addresses, cardSets, netDecks, leave, limitedLeave, poolClose, draftDiscard, gauntletNext, gauntletRestart, eventStart, eventNew,
-        ok, cancel, endTurn, stopYield, autoPass, undo, concede, macroRecord, macroRepeat,
+        ok, cancel, endTurn, stopYield, autoPass, undo, concede, macroRepeat,
         editorClose, editorUndo }
 
     @Command
@@ -178,7 +178,7 @@ public final class FromBrowser {
     public record EditorOpen(@Nullable String key, @Nullable GameType newFormat, @Nullable Integer seat, boolean copy) {
     }
 
-    public enum EditOp { add, remove, move, commander, printings, lands, landSet, suggestLands, foil, randomPlanes }
+    public enum EditOp { add, remove, move, commander, partner, printings, lands, landSet, suggestLands, foil, randomPlanes }
 
     /** A name and a count. The name is a card printing's image key in a printings change, or a basic land's name in a lands change. */
     public record CountedName(String name, int count) {

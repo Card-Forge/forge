@@ -1,0 +1,5 @@
+Name:Cursed - Eternal
+ManaCost:no cost
+Types:Cursed
+S:Mode$ Continuous | Affected$ Creature.OppCtrl | AddKeyword$ Indestructible | EffectZone$ Command | Description$ Creatures your opponents control have indestructible.
+Oracle:Creatures your opponents control have indestructible.

@@ -39,9 +39,9 @@ function Field({ name, grow, children }: { name: string; grow?: boolean; childre
 function limitedFormats(): (Format & { kind: EventFormat })[] {
   return [
     { id: 'Draft', kind: 'BOOSTER_DRAFT', name: t('lblDraft'), heading: t('lblLimited'), commander: false, desc: t('lblWebMatchBarDescDraft'),
-      facts: [t('lblWebMatchBarFactPicks'), t('lblLifeHas', 20)], play: t('lblWebMatchBarPlayDraft'), deckCards: 40, deckAtLeast: false },
+      facts: [t('lblWebMatchBarFactPicks'), t('lblLifeHas', 20)], deckCards: 40, deckAtLeast: false },
     { id: 'Sealed', kind: 'SEALED', name: t('lblSealed'), heading: t('lblLimited'), commander: false, desc: t('lblWebMatchBarDescSealed'),
-      facts: [t('lblWebMatchBarFactPool'), t('lblLifeHas', 20)], play: t('lblWebMatchBarPlaySealed'), deckCards: 40, deckAtLeast: false },
+      facts: [t('lblWebMatchBarFactPool'), t('lblLifeHas', 20)], deckCards: 40, deckAtLeast: false },
   ];
 }
 

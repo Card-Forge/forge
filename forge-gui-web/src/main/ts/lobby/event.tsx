@@ -31,8 +31,8 @@ export function EventHead({ model, lobby, actions, preview, start }: {
   const stages = [t('lblWebEventStageReady'), draft ? t('lblDraft') : t('lblWebEventStageOpen'), t('lblWebEventStageBuild'), t('lblPlay')];
   const at = eventStage(lobby);
   const players = lobby.seats.length;
-  // Computers fill the pod seats that the table's players leave empty. They draft but do not play
-  const ai = draft ? Math.max(0, lim.podSize - players) : 0;
+  // Computers fill the pod seats that the table's players leave empty. Their decks are saved so the players can play against them
+  const ai = Math.max(0, lim.podSize - players);
   const slim = lim.started;
   let button = null;
   let why = eventStatus(lobby);
@@ -54,7 +54,7 @@ export function EventHead({ model, lobby, actions, preview, start }: {
   const facts = draft
     ? t('lblWebEventDraftFacts', players, ai, pickRuleName(lim.pickRule, true),
       lim.timer ? t('lblWebEventSecondsAPick', lim.timer) : t('lblWebEventNoPickTimer'))
-    : t('lblWebEventSealedFacts', players);
+    : t('lblWebEventSealedFacts', players, ai);
   return (
     <section class={slim ? 'event-head slim' : 'event-head'} aria-label={draft ? t('lblWebEventTheDraft') : t('lblWebEventTheSealedEvent')}>
       {lobby.host && !lim.started && setting && (
@@ -69,7 +69,7 @@ export function EventHead({ model, lobby, actions, preview, start }: {
                     {lim.pastEvents.length > 0 && !lim.product && <button class="link setup-back" onClick={() => setView('choose')}>‹ {t('lblBack')}</button>}
                     {!model.limitedOptions ? <p class="muted">{t('lblLoadingEllipsis')}</p>
                       : draft ? <DraftForm model={model} lobby={lobby} actions={actions} done={close} />
-                      : <SealedForm model={model} actions={actions} done={close} />}
+                      : <SealedForm model={model} lobby={lobby} actions={actions} done={close} />}
                   </>}
           </div>
         </Backdrop>
@@ -95,7 +95,11 @@ export function EventHead({ model, lobby, actions, preview, start }: {
               <div class="eh-field"><span class="field-name">{t('lblWebEventPicks')}</span><span>{pickRuleName(lim.pickRule)}</span></div>
               <div class="eh-field"><span class="field-name">{t('lblNetworkPickTimerCaption')}</span><span>{lim.timer ? t('lblWebEventSeconds', lim.timer) : t('lblNone')}</span></div>
             </>}
-            {!draft && lim.product && <div class="eh-field"><span class="field-name">{t('lblWebEventPools')}</span><span>{t('lblWebEventEachOpensOwn')}</span></div>}
+            {!draft && lim.product && <>
+              <div class="eh-field"><span class="field-name">{t('lblWebEventAiPlayers')}</span>
+                <span>{ai ? <>{ai} <span class="muted">{t('lblWebEventToMakePod', lim.podSize)}</span></> : t('lblNone')}</span></div>
+              <div class="eh-field"><span class="field-name">{t('lblWebEventPools')}</span><span>{t('lblWebEventEachOpensOwn')}</span></div>
+            </>}
           </div>
         )}
         {!slim && <div class="eh-art" aria-hidden="true"><i class="pk" /><i class="pk" /><i class="pk" /></div>}
@@ -171,7 +175,7 @@ function PastEvents({ events, actions, back }: { events: PastEvent[]; actions: A
               <span class="muted">{t(p.kind === 'BOOSTER_DRAFT' ? 'lblWebEventPlayedDraft' : 'lblWebEventPlayedSealed', playedOn(p.date))}</span></span>
             {deleting === p.id
               ? <>
-                  <span class="past-ask">{t('lblWebEventDeleteItsPools')}</span>
+                  <span class="past-ask" title={p.decks.join('\n')}>{p.decks.length === 1 ? t('lblWebEventDeleteItsDeck') : t('lblWebEventDeleteItsDecks', p.decks.length)}</span>
                   <button onClick={() => setDeleting(null)}>{t('lblKeep')}</button>
                   <button class="danger" onClick={() => { setDeleting(null); actions.eventForget(p.id); }}>{t('lblDelete')}</button>
                 </>
@@ -187,16 +191,17 @@ function PastEvents({ events, actions, back }: { events: PastEvent[]; actions: A
   );
 }
 
-function SealedForm({ model, actions, done }: { model: Model; actions: Actions; done: () => void }) {
+function SealedForm({ model, lobby, actions, done }: { model: Model; lobby: LobbyTable; actions: Actions; done: () => void }) {
   const options = model.limitedOptions!;
   const [value, setValue] = useState<SealedValue>({});
+  const seated = lobby.seats.filter(s => s.type !== 'OPEN').length;
   // The pool is named after its event, as on desktop, so the form does not ask for a name
-  const steps = sealedSteps(options).filter(s => s.id !== 'name');
+  const steps = sealedSteps(options, { seated }).filter(s => s.id !== 'name');
   return (
     <StepForm title={t('lblWebEventSetUpSealed')} steps={steps} value={value} onChange={setValue}
       sentence={v => sealedSentence(options, v)} action={t('lblSave')} submit={() => {
         actions.eventSetup({ product: value.product!, block: value.block, combo: value.combo, edition: value.edition,
-          template: value.template, cubeId: value.cubeId, packs: value.packs ?? 0, podSize: 0, timer: 0, grace: 0 });
+          template: value.template, cubeId: value.cubeId, packs: value.packs ?? 0, podSize: value.podSize ?? 0, timer: 0, grace: 0 });
         done();
       }} />
   );

@@ -30,3 +30,4 @@ ScryfallCode=PW26
 22 R Tragic Trajectory @Ovidio Cartagena
 23 R Leyline of Anticipation @Alexandr Leskinen
 24 R Deep Space Scan @Leon Tukker
+25 R Sol Ring @Volkan Baǵa

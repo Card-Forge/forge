@@ -22,8 +22,7 @@ export interface PageActions {
   stopYield(): void;
   toggleAutoPass(): void;
   undo(): void;
-  /** Starts or stops recording a macro. When recording stops, the host asks how many times to play it. */
-  macroRecord(): void;
+  /** The host offers its saved loops and this turn's actions as a loop, then asks how many times to repeat it. */
   macroRepeat(): void;
   concede(): void;
   drawOffer(action: 'OFFER' | 'ACCEPT' | 'DECLINE'): void;
@@ -168,7 +167,6 @@ export function createActions(send: Send): PageActions {
     stopYield: () => send({ t: 'stopYield' }),
     toggleAutoPass: () => send({ t: 'autoPass' }),
     undo: () => send({ t: 'undo' }),
-    macroRecord: () => send({ t: 'macroRecord' }),
     macroRepeat: () => send({ t: 'macroRepeat' }),
     concede: () => send({ t: 'concede' }),
     drawOffer: action => send({ t: 'drawOffer', action }),

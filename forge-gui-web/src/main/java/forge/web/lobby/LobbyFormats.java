@@ -24,14 +24,12 @@ public final class LobbyFormats {
     /** The formats on offer, in desktop's order. Every format except Constructed is a variant. Constructed means no variant. */
     static final List<GameType> FORMATS = Stream.concat(Stream.of(GameType.Constructed), FormatChoices.FORMAT_GAME_TYPES.stream()).toList();
 
-    /** The description uses the web's own wording, because the engine's older text still calls a commander a "General". */
     static Format explained(final GameType type, final String heading) {
-        final Localizer text = Localizer.getInstance();
         final Integer cards = deckCards(type);
         final boolean atLeast = cards != null && (type.getDeckFormat().getMainRange().getMaximum() == Integer.MAX_VALUE
                 || type.getDeckFormat().getMaxCardCopies() != 1);
-        return new Format(type.name(), type.toString(), heading, null, type.getDeckFormat().hasCommander(), text.getMessage("lblWebDesc" + type.name()),
-                List.of(lifeFact(type)), text.getMessage("lblWebPlay" + type.name()), cards, atLeast);
+        return new Format(type.name(), type.toString(), heading, null, type.getDeckFormat().hasCommander(), type.getDescription(),
+                List.of(lifeFact(type)), cards, atLeast);
     }
 
     /** The deck size a player builds to, counting the cards that start in the command zone, or null when the deck is dealt. */
@@ -65,10 +63,8 @@ public final class LobbyFormats {
 
     /** A casual variant in the same shape as a format. The Variants menu shows only its name and description. */
     static Format explainedVariant(final GameType type) {
-        final Localizer text = Localizer.getInstance();
-        // A variant the web has no wording for yet uses the engine's description
-        return new Format(type.name(), type.toString(), text.getMessage("lblVariants"), null, false,
-                text.getMessageorUseDefault("lblWebDesc" + type.name(), type.getDescription()), List.of(), "", null, false);
+        return new Format(type.name(), type.toString(), Localizer.getInstance().getMessage("lblVariants"), null, false,
+                type.getDescription(), List.of(), null, false);
     }
 
     /** Every entry of the lobby's Format menu, in FormatChoices' order: the game types and the legality formats together. */
@@ -107,8 +103,7 @@ public final class LobbyFormats {
             facts.add(text.getMessage("lblWebFactRestricted", format.getRestrictedCards().size()));
         }
         facts.add(lifeFact(GameType.Constructed));
-        return new Format(format.getName(), format.getName(), heading, format.getFormatType(), false, lineOf(format), facts,
-                text.getMessage("lblWebPlayConstructed"), cards, true);
+        return new Format(format.getName(), format.getName(), heading, format.getFormatType(), false, lineOf(format), facts, cards, true);
     }
 
     /** Where a format's cards come from, in a few words. */
