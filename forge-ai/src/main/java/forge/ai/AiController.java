@@ -2028,7 +2028,8 @@ public class AiController {
             if (SimAudit.ENABLED) {
                 SimAudit.checkpoint(game, player);
             }
-            final List<SpellAbility> chosen = withoutFailedCasts(chooseSpellAbilityToPlayImpl());
+            forgetOldFailedCasts();
+            final List<SpellAbility> chosen = chooseSpellAbilityToPlayImpl();
             if (SimAudit.ENABLED) {
                 SimAudit.afterChoice(game, player, chosen);
             }
@@ -2042,24 +2043,22 @@ public class AiController {
     }
 
     /**
-     * A play that could not be put on the stack earlier this turn (see {@link #noteFailedCast}) is never handed back to
-     * the game. Some of the ways a play is chosen (the rollouts, a combo plan) do not look at that memory, and the
-     * game's priority loop treats every chosen play as an action and asks again, so the same play was chosen and refused
-     * until the loop's limit of 999 ("AI looped too much with: ..."), each time after a full search. Nothing left to
-     * play means passing priority.
+     * A play of the AI's own that could not be put on the stack earlier this turn (copies and triggers are not casts). Such
+     * a play is not a candidate: the lists the choice is made from are without it (see {@link #getSpellAbilityToPlay}), and a
+     * play that comes from a plan of its own, not from that list, is checked where it is taken, so that the choice goes on
+     * to the next best play instead of ending with this one. Nothing left to play means passing priority.
      */
-    private List<SpellAbility> withoutFailedCasts(final List<SpellAbility> chosen) {
-        if (chosen == null || chosen.isEmpty() || failedCasts.isEmpty()) {
-            return chosen;
+    private boolean isFailedCast(final SpellAbility sa) {
+        return sa != null && !sa.isCopied() && !sa.isTrigger() && hasFailedToCast(sa);
+    }
+
+    /** The memory of failed casts is for the turn they happened in: what is left of earlier turns is dropped. */
+    private void forgetOldFailedCasts() {
+        if (failedCasts.isEmpty()) {
+            return;
         }
-        final List<SpellAbility> kept = new ArrayList<>(chosen.size());
-        for (final SpellAbility sa : chosen) {
-            if (sa != null && !sa.isCopied() && !sa.isTrigger() && hasFailedToCast(sa)) {
-                continue;
-            }
-            kept.add(sa);
-        }
-        return kept.isEmpty() ? null : kept;
+        final int turn = game.getPhaseHandler().getTurn();
+        failedCasts.values().removeIf(t -> t != turn);
     }
 
     /**
@@ -2156,7 +2155,7 @@ public class AiController {
             // Khalni Heart Expedition: cast first, reached by a fetch land, fed with land entries, activated at three counters
             // (for every AI, not only Flat Monte Carlo: the classic land choice prefers a fetch land for the thinning)
             final SpellAbility ramp = RampPlan.expeditionStep(player, this::loopApproved, this::landEntersTapped);
-            if (ramp != null) {
+            if (ramp != null && !isFailedCast(ramp)) {
                 VetoLog.note(player, "ramp-plan | " + ramp.getHostCard().getName());
                 return singleSpellAbilityList(ramp);
             }
@@ -2165,7 +2164,7 @@ public class AiController {
         {
             // Malevolent Rumble and the like: the spell whose token pays for the next one goes first
             final SpellAbility tokenMana = RampPlan.tokenManaStep(player, this::loopApproved);
-            if (tokenMana != null) {
+            if (tokenMana != null && !isFailedCast(tokenMana)) {
                 VetoLog.note(player, "token-mana-first | " + tokenMana.getHostCard().getName());
                 return singleSpellAbilityList(tokenMana);
             }
@@ -2498,30 +2497,30 @@ public class AiController {
         if (topOwnedByAI && flatMonteCarloActive()) {
             // Stiflenought: the AI's own "sacrifice it unless" trigger is answered with Stifle, which nothing else would do
             final SpellAbility stifle = StifleCombo.stifleOwnTrigger(player, top);
-            if (stifle != null) {
+            if (stifle != null && !isFailedCast(stifle)) {
                 return stifle;
             }
             if (stormSolver != null && stormSolver.expectsResponse(player)) {
                 // a line of the tutor storm solver answers its own spell (Lion's Eye Diamond with Infernal Tutor on the stack)
                 final SpellAbility response = stormSolver.next(player, deckPlan(player).combos);
-                if (response != null) {
+                if (response != null && !isFailedCast(response)) {
                     return response;
                 }
             }
             // Basalt Monolith with Rings of Brighthearth: the Monolith taps again with its own untap on the stack
             final SpellAbility ringsTap = StackLoops.response(player, top,
                     ComputerUtilAbility.getSpellAbilities(cards, player), this::loopApproved);
-            if (ringsTap != null) {
+            if (ringsTap != null && !isFailedCast(ringsTap)) {
                 return ringsTap;
             }
             // Thassa's Oracle trigger on the stack: Demonic Consultation exiles the library in response, the Oracle wins
             final SpellAbility consultation = ConsultationWin.response(player);
-            if (consultation != null) {
+            if (consultation != null && !isFailedCast(consultation)) {
                 return consultation;
             }
             // Breakthrough on the stack: Lion's Eye Diamond puts the dredgers into the graveyard before the four draws
             final SpellAbility diamond = DredgeLine.response(player, deckPlan(player).combos);
-            if (diamond != null) {
+            if (diamond != null && !isFailedCast(diamond)) {
                 return diamond;
             }
         }
@@ -2567,6 +2566,11 @@ public class AiController {
         if (!evokedOnStack.isEmpty()) {
             // a second Solitude cast while the triggers of the first are on the stack: let them resolve and look again
             saList.removeIf(sa -> sa.isSpell() && sa.getHostCard() != null && evokedOnStack.contains(sa.getHostCard().getName()));
+        }
+        if (!failedCasts.isEmpty()) {
+            // a cast that failed this turn is no candidate: the sure plays, the combo plans and the rollouts below do not look at
+            // that memory, and choosing it again would end the decision (the play is refused) with the other plays never looked at
+            saList.removeIf(this::isFailedCast);
         }
 
         final SpellAbility hexmage = sureHexmageImpending(saList);
@@ -2642,7 +2646,7 @@ public class AiController {
                 return will; // Yawgmoth's Will with Time Walk, a Mox or Black Lotus in the graveyard
             }
             final SpellAbility orchard = OathTiming.sureCast(player);
-            if (orchard != null) {
+            if (orchard != null && !isFailedCast(orchard)) {
                 return orchard; // Oath of Druids: the opponent is given a creature at its end step so that the upkeep trigger works
             }
             final SpellAbility dreadReturn = DreadReturnWin.sureCast(player, saList);
@@ -2705,7 +2709,7 @@ public class AiController {
                     stormSolver = new StormSolver();
                 }
                 final SpellAbility solved = stormSolver.next(player, deckPlan(player).combos);
-                if (solved != null) {
+                if (solved != null && !isFailedCast(solved)) {
                     // a step that the mana cannot pay (the colour of the Diamond's mana was wrong, a land is tapped) is
                     // not cast: cast like that it failed to pay, was skipped, and the whole turn went on without it
                     solved.setActivatingPlayer(player);
