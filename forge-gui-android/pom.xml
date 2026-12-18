@@ -97,6 +97,24 @@
         </resources>
         <!-- append generated snapshot-version property -->
         <finalName>forge-android-${snapshot-version}</finalName>
+        <pluginManagement>
+            <plugins>
+                <plugin>
+                    <groupId>com.simpligility.maven.plugins</groupId>
+                    <artifactId>android-maven-plugin</artifactId>
+                    <version>4.6.2</version>
+                    <executions>
+                        <execution>
+                            <!-- ProGuard's output jar already holds the dependency classes, and listing them overflows the Windows command line -->
+                            <id>default-d8</id>
+                            <configuration>
+                                <skipDependencies>true</skipDependencies>
+                            </configuration>
+                        </execution>
+                    </executions>
+                </plugin>
+            </plugins>
+        </pluginManagement>
     </build>
     <dependencies>
         <dependency>
