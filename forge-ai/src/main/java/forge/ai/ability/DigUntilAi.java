@@ -1,6 +1,8 @@
 package forge.ai.ability;
 
 import forge.ai.*;
+import forge.ai.simulation.AiCardLists;
+import forge.ai.simulation.ComboPlan;
 import forge.game.card.Card;
 import forge.game.card.CardLists;
 import forge.game.card.CardPredicates;
@@ -22,10 +24,10 @@ public class DigUntilAi extends SpellAbilityAi {
      */
     private static boolean millsSelf(final Player ai, final SpellAbility sa) {
         return sa.getHostCard() != null
-                && forge.ai.simulation.AiCardLists.has(forge.ai.simulation.AiCardLists.Role.SELF_MILL_OUTLET, sa.getHostCard())
+                && AiCardLists.has(AiCardLists.Role.SELF_MILL_OUTLET, sa.getHostCard())
                 && ai.getController() instanceof PlayerControllerAi
                 && ((PlayerControllerAi) ai.getController()).getAi().deckPlan(ai).combos
-                        .has(forge.ai.simulation.ComboPlan.Kind.LIBRARY_OUT)
+                        .has(ComboPlan.Kind.LIBRARY_OUT)
                 // and only while the winner can follow the mill: without Thassa's Oracle the deck just loses its library
                 && ((PlayerControllerAi) ai.getController()).getAi().deckPlan(ai).combos.libraryOutSelfMillSafe(ai);
     }

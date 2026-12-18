@@ -281,7 +281,7 @@ ScryfallCode=UNK
 20240601 R The Inspector Inspector @
 20240602 R The Kami Knight @
 20240603 R The Miniaturizer @
-20240604 S The Pleasant Taxer @
+20240604 R The Pleasant Taxer @
 20240605 R The Clever Magician @
 20240606 R The Juzam Master @
 20240607 R The Magic Bandit @

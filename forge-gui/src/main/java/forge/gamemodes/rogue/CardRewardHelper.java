@@ -25,7 +25,7 @@ import java.util.stream.Collectors;
  */
 public class CardRewardHelper {
 
-    public static final int REROLL_BASE_COST = 2;
+    public static final int REROLL_BASE_COST = 3;
     public static final int REROLL_COST_INCREMENT = 2;
 
     /**
@@ -49,11 +49,16 @@ public class CardRewardHelper {
     public static CardSelectionContext createCardSelectionContext(RogueRun run, int paidRerollCount,
                                                                   boolean rerollAvailable) {
         CardSelectionContext ctx = new CardSelectionContext();
+        ctx.maxRerolls = rerollAvailable ? 1 : 0;
         if (rerollAvailable) {
             ctx.rerollCost = getRerollCost(paidRerollCount);
-            ctx.rerollLabel = "Reroll: " + ctx.rerollCost;
         }
         RogueEffectComposite.INSTANCE.onCardSelection(ctx, run);
+        if (rerollAvailable) {
+            int remainingRerolls = Math.max(0, ctx.maxRerolls - paidRerollCount);
+            ctx.rerollLabel = Localizer.getInstance().getMessage("lblRoguePaidRerollsRemaining",
+                remainingRerolls, ctx.rerollCost);
+        }
         return ctx;
     }
 
@@ -99,7 +104,8 @@ public class CardRewardHelper {
             if (rewardOptions.isEmpty()) return ImmutableList.of();
             CodexHelper.recordCardRewardOptions(run, rewardOptions);
 
-            boolean rerollEnabled = selCtx.rerollLabel != null && run.hasEnoughGold(selCtx.rerollCost);
+            boolean rerollEnabled = selCtx.rerollLabel != null && paidRerollCount < selCtx.maxRerolls
+                && run.hasEnoughGold(selCtx.rerollCost);
             chosenCards = dialog.show(title, rewardOptions, maxPicks, selCtx.rerollLabel, selCtx.rerollCost,
                 rerollEnabled, run.getCurrentGold());
             if (!customReward) {
@@ -107,10 +113,8 @@ public class CardRewardHelper {
             }
             rerollRequested = rerollEnabled && chosenCards == null;
             if (rerollRequested) {
-                if (selCtx.rerollCost > 0) {
-                    run.spendGold(selCtx.rerollCost);
-                    paidRerollCount++;
-                }
+                run.spendGold(selCtx.rerollCost);
+                paidRerollCount++;
                 RogueEffectComposite.INSTANCE.onCardOfferReroll(selCtx.rerollCost, run);
             }
         } while (rerollRequested);

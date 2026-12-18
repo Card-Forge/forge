@@ -28,7 +28,7 @@ import org.testng.annotations.AfterMethod;
 import org.testng.annotations.BeforeMethod;
 import org.testng.annotations.Test;
 
-public class RogueCustomDeckGeneratorTest extends CardMockTestCase {
+public class RogueCommanderDeckGeneratorTest extends CardMockTestCase {
     private StaticData testData;
     private Predicate<PaperCard> previousCommanderPredicate;
     private Random previousRandom;
@@ -136,7 +136,7 @@ public class RogueCustomDeckGeneratorTest extends CardMockTestCase {
                 Mockito.eq(DeckFormat.Commander), Mockito.eq(false), Mockito.eq(false), Mockito.anyInt()))
                 .thenReturn(normal);
 
-            return RogueCustomDeckGenerator.generateStartingDeck(selected);
+            return RogueCommanderDeckGenerator.generateStartingDeck(selected);
         }
     }
 
