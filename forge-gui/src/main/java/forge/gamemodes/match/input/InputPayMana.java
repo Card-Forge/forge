@@ -99,18 +99,8 @@ public abstract class InputPayMana extends InputSyncronizedBase {
             return activateDelayedCard();
         }
 
-        List<SpellAbility> manaAbilities = getAllManaAbilities(card);
-        // Desktop Forge floating menu functionality
-        if (manaAbilities.size() == 1) {
-            return activateManaAbility(card, manaAbilities.get(0));
-        }
-        SpellAbility spellAbility = getController().macros().rememberedManaAbility(manaAbilities);
-        if (spellAbility == null) {
-            spellAbility = getController().getAbilityToPlay(card, manaAbilities, triggerEvent);
-        }
-        if (spellAbility != null) {
-            return activateManaAbility(card, spellAbility);
-        }
+        // Desktop: same ability selection as mobile, but any remaining choice is the floating menu at the click
+        activateManaAbility(card, null, triggerEvent);
         return true;
     }
 
@@ -222,6 +212,9 @@ public abstract class InputPayMana extends InputSyncronizedBase {
         return activateManaAbility(card, null);
     }
     protected boolean activateManaAbility(final Card card, SpellAbility chosenAbility) {
+        return activateManaAbility(card, chosenAbility, null);
+    }
+    private boolean activateManaAbility(final Card card, SpellAbility chosenAbility, final ITriggerEvent triggerEvent) {
         if (locked) {
             System.err.print("Should wait till previous call to playAbility finishes.");
             return false;
@@ -245,14 +238,16 @@ public abstract class InputPayMana extends InputSyncronizedBase {
         }
 
         final SpellAbility chosen;
+        boolean usePaymentColors = true;
 
         if (chosenAbility == null) {
-            HashMap<SpellAbilityView, SpellAbility> abilitiesMap = new HashMap<>();
+            Map<SpellAbilityView, SpellAbility> abilitiesMap = new LinkedHashMap<>(); // keeps the card's ability order for the prompt
             // you can't remove unneeded abilities inside a for (am:abilities) loop :(
 
             boolean guessAbilityWithRequiredColors = true;
             int amountOfMana = -1;
-            for (SpellAbility ma : getAllManaAbilities(card)) {
+            final List<SpellAbility> manaAbilities = getAllManaAbilities(card);
+            for (SpellAbility ma : manaAbilities) {
                 ma.setActivatingPlayer(player);
 
                 if (!ma.isManaAbilityFor(saPaidFor, colorCanUse)) { continue; }
@@ -275,7 +270,15 @@ public abstract class InputPayMana extends InputSyncronizedBase {
             }
 
             if (abilitiesMap.isEmpty()) {
-                return false;
+                if (manaAbilities.isEmpty() || getController().getGui().isLibgdxPort()) {
+                    return false;
+                }
+                // Desktop clicks can float mana for another ability, such as a filter.
+                for (final SpellAbility ma : manaAbilities) {
+                    abilitiesMap.put(ma.getView(), ma);
+                }
+                guessAbilityWithRequiredColors = false;
+                usePaymentColors = false;
             }
 
             // Store some information about color costs to help with any mana choices
@@ -304,7 +307,7 @@ public abstract class InputPayMana extends InputSyncronizedBase {
                     //for the sake of "Add one mana of any color" effects
                     colorNeeded = MagicColor.WHITE;
                 } else {
-                    final HashMap<SpellAbilityView, SpellAbility> colorMatches = new HashMap<>();
+                    final Map<SpellAbilityView, SpellAbility> colorMatches = new LinkedHashMap<>();
                     for (SpellAbility sa : abilitiesMap.values()) {
                         if (sa.isManaAbilityFor(saPaidFor, colorNeeded)) {
                             colorMatches.put(sa.getView(), sa);
@@ -323,18 +326,24 @@ public abstract class InputPayMana extends InputSyncronizedBase {
                 }
             }
 
-            ArrayList<SpellAbilityView> choices = new ArrayList<>(abilitiesMap.keySet());
             if (abilitiesMap.size() > 1 && choice) {
-                final SpellAbility remembered = getController().macros().rememberedManaAbility(new ArrayList<>(abilitiesMap.values()));
-                chosen = remembered != null ? remembered : abilitiesMap.get(getController().getGui().one(Localizer.getInstance().getMessage("lblChooseManaAbility"),  choices));
+                final List<SpellAbility> offered = new ArrayList<>(abilitiesMap.values());
+                // a recorded macro replays its choice; otherwise the floating menu at the click on desktop, list dialog on mobile
+                final SpellAbility remembered = getController().macros().rememberedManaAbility(offered);
+                chosen = remembered != null ? remembered : getController().getAbilityToPlay(card, offered, triggerEvent);
+                if (chosen == null) { // player dismissed the prompt
+                    return true;
+                }
             } else {
-                chosen = abilitiesMap.get(choices.get(0));
+                chosen = abilitiesMap.values().iterator().next();
             }
         } else {
             chosen = chosenAbility;
         }
 
-        ColorSet colors = ColorSet.fromMask(0 == colorNeeded ? colorCanUse : colorNeeded);
+        final ColorSet colors = usePaymentColors
+                ? ColorSet.fromMask(0 == colorNeeded ? colorCanUse : colorNeeded)
+                : ColorSet.C;
 
         // Filter the colors for the express choice so that only actually producible colors can be chosen
         int producedColorMask = 0;
