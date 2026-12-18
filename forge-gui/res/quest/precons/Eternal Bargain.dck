@@ -1,13 +1,13 @@
 [metadata]
 Name=Eternal Bargain
+Description=Oloro, Ageless Ascetic manipulates the forces of life and death. This commander uses powerful lifegain abilities to fuel his pursuit of knowlege and dominance.
+Set=C13
+Image=eternal_bargain.png
 [shop]
 WinsToUnlock=0
 Credits=5000
 MinDifficulty=0
 MaxDifficulty=5
-Description=Oloro, Ageless Ascetic manipulates the forces of life and death. This commander uses powerful lifegain abilities to fuel his pursuit of knowlege and dominance.
-Set=C13
-Image=eternal_bargain.png
 [commander]
 1 Oloro, Ageless Ascetic+|C13
 [main]

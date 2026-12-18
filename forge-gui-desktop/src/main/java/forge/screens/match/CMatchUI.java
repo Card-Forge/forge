@@ -1542,6 +1542,13 @@ public final class CMatchUI
     }
 
     @Override
+    public boolean showPlanarDiceResult(final CardView source, final String message, final String title) {
+        final int timeout = FModel.getPreferences().getPrefBoolean(FPref.UI_AUTO_CLOSE_PLANAR_DICE_RESULT)
+                ? PLANAR_DICE_RESULT_TIMEOUT_MS : 0;
+        return FOptionPane.showTimedMessageDialog(message, title, timeout);
+    }
+
+    @Override
     public void showErrorDialog(final String message, final String title) {
         SOptionPane.showErrorDialog(message, title);
     }
