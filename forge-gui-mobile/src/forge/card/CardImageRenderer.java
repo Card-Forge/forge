@@ -1606,7 +1606,9 @@ public class CardImageRenderer {
                     text = cv.getText(csv, needTranslation && csv != null ? CardTranslation.getTranslationTexts(csv) : null);
 
                 } else {
-                    text = CardDetailUtil.getCardTextForDisplay(card, state);
+                    text = !card.isSplitCard() ?
+                            card.getText(state, needTranslation ? state == null ? null : CardTranslation.getTranslationTexts(state) : null) :
+                            card.getText(state, needTranslation ? CardTranslation.getTranslationTexts(card.getLeftSplitState(), card.getRightSplitState()) : null);
                 }
             } else {
                 if (noText)
@@ -1619,7 +1621,9 @@ public class CardImageRenderer {
                     text = cv.getText(csv, needTranslation ? CardTranslation.getTranslationTexts(csv) : null);
 
                 } else {
-                    text = CardDetailUtil.getCardTextForDisplay(card, state);
+                    text = !card.isSplitCard() ?
+                            card.getText(state, needTranslation ? state == null ? null : CardTranslation.getTranslationTexts(state) : null) :
+                            card.getText(state, needTranslation ? CardTranslation.getTranslationTexts(card.getLeftSplitState(), card.getRightSplitState()) : null);
                 }
             }
             if (state != null && card.isSplitCard() && !card.hasSecondaryState() && (state == card.getLeftSplitState() || state == card.getRightSplitState())) {
