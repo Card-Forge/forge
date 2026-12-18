@@ -18,7 +18,7 @@ public class CustomKeywordWithAmount extends CustomKeyword {
 
     public String getTitle() {
         StringBuilder sb = new StringBuilder();
-        sb.append(getKeyword()).append(" ").append(getAmountString());
+        sb.append(super.getTitle()).append(" ").append(getAmountString());
         return sb.toString();
     }
 
@@ -35,7 +35,8 @@ public class CustomKeywordWithAmount extends CustomKeyword {
     }
 
     @Override
-    protected String formatReminderText(String reminderText) {
+    protected String formatReminderText() {
+        String reminderText = super.formatReminderText();
         if (withX) {
             StringBuilder result = new StringBuilder(
                     String.format(reminderText.replaceAll("\\%(\\d+\\$)?d", "%$1s"), "X")
