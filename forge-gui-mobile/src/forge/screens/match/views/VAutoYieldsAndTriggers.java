@@ -27,6 +27,7 @@ public class VAutoYieldsAndTriggers extends FDialog {
     private static final String YIELD_PREFIX = "[" + Forge.getLocalizer().getMessage("lblYield") + "] ";
     private static final String ACCEPT_PREFIX = "[" + Forge.getLocalizer().getMessage("lblAlwaysYes") + "] ";
     private static final String DECLINE_PREFIX = "[" + Forge.getLocalizer().getMessage("lblAlwaysNo") + "] ";
+    private static final String SUGGEST_PREFIX = "[" + Forge.getLocalizer().getMessage("lblSuggestDefault") + "] ";
     private static final String IGNORED_PREFIX = "[" + Forge.getLocalizer().getMessage("lblIgnored") + "] ";
 
     /** Sort by the post-tag substring so same-card entries sit adjacent regardless of tag. */
@@ -53,7 +54,8 @@ public class VAutoYieldsAndTriggers extends FDialog {
             allEntries.add(YIELD_PREFIX + key);
         }
         for (Map.Entry<String, AutoYieldStore.TriggerDecision> e : MatchController.instance.getGameController().getYieldController().getAutoTriggers()) {
-            String prefix = e.getValue() == AutoYieldStore.TriggerDecision.ACCEPT ? ACCEPT_PREFIX : DECLINE_PREFIX;
+            String prefix = e.getValue() == AutoYieldStore.TriggerDecision.ACCEPT ? ACCEPT_PREFIX
+                    : e.getValue() == AutoYieldStore.TriggerDecision.SUGGEST ? SUGGEST_PREFIX : DECLINE_PREFIX;
             allEntries.add(prefix + e.getKey());
         }
         for (int cardId : MatchController.instance.getGameController().getYieldController().getIgnoredForAutoPass()) {
@@ -108,6 +110,9 @@ public class VAutoYieldsAndTriggers extends FDialog {
             } else if (selected.startsWith(DECLINE_PREFIX)) {
                 String key = selected.substring(DECLINE_PREFIX.length());
                 MatchController.instance.getGameController().setTriggerDecision(key, AutoYieldStore.TriggerDecision.ASK, abilityScope);
+            } else if (selected.startsWith(SUGGEST_PREFIX)) {
+                String key = selected.substring(SUGGEST_PREFIX.length());
+                MatchController.instance.getGameController().setTriggerDecision(key, AutoYieldStore.TriggerDecision.ASK, abilityScope);
             } else if (ignoredCardIds.containsKey(selected)) {
                 MatchController.instance.getGameController().sendYieldUpdate(new YieldUpdate.IgnoreForAutoPass(ignoredCardIds.get(selected), false));
             }
@@ -136,6 +141,7 @@ public class VAutoYieldsAndTriggers extends FDialog {
         if (s.startsWith(YIELD_PREFIX)) return s.substring(YIELD_PREFIX.length());
         if (s.startsWith(ACCEPT_PREFIX)) return s.substring(ACCEPT_PREFIX.length());
         if (s.startsWith(DECLINE_PREFIX)) return s.substring(DECLINE_PREFIX.length());
+        if (s.startsWith(SUGGEST_PREFIX)) return s.substring(SUGGEST_PREFIX.length());
         if (s.startsWith(IGNORED_PREFIX)) return s.substring(IGNORED_PREFIX.length());
         return s;
     }
