@@ -30,6 +30,7 @@ import forge.card.CardEdition;
 import forge.card.CardRulesPredicates;
 import forge.deck.Deck;
 import forge.deck.DeckGroup;
+import forge.deck.io.DeckSerializer;
 import forge.game.Game;
 import forge.game.GameFormat;
 import forge.game.event.GameEvent;
@@ -87,6 +88,7 @@ public class QuestController {
     // This is used by shop. Had no idea where else to place this
     private static transient IStorage<PreconDeck> preconManager = null;
     private static IStorage<PreconDeck> commanderPrecons = null;
+    private static final Map<PreconDeck, Deck> selectorDecks = new IdentityHashMap<>();
     private static IStorage<PreconDeck> commanderShopPrecons = null;
 
     private transient IStorage<DeckGroup> draftDecks;
@@ -253,14 +255,17 @@ public class QuestController {
                 @Override
                 protected PreconDeck read(final File file) {
                     final PreconDeck result = super.read(file);
-                    // deck lists show this as the date modified
-                    result.getDeck().setLastModified(file.lastModified());
+                    // deck lists fall back to this date when the file names no release
+                    selectorDecks.get(result).setLastModified(file.lastModified());
                     return result;
                 }
 
                 @Override
                 protected PreconDeck getPreconDeckFromSections(Map<String, List<String>> sections) {
                     PreconDeck result = super.getPreconDeckFromSections(sections);
+                    // the lobby writes sleeves and variant sections into the deck it is given,
+                    // so the deck selectors get their own deck, built from the same text
+                    selectorDecks.put(result, DeckSerializer.fromSections(sections));
                     if (sections.containsKey("shop")) {
                         preconDeals.put(result, new SellRules(sections.get("shop")));
                     }
@@ -269,6 +274,11 @@ public class QuestController {
             });
         }
         return commanderPrecons;
+    }
+
+    /** The deck the normal deck selectors show for a commander precon. */
+    public static Deck getCommanderPreconSelectorDeck(final PreconDeck precon) {
+        return selectorDecks.get(precon);
     }
 
     public static IStorage<PreconDeck> getCommanderShopPrecons() {
