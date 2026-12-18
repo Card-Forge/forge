@@ -23,6 +23,7 @@ import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import com.google.common.collect.Iterables;
 import com.google.common.eventbus.Subscribe;
 
 import forge.card.CardEdition;
@@ -85,6 +86,7 @@ public class QuestController {
 
     // This is used by shop. Had no idea where else to place this
     private static transient IStorage<PreconDeck> preconManager = null;
+    private static IStorage<PreconDeck> commanderShopPrecons = null;
 
     private transient IStorage<DeckGroup> draftDecks;
 
@@ -241,6 +243,46 @@ public class QuestController {
             });
         }
         return QuestController.preconManager;
+    }
+
+    public static IStorage<PreconDeck> getCommanderShopPrecons() {
+        if (null == commanderShopPrecons) {
+            final Set<String> forSale = new HashSet<>();
+            final PreconDeck.Reader reader = new PreconDeck.Reader(new File(ForgeConstants.COMMANDER_PRECON_DIR)) {
+                @Override
+                protected PreconDeck getPreconDeckFromSections(Map<String, List<String>> sections) {
+                    PreconDeck result = super.getPreconDeckFromSections(sections);
+                    if (sections.containsKey("shop")) {
+                        forSale.add(result.getName());
+                        preconDeals.put(result.getName(), new SellRules(sections.get("shop")));
+                    }
+                    return result;
+                }
+            };
+            final Map<String, PreconDeck> shopDecks = reader.readAll();
+            // the folder also holds commander precons the quest shop does not sell
+            shopDecks.keySet().retainAll(forSale);
+            commanderShopPrecons = new StorageBase<>("Quest shop commander decks", reader.getFullPath(), shopDecks);
+        }
+        return commanderShopPrecons;
+    }
+
+    public static Iterable<PreconDeck> getAllShopPrecons() {
+        return Iterables.concat(getPrecons(), getCommanderShopPrecons());
+    }
+
+    public static PreconDeck getShopPrecon(final String name) {
+        final PreconDeck precon = getPrecons().get(name);
+        if (precon != null) {
+            return precon;
+        }
+        final PreconDeck commanderPrecon = getCommanderShopPrecons().get(name);
+        if (commanderPrecon != null) {
+            return commanderPrecon;
+        }
+        // older saves name commander precons without the " [SET] [YEAR]" suffix
+        final String prefix = name + " [";
+        return getCommanderShopPrecons().find(d -> d.getName().startsWith(prefix));
     }
     private final static Map<String, SellRules> preconDeals = new TreeMap<>();
     public static SellRules getPreconDeals(PreconDeck deck) {

@@ -1,6 +1,13 @@
 [metadata]
 Name=Sneak Attack [ZNC] [2020]
 Set=ZNC
+Description=Formerly a renowned mage and scholar, Anowons reputation and fortune have diminished in recent years. He knows his return to glory lies deep in the ruins and he will do anything to find it.
+Image=sneak_attack.png
+[shop]
+WinsToUnlock=0
+Credits=5000
+MinDifficulty=0
+MaxDifficulty=5
 [commander]
 1 Anowon, the Ruin Thief+|ZNC
 [main]

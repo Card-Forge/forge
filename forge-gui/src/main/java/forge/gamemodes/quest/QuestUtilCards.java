@@ -24,6 +24,7 @@ import forge.deck.Deck;
 import forge.deck.DeckSection;
 import forge.game.GameFormat;
 import forge.gamemodes.quest.bazaar.QuestItemType;
+import forge.gamemodes.quest.data.DeckConstructionRules;
 import forge.gamemodes.quest.data.GameFormatQuest;
 import forge.gamemodes.quest.data.QuestAssets;
 import forge.gamemodes.quest.data.QuestPreferences;
@@ -638,7 +639,11 @@ public final class QuestUtilCards {
         if (questController.getFormat() != null) {
             formatFilter = formatFilter.and(deck -> questController.getFormat().isSetLegal(deck.getEdition()));
         }
-        final List<PreconDeck> decks = QuestController.getPrecons().stream()
+        Stream<PreconDeck> offer = QuestController.getCommanderShopPrecons().stream();
+        if (questController.getDeckConstructionRules() != DeckConstructionRules.Commander) {
+            offer = Stream.concat(QuestController.getPrecons().stream(), offer);
+        }
+        final List<PreconDeck> decks = offer
                 .filter(formatFilter)
                 .collect(StreamUtil.random(count));
         questAssets.getShopList().addAllOfTypeFlat(decks);

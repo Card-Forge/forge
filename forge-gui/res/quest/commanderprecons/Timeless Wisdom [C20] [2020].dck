@@ -1,6 +1,13 @@
 [metadata]
 Name=Timeless Wisdom [C20] [2020]
 Set=C20
+Description=Cycle through your deck to fill the board with Cat Dinosaur tokens and set up the perfect turn.
+Image=timeless_wisdom.png
+[shop]
+WinsToUnlock=0
+Credits=5000
+MinDifficulty=0
+MaxDifficulty=5
 [commander]
 1 Gavi, Nest Warden+|C20
 [main]
