@@ -248,7 +248,7 @@ public class QuestController {
         return QuestController.preconManager;
     }
 
-    /** All commander precons. The normal deck selectors use these too, so the folder is read once. */
+    /** All commander precons. The same read builds the normal deck selectors' decks, so the folder is read once. */
     public static IStorage<PreconDeck> getCommanderPrecons() {
         if (null == commanderPrecons) {
             commanderPrecons = new StorageBase<>("Commander Precon decks", new PreconDeck.Reader(new File(ForgeConstants.COMMANDER_PRECON_DIR)) {
