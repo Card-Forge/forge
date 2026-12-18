@@ -3,9 +3,9 @@ package forge.screens.home.rogue;
 import forge.ImageCache;
 import forge.ImageKeys;
 import forge.deck.CardPool;
-import forge.deck.Deck;
 import forge.game.card.Card;
 import forge.game.card.CardView;
+import forge.gamemodes.rogue.CodexHelper;
 import forge.gamemodes.rogue.RogueConfig;
 import forge.gamemodes.rogue.RoguePlanebound;
 import forge.gamemodes.rogue.RoguePlaneboundType;
@@ -169,18 +169,8 @@ public class NodePlaneboundPanel extends NodePanel implements ImageFetcher.Callb
 
   void attachCommanderPreview(RoguePreviewPopup preview) {
     commanderPreview = preview;
-    preview.attachCards(lblPlaneboundName, () -> {
-      if (!isFaceUp) {
-        return List.of();
-      }
-      try {
-        Deck deck = RogueConfig.loadPlaneboundDeck(((NodePlanebound) node).getRoguePlanebound());
-        return deck == null ? List.of() : deck.getCommanders();
-      } catch (RuntimeException e) {
-        Logger.warn(e, "Could not load commander preview for {}", lblPlaneboundName.getText());
-        return List.of();
-      }
-    });
+    preview.attachCards(lblPlaneboundName, () -> isFaceUp
+        ? CodexHelper.getPlaneboundCommanders(((NodePlanebound) node).getRoguePlanebound()) : List.of());
 
     lblPlaneboundName.addMouseListener(new MouseAdapter() {
       @Override

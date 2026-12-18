@@ -102,7 +102,8 @@ class NodeBazaarHelper {
                 return List.of();
             }
 
-            boolean rerollEnabled = selCtx.rerollLabel != null && currentRun.hasEnoughGold(selCtx.rerollCost);
+            boolean rerollEnabled = selCtx.rerollLabel != null && paidRerollCount < selCtx.maxRerolls
+                && currentRun.hasEnoughGold(selCtx.rerollCost);
             CodexHelper.recordBazaarInventory(currentRun, inventory);
             answer = showBazaar(inventory, currentRun, bazaarCtx, selCtx.rerollLabel, selCtx.rerollCost, rerollEnabled,
                 selectedBazaarTab);
@@ -111,10 +112,8 @@ class NodeBazaarHelper {
 
             rerollRequested = rerollEnabled && answer.reroll();
             if (rerollRequested) {
-                if (selCtx.rerollCost > 0) {
-                    currentRun.spendGold(selCtx.rerollCost);
-                    paidRerollCount++;
-                }
+                currentRun.spendGold(selCtx.rerollCost);
+                paidRerollCount++;
                 RogueEffectComposite.INSTANCE.onCardOfferReroll(selCtx.rerollCost, currentRun);
             }
         } while (rerollRequested);

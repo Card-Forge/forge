@@ -155,6 +155,7 @@ public class MapStage extends GameStage {
 
     public void disposeWorld() {
         Forge.safeDispose(gdxWorld);
+        gdxWorld = null; // double dispose crashes in native code so we have to be careful not to call this twice
     }
 
     public void addMapActor(MapObject obj, MapActor newActor) {
