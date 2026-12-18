@@ -24,7 +24,7 @@ public abstract class CustomKeyword extends KeywordInstance<CustomKeyword> {
     protected Keyword variantOf;
 
     public String getTitle() {
-        return reader.displayName;
+        return applyTokensToDisplayName(reader.displayName);
     }
 
     protected void initialize(String original0, Keyword keyword0, String details, Reader reader) {
@@ -47,7 +47,7 @@ public abstract class CustomKeyword extends KeywordInstance<CustomKeyword> {
     }
 
     protected String formatReminderText() {
-        return reader.reminderText;
+        return applyTokensToReminderText(reader.reminderText);
     }
 
     @Override
@@ -79,6 +79,11 @@ public abstract class CustomKeyword extends KeywordInstance<CustomKeyword> {
     }
 
     @Override
+    public boolean isModifiable() {
+        return reader.modifiable;
+    }
+
+    @Override
     public void createTraits(Card host, boolean intrinsic) {
         this.setHostCard(host);
         this.setIntrinsic(intrinsic);
@@ -96,15 +101,15 @@ public abstract class CustomKeyword extends KeywordInstance<CustomKeyword> {
 
             this.setSVars(Map.of());
             for (Map.Entry<String, String> v : reader.getVariables().entrySet()) {
-                String value = applyTokensToText(v.getValue());
+                String value = applyTokensToTraits(v.getValue());
                 this.setSVar(v.getKey(), value);
             }
             for (String r : reader.getReplacements())
-                this.addReplacement(ReplacementHandler.parseReplacement(applyTokensToText(r), host, intrinsic, this));
+                this.addReplacement(ReplacementHandler.parseReplacement(applyTokensToTraits(r), host, intrinsic, this));
             for (String s : reader.getStaticAbilities())
-                this.addStaticAbility(StaticAbility.create(applyTokensToText(s), host, host.getCurrentState(), intrinsic));
+                this.addStaticAbility(StaticAbility.create(applyTokensToTraits(s), host, host.getCurrentState(), intrinsic));
             for (String t : reader.getTriggers())
-                this.addTrigger(TriggerHandler.parseTrigger(applyTokensToText(t), host, intrinsic, this));
+                this.addTrigger(TriggerHandler.parseTrigger(applyTokensToTraits(t), host, intrinsic, this));
             this.addAbilities(host, reader.abilities, intrinsic);
 
         } catch (Exception e) {
@@ -125,15 +130,28 @@ public abstract class CustomKeyword extends KeywordInstance<CustomKeyword> {
     }
 
     public String applyTokensToText(String text) {
-        text = text.replaceAll("KEYWORDNAME", reader.displayName);
-        text = text.replaceAll("REMINDERTEXT", "(" + formatReminderText() + ")");
         return text;
+    }
+
+    public String applyTokensToTraits(String text) {
+        text = text.replaceAll("KEYWORDNAME", getTitle());
+        text = text.replaceAll("REMINDERTEXT", "(" + formatReminderText() + ")");
+        return applyTokensToText(text);
+    }
+
+    public String applyTokensToDisplayName(String text) {
+        return applyTokensToText(text);
+    }
+
+    public String applyTokensToReminderText(String text) {
+        text = text.replaceAll("KEYWORDNAME", getTitle());
+        return applyTokensToText(text);
     }
 
     public final void addAbilities(final Card card, final Iterable<String> abilities, boolean intrinsic) {
         for (String rawAbility : abilities) {
             try {
-                final SpellAbility intrinsicAbility = AbilityFactory.getAbility(applyTokensToText(rawAbility), card, this);
+                final SpellAbility intrinsicAbility = AbilityFactory.getAbility(applyTokensToTraits(rawAbility), card, this);
                 this.addSpellAbility(intrinsicAbility);
                 intrinsicAbility.setIntrinsic(intrinsic);
                 intrinsicAbility.setCardState(card.getCurrentState());
@@ -205,6 +223,7 @@ public abstract class CustomKeyword extends KeywordInstance<CustomKeyword> {
         private String type;
         private boolean isMultipleRedundant = false;
         private boolean listKeyword = true;
+        private boolean modifiable = false;
         private String variantOf;
         private String reminderText;
         private final List<String> abilities = new ArrayList<>();
@@ -277,6 +296,7 @@ public abstract class CustomKeyword extends KeywordInstance<CustomKeyword> {
                 case "Type": type = value; break;
                 case "IsMultipleRedundant": isMultipleRedundant = Boolean.parseBoolean(value); break;
                 case "ListKeyword": listKeyword = Boolean.parseBoolean(value); break;
+                case "Modifiable": modifiable = Boolean.parseBoolean(value); break;
                 case "VariantOf": variantOf = value; break;
                 case "T": triggers.add(value); break;
                 case "A": abilities.add(value); break;

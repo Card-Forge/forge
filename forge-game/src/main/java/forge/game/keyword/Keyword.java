@@ -224,6 +224,7 @@ public enum Keyword {
     SimpleCustom("SimpleCustom", CustomSimpleKeyword.class, false, ""),
     WithCostCustom("WithCostCustom", CustomKeywordWithCost.class, false, ""),
     WithAmountCustom("WithAmountCustom", CustomKeywordWithAmount.class, false, ""),
+    WithTypeCustom("WithTypeCustom", CustomKeywordWithType.class, false, ""),
     ;
 
     protected final Class<? extends KeywordInstance<?>> type;
@@ -341,6 +342,9 @@ public enum Keyword {
     }
 
     public static Keyword smartValueOf(String value) {
+        if (value == null) {
+            return UNDEFINED;
+        }
         for (final Keyword v : Keyword.values()) {
             if (v.displayName.equalsIgnoreCase(value)) {
                 return v;
@@ -382,6 +386,8 @@ public enum Keyword {
                     type = WithCostCustom;
                 } else if (reader.getType().equals("KeywordWithAmount")) {
                     type = WithAmountCustom;
+                } else if (reader.getType().equals("KeywordWithType")) {
+                    type = WithTypeCustom;
                 }
                 keywordMap.put(reader.getName(), new ImmutablePair<>(type,  reader));
             } catch (Exception e) {

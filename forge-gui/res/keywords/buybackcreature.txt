@@ -4,6 +4,6 @@ Type:KeywordWithCost
 IsMultipleRedundant:False
 ListKeyword:False
 VariantOf:Buyback
-R:Event$ Moved | ValidCard$ Card.Self | Origin$ Stack | Destination$ Battlefield | ValidCause$ Spell.Self+Buyback | ReplaceWith$ DBReturn | Description$ KEYWORDNAME KEYWORDSIMPlECOSTSTRING REMINDERTEXT
+R:Event$ Moved | ValidCard$ Card.Self | Origin$ Stack | Destination$ Battlefield | ValidCause$ Spell.Self+Buyback | ReplaceWith$ DBReturn | Description$ KEYWORDNAME KEYWORDSIMPLECOSTSTRING REMINDERTEXT
 SVar:DBReturn:DB$ ChangeZone | Defined$ Self | Origin$ Stack | Destination$ Hand
 ReminderText:You may pay an additional %s as you cast this spell. If you do, put this card into your hand as it resolves.

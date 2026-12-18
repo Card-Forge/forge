@@ -2476,7 +2476,7 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
                 if (sb.length() != 0) {
                     sb.append("\r\n");
                 }
-                sb.append(keyword);
+                sb.append(inst.getTitle());
                 if (!printedKW.contains(keyword) && !inst.getReminderText().isEmpty()) {
                     sb.append(" (").append(inst.getReminderText()).append(")");
                     printedKW.add(keyword);
@@ -3204,7 +3204,7 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
                 if (sb.length() != 0) {
                     sb.append("\r\n");
                 }
-                sb.append(keyword);
+                sb.append(inst.getTitle());
                 if (!inst.getReminderText().isEmpty()) {
                     sb.append(" (").append(inst.getReminderText()).append(")");
                 }
@@ -5596,7 +5596,7 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
                     trait.changeText();
                 }
             } else {
-                final String newtxt = AbilityUtils.applyKeywordTextChangeEffects(oldtxt, getChangedTextColorWords(), getChangedTextTypeWords());
+                final String newtxt = AbilityUtils.applyKeywordTextChangeEffects(oldtxt, getChangedTextColorWords(), getChangedTextTypeWords(), kw);
                 if (!newtxt.equals(oldtxt)) {
                     KeywordInterface newKw = Keyword.getInstance(newtxt);
                     newKw.createTraits(this, true);

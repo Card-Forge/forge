@@ -38,6 +38,7 @@ public interface KeywordInterface extends Cloneable, IHasSVars, ICardTraitChange
     default boolean isVariantOf(Keyword keyword) { return keyword == getKeyword(); }
     default boolean isVariant() { return false; }
     default Keyword getVariantOf() { return null; }
+    default boolean isModifiable() { return false; }
 
     default void createTraits(final Card host, final boolean intrinsic) {
         createTraits(host, intrinsic, false);
