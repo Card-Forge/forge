@@ -177,6 +177,19 @@ public class RoguePreviewPopup {
         popup.setFocusableWindowState(false);
         popup.setBackground(previewPanel.getBackground());
         popup.setContentPane(previewPanel);
+        popup.getGlassPane().addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent e) {
+                if (watchedZoom != null) {
+                    watchedZoom.closeZoom();
+                }
+            }
+        });
+        popup.getGlassPane().addMouseWheelListener(e -> {
+            if (e.getWheelRotation() > 0 && watchedZoom != null) {
+                watchedZoom.closeZoom();
+            }
+        });
         popup.pack();
         popup.setLocation(x, y);
         popup.setVisible(true);
@@ -244,7 +257,13 @@ public class RoguePreviewPopup {
         watchedZoom = zoom;
         hideTimer.stop();
         zoomWatchTimer.start();
-        popup.setVisible(false);
+
+        if (popup.getGraphicsConfiguration().getDevice()
+                .isWindowTranslucencySupported(WindowTranslucency.TRANSLUCENT)) {
+            // Zero opacity can disable mouse event handling on some platforms.
+            popup.setOpacity(0.01f);
+        }
+        popup.getGlassPane().setVisible(true);
     }
 
     private void scheduleHide() {
@@ -287,8 +306,12 @@ public class RoguePreviewPopup {
 
         zoomWatchTimer.stop();
         watchedZoom = null;
-        if (popup != null && activeSourceComponent != null && activeSourceComponent.isShowing()) {
-            popup.setVisible(true);
+        if (popup != null && activeSourceComponent != null
+                && activeSourceComponent.isShowing()) {
+            popup.getGlassPane().setVisible(false);
+            if (popup.getOpacity() < 1.0f) {
+                popup.setOpacity(1.0f);
+            }
             scheduleHide();
         } else {
             hideNow();
