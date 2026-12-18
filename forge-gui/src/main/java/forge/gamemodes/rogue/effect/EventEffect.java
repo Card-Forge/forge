@@ -9,6 +9,7 @@ import forge.gamemodes.rogue.path.NodeChest;
 import forge.card.CardRulesPredicates;
 import forge.item.PaperCard;
 import forge.item.PaperCardPredicates;
+import forge.util.Localizer;
 import forge.util.MyRandom;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -1313,7 +1314,11 @@ public enum EventEffect implements RogueEffect {
     public String getDisplayName() { return displayName; }
 
     @Override
-    public String getRawDescription() { return formatEffectCardDescription(description); }
+    public String getRawDescription() {
+        String localized = Localizer.getInstance().getMessageorUseDefault(
+            "rogue.eventEffect." + name() + ".description", description);
+        return formatEffectCardDescription(localized);
+    }
 
     @Override
     public String getEffectCardReference() { return effectCardReference; }

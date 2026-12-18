@@ -136,14 +136,14 @@ class NodeEventHelper {
             return NodeFlowOutcome.DO_NOT_COMPLETE_NODE;
         }
 
-        showEventResult(choice, ctx);
+        showEventResult(event, choice, ctx);
         showNpcDialogs(npcContexts);
         return NodeFlowOutcome.COMPLETE_NODE;
     }
 
-    private void showEventResult(RogueEvent.EventChoice choice, EffectResultContext ctx) {
+    private void showEventResult(RogueEvent event, RogueEvent.EventChoice choice, EffectResultContext ctx) {
         flow.decisions().showResult(ResultKind.EVENT, Localizer.getInstance().getMessage("lblRogueEventCompleted"),
-            getEventResultText(choice, ctx), buildNodeResultSections(ctx));
+            getEventResultText(event, choice, ctx), buildNodeResultSections(ctx));
     }
 
     private void showNpcDialogs(List<NPCContext> contexts) {
@@ -167,10 +167,10 @@ class NodeEventHelper {
         return sections;
     }
 
-    private String getEventResultText(RogueEvent.EventChoice choice, EffectResultContext ctx) {
+    private String getEventResultText(RogueEvent event, RogueEvent.EventChoice choice, EffectResultContext ctx) {
         if (ctx.resultTextOverride != null) {
             return ctx.resultTextOverride;
         }
-        return choice.resultText();
+        return event.getChoiceResultText(choice);
     }
 }

@@ -2,6 +2,8 @@ package forge.gamemodes.rogue.npc;
 
 import com.google.common.collect.ImmutableList;
 import forge.gamemodes.rogue.RogueMetaProgress;
+import forge.util.Localizer;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -308,7 +310,7 @@ public enum TeferiEncounter implements NPCEncounter {
 
     @Override
     public NPCContext onBetweenRuns(RogueMetaProgress progress) {
-        List<String> storyTextChunks = getStoryTextChunks();
+        List<String> storyTextChunks = getJournalText();
         if (!storyTextChunks.isEmpty()) {
             if (this == MEETING_TEFERI && progress.getProgressionTotalRunsStarted() > 0) {
                 progress.setNPCLevel(getNpc().id, getFirstFutureStoryLevel(progress));
@@ -326,11 +328,20 @@ public enum TeferiEncounter implements NPCEncounter {
     }
 
     public String getTitle() {
-        return title;
+        return localize("title", title);
     }
 
     public List<String> getJournalText() {
-        return List.copyOf(getStoryTextChunks());
+        List<String> chunks = getStoryTextChunks();
+        List<String> translated = new ArrayList<>(chunks.size());
+        for (int index = 0; index < chunks.size(); index++) {
+            translated.add(localize("story." + index, chunks.get(index)));
+        }
+        return List.copyOf(translated);
+    }
+
+    private String localize(String field, String fallback) {
+        return Localizer.getInstance().getMessageorUseDefault("rogue.story." + name() + "." + field, fallback);
     }
 
     protected List<String> getStoryTextChunks() {

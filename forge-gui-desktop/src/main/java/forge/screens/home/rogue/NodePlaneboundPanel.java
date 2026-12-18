@@ -103,6 +103,9 @@ public class NodePlaneboundPanel extends NodePanel implements ImageFetcher.Callb
 
     // Store the plane card for zoom functionality
     currentPlaneCard = planeCard;
+    if (isFaceUp) {
+      showPlaneRulesTooltip();
+    }
 
     // Add mouse wheel listener for zoom (only for face-up cards)
     addMouseWheelListener(e -> {
@@ -167,6 +170,14 @@ public class NodePlaneboundPanel extends NodePanel implements ImageFetcher.Callb
     add(pnlLifeRow);
   }
 
+  private void showPlaneRulesTooltip() {
+    if (currentPlaneCard != null) {
+      String rules = CodexHelper.getPlaneRulesText(currentPlaneCard)
+          .replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\n", "<br>");
+      cardImage.setToolTipText("<html><div width='300'>" + rules + "</div></html>");
+    }
+  }
+
   void attachCommanderPreview(RoguePreviewPopup preview) {
     commanderPreview = preview;
     preview.attachCards(lblPlaneboundName, () -> isFaceUp
@@ -214,6 +225,7 @@ public class NodePlaneboundPanel extends NodePanel implements ImageFetcher.Callb
 
   private void revealPlanebound() {
     isFaceUp = true;
+    showPlaneRulesTooltip();
     if (revealImage != null) {
       cardImage.setItem(revealImage);
     }
