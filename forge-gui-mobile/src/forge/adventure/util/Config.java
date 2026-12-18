@@ -627,7 +627,7 @@ public class Config {
             }
 
             File[] dckFiles = dir.listFiles((d, name) -> name.toLowerCase().endsWith(".dck"));
-            if (dckFiles == null || dckFiles.length == 0) {
+            if (dckFiles == null) {
                 return false;
             }
 
@@ -668,6 +668,10 @@ public class Config {
                         decks.add(new AbstractMap.SimpleImmutableEntry<>(precon.getName().replace("[", "[["), () -> new Deck(precon)));
                     }
                 }
+            }
+            // a plane folder may hold no files of its own and still offer the shared precons
+            if (setMap.isEmpty()) {
+                return false;
             }
             for (List<Map.Entry<String, Supplier<Deck>>> decks : setMap.values()) {
                 decks.sort(Map.Entry.comparingByKey());
