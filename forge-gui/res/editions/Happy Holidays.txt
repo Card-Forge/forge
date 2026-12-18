@@ -30,6 +30,8 @@ TokensCode=HHO
 23 M Seasonal Sequels @Adrián Rodríguez Pérez
 24 M Eggnogger's 'Stache @Arif Wijaya
 25 R Cheer @Alexandr Leskinen
+26 R Feldon's Candy Cane @Chuck Lukacs
+26p M Heroes of Bloomburrow @Christina Kraus
 
 [tokens]
 21★ c_a_treasure_sac @Rachta Lin

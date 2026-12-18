@@ -1,13 +1,13 @@
 [metadata]
 Name=Ruthless Regiment
+Description=Overpower opponents with brand-new mechanic from Ikoria: Lair of Behemoths—mutate!
+Set=C20
+Image=ruthless_regiment.png
 [shop]
 WinsToUnlock=0
 Credits=5000
 MinDifficulty=0
 MaxDifficulty=5
-Description=Overpower opponents with brand-new mechanic from Ikoria: Lair of Behemoths—mutate!
-Set=C20
-Image=ruthless_regiment.png
 [commander]
 1 Jirina Kudro+|C20
 [main]

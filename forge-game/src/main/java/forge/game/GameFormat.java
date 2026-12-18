@@ -811,17 +811,16 @@ public class GameFormat implements Comparable<GameFormat> {
         public Set<GameFormat> getAllFormatsOfDeck(Deck deck) {
             return getAllFormatsOfDeck(deck, false);
         }
-
         public Set<GameFormat> getAllFormatsOfDeck(Deck deck, Boolean exhaustive) {
             SortedSet<GameFormat> result = new TreeSet<>();
             Set<FormatSubType> coveredTypes = new HashSet<>();
             CardPool allCards = deck.getAllCardsInASinglePool();
             for (GameFormat gf : reverseDateOrdered) {
-                if (gf.getFormatType().equals(FormatType.DIGITAL) && !exhaustive){
+                if (gf.getFormatType().equals(FormatType.DIGITAL) && !exhaustive) {
                     //exclude Digital formats from lists for now
                     continue;
                 }
-                if (gf.getFormatSubType().equals(FormatSubType.COMMANDER)){
+                if (gf.getFormatSubType().equals(FormatSubType.COMMANDER)) {
                     //exclude Commander format as other deck checks are not performed here
                     continue;
                 }
