@@ -565,6 +565,25 @@ public class VPlayerPanel extends FContainer {
             setSelectedTab(tabs.get(selected));
     }
 
+    public void setPreviousSelectedTab() {
+        final int numTabs = tabs.size();
+        final int total = numTabs + extraTab.displayAreas.size();
+        if (total <= 0) {
+            return;
+        }
+        selected--;
+        if (selected >= 0 && selected < numTabs && tabs.get(selected) == commandTab) { selected--; }
+        if (selected < 0 || selected >= total) {
+            selected = total - 1;
+        }
+        if (selected >= numTabs) {
+            extraTab.setActiveZoneByIndex(selected - numTabs);
+            setSelectedTab(extraTab);
+        } else {
+            setSelectedTab(tabs.get(selected));
+        }
+    }
+
     public void closeSelectedTab() {
         if (selectedTab != null) {
             selectedTab.setDisplayVisible(false);
@@ -2444,6 +2463,10 @@ public class VPlayerPanel extends FContainer {
             }
             if (keyCode == Input.Keys.BUTTON_R1) {
                 setNextSelectedTab(false);
+                return true;
+            }
+            if (keyCode == Input.Keys.BUTTON_Z) {
+                setPreviousSelectedTab();
                 return true;
             }
         }

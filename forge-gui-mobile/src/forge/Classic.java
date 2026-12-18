@@ -40,6 +40,7 @@ public class Classic {
                     }
                 }
             }
+            forge.gamepad.GamepadCursor.draw(Forge.getGraphics());
             //update here
             if (Forge.needsUpdate) {
                 if (Forge.getAssets().manager().update(16))
