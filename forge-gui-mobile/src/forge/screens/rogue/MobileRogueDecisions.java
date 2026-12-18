@@ -157,6 +157,11 @@ class MobileRogueDecisions implements RogueDecisions {
     }
 
     @Override
+    public void setRunLoading(boolean loading) {
+        RogueController.get().setRunLoading(loading);
+    }
+
+    @Override
     public void mapChanged(RogueRun run) {
         run.getPath().revealVisible(run);
         FThreads.invokeInEdtLater(() -> {

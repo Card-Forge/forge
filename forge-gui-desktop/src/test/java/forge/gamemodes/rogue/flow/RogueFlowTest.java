@@ -56,7 +56,7 @@ import org.testng.annotations.Test;
 
 public class RogueFlowTest extends AITest {
     /** Calls that only tell the client to redraw, left out of {@link #asked}. */
-    private static final Set<String> REDRAWS = Set.of("mapChanged", "runStarted", "showTutorial");
+    private static final Set<String> REDRAWS = Set.of("mapChanged", "runStarted", "showTutorial", "setRunLoading");
 
     private final List<String> asked = new ArrayList<>();
     private final Map<String, Deque<Function<Object[], Object>>> script = new HashMap<>();

@@ -2195,6 +2195,8 @@ public class ComputerUtilCard {
             return new AiAbilityDecision(0, AiPlayDecision.TargetingFailed);
         }
 
+        // reset move here
+        sa.resetTargets();
         CardCollection threatenedTargets = CardLists.getTargetableCards(ai.getCardsIn(ZoneType.Battlefield), sa);
         threatenedTargets = ComputerUtil.getSafeTargets(ai, sa, threatenedTargets);
         threatenedTargets.retainAll(objects);
