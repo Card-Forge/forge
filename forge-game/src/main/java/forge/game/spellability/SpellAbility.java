@@ -2180,12 +2180,14 @@ public abstract class SpellAbility extends CardTraitBase implements ISpellAbilit
                 }
                 if (targetingPlayer == null) {
                     // nobody to choose the targets, so they cannot be chosen
+                    clearAllTargets();
                     return false;
                 }
                 // don't set targeting player when forceful target,
                 // "targeting player controls" should not be reset when the spell is copied
                 currentAbility.setTargetingPlayer(targetingPlayer);
                 if (!targetingPlayer.getController().chooseTargetsFor(currentAbility)) {
+                    clearAllTargets();
                     return false;
                 }
             }
@@ -2201,6 +2203,7 @@ public abstract class SpellAbility extends CardTraitBase implements ISpellAbilit
         if (!StaticAbilityMustTarget.meetsMustTargetRestriction(this)) {
             String message = Localizer.getInstance().getMessage("lblInvalidTargetSpecification");
             getActivatingPlayer().getController().notifyOfValue(null, null, message);
+            clearAllTargets();
             return false;
         }
 
@@ -2212,6 +2215,11 @@ public abstract class SpellAbility extends CardTraitBase implements ISpellAbilit
             if (isDividedAsYouChoose()) {
                 this.dividedValue = AbilityUtils.calculateAmount(getHostCard(), this.getParam("DividedAsYouChoose"), this);
             }
+        }
+    }
+    public final void clearAllTargets() {
+        for (SpellAbility sa = this; sa != null; sa = sa.getSubAbility()) {
+            sa.clearTargets();
         }
     }
 
