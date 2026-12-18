@@ -14,6 +14,8 @@ import forge.gamemodes.rogue.path.NodePlanebound;
 import forge.gamemodes.rogue.path.RoguePath;
 import forge.gamemodes.rogue.path.RoguePathNode;
 import forge.screens.FScreen;
+import forge.sound.SoundEffectType;
+import forge.sound.SoundSystem;
 import forge.toolbox.FDisplayObject;
 import forge.toolbox.FScrollPane;
 import java.lang.ref.WeakReference;
@@ -330,17 +332,17 @@ public class RogueMapView extends FScrollPane {
         }
     }
 
-    private static WeakReference<RogueRun> facesRun = new WeakReference<>(null);
+    private static WeakReference<RoguePath> facesPath = new WeakReference<>(null);
     private static final Set<Integer> faceUp = new HashSet<>();
     private static final Map<Integer, Float> turning = new HashMap<>();
 
     /**
-     * How far plane index has turned face up, 0 to 1. A plane the map has not shown face up before in this run turns
-     * over the first time it is drawn so; the first look at a run shows its planes as they are.
+     * How far plane index has turned face up, 0 to 1. Newly revealed planes turn over the first time they are drawn.
+     * The first look at a path shows its planes as they are.
      */
     private float turned(int index, boolean down) {
-        if (facesRun.get() != run) {
-            facesRun = new WeakReference<>(run);
+        if (facesPath.get() != path) {
+            facesPath = new WeakReference<>(path);
             faceUp.clear();
             turning.clear();
             for (int i = 0; i < path.getNodeCount(); i++) {
@@ -353,10 +355,23 @@ public class RogueMapView extends FScrollPane {
             return 0;
         }
         if (faceUp.add(index)) {
+            RoguePath revealPath = path;
             float delay = 0.15f * turning.size();
             turning.put(index, 0f);
-            RogueMotion.play(delay + 0.5f, t -> turning.put(index, Math.max(0, (t * (delay + 0.5f) - delay) / 0.5f)),
-                () -> turning.remove(index));
+            RogueMotion.play(delay + 0.5f, t -> {
+                if (facesPath.get() != revealPath) {
+                    return;
+                }
+                float progress = Math.max(0, (t * (delay + 0.5f) - delay) / 0.5f);
+                Float previous = turning.put(index, progress);
+                if (previous != null && previous == 0f && progress > 0f && t < 1f) {
+                    SoundSystem.instance.play(SoundEffectType.FlipCard, SoundEffectType.FlipCard.isSynced());
+                }
+            }, () -> {
+                if (facesPath.get() == revealPath) {
+                    turning.remove(index);
+                }
+            });
         }
         return turning.getOrDefault(index, 1f);
     }
