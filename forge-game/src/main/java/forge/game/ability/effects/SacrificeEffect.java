@@ -92,15 +92,29 @@ public class SacrificeEffect extends SpellAbilityEffect {
         final boolean remSacrificed = sa.hasParam("RememberSacrificed");
         final boolean optional = sa.hasParam("Optional");
         Map<AbilityKey, Object> params = AbilityKey.newMap();
-        CardZoneTable zoneMovements = AbilityKey.addCardZoneTableParams(params, sa);
+        // a shared table is only usable if it knows the last state from before any of its moves
+        final CardZoneTable sharedTable = sa.getChangeZoneTable();
+        final boolean useZoneTable = sharedTable != null && sharedTable.getLastStateBattlefield() != CardCollection.EMPTY;
+        final CardZoneTable zoneMovements;
+        if (useZoneTable) {
+            zoneMovements = sharedTable;
+            AbilityKey.addCardZoneTableParams(params, zoneMovements);
+        } else {
+            zoneMovements = AbilityKey.addCardZoneTableParams(params, sa);
+        }
+        final CardCollection leftBattlefield = new CardCollection();
 
         // a self-sacrifice names no other card: the host is the sacrificed card and is shown once, as the host
         if (valid.equals("Self") && game.getZoneOf(host) != null) {
             if (host.getController().equals(activator) && game.getZoneOf(host).is(ZoneType.Battlefield) &&
                     (!optional || activator.getController().confirmAction(sa, null,
                         Localizer.getInstance().getMessage("lblDoYouWantSacrificeThis", host.getDisplayName()), host, null))) {
-                if (game.getAction().sacrifice(new CardCollection(host), sa, true, params) != null && remSacrificed) {
-                    host.addRemembered(host);
+                CardCollectionView sacrificed = game.getAction().sacrifice(new CardCollection(host), sa, true, params);
+                if (sacrificed != null) {
+                    leftBattlefield.addAll(sacrificed);
+                    if (remSacrificed) {
+                        host.addRemembered(host);
+                    }
                 }
             }
         } else {
@@ -157,12 +171,16 @@ public class SacrificeEffect extends SpellAbilityEffect {
                 if (destroy) {
                     for (Card sac : choosenToSacrifice) {
                         Card lKICopy = zoneMovements.getLastStateBattlefield().get(sac);
-                        if (game.getAction().destroy(sac, sa, true, params) && remSacrificed) {
-                            host.addRemembered(lKICopy);
+                        if (game.getAction().destroy(sac, sa, true, params)) {
+                            leftBattlefield.add(sac);
+                            if (remSacrificed) {
+                                host.addRemembered(lKICopy);
+                            }
                         }
                     }
                 } else {
                     for (Card sac : game.getAction().sacrifice(choosenToSacrifice, sa, true, params)) {
+                        leftBattlefield.add(sac);
                         Card lKICopy = zoneMovements.getLastStateBattlefield().get(sac);
                         if (sa.isKeyword(Keyword.DEVOUR)) {
                             host.addDevoured(lKICopy);
@@ -184,7 +202,14 @@ public class SacrificeEffect extends SpellAbilityEffect {
             }
         }
 
-        zoneMovements.triggerChangesZoneAll(game, sa);
+        if (useZoneTable) {
+            // the shared table triggers once all parts are done, keep these LTB triggers active until then
+            for (Card c : leftBattlefield) {
+                game.getTriggerHandler().registerActiveLTBTrigger(zoneMovements.getLastStateBattlefield().get(c));
+            }
+        } else {
+            zoneMovements.triggerChangesZoneAll(game, sa);
+        }
     }
 
     @Override
