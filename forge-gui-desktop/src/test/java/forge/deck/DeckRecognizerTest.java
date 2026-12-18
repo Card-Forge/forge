@@ -3471,4 +3471,47 @@ public class DeckRecognizerTest extends CardMockTestCase {
         assertEquals(unsupportedCard.getType(), TokenType.UNSUPPORTED_CARD);
     }
 
+    @Test
+    void testBlankLineClosesInferredCommanderSection() {
+        DeckRecognizer recognizer = new DeckRecognizer();
+        recognizer.setAllowedDeckSections(Arrays.asList(DeckSection.Main, DeckSection.Commander));
+
+        String[] cardList = new String[] { "1 Anowon, the Ruin Thief", // no header: inferred Commander
+                "", // blank line ends the inferred Commander section
+                "1 Sliver Overlord", // commander candidate, but belongs to Main
+                "4x Incinerate|ICE",
+        };
+
+        List<Token> parsedTokens = recognizer.parseCardList(cardList);
+        assertEquals(parsedTokens.size(), 5);
+
+        assertTrue(parsedTokens.get(0).isDeckSection());
+        assertEquals(parsedTokens.get(0).getText(), DeckSection.Commander.name());
+        assertEquals(parsedTokens.get(1).getCard().getName(), "Anowon, the Ruin Thief");
+        assertEquals(parsedTokens.get(1).getTokenSection(), DeckSection.Commander);
+
+        assertTrue(parsedTokens.get(2).isDeckSection());
+        assertEquals(parsedTokens.get(2).getText(), DeckSection.Main.name());
+        assertEquals(parsedTokens.get(3).getCard().getName(), "Sliver Overlord");
+        assertEquals(parsedTokens.get(3).getTokenSection(), DeckSection.Main);
+        assertEquals(parsedTokens.get(4).getTokenSection(), DeckSection.Main);
+    }
+
+    @Test
+    void testBlankLineDoesNotCloseExplicitCommanderSection() {
+        DeckRecognizer recognizer = new DeckRecognizer();
+        recognizer.setAllowedDeckSections(Arrays.asList(DeckSection.Main, DeckSection.Commander));
+
+        String[] cardList = new String[] { "Commander",
+                "1 Anowon, the Ruin Thief",
+                "",
+                "1 Sliver Overlord", // explicit header still in effect
+        };
+
+        List<Token> parsedTokens = recognizer.parseCardList(cardList);
+        assertEquals(parsedTokens.size(), 3);
+        assertEquals(parsedTokens.get(2).getCard().getName(), "Sliver Overlord");
+        assertEquals(parsedTokens.get(2).getTokenSection(), DeckSection.Commander);
+    }
+
 }

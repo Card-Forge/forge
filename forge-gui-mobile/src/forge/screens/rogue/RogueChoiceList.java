@@ -3,33 +3,54 @@ package forge.screens.rogue;
 import com.badlogic.gdx.utils.Align;
 import forge.Graphics;
 import forge.assets.FSkinImage;
+import forge.gamemodes.rogue.PreviewReference;
 import forge.toolbox.FContainer;
+import forge.util.Localizer;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.IntConsumer;
 import java.util.function.IntPredicate;
 
-/** Choices as tiles. One that cannot be taken is dashed, with a lock and its reason. A tap takes a choice. */
+/** Choices as tiles. One that cannot be taken is dashed, with a lock and its reason. A tap selects a choice. */
 public class RogueChoiceList extends RogueScrollPane {
-    /** reason is null when the choice can be taken. effectCard names the effect card its text mentions, or is null. */
-    public record Choice(String title, String text, String reason, String effectCard) { }
+    /** reason is null when the choice can be taken. effectCard and previewReferences may be null. */
+    public record Choice(String title, String text, String reason, String effectCard, List<PreviewReference> previewReferences) { }
 
     private final List<Tile> tiles = new ArrayList<>();
     private final float minHeight;
     private final IntPredicate chosen;
+    private final RogueButton done;
+    private int selected = -1;
 
-    /** minHeight is in units. */
+    /** minHeight is in units. A single choice is selected by tapping, then accepted with Done. */
     public RogueChoiceList(List<Choice> choices, float minHeight, IntConsumer onChoose) {
-        this(choices, minHeight, onChoose, i -> false);
+        this(choices, minHeight, onChoose, null);
     }
 
-    /** chosen marks the choices picked so far, for a question that takes several. */
+    /** chosen marks caller-managed selections; null uses a single selection and a Done button. */
     public RogueChoiceList(List<Choice> choices, float minHeight, IntConsumer onChoose, IntPredicate chosen) {
         this.minHeight = minHeight;
-        this.chosen = chosen;
-        for (int i = 0; i < choices.size(); i++) {
-            tiles.add(add(new Tile(choices.get(i), i, onChoose)));
+        this.chosen = chosen == null ? i -> selected == i : chosen;
+        done = chosen == null ? new RogueButton(Localizer.getInstance().getMessage("lblDone"), null, RogueButton.State.MAIN, () -> {
+            if (selected >= 0) {
+                onChoose.accept(selected);
+            }
+        }) : null;
+        if (done != null) {
+            done.setVisible(false);
         }
+        IntConsumer select = done == null ? onChoose : i -> {
+            selected = i;
+            done.setVisible(true);
+        };
+        for (int i = 0; i < choices.size(); i++) {
+            tiles.add(add(new Tile(choices.get(i), i, select)));
+        }
+    }
+
+    /** The confirmation button for a single choice; null for caller-managed selections. */
+    RogueButton doneButton() {
+        return done;
     }
 
     @Override
@@ -56,6 +77,7 @@ public class RogueChoiceList extends RogueScrollPane {
             this.index = index;
             this.onChoose = onChoose;
             this.text = add(new RogueText(choice.text(), choice.effectCard(), 1, choice.reason() == null ? RogueLook.INK : RogueLook.SOFT));
+            this.text.setPreviewReferences(choice.previewReferences());
         }
 
         float preferredHeight(float w) {
@@ -83,12 +105,17 @@ public class RogueChoiceList extends RogueScrollPane {
             float u = RogueLook.unit();
             float w = getWidth();
             boolean no = choice.reason() != null;
+            boolean picked = !no && chosen.test(index);
             if (no) {
                 RogueLook.dashTile(g, 0, 0, w, getHeight());
             } else {
-                RogueLook.tile(g, 0, 0, w, getHeight(), chosen.test(index));
+                RogueLook.tile(g, 0, 0, w, getHeight(), picked);
             }
-            RogueLook.fit(g, choice.title(), 8 * u, 3 * u, 1.15f, no ? RogueLook.SOFT : RogueLook.DEEP, w - 16 * u, Align.left);
+            RogueLook.fit(g, choice.title(), 8 * u, 3 * u, 1.15f, no ? RogueLook.SOFT : RogueLook.DEEP,
+                w - (picked ? 34 : 16) * u, Align.left);
+            if (picked) {
+                RogueLook.item(g, "OK", w - 23 * u, 2 * u, 15 * u);
+            }
             if (no) {
                 float ry = text.getBottom() + u;
                 RogueLook.skin(g, FSkinImage.LOCK, 8 * u, ry, 12 * u);

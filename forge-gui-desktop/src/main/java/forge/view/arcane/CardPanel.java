@@ -60,6 +60,7 @@ import forge.game.zone.ZoneType;
 import forge.gui.CardContainer;
 import forge.gui.FThreads;
 import forge.gui.GuiBase;
+import forge.interfaces.IGameController;
 import forge.item.PaperCard;
 import forge.localinstance.properties.ForgeConstants;
 import forge.localinstance.properties.ForgeConstants.CounterDisplayType;
@@ -122,6 +123,7 @@ public class CardPanel extends SkinnedPanel implements CardContainer, IDisposabl
     private OutlinedLabel cardIdText;
     private boolean displayEnabled = true;
     private boolean ghost; // faded stand-in for a card this permanent holds in exile
+    private boolean dimmed;
     private boolean isAnimationPanel;
     private int cardXOffset, cardYOffset, cardWidth, cardHeight;
     private boolean isSelected;
@@ -271,6 +273,10 @@ public class CardPanel extends SkinnedPanel implements CardContainer, IDisposabl
     }
     public final void setDisplayEnabled(final boolean displayEnabled0) {
         displayEnabled = displayEnabled0;
+    }
+
+    public final void setDimmed(final boolean dimmed0) {
+        dimmed = dimmed0;
     }
 
     public int getGroupCount() {
@@ -467,8 +473,8 @@ public class CardPanel extends SkinnedPanel implements CardContainer, IDisposabl
         }
 
         boolean nonselectable = matchUI.isSelecting() && !matchUI.isSelectable(getCard());
-        // if selecting, darken non-selectable cards
-        if (nonselectable) {
+        // darken non-selectable cards while selecting, and panels explicitly dimmed
+        if (nonselectable || dimmed) {
             boolean noBorderPref = !isPreferenceEnabled(FPref.UI_RENDER_BLACK_BORDERS);
             boolean cardImgHasAlpha = imagePanel != null && imagePanel.getSrcImage() != null && imagePanel.getSrcImage().getColorModel().hasAlpha();
             final int cornerSize = noBorderPref && !cardImgHasAlpha ? 0 : Math.max(4, Math.round(cardWidth * CardPanel.ROUNDED_CORNER_SIZE));
@@ -736,6 +742,7 @@ public class CardPanel extends SkinnedPanel implements CardContainer, IDisposabl
         int abiY = cardWidth < 200 ? cardYOffset + 25 : cardYOffset + 50;
         hasFlash = false;
         if (!showAbilityIcons()) {
+            drawIgnoredForAutoPass(g, abiX, abiY, abiScale);
             return;
         }
         if (ZoneType.Battlefield.equals(card.getZone())) {
@@ -750,12 +757,22 @@ public class CardPanel extends SkinnedPanel implements CardContainer, IDisposabl
                             && (abilityText.contains("and as though it has flash")))) {
                     hasFlash = !card.isFaceDown() && ((!ZoneType.Library.equals(card.getZone()) && !ZoneType.Hand.equals(card.getZone())) || matchUI.mayView(card));
                     if (hasFlash) {
-                        FSkin.drawImage(g, FSkin.getImage(FSkinProp.IMG_ABILITY_FLASH), cardXOffset + (cardWidth / 2) + (cardWidth / 3), cardWidth < 200 ? cardYOffset + 25 : cardYOffset + 50, cardWidth / 7, cardWidth / 7);
+                        FSkin.drawImage(g, FSkin.getImage(FSkinProp.IMG_ABILITY_FLASH), abiX, abiY, abiScale, abiScale);
+                        abiY += abiSpace;
                 }
             }
         }
+        drawIgnoredForAutoPass(g, abiX, abiY, abiScale);
         if (ghost) {
             drawGhostOverlay(g);
+        }
+    }
+
+    /** Drawn below the keyword icons, and even when they are hidden, so the mark is never lost. */
+    private void drawIgnoredForAutoPass(final Graphics g, final int x, final int y, final int size) {
+        final IGameController controller = matchUI.getGameController();
+        if (controller != null && controller.getYieldController().isIgnoredForAutoPass(card.getId())) {
+            FSkin.drawImage(g, FSkin.getImage(FSkinProp.IMG_IGNORED_FOR_AUTO_PASS), x, y, size, size);
         }
     }
 

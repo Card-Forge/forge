@@ -5,6 +5,7 @@ import java.util.Map;
 import java.util.Set;
 
 import forge.ai.simulation.ComboPlan;
+import forge.ai.simulation.DeckPlan;
 import forge.game.GameEntity;
 import forge.game.ability.ApiType;
 import forge.game.card.Card;
@@ -143,7 +144,7 @@ public final class NamedDiscard {
         }
         ComboPlan plan = ComboPlan.EMPTY;
         try {
-            plan = forge.ai.simulation.DeckPlan.forSetting("auto", opp).combos;
+            plan = DeckPlan.forSetting("auto", opp).combos;
         } catch (final RuntimeException e) {
             // no plan for this deck: the copies and the cost decide
         }

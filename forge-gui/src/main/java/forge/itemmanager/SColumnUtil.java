@@ -273,6 +273,7 @@ public final class SColumnUtil {
         colDefs.add(ColumnDef.DECK_COLOR);
         colDefs.add(ColumnDef.DECK_FORMAT);
         colDefs.add(ColumnDef.DECK_EDITION);
+        colDefs.add(ColumnDef.DECK_DATE);
         if (includeBracket) {
             colDefs.add(ColumnDef.DECK_BRACKET);
         }
