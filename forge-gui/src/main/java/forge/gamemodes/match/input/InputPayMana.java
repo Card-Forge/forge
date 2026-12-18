@@ -238,6 +238,7 @@ public abstract class InputPayMana extends InputSyncronizedBase {
         }
 
         final SpellAbility chosen;
+        boolean usePaymentColors = true;
 
         if (chosenAbility == null) {
             Map<SpellAbilityView, SpellAbility> abilitiesMap = new LinkedHashMap<>(); // keeps the card's ability order for the prompt
@@ -245,7 +246,8 @@ public abstract class InputPayMana extends InputSyncronizedBase {
 
             boolean guessAbilityWithRequiredColors = true;
             int amountOfMana = -1;
-            for (SpellAbility ma : getAllManaAbilities(card)) {
+            final List<SpellAbility> manaAbilities = getAllManaAbilities(card);
+            for (SpellAbility ma : manaAbilities) {
                 ma.setActivatingPlayer(player);
 
                 if (!ma.isManaAbilityFor(saPaidFor, colorCanUse)) { continue; }
@@ -268,7 +270,15 @@ public abstract class InputPayMana extends InputSyncronizedBase {
             }
 
             if (abilitiesMap.isEmpty()) {
-                return false;
+                if (manaAbilities.isEmpty() || getController().getGui().isLibgdxPort()) {
+                    return false;
+                }
+                // Desktop clicks can float mana for another ability, such as a filter.
+                for (final SpellAbility ma : manaAbilities) {
+                    abilitiesMap.put(ma.getView(), ma);
+                }
+                guessAbilityWithRequiredColors = false;
+                usePaymentColors = false;
             }
 
             // Store some information about color costs to help with any mana choices
@@ -331,7 +341,9 @@ public abstract class InputPayMana extends InputSyncronizedBase {
             chosen = chosenAbility;
         }
 
-        ColorSet colors = ColorSet.fromMask(0 == colorNeeded ? colorCanUse : colorNeeded);
+        final ColorSet colors = usePaymentColors
+                ? ColorSet.fromMask(0 == colorNeeded ? colorCanUse : colorNeeded)
+                : ColorSet.C;
 
         // Filter the colors for the express choice so that only actually producible colors can be chosen
         int producedColorMask = 0;
