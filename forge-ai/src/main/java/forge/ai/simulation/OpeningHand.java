@@ -11,6 +11,7 @@ import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import forge.ai.ComputerUtilCard;
 import forge.ai.ManaSourceAllocation;
 import forge.card.MagicColor;
 import forge.card.mana.ManaAtom;
@@ -569,7 +570,7 @@ public final class OpeningHand {
         int lands = 0;
         final List<ManaUnit> mana = new ArrayList<>();
         for (final Card c : kept) {
-            if ((c.isLand() && CardPredicates.LANDS_PRODUCING_MANA.test(c)) || (isMdfcLand(c) && isManaLand(c))) {
+            if (isDredgeManaLand(c)) {
                 lands++;
                 addLandMana(mana, c, kept);
             }
@@ -663,6 +664,9 @@ public final class OpeningHand {
     }
 
     static byte producedColors(final Card land) {
+        if (isUnchosenChosenTypeLand(land)) {
+            return MagicColor.ALL_COLORS;
+        }
         byte colors = 0;
         final Iterable<SpellAbility> abilities = isMdfcLand(land)
                 ? land.getState(CardStateName.Backside).getManaAbilities() : land.getManaAbilities();
@@ -676,6 +680,9 @@ public final class OpeningHand {
 
     /** The colours a library land could make after it is drawn, with other remaining lands available to enable it. */
     public static byte potentialProducedColors(final Card land, final Player ai, final CardCollectionView possibleLands) {
+        if (isUnchosenChosenTypeLand(land)) {
+            return MagicColor.ALL_COLORS;
+        }
         byte colors = 0;
         final CardCollection around = new CardCollection();
         around.addAll(possibleLands);
@@ -1980,7 +1987,20 @@ public final class OpeningHand {
         if (isMdfcLand(c)) {
             return !c.getState(CardStateName.Backside).getManaAbilities().isEmpty();
         }
-        return c.isLand() && (CardPredicates.LANDS_PRODUCING_MANA.test(c) || fetchesLand(c));
+        return c.isLand() && (CardPredicates.LANDS_PRODUCING_MANA.test(c) || fetchesLand(c)
+                || isUnchosenChosenTypeLand(c));
+    }
+
+    /** A land whose future basic land type supplies its mana ability after the type is chosen as it enters. */
+    private static boolean isUnchosenChosenTypeLand(final Card c) {
+        return c != null && c.isLand() && !c.hasChosenType() && c.getManaAbilities().isEmpty()
+                && ComputerUtilCard.becomesChosenBasicLandType(c);
+    }
+
+    /** The land sources the Dredge one-lander exception can actually use (fetch lands still need a separate search). */
+    static boolean isDredgeManaLand(final Card c) {
+        return (c.isLand() && (CardPredicates.LANDS_PRODUCING_MANA.test(c) || isUnchosenChosenTypeLand(c)))
+                || (isMdfcLand(c) && isManaLand(c));
     }
 
     /** A modal double-faced card with a land on its back (Agadeem's Awakening): a land drop as well as a spell. */

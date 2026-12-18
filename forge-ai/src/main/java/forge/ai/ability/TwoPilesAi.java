@@ -25,7 +25,7 @@ public class TwoPilesAi extends SpellAbilityAi {
             zone = ZoneType.smartValueOf(sa.getParam("Zone"));
         }
 
-        final String valid = sa.getParamOrDefault("ValidCards", "");
+        final String valid = sa.getParamOrDefault("ValidCards", "Card");
 
         final Player opp = AiAttackController.choosePreferredDefenderPlayer(ai);
 

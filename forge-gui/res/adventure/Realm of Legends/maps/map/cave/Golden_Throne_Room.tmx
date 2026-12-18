@@ -79,7 +79,7 @@
 				{
 					&quot;name&quot;: &quot;The guilds are broken.&quot;,
                     &quot;text&quot;: &quot;'HELL YEAH! LET'S PARTYYYYYYY!!!!!!!'&quot;,
-					&quot;action&quot;: [ { &quot;deleteMapObject&quot;: -1 },
+					&quot;action&quot;: [{&quot;setQuestFlag&quot;: {&quot;key&quot;: &quot;RoL_Quest102_TurnedIn&quot;, &quot;val&quot;: 1}},  { &quot;deleteMapObject&quot;: -1 },
                     {&quot;grantRewards&quot;: [
 		      {&quot;type&quot;: &quot;item&quot;, &quot;count&quot;: 1, &quot;itemName&quot;: &quot;Token of Gold&quot;},
 		      {&quot;type&quot;: &quot;gold&quot;, &quot;count&quot;: 10000},
@@ -94,7 +94,7 @@
 					&quot;text&quot;: &quot;'The gods of my home plane of Theros came together cursed me. Everything I touch turns to gold. EVERYTHING. But if you killed them all...'&quot;,
 					&quot;options&quot;: [ { &quot;name&quot;: &quot;You'd be free of the curse?&quot;,
 					&quot;text&quot;: &quot;'That's the hope. There are two temples of Nyx here in the wastes. Kill all ten gods within and show me the cloaks and prayerbooks they once had and I'll give you more gold than you'll know what to do with - plus one piece of specially enchanted gold.'&quot;,
-					&quot;options&quot;: [ { &quot;name&quot;: &quot;Deicide, here we come.&quot; } ]
+					&quot;options&quot;: [ { &quot;name&quot;: &quot;Deicide, here we come.&quot;, &quot;action&quot;: [{&quot;issueQuest&quot;: &quot;102&quot;}] } ]
 					 }]
 				},
                 {
