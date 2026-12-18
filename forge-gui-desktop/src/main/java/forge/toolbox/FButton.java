@@ -57,6 +57,7 @@ public class FButton extends SkinnedButton implements ILocalRepaint, IButton {
     private boolean allImagesPresent = false;
     private boolean toggle = false;
     private boolean hovered = false;
+    private boolean showAsDefault = false;
     private final AlphaComposite disabledComposite = AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.25f);
     private KeyAdapter klEnter;
 
@@ -155,7 +156,7 @@ public class FButton extends SkinnedButton implements ILocalRepaint, IButton {
             imgM = FSkin.getIcon(FSkinProp.IMG_BTN_OVER_CENTER);
             imgR = FSkin.getIcon(FSkinProp.IMG_BTN_OVER_RIGHT);
         }
-        else if (isFocusOwner()) {
+        else if (isFocusOwner() || showAsDefault) {
             imgL = FSkin.getIcon(FSkinProp.IMG_BTN_FOCUS_LEFT);
             imgM = FSkin.getIcon(FSkinProp.IMG_BTN_FOCUS_CENTER);
             imgR = FSkin.getIcon(FSkinProp.IMG_BTN_FOCUS_RIGHT);
@@ -179,6 +180,15 @@ public class FButton extends SkinnedButton implements ILocalRepaint, IButton {
 
         super.setEnabled(b0);
         repaintSelf();
+    }
+
+    /** Draw the button as focused while focus is elsewhere, for a button that Enter presses from another component. */
+    public void setShowAsDefault(final boolean b0) {
+        showAsDefault = b0;
+        if (isEnabled() && !isToggled()) {
+            resetImg();
+            repaintSelf();
+        }
     }
 
     /**
