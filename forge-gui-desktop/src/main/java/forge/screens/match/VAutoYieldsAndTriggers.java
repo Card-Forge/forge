@@ -5,6 +5,7 @@ import java.text.Collator;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -13,14 +14,16 @@ import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 
 import forge.Singletons;
+import forge.game.card.CardView;
+import forge.gamemodes.match.YieldUpdate;
 import forge.gui.UiCommand;
 import forge.player.AutoYieldStore;
 import forge.toolbox.FButton;
 import forge.toolbox.FCheckBox;
 import forge.toolbox.FList;
-import forge.toolbox.FOptionPane;
 import forge.toolbox.FScrollPane;
 import forge.toolbox.FTextField;
+import forge.trackable.TrackableTypes;
 import forge.util.Localizer;
 import forge.view.FDialog;
 
@@ -33,6 +36,7 @@ public class VAutoYieldsAndTriggers extends FDialog {
     private static final String YIELD_PREFIX = "[" + Localizer.getInstance().getMessage("lblYield") + "] ";
     private static final String ACCEPT_PREFIX = "[" + Localizer.getInstance().getMessage("lblAlwaysYes") + "] ";
     private static final String DECLINE_PREFIX = "[" + Localizer.getInstance().getMessage("lblAlwaysNo") + "] ";
+    private static final String IGNORED_PREFIX = "[" + Localizer.getInstance().getMessage("lblIgnored") + "] ";
 
     /** Sort by the post-tag substring so same-card entries sit adjacent regardless of tag. */
     private static final Comparator<String> ENTRY_COMPARATOR = (a, b) -> {
@@ -43,6 +47,8 @@ public class VAutoYieldsAndTriggers extends FDialog {
 
     private final FButton btnOk;
     private final FButton btnRemove;
+    private final FButton btnSelectIgnored;
+    private final Map<String, Integer> ignoredCardIds = new HashMap<>();
     private final FTextField filterField;
     private final FList<String> lstEntries;
     private final FScrollPane listScroller;
@@ -65,6 +71,12 @@ public class VAutoYieldsAndTriggers extends FDialog {
         for (final Map.Entry<String, AutoYieldStore.TriggerDecision> e : matchUI.getGameController().getYieldController().getAutoTriggers()) {
             String prefix = e.getValue() == AutoYieldStore.TriggerDecision.ACCEPT ? ACCEPT_PREFIX : DECLINE_PREFIX;
             allEntries.add(prefix + e.getKey());
+        }
+        for (final int cardId : matchUI.getGameController().getYieldController().getIgnoredForAutoPass()) {
+            final CardView card = matchUI.getGameView().getTracker().getObj(TrackableTypes.CardViewType, cardId);
+            final String entry = IGNORED_PREFIX + (card == null ? "" : card.getName() + " ") + "(" + cardId + ")";
+            ignoredCardIds.put(entry, cardId);
+            allEntries.add(entry);
         }
         Collections.sort(allEntries, ENTRY_COMPARATOR);
         visibleEntries = new ArrayList<>(allEntries);
@@ -117,9 +129,17 @@ public class VAutoYieldsAndTriggers extends FDialog {
             } else if (selected.startsWith(DECLINE_PREFIX)) {
                 String key = selected.substring(DECLINE_PREFIX.length());
                 matchUI.getGameController().setTriggerDecision(key, AutoYieldStore.TriggerDecision.ASK, abilityScope);
+            } else if (ignoredCardIds.containsKey(selected)) {
+                matchUI.getGameController().sendYieldUpdate(new YieldUpdate.IgnoreForAutoPass(ignoredCardIds.get(selected), false));
+                matchUI.repaintCardOverlays();
             }
             VAutoYieldsAndTriggers.this.revalidate();
             lstEntries.repaint();
+        });
+        btnSelectIgnored = new FButton(Localizer.getInstance().getMessage("lblSelectIgnoredCards"));
+        btnSelectIgnored.setCommand((UiCommand) () -> {
+            setVisible(false);
+            matchUI.getGameController().sendYieldUpdate(new YieldUpdate.ChooseIgnoredCards());
         });
         if (!allEntries.isEmpty()) {
             lstEntries.setSelectedIndex(0);
@@ -141,6 +161,7 @@ public class VAutoYieldsAndTriggers extends FDialog {
         add(chkDisableYields, x, y, yieldChkSize.width, chkHeight);
         add(chkDisableTriggers, x + yieldChkSize.width + PADDING, y, trigChkSize.width, chkHeight);
         y += chkHeight + PADDING;
+        add(btnSelectIgnored, x, y, BUTTON_WIDTH + 50, BUTTON_HEIGHT);
         x = w - 2 * BUTTON_WIDTH - PADDING;
         add(btnOk, x, y, BUTTON_WIDTH, BUTTON_HEIGHT);
         x += BUTTON_WIDTH + PADDING;
@@ -168,6 +189,7 @@ public class VAutoYieldsAndTriggers extends FDialog {
         if (s.startsWith(YIELD_PREFIX)) return s.substring(YIELD_PREFIX.length());
         if (s.startsWith(ACCEPT_PREFIX)) return s.substring(ACCEPT_PREFIX.length());
         if (s.startsWith(DECLINE_PREFIX)) return s.substring(DECLINE_PREFIX.length());
+        if (s.startsWith(IGNORED_PREFIX)) return s.substring(IGNORED_PREFIX.length());
         return s;
     }
 
@@ -187,15 +209,9 @@ public class VAutoYieldsAndTriggers extends FDialog {
         }
     }
 
+    /** Opens even when empty, because it is where cards are picked to ignore. */
     public void showDialog() {
-        if (!allEntries.isEmpty()) {
-            setVisible(true);
-            dispose();
-        } else {
-            FOptionPane.showMessageDialog(
-                    Localizer.getInstance().getMessage("lblNoActiveAutoYieldOrTrigger"),
-                    Localizer.getInstance().getMessage("lblNoAutoYieldOrTrigger"),
-                    FOptionPane.INFORMATION_ICON);
-        }
+        setVisible(true);
+        dispose();
     }
 }

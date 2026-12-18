@@ -592,6 +592,7 @@ public enum FSkinProp {
     IMG_ABILITY_WARD           (new int[] {84, 658, 80, 80}, PropType.ABILITY),
     IMG_ABILITY_WITHER         (new int[] {2, 658, 80, 80}, PropType.ABILITY),
     IMG_ABILITY_VIGILANCE      (new int[] {2, 412, 80, 80}, PropType.ABILITY),
+    IMG_IGNORED_FOR_AUTO_PASS  (new int[] {412, 576, 80, 80}, PropType.ABILITY),
     //Hexproof From
     IMG_ABILITY_HEXPROOF_R       (new int[] {2, 494, 80, 80}, PropType.ABILITY),
     IMG_ABILITY_HEXPROOF_G       (new int[] {412, 412, 80, 80}, PropType.ABILITY),

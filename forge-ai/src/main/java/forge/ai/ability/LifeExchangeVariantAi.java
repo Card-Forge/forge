@@ -51,6 +51,8 @@ public class LifeExchangeVariantAi extends SpellAbilityAi {
             if (ComputerUtil.waitForBlocking(sa))
                 return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
 
+            // drop the target chosen the last time this ability was looked at
+            sa.resetTargets();
             for (Player op : ai.getOpponents()) {
                 // if oppoent can't be targeted, or it can't lose life, try another one
                 if (!op.canBeTargetedBy(sa) || !op.canLoseLife())

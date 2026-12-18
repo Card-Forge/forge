@@ -138,7 +138,7 @@
    <properties>
     <property name="dialog">[
 {
-   &quot;text&quot;: &quot;Buzzing, chittering, and chirping fill the hive, an unsettling cacaphony made worse by the fact every surface of the hive and even the very air are all thick with  tiny but countless crawling and flying things.&quot;,
+   &quot;text&quot;: &quot;Buzzing, chittering, and chirping fill the hive, an unsettling cacaphony made worse by the fact every surface of the hive and even the very air are all thick with tiny but countless crawling and flying things.&quot;,
    &quot;options&quot;: [{
       &quot;name&quot;: &quot;(Continue)&quot;, &quot;action&quot;: [{&quot;deleteMapObject&quot;:-1}]}]
 }

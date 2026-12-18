@@ -59,7 +59,7 @@ Gone but not forgotten.&quot;,
 				{
 					&quot;name&quot;: &quot;The five families have fallen.&quot;,
                     &quot;text&quot;: &quot;'Your actions will bring a new dawn of justice to my people. I thank you.'&quot;,
-					&quot;action&quot;: [ { &quot;deleteMapObject&quot;: -1 },
+					&quot;action&quot;: [{&quot;setQuestFlag&quot;: {&quot;key&quot;: &quot;RoL_Quest104_TurnedIn&quot;, &quot;val&quot;: 1}},  { &quot;deleteMapObject&quot;: -1 },
                     {&quot;grantRewards&quot;: [
 		      {&quot;type&quot;: &quot;item&quot;, &quot;count&quot;: 1, &quot;itemName&quot;: &quot;Hero's Heirloom&quot;},
                         {&quot;type&quot;: &quot;card&quot;, &quot;count&quot;: 1, &quot;cardName&quot;: &quot;Elspeth Resplendent&quot;},
@@ -77,7 +77,7 @@ Gone but not forgotten.&quot;,
 					&quot;text&quot;: &quot;'Long ago, Phyrexians invaded Capenna. They killed almost everyone on the plane. The survivors piled into the last city, named New Capenna. But demons soon took it over, making it a place of crime and fear.'&quot;,
 					&quot;options&quot;: [ { &quot;name&quot;: &quot;So what do you need me to do?&quot;,
 					&quot;text&quot;: &quot;'In each biome, one member of the five families has a headquarters. Defeat each crime lord and show me their items as proof of your victory and I'll reward you.'&quot;,
-					&quot;options&quot;: [ { &quot;name&quot;: &quot;I'll get to work then.&quot; } ]
+					&quot;options&quot;: [ { &quot;name&quot;: &quot;I'll get to work then.&quot;, &quot;action&quot;: [{&quot;issueQuest&quot;: &quot;104&quot;}] } ]
 					 }]
 				},
                 {

@@ -2,6 +2,7 @@
 
 # Planes
 Aretopolis
+Kharasha Foothills
 Norn's Seedcore
 Pools of Becoming
 Stairs to Infinity

@@ -430,6 +430,13 @@ public class Game {
         return lostPlayers;
     }
 
+    /** For a copy of a game: the player left the original game, whose state the copy already holds, so nothing else happens. */
+    public void markPlayerAsLeft(Player p) {
+        p.setHasLost(true);
+        ingamePlayers.remove(p);
+        lostPlayers.add(p);
+    }
+
     /**
      * Gets the players who are still fighting to win, in turn order.
      */
