@@ -73,6 +73,9 @@ public final class CardRules implements ICardCharacteristics {
 
         // Android doesn't support toUnmodifiableList
         allFaces = Arrays.stream(faces).filter(Objects::nonNull).collect(Collectors.toList());
+        if (splitType == CardSplitType.Transform && mainPart instanceof CardFace && otherPart instanceof CardFace) {
+            ((CardFace) otherPart).setFrontFace((CardFace) mainPart);
+        }
 
         aiHints = cah;
         meldWith = "";
