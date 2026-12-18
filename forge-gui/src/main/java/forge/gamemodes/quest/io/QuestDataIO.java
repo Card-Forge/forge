@@ -17,16 +17,6 @@
  */
 package forge.gamemodes.quest.io;
 
-import com.thoughtworks.xstream.XStream;
-import com.thoughtworks.xstream.converters.Converter;
-import com.thoughtworks.xstream.converters.MarshallingContext;
-import com.thoughtworks.xstream.converters.UnmarshallingContext;
-import com.thoughtworks.xstream.converters.enums.EnumMapConverter;
-import com.thoughtworks.xstream.io.HierarchicalStreamReader;
-import com.thoughtworks.xstream.io.HierarchicalStreamWriter;
-import com.thoughtworks.xstream.security.NoTypePermission;
-import com.thoughtworks.xstream.security.NullPermission;
-import com.thoughtworks.xstream.security.PrimitiveTypePermission;
 import forge.StaticData;
 import forge.card.CardEdition;
 import forge.deck.CardPool;
@@ -43,17 +33,14 @@ import forge.item.*;
 import forge.localinstance.properties.ForgeConstants;
 import forge.model.FModel;
 import forge.util.FileUtil;
-import forge.util.IgnoringXStream;
 import forge.util.ItemPool;
-import forge.util.XmlUtil;
+import forge.util.xml.XmlConverter;
+import forge.util.xml.XmlReader;
+import forge.util.xml.XmlSerializer;
+import forge.util.xml.XmlWriter;
 import org.apache.commons.lang3.StringUtils;
 import org.w3c.dom.*;
-import org.xml.sax.InputSource;
-import org.xml.sax.SAXException;
 
-import javax.xml.parsers.DocumentBuilder;
-import javax.xml.parsers.DocumentBuilderFactory;
-import javax.xml.parsers.ParserConfigurationException;
 import java.io.*;
 import java.lang.reflect.Field;
 import java.nio.file.Files;
@@ -83,40 +70,32 @@ public class QuestDataIO {
      * @param isIgnoring the is ignoring
      * @return the serializer
      */
-    protected static XStream getSerializer(final boolean isIgnoring) {
-        final XStream xStream = isIgnoring ? new IgnoringXStream() : new XStream();
-        // clear out existing permissions and set our own
-        xStream.addPermission(NoTypePermission.NONE);
-        // allow some basics
-        xStream.addPermission(NullPermission.NULL);
-        xStream.addPermission(PrimitiveTypePermission.PRIMITIVES);
-        xStream.allowTypeHierarchy(String.class);
-        xStream.allowTypeHierarchy(QuestData.class);
-        xStream.allowTypeHierarchy(HashMap.class);
-        xStream.allowTypeHierarchy(Deck.class);
-        xStream.allowTypeHierarchy(DeckGroup.class);
-        xStream.allowTypeHierarchy(EnumMap.class);
-        xStream.allowTypeHierarchy(QuestItemType.class);
+    protected static XmlSerializer getSerializer() {
+        final XmlSerializer xs = new XmlSerializer();
+        // only these types may be created from a save file
+        xs.allowTypeHierarchy(QuestData.class);
+        xs.allowTypeHierarchy(Deck.class);
+        xs.allowTypeHierarchy(DeckGroup.class);
+        xs.allowTypeHierarchy(QuestItemType.class);
         // allow any type from the same package
-        xStream.allowTypesByWildcard(new String[] {
-                QuestDataIO.class.getPackage().getName()+".*",
+        xs.allowTypesByWildcard(
+                QuestDataIO.class.getPackage().getName() + ".*",
                 "forge.gamemodes.quest.data.*"
-        });
-        xStream.registerConverter(new ItemPoolToXml());
-        xStream.registerConverter(new DeckToXml());
-        xStream.registerConverter(new DraftTournamentToXml());
-        xStream.registerConverter(new GameFormatQuestToXml());
-        xStream.registerConverter(new QuestModeToXml());
-        xStream.registerConverter(new EnumMapConverter(xStream.getMapper()));
-        xStream.autodetectAnnotations(true);
-        xStream.alias("CardPool", ItemPool.class);
-        xStream.alias("DeckSection", CardPool.class);
+        );
+        xs.registerConverter(new ItemPoolToXml());
+        xs.registerConverter(new DeckToXml());
+        xs.registerConverter(new DraftTournamentToXml());
+        xs.registerConverter(new GameFormatQuestToXml());
+        xs.registerConverter(new QuestModeToXml());
+        xs.processAnnotations(QuestItemType.class);
+        xs.alias("CardPool", ItemPool.class);
+        xs.alias("DeckSection", CardPool.class);
 
         // alias for renamed quest data
-        xStream.aliasPackage("forge.quest", "forge.gamemodes.quest");
-        xStream.alias("forge.quest.data.item.QuestItemType", QuestItemType.class);
+        xs.aliasPackage("forge.quest", "forge.gamemodes.quest");
+        xs.readAlias("forge.quest.data.item.QuestItemType", QuestItemType.class);
 
-        return xStream;
+        return xs;
     }
 
     /**
@@ -129,24 +108,15 @@ public class QuestDataIO {
      * @return {@link forge.gamemodes.quest.data.QuestData}
      */
     public static QuestData loadData(final File xmlSaveFile) throws IOException {
-        QuestData data;
-        final StringBuilder xml = new StringBuilder();
+        final QuestData data;
+        final Document document;
 
-        try (GZIPInputStream zin = new GZIPInputStream(Files.newInputStream(xmlSaveFile.toPath()));
-             InputStreamReader reader = new InputStreamReader(zin)) {
-            final char[] buf = new char[1024];
-            while (reader.ready()) {
-                final int len = reader.read(buf);
-                if (len == -1) {
-                    break;
-                } // when end of stream was reached
-                xml.append(buf, 0, len);
-            }
+        try (GZIPInputStream zin = new GZIPInputStream(Files.newInputStream(xmlSaveFile.toPath()))) {
+            document = XmlSerializer.parse(zin);
         }
 
-        String bigXML = xml.toString();
         try {
-            data = (QuestData) QuestDataIO.getSerializer(true).fromXML(bigXML);
+            data = QuestDataIO.getSerializer().fromXml(document.getDocumentElement(), QuestData.class);
         } catch(Exception ex) {
             // Attempt to auto restore?
             throw new IOException(ex);
@@ -154,7 +124,7 @@ public class QuestDataIO {
 
         if (data.getVersionNumber() != QuestData.CURRENT_VERSION_NUMBER) {
             try {
-                QuestDataIO.updateSaveFile(data, bigXML, xmlSaveFile.getName().replace(".dat", ""));
+                QuestDataIO.updateSaveFile(data, document, xmlSaveFile.getName().replace(".dat", ""));
             }
             catch (final Exception e) {
                 throw new IOException(e);
@@ -179,20 +149,13 @@ public class QuestDataIO {
      *
      * @param newData
      *            a {@link forge.gamemodes.quest.data.QuestData} object.
-     * @param input
-     *            a {@link java.lang.String} object.
-     * @throws ParserConfigurationException
+     * @param document
+     *            the parsed save file.
      * @throws IOException
-     * @throws SAXException
      * @throws NoSuchFieldException
      * @throws IllegalAccessException
      */
-    private static void updateSaveFile(final QuestData newData, final String input, String filename) throws ParserConfigurationException, SAXException, IOException, IllegalAccessException, NoSuchFieldException {
-        final DocumentBuilder builder = DocumentBuilderFactory.newInstance().newDocumentBuilder();
-        final InputSource is = new InputSource();
-        is.setCharacterStream(new StringReader(input));
-        final Document document = builder.parse(is);
-
+    private static void updateSaveFile(final QuestData newData, final Document document, String filename) throws IOException, IllegalAccessException, NoSuchFieldException {
         final int saveVersion = newData.getVersionNumber();
 
         if (saveVersion < 3) {
@@ -300,7 +263,7 @@ public class QuestDataIO {
                 }
             }
 
-            final XStream xs = QuestDataIO.getSerializer(true);
+            final XmlSerializer xs = QuestDataIO.getSerializer();
 
             QuestDataIO.setFinalField(QuestAssets.class, "credits", qS, Integer.parseInt(document.getElementsByTagName("credits").item(0).getTextContent()));
             QuestDataIO.setFinalField(QuestAssets.class, "cardPool", qS, QuestDataIO.readAsset(xs, document, "cardPool", ItemPool.class));
@@ -388,17 +351,10 @@ public class QuestDataIO {
 
     }
 
-    @SuppressWarnings("unchecked")
-    private static <T> T readAsset(final XStream xs, final Document doc, final String tagName, final Class<T> clasz) {
+    private static <T> T readAsset(final XmlSerializer xs, final Document doc, final String tagName, final Class<T> clasz) {
         final NodeList nn = doc.getElementsByTagName(tagName);
         final Node n = nn.item(0);
-
-        final Attr att = doc.createAttribute("resolves-to");
-        att.setValue(clasz.getCanonicalName());
-        n.getAttributes().setNamedItem(att);
-
-        final String xmlData = XmlUtil.nodeToString(n);
-        return (T) xs.fromXML(xmlData);
+        return xs.fromXmlAs((Element) n, clasz);
     }
 
     /**
@@ -411,7 +367,7 @@ public class QuestDataIO {
      */
     public static synchronized void saveData(final QuestData qd) {
         try {
-            final XStream xStream = QuestDataIO.getSerializer(false);
+            final XmlSerializer xStream = QuestDataIO.getSerializer();
 
             final File f = new File(ForgeConstants.QUEST_SAVE_DIR, qd.getName());
             //Copy the save file in case the save fails
@@ -425,32 +381,31 @@ public class QuestDataIO {
         }
     }
 
-    private static void savePacked(final String f, final XStream xStream, final QuestData qd) throws IOException {
+    private static void savePacked(final String f, final XmlSerializer xStream, final QuestData qd) throws IOException {
         try(
             final BufferedOutputStream bout = new BufferedOutputStream(Files.newOutputStream(Paths.get(f)));
             final GZIPOutputStream zout = new GZIPOutputStream(bout)) {
-            xStream.toXML(qd, zout);
+            xStream.toXml(qd, zout);
             zout.flush();
         }
     }
 
     @SuppressWarnings("unused") // used only for debug purposes
-    private static void saveUnpacked(final String f, final XStream xStream, final QuestData qd) throws IOException {
+    private static void saveUnpacked(final String f, final XmlSerializer xStream, final QuestData qd) throws IOException {
         try(final BufferedOutputStream boutUnp = new BufferedOutputStream(Files.newOutputStream(Paths.get(f)))) {
-            xStream.toXML(qd, boutUnp);
+            xStream.toXml(qd, boutUnp);
             boutUnp.flush();
         }
     }
 
-    private static class GameFormatQuestToXml implements Converter {
-        @SuppressWarnings("rawtypes")
+    private static class GameFormatQuestToXml implements XmlConverter<Object> {
         @Override
-        public boolean canConvert(final Class clasz) {
+        public boolean canConvert(final Class<?> clasz) {
             return clasz.equals(GameFormatQuest.class);
         }
 
         @Override
-        public void marshal(final Object source, final HierarchicalStreamWriter writer, final MarshallingContext context) {
+        public void write(final Object source, final XmlWriter writer) {
 
             writer.startNode("format");
             GameFormatQuest format = (GameFormatQuest) source;
@@ -472,7 +427,7 @@ public class QuestDataIO {
         }
 
         @Override
-        public Object unmarshal(final HierarchicalStreamReader reader, final UnmarshallingContext context) {
+        public Object read(final XmlReader reader) {
             reader.moveDown();
             String name = reader.getAttribute("name");
             String unlocksUsed = reader.getAttribute("unlocksUsed");
@@ -507,38 +462,35 @@ public class QuestDataIO {
         }
     }
 
-    private static class QuestModeToXml implements Converter {
-        @SuppressWarnings("rawtypes")
+    private static class QuestModeToXml implements XmlConverter<Object> {
         @Override
-        public boolean canConvert(final Class clasz) {
+        public boolean canConvert(final Class<?> clasz) {
             return clasz.equals(QuestMode.class);
         }
 
         @Override
-        public void marshal(final Object source, final HierarchicalStreamWriter writer, final MarshallingContext context) {
+        public void write(final Object source, final XmlWriter writer) {
             QuestMode mode = (QuestMode) source;
             String sMode = mode.toString();
             writer.setValue(sMode);
         }
 
         @Override
-        public Object unmarshal(final HierarchicalStreamReader reader, final UnmarshallingContext context) {
+        public Object read(final XmlReader reader) {
             final String value = reader.getValue();
             return QuestMode.smartValueOf(value, QuestMode.Classic);
         }
     }
 
-    private static class DraftTournamentToXml implements Converter {
+    private static class DraftTournamentToXml implements XmlConverter<Object> {
 
-        @SuppressWarnings("rawtypes")
         @Override
-        public boolean canConvert(Class type) {
+        public boolean canConvert(Class<?> type) {
             return type.equals(QuestEventDraftContainer.class);
         }
 
         @Override
-        public void marshal(Object source, HierarchicalStreamWriter writer,
-                MarshallingContext context) {
+        public void write(final Object source, final XmlWriter writer) {
 
             QuestEventDraftContainer drafts = (QuestEventDraftContainer) source;
 
@@ -615,8 +567,7 @@ public class QuestDataIO {
         }
 
         @Override
-        public Object unmarshal(HierarchicalStreamReader reader,
-                UnmarshallingContext context) {
+        public Object read(final XmlReader reader) {
 
             QuestEventDraftContainer output = new QuestEventDraftContainer();
 
@@ -716,20 +667,13 @@ public class QuestDataIO {
 
     public static class DeckToXml extends ItemPoolToXml {
 
-        /* (non-Javadoc)
-         * @see com.thoughtworks.xstream.converters.ConverterMatcher#canConvert(java.lang.Class)
-         */
-        @SuppressWarnings("rawtypes")
         @Override
-        public boolean canConvert(Class type) {
+        public boolean canConvert(Class<?> type) {
             return type.equals(Deck.class);
         }
 
-        /* (non-Javadoc)
-         * @see com.thoughtworks.xstream.converters.Converter#marshal(java.lang.Object, com.thoughtworks.xstream.io.HierarchicalStreamWriter, com.thoughtworks.xstream.converters.MarshallingContext)
-         */
         @Override
-        public void marshal(Object source, HierarchicalStreamWriter writer, MarshallingContext context) {
+        public void write(final Object source, final XmlWriter writer) {
             Deck d = (Deck)source;
             writer.startNode("name");
             writer.setValue(d.getName());
@@ -744,11 +688,8 @@ public class QuestDataIO {
             }
         }
 
-        /* (non-Javadoc)
-         * @see com.thoughtworks.xstream.converters.Converter#unmarshal(com.thoughtworks.xstream.io.HierarchicalStreamReader, com.thoughtworks.xstream.converters.UnmarshallingContext)
-         */
         @Override
-        public Object unmarshal(HierarchicalStreamReader reader, UnmarshallingContext context) {
+        public Object read(final XmlReader reader) {
 
             reader.moveDown(); // <name> tag MUST be at first position at all times
             String deckName = reader.getValue();
@@ -785,14 +726,13 @@ public class QuestDataIO {
         }
     }
 
-    public static class ItemPoolToXml implements Converter {
-        @SuppressWarnings("rawtypes")
+    public static class ItemPoolToXml implements XmlConverter<Object> {
         @Override
-        public boolean canConvert(final Class clasz) {
+        public boolean canConvert(final Class<?> clasz) {
             return clasz.equals(ItemPool.class);
         }
 
-        protected void write(final PaperCard cref, final Integer count, final HierarchicalStreamWriter writer) {
+        protected void write(final PaperCard cref, final Integer count, final XmlWriter writer) {
             writer.startNode("card");
             writer.addAttribute("c", cref.getName());
             writer.addAttribute("s", cref.getEdition());
@@ -804,7 +744,7 @@ public class QuestDataIO {
             writer.endNode();
         }
 
-        protected void write(final BoosterPack booster, final Integer count, final HierarchicalStreamWriter writer) {
+        protected void write(final BoosterPack booster, final Integer count, final XmlWriter writer) {
             writer.startNode("booster");
             if (booster.getEdition().equals("?")) {
                 writer.addAttribute("s", booster.getName().substring(0, booster.getName().indexOf(booster.getItemType()) - 1));
@@ -815,28 +755,28 @@ public class QuestDataIO {
             writer.endNode();
         }
 
-        protected void write(final FatPack fatpack, final Integer count, final HierarchicalStreamWriter writer) {
+        protected void write(final FatPack fatpack, final Integer count, final XmlWriter writer) {
             writer.startNode("fpack");
             writer.addAttribute("s", fatpack.getEdition());
             writer.addAttribute("n", count.toString());
             writer.endNode();
         }
 
-        protected void write(final BoosterBox boosterbox, final Integer count, final HierarchicalStreamWriter writer) {
+        protected void write(final BoosterBox boosterbox, final Integer count, final XmlWriter writer) {
             writer.startNode("bbox");
             writer.addAttribute("s", boosterbox.getEdition());
             writer.addAttribute("n", count.toString());
             writer.endNode();
         }
 
-        protected void write(final TournamentPack booster, final Integer count, final HierarchicalStreamWriter writer) {
+        protected void write(final TournamentPack booster, final Integer count, final XmlWriter writer) {
             writer.startNode("tpack");
             writer.addAttribute("s", booster.getEdition());
             writer.addAttribute("n", count.toString());
             writer.endNode();
         }
 
-        protected void write(final PreconDeck deck, final Integer count, final HierarchicalStreamWriter writer) {
+        protected void write(final PreconDeck deck, final Integer count, final XmlWriter writer) {
             writer.startNode("precon");
             writer.addAttribute("name", deck.getName());
             writer.addAttribute("n", count.toString());
@@ -844,7 +784,7 @@ public class QuestDataIO {
         }
 
         @Override
-        public void marshal(final Object source, final HierarchicalStreamWriter writer, final MarshallingContext context) {
+        public void write(final Object source, final XmlWriter writer) {
             @SuppressWarnings("unchecked")
             final ItemPool<InventoryItem> pool = (ItemPool<InventoryItem>) source;
             for (final Entry<InventoryItem, Integer> e : pool) {
@@ -868,7 +808,7 @@ public class QuestDataIO {
         }
 
         @Override
-        public Object unmarshal(final HierarchicalStreamReader reader, final UnmarshallingContext context) {
+        public Object read(final XmlReader reader) {
             final ItemPool<InventoryItem> result = new ItemPool<>(InventoryItem.class);
             while (reader.hasMoreChildren()) {
                 reader.moveDown();
@@ -900,7 +840,7 @@ public class QuestDataIO {
             return result;
         }
 
-        protected PreconDeck readPreconDeck(final HierarchicalStreamReader reader) {
+        protected PreconDeck readPreconDeck(final XmlReader reader) {
             String name = reader.getAttribute("name");
             if (name == null) {
                 name = reader.getAttribute("s");
@@ -908,7 +848,7 @@ public class QuestDataIO {
             return QuestController.getPrecons().get(name);
         }
 
-        protected BoosterPack readBooster(final HierarchicalStreamReader reader) {
+        protected BoosterPack readBooster(final XmlReader reader) {
             String s = reader.getAttribute("s");
             if (SealedProduct.specialSets.contains(s) || s.equals("?")) {
                 return BoosterPack.fromColor(s);
@@ -918,22 +858,22 @@ public class QuestDataIO {
             }
         }
 
-        protected TournamentPack readTournamentPack(final HierarchicalStreamReader reader) {
+        protected TournamentPack readTournamentPack(final XmlReader reader) {
             final CardEdition ed = FModel.getMagicDb().getEditions().get(reader.getAttribute("s"));
             return TournamentPack.fromSet(ed);
         }
 
-        protected FatPack readFatPack(final HierarchicalStreamReader reader) {
+        protected FatPack readFatPack(final XmlReader reader) {
             final CardEdition ed = FModel.getMagicDb().getEditions().get(reader.getAttribute("s"));
             return FatPack.fromSet(ed);
         }
 
-        protected BoosterBox readBoosterBox(final HierarchicalStreamReader reader) {
+        protected BoosterBox readBoosterBox(final XmlReader reader) {
             final CardEdition ed = FModel.getMagicDb().getEditions().get(reader.getAttribute("s"));
             return BoosterBox.fromSet(ed);
         }
 
-        protected PaperCard readCardPrinted(final HierarchicalStreamReader reader) {
+        protected PaperCard readCardPrinted(final XmlReader reader) {
             final String name = reader.getAttribute("c");
             final String set = reader.getAttribute("s");
             final String sIndex = reader.getAttribute("i");

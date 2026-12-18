@@ -19,6 +19,8 @@ package forge.gamemodes.quest.bazaar;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -28,27 +30,16 @@ import java.util.SortedSet;
 import java.util.TreeMap;
 import java.util.TreeSet;
 
-import javax.xml.parsers.DocumentBuilder;
-import javax.xml.parsers.DocumentBuilderFactory;
-import javax.xml.parsers.ParserConfigurationException;
-
-import org.w3c.dom.Attr;
 import org.w3c.dom.Document;
+import org.w3c.dom.Element;
 import org.w3c.dom.NamedNodeMap;
 import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
-import org.xml.sax.SAXException;
-
-import com.thoughtworks.xstream.XStream;
-import com.thoughtworks.xstream.security.NoTypePermission;
-import com.thoughtworks.xstream.security.NullPermission;
-import com.thoughtworks.xstream.security.PrimitiveTypePermission;
 
 import forge.gamemodes.quest.QuestController;
 import forge.gamemodes.quest.data.QuestAssets;
 import forge.model.FModel;
-import forge.util.IgnoringXStream;
-import forge.util.XmlUtil;
+import forge.util.xml.XmlSerializer;
 
 /**
  * <p>
@@ -66,33 +57,22 @@ public class QuestBazaarManager {
     }
 
     public void load() {
-        DocumentBuilder builder;
-        try {
-            builder = DocumentBuilderFactory.newInstance().newDocumentBuilder();
-            final Document document = builder.parse(xmlFile);
+        try (InputStream input = Files.newInputStream(xmlFile.toPath())) {
+            // Use the same hardened parser as saved-game XML; do not create a second,
+            // unconfigured DocumentBuilder for the bundled Bazaar data.
+            final Document document = XmlSerializer.parse(input);
 
-            final XStream xs = new IgnoringXStream();
-            // clear out existing permissions and set our own
-            xs.addPermission(NoTypePermission.NONE);
-            // allow some basics
-            xs.addPermission(NullPermission.NULL);
-            xs.addPermission(PrimitiveTypePermission.PRIMITIVES);
-            xs.allowTypeHierarchy(String.class);
+            final XmlSerializer xs = new XmlSerializer();
             // allow any type from the same package
-            xs.allowTypesByWildcard(new String[] {
-                    QuestBazaarManager.class.getPackage().getName()+".*"
-            });
-            xs.autodetectAnnotations(true);
+            xs.allowTypesByWildcard(QuestBazaarManager.class.getPackage().getName() + ".*");
+            xs.processAnnotations(QuestStallDefinition.class, QuestPetStats.class);
 
             final NodeList xmlStalls = document.getElementsByTagName("stalls").item(0).getChildNodes();
             for (int iN = 0; iN < xmlStalls.getLength(); iN++) {
                 final Node n = xmlStalls.item(iN);
                 if (n.getNodeType() != Node.ELEMENT_NODE) { continue; }
 
-                final Attr att = document.createAttribute("resolves-to");
-                att.setValue(QuestStallDefinition.class.getCanonicalName());
-                n.getAttributes().setNamedItem(att);
-                final QuestStallDefinition stall = (QuestStallDefinition) xs.fromXML(XmlUtil.nodeToString(n));
+                final QuestStallDefinition stall = xs.fromXmlAs((Element) n, QuestStallDefinition.class);
                 stalls.put(stall.getName(), stall);
             }
 
@@ -105,14 +85,11 @@ public class QuestBazaarManager {
                 final String sType = attrs.getNamedItem("itemType").getTextContent();
                 final String name = attrs.getNamedItem("name").getTextContent();
                 final QuestItemType qType = QuestItemType.smartValueOf(sType);
-                final Attr att = document.createAttribute("resolves-to");
-                att.setValue(qType.getBazaarControllerClass().getCanonicalName());
-                attrs.setNamedItem(att);
-                final QuestItemBasic ctrl = (QuestItemBasic) xs.fromXML(XmlUtil.nodeToString(n));
+                final QuestItemBasic ctrl = (QuestItemBasic) xs.fromXmlAs((Element) n, qType.getBazaarControllerClass());
                 items.put(name, ctrl);
             }
 
-        } catch (final SAXException | IOException | ParserConfigurationException e) {
+        } catch (final IOException e) {
             e.printStackTrace();
         }
     }

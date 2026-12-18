@@ -1,6 +1,6 @@
 package forge.gamemodes.rogue;
 
-import com.thoughtworks.xstream.annotations.XStreamOmitField;
+import forge.util.xml.XmlOmitField;
 
 /**
  * Tracks active play time for a Rogue Commander run.
@@ -8,7 +8,7 @@ import com.thoughtworks.xstream.annotations.XStreamOmitField;
 public class RogueRunTimer {
     private long elapsedMillis;
 
-    @XStreamOmitField
+    @XmlOmitField
     private transient Long startedAtMillis;
 
     public synchronized void start() {

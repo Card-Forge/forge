@@ -3,10 +3,6 @@ package forge.gamemodes.rogue;
 import org.apache.commons.lang3.StringUtils;
 import org.tinylog.Logger;
 
-import com.thoughtworks.xstream.XStream;
-import com.thoughtworks.xstream.security.NoTypePermission;
-import com.thoughtworks.xstream.security.NullPermission;
-import com.thoughtworks.xstream.security.PrimitiveTypePermission;
 import forge.gamemodes.rogue.effect.DescensionLevel;
 import forge.gamemodes.rogue.effect.AetherEffect;
 import forge.gamemodes.rogue.effect.RogueEffect;
@@ -19,11 +15,10 @@ import forge.localinstance.skin.ISkinImage;
 import forge.model.FModel;
 import forge.sound.SoundEffectType;
 import forge.sound.SoundSystem;
-import forge.util.IgnoringXStream;
+import forge.util.xml.XmlSerializer;
 import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
-import java.io.InputStreamReader;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.util.*;
@@ -63,7 +58,7 @@ public class RogueMetaProgress {
     // Aether system - persistent Echoes, Sparks, and Aetherworks
     private int totalEchoes;                        // Persistent echo currency
     private int totalSparks;                        // Earned from Descension wins
-    private int aetherUpgradeLevel = 0;             // XStream defaults int to 0 for old saves
+    private int aetherUpgradeLevel = 0;             // Missing XML elements default int to 0 for old saves
     private Map<String, Integer> aetherEffectRanks; // Aetherwork ID -> current rank (0 = not unlocked)
     private Set<String> activeAetherEffects;        // Currently active Aetherwork IDs (max slots via getActiveAetherEffectSlots())
 
@@ -1171,32 +1166,18 @@ public class RogueMetaProgress {
         return new File(RogueIO.ROGUE_SAVE_DIR, META_PROGRESS_FILE);
     }
 
-    private static XStream getSerializer() {
-        XStream xStream = new IgnoringXStream();
-        xStream.addPermission(NoTypePermission.NONE);
-        xStream.addPermission(NullPermission.NULL);
-        xStream.addPermission(PrimitiveTypePermission.PRIMITIVES);
-        xStream.allowTypeHierarchy(String.class);
-        xStream.allowTypeHierarchy(HashMap.class);
-        xStream.allowTypeHierarchy(HashSet.class);
-        xStream.allowTypeHierarchy(ArrayList.class);
-        xStream.allowTypeHierarchy(Map.class);
-        xStream.allowTypeHierarchy(Set.class);
-        xStream.allowTypeHierarchy(List.class);
+    private static XmlSerializer getSerializer() {
+        XmlSerializer xStream = new XmlSerializer();
         xStream.allowTypeHierarchy(RogueMetaProgress.class);
         xStream.allowTypeHierarchy(CodexProgress.class);
         xStream.allowTypeHierarchy(CardDiscovery.class);
         xStream.allowTypeHierarchy(PlaneboundStats.class);
-        xStream.allowTypesByWildcard(new String[] {
+        xStream.allowTypesByWildcard(
             RogueMetaProgress.class.getPackage().getName() + ".*",
             "forge.deck.*",
             "forge.item.*",
-            "forge.card.*",
-            "java.util.*",
-            "java.lang.*"
-        });
-        xStream.ignoreUnknownElements();
-        xStream.autodetectAnnotations(true);
+            "forge.card.*"
+        );
         return xStream;
     }
 
@@ -1207,9 +1188,8 @@ public class RogueMetaProgress {
         }
 
         byte[] bytes = readBytes(file);
-        try (GZIPInputStream zin = new GZIPInputStream(new ByteArrayInputStream(bytes));
-             InputStreamReader reader = new InputStreamReader(zin)) {
-            return (RogueMetaProgress) getSerializer().fromXML(reader);
+        try (GZIPInputStream zin = new GZIPInputStream(new ByteArrayInputStream(bytes))) {
+            return getSerializer().fromXml(zin, RogueMetaProgress.class);
         } catch (Exception e) {
             Logger.error(e, "Error loading Rogue meta progress from {}, starting fresh", file);
             RogueIO.setAside(file);

@@ -20,8 +20,8 @@ package forge.gamemodes.quest.bazaar;
 import java.util.ArrayList;
 import java.util.List;
 
-import com.thoughtworks.xstream.annotations.XStreamAlias;
-import com.thoughtworks.xstream.annotations.XStreamAsAttribute;
+import forge.util.xml.XmlAlias;
+import forge.util.xml.XmlAsAttribute;
 
 import forge.localinstance.skin.FSkinProp;
 
@@ -33,18 +33,18 @@ import forge.localinstance.skin.FSkinProp;
  * @author Forge
  * @version $Id$
  */
-@XStreamAlias("stall")
+@XmlAlias("stall")
 public class QuestStallDefinition {
 
     /** The name. */
-    @XStreamAsAttribute
+    @XmlAsAttribute
     private final String name;
 
     /** The display name. */
-    @XStreamAsAttribute
+    @XmlAsAttribute
     private final String displayName;
 
-    @XStreamAsAttribute
+    @XmlAsAttribute
     private final FSkinProp icon;
 
     private final String description;
