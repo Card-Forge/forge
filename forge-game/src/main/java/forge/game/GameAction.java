@@ -344,6 +344,9 @@ public class GameAction {
             copied.getOwner().removeInboundToken(copied);
 
             if (repres != ReplacementResult.NotReplaced && repres != ReplacementResult.Updated) {
+                if (params != null) {
+                    params.put(AbilityKey.ReplacementResult, repres);
+                }
                 // reset failed manifested Cards back to original
                 if ((c.isManifested() || c.isCloaked()) && !c.isInPlay()) {
                     c.forceTurnFaceUp();
@@ -936,16 +939,17 @@ public class GameAction {
     public final CardCollection exile(final CardCollection cards, SpellAbility cause, Map<AbilityKey, Object> params) {
         CardCollection result = new CardCollection();
         for (Card card : cards) {
-            result.add(exile(card, cause, params));
+            result.add(exile(card, cause, params == null ? null : AbilityKey.newMap(params)));
         }
         return result;
     }
     public final Card exile(final Card c, SpellAbility cause, Map<AbilityKey, Object> params) {
         final Zone origin = c.getZone();
         final PlayerZone removed = c.getOwner().getZone(ZoneType.Exile);
-        final Card copied = moveTo(removed, c, cause, params);
+        final Map<AbilityKey, Object> moveParams = params != null ? params : AbilityKey.newMap();
+        final Card copied = moveTo(removed, c, cause, moveParams);
 
-        if (c.isImmutable()) {
+        if (c.isImmutable() || moveParams.containsKey(AbilityKey.ReplacementResult)) {
             return copied;
         }
 
@@ -954,9 +958,7 @@ public class GameAction {
         if (origin != null) { // is generally null when adding via dev mode
             runParams.put(AbilityKey.Origin, origin.getZoneType().name());
         }
-        if (params != null) {
-            runParams.putAll(params);
-        }
+        runParams.putAll(moveParams);
         runParams.put(AbilityKey.CostStack, game.costPaymentStack);
         runParams.put(AbilityKey.IndividualCostPaymentInstance, game.costPaymentStack.peek());
 
