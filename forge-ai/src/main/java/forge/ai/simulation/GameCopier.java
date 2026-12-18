@@ -29,8 +29,10 @@ import forge.item.PaperCard;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 public class GameCopier {
     private static final ZoneType[] ZONES = new ZoneType[] {
@@ -200,11 +202,14 @@ public class GameCopier {
                     }
                 }
             }
-            for (SpellAbility sa : c.getSpellAbilities()) {
+            for (SpellAbility sa : abilitiesOfAllStates(c)) {
                 Player activatingPlayer = sa.getActivatingPlayer();
                 if (activatingPlayer != null && activatingPlayer.getGame() != newGame) {
                     sa.setActivatingPlayer(gameObjectMap.map(activatingPlayer));
                 }
+                // The abilities of a token or a Clone are copied from the originals, targets included, and those are
+                // objects of the original game: resolving with one of them changes the real game.
+                clearTargets(sa);
             }
         }
 
@@ -262,22 +267,56 @@ public class GameCopier {
             }
             if (newSa != null) {
                 newSa.setActivatingPlayer(map.map(origSa.getActivatingPlayer()));
-                if (origSa.usesTargeting()) {
-                    try {
-                        for (GameObject o : origSa.getTargets()) {
-                            newSa.getTargets().add(map.map(o));
-                        }
-                    } catch (final RuntimeException e) {
-                        // a target that is not in the copy (it left the game meanwhile): leave this entry out rather
-                        // than lose the whole copy
-                        newSa.resetTargets();
-                        continue;
-                    }
+                try {
+                    SpellAbilityChoiceCopier.copyTargets(origSa, newSa, map::map);
+                } catch (final RuntimeException e) {
+                    // a target that is not in the copy (it left the game meanwhile): leave this entry out rather
+                    // than lose the whole copy
+                    clearTargets(newSa);
+                    continue;
                 }
                 newGame.getStack().add(newSa);
                 stackMap.put(origSa, newSa);
             }
         } 
+    }
+
+    /**
+     * The abilities of every state of a card, including the faces that are not up and those under or over a copy effect.
+     * Unlike Card.getAllSpellAbilities this avoids Card.getState, which gives a card that is a copy any face it lacks.
+     */
+    private static Iterable<SpellAbility> abilitiesOfAllStates(final Card c) {
+        // Nearly every card has a single state, and copying is a hot path, so that case collects nothing twice.
+        if (c.getCloneStates().isEmpty() && c.getStates().size() == 1 && c.getCurrentStateName() == CardStateName.Original) {
+            return c.getSpellAbilities();
+        }
+        final Set<CardState> states = Sets.newLinkedHashSet();
+        states.add(c.getCurrentState());
+        for (final CardStateName name : c.getStates()) {
+            states.add(c.getOriginalState(name));
+        }
+        for (final CardCloneStates clone : c.getCloneStates().values()) {
+            states.addAll(clone.values());
+        }
+        // by identity: SpellAbility equality goes by id, which last known information copies share
+        final Set<SpellAbility> result = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (final CardState state : states) {
+            state.getSpellAbilities().forEach(result::add);
+        }
+        return result;
+    }
+
+    /** Drops the targets of an ability, of its sub-abilities and of its modes. */
+    private static void clearTargets(final SpellAbility sa) {
+        if (sa == null) {
+            return;
+        }
+        if (sa.usesTargeting()) {
+            sa.resetTargets();
+        }
+        clearTargets(sa.getSubAbility());
+        sa.getAdditionalAbilities().values().forEach(GameCopier::clearTargets);
+        sa.getAdditionalAbilityLists().values().forEach(list -> list.forEach(GameCopier::clearTargets));
     }
 
     private RegisteredPlayer clonePlayer(RegisteredPlayer p) {

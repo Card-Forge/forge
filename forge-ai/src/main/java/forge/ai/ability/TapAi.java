@@ -4,6 +4,8 @@ import forge.ai.*;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+
+import forge.ai.simulation.RampPlan;
 import forge.card.ColorSet;
 import forge.card.mana.ManaCostShard;
 import forge.game.ability.AbilityUtils;
@@ -190,11 +192,11 @@ public class TapAi extends TapAiBase {
         final int lifeAvailableWith = Math.max(0, projectedLife - amount - lifeFloor);
         final List<Byte> sourcesNow = new ArrayList<>();
         for (final Card land : untapped) {
-            sourcesNow.add(forge.ai.simulation.RampPlan.landColors(land));
+            sourcesNow.add(RampPlan.landColors(land));
         }
         // A dual land is one source: it can pay one coloured shard, not one shard of each colour.
         final List<Byte> sourcesWith = new ArrayList<>(sourcesNow);
-        sourcesWith.add(forge.ai.simulation.RampPlan.landColors(source));
+        sourcesWith.add(RampPlan.landColors(source));
         final List<Card> coming = new ArrayList<>(alsoThere);
         coming.add(source);
         final byte availableColors = ColorSet.fromNames(
@@ -319,7 +321,7 @@ public class TapAi extends TapAiBase {
                         }
                     }
                     if (c.getCMC() <= mana) {
-                        bonus += forge.ai.simulation.RampPlan.tokenMana(c);
+                        bonus += RampPlan.tokenMana(c);
                     }
                 }
             }
