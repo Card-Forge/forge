@@ -170,7 +170,7 @@ public final class Integration {
     }
 
     /** On Windows javaw, which opens no console window. */
-    private static String java() {
+    static String java() {
         return Path.of(System.getProperty("java.home"), "bin", WINDOWS ? "javaw.exe" : "java").toString();
     }
 

@@ -14,7 +14,7 @@
             <unpack>true</unpack>
             <scope>runtime</scope>
         </dependencySet>
-        <!-- the updater is the only part of forge-gui this jar runs, and it needs nothing beyond the JDK -->
+        <!-- the updater and the log export are the only parts of forge-gui this jar runs, and they need nothing beyond the JDK -->
         <dependencySet>
             <outputDirectory>/</outputDirectory>
             <useProjectArtifact>false</useProjectArtifact>
@@ -26,6 +26,8 @@
             <unpackOptions>
                 <includes>
                     <include>forge/update/**</include>
+                    <include>forge/util/LogFiles.class</include>
+                    <include>forge/util/ZipUtil.class</include>
                 </includes>
             </unpackOptions>
         </dependencySet>
