@@ -332,11 +332,9 @@ public final class QuestUtilCards {
         if (fromDeck == null) {
             return null;
         }
-        // precon decks are shared with the shop and the deck selectors, so edits must go to a copy
+        // precon decks are shared with the shop, so edits must go to a copy
         final Deck deck = new Deck(fromDeck);
-        if (hasHiddenCards(fromDeck)) {
-            deck.forEach(section -> section.getValue().removeIf(FModel.getMagicDb()::isHidden));
-        }
+        deck.forEach(section -> section.getValue().removeIf(FModel.getMagicDb()::isHidden));
         questController.getMyDecks().add(deck);
         addAllCards(deck.getAllCardsInASinglePool().toFlatList());
         return deck;

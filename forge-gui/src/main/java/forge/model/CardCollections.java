@@ -134,11 +134,12 @@ public class CardCollections {
     public IStorage<Deck> getCommanderPrecons() {
         if (commanderPrecons == null) {
             // Read-only: these ship with Forge, and saving one (a sleeve change, say) would rewrite the file in res
-            // The quest shop reads the same folder, so share its decks instead of reading it twice
+            // The quest shop reads the same folder, so copy its decks instead of reading it twice;
+            // copies, because the lobby writes sleeves and variant sections into the deck it is given
             final Map<String, Deck> decks = new TreeMap<>();
             final IStorage<PreconDeck> precons = QuestController.getCommanderPrecons();
             for (final String key : precons.getItemNames()) {
-                decks.put(key, precons.get(key).getDeck());
+                decks.put(key, new Deck(precons.get(key).getDeck()));
             }
             commanderPrecons = new StorageBase<>("Commander Precon decks", ForgeConstants.COMMANDER_PRECON_DIR, decks);
         }

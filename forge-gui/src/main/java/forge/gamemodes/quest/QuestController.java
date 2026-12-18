@@ -238,7 +238,7 @@ public class QuestController {
                 @Override
                 protected PreconDeck getPreconDeckFromSections(Map<String, List<String>> sections) {
                     PreconDeck result = super.getPreconDeckFromSections(sections);
-                    preconDeals.put(result.getName(), new SellRules(sections.get("shop")));
+                    preconDeals.put(result, new SellRules(sections.get("shop")));
                     return result;
                 }
             });
@@ -262,7 +262,7 @@ public class QuestController {
                 protected PreconDeck getPreconDeckFromSections(Map<String, List<String>> sections) {
                     PreconDeck result = super.getPreconDeckFromSections(sections);
                     if (sections.containsKey("shop")) {
-                        preconDeals.put(result.getName(), new SellRules(sections.get("shop")));
+                        preconDeals.put(result, new SellRules(sections.get("shop")));
                     }
                     return result;
                 }
@@ -277,8 +277,9 @@ public class QuestController {
             final Map<String, PreconDeck> shopDecks = new TreeMap<>();
             final IStorage<PreconDeck> precons = getCommanderPrecons();
             for (final String key : precons.getItemNames()) {
-                if (preconDeals.containsKey(precons.get(key).getName())) {
-                    shopDecks.put(key, precons.get(key));
+                final PreconDeck precon = precons.get(key);
+                if (preconDeals.containsKey(precon)) {
+                    shopDecks.put(key, precon);
                 }
             }
             commanderShopPrecons = new StorageBase<>("Quest shop commander decks", ForgeConstants.COMMANDER_PRECON_DIR, shopDecks);
@@ -303,9 +304,10 @@ public class QuestController {
         final String prefix = name + " [";
         return getCommanderShopPrecons().find(d -> d.getName().startsWith(prefix));
     }
-    private final static Map<String, SellRules> preconDeals = new TreeMap<>();
+    // keyed by the deck itself, so a quest precon and a commander precon that share a name keep their own rules
+    private final static Map<PreconDeck, SellRules> preconDeals = new IdentityHashMap<>();
     public static SellRules getPreconDeals(PreconDeck deck) {
-        return preconDeals.get(deck.getName());
+        return preconDeals.get(deck);
     }
 
     /**
