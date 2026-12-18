@@ -140,6 +140,7 @@ public abstract class CustomKeyword extends KeywordInstance<CustomKeyword> {
     }
 
     public String applyTokensToDisplayName(String text) {
+        text = text.replaceAll("KEYWORDNAME", reader.name);
         return applyTokensToText(text);
     }
 
