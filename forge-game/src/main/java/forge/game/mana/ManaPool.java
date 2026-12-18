@@ -335,6 +335,12 @@ public class ManaPool extends ManaConversionMatrix implements Iterable<Mana> {
      * @return whether the floating mana is sufficient to pay the cost fully
      */
     public boolean payManaCostFromPool(final ManaCostBeingPaid cost, final SpellAbility sa, final boolean test, List<Mana> manaSpentToPay) {
+        return payManaCostFromPool(cost, sa, test, manaSpentToPay, null);
+    }
+
+    // also reports the mana a test payment used before refunding it
+    public boolean payManaCostFromPool(final ManaCostBeingPaid cost, final SpellAbility sa, final boolean test,
+            List<Mana> manaSpentToPay, final List<Mana> floatingManaSpent) {
         final boolean hasConverge = sa.getHostCard().hasConverge();
         List<ManaCostShard> unpaidShards = cost.getUnpaidShards();
         Collections.sort(unpaidShards); // most difficult shards must come first
@@ -355,6 +361,9 @@ public class ManaPool extends ManaConversionMatrix implements Iterable<Mana> {
         if (cost.isPaid()) {
             // refund any mana taken from mana pool when test
             if (test) {
+                if (floatingManaSpent != null) {
+                    floatingManaSpent.addAll(manaSpentToPay);
+                }
                 refundMana(manaSpentToPay);
             }
             return true;
