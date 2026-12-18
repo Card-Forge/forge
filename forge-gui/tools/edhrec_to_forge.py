@@ -133,7 +133,7 @@ def extract_gallery(page: str) -> dict:
 
 
 def scrape_commanders(args: argparse.Namespace) -> list[Commander]:
-    by_rank: dict[int, Commander] = {}
+    by_slug: dict[str, Commander] = {}
     for page_number in range(1, args.max_commander_pages + 1):
         url = f"{BASE_URL}/commanders"
         cache_name = "commanders.html"
@@ -146,7 +146,7 @@ def scrape_commanders(args: argparse.Namespace) -> list[Commander]:
             gallery = extract_gallery(page)
         except ValueError as exc:
             raise SystemExit(f"Cannot parse {url}: {exc}. Raw TSV left unchanged.") from exc
-        previous_count = len(by_rank)
+        previous_count = len(by_slug)
         for card in gallery["recs"]:
             name = card.get("name")
             slug = card.get("slugOverride") or card.get("cardId")
@@ -156,17 +156,17 @@ def scrape_commanders(args: argparse.Namespace) -> list[Commander]:
             if isinstance(partner, dict) and partner.get("name"):
                 name = f"{name} // {partner['name']}"
             rank = int(card["rank"])
-            by_rank.setdefault(rank, Commander(rank, name, slug, card.get("numDecks")))
+            by_slug.setdefault(slug, Commander(rank, name, slug, card.get("numDecks")))
 
-        page_added = len(by_rank) - previous_count
+        page_added = len(by_slug) - previous_count
         if page_added and (args.refresh or not cache_path.exists()):
             cache_path.write_text(page, encoding="utf-8")
         if args.verbose:
-            print(f"commander page {page_number}: +{page_added}, total {len(by_rank)}", file=sys.stderr)
-        if not page_added or len(by_rank) >= args.limit_commanders or page_number >= gallery.get("paginationTotal", 1):
+            print(f"commander page {page_number}: +{page_added}, total {len(by_slug)}", file=sys.stderr)
+        if not page_added or len(by_slug) >= args.limit_commanders or page_number >= gallery.get("paginationTotal", 1):
             break
 
-    return [by_rank[rank] for rank in sorted(by_rank)[: args.limit_commanders]]
+    return sorted(by_slug.values(), key=lambda commander: commander.rank)[: args.limit_commanders]
 
 
 def read_existing_rows(path: Path) -> list[RawCardData]:
