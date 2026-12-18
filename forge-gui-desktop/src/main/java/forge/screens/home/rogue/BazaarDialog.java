@@ -272,6 +272,7 @@ public class BazaarDialog {
       if (showReroll) {
         optionPane.getButton(REROLL_OPTION).setIcon(coinIcon);
         optionPane.getButton(REROLL_OPTION).setHorizontalTextPosition(SwingConstants.LEFT);
+        optionPane.getButton(REROLL_OPTION).setIconTextGap(10);
         optionPane.getButton(REROLL_OPTION).setEnabled(rerollEnabled);
       }
 

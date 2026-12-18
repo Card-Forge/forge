@@ -305,7 +305,10 @@ public interface RogueEffect {
 
     default void addCarryCards(RogueRun run, EffectResultContext ctx, Predicate<PaperCard> filter,
                                int count, RogueRun.CarryCardType type, List<CardReference> cardPrintOverrides) {
-        List<PaperCard> added = getAllCards(run, filter, count, cardPrintOverrides);
+        Predicate<PaperCard> effectiveFilter = filter == null
+            ? run::canAddCardAsCarryCard
+            : filter.and(run::canAddCardAsCarryCard);
+        List<PaperCard> added = getAllCards(run, effectiveFilter, count, cardPrintOverrides);
         for (PaperCard card : added) {
             addCarryCard(run, ctx, card, type);
         }

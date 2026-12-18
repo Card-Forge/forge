@@ -29,7 +29,7 @@ public class CommanderCardPanel extends SkinnedPanel {
     super(null);
     this.commander = commander;
     // Get the commander card from the start deck
-    this.commanderCard = commander.getStartDeck().getCommanders().get(0);
+    this.commanderCard = commander.getCommanderCard();
     this.selected = false;
     this.locked = !commander.isUnlocked();
     this.cardPicture = new CardPicturePanel();

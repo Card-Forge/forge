@@ -1021,7 +1021,6 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
         } else {
             tempShowCards(cards);
             TrackableCollection<CardView> collection = CardView.getCollection(cards);
-            getGui().showRevealedCards(collection);
             if (replayGui != null) {
                 replayGui.showRevealedCards(collection);
                 replayGui.hideRevealedCards();
@@ -1034,11 +1033,15 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
             if (revealInPrompt) {
                 final InputConfirm inp = new InputConfirm(this, fm,
                         localizer.getMessage("lblOK"), localizer.getMessage("lblEndTurn"), true);
-                inp.showAndWait();
+                // set the prompt first: the zone leaves focus on the prompt only if OK is already enabled when it opens
+                inputQueue.setInput(inp);
+                getGui().showRevealedCards(collection);
+                inp.awaitLatchRelease();
                 if (!inp.getResult()) {
                     FThreads.invokeInEdtLater(this::autoPassUntilEndOfTurn);
                 }
             } else {
+                getGui().showRevealedCards(collection);
                 getGui().reveal(fm, collection);
             }
             getGui().hideRevealedCards();
@@ -2042,19 +2045,42 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
     public void notifyOfValue(final SpellAbility sa, final GameObject realtedTarget, final String value) {
         getGame().getUndoManager().barrier("Information revealed");
         yieldController.maybeInterruptOnReveal();
+        final IGuiGame gui = getGui();
+        final boolean planarRoll = sa != null && sa.getApi() == ApiType.RollPlanarDice;
+        if (planarRoll) {
+            // GameAction notifies in player order. Hotseat players share one dialog.
+            for (final Player p : getGame().getPlayers()) {
+                if (p.getController() instanceof PlayerControllerHuman human && human.getGui() == gui) {
+                    if (human != this) {
+                        return;
+                    }
+                    break;
+                }
+            }
+        }
+
         final String message = MessageUtil.formatNotificationMessage(sa, player, realtedTarget, value);
         if (sa != null && sa.isManaAbility()) {
             getGame().fireEvent(new GameEventAddLog(GameLogEntryType.LAND, message));
-        } else if (sa != null && sa.getHostCard() != null && getGui().isLibgdxPort()) {
+        } else if (sa != null && sa.getHostCard() != null && gui.isLibgdxPort()) {
             CardView cardView;
             IPaperCard iPaperCard = sa.getHostCard().getPaperCard();
             if (iPaperCard != null)
                 cardView = CardView.getCardForUi(iPaperCard);
             else
                 cardView = sa.getHostCard().getView();
-            getGui().confirm(cardView, message, true, ImmutableList.of(localizer.getMessage("lblOK")));
+            if (planarRoll) {
+                gui.showPlanarDiceResult(cardView, message, "");
+            } else {
+                gui.confirm(cardView, message, true, ImmutableList.of(localizer.getMessage("lblOK")));
+            }
         } else {
-            getGui().message(message, sa == null || sa.getHostCard() == null ? "" : CardView.get(sa.getHostCard()).toString());
+            final String title = sa == null || sa.getHostCard() == null ? "" : CardView.get(sa.getHostCard()).toString();
+            if (planarRoll) {
+                gui.showPlanarDiceResult(null, message, title);
+            } else {
+                gui.message(message, title);
+            }
         }
     }
 

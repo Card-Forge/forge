@@ -45,6 +45,7 @@ import forge.game.keyword.Keyword;
 import forge.game.keyword.KeywordInterface;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
+import forge.game.spellability.AbilitySub;
 import forge.game.spellability.SpellAbility;
 import forge.game.zone.ZoneType;
 import forge.util.collect.FCollection;
@@ -4725,6 +4726,39 @@ public class AiReportScenarioTest extends AITest {
                     final int charges = resolved == null ? 0 : resolved.getCounters(CounterEnumType.CHARGE);
                     return charges == 2 ? null : "Chalice entered with " + charges + " charge counters instead of 2" + c.trace;
                 }));
+        l.add(new Scenario("discord-blacksmiths-skill",
+                "Blacksmith's Skill answers Darksteel Mutation on the creature it targets, not on another permanent", Fid.APPROX, "MAIN1", false,
+                c -> {
+                    // as in a game: without a profile the AI does not count a harmful Aura as a threat
+                    ((LobbyPlayerAi) c.ai.getLobbyPlayer()).setAiProfile("Default");
+                    final Card threatened = c.bf("Beloved Chaplain", c.ai);
+                    c.bf("Grizzly Bears", c.ai); // something else to aim at
+                    c.bf("Plains", c.ai);
+                    c.hand("Blacksmith's Skill", c.ai);
+                    c.castOnStack(c.opp, "Darksteel Mutation", threatened);
+                },
+                c -> {
+                    final SpellAbility skill = c.playOf("Blacksmith's Skill");
+                    if (skill == null) { return "AI did not cast Blacksmith's Skill" + c.why("Blacksmith's Skill"); }
+                    final Card aimed = c.target(skill);
+                    return aimed != null && "Beloved Chaplain".equals(aimed.getName()) ? null : "Blacksmith's Skill targets " + aimed;
+                }));
+        l.add(noPlay("discord-rise-of-the-deathbringer",
+                "Rise of the Deathbringer is not cast to draw with no creatures", Fid.EXACT,
+                "MAIN2", true, "Rise of the Deathbringer",
+                c -> {
+                    c.bf("Swamp", 5, c.ai);
+                    c.hand("Rise of the Deathbringer", c.ai);
+                    c.bf("Liliana the Repentant", c.opp);
+                }));
+        l.add(play("discord-rise-of-the-deathbringer-control",
+                "control: Rise of the Deathbringer still draws when the AI has a creature", Fid.APPROX,
+                "MAIN2", true, "Rise of the Deathbringer",
+                c -> {
+                    c.bf("Swamp", 5, c.ai);
+                    c.bf("Grizzly Bears", c.ai);
+                    c.hand("Rise of the Deathbringer", c.ai);
+                }));
         return l;
     }
 
@@ -6281,6 +6315,216 @@ public class AiReportScenarioTest extends AITest {
         final AiController controller = new AiController(ai, game);
         AssertJUnit.assertTrue("the search must not fall back to requirement-blind blocks after exceeding its old assignment estimate",
                 controller.safeAgainstEveryBlock(attacker, opponent, new Combat(ai)));
+    }
+
+    /** The draw mode of Rise of the Deathbringer with its Charm as parent, as it is looked at when a mode is chosen. */
+    private static AbilitySub riseDrawMode(final Ctx c, final Card rise) {
+        final SpellAbility charm = rise.getFirstSpellAbility();
+        charm.setActivatingPlayer(c.ai);
+        final AbilitySub draw = (AbilitySub) forge.game.ability.AbilityFactory.getAbility(rise, "DBDraw");
+        draw.setParent(charm);
+        draw.setActivatingPlayer(c.ai);
+        return draw;
+    }
+
+    @Test
+    public void riseOfTheDeathbringerDrawModeIsAcceptableWhenTheAiCanDraw() {
+        final Game game = initAndCreateGame();
+        final Ctx c = new Ctx(game);
+        c.lib("Plains", 20, c.ai);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN2, c.ai);
+        c.bf("Swamp", 5, c.ai);
+        c.bf("Grizzly Bears", c.ai);
+        final Card rise = c.hand("Rise of the Deathbringer", c.ai);
+        game.getAction().checkStateEffects(true);
+
+        AssertJUnit.assertTrue("setup: the AI can draw", c.ai.canDraw());
+        final AbilitySub draw = riseDrawMode(c, rise);
+        AssertJUnit.assertTrue(SpellApiToAi.Converter.get(draw).chkDrawbackWithSubs(c.ai, draw).willingToPlay());
+    }
+
+    @Test
+    public void riseOfTheDeathbringerDrawModeIsNotChosenWhenADrawRestrictionStopsTheAiFromDrawing() {
+        final Game game = initAndCreateGame();
+        final Ctx c = new Ctx(game);
+        c.lib("Plains", 20, c.ai);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN2, c.ai);
+        c.bf("Spirit of the Labyrinth", c.opp); // each player can't draw more than one card each turn
+        c.bf("Swamp", 5, c.ai);
+        c.bf("Grizzly Bears", c.ai);
+        final Card rise = c.hand("Rise of the Deathbringer", c.ai);
+        game.getAction().checkStateEffects(true);
+        c.ai.drawCards(1); // the turn's one draw is used up
+        AssertJUnit.assertFalse("setup: the AI cannot draw", c.ai.canDraw());
+
+        final AbilitySub draw = riseDrawMode(c, rise);
+        AssertJUnit.assertFalse(SpellApiToAi.Converter.get(draw).chkDrawbackWithSubs(c.ai, draw).willingToPlay());
+    }
+
+    @Test
+    public void saveFromRemovalIgnoresATargetLeftOnTheAbility() {
+        final Game game = initAndCreateGame();
+        final Ctx c = new Ctx(game);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN2, c.ai);
+        final Card left = c.bf("Grizzly Bears", c.ai);
+        final Card threatened = c.bf("Grizzly Bears", c.ai);
+        final Card oppBears = c.bf("Grizzly Bears", c.opp);
+        game.getAction().checkStateEffects(true);
+
+        // up to two creatures of the AI, total mana value 2 or less: the creature already chosen (mana value 2) leaves no
+        // room for another one, so canTarget() refuses the threatened one for as long as the old target stays chosen
+        final SpellAbility save = forge.game.ability.AbilityFactory.getAbility("AB$ Pump | Cost$ 0 | ValidTgts$ Creature.YouCtrl"
+                + " | TargetMin$ 0 | TargetMax$ 2 | MaxTotalTargetCMC$ 2 | KW$ Indestructible", left);
+        save.setActivatingPlayer(c.ai);
+        save.getTargets().add(left);
+
+        final SpellAbility kill = forge.game.ability.AbilityFactory.getAbility("AB$ Destroy | Cost$ 0 | ValidTgts$ Creature", oppBears);
+        kill.getTargets().add(threatened);
+        kill.setActivatingPlayer(c.opp);
+        game.getStack().add(kill);
+        AssertJUnit.assertFalse("setup: the destroy ability is on the stack", game.getStack().isEmpty());
+        AssertJUnit.assertTrue("setup: the creature is threatened",
+                ComputerUtil.predictThreatenedObjects(c.ai, save, true).contains(threatened));
+
+        final AiAbilityDecision decision = ComputerUtilCard.canPumpAgainstRemoval(c.ai, save);
+
+        AssertJUnit.assertTrue("the threatened creature is saved", decision.willingToPlay());
+        AssertJUnit.assertTrue(save.getTargets().contains(threatened));
+        AssertJUnit.assertFalse("the target left over is gone", save.getTargets().contains(left));
+    }
+
+    /** What the AI makes of the Loam in hand right now: the play decision, whether it can be played and paid, hand size. */
+    private static String whyNotLoam(final Ctx c) {
+        Card card = null;
+        for (final Card k : c.ai.getCardsIn(ZoneType.Hand)) {
+            if (k.getName().equals("Life from the Loam")) {
+                card = k;
+                break;
+            }
+        }
+        if (card == null) {
+            return "Loam not in hand";
+        }
+        final SpellAbility sa = card.getFirstSpellAbility();
+        sa.setActivatingPlayer(c.ai);
+        sa.resetTargets();
+        return "decision=" + c.controller().canPlaySa(sa) + ", api=" + SpellApiToAi.Converter.get(sa).canPlayWithSubs(c.ai, sa).decision()
+                + ", failedBefore=" + c.controller().hasFailedToCast(sa) + ", canPlay=" + sa.canPlay()
+                + ", hand=" + c.ai.getCardsIn(ZoneType.Hand).size() + ", maxHand=" + c.ai.getMaxHandSize()
+                + ", phase=" + c.ai.getGame().getPhaseHandler().getPhase()
+                + ", targets=" + sa.getTargets();
+    }
+
+    /**
+     * The Gitrog Monster + Life from the Loam, the deck of the reported "Waiting for The Gitrog Monster..." freeze: a land
+     * that reaches the graveyard draws a card, the draw is dredged (Loam comes back), the AI casts Loam again, and so on.
+     * Each cycle is driven through the real engine (draw replacement, triggers, the AI's own play decision) and has to end:
+     * the stack must empty, and a Loam the AI chose to cast must have a legal targeting (the "no legal targets" line in
+     * the report).
+     */
+    private void gitrogLoamCycles(final int librarySize, final int cycles, final boolean loamComesBack) {
+        final Game game = initAndCreateGame();
+        final Ctx c = new Ctx(game);
+        // Main 2: ChangeZoneAi does not return cards from the graveyard to the hand before it with more than one card in hand
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN2, c.ai);
+        c.bf("The Gitrog Monster", c.ai);
+        c.bf("Forest", 3, c.ai);
+        c.gy("Life from the Loam", c.ai);
+        c.gy("Forest", c.ai);
+        c.lib("Forest", librarySize, c.ai);
+        game.getAction().checkStateEffects(true);
+
+        final StringBuilder log = new StringBuilder();
+        int loamCasts = 0;
+        for (int cycle = 0; cycle < cycles; cycle++) {
+            final int libBefore = c.ai.getCardsIn(ZoneType.Library).size();
+            c.ai.drawCards(1);
+            int steps = 0;
+            for (; steps < 200; steps++) {
+                game.getStack().addAllTriggeredAbilitiesToStack();
+                if (game.getStack().isEmpty()) { break; }
+                game.getStack().resolveStack();
+                game.getAction().checkStateEffects(true);
+            }
+            log.append("\n cycle ").append(cycle).append(": library ").append(libBefore).append("->")
+                    .append(c.ai.getCardsIn(ZoneType.Library).size()).append(", stack steps ").append(steps)
+                    .append(", Loam in hand ").append(c.ai.getCardsIn(ZoneType.Hand).anyMatch(k -> k.getName().equals("Life from the Loam")))
+                    .append(", graveyard ").append(c.ai.getCardsIn(ZoneType.Graveyard).size());
+            AssertJUnit.assertTrue("the stack never emptied: a draw / dredge / Gitrog loop" + log, steps < 200);
+
+            // a land in hand is played before any spell is looked at (and the play comes back alone), and the AI does not
+            // return cards to a full hand: the lands the draws and Loam put there are not what this test is about
+            for (final Card k : new ArrayList<>(c.ai.getCardsIn(ZoneType.Hand))) {
+                if (k.isLand()) {
+                    game.getAction().moveTo(ZoneType.Exile, k, null, AbilityKey.newMap());
+                }
+            }
+            final SpellAbility loam = c.playOf("Life from the Loam");
+            if (loam == null) {
+                log.append(" | no Loam play: ").append(whyNotLoam(c)).append(", plays=").append(c.plays());
+            }
+            if (loam != null) {
+                AssertJUnit.assertTrue("the AI chose Loam but its targeting is not legal (the 'no legal targets' line)" + log
+                        + "\n targets: " + loam.getTargets(), game.getStack().hasLegalTargeting(loam));
+                AssertJUnit.assertTrue("Loam could not be put on the stack" + log, ComputerUtil.playStack(loam, c.ai, game));
+                int loamSteps = 0;
+                for (; loamSteps < 200 && !(game.getStack().isEmpty()); loamSteps++) {
+                    game.getStack().resolveStack();
+                    game.getAction().checkStateEffects(true);
+                    game.getStack().addAllTriggeredAbilitiesToStack();
+                }
+                AssertJUnit.assertTrue("the stack never emptied after Loam" + log, game.getStack().isEmpty());
+                loamCasts++;
+                log.append(" | Loam cast");
+            }
+            // untap for the next cycle and get rid of the extra lands in hand (the AI does not return cards to a full hand)
+            for (final Card k : c.ai.getCardsIn(ZoneType.Battlefield)) { k.setTapped(false); }
+            if (c.ai.getCardsIn(ZoneType.Graveyard).anyMatch(k -> k.getName().equals("Life from the Loam")) == false
+                    && c.ai.getCardsIn(ZoneType.Hand).anyMatch(k -> k.getName().equals("Life from the Loam")) == false) {
+                break; // Loam is gone: nothing left to dredge
+            }
+        }
+        System.out.println("gitrogLoamCycles(library=" + librarySize + "): Loam cast " + loamCasts + " times" + log);
+        // the AI has the mana and lands in the graveyard to return: a run in which it never casts Loam proves nothing
+        // with a library too short to dredge the AI draws instead and Loam never comes back to the hand
+        AssertJUnit.assertTrue("the AI never cast Life from the Loam, so the cycle was not exercised" + log, !loamComesBack || loamCasts > 0);
+    }
+
+    @Test(timeOut = 180000)
+    public void gitrogMonsterWithLifeFromTheLoamBigLibraryTerminates() { gitrogLoamCycles(30, 12, true); }
+
+    @Test(timeOut = 180000)
+    public void gitrogMonsterWithLifeFromTheLoamLibraryAtTheDredgeCutoffTerminates() { gitrogLoamCycles(9, 12, true); }
+
+    @Test(timeOut = 180000)
+    public void gitrogMonsterWithLifeFromTheLoamShortLibraryTerminates() { gitrogLoamCycles(5, 12, false); }
+
+    /**
+     * "AI looped too much with: [Return up to three target land cards ...]": a play that could not be put on the stack
+     * (the AI noted the failed cast) must not be handed back by chooseSpellAbilityToPlay again in the same turn, whichever
+     * way the play is chosen, or the priority loop asks again 999 times.
+     */
+    @Test(timeOut = 120000)
+    public void aFailedCastIsNeverChosenAgainThisTurn() {
+        final Game game = initAndCreateGame();
+        final Ctx c = new Ctx(game);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN1, c.ai);
+        c.bf("Forest", 3, c.ai);
+        c.bf("The Gitrog Monster", c.ai);
+        c.gy("Forest", c.ai);
+        c.gy("Swamp", c.ai);
+        c.gy("Forest", c.ai); // "up to three": with fewer lands than that to return the AI holds Loam back (ChangeZoneAi.isPreferredTarget)
+        c.lib("Forest", 20, c.ai);
+        final Card loam = c.hand("Life from the Loam", c.ai);
+        game.getAction().checkStateEffects(true);
+
+        AssertJUnit.assertNotNull("setup: before any failure the AI must want to cast Life from the Loam: " + whyNotLoam(c), c.playOf("Life from the Loam"));
+        final SpellAbility sa = loam.getFirstSpellAbility();
+        sa.setActivatingPlayer(c.ai);
+        c.controller().noteFailedCast(AiController.castKey(sa));
+        for (int i = 0; i < 5; i++) {
+            AssertJUnit.assertNull("Life from the Loam was chosen again after its cast failed this turn", c.playOf("Life from the Loam"));
+        }
     }
 
     @AfterClass
