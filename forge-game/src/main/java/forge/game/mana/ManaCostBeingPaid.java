@@ -601,6 +601,11 @@ public class ManaCostBeingPaid {
             else if (unpaidShards.containsKey(shard)) {
                 decreaseShard(shard, 1);
             }
+            else if (shard.isMonoColor() && Iterables.any(unpaidShards.keySet(), s -> s != ManaCostShard.COLORED_X
+                    && !s.isPhyrexian() && s.isOfKind(shard.getShard()))) {
+                // colored reduction can pay a hybrid pip containing that color (CR 601.2b)
+                decreaseShard(shard, 1);
+            }
             else {
                 decreaseGenericMana(shard.getCmc());
             }
