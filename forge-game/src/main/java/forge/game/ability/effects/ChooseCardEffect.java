@@ -22,6 +22,7 @@ import forge.game.zone.ZoneType;
 import forge.util.Aggregates;
 import forge.util.Lang;
 import forge.util.Localizer;
+import forge.util.SaturatingMath;
 
 public class ChooseCardEffect extends SpellAbilityEffect {
     @Override
@@ -145,14 +146,16 @@ public class ChooseCardEffect extends SpellAbilityEffect {
             } else if (sa.hasParam("WithTotalPower")) {
                 final int totP = AbilityUtils.calculateAmount(host, sa.getParam("WithTotalPower"), sa);
                 CardCollection negativeCreats = CardLists.filterLEPower(p.getCreaturesInPlay(), -1);
-                int negativeNum = Aggregates.sum(negativeCreats, Card::getNetPower);
-                CardCollection creature = CardLists.filterLEPower(p.getCreaturesInPlay(), totP - negativeNum);
+                // exact long totals: positive and negative powers cancel, so clamping each step would depend on pick order.
+                // Only the threshold handed to the int-based filter (equivalent, as powers are ints) and displayed values are clamped.
+                long negativeNum = Aggregates.sumLong(negativeCreats, Card::getNetPower);
+                CardCollection creature = CardLists.filterLEPower(p.getCreaturesInPlay(), SaturatingMath.toInt((long) totP - negativeNum));
                 CardCollection chosenPool = new CardCollection();
-                int chosenP = 0;
+                long chosenP = 0;
                 while (!creature.isEmpty()) {
                     Card c = p.getController().chooseSingleEntityForEffect(creature, sa,
-                            Localizer.getInstance().getMessage("lblSelectCreatureWithTotalPowerLessOrEqualTo", (totP - chosenP - negativeNum))
-                                    + "\r\n(" + Localizer.getInstance().getMessage("lblSelected") + ":" + chosenPool + ")\r\n(" + Localizer.getInstance().getMessage("lblTotalPowerNum", chosenP) + ")", chosenP <= totP, null);
+                            Localizer.getInstance().getMessage("lblSelectCreatureWithTotalPowerLessOrEqualTo", SaturatingMath.toInt(totP - chosenP - negativeNum))
+                                    + "\r\n(" + Localizer.getInstance().getMessage("lblSelected") + ":" + chosenPool + ")\r\n(" + Localizer.getInstance().getMessage("lblTotalPowerNum", SaturatingMath.toInt(chosenP)) + ")", chosenP <= totP, null);
                     if (c == null) {
                         if (p.getController().confirmAction(sa, PlayerActionConfirmMode.OptionalChoose, Localizer.getInstance().getMessage("lblCancelChooseConfirm"), null)) {
                             break;
@@ -161,8 +164,8 @@ public class ChooseCardEffect extends SpellAbilityEffect {
                         chosenP += c.getNetPower();
                         chosenPool.add(c);
                         negativeCreats.remove(c);
-                        negativeNum = Aggregates.sum(negativeCreats, Card::getNetPower);
-                        creature = CardLists.filterLEPower(p.getCreaturesInPlay(), totP - chosenP - negativeNum);
+                        negativeNum = Aggregates.sumLong(negativeCreats, Card::getNetPower);
+                        creature = CardLists.filterLEPower(p.getCreaturesInPlay(), SaturatingMath.toInt(totP - chosenP - negativeNum));
                         creature.removeAll(chosenPool);
                     }
                 }

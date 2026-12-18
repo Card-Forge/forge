@@ -7,6 +7,7 @@ import forge.game.GameEntity;
 import forge.game.player.Player;
 import forge.game.zone.ZoneType;
 import forge.util.collect.FCollection;
+import forge.util.SaturatingMath;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.List;
@@ -272,7 +273,7 @@ public class CardDamageHistory {
                     continue;
                 }
             }
-            sum += times ? 1 : damage.getLeft();
+            sum = SaturatingMath.add(sum, times ? 1 : damage.getLeft());
             if (anyIsEnough) {
                 break;
             }
