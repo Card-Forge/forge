@@ -239,21 +239,38 @@ public class MapViewScene extends UIScene {
         tooltip.setTouchable(pinned ? Touchable.enabled : Touchable.disabled);
         String title = changes.isVisited() ? poi.getDisplayName() : "[/]" + Forge.getLocalizer().getMessage("lblMapUnexplored");
         TextraLabel titleLabel = Controls.newTextraLabel("[BLACK]" + title);
-        Actor heading = titleLabel;
-        float insetWidth = 0;
+        Container<?> inset;
+        Table text = new Table();
+        text.add(titleLabel).left();
         if (changes.isVisited()) {
             Sprite sprite = poi.getSprite();
             float largest = Math.max(sprite.getRegionWidth(), sprite.getRegionHeight());
             // whole-number scales keep the pixel art even
             float scale = largest <= 16 ? 2 : largest > INSET_SIZE - 8 ? 0.5f : 1;
-            Container<Image> inset = new Container<>(new Image(sprite)).size(sprite.getRegionWidth() * scale, sprite.getRegionHeight() * scale);
-            inset.setBackground(insetFrame);
-            Table row = new Table();
-            row.add(inset).size(INSET_SIZE);
-            row.add(titleLabel).padLeft(6);
-            heading = row;
-            insetWidth = INSET_SIZE + 6;
+            inset = new Container<>(new Image(sprite)).size(sprite.getRegionWidth() * scale, sprite.getRegionHeight() * scale);
+            String type = typeLabel(poi);
+            if (type != null) {
+                text.row();
+                text.add(Controls.newTextraLabel("[%80]" + QuestLogScene.INK_SOFT + type)).left();
+            }
+        } else {
+            inset = new Container<>(Controls.newTextraLabel("[%200]" + QuestLogScene.INK_SOFT + "?"));
         }
+        TextraLabel progress = null;
+        if (WorldSave.getCurrentSave().isPointOfInterestCleared(poi.getID())) {
+            progress = Controls.newTextraLabel("[%80][+Cleared] " + QuestLogScene.INK_SOFT + Forge.getLocalizer().getMessage("lblMapCleared"));
+        } else if (changes.getFloorCount() > 1 && changes.getClearedFloorCount() < changes.getFloorCount()) {
+            progress = Controls.newTextraLabel("[%80]" + QuestLogScene.INK_SOFT + Forge.getLocalizer().getMessage("lblMapFloorsCleared",
+                    changes.getClearedFloorCount(), changes.getFloorCount()));
+        }
+        if (progress != null) {
+            text.row();
+            text.add(progress).left().padTop(1);
+        }
+        inset.setBackground(insetFrame);
+        Table heading = new Table();
+        heading.add(inset).size(INSET_SIZE);
+        heading.add(text).padLeft(6);
         tooltip.add(heading).left();
         TextraLabel star = null;
         if (pinned || changes.isBookmarked()) {
@@ -283,16 +300,7 @@ public class MapViewScene extends UIScene {
             track.pack();
         }
         TextraLabel starLabel = star, trackLabel = track;
-        float minWidth = 8 + insetWidth + titleLabel.getPrefWidth() + 8 + (star == null ? 0 : star.getWidth() + 2) + (track == null ? 0 : track.getWidth() + 2) + 8;
-        boolean cleared = WorldSave.getCurrentSave().isPointOfInterestCleared(poi.getID());
-        if (cleared) {
-            tooltip.row();
-            tooltip.add(Controls.newTextraLabel("[%80][+Cleared] " + QuestLogScene.INK_SOFT + Forge.getLocalizer().getMessage("lblMapCleared"))).left().padTop(1);
-        } else if (changes.getFloorCount() > 1 && changes.getClearedFloorCount() < changes.getFloorCount()) {
-            tooltip.row();
-            tooltip.add(Controls.newTextraLabel("[%80]" + QuestLogScene.INK_SOFT + Forge.getLocalizer().getMessage("lblMapFloorsCleared",
-                    changes.getClearedFloorCount(), changes.getFloorCount()))).left().padTop(1);
-        }
+        float minWidth = 8 + INSET_SIZE + 6 + text.getPrefWidth() + 8 + (star == null ? 0 : star.getWidth() + 2) + (track == null ? 0 : track.getWidth() + 2) + 8;
         if (pinned) {
             noteField = newNoteField(changes, () -> layoutTooltip(minWidth, starLabel, trackLabel));
             tooltip.row();
@@ -329,6 +337,24 @@ public class MapViewScene extends UIScene {
             stage.setKeyboardFocus(noteField);
             noteField.setCursorPosition(noteField.getText().length());
         }
+    }
+
+    private static String typeLabel(PointOfInterest poi) {
+        String type = poi.getData().type;
+        if (type == null)
+            return null;
+        String key = switch (type) {
+            case "town" -> "lblMapTown";
+            case "capital" -> "lblMapCapital";
+            case "castle" -> "lblMapCastle";
+            case "cave" -> "lblMapCave";
+            case "dungeon" -> "lblMapDungeon";
+            case "sidebosseasy" -> "lblMapSideBossEasy";
+            case "sidebossmoderate" -> "lblMapSideBossModerate";
+            case "sidebosshard" -> "lblMapSideBossHard";
+            default -> null;
+        };
+        return key == null ? null : Forge.getLocalizer().getMessage(key);
     }
 
     private void layoutTooltip(float minWidth, TextraLabel star, TextraLabel track) {

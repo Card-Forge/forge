@@ -693,7 +693,6 @@ public class GameHUD extends Stage {
             ((TextureRegionDrawable) miniMap.getDrawable()).setRegion(miniMapRegion);
         } else {
             // Radar Map
-            miniMapPlayer.setPosition(miniMap.getX(1), miniMap.getY(1), 1);
             float percentX = gameStage.player.getX() / WorldSave.getCurrentSave().getWorld().getWidthInPixels();
             float percentY = gameStage.player.getY() / WorldSave.getCurrentSave().getWorld().getHeightInPixels();
             int pixelX = (int) (percentX * miniMapTexture.getWidth());
@@ -705,6 +704,9 @@ public class GameHUD extends Stage {
             sourceY = MathUtils.clamp(sourceY, 0, miniMapTexture.getHeight() - viewHeight);
             miniMapRegion.setRegion(sourceX, sourceY, viewWidth, viewHeight);
             ((TextureRegionDrawable) miniMap.getDrawable()).setRegion(miniMapRegion);
+            // The view stops scrolling at the map edge, so there the player moves off the centre
+            miniMapPlayer.setPosition(miniMap.getX() + (pixelX - sourceX) * miniMap.getWidth() / viewWidth,
+                    miniMap.getTop() - (pixelY - sourceY) * miniMap.getHeight() / viewHeight, Align.center);
         }
     }
 

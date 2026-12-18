@@ -8,4 +8,5 @@ public class CardSelectionContext {
     public int extraMythics;
     public String rerollLabel; // null when rerolling is unavailable
     public int rerollCost;
+    public int maxRerolls;
 }
