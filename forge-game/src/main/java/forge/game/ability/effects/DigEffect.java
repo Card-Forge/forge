@@ -194,7 +194,7 @@ public class DigEffect extends SpellAbilityEffect {
             final CardCollection rest = new CardCollection();
             CardCollection all = new CardCollection(p.getCardsIn(srcZone));
 
-            if (sa.hasParam("FromBottom")) {
+            if (fromBottom(sa, p)) {
                 Collections.reverse(all);
             }
 
