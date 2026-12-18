@@ -10,9 +10,9 @@ Here is a roughly written history of some notable points in Forge's history alon
 
 All of the blogposts are still available as of this writing (May 2023), but most of the links are defunct since they are pointing to since abandoned locations. 
 
-## 2008-07/08 - Oldest known historic archive of Forge. 
+## 2008-05 - Oldest known historic archive of Forge. 
 
-850 cards available. Original white-gray Java Swing interface. **All** cards live in a cards.txt file. No card "scripting" exists yet.
+715 cards available. Original white-gray Java Swing interface. **All** cards live in a cards.txt file. No card "scripting" exists yet.
 
 ## 2010-07 - Improved original interface
 
