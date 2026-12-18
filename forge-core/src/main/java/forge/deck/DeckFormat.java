@@ -731,12 +731,12 @@ public enum DeckFormat {
         return rules.canBeCommander();
     }
 
-    /** Without legality checks any creature or planeswalker may command, except in signature spell formats. */
+    /** Without legality checks any card may command, except in signature spell formats. */
     public boolean isAllowedCommander(CardRules rules, boolean enforceLegality) {
         if (isLegalCommander(rules)) {
             return true;
         }
-        return !enforceLegality && !hasSignatureSpell() && (rules.canBeCreature() || rules.getType().isPlaneswalker());
+        return !enforceLegality && !hasSignatureSpell();
     }
 
     /** Without legality checks any two allowed commanders may command together. */
@@ -747,20 +747,20 @@ public enum DeckFormat {
         return !enforceLegality && isAllowedCommander(a, false) && isAllowedCommander(b, false);
     }
 
-    /** The deck's only commander, if the card may join it as a partner. */
+    /** The deck's first commander, if the card may join the deck's commanders. Without legality checks any number may join. */
     public PaperCard getPartnerableCommander(Deck deck, PaperCard card, boolean enforceLegality) {
         // Oathbreaker partners would need to track whose signature spell is whose
         if (hasSignatureSpell()) {
             return null;
         }
         List<PaperCard> commanders = deck.getCommanders();
-        if (commanders.size() != 1) {
+        if (commanders.isEmpty() || enforceLegality && commanders.size() > 1) {
+            return null;
+        }
+        if (maxCardCopies == 1 && commanders.stream().anyMatch(c -> c.getName().equals(card.getName()))) {
             return null;
         }
         PaperCard commander = commanders.get(0);
-        if (maxCardCopies == 1 && commander.getName().equals(card.getName())) {
-            return null;
-        }
         return isAllowedPartnership(deck, commander.getRules(), card.getRules(), enforceLegality) ? commander : null;
     }
 
@@ -769,6 +769,9 @@ public enum DeckFormat {
      * @return the warning to confirm before placing the card, or null if the placement is legal
      */
     public String getIllegalCommanderWarning(Deck deck, PaperCard card, PaperCard partnerOf) {
+        if (partnerOf != null && deck.getCommanders().size() > 1) {
+            return Localizer.getInstance().getMessage("lblConfirmExtraCommander", card.getName());
+        }
         if (partnerOf != null && !canPartner(deck, partnerOf.getRules(), card.getRules())) {
             return Localizer.getInstance().getMessage("lblConfirmIllegalPartner", card.getName(), partnerOf.getName());
         }

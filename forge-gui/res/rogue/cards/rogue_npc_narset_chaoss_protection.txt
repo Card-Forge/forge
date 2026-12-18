@@ -1,0 +1,10 @@
+Name:Narset Trait - Chaos's Protection
+ManaCost:no cost
+Types:Trait
+R:Event$ PlanarDiceResult | ActiveZones$ Command | PlayerTurn$ True | ValidRoll$ Chaos | Optional$ True | OptionalDecider$ You | ReplaceWith$ REBlank | Description$ During your turn, if a planar die roll would result in Chaos, you may change that result to Blank and gain protection from everything until your next turn. If you do, your life total can't change until your next turn and all permanents you control phase out.
+SVar:REBlank:DB$ ReplaceEffect | VarName$ Result | VarType$ PlanarDice | VarValue$ Blank | SubAbility$ DBProtect
+SVar:DBProtect:DB$ Effect | Duration$ UntilYourNextTurn | StaticAbilities$ STCantChange | SubAbility$ DBPump
+SVar:STCantChange:Mode$ CantChangeLife | ValidPlayer$ You | Description$ Your life total can't change.
+SVar:DBPump:DB$ Pump | Defined$ You | Duration$ UntilYourNextTurn | KW$ Protection from everything | SubAbility$ DBPhases
+SVar:DBPhases:DB$ Phases | Defined$ Valid Permanent.YouCtrl
+Oracle:During your turn, if a planar die roll would result in Chaos, you may change that result to Blank and gain protection from everything until your next turn. If you do, your life total can't change until your next turn and all permanents you control phase out.\n(While they're phased out, they're treated as though they don't exist. They phase in before you untap during your untap step.)
