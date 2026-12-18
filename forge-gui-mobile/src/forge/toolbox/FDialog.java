@@ -58,6 +58,8 @@ public abstract class FDialog extends FOverlay {
     protected FDialog(String title0, int buttonCount0) {
         buttonCount = buttonCount0;
         prompt = add(new VPrompt("", "", null, null));
+        prompt.getBtnOk().setVisible(buttonCount > 0);
+        prompt.getBtnCancel().setVisible(buttonCount > 1);
         if (buttonCount < 3) {
             title0 = TextUtil.fastReplace(title0," - ", "\n"); //breakup into lines
             btnMiddle = null;

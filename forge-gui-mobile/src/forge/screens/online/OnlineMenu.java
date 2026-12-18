@@ -122,9 +122,14 @@ public class OnlineMenu extends FPopupMenu {
                         if (OnlineLobbyScreen.getfGameClient() != null)
                             OnlineLobbyScreen.closeClient();
 
-                        Forge.back();
-                        OnlineScreen.Disconnect.screen = null;
                         OnlineLobbyScreen.clearGameLobby();
+                        setPreferredScreen(OnlineScreen.Lobby);
+                        final FScreen lobby = OnlineScreen.Lobby.getScreen();
+                        if (Forge.getCurrentScreen() == lobby) {
+                            lobby.revalidate();
+                        } else {
+                            Forge.openScreen(lobby, true);
+                        }
                     }
                 });
     }

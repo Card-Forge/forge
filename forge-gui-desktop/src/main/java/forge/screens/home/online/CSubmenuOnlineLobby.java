@@ -66,10 +66,10 @@ public enum CSubmenuOnlineLobby implements ICDoc, IMenuProvider {
     }
 
     void joinGame() {
-        final String url = NetConnectUtil.getJoinServerUrl();
-        if (url == null) { return; }
-
-        FThreads.invokeInBackgroundThread(() -> join(url));
+        PublicLobbyDialogs.showJoinDialog(url -> {
+            NetConnectUtil.ensurePlayerName();
+            FThreads.invokeInBackgroundThread(() -> join(url));
+        });
     }
 
     private void host() {
