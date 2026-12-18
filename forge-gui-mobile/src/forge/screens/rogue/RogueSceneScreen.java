@@ -41,8 +41,11 @@ public class RogueSceneScreen extends RogueScreen {
         this.mark = mark;
         this.text = text == null || text.isEmpty() ? null : add(new TextPane(text));
         this.body = body == null ? null : add(body);
-        this.buttons = buttons;
-        for (RogueButton b : buttons) {
+        this.buttons = new ArrayList<>(buttons);
+        if (body instanceof RogueChoiceList choices && choices.doneButton() != null) {
+            this.buttons.add(choices.doneButton());
+        }
+        for (RogueButton b : this.buttons) {
             add(b);
         }
     }

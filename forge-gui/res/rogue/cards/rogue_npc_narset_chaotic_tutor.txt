@@ -1,0 +1,7 @@
+Name:Narset Trait - Chaotic Tutor
+ManaCost:no cost
+Types:Trait
+R:Event$ PlanarDiceResult | ActiveZones$ Command | PlayerTurn$ True | ValidRoll$ Chaos | Optional$ True | OptionalDecider$ You | ReplaceWith$ REBlank | Description$ During your turn, if a planar die roll would result in Chaos, you may change that result to Blank and search your library for a card, put that card into your hand, then shuffle.
+SVar:REBlank:DB$ ReplaceEffect | VarName$ Result | VarType$ PlanarDice | VarValue$ Blank | SubAbility$ DBTutor
+SVar:DBTutor:DB$ ChangeZone | Origin$ Library | Destination$ Hand | ChangeType$ Card | ChangeNum$ 1 | Mandatory$ True
+Oracle:During your turn, if a planar die roll would result in Chaos, you may change that result to Blank and search your library for a card, put that card into your hand, then shuffle.

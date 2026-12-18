@@ -127,11 +127,16 @@ jobs:
           # move android apk and assets.zip
           mv /home/runner/work/forge/forge/forge-gui-android/target/*-signed-aligned.apk izpack/
           mv /home/runner/work/forge/forge/forge-gui-android/target/assets.zip izpack/
+          mv /home/runner/work/forge/forge/forge-gui-android/target/cardsfolder.zip izpack/
+          mv /home/runner/work/forge/forge/forge-gui-android/target/assets.manifest.gz izpack/
           cd izpack
           ls
           echo "GIT_TAG=`echo $(git describe --tags --abbrev=0)`" >> $GITHUB_ENV
         env:
           GITHUB_TOKEN: ${{ github.token }}
+
+      - name: Add desktop clients and the update manifest
+        run: bash .github/scripts/release-manifest.sh
 
       - name: Upload snapshot to GitHub Prerelease
         uses: ncipollo/release-action@v1

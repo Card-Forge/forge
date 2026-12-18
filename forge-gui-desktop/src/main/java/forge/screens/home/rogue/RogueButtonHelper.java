@@ -16,6 +16,7 @@ import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
+import java.awt.font.FontRenderContext;
 import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -84,7 +85,17 @@ public final class RogueButtonHelper {
 
   public static Dimension getCompactButtonSize(FButton button, int minWidth, int minHeight) {
     Dimension preferredSize = button.getPreferredSize();
-    int width = Math.max(minWidth, preferredSize.width + COMPACT_BUTTON_EXTRA_WIDTH);
+    int extraWidth = COMPACT_BUTTON_EXTRA_WIDTH;
+    String text = button.getText();
+    if (text != null && !text.isEmpty()) {
+      FontMetrics metrics = button.getFontMetrics(button.getFont());
+      FontRenderContext renderContext = new FontRenderContext(
+          metrics.getFontRenderContext().getTransform(), true, true);
+      int renderedWidth = (int) Math.ceil(button.getFont().getStringBounds(text, renderContext).getWidth());
+      // Swing centers using its layout metrics, so allow fractional text growth on both sides.
+      extraWidth += 2 * Math.max(0, renderedWidth - metrics.stringWidth(text));
+    }
+    int width = Math.max(minWidth, preferredSize.width + extraWidth);
     int height = Math.max(minHeight, preferredSize.height);
     return new Dimension(width, height);
   }
