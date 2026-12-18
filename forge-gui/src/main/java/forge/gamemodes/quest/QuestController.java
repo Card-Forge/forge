@@ -86,6 +86,7 @@ public class QuestController {
 
     // This is used by shop. Had no idea where else to place this
     private static transient IStorage<PreconDeck> preconManager = null;
+    private static IStorage<PreconDeck> commanderPrecons = null;
     private static IStorage<PreconDeck> commanderShopPrecons = null;
 
     private transient IStorage<DeckGroup> draftDecks;
@@ -245,24 +246,42 @@ public class QuestController {
         return QuestController.preconManager;
     }
 
-    public static IStorage<PreconDeck> getCommanderShopPrecons() {
-        if (null == commanderShopPrecons) {
-            final Set<String> forSale = new HashSet<>();
-            final PreconDeck.Reader reader = new PreconDeck.Reader(new File(ForgeConstants.COMMANDER_PRECON_DIR)) {
+    /** All commander precons. The normal deck selectors use these too, so the folder is read once. */
+    public static IStorage<PreconDeck> getCommanderPrecons() {
+        if (null == commanderPrecons) {
+            commanderPrecons = new StorageBase<>("Commander Precon decks", new PreconDeck.Reader(new File(ForgeConstants.COMMANDER_PRECON_DIR)) {
+                @Override
+                protected PreconDeck read(final File file) {
+                    final PreconDeck result = super.read(file);
+                    // deck lists show this as the date modified
+                    result.getDeck().setLastModified(file.lastModified());
+                    return result;
+                }
+
                 @Override
                 protected PreconDeck getPreconDeckFromSections(Map<String, List<String>> sections) {
                     PreconDeck result = super.getPreconDeckFromSections(sections);
                     if (sections.containsKey("shop")) {
-                        forSale.add(result.getName());
                         preconDeals.put(result.getName(), new SellRules(sections.get("shop")));
                     }
                     return result;
                 }
-            };
-            final Map<String, PreconDeck> shopDecks = reader.readAll();
+            });
+        }
+        return commanderPrecons;
+    }
+
+    public static IStorage<PreconDeck> getCommanderShopPrecons() {
+        if (null == commanderShopPrecons) {
             // the folder also holds commander precons the quest shop does not sell
-            shopDecks.keySet().retainAll(forSale);
-            commanderShopPrecons = new StorageBase<>("Quest shop commander decks", reader.getFullPath(), shopDecks);
+            final Map<String, PreconDeck> shopDecks = new TreeMap<>();
+            final IStorage<PreconDeck> precons = getCommanderPrecons();
+            for (final String key : precons.getItemNames()) {
+                if (preconDeals.containsKey(precons.get(key).getName())) {
+                    shopDecks.put(key, precons.get(key));
+                }
+            }
+            commanderShopPrecons = new StorageBase<>("Quest shop commander decks", ForgeConstants.COMMANDER_PRECON_DIR, shopDecks);
         }
         return commanderShopPrecons;
     }
@@ -349,7 +368,8 @@ public class QuestController {
 
         boolean startingDeckChanged = false;
         if (startingCards != null) {
-            startingDeckChanged = this.myCards.addDeck(startingCards) != startingCards;
+            startingDeckChanged = QuestUtilCards.hasHiddenCards(startingCards);
+            this.myCards.addDeck(startingCards);
         } else {
             this.myCards.setupNewGameCardPool(formatStartingPool, difficulty, userPrefs);
         }
