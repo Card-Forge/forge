@@ -1274,7 +1274,7 @@ public class AiAttackController {
 
     final boolean LOG_AI_ATTACKS = false;
 
-    private List<Card> unassigned = List.of();
+    private List<Card> left = List.of();
 
     /**
      * <p>
@@ -1287,7 +1287,7 @@ public class AiAttackController {
         final int aggression = declareAttackersOn(combat);
         final PlayerCollection others = ai.getOpponents();
         others.remove(defendingOpponent);
-        List<Card> free = unassigned;
+        List<Card> free = left;
         // creatures that stayed home rather than attack the preferred opponent are offered to the other opponents in threat order
         while (!free.isEmpty() && !others.isEmpty()) {
             final Player next = choosePreferredDefenderPlayer(ai, true, others);
@@ -1297,13 +1297,13 @@ public class AiAttackController {
                 continue;
             }
             pass.declareAttackersOn(combat);
-            free = pass.unassigned;
+            free = pass.left;
         }
         return aggression;
     }
 
     private int declareAttackersOn(final Combat combat) {
-        unassigned = List.of();
+        left = List.of();
         // TODO plan the attack with teammates, so lethal that needs both players' creatures is found (CR 805.10b)
         final long id = AITimeoutTracker.key(ai.getGame().getId(), ai.getId());
         final long timeoutNanos = TimeUnit.SECONDS.toNanos(ai.getGame().getAITimeout());
@@ -1501,9 +1501,9 @@ public class AiAttackController {
             if (bAssault && defender == defendingOpponent) { // in case we are forced to attack someone else
                 if (LOG_AI_ATTACKS)
                     System.out.println("Assault");
-                List<Card> left = new ArrayList<>(attackersLeft);
-                CardLists.sortByPowerDesc(left);
-                for (Card attacker : left) {
+                List<Card> ordered = new ArrayList<>(attackersLeft);
+                CardLists.sortByPowerDesc(ordered);
+                for (Card attacker : ordered) {
                     if (attackMax != null && combat.getAttackers().size() >= attackMax)
                         return aiAggression;
 
@@ -1803,7 +1803,7 @@ public class AiAttackController {
             if ( LOG_AI_ATTACKS )
                 System.out.println("Normal attack");
 
-            List<Card> left = new ArrayList<>(attackersLeft);
+            left = new ArrayList<>(attackersLeft);
             left = notNeededAsBlockers(combat.getAttackers(), left);
             left = sortAttackers(left);
 
@@ -1871,7 +1871,6 @@ public class AiAttackController {
                 }
             }
 
-            unassigned = new ArrayList<>(left);
             // a creature whose first attack adds a combat phase (Aurelia, Godo) goes when nothing kills it
             for (final Card engine : ExtraCombatPlan.engines(ai, this.attackers)) {
                 if (!combat.isAttacking(engine) && defendingOpponent != null && canAttackWrapper(engine, defendingOpponent)
