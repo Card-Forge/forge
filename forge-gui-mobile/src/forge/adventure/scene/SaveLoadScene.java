@@ -80,8 +80,6 @@ public class SaveLoadScene extends UIScene {
         previewDate = ui.findActor("saveDate");
         playerLocation = Controls.newTextraLabel("");
         playerLocation.setText("");
-        playerLocation.setX(previewImage.getX() + 3);
-        playerLocation.setY(previewImage.getY() + 9);
         previewDate.setX(previewImage.getX() + 3);
         previewDate.setY(previewImage.getTop() - 25);
         ui.addActor(playerLocation);
@@ -450,6 +448,8 @@ public class SaveLoadScene extends UIScene {
         }
         performTouch(scrollPane); //can use mouse wheel if available to scroll
         super.enter();
+        // made in code, so placed after the layout follows a UI Scaling change
+        playerLocation.setPosition(previewImage.getX() + 3, previewImage.getY() + 9);
     }
 
     public void showMessage(String title, String message) {
