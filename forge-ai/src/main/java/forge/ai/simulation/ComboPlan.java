@@ -4,6 +4,7 @@ import java.util.*;
 
 import forge.ai.ComputerUtilCard;
 import forge.ai.ComputerUtilCost;
+import forge.ai.ComputerUtilAbility;
 import forge.card.mana.ManaCost;
 import forge.game.ability.ApiType;
 import forge.game.card.Card;
@@ -1242,35 +1243,7 @@ public final class ComboPlan {
      * and Prized Amalgam trigger from the graveyard). Read from the card, not from a list of names.
      */
     public static boolean worksFromGraveyard(final Card c) {
-        if (c == null || c.isLand()) {
-            return false;
-        }
-        if (c.hasKeyword(Keyword.DREDGE) || c.hasKeyword(Keyword.FLASHBACK) || c.hasKeyword(Keyword.UNEARTH)
-                || c.hasKeyword(Keyword.ESCAPE)) {
-            return true;
-        }
-        for (final Trigger t : c.getTriggers()) {
-            if (t.getActiveZone() != null && t.getActiveZone().contains(ZoneType.Graveyard)) {
-                return true;
-            }
-        }
-        for (final ReplacementEffect r : c.getReplacementEffects()) {
-            if (r.getActiveZone() != null && r.getActiveZone().contains(ZoneType.Graveyard)) {
-                return true;
-            }
-        }
-        for (final StaticAbility s : c.getStaticAbilities()) {
-            if (s.getActiveZone() != null && s.getActiveZone().contains(ZoneType.Graveyard)) {
-                return true;
-            }
-        }
-        for (final SpellAbility sa : c.getSpellAbilities()) {
-            if (sa.isActivatedAbility() && sa.getRestrictions() != null
-                    && sa.getRestrictions().getZone() == ZoneType.Graveyard) {
-                return true;
-            }
-        }
-        return false;
+        return ComputerUtilAbility.worksFromGraveyard(c);
     }
 
     /**
@@ -4002,8 +3975,7 @@ public final class ComboPlan {
         }
         for (final SpellAbility sa : c.getSpellAbilities()) {
             for (SpellAbility a = sa; a != null; a = a.getSubAbility()) {
-                if (a.getApi() == ApiType.ChangeZone && a.getParamOrDefault("Origin", "").contains("Graveyard")
-                        && a.getParamOrDefault("Destination", "").equals("Battlefield")) {
+                if (ComputerUtilAbility.isZoneChange(a, ZoneType.Graveyard, ZoneType.Battlefield)) {
                     return true;
                 }
             }
