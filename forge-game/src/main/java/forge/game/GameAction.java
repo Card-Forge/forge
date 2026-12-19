@@ -2834,7 +2834,7 @@ public class GameAction {
             }
 
             // CR 702.15e
-            if (sum > 0 && sourceLKI.hasKeyword(Keyword.LIFELINK)) {
+            if (sum > 0 && sourceLKI.getKeywords(Keyword.LIFELINK).stream().anyMatch(kw -> !kw.isVariant())) {
                 sourceLKI.getController().gainLife(sum, sourceLKI, cause);
             }
         }
