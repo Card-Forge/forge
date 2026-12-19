@@ -177,7 +177,7 @@ public class AiAttackController {
             }
             final String valid = Protection.getProtectionValid(orig, true);
             // getProtectionValid is a comma list ("Card.ControlledBy Player.PlayerUID_1,Emblem.ControlledBy ..."): one restriction each
-            if (valid.isEmpty() || source.isValid(valid.split(","), p, null, null)) {
+            if (valid.isEmpty() || source.isValid(valid.split(","), p, p.getKeywordCard(), null)) {
                 return true;
             }
         }
