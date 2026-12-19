@@ -228,9 +228,7 @@ public abstract class DeckGeneratorBase {
                 basicLandEdition="BFZ";
             }
 
-            for (int i = 0; i < nLand; i++) {
-                tDeck.add(landPool.getCard(basicLandName, edition != null ? edition : basicLandEdition), 1);
-            }
+            tDeck.add(landPool.getCard(basicLandName, edition != null ? edition : basicLandEdition), nLand);
 
             landsLeft -= nLand;
         }
