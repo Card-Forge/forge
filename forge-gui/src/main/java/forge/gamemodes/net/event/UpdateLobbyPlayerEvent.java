@@ -24,6 +24,7 @@ public final class UpdateLobbyPlayerEvent implements NetEvent {
     private Boolean isReady = null;
     private Boolean isDevMode = null;
     private Deck deck = null;
+    private boolean deckRemoved = false;
     private DeckSection section = null;
     private CardPool cards = null;
     private Set<AIOption> aiOptions = null;
@@ -36,6 +37,7 @@ public final class UpdateLobbyPlayerEvent implements NetEvent {
     public static UpdateLobbyPlayerEvent create(final LobbySlotType type, final String name, final int avatarIndex, final int sleeveIndex, final int team, final boolean isArchenemy, final boolean isDevMode, final Set<AIOption> aiOptions, final String aiProfile) {
         return new UpdateLobbyPlayerEvent(type, name, avatarIndex, sleeveIndex, team, isArchenemy, isDevMode, aiOptions, aiProfile);
     }
+    /** A null deck leaves the player without one. */
     public static UpdateLobbyPlayerEvent deckUpdate(final Deck deck) {
         return new UpdateLobbyPlayerEvent(deck);
     }
@@ -97,6 +99,7 @@ public final class UpdateLobbyPlayerEvent implements NetEvent {
 
     private UpdateLobbyPlayerEvent(final Deck deck) {
         this.deck = deck;
+        this.deckRemoved = deck == null;
     }
 
     private UpdateLobbyPlayerEvent(final boolean isReady) {
@@ -181,6 +184,9 @@ public final class UpdateLobbyPlayerEvent implements NetEvent {
     public Deck getDeck() {
         return deck;
     }
+    public boolean isDeckRemoved() {
+        return deckRemoved;
+    }
     public DeckSection getSection() {
         return section;
     }
@@ -220,6 +226,7 @@ public final class UpdateLobbyPlayerEvent implements NetEvent {
         if (isReady != null) { set.add("ready=" + isReady); }
         if (isDevMode != null) { set.add("devMode=" + isDevMode); }
         if (deck != null) { set.add("deck=" + LogSafe.forLog(deck.getName())); }
+        if (deckRemoved) { set.add("deck=none"); }
         if (section != null) { set.add(section + "=" + (cards == null ? 0 : cards.countAll()) + " cards"); }
         if (DeckName != null) { set.add("deckName=" + LogSafe.forLog(DeckName)); }
         if (aiProfile != null) { set.add("aiProfile=" + LogSafe.forLog(aiProfile)); }
