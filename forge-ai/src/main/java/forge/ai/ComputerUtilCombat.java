@@ -1658,8 +1658,7 @@ public class ComputerUtilCombat {
         if (blocker.isEquippedBy("Godsend")) {
            return true;
         }
-        if (attacker.getCounters(CounterEnumType.SHIELD) > 0 || attacker.hasKeyword(Keyword.INDESTRUCTIBLE)
-                || (attacker.getShieldCount() > 0 && attacker.canBeShielded())) {
+        if (isShieldedOrIndestructible(attacker)) {
             return false;
         }
 
@@ -1721,21 +1720,13 @@ public class ComputerUtilCombat {
      * @return a boolean.
      */
     public static boolean combatantCantBeDestroyed(final Player ai, final Card combatant) {
-        if (combatant.getCounters(CounterEnumType.SHIELD) > 0) {
-            return true;
-        }
+        return isShieldedOrIndestructible(combatant) || ComputerUtil.canRegenerate(ai, combatant);
+    }
 
-        // will regenerate
-        if (combatant.getShieldCount() > 0 && combatant.canBeShielded()) {
-            return true;
-        }
-
-        // either indestructible or may regenerate
-        if (combatant.hasKeyword(Keyword.INDESTRUCTIBLE) || ComputerUtil.canRegenerate(ai, combatant)) {
-            return true;
-        }
-
-        return false;
+    /** Shield counter, regeneration shield already in place, or indestructible: the quick checks, without asking whether it can regenerate. */
+    private static boolean isShieldedOrIndestructible(final Card c) {
+        return c.getCounters(CounterEnumType.SHIELD) > 0 || (c.getShieldCount() > 0 && c.canBeShielded())
+                || c.hasKeyword(Keyword.INDESTRUCTIBLE);
     }
 
     // can the blocker destroy the attacker?
@@ -2282,7 +2273,7 @@ public class ComputerUtilCombat {
     public static final int getEnoughDamageToKill(final Card c, final int maxDamage, final Card source, final boolean isCombat, final boolean noPrevention) {
         int killDamage = getDamageToKill(c, false);
 
-        if (c.hasKeyword(Keyword.INDESTRUCTIBLE) || c.getCounters(CounterEnumType.SHIELD) > 0 || (c.getShieldCount() > 0 && c.canBeShielded())) {
+        if (isShieldedOrIndestructible(c)) {
             if (!source.isWitherDamage()) {
                 return maxDamage + 1;
             }
