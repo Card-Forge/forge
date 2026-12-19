@@ -61,6 +61,7 @@ public enum VSubmenuSealed implements IVSubmenu<CSubmenuSealed> {
 
     private final JRadioButton radSingle = new FRadioButton(localizer.getMessage("lblPlayAnOpponent"));
     private final JRadioButton radAll = new FRadioButton(localizer.getMessage("lblPlayAll7opponents"));
+    private final JRadioButton radRoundRobin = new FRadioButton(localizer.getMessage("lblPlayRoundRobin"));
 
     private final JComboBox<String> cbOpponent = new JComboBox<>();
 
@@ -118,6 +119,7 @@ public enum VSubmenuSealed implements IVSubmenu<CSubmenuSealed> {
         final JXButtonPanel grpPanel = new JXButtonPanel();
         grpPanel.add(radSingle, "w 200px!, h 30px!");
         grpPanel.add(radAll, "w 200px!, h 30px!");
+        grpPanel.add(radRoundRobin, "w 200px!, h 30px!");
         radSingle.setSelected(true);
         grpPanel.add(cbOpponent, "w 200px!, h 30px!");
         pnlStart.removeAll();
@@ -182,6 +184,8 @@ public enum VSubmenuSealed implements IVSubmenu<CSubmenuSealed> {
     public JComboBox<String> getCbOpponent() { return cbOpponent; }
     public JRadioButton getRadSingle() { return radSingle; }
     public JRadioButton getRadAll() { return radAll; }
+    public JRadioButton getRadRoundRobin() { return radRoundRobin; }
+    public boolean isRoundRobin() { return radRoundRobin.isSelected(); }
 
 
     /** */

@@ -8,6 +8,7 @@ import forge.game.GameType;
 import forge.gamemodes.limited.BoosterDraft;
 import forge.gamemodes.limited.LimitedMatch;
 import forge.gamemodes.limited.LimitedPoolType;
+import forge.gamemodes.limited.LimitedRoundRobin;
 import forge.gui.GuiChoose;
 import forge.gui.SOverlayUtils;
 import forge.gui.UiCommand;
@@ -66,6 +67,7 @@ public enum CSubmenuDraft implements ICDoc {
 
         view.getRadAll().addActionListener(radioAction);
         view.getRadMultiple().addActionListener(radioAction);
+        view.getRadRoundRobin().addActionListener(radioAction);
     }
 
     /* (non-Javadoc)
@@ -75,6 +77,8 @@ public enum CSubmenuDraft implements ICDoc {
     public void update() {
         final VSubmenuDraft view = VSubmenuDraft.SINGLETON_INSTANCE;
         final JButton btnStart = view.getBtnStart();
+        // forget the round robins of decks deleted or renamed since
+        LimitedRoundRobin.deleteOrphans();
 
         view.getLstDecks().setPool(DeckProxy.getAllDraftDecks());
         view.getLstDecks().setup(ItemManagerConfig.DRAFT_DECKS);
@@ -110,6 +114,11 @@ public enum CSubmenuDraft implements ICDoc {
         final String errorMessage = limitedMatch.getDeckProblem(gameType, humanDeck.getDeck());
         if (null != errorMessage) {
             FOptionPane.showErrorDialog("Your deck " + errorMessage + " Please edit or choose a different deck.", "Invalid Deck");
+            return;
+        }
+
+        if (view.isRoundRobin()) {
+            RoundRobinRunner.start(gameType, humanDeck.getDeck());
             return;
         }
 
@@ -189,6 +198,8 @@ public enum CSubmenuDraft implements ICDoc {
                 // 1-7 instead of 0-6
                 combo.addItem(String.valueOf(indx));
             }
+        } else if (VSubmenuDraft.SINGLETON_INSTANCE.isRoundRobin()) {
+            combo.addItem(Localizer.getInstance().getMessage("lblRoundRobin"));
         } else if (VSubmenuDraft.SINGLETON_INSTANCE.isGauntlet()) {
             // Gauntlet/Tournament
             combo.addItem("Gauntlet");
