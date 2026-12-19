@@ -120,9 +120,9 @@ public class RandomDeckGenerator extends DeckProxy implements Comparable<RandomD
                         case MODERN_CARDGEN_DECK:
                             return DeckgenUtil.buildLDACArchetypeDeck(FModel.getFormats().getModern(), isAi);
                         case LEGACY_CARDGEN_DECK:
-                            return DeckgenUtil.buildLDACArchetypeDeck(FModel.getFormats().get("Legacy"), isAi);
+                            return DeckgenUtil.buildLDACArchetypeDeck(FModel.getFormats().getLegacy(), isAi);
                         case VINTAGE_CARDGEN_DECK:
-                            return DeckgenUtil.buildLDACArchetypeDeck(FModel.getFormats().get("Vintage"), isAi);
+                            return DeckgenUtil.buildLDACArchetypeDeck(FModel.getFormats().getVintage(), isAi);
                         case PAUPER_CARDGEN_DECK:
                             return DeckgenUtil.buildLDACArchetypeDeck(FModel.getFormats().getPauper(), isAi);
                         case STANDARD_COLOR_DECK:

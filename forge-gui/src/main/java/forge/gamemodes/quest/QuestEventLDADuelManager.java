@@ -40,7 +40,7 @@ import forge.util.MyRandom;
  * @author Forge
  * @version $Id: QuestEventManager.java 20404 2013-03-17 05:34:13Z myk $
  */
-public class QuestEventLDADuelManager implements QuestEventDuelManagerInterface {
+public class QuestEventLDADuelManager implements IQuestEventDuelManager {
 
     private List<Archetype> archetypes;
     private ListMultimap<QuestEventDifficulty, QuestEventDuel> sortedDuels = MultimapBuilder.enumKeys(QuestEventDifficulty.class).arrayListValues().build();
