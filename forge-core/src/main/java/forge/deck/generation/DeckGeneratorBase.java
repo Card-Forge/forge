@@ -115,7 +115,11 @@ public abstract class DeckGeneratorBase {
         }
 
         landPool = new DeckGenPool(StaticData.instance().getCommonCards().getAllCards(isSetBasicLand));
-        return landPool.contains("Plains");
+        return hasAllBasicLands();
+    }
+
+    private boolean hasAllBasicLands() {
+        return MagicColor.Constant.BASIC_LANDS.stream().allMatch(landPool::contains);
     }
 
     protected int addSome(int cnt, List<PaperCard> source) {
@@ -206,14 +210,15 @@ public abstract class DeckGeneratorBase {
         for (Entry<String, Integer> c : clrCnts.entrySet()) {
             String basicLandName = c.getKey();
 
-            // calculate number of lands for each color
-            final int nLand = Math.min(landsLeft, Math.round(cnt * c.getValue() / totalColor));
+            // Split what is left by the colors that remain, so rounding never leaves the deck short
+            final int nLand = Math.round(landsLeft * c.getValue() / totalColor);
+            totalColor -= c.getValue();
             trace.append("nLand-").append(basicLandName).append(":").append(nLand).append("\n");
 
             // just to prevent a null exception by the deck size fixing code
             cardCounts.put(basicLandName, nLand);
 
-            if (!landPool.contains("Plains")) {//in case none of the cards came from a set with all basic lands
+            if (!hasAllBasicLands()) {//in case none of the cards came from a set with all basic lands
                 setBasicLandPool("BFZ");
                 basicLandEdition="BFZ";
             }

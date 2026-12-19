@@ -148,7 +148,7 @@ public class RandomDeckGenerator extends DeckProxy implements Comparable<RandomD
         for (int i = 1; i <= count; i++) {
             colors.add("Random " + i);
         }
-        return DeckgenUtil.buildColorDeck(colors, format.getFilterPrinted(), isAi);
+        return DeckgenUtil.buildFormatColorDeck(colors, format, isAi);
     }
 
     private Deck getUserDeck() {

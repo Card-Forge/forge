@@ -266,6 +266,21 @@ public class GameFormat implements Comparable<GameFormat> {
         return total;
     }
 
+    public boolean isSingleton() {
+        return deckRules.singleton();
+    }
+
+    public int getMinMainDeckSize() {
+        return deckRules.minMainDeckSize();
+    }
+
+    /** True if the card is legal but restricted to one copy or counted against the points cap. */
+    public boolean isLimited(final PaperCard card) {
+        return getRestrictedCards().contains(card.getName())
+                || isRestrictedLegendary() && card.getRules().getType().isLegendary() && !card.getRules().getType().isPlaneswalker()
+                || getDeckPoints(Map.of(card, 1).entrySet()) > 0;
+    }
+
     public List<CardRarity> getAllowedRarities() {
         return allowedRarities;
     }
