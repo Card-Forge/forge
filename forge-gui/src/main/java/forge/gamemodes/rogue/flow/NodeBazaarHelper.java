@@ -210,7 +210,7 @@ class NodeBazaarHelper {
             return inventory;
         }
 
-        Collections.shuffle(inventory);
+        Collections.shuffle(inventory, MyRandom.getRandom());
         return new ArrayList<>(inventory.subList(0, MAX_DISPLAY_CARDS));
     }
 
@@ -225,7 +225,7 @@ class NodeBazaarHelper {
                 indices.add(i);
             }
         }
-        Collections.shuffle(indices);
+        Collections.shuffle(indices, MyRandom.getRandom());
         return new HashSet<>(indices.subList(0, Math.min(bazaarCtx.discountCount, indices.size())));
     }
 
