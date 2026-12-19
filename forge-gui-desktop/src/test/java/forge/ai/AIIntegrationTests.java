@@ -252,4 +252,22 @@ public class AIIntegrationTests extends AITest {
         AssertJUnit.assertEquals(AiPlayDecision.WillPlay, decision);
         AssertJUnit.assertEquals("AI should choose an extra Spree mode when it is useful and payable", 2, sa.getChosenList().size());
     }
+
+    @Test
+    public void testHavengulLichDoesNotLoopOnAnotherLich() {
+        // Havengul Lich asks whether a creature card in a graveyard is worth casting. For a second Lich that question
+        // includes the second Lich's own ability, which asks it again about the first: this used to overflow the stack.
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(1);
+        Card lich = addCard("Havengul Lich", p);
+        for (int i = 0; i < 6; i++) {
+            addCard("Swamp", p);
+        }
+        Card deadLich = addCardToZone("Havengul Lich", p, ZoneType.Graveyard);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN2, p);
+
+        SpellAbility sa = lich.getSpellAbilities().get(0);
+        sa.setActivatingPlayer(p);
+        ComputerUtil.targetPlayableSpellCard(p, List.of(deadLich), sa, false, false);
+    }
 }

@@ -3637,12 +3637,44 @@ public class ComputerUtil {
         return false;
     }
 
+    // Asking whether a card is worth casting can ask the same about the cards it could cast in turn, including the first one
+    // (two spells that each let the other be cast again): that went on until the stack overflowed or the time was up, and
+    // either way the AI lost its whole turn to think. A question asked from inside another one finds nothing to cast.
+    private static final ThreadLocal<Boolean> CHECKING_PLAYABLE_CARD = new ThreadLocal<>();
+
     public static boolean targetPlayableSpellCard(final Player ai, Iterable<Card> options, final SpellAbility sa, final boolean withoutPayingManaCost, boolean mandatory) {
         // determine and target a card with a SA that the AI can afford and will play
         AiController aic = ((PlayerControllerAi) ai.getController()).getAi();
         sa.resetTargets();
 
-        CardCollection targets = new CardCollection();
+        final boolean nested = Boolean.TRUE.equals(CHECKING_PLAYABLE_CARD.get());
+        final CardCollection targets;
+        if (nested) {
+            targets = new CardCollection();
+        } else {
+            CHECKING_PLAYABLE_CARD.set(Boolean.TRUE);
+            try {
+                targets = findPlayableSpellCards(ai, aic, options, withoutPayingManaCost);
+            } finally {
+                CHECKING_PLAYABLE_CARD.remove();
+            }
+        }
+
+        if (targets.isEmpty()) {
+            if (mandatory && !Iterables.isEmpty(options)) {
+                targets.addAll(options);
+            } else {
+                return false;
+            }
+        }
+
+        sa.getTargets().add(ComputerUtilCard.getBestAI(targets));
+        return true;
+    }
+
+    private static CardCollection findPlayableSpellCards(final Player ai, final AiController aic, final Iterable<Card> options,
+            final boolean withoutPayingManaCost) {
+        final CardCollection targets = new CardCollection();
         for (Card c : options) {
             if (withoutPayingManaCost && c.getManaCost() != null && c.getManaCost().countX() > 0) {
                 // The AI will otherwise cheat with the mana payment, announcing X > 0 for spells like Heat Ray when replaying them
@@ -3667,17 +3699,7 @@ public class ComputerUtil {
                 }
             }
         }
-
-        if (targets.isEmpty()) {
-            if (mandatory && !Iterables.isEmpty(options)) {
-                targets.addAll(options);
-            } else {
-                return false;
-            }
-        }
-
-        sa.getTargets().add(ComputerUtilCard.getBestAI(targets));
-        return true;
+        return targets;
     }
 
     public static int countUsefulCreatures(Player p) {
