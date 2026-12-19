@@ -575,6 +575,10 @@ public class ChangeZoneEffect extends SpellAbilityEffect {
             }
         }
 
+        if (destination.equals(ZoneType.Battlefield)) {
+            combineReturningAugments(sa, tgtCards);
+        }
+
         for (final Card tgtC : tgtCards) {
             if (sa.hasSVar("StaticEffectUntilCardID") && sa.getSVarInt("StaticEffectUntilCardID") == tgtC.getId()) {
                 sa.removeSVar("StaticEffectTimestamp");
@@ -693,6 +697,24 @@ public class ChangeZoneEffect extends SpellAbilityEffect {
                     else { // When it should enter the battlefield attached to an illegal player it fails
                         continue;
                     }
+                }
+
+                if (sa.hasParam("CombinedWith")) {
+                    CardCollection list = AbilityUtils.getDefinedCards(hostCard, sa.getParam("CombinedWith"), sa);
+                    if (list.isEmpty()) {
+                        list = CardLists.getValidCards(lastStateBattlefield, sa.getParam("CombinedWith"), hostCard.getController(), hostCard, sa);
+                    }
+
+                    if (!list.isEmpty()) {
+                        Map<String, Object> params = Maps.newHashMap();
+                        params.put("Attach", gameCard);
+                        Card hostCreature = activator.getController().chooseSingleEntityForEffect(list, sa, Localizer.getInstance().getMessage("lblSelectACardAttachSourceTo", gameCard.toString()), params);
+                        if (hostCreature != null) {
+                            AugmentEffect.augment(sa, hostCreature, gameCard);
+                        }
+                    }
+                    //no need for the rest
+                    continue;
                 }
 
                 // need to be facedown before it hits the battlefield in case of Replacement Effects or Trigger
@@ -851,6 +873,9 @@ public class ChangeZoneEffect extends SpellAbilityEffect {
                             hostCard.addRemembered(c);
                         }
                     }
+                    if (gameCard.getAugmentedWith() != null) {
+                        hostCard.addRemembered(gameCard.getAugmentedWith());
+                    }
                 }
                 if (forget != null) {
                     hostCard.removeRemembered(movedCard);
@@ -861,6 +886,9 @@ public class ChangeZoneEffect extends SpellAbilityEffect {
                         for (final Card c : gameCard.getMergedCards()) {
                             if (c == gameCard) continue;
                             hostCard.addImprintedCard(c);
+                        }
+                        if (gameCard.getAugmentedWith() != null) {
+                            hostCard.addImprintedCard(gameCard.getAugmentedWith());
                         }
                         // For Duplicant
                         if (sa.hasParam("ImprintLast")) {
@@ -1339,6 +1367,9 @@ public class ChangeZoneEffect extends SpellAbilityEffect {
             int libraryPos = hiddenChoices.get(player).libraryPos;
             List<ZoneType> origin = hiddenChoices.get(player).origin;
             ZoneType destination = hiddenChoices.get(player).destination;
+            if (destination.equals(ZoneType.Battlefield)) {
+                combineReturningAugments(sa, chosenCards);
+            }
             CardCollection movedCards = new CardCollection();
             Player decider = Objects.requireNonNullElse(chooser, player);
 
@@ -1428,6 +1459,24 @@ public class ChangeZoneEffect extends SpellAbilityEffect {
                         else { // When it should enter the battlefield attached to an illegal permanent it fails
                             continue;
                         }
+                    }
+
+                    if (sa.hasParam("CombinedWith")) {
+                        CardCollection list = AbilityUtils.getDefinedCards(source, sa.getParam("CombinedWith"), sa);
+                        if (list.isEmpty()) {
+                            list = CardLists.getValidCards(triggerList.getLastStateBattlefield(), sa.getParam("CombinedWith"), source.getController(), source, sa);
+                        }
+
+                        if (!list.isEmpty()) {
+                            Map<String, Object> params = Maps.newHashMap();
+                            params.put("Attach", c);
+                            Card hostCreature = player.getController().chooseSingleEntityForEffect(list, sa, Localizer.getInstance().getMessage("lblSelectACardAttachSourceTo", source.toString()), params);
+                            if (hostCreature != null) {
+                                AugmentEffect.augment(sa, hostCreature, c);
+                            }
+                        }
+                        //no need for the rest
+                        continue;
                     }
 
                     if (addToCombat(c, sa, "Attacking", "Blocking")) {
@@ -1530,6 +1579,9 @@ public class ChangeZoneEffect extends SpellAbilityEffect {
                             source.addRemembered(card);
                         }
                     }
+                    if (c.getAugmentedWith() != null) {
+                        source.addRemembered(c.getAugmentedWith());
+                    }
                 }
                 if (lkiCopy != null && movedCard.getZone().is(destination)) {
                     source.addRemembered(lkiCopy);
@@ -1545,6 +1597,9 @@ public class ChangeZoneEffect extends SpellAbilityEffect {
                             if (card == c) continue;
                             source.addImprintedCard(card);
                         }
+                    }
+                    if (c.getAugmentedWith() != null) {
+                        source.addImprintedCard(c.getAugmentedWith());
                     }
                 }
                 if (ZoneType.Exile.equals(destination) && sa.hasParam("WithCountersType")) {
@@ -1568,6 +1623,10 @@ public class ChangeZoneEffect extends SpellAbilityEffect {
 
             if (sa.hasParam("AtEOT") && !movedCards.isEmpty()) {
                 registerDelayedTrigger(sa, sa.getParam("AtEOT"), movedCards);
+            }
+
+            if (destination.equals(ZoneType.Battlefield)) {
+                combineReturningAugments(sa, movedCards);
             }
 
         }
@@ -1694,6 +1753,24 @@ public class ChangeZoneEffect extends SpellAbilityEffect {
 
             if (!tgtSA.isAbility()) {
                 System.out.println("Moving spell to " + srcSA.getParam("Destination"));
+            }
+        }
+    }
+
+    // Flicker it and the whole Host and Augment return connected as a singular creature.
+    private void combineReturningAugments(final SpellAbility sa, CardCollectionView tgtCards) {
+        final String defined = sa.getParamOrDefault("Defined", "");
+        if (defined.contains("Remembered") || defined.contains("Triggered")) {
+            for (Card c: tgtCards.threadSafeIterable()) {
+                Card augment = c.getAugmentedWith();
+                if (augment != null && tgtCards.contains(c) && tgtCards.contains(augment)) {
+                    Card augmentedCard = AugmentEffect.augment(sa, c, augment);
+                    if (augmentedCard != null) {
+                        tgtCards.remove(c);
+                        tgtCards.remove(augment);
+                        tgtCards.add(augmentedCard);
+                    }
+                }
             }
         }
     }
