@@ -241,16 +241,13 @@ public abstract class DeckGeneratorBase {
             addSome(targetSize - actualSize, tDeck.toFlatList());
         }
         else if (actualSize > targetSize) {
-            for (int i = 0; i < 3 && actualSize > targetSize; i++) {
-                List<PaperCard> toRemove = tDeck.toFlatList().stream()
-                        .filter(PaperCardPredicates.NOT_BASIC_LAND)
-                        .collect(StreamUtil.random(actualSize - targetSize));
-                tDeck.removeAllFlat(toRemove);
+            List<PaperCard> toRemove = tDeck.toFlatList().stream()
+                    .filter(PaperCardPredicates.NOT_BASIC_LAND)
+                    .collect(StreamUtil.random(actualSize - targetSize));
+            tDeck.removeAllFlat(toRemove);
 
-                for (PaperCard c : toRemove) {
-                    trace.append("Removed:").append(c.getName()).append("\n");
-                }
-                actualSize = tDeck.countAll();
+            for (PaperCard c : toRemove) {
+                trace.append("Removed:").append(c.getName()).append("\n");
             }
         }
     }
