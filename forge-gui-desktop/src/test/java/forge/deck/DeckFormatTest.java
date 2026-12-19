@@ -2,9 +2,11 @@ package forge.deck;
 
 import forge.ai.AITest;
 import forge.deck.io.DeckSerializer;
+import forge.game.GameFormat;
 import forge.item.PaperCard;
 import forge.model.FModel;
 import forge.util.Localizer;
+import forge.util.MyRandom;
 import org.testng.annotations.Test;
 
 import java.io.File;
@@ -12,6 +14,7 @@ import java.io.IOException;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Random;
 import java.util.stream.Collectors;
 
 import static org.testng.Assert.assertEquals;
@@ -100,6 +103,23 @@ public class DeckFormatTest extends AITest {
             assertEquals(loaded, Arrays.asList("Forest", "Sol Ring", "Swords to Plowshares"));
         } finally {
             assertTrue(file.delete());
+        }
+    }
+
+    @Test
+    public void generatedDecksMeetTheFormatsDeckRules() {
+        final Random previousRandom = MyRandom.getRandom();
+        MyRandom.setRandom(new Random(0));
+        try {
+            // Vintage has a restricted list. Canadian Highlander needs 100 cards, one copy of each, under a points cap
+            for (final String name : List.of("Vintage", "Canadian Highlander")) {
+                final GameFormat format = FModel.getFormats().get(name);
+                final Deck deck = DeckgenUtil.buildFormatColorDeck(List.of("Random 1", "Random 2"), format, true);
+                assertNull(format.getDeckConformanceProblem(deck), name);
+                assertNull(DeckFormat.Constructed.getDeckConformanceProblem(deck), name);
+            }
+        } finally {
+            MyRandom.setRandom(previousRandom);
         }
     }
 }

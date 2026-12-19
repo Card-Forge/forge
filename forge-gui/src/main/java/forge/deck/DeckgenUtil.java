@@ -328,9 +328,9 @@ public class DeckgenUtil {
         return buildColorDeck(selection, formatFilter, 60, false, forAi);
     }
 
-    /** Builds a deck that meets the format's copy limits, points cap and deck size as well as its card pool. */
+    /** Follows the format's deck size and singleton rule, and leaves out cards that have their own copy limit or points. */
     public static Deck buildFormatColorDeck(List<String> selection, GameFormat format, boolean forAi) {
-        return buildColorDeck(selection, format.getFilterPrinted().and(card -> !format.isLimited(card)),
+        return buildColorDeck(selection, format.getFilterPrinted().and(card -> !format.isLimited(card) && DeckFormat.canHaveSpecificNumberInDeck(card) == null),
                 Math.max(60, format.getMinMainDeckSize()), format.isSingleton(), forAi);
     }
 

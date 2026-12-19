@@ -98,6 +98,13 @@ public abstract class DeckGeneratorBase {
         trace.append("Spells to add:").append(spellCnt).append("\n");
         addCmcAdjusted(spells, spellCnt, cmcLevels);
 
+        if (maxDuplicates == 1) {
+            // More copies can't make up a shortage in a singleton deck, so add other cards
+            final List<PaperCard> others = Lists.newArrayList(IterableUtil.filter(cards, PaperCardPredicates.fromRules(new FilterCMC(0, 20))));
+            others.forEach(c -> cardCounts.putIfAbsent(c.getName(), 0));
+            addSome(creatCnt + spellCnt - tDeck.countAll(), others);
+        }
+
         trace.append(String.format("Current deck size: %d... should be %f%n", tDeck.countAll(), size * (getCreaturePercentage() + getSpellPercentage())));
     }
 
@@ -119,7 +126,7 @@ public abstract class DeckGeneratorBase {
     }
 
     private boolean hasAllBasicLands() {
-        return MagicColor.Constant.BASIC_LANDS.stream().allMatch(landPool::contains);
+        return landPool != null && MagicColor.Constant.BASIC_LANDS.stream().allMatch(landPool::contains);
     }
 
     protected int addSome(int cnt, List<PaperCard> source) {

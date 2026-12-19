@@ -162,7 +162,7 @@ public class RandomDeckGenerator extends DeckProxy implements Comparable<RandomD
             case Brawl -> DeckProxy.getAllBrawlDecks(DeckFormat.Brawl.isLegalDeckPredicate());
             case Archenemy -> DeckProxy.getAllSchemeDecks(DeckFormat.Archenemy.isLegalDeckPredicate());
             case Planechase -> DeckProxy.getAllPlanarDecks(DeckFormat.Planechase.isLegalDeckPredicate());
-            default -> DeckProxy.getAllConstructedDecks(gameType.getDeckFormat().isLegalDeckPredicate().and(isLegalInFormat()));
+            default -> DeckProxy.getAllConstructedDecks(isLegalConstructedDeck());
         };
         if (Iterables.isEmpty(decks)) {
             return getGeneratedDeck(); //fall back to generated deck if no decks in filtered list
@@ -175,9 +175,10 @@ public class RandomDeckGenerator extends DeckProxy implements Comparable<RandomD
         return Aggregates.random(decks).getDeck();
     }
 
-    private Predicate<Deck> isLegalInFormat() {
+    private Predicate<Deck> isLegalConstructedDeck() {
+        final Predicate<Deck> isLegal = lstDecks.getGameType().getDeckFormat().isLegalDeckPredicate();
         final GameFormat format = lstDecks.getFormat();
-        return deck -> format == null || format.isDeckLegal(deck);
+        return format == null ? isLegal : isLegal.and(format::isDeckLegal);
     }
 
     private Deck getFavoriteDeck() {
@@ -188,7 +189,7 @@ public class RandomDeckGenerator extends DeckProxy implements Comparable<RandomD
             case DuelCommander -> DeckProxy.getAllDuelCommanderDecks();
             case Archenemy -> DeckProxy.getAllSchemeDecks();
             case Planechase -> DeckProxy.getAllPlanarDecks();
-            default -> DeckProxy.getAllConstructedDecks(isLegalInFormat());
+            default -> DeckProxy.getAllConstructedDecks(isLegalConstructedDeck());
         };
         decks = IterableUtil.filter(decks, DeckProxy::isFavoriteDeck);
         if (Iterables.isEmpty(decks)) {

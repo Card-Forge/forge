@@ -23,6 +23,7 @@ import forge.card.CardDb;
 import forge.card.CardEdition;
 import forge.card.CardEdition.EditionEntry;
 import forge.card.CardRarity;
+import forge.card.CardTypeView;
 import forge.deck.CardPool;
 import forge.deck.Deck;
 import forge.deck.DeckFormat;
@@ -274,11 +275,15 @@ public class GameFormat implements Comparable<GameFormat> {
         return deckRules.minMainDeckSize();
     }
 
-    /** True if the card is legal but restricted to one copy or counted against the points cap. */
-    public boolean isLimited(final PaperCard card) {
+    private boolean isRestricted(final PaperCard card) {
+        final CardTypeView type = card.getRules().getType();
         return getRestrictedCards().contains(card.getName())
-                || isRestrictedLegendary() && card.getRules().getType().isLegendary() && !card.getRules().getType().isPlaneswalker()
-                || getDeckPoints(Map.of(card, 1).entrySet()) > 0;
+                || isRestrictedLegendary() && type.isLegendary() && !type.isPlaneswalker();
+    }
+
+    /** True if the format restricts the card to one copy or gives it points. */
+    public boolean isLimited(final PaperCard card) {
+        return isRestricted(card) || getDeckPoints(Map.of(card, 1).entrySet()) > 0;
     }
 
     public List<CardRarity> getAllowedRarities() {
@@ -350,10 +355,7 @@ public class GameFormat implements Comparable<GameFormat> {
         if(!getRestrictedCards().isEmpty() || isRestrictedLegendary() ) {
             final List<PaperCard> erroneousRestricted = new ArrayList<>();
             for (Entry<PaperCard, Integer> poolEntry : allCards) {
-                boolean isRestricted = getRestrictedCards().contains(poolEntry.getKey().getName());
-                boolean isLegendaryNonPlaneswalker = poolEntry.getKey().getRules().getType().isLegendary()
-                        && !poolEntry.getKey().getRules().getType().isPlaneswalker() && isRestrictedLegendary();
-                if( poolEntry.getValue() > 1 && (isRestricted || isLegendaryNonPlaneswalker)) {
+                if (poolEntry.getValue() > 1 && isRestricted(poolEntry.getKey())) {
                     erroneousRestricted.add(poolEntry.getKey());
                 }
             }
