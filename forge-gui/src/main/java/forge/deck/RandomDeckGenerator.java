@@ -12,6 +12,7 @@ import forge.util.IterableUtil;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Predicate;
 
 public class RandomDeckGenerator extends DeckProxy implements Comparable<RandomDeckGenerator> {
     private enum RandomDeckType {
@@ -93,6 +94,10 @@ public class RandomDeckGenerator extends DeckProxy implements Comparable<RandomD
             case Planechase:
                 return DeckgenUtil.generatePlanarDeck();
             default:
+                final GameFormat format = lstDecks.getFormat();
+                if (format != null) {
+                    return generateRandomColorDeckOfFormat(format);
+                }
                 while (true) {
                     switch (Aggregates.random(DeckType.ConstructedOptions)) {
                         case PRECONSTRUCTED_DECK:
@@ -157,7 +162,7 @@ public class RandomDeckGenerator extends DeckProxy implements Comparable<RandomD
             case Brawl -> DeckProxy.getAllBrawlDecks(DeckFormat.Brawl.isLegalDeckPredicate());
             case Archenemy -> DeckProxy.getAllSchemeDecks(DeckFormat.Archenemy.isLegalDeckPredicate());
             case Planechase -> DeckProxy.getAllPlanarDecks(DeckFormat.Planechase.isLegalDeckPredicate());
-            default -> DeckProxy.getAllConstructedDecks(gameType.getDeckFormat().isLegalDeckPredicate());
+            default -> DeckProxy.getAllConstructedDecks(gameType.getDeckFormat().isLegalDeckPredicate().and(isLegalInFormat()));
         };
         if (Iterables.isEmpty(decks)) {
             return getGeneratedDeck(); //fall back to generated deck if no decks in filtered list
@@ -170,6 +175,11 @@ public class RandomDeckGenerator extends DeckProxy implements Comparable<RandomD
         return Aggregates.random(decks).getDeck();
     }
 
+    private Predicate<Deck> isLegalInFormat() {
+        final GameFormat format = lstDecks.getFormat();
+        return deck -> format == null || format.isDeckLegal(deck);
+    }
+
     private Deck getFavoriteDeck() {
         Iterable<DeckProxy> decks = switch (lstDecks.getGameType()) {
             case CommanderGauntlet, Commander -> DeckProxy.getAllCommanderDecks();
@@ -178,7 +188,7 @@ public class RandomDeckGenerator extends DeckProxy implements Comparable<RandomD
             case DuelCommander -> DeckProxy.getAllDuelCommanderDecks();
             case Archenemy -> DeckProxy.getAllSchemeDecks();
             case Planechase -> DeckProxy.getAllPlanarDecks();
-            default -> DeckProxy.getAllConstructedDecks();
+            default -> DeckProxy.getAllConstructedDecks(isLegalInFormat());
         };
         decks = IterableUtil.filter(decks, DeckProxy::isFavoriteDeck);
         if (Iterables.isEmpty(decks)) {

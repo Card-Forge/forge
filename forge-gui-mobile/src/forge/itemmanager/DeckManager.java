@@ -77,6 +77,11 @@ public final class DeckManager extends ItemManager<DeckProxy> implements IHasGam
         }
     }
 
+    @Override
+    public GameFormat getFormat() {
+        return requiredFormat;
+    }
+
     /** Sets the Format filter to the format, or clears it when it is null. Restoring or resetting the filters keeps it. */
     public void setRequiredFormat(final GameFormat format) {
         if (format == requiredFormat) { return; }
