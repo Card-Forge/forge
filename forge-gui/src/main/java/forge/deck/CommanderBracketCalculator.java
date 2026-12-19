@@ -7,6 +7,7 @@ import forge.util.Localizer;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -36,12 +37,18 @@ public final class CommanderBracketCalculator {
     public static Result calculate(final Set<String> cardNames) {
         final Set<String> deckCards = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
         deckCards.addAll(cardNames);
-        final List<String> gamechangers = DATA.findCards(deckCards, DATA.gamechangers);
-        final List<String> massLandDenial = DATA.findCards(deckCards, DATA.massLandDenial);
-        final List<String> extraTurns = DATA.findCards(deckCards, DATA.extraTurns);
-        final List<String> chainedExtraTurns = DATA.findCards(deckCards, DATA.chainedExtraTurns);
-        final List<Combo> lateGameCombos = DATA.findCombos(deckCards, LATE_GAME);
-        final List<Combo> earlyGameCombos = DATA.findCombos(deckCards, EARLY_GAME);
+        final List<String> normalizedCards = new ArrayList<>(deckCards.size());
+        final Set<String> comboCards = new HashSet<>();
+        for (final String cardName : deckCards) {
+            normalizedCards.add(normalize(cardName));
+            comboCards.add(normalizeCase(cardName));
+        }
+        final List<String> gamechangers = DATA.findCards(normalizedCards, DATA.gamechangers);
+        final List<String> massLandDenial = DATA.findCards(normalizedCards, DATA.massLandDenial);
+        final List<String> extraTurns = DATA.findCards(normalizedCards, DATA.extraTurns);
+        final List<String> chainedExtraTurns = DATA.findCards(normalizedCards, DATA.chainedExtraTurns);
+        final List<Combo> lateGameCombos = DATA.findCombos(comboCards, LATE_GAME);
+        final List<Combo> earlyGameCombos = DATA.findCombos(comboCards, EARLY_GAME);
 
         int bracket = 1;
         if (!massLandDenial.isEmpty()) {
@@ -103,6 +110,17 @@ public final class CommanderBracketCalculator {
         return text.trim().toLowerCase(Locale.ROOT);
     }
 
+    private static String normalizeCase(final String text) {
+        // Match String.CASE_INSENSITIVE_ORDER without locale-dependent string expansions.
+        final StringBuilder result = new StringBuilder(text.length());
+        for (int offset = 0; offset < text.length();) {
+            final int codePoint = text.codePointAt(offset);
+            result.appendCodePoint(Character.toLowerCase(Character.toUpperCase(codePoint)));
+            offset += Character.charCount(codePoint);
+        }
+        return result.toString();
+    }
+
     private static final class Data {
         private final Map<String, String> gamechangers = readCardList(ForgeConstants.COMMANDER_BRACKET_GAMECHANGERS_FILE);
         private final Map<String, String> massLandDenial = readCardList(ForgeConstants.COMMANDER_BRACKET_MASS_LAND_DENIAL_FILE);
@@ -110,10 +128,10 @@ public final class CommanderBracketCalculator {
         private final Map<String, String> chainedExtraTurns = readCardList(ForgeConstants.COMMANDER_BRACKET_CHAINED_EXTRA_TURNS_FILE);
         private final List<Combo> combos = readCombos();
 
-        private List<String> findCards(final Set<String> deckCards, final Map<String, String> source) {
+        private List<String> findCards(final List<String> deckCards, final Map<String, String> source) {
             final List<String> result = new ArrayList<>();
             for (final String cardName : deckCards) {
-                final String match = source.get(normalize(cardName));
+                final String match = source.get(cardName);
                 if (match != null) {
                     result.add(match);
                 }
@@ -126,8 +144,8 @@ public final class CommanderBracketCalculator {
             final List<Combo> result = new ArrayList<>();
             for (final Combo combo : combos) {
                 if (category.equalsIgnoreCase(combo.category)
-                        && deckCards.contains(combo.card1)
-                        && deckCards.contains(combo.card2)) {
+                        && deckCards.contains(combo.card1Key)
+                        && deckCards.contains(combo.card2Key)) {
                     result.add(combo);
                 }
             }
@@ -171,11 +189,15 @@ public final class CommanderBracketCalculator {
         private final String category;
         private final String card1;
         private final String card2;
+        private final String card1Key;
+        private final String card2Key;
 
         private Combo(final String category, final String card1, final String card2) {
             this.category = category;
             this.card1 = card1;
             this.card2 = card2;
+            this.card1Key = normalizeCase(card1);
+            this.card2Key = normalizeCase(card2);
         }
 
         public String getCategory() {
