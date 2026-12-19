@@ -3637,26 +3637,39 @@ public class ComputerUtil {
         return false;
     }
 
-    // Asking whether a card is worth casting can ask the same about the cards it could cast in turn, including the first one
-    // (two spells that each let the other be cast again): that went on until the stack overflowed or the time was up, and
-    // either way the AI lost its whole turn to think. A question asked from inside another one finds nothing to cast.
-    private static final ThreadLocal<Boolean> CHECKING_PLAYABLE_CARD = new ThreadLocal<>();
-
     public static boolean targetPlayableSpellCard(final Player ai, Iterable<Card> options, final SpellAbility sa, final boolean withoutPayingManaCost, boolean mandatory) {
         // determine and target a card with a SA that the AI can afford and will play
         AiController aic = ((PlayerControllerAi) ai.getController()).getAi();
         sa.resetTargets();
 
-        final boolean nested = Boolean.TRUE.equals(CHECKING_PLAYABLE_CARD.get());
-        final CardCollection targets;
-        if (nested) {
-            targets = new CardCollection();
-        } else {
-            CHECKING_PLAYABLE_CARD.set(Boolean.TRUE);
-            try {
-                targets = findPlayableSpellCards(ai, aic, options, withoutPayingManaCost);
-            } finally {
-                CHECKING_PLAYABLE_CARD.remove();
+        CardCollection targets = new CardCollection();
+        for (Card c : options) {
+            if (withoutPayingManaCost && c.getManaCost() != null && c.getManaCost().countX() > 0) {
+                // The AI will otherwise cheat with the mana payment, announcing X > 0 for spells like Heat Ray when replaying them
+                // without paying their mana cost.
+                continue;
+            }
+            for (SpellAbility ab : c.getSpellAbilities()) {
+                if (!ab.isSpell()) {
+                    // only casting the card is on offer here, not activating its abilities
+                    continue;
+                } else if (ab.getApi() == null) {
+                    // only API-based SAs are supported, other things may lead to a NPE (e.g. Ancestral Vision Suspend SA)
+                    continue;
+                } else if (ab.getApi() == ApiType.Mana && "ManaRitual".equals(ab.getParam("AILogic"))) {
+                    // TODO Mana Ritual cards are too complex for the AI to consider casting through a spell effect and will
+                    // lead to a stack overflow. Consider improving.
+                    continue;
+                }
+                SpellAbility abTest = withoutPayingManaCost ? ab.copyWithNoManaCost() : ab.copy();
+                // at this point, we're assuming that card will be castable from whichever zone it's in by the AI player.
+                abTest.setActivatingPlayer(ai);
+                abTest.getRestrictions().setZone(c.getZone().getZoneType());
+                // judging a spell can ask this again about the same spell (an ETB that casts cards from a graveyard)
+                if (protectRecursion(ab, () -> AiPlayDecision.WillPlay == aic.canPlaySa(abTest)
+                        && ComputerUtilCost.canPayCost(abTest, ai, false), false)) {
+                    targets.add(c);
+                }
             }
         }
 
@@ -3670,36 +3683,6 @@ public class ComputerUtil {
 
         sa.getTargets().add(ComputerUtilCard.getBestAI(targets));
         return true;
-    }
-
-    private static CardCollection findPlayableSpellCards(final Player ai, final AiController aic, final Iterable<Card> options,
-            final boolean withoutPayingManaCost) {
-        final CardCollection targets = new CardCollection();
-        for (Card c : options) {
-            if (withoutPayingManaCost && c.getManaCost() != null && c.getManaCost().countX() > 0) {
-                // The AI will otherwise cheat with the mana payment, announcing X > 0 for spells like Heat Ray when replaying them
-                // without paying their mana cost.
-                continue;
-            }
-            for (SpellAbility ab : c.getSpellAbilities()) {
-                if (ab.getApi() == null) {
-                    // only API-based SAs are supported, other things may lead to a NPE (e.g. Ancestral Vision Suspend SA)
-                    continue;
-                } else if (ab.getApi() == ApiType.Mana && "ManaRitual".equals(ab.getParam("AILogic"))) {
-                    // TODO Mana Ritual cards are too complex for the AI to consider casting through a spell effect and will
-                    // lead to a stack overflow. Consider improving.
-                    continue;
-                }
-                SpellAbility abTest = withoutPayingManaCost ? ab.copyWithNoManaCost() : ab.copy();
-                // at this point, we're assuming that card will be castable from whichever zone it's in by the AI player.
-                abTest.setActivatingPlayer(ai);
-                abTest.getRestrictions().setZone(c.getZone().getZoneType());
-                if (AiPlayDecision.WillPlay == aic.canPlaySa(abTest) && ComputerUtilCost.canPayCost(abTest, ai, false)) {
-                    targets.add(c);
-                }
-            }
-        }
-        return targets;
     }
 
     public static int countUsefulCreatures(Player p) {
