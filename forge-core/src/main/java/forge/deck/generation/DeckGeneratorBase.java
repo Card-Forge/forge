@@ -137,9 +137,10 @@ public abstract class DeckGeneratorBase {
             PaperCard cp = source.get(MyRandom.getRandom().nextInt(source.size()));
             // TODO AltName conversion needed?
             int newCount = cardCounts.get(cp.getName()) + 1;
+            final int maxCopies = Math.min(maxDuplicates, format.getMaxCardCopies(cp));
 
             //add card to deck if not already maxed out on card
-            if (newCount <= maxDuplicates) {
+            if (newCount <= maxCopies) {
                 tDeck.add(pool.getCard(cp.getName(), cp.getEdition()));
                 //see if current card is from an edition with basic lands to use for this deck
                 if (basicLandEdition == null) {
@@ -153,7 +154,7 @@ public abstract class DeckGeneratorBase {
             }
 
             //remove card from source if now maxed out on card
-            if (newCount >= maxDuplicates) {
+            if (newCount >= maxCopies) {
                 source.remove(cp);
             }
         }

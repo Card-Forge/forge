@@ -320,9 +320,9 @@ public class DeckgenUtil {
         return deck;
     }
 
-    /** Follows the format's deck size and singleton rule, and leaves out cards that have their own copy limit or points. */
+    /** Follows the format's deck size and singleton rule, and leaves out cards the format restricts or gives points. */
     public static Deck buildFormatColorDeck(List<String> selection, GameFormat format, boolean forAi) {
-        return buildColorDeck(selection, format.getFilterPrinted().and(card -> !format.isLimited(card) && DeckFormat.canHaveSpecificNumberInDeck(card) == null),
+        return buildColorDeck(selection, format.getFilterPrinted().and(card -> !format.isLimited(card)),
                 Math.max(60, format.getMinMainDeckSize()), format.isSingleton(), forAi);
     }
 
