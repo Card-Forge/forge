@@ -1598,11 +1598,12 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         storedRolls.sort(null);
         view.updateStoredRolls(this);
     }
-    public final void replaceStoredRoll(final Map<Integer, Integer> replaceMap) {
-        for (Integer oldValue : replaceMap.keySet()) {
-            storedRolls.remove(oldValue);
-            storedRolls.add(replaceMap.get(oldValue));
+    public final void replaceStoredRoll(final List<Integer> replacement) {
+        if (storedRolls == null) {
+            storedRolls = Lists.newArrayList();
         }
+        storedRolls.clear();
+        storedRolls.addAll(replacement);
         storedRolls.sort(null);
         view.updateStoredRolls(this);
     }
