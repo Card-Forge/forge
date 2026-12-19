@@ -118,6 +118,16 @@ public class AiAttackController {
         this.attackers = new ArrayList<>(plannedAttackers);
     }
 
+    /** An extra attack on {@code defender}, planned with only the {@code free} creatures that earlier passes left at home. */
+    private AiAttackController(final Player ai, final Player defender, final List<Card> free, final boolean nextTurn, final Combat combat) {
+        this.ai = ai;
+        this.nextTurn = nextTurn;
+        defendingOpponent = defender;
+        myList = CardLists.filter(ai.getCreaturesInPlay(), c -> !combat.isAttacking(c));
+        refreshCombatants(defender);
+        attackers.retainAll(free);
+    }
+
     public AiAttackController(final Player ai, Card attacker) {
         this.ai = ai;
         defendingOpponent = choosePreferredDefenderPlayer(ai, true);
@@ -461,7 +471,9 @@ public class AiAttackController {
         return choosePreferredDefenderPlayer(ai, false);
     }
     public static Player choosePreferredDefenderPlayer(Player ai, boolean forCombatDmg) {
-        PlayerCollection opponents = ai.getOpponents();
+        return choosePreferredDefenderPlayer(ai, forCombatDmg, ai.getOpponents());
+    }
+    private static Player choosePreferredDefenderPlayer(Player ai, boolean forCombatDmg, PlayerCollection opponents) {
         if (opponents.size() < 2) {
             return opponents.getFirst();
         }
@@ -1262,6 +1274,8 @@ public class AiAttackController {
 
     final boolean LOG_AI_ATTACKS = false;
 
+    private List<Card> left = List.of();
+
     /**
      * <p>
      * Getter for the field <code>attackers</code>.
@@ -1270,6 +1284,26 @@ public class AiAttackController {
      * @return a {@link forge.game.combat.Combat} object.
      */
     public final int declareAttackers(final Combat combat) {
+        final int aggression = declareAttackersOn(combat);
+        final PlayerCollection others = ai.getOpponents();
+        others.remove(defendingOpponent);
+        List<Card> free = left;
+        // creatures that stayed home rather than attack the preferred opponent are offered to the other opponents in threat order
+        while (!free.isEmpty() && !others.isEmpty()) {
+            final Player next = choosePreferredDefenderPlayer(ai, true, others);
+            others.remove(next);
+            final AiAttackController pass = new AiAttackController(ai, next, free, nextTurn, combat);
+            if (pass.attackers.isEmpty()) {
+                continue;
+            }
+            pass.declareAttackersOn(combat);
+            free = pass.left;
+        }
+        return aggression;
+    }
+
+    private int declareAttackersOn(final Combat combat) {
+        left = List.of();
         // TODO plan the attack with teammates, so lethal that needs both players' creatures is found (CR 805.10b)
         final long id = AITimeoutTracker.key(ai.getGame().getId(), ai.getId());
         final long timeoutNanos = TimeUnit.SECONDS.toNanos(ai.getGame().getAITimeout());
@@ -1467,9 +1501,9 @@ public class AiAttackController {
             if (bAssault && defender == defendingOpponent) { // in case we are forced to attack someone else
                 if (LOG_AI_ATTACKS)
                     System.out.println("Assault");
-                List<Card> left = new ArrayList<>(attackersLeft);
-                CardLists.sortByPowerDesc(left);
-                for (Card attacker : left) {
+                List<Card> ordered = new ArrayList<>(attackersLeft);
+                CardLists.sortByPowerDesc(ordered);
+                for (Card attacker : ordered) {
                     if (attackMax != null && combat.getAttackers().size() >= attackMax)
                         return aiAggression;
 
@@ -1769,7 +1803,7 @@ public class AiAttackController {
             if ( LOG_AI_ATTACKS )
                 System.out.println("Normal attack");
 
-            List<Card> left = new ArrayList<>(attackersLeft);
+            left = new ArrayList<>(attackersLeft);
             left = notNeededAsBlockers(combat.getAttackers(), left);
             left = sortAttackers(left);
 
@@ -1830,8 +1864,6 @@ public class AiAttackController {
                 }
                 CardCollection pwDefending = new CardCollection(IterableUtil.filter(possibleDefenders, Card.class));
                 if (pwDefending.isEmpty()) {
-                    // TODO for now only looks at same player as we'd have to check the others from start too
-                    //defender = new PlayerCollection(Iterables.filter(possibleDefenders, Player.class)).min(PlayerPredicates.compareByLife());
                     defender = defendingOpponent;
                 } else {
                     final Card pwNearUlti = ComputerUtilCard.getBestPlaneswalkerToDamage(pwDefending);
