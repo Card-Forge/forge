@@ -525,6 +525,7 @@ public class FSkin {
 
     public static class SkinImage implements ISkinImage {
         private static final Map<FSkinProp, SkinImage> images = new HashMap<>();
+        private static final int MAX_ICON_SIZE = 64;
 
         private static void setImage(final FSkinProp s0, final Image image0) {
             SkinImage skinImage = images.get(s0);
@@ -717,7 +718,13 @@ public class FSkin {
             g.drawImage(image, x, y, null);
         }
         protected void draw(final Graphics g, final int x, final int y, final int w, final int h) {
-            g.drawImage(image, x, y, w, h, null);
+            // drawing a large image at icon size skips most of its pixels, so shrink it smoothly first
+            final double scale = Math.sqrt(Math.abs(((Graphics2D) g).getTransform().getDeterminant()));
+            final int iconW = (int) Math.round(w * scale);
+            final int iconH = (int) Math.round(h * scale);
+            final boolean shrink = iconW > 0 && iconH > 0 && iconW <= MAX_ICON_SIZE && iconH <= MAX_ICON_SIZE
+                    && iconW * 2 < image.getWidth(null) && iconH * 2 < image.getHeight(null);
+            g.drawImage(shrink ? resize(iconW, iconH).image : image, x, y, w, h, null);
         }
         protected void draw(final Graphics g, final int dx1, final int dy1, final int dx2, final int dy2, final int sx1, final int sy1, final int sx2, final int sy2) {
             g.drawImage(image, dx1, dy1, dx2, dy2, sx1, sy1, sx2, sy2, null);
