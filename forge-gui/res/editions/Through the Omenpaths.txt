@@ -13,10 +13,10 @@ Prerelease=6 Boosters, 1 RareMythic+
 BoosterBox=30
 
 [Common]
-Base=Common:fromSheet("OM1 cards")
+Base=Common:fromSheet("OM1 cards"):!fromSheet("OM1 allied lands")
 
 [BonusSheet]
-Base=Common:fromSheet("OM1 cards")
+Base=Common:fromSheet("OM1 cards"):!fromSheet("OM1 allied lands")
 Replace=.0416F fromSheet("OMB cards")
 
 [Uncommon]
@@ -26,7 +26,7 @@ Base=Uncommon:fromSheet("OM1 cards")
 Base=RareMythic:fromSheet("OM1 cards")
 
 [Wildcard]
-Base=Common:fromSheet("OM1 cards")
+Base=Common:fromSheet("OM1 cards"):!fromSheet("OM1 allied lands")
 Replace=.171F Uncommon:fromSheet("OM1 cards")
 Replace=.179F Rare:fromSheet("OM1 cards")
 Replace=.028F Mythic:fromSheet("OM1 cards")
