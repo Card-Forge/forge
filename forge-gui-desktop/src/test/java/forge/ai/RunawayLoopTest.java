@@ -68,9 +68,9 @@ public class RunawayLoopTest extends AITest {
         AssertJUnit.assertFalse("and so is the second", controller.confirmTrigger(new WrappedAbility(triggers[1], abilities[1], ai)));
     }
 
-    /** In a copy of the game a rollout plays in, the AI says yes to the optional trigger five times, not forty. */
+    /** In a copy of the game a rollout plays in, the AI still says yes to an optional trigger that fires seven times in a row (a generic repeated optional trigger, as one Suture Priest drain per Xyris Snake does). */
     @Test(timeOut = 60000)
-    public void anOptionalTriggerIsDeclinedSoonerInASimulationCopy() {
+    public void anOptionalTriggerIsNotDeclinedSoonerInASimulationCopy() {
         final Game game = initAndCreateGame();
         final Player ai = game.getPlayers().get(1);
         final Card scalelord = addCardToZone("Enduring Scalelord", ai, ZoneType.Battlefield);
@@ -81,12 +81,12 @@ public class RunawayLoopTest extends AITest {
         game.markAsSimulationCopy(); // this game stands in for the copy a rollout is played in
         final PlayerControllerAi controller = (PlayerControllerAi) ai.getController();
         int yes = 0;
-        for (int i = 0; i < 20; i++) {
+        for (int i = 0; i < 7; i++) {
             if (controller.confirmTrigger(new WrappedAbility(trigger, sa, ai))) {
                 yes++;
             }
         }
-        AssertJUnit.assertEquals("five is enough in a rollout", 5, yes);
+        AssertJUnit.assertEquals("a rollout needs all seven", 7, yes);
     }
 
     /** Another turn is another count: the AI takes the trigger again. */

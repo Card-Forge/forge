@@ -57,9 +57,8 @@ public final class RunawayLoop {
         }
         synchronized (COUNTS) {
             final Map<String, Integer> turn = TRIGGER_COUNTS.get(ai.getGame());
-            // a rollout goes round in a copy of the game for every play it tries, so it stops sooner, like the activated abilities
-            final int limit = ai.getGame().isSimulationCopy() ? SIMULATION_LIMIT : LIMIT;
-            return turn != null && turn.getOrDefault(key(ai, sa), 0) >= limit;
+            // the same limit in a rollout: one resolution can fire a trigger many times (seven Xyris Snakes, seven Suture Priest drains)
+            return turn != null && turn.getOrDefault(key(ai, sa), 0) >= LIMIT;
         }
     }
 
