@@ -508,6 +508,7 @@ public class AiAttackController {
         // grows with game age since by then threat ranges become less narrow
         int threatLimit = Collections.max(threatScores.values()) - 10 - ai.getGame().getPhaseHandler().getTurn();
         threatScores.values().removeIf(e -> e < threatLimit);
+        // TODO should we cache the random for each turn? some functions like shouldPumpCard base their decisions on the assumption who will be attacked
         return Aggregates.random(threatScores.keySet());
     }
 
@@ -1289,6 +1290,7 @@ public class AiAttackController {
         others.remove(defendingOpponent);
         List<Card> free = left;
         // creatures that stayed home rather than attack the preferred opponent are offered to the other opponents in threat order
+        // TODO consider politics if sparing them might be better
         while (!free.isEmpty() && !others.isEmpty()) {
             final Player next = choosePreferredDefenderPlayer(ai, true, others);
             others.remove(next);

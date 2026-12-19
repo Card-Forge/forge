@@ -28,10 +28,10 @@ import forge.util.FileSection;
  */
 public class SellRules {
 
-    private int minWins = 0;
-    private int cost = 250;
-    private int minDifficulty = 0;
-    private int maxDifficulty = 5;
+    private int minWins;
+    private int cost;
+    private int minDifficulty;
+    private int maxDifficulty;
 
     /**
      * Instantiates a new sell rules.
@@ -56,7 +56,7 @@ public class SellRules {
      * @param quest the quest
      * @return true, if successful
      */
-    public boolean meetsRequiremnts(QuestAchievements quest) {
+    public boolean meetsRequirements(QuestAchievements quest) {
         if (quest.getWin() < minWins) {
             return false;
         }

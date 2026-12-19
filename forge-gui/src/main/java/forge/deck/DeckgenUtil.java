@@ -320,6 +320,12 @@ public class DeckgenUtil {
         return deck;
     }
 
+    /** Follows the format's deck size and singleton rule, and leaves out cards that have their own copy limit or points. */
+    public static Deck buildFormatColorDeck(List<String> selection, GameFormat format, boolean forAi) {
+        return buildColorDeck(selection, format.getFilterPrinted().and(card -> !format.isLimited(card) && DeckFormat.canHaveSpecificNumberInDeck(card) == null),
+                Math.max(60, format.getMinMainDeckSize()), format.isSingleton(), forAi);
+    }
+
     /**
      * @param selection {@link java.lang.String} array
      * @return {@link forge.deck.Deck}
@@ -327,13 +333,6 @@ public class DeckgenUtil {
     public static Deck buildColorDeck(List<String> selection, Predicate<PaperCard> formatFilter, boolean forAi) {
         return buildColorDeck(selection, formatFilter, 60, false, forAi);
     }
-
-    /** Follows the format's deck size and singleton rule, and leaves out cards that have their own copy limit or points. */
-    public static Deck buildFormatColorDeck(List<String> selection, GameFormat format, boolean forAi) {
-        return buildColorDeck(selection, format.getFilterPrinted().and(card -> !format.isLimited(card) && DeckFormat.canHaveSpecificNumberInDeck(card) == null),
-                Math.max(60, format.getMinMainDeckSize()), format.isSingleton(), forAi);
-    }
-
     private static Deck buildColorDeck(List<String> selection, Predicate<PaperCard> formatFilter, int size, boolean singleton, boolean forAi) {
         try {
             final Deck deck;
@@ -341,7 +340,7 @@ public class DeckgenUtil {
 
             DeckGeneratorBase gen = null;
             CardDb cardDb = FModel.getMagicDb().getCommonCards();
-            if (formatFilter == null){
+            if (formatFilter == null) {
                 if (selection.size() == 1) {
                     gen = new DeckGeneratorMonoColor(cardDb, DeckFormat.Constructed, selection.get(0));
                 }
@@ -355,7 +354,7 @@ public class DeckgenUtil {
                     gen = new DeckGenerator5Color(cardDb, DeckFormat.Constructed);
                     deckName = "5 colors";
                 }
-            }else {
+            } else {
                 if (selection.size() == 1) {
                     gen = new DeckGeneratorMonoColor(cardDb, DeckFormat.Constructed, formatFilter, selection.get(0));
                 } else if (selection.size() == 2) {
@@ -668,7 +667,6 @@ public class DeckgenUtil {
     public static Deck generateRandomCommanderDeck(PaperCard commander, DeckFormat format, boolean forAi, boolean isCardGen) {
         return generateRandomCommanderDeck(commander, format, forAi, isCardGen, FModel.getPreferences().getPrefInt(ForgePreferences.FPref.DECKGEN_MAXIMUM_COMMANDER_BRACKET));
     }
-
     /** Generate a random Commander deck with an optional maximum bracket. */
     public static Deck generateRandomCommanderDeck(PaperCard commander, DeckFormat format, boolean forAi, boolean isCardGen, int maxBracket) {
         final Deck deck;

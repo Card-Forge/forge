@@ -46,6 +46,7 @@ import java.util.Map.Entry;
 import java.util.function.Predicate;
 
 public class GameFormat implements Comparable<GameFormat> {
+
     private final String name;
     public enum FormatType {
         SANCTIONED,
@@ -121,7 +122,6 @@ public class GameFormat implements Comparable<GameFormat> {
         this(fName, effectiveDate, sets, bannedCards, restrictedCards, restrictedLegendary, additionalCards, rarities,
                 compareIdx, formatType, formatSubType, DeckRules.NONE);
     }
-
     public GameFormat(final String fName, final Date effectiveDate, final Iterable<String> sets, final List<String> bannedCards,
                       final List<String> restrictedCards, Boolean restrictedLegendary, final List<String> additionalCards,
                       final List<CardRarity> rarities, int compareIdx, FormatType formatType, FormatSubType formatSubType,
@@ -352,7 +352,7 @@ public class GameFormat implements Comparable<GameFormat> {
             }
         }
         // Check number of restricted and legendary-restricted cards
-        if(!getRestrictedCards().isEmpty() || isRestrictedLegendary() ) {
+        if (!getRestrictedCards().isEmpty() || isRestrictedLegendary()) {
             final List<PaperCard> erroneousRestricted = new ArrayList<>();
             for (Entry<PaperCard, Integer> poolEntry : allCards) {
                 if (poolEntry.getValue() > 1 && isRestricted(poolEntry.getKey())) {
