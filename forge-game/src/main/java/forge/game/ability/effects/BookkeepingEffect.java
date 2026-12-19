@@ -56,6 +56,15 @@ public class BookkeepingEffect extends SpellAbilityEffect {
                 }
             }
         }
+        if (sa.hasParam("RemoveNotedCardFor")) {
+            for (final Card c : AbilityUtils.getDefinedCards(host, sa.getParam("NoteCards"), sa)) {
+                for (final Player p : getTargetPlayers(sa)) {
+                    for (final String s : sa.getParam("RemoveNotedCardFor").split(",")) {
+                        p.removeNoteForName(s, "Id:" + c.getId());
+                    }
+                }
+            }
+        }
         if (sa.hasParam("ClearNotedCardsFor")) {
             for (final Player p : getTargetPlayers(sa)) {
                 for (final String s : sa.getParam("ClearNotedCardsFor").split(",")) {
