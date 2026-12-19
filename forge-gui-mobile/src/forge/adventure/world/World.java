@@ -9,7 +9,6 @@ import com.badlogic.gdx.graphics.g2d.TextureAtlas;
 import com.badlogic.gdx.math.Rectangle;
 import com.badlogic.gdx.math.Vector2;
 import com.badlogic.gdx.scenes.scene2d.Actor;
-import com.badlogic.gdx.utils.Array;
 import com.badlogic.gdx.utils.Disposable;
 import com.badlogic.gdx.utils.Json;
 import forge.Forge;
@@ -35,9 +34,6 @@ import java.util.concurrent.ConcurrentHashMap;
 public class World implements Disposable, SaveFileContent {
     private WorldData data;
     private Pixmap biomeImage;
-    // PNG form of biomeImage, written to every save as is. Re-encoding the image on each
-    // save would make a one-off memory error in it permanent. Null until first encoded.
-    private byte[] biomeImagePng;
     private long[][] biomeMap;
     public int[][] terrainMap;
     private static final int collisionBit = 0b10000000000000000000000000000000;
@@ -112,8 +108,6 @@ public class World implements Disposable, SaveFileContent {
 
         loadWorldData();
 
-        biomeImage = saveFileData.readPixmap("biomeImage");
-        biomeImagePng = saveFileData.get("biomeImage");
         biomeMap = (long[][]) saveFileData.readObject("biomeMap");
         terrainMap = (int[][]) saveFileData.readObject("terrainMap");
 
@@ -127,8 +121,12 @@ public class World implements Disposable, SaveFileContent {
         seed = saveFileData.readLong("seed");
         // WorldSave replaces the whole world when load throws, so a failure here must not escape
         try {
-            if (placeMissingPointsOfInterest())
-                rebuildBiomeImage();
+            placeMissingPointsOfInterest();
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+        try {
+            biomeImage = drawTerrainMiniMap();
         } catch (Exception e) {
             e.printStackTrace();
         }
@@ -139,9 +137,6 @@ public class World implements Disposable, SaveFileContent {
 
         SaveFileData data = new SaveFileData();
 
-        byte[] png = getBiomeImagePng();
-        if (png != null)
-            data.put("biomeImage", png);
         data.storeObject("biomeMap", biomeMap);
         data.storeObject("terrainMap", terrainMap);
         data.store("width", width);
@@ -374,7 +369,7 @@ public class World implements Disposable, SaveFileContent {
     }
 
     /** Places the listed points of interest that this world has none of. */
-    private boolean placeMissingPointsOfInterest() {
+    private void placeMissingPointsOfInterest() {
         Set<String> existingNames = new HashSet<>();
         List<Rectangle> occupied = new ArrayList<>();
         List<PointOfInterest> towns = new ArrayList<>();
@@ -420,7 +415,6 @@ public class World implements Disposable, SaveFileContent {
                     .min(Comparator.comparingDouble(town -> town.getPosition().dst(newPoint.getPosition())))
                     .ifPresent(town -> clearCollisionOnPath(newPoint, town));
         }
-        return !placed.isEmpty();
     }
 
     private PointOfInterest placePointOfInterest(BiomeData biome, int biomeIndex, PointOfInterestData poi, Random random, List<Rectangle> occupied) {
@@ -609,11 +603,6 @@ public class World implements Disposable, SaveFileContent {
             List<PointOfInterest> notTowns = new ArrayList<>();
             List<Rectangle> otherPoints = new ArrayList<>();
 
-            TextureAtlas mapMarker = Config.instance().getAtlas(Paths.MAP_MARKER);
-            TextureData texture = mapMarker.getTextures().first().getTextureData();
-            if (!texture.isPrepared())
-                texture.prepare();
-            Pixmap mapMarkerPixmap = texture.consumePixmap();
             clearTerrain((int) (data.width * data.playerStartPosX), (int) (data.height * data.playerStartPosY), 10);
             //otherPoints.add(new Rectangle(((float) data.width * data.playerStartPosX * (float) data.tileSize) - data.tileSize * 3, ((float) data.height * data.playerStartPosY * data.tileSize) - data.tileSize * 3, data.tileSize * 6, data.tileSize * 6));
             boolean running = true;
@@ -670,7 +659,6 @@ public class World implements Disposable, SaveFileContent {
                                             notTowns.clear();
                                             otherPoints.clear();
                                             clearTerrain((int) (data.width * data.playerStartPosX), (int) (data.height * data.playerStartPosY), 10);
-                                            storedInfo.clear();
                                             continue here;
                                         }
                                         continue;
@@ -682,18 +670,6 @@ public class World implements Disposable, SaveFileContent {
                                 otherPoints.add(occupiedArea(x, y));
                                 clearTerrain((int) (x / data.tileSize), (int) (y / data.tileSize), 3);
                                 mapPoiIds.add(newPoint);
-
-                                TextureAtlas.AtlasRegion marker = mapMarker.findRegion(poi.type);
-
-                                if (marker != null) {
-                                    int xInPixels = (int) ((x / data.tileSize) * data.miniMapTileSize);
-                                    int yInPixels = (int) ((height - (y / data.tileSize)) * data.miniMapTileSize);
-                                    xInPixels -= (marker.getRegionWidth() / 2);
-                                    yInPixels -= (marker.getRegionHeight() / 2);
-                                    drawPixmapLater(mapMarkerPixmap, marker.getRegionX(), marker.getRegionY(),
-                                            marker.getRegionWidth(), marker.getRegionHeight(), xInPixels, yInPixels, marker.getRegionWidth(), marker.getRegionHeight());
-                                }
-
 
                                 if (isTown(poi)) {
                                     nameTown(newPoint, biome);
@@ -832,11 +808,6 @@ public class World implements Disposable, SaveFileContent {
 //////////////////
 
             Pixmap pix = drawTerrainMiniMap();
-            try {
-                drawPixmapNow(pix);
-            } catch (Exception e) {
-                //e.printStackTrace();
-            }
             currentTime[0] = measureGenerationTime("mini map", currentTime[0]);
 
 
@@ -873,9 +844,7 @@ public class World implements Disposable, SaveFileContent {
                     }
                 }
             }
-            mapMarkerPixmap.dispose();
             biomeImage = pix;
-            biomeImagePng = null;
             measureGenerationTime("sprites", currentTime[0]);
             System.out.println("Generating world took :\t\t" + ((System.currentTimeMillis() - startTime) / 1000f) + " s");
             WorldStage.getInstance().clearCache();
@@ -945,79 +914,21 @@ public class World implements Disposable, SaveFileContent {
         return pix;
     }
 
-    /**
-     * Redraws the mini map from the saved biome, terrain and point of interest data,
-     * replacing a damaged image stored in a save file.
-     */
-    public void rebuildBiomeImage() {
-        loadWorldData();
-        Pixmap pix = drawTerrainMiniMap();
+    public TextureAtlas.AtlasRegion getMapMarker(PointOfInterest poi) {
+        return Config.instance().getAtlas(Paths.MAP_MARKER).findRegion(poi.getData().type);
+    }
 
-        TextureAtlas mapMarker = Config.instance().getAtlas(Paths.MAP_MARKER);
-        TextureData texture = mapMarker.getTextures().first().getTextureData();
+    /** A copy of the image that holds every map marker; the caller disposes it. */
+    static public Pixmap getMapMarkerPixmap() {
+        TextureData texture = Config.instance().getAtlas(Paths.MAP_MARKER).getTextures().first().getTextureData();
         if (!texture.isPrepared())
             texture.prepare();
-        Pixmap mapMarkerPixmap = texture.consumePixmap();
-        for (PointOfInterest poi : mapPoiIds.getAllPointOfInterest()) {
-            TextureAtlas.AtlasRegion marker = mapMarker.findRegion(poi.getData().type);
-            if (marker == null)
-                continue;
-            pix.drawPixmap(mapMarkerPixmap, marker.getRegionX(), marker.getRegionY(),
-                    marker.getRegionWidth(), marker.getRegionHeight(), markerX(poi, marker), markerY(poi, marker), marker.getRegionWidth(), marker.getRegionHeight());
-        }
-        mapMarkerPixmap.dispose();
-
-        if (biomeImage != null)
-            biomeImage.dispose();
-        biomeImage = pix;
-        biomeImagePng = null;
+        return texture.consumePixmap();
     }
 
-    /** A copy of the mini map with the markers of the given points of interest in grey; the caller disposes it. */
-    public Pixmap getBiomeImageWithGreyMarkers(List<PointOfInterest> pois, float brightness) {
-        Pixmap pix = new Pixmap(biomeImage.getWidth(), biomeImage.getHeight(), biomeImage.getFormat());
-        pix.setBlending(Pixmap.Blending.None);
-        pix.drawPixmap(biomeImage, 0, 0);
-        TextureAtlas mapMarker = Config.instance().getAtlas(Paths.MAP_MARKER);
-        TextureData texture = mapMarker.getTextures().first().getTextureData();
-        if (!texture.isPrepared())
-            texture.prepare();
-        Pixmap mapMarkerPixmap = texture.consumePixmap();
-        Color color = new Color();
-        for (PointOfInterest poi : pois) {
-            TextureAtlas.AtlasRegion marker = mapMarker.findRegion(poi.getData().type);
-            if (marker == null)
-                continue;
-            int x = markerX(poi, marker), y = markerY(poi, marker);
-            for (int dy = 0; dy < marker.getRegionHeight(); dy++) {
-                for (int dx = 0; dx < marker.getRegionWidth(); dx++) {
-                    if ((mapMarkerPixmap.getPixel(marker.getRegionX() + dx, marker.getRegionY() + dy) & 0xff) == 0)
-                        continue;
-                    Color.rgba8888ToColor(color, pix.getPixel(x + dx, y + dy));
-                    float grey = (0.299f * color.r + 0.587f * color.g + 0.114f * color.b) * brightness;
-                    pix.drawPixel(x + dx, y + dy, Color.rgba8888(grey, grey, grey, color.a));
-                }
-            }
-        }
-        mapMarkerPixmap.dispose();
-        return pix;
-    }
-
-    private int markerX(PointOfInterest poi, TextureAtlas.AtlasRegion marker) {
-        return (int) ((poi.getPosition().x / data.tileSize) * data.miniMapTileSize) - marker.getRegionWidth() / 2;
-    }
-
-    private int markerY(PointOfInterest poi, TextureAtlas.AtlasRegion marker) {
-        return (int) ((height - (poi.getPosition().y / data.tileSize)) * data.miniMapTileSize) - marker.getRegionHeight() / 2;
-    }
-
-    private byte[] getBiomeImagePng() {
-        if (biomeImagePng == null) {
-            SaveFileData encoded = new SaveFileData();
-            encoded.store("biomeImage", biomeImage);
-            biomeImagePng = encoded.get("biomeImage");
-        }
-        return biomeImagePng;
+    /** Where a point of interest is on the mini map, in pixels from the top left. */
+    public Vector2 getMiniMapPosition(PointOfInterest poi) {
+        return new Vector2(poi.getPosition().x / data.tileSize, height - poi.getPosition().y / data.tileSize).scl(data.miniMapTileSize);
     }
 
     HashMap<String, Pair<Pixmap, HashMap<String, Pixmap>>> pixmapHash = new HashMap<>();
@@ -1031,10 +942,7 @@ public class World implements Disposable, SaveFileContent {
         else
             tileSetNameWithIndex = (key + "_" + i);
         if (!pixmapHash.containsKey(tilesetName)) {
-            TextureAtlas.AtlasRegion region;
-            TextureAtlas atlas = Config.instance().getAtlas(tilesetName);
-            region = atlas.findRegion(tileSetNameWithIndex);
-            TextureData data = region.getTexture().getTextureData();
+            TextureData data = Config.instance().getAtlas(tilesetName).getTextures().first().getTextureData();
             if (!data.isPrepared()) {
                 data.prepare();
             }
@@ -1048,45 +956,13 @@ public class World implements Disposable, SaveFileContent {
             Pixmap smallPixmap = new Pixmap(data.miniMapTileSize, data.miniMapTileSize, Pixmap.Format.RGBA8888);
             smallPixmap.setColor(0, 0, 0, 0);
             smallPixmap.fill();
-            smallPixmap.drawPixmap(pair.getLeft(), 0, 0, region.getRegionX(), region.getRegionY(), data.miniMapTileSize, data.miniMapTileSize);
+            // A plane can drop a tile that an older save still uses
+            if (region != null)
+                smallPixmap.drawPixmap(pair.getLeft(), 0, 0, region.getRegionX(), region.getRegionY(), data.miniMapTileSize, data.miniMapTileSize);
             pair.getRight().put(tileSetNameWithIndex, smallPixmap);
         }
         return pair.getRight().get(tileSetNameWithIndex);
 
-    }
-
-    static class DrawInfo {
-        Pixmap mapMarkerPixmap;
-        int regionX;
-        int regionY;
-        int regionWidth;
-        int regionHeight;
-        int x;
-        int y;
-        int regionWidth1;
-        int regionHeight1;
-    }
-
-    final Array<DrawInfo> storedInfo = new Array<>();
-
-    private void drawPixmapLater(Pixmap mapMarkerPixmap, int regionX, int regionY, int regionWidth, int regionHeight, int x, int y, int regionWidth1, int regionHeight1) {
-        DrawInfo info = new DrawInfo();
-        info.mapMarkerPixmap = mapMarkerPixmap;
-        info.regionX = regionX;
-        info.regionY = regionY;
-        info.regionWidth = regionWidth;
-        info.regionHeight = regionHeight;
-        info.x = x;
-        info.y = y;
-        info.regionWidth1 = regionWidth1;
-        info.regionHeight1 = regionHeight1;
-        storedInfo.add(info);
-    }
-
-    private void drawPixmapNow(Pixmap map) {
-        for (DrawInfo info : storedInfo)
-            map.drawPixmap(info.mapMarkerPixmap, info.regionX, info.regionY, info.regionWidth, info.regionHeight, info.x, info.y, info.regionWidth1, info.regionHeight1);
-        storedInfo.clear();
     }
 
     public int getWidthInTiles() {
@@ -1141,6 +1017,12 @@ public class World implements Disposable, SaveFileContent {
         return mapPoiIds.getAllPointOfInterest();
     }
 
+    public List<PointOfInterest> getActivePointsOfInterest() {
+        List<PointOfInterest> active = getAllPointOfInterest();
+        active.removeIf(poi -> !poi.getActive());
+        return active;
+    }
+
     public int getChunkSize() {
         return (Math.max(Scene.getIntendedWidth(), Scene.getIntendedHeight())) / data.tileSize;
     }
@@ -1166,36 +1048,5 @@ public class World implements Disposable, SaveFileContent {
             System.out.print("Loading auxiliary sprites.\n");
         }
         return globalTexture;
-    }
-
-    public static final class AsyncSaveSnapshot implements Disposable {
-        private SaveFileData data;
-
-        private AsyncSaveSnapshot(SaveFileData data) {
-            this.data = data;
-        }
-
-        public SaveFileData encode() {
-            SaveFileData result = data;
-            if (result == null) {
-                throw new IllegalStateException("Snapshot already consumed");
-            }
-            data = null;
-            return result;
-        }
-
-        @Override
-        public void dispose() {
-            data = null;
-        }
-    }
-
-    public AsyncSaveSnapshot snapshotForAsyncSave() {
-        if (biomeImage == null) {
-            throw new IllegalStateException("World biome image is unavailable");
-        }
-
-        // save() reuses the cached PNG, so it is cheap enough for the calling thread.
-        return new AsyncSaveSnapshot(save());
     }
 }

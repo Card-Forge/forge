@@ -81,6 +81,7 @@ public class GameHUD extends Stage {
     private final Image enemyCounterBackground;
     private final TextraLabel notificationText = Controls.newTextraLabel("");
     private final Image miniMap, gamehud, mapborder, avatarborder, blank;
+    private final MapMarkers mapMarkers;
     private final InputEvent eventTouchDown, eventTouchUp;
     private final TextraButton deckActor, openMapActor, menuActor, logbookActor, inventoryActor, exitToWorldMapActor, bookmarkActor;
     public final UIActor ui;
@@ -231,6 +232,8 @@ public class GameHUD extends Stage {
 
         //MAP (added before notificationPane so notifications are drawn over the minimap)
         mapGroup.addActor(miniMap);
+        mapMarkers = new MapMarkers(miniMap, false);
+        mapGroup.addActor(mapMarkers);
         mapGroup.addActor(mapborder);
         mapGroup.addActor(miniMapPlayer);
         ui.addActor(mapGroup);
@@ -379,6 +382,7 @@ public class GameHUD extends Stage {
         miniMapTexture = Forge.getAssets().getNewMiniMapTexture(biomeImage);
         miniMapRegion = new TextureRegion(miniMapTexture, 0, 0, viewWidth, viewHeight);
         miniMap.setDrawable(new TextureRegionDrawable(miniMapRegion));
+        mapMarkers.refresh();
         avatar.setDrawable(new TextureRegionDrawable(Current.player().avatar()));
         Deck deck = AdventurePlayer.current().getSelectedDeck();
 
@@ -420,7 +424,7 @@ public class GameHUD extends Stage {
         restorePlayerCollision();
         if (openMapActor != null) {
             boolean hasTarget = Current.player().getNavigationTarget() != null
-                    || Current.player().getQuests().stream().anyMatch(adq -> adq.getTargetPOI() != null);
+                    || Current.player().getQuests().stream().anyMatch(adq -> adq.getTargetPOI() != null && adq.getTargetPOI().getActive());
             openMapActor.setText("[%80]" + (hasTarget ? "[+GPS] " : "") + Forge.getLocalizer().getMessageorUseDefault("lblMap", "Map"));
             openMapActor.layout();
         }
