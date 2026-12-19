@@ -1,12 +1,15 @@
 package forge.ai.attacking;
 
+import forge.ai.AiAttackController;
 import forge.ai.PlayerControllerAi;
 import forge.ai.simulation.SimulationTest;
 import forge.game.Game;
+import forge.game.ability.AbilityUtils;
 import forge.game.card.Card;
 import forge.game.combat.Combat;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
+import forge.game.spellability.SpellAbility;
 import org.testng.AssertJUnit;
 import org.testng.annotations.Test;
 
@@ -134,5 +137,25 @@ public class BasicAttackTests extends SimulationTest {
         // Check how many creatures are attacking
         int attackingCreatures = combat.getAttackers().size();
         AssertJUnit.assertEquals("AI should not attack", 0, attackingCreatures);
+    }
+
+    @Test
+    public void notProtectedFromOtherPlayers() {
+        // Guardian Archon gives its controller protection from the chosen player only
+        Game game = initAndCreateGame();
+        Player ai = game.getPlayers().get(1);
+        Player opp = game.getPlayers().get(0);
+        Card archon = addCard("Guardian Archon", opp);
+        Card bear = addCard("Grizzly Bears", ai);
+        archon.setChosenPlayer(opp);
+        SpellAbility pumpYou = null;
+        for (SpellAbility sa : archon.getSpellAbilities()) {
+            if (sa.getSubAbility() != null) {
+                pumpYou = sa.getSubAbility();
+            }
+        }
+        pumpYou.setActivatingPlayer(opp);
+        AbilityUtils.resolve(pumpYou);
+        AssertJUnit.assertFalse(AiAttackController.isDamageProtected(opp, bear));
     }
 }
