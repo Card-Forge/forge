@@ -166,6 +166,11 @@ public final class DeckManager extends ItemManager<DeckProxy> implements IHasGam
         }
     }
 
+    @Override
+    public GameFormat getFormat() {
+        return requiredFormat;
+    }
+
     /** Shows only decks legal in the format, or every deck when it is null. Restoring or resetting the filters keeps it. */
     public void setRequiredFormat(final GameFormat format) {
         if (format == requiredFormat) { return; }
