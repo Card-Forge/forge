@@ -43,6 +43,7 @@ public class StaticData {
     private final Map<String, CardRules> variantRules = new ConcurrentSkipListMap<>(String.CASE_INSENSITIVE_ORDER);
     private final Set<String> placeholderFacesInProgress = new HashSet<>();
     private final Set<String> missingLazyCards = new HashSet<>();
+    private final Set<String> lazyLoadedCards = new HashSet<>();
     private final Object lazyLoadLock = new Object();
     private int lazyLoadDepth = 0;
     private volatile boolean allCardsLoaded = false;
@@ -324,6 +325,7 @@ public class StaticData {
             commonCards.clearLoadedCards();
             variantCards.clearLoadedCards();
             missingLazyCards.clear();
+            lazyLoadedCards.clear();
             allCardsLoaded = false;
             if (customCardReader != null) {
                 lazyLoadDepth++;
@@ -350,7 +352,10 @@ public class StaticData {
             if (missingLazyCards.contains(key)) {
                 return false;
             }
-            attemptToLoadCard(cardName, setCode);
+            // A name loads once per set; loading it without a set covers every set.
+            if (!lazyLoadedCards.contains(key + "|") && lazyLoadedCards.add(key + "|" + Objects.toString(setCode, ""))) {
+                attemptToLoadCard(cardName, setCode);
+            }
             lazyLoadDepth++;
             try {
                 if (commonCards.getRules(cardName, true) != null || variantCards.getRules(cardName, true) != null) {
