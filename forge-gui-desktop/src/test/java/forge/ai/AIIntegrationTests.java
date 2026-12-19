@@ -3,6 +3,7 @@ package forge.ai;
 import forge.card.mana.ManaAtom;
 import forge.game.GameActionUtil;
 import forge.game.Game;
+import forge.game.ability.effects.CharmEffect;
 import forge.game.card.Card;
 import forge.game.mana.Mana;
 import forge.game.phase.PhaseType;
@@ -12,10 +13,14 @@ import forge.game.spellability.OptionalCostValue;
 import forge.game.spellability.SpellAbility;
 import forge.game.zone.Zone;
 import forge.game.zone.ZoneType;
+import forge.util.MyRandom;
 import org.testng.AssertJUnit;
 import org.testng.annotations.Test;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Random;
+import java.util.Set;
 
 public class AIIntegrationTests extends AITest {
     @Test
@@ -251,5 +256,43 @@ public class AIIntegrationTests extends AITest {
 
         AssertJUnit.assertEquals(AiPlayDecision.WillPlay, decision);
         AssertJUnit.assertEquals("AI should choose an extra Spree mode when it is useful and payable", 2, sa.getChosenList().size());
+    }
+
+    @Test
+    public void testEachModeTargetsADifferentPlayer() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(1);
+        p.setTeam(0);
+        Player opponent = game.getPlayers().get(0);
+        opponent.setTeam(1);
+        fillLibrary(p, 10);
+        fillLibrary(opponent, 10);
+        // the AI holds a draw until main 2
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN2, p);
+
+        Card shadrix = addCard("Shadrix Silverquill", p);
+        SpellAbility sa = shadrix.getTriggers().get(0).ensureAbility();
+        sa.setActivatingPlayer(p);
+
+        Random previous = MyRandom.getRandom();
+        try {
+            // every random number is 0: the AI weighs the draw mode before the counter mode
+            MyRandom.setRandom(new Random() {
+                @Override
+                public int nextInt() {
+                    return 0;
+                }
+            });
+            CharmEffect.makeChoices(sa);
+        } finally {
+            MyRandom.setRandom(previous);
+        }
+
+        Set<Player> targeted = new HashSet<>();
+        for (SpellAbility mode = sa.getSubAbility(); mode != null; mode = mode.getSubAbility()) {
+            for (Player target : mode.getTargets().getTargetPlayers()) {
+                AssertJUnit.assertTrue("each mode must target a different player", targeted.add(target));
+            }
+        }
     }
 }

@@ -52,6 +52,10 @@ public class CountersPutAllAi extends SpellAbilityAi {
 
         if (tgt != null) {
             Player pl = curse ? ai.getWeakestOpponent() : ai;
+            sa.resetTargets();
+            if (!sa.canTarget(pl)) {
+                return new AiAbilityDecision(0, AiPlayDecision.TargetingFailed);
+            }
             sa.getTargets().add(pl);
 
             hList = CardLists.filterControlledBy(hList, pl);
