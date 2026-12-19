@@ -276,7 +276,9 @@ public class DeckgenUtil {
         //Add keycard
         List<PaperCard> playsetList = new ArrayList<>();
         int keyCardCount=4;
-        if(card.getRules().getMainPart().getManaCost().getCMC()>7){
+        if(format.getRestrictedCards().contains(card.getName())){
+            keyCardCount=1;
+        }else if(card.getRules().getMainPart().getManaCost().getCMC()>7){
             keyCardCount=1+MyRandom.getRandom().nextInt(4);
         }else if(card.getRules().getMainPart().getManaCost().getCMC()>5){
             keyCardCount=2+MyRandom.getRandom().nextInt(3);
