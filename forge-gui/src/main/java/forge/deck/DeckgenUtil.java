@@ -276,7 +276,9 @@ public class DeckgenUtil {
         //Add keycard
         List<PaperCard> playsetList = new ArrayList<>();
         int keyCardCount=4;
-        if(card.getRules().getMainPart().getManaCost().getCMC()>7){
+        if(format.getRestrictedCards().contains(card.getName())){
+            keyCardCount=1;
+        }else if(card.getRules().getMainPart().getManaCost().getCMC()>7){
             keyCardCount=1+MyRandom.getRandom().nextInt(4);
         }else if(card.getRules().getMainPart().getManaCost().getCMC()>5){
             keyCardCount=2+MyRandom.getRandom().nextInt(3);
@@ -708,7 +710,7 @@ public class DeckgenUtil {
                 selectedPartner = getRandomPartnerCommander(preSelectedCards, commander, format);
             }
             if (selectedPartner != null) {
-                preSelectedCards.removeAll(StaticData.instance().getCommonCards().getAllCards(selectedPartner));
+                preSelectedCards.removeIf(PaperCardPredicates.name(selectedPartner.getName()));
             }
 
             //randomly remove cards
@@ -731,7 +733,7 @@ public class DeckgenUtil {
                 ++i;
             }
             preSelectedCards.removeAll(toRemove);
-            preSelectedCards.removeAll(StaticData.instance().getCommonCards().getAllCards(commander));
+            preSelectedCards.removeIf(PaperCardPredicates.name(commander.getName()));
             preSelectedCards = limitCardsToCommanderBracket(preSelectedCards, commander, selectedPartner, maxBracket);
         } else {
             IDeckGenPool cardDb = FModel.getMagicDb().getCommonCards();
