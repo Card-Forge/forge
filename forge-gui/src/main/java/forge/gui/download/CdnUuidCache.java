@@ -4,7 +4,10 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import forge.card.CardSplitType;
+import forge.item.PaperCard;
 import forge.localinstance.properties.ForgeConstants;
+import forge.util.ImageUtil;
 import forge.util.ThreadUtil;
 import org.tinylog.Logger;
 
@@ -250,8 +253,14 @@ public final class CdnUuidCache {
      * Read-only counterpart to {@link #getCdnUrl}: never queues a sync or records a miss. Use
      * from the gameplay image-fetch path, which must not trigger background Scryfall traffic.
      */
-    public static String getCdnUrlIfCached(String scryfallCode, String collectorNum,
+    public static String getCdnUrlIfCached(PaperCard card, String scryfallCode,
                                            String lang, String face, String size) {
+        boolean wantBack = "back".equals(face);
+        String collectorNum = card.getCollectorNumber();
+        if (wantBack && card.getRules().getSplitType() == CardSplitType.Meld) {
+            collectorNum = ImageUtil.getMeldResultCollectorNumber(card);
+            wantBack = false;
+        }
         if (scryfallCode == null || collectorNum == null) return null;
         String setCode = scryfallCode.toLowerCase();
 
@@ -261,7 +270,6 @@ public final class CdnUuidCache {
         LangUuids uuids = resolveWithFallback(cardMap, collectorNum, lang);
         if (uuids == null) return null;
 
-        boolean wantBack = "back".equals(face);
         String uuid = (wantBack && uuids.back != null) ? uuids.back : uuids.front;
         String side = wantBack ? "back" : "front";
         return cdnUrl(uuid, side, size);
