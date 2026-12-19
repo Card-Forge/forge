@@ -326,17 +326,15 @@ public final class QuestUtilCards {
      *
      * @param fromDeck
      *            Deck, deck to import
-     * @return the deck added: fromDeck itself, or a copy without the cards the player hides
+     * @return the deck added: a copy of fromDeck without the cards the player hides
      */
     Deck addDeck(final Deck fromDeck) {
         if (fromDeck == null) {
             return null;
         }
-        Deck deck = fromDeck;
-        if (hasHiddenCards(fromDeck)) {
-            deck = new Deck(fromDeck);
-            deck.forEach(section -> section.getValue().removeIf(FModel.getMagicDb()::isHidden));
-        }
+        // precon decks are shared with the shop, so edits must go to a copy
+        final Deck deck = new Deck(fromDeck);
+        deck.forEach(section -> section.getValue().removeIf(FModel.getMagicDb()::isHidden));
         questController.getMyDecks().add(deck);
         addAllCards(deck.getAllCardsInASinglePool().toFlatList());
         return deck;
