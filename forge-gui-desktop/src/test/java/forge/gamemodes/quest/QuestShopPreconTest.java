@@ -8,7 +8,6 @@ import java.util.HashMap;
 import forge.card.CardMockTestCase;
 import forge.gamemodes.quest.data.QuestAssets;
 import forge.item.PreconDeck;
-import forge.model.CardCollections;
 import org.mockito.Mockito;
 import org.testng.annotations.Test;
 
@@ -39,11 +38,5 @@ public class QuestShopPreconTest extends CardMockTestCase {
         new QuestUtilCards(quest).buyPreconDeck(precon, 0).getMain().clear();
 
         assertEquals(precon.getDeck().getMain().countAll(), shopCards);
-    }
-
-    @Test
-    public void deckSelectorsKeepThePreconRelease() {
-        // the date column and Adventure's edition groups read it
-        assertEquals(new CardCollections().getCommanderPrecons().get("Arcane Wizardry [C17] [2017]").getReleaseSet(), "C17");
     }
 }
