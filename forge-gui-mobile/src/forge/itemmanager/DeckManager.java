@@ -189,7 +189,7 @@ public final class DeckManager extends ItemManager<DeckProxy> implements IHasGam
                 y += IMAGE_SIZE + FList.PADDING + CardRenderer.SET_BOX_MARGIN;
 
                 String set = "";
-                if (deck != null & deck.getEdition() != null)
+                if (deck != null && deck.getEdition() != null)
                 {
                     set = deck.getEdition().getCode();
                 }
