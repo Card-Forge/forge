@@ -477,8 +477,23 @@ public class Dice3D implements Disposable {
         applyTransform(1f);
     }
 
+    public void settle() {
+        time = duration;
+        settled = true;
+        applyTransform(1f);
+    }
+
     public boolean isDone() {
         return rolling && time >= duration + hold;
+    }
+
+    public boolean isSettled() {
+        return settled;
+    }
+
+    public void holdResult(float seconds) {
+        hold = seconds;
+        time = duration;
     }
 
     public float getAlpha() {

@@ -135,4 +135,27 @@ public class BasicAttackTests extends SimulationTest {
         int attackingCreatures = combat.getAttackers().size();
         AssertJUnit.assertEquals("AI should not attack", 0, attackingCreatures);
     }
+
+    @Test
+    public void attackOtherOpponentWhenPreferredOneBlocks() {
+        Game game = initAndCreateThreePlayerGame();
+        Player attacker = game.getPlayers().get(1);
+        Player preferred = game.getPlayers().get(0);
+        Player open = game.getPlayers().get(2);
+        attacker.setTeam(0);
+        preferred.setTeam(1);
+        open.setTeam(2);
+
+        // the low life makes this opponent the preferred target, and its deathtouch blocker stops the bear there
+        preferred.setLife(10, null);
+        addCard("Ankle Biter", preferred);
+        Card bear = addCard("Grizzly Bears", attacker);
+        bear.setSickness(false);
+
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN1, attacker);
+        game.getAction().checkStateEffects(true);
+
+        Combat combat = ((PlayerControllerAi) attacker.getController()).getAi().getPredictedCombat();
+        AssertJUnit.assertEquals(open, combat.getDefenderPlayerByAttacker(bear));
+    }
 }

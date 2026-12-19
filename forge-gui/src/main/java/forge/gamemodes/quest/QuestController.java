@@ -23,12 +23,14 @@ import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import com.google.common.collect.Iterables;
 import com.google.common.eventbus.Subscribe;
 
 import forge.card.CardEdition;
 import forge.card.CardRulesPredicates;
 import forge.deck.Deck;
 import forge.deck.DeckGroup;
+import forge.deck.io.DeckSerializer;
 import forge.game.Game;
 import forge.game.GameFormat;
 import forge.game.event.GameEvent;
@@ -85,6 +87,9 @@ public class QuestController {
 
     // This is used by shop. Had no idea where else to place this
     private static transient IStorage<PreconDeck> preconManager = null;
+    private static IStorage<PreconDeck> commanderPrecons = null;
+    private static final Map<PreconDeck, Deck> selectorDecks = new IdentityHashMap<>();
+    private static IStorage<PreconDeck> commanderShopPrecons = null;
 
     private transient IStorage<DeckGroup> draftDecks;
 
@@ -235,16 +240,84 @@ public class QuestController {
                 @Override
                 protected PreconDeck getPreconDeckFromSections(Map<String, List<String>> sections) {
                     PreconDeck result = super.getPreconDeckFromSections(sections);
-                    preconDeals.put(result.getName(), new SellRules(sections.get("shop")));
+                    preconDeals.put(result, new SellRules(sections.get("shop")));
                     return result;
                 }
             });
         }
         return QuestController.preconManager;
     }
-    private final static Map<String, SellRules> preconDeals = new TreeMap<>();
+
+    /** All commander precons. The same read builds the normal deck selectors' decks, so the folder is read once. */
+    public static IStorage<PreconDeck> getCommanderPrecons() {
+        if (null == commanderPrecons) {
+            commanderPrecons = new StorageBase<>("Commander Precon decks", new PreconDeck.Reader(new File(ForgeConstants.COMMANDER_PRECON_DIR)) {
+                @Override
+                protected PreconDeck read(final File file) {
+                    final PreconDeck result = super.read(file);
+                    // deck lists fall back to this date when the file names no release
+                    selectorDecks.get(result).setLastModified(file.lastModified());
+                    return result;
+                }
+
+                @Override
+                protected PreconDeck getPreconDeckFromSections(Map<String, List<String>> sections) {
+                    PreconDeck result = super.getPreconDeckFromSections(sections);
+                    // the lobby writes sleeves and variant sections into the deck it is given,
+                    // so the deck selectors get their own deck, built from the same text
+                    selectorDecks.put(result, DeckSerializer.fromSections(sections));
+                    if (sections.containsKey("shop")) {
+                        preconDeals.put(result, new SellRules(sections.get("shop")));
+                    }
+                    return result;
+                }
+            });
+        }
+        return commanderPrecons;
+    }
+
+    /** The deck the normal deck selectors show for a commander precon. */
+    public static Deck getCommanderPreconSelectorDeck(final PreconDeck precon) {
+        return selectorDecks.get(precon);
+    }
+
+    public static IStorage<PreconDeck> getCommanderShopPrecons() {
+        if (null == commanderShopPrecons) {
+            // the folder also holds commander precons the quest shop does not sell
+            final Map<String, PreconDeck> shopDecks = new TreeMap<>();
+            final IStorage<PreconDeck> precons = getCommanderPrecons();
+            for (final String key : precons.getItemNames()) {
+                final PreconDeck precon = precons.get(key);
+                if (preconDeals.containsKey(precon)) {
+                    shopDecks.put(key, precon);
+                }
+            }
+            commanderShopPrecons = new StorageBase<>("Quest shop commander decks", ForgeConstants.COMMANDER_PRECON_DIR, shopDecks);
+        }
+        return commanderShopPrecons;
+    }
+
+    public static Iterable<PreconDeck> getAllShopPrecons() {
+        return Iterables.concat(getPrecons(), getCommanderShopPrecons());
+    }
+
+    public static PreconDeck getShopPrecon(final String name) {
+        final PreconDeck precon = getPrecons().get(name);
+        if (precon != null) {
+            return precon;
+        }
+        final PreconDeck commanderPrecon = getCommanderShopPrecons().get(name);
+        if (commanderPrecon != null) {
+            return commanderPrecon;
+        }
+        // older saves name commander precons without the " [SET] [YEAR]" suffix
+        final String prefix = name + " [";
+        return getCommanderShopPrecons().find(d -> d.getName().startsWith(prefix));
+    }
+    // keyed by the deck itself, so a quest precon and a commander precon that share a name keep their own rules
+    private final static Map<PreconDeck, SellRules> preconDeals = new IdentityHashMap<>();
     public static SellRules getPreconDeals(PreconDeck deck) {
-        return preconDeals.get(deck.getName());
+        return preconDeals.get(deck);
     }
 
     /**
@@ -307,7 +380,8 @@ public class QuestController {
 
         boolean startingDeckChanged = false;
         if (startingCards != null) {
-            startingDeckChanged = this.myCards.addDeck(startingCards) != startingCards;
+            startingDeckChanged = QuestUtilCards.hasHiddenCards(startingCards);
+            this.myCards.addDeck(startingCards);
         } else {
             this.myCards.setupNewGameCardPool(formatStartingPool, difficulty, userPrefs);
         }

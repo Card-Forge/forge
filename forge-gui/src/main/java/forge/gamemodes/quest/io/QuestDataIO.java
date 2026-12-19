@@ -905,7 +905,7 @@ public class QuestDataIO {
             if (name == null) {
                 name = reader.getAttribute("s");
             }
-            return QuestController.getPrecons().get(name);
+            return QuestController.getShopPrecon(name);
         }
 
         protected BoosterPack readBooster(final HierarchicalStreamReader reader) {

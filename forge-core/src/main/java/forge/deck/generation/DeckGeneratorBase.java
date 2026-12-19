@@ -98,6 +98,13 @@ public abstract class DeckGeneratorBase {
         trace.append("Spells to add:").append(spellCnt).append("\n");
         addCmcAdjusted(spells, spellCnt, cmcLevels);
 
+        if (maxDuplicates == 1) {
+            // More copies can't make up a shortage in a singleton deck, so add other cards
+            final List<PaperCard> others = Lists.newArrayList(IterableUtil.filter(cards, PaperCardPredicates.fromRules(new FilterCMC(0, 20))));
+            others.forEach(c -> cardCounts.putIfAbsent(c.getName(), 0));
+            addSome(creatCnt + spellCnt - tDeck.countAll(), others);
+        }
+
         trace.append(String.format("Current deck size: %d... should be %f%n", tDeck.countAll(), size * (getCreaturePercentage() + getSpellPercentage())));
     }
 
@@ -115,7 +122,11 @@ public abstract class DeckGeneratorBase {
         }
 
         landPool = new DeckGenPool(StaticData.instance().getCommonCards().getAllCards(isSetBasicLand));
-        return landPool.contains("Plains");
+        return hasAllBasicLands();
+    }
+
+    private boolean hasAllBasicLands() {
+        return landPool != null && MagicColor.Constant.BASIC_LANDS.stream().allMatch(landPool::contains);
     }
 
     protected int addSome(int cnt, List<PaperCard> source) {
@@ -206,14 +217,15 @@ public abstract class DeckGeneratorBase {
         for (Entry<String, Integer> c : clrCnts.entrySet()) {
             String basicLandName = c.getKey();
 
-            // calculate number of lands for each color
-            final int nLand = Math.min(landsLeft, Math.round(cnt * c.getValue() / totalColor));
+            // Split what is left by the colors that remain, so rounding never leaves the deck short
+            final int nLand = Math.round(landsLeft * c.getValue() / totalColor);
+            totalColor -= c.getValue();
             trace.append("nLand-").append(basicLandName).append(":").append(nLand).append("\n");
 
             // just to prevent a null exception by the deck size fixing code
             cardCounts.put(basicLandName, nLand);
 
-            if (!landPool.contains("Plains")) {//in case none of the cards came from a set with all basic lands
+            if (!hasAllBasicLands()) {//in case none of the cards came from a set with all basic lands
                 setBasicLandPool("BFZ");
                 basicLandEdition="BFZ";
             }

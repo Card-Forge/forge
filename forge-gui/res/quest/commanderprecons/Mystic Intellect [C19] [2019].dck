@@ -1,6 +1,13 @@
 [metadata]
 Name=Mystic Intellect [C19] [2019]
 Set=C19
+Description=Team up with Sevinne to flashback spells for double the value, control the battlefield, and make sure you are the last player standing.
+Image=mystic_intellect.png
+[shop]
+WinsToUnlock=0
+Credits=5000
+MinDifficulty=0
+MaxDifficulty=5
 [Commander]
 1 Sevinne, the Chronoclasm|C19|1
 [Main]

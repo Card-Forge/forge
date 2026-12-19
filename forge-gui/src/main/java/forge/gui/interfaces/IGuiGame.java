@@ -30,7 +30,6 @@ import forge.trackable.TrackableCollection;
 import forge.util.FSerializableFunction;
 import forge.util.ITriggerEvent;
 import forge.util.Localizer;
-import forge.util.ThreadUtil;
 import forge.util.collect.FCollectionView;
 
 import java.io.Serializable;
@@ -41,6 +40,7 @@ import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 
 public interface IGuiGame {
+    int PLANAR_DICE_RESULT_TIMEOUT_MS = 1000;
 
     record OrderResult<T>(List<T> ordered, boolean rememberDecision) implements Serializable {}
 
@@ -163,6 +163,12 @@ public interface IGuiGame {
         message(message, "Forge");
     }
     void message(String message, String title);
+
+    /** Shows a planar die result and returns after the dialog is dismissed. */
+    default boolean showPlanarDiceResult(CardView source, String message, String title) {
+        message(message, title);
+        return true;
+    }
 
     default void showErrorDialog(final String message) {
         showErrorDialog(message, "Error");
@@ -344,7 +350,7 @@ public interface IGuiGame {
      * overrides this to take those answers here until {@code done} opens.
      */
     default void awaitInput(final CountDownLatch done) throws InterruptedException {
-        ThreadUtil.awaitGameThreadPause(done);
+        done.await();
     }
 
     /** Returns true if this game instance is a network game. */

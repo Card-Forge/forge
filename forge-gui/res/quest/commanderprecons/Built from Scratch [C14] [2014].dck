@@ -1,6 +1,13 @@
 [metadata]
 Name=Built from Scratch [C14] [2014]
 Set=C14
+Description=Daretti, Scrap Savant brags that he can build anything out of anything. This planeswalker commander is a master artificer. He sacrifices trinkets to bring back treasures from the graveyard and cobbles together an army of automatons to crush the opposition.
+Image=built_from_scratch.png
+[shop]
+WinsToUnlock=0
+Credits=5000
+MinDifficulty=0
+MaxDifficulty=5
 [Commander]
 1 Daretti, Scrap Savant|C14
 [Main]

@@ -325,6 +325,16 @@ public class DeckgenUtil {
      * @return {@link forge.deck.Deck}
      */
     public static Deck buildColorDeck(List<String> selection, Predicate<PaperCard> formatFilter, boolean forAi) {
+        return buildColorDeck(selection, formatFilter, 60, false, forAi);
+    }
+
+    /** Follows the format's deck size and singleton rule, and leaves out cards that have their own copy limit or points. */
+    public static Deck buildFormatColorDeck(List<String> selection, GameFormat format, boolean forAi) {
+        return buildColorDeck(selection, format.getFilterPrinted().and(card -> !format.isLimited(card) && DeckFormat.canHaveSpecificNumberInDeck(card) == null),
+                Math.max(60, format.getMinMainDeckSize()), format.isSingleton(), forAi);
+    }
+
+    private static Deck buildColorDeck(List<String> selection, Predicate<PaperCard> formatFilter, int size, boolean singleton, boolean forAi) {
         try {
             final Deck deck;
             String deckName = null;
@@ -357,9 +367,9 @@ public class DeckgenUtil {
                     deckName = "5 colors";
                 }
             }
-            gen.setSingleton(FModel.getPreferences().getPrefBoolean(FPref.DECKGEN_SINGLETONS));
+            gen.setSingleton(singleton || FModel.getPreferences().getPrefBoolean(FPref.DECKGEN_SINGLETONS));
             gen.setUseArtifacts(!FModel.getPreferences().getPrefBoolean(FPref.DECKGEN_ARTIFACTS));
-            final CardPool cards = gen.getDeck(60, forAi);
+            final CardPool cards = gen.getDeck(size, forAi);
 
             if (null == deckName) {
                 deckName = Lang.joinHomogenous(List.of(selection));
@@ -375,7 +385,7 @@ public class DeckgenUtil {
         catch (Exception e) {
             e.printStackTrace();
         }
-        return buildColorDeck(selection, formatFilter, forAi); //try again if previous color deck couldn't be generated
+        return buildColorDeck(selection, formatFilter, size, singleton, forAi); //try again if previous color deck couldn't be generated
     }
 
     public static QuestEvent getQuestEvent(final String name) {

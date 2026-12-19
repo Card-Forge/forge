@@ -50,6 +50,8 @@ public class RogueConfig {
     private static final Set<String> DEPRIORITIZED_PRINT_SET_CODES =
         ImmutableSet.of("SLZ", "MAR", "FCA", "TLE", "PF25", "PF26", "SLD", "SLC",  "PSPL", "MBC",
             "SCH", "HOC", "PZA", "OTP", "PIO", "PSVC", "OLGC", "PLG21", "30A", "P30A");
+    private static final Set<String> EXCLUDED_CARRY_CARD_NAMES =
+        ImmutableSet.of("Haakon, Stromgald Scourge");
     private static final String FALLBACK_LAND_SET = "MH3";
     private static final String WASTES_FALLBACK_LAND_SET = "M3C";
 
@@ -215,7 +217,8 @@ public class RogueConfig {
         if (startDeck.has(DeckSection.Commander)) {
             CardPool commanders = startDeck.get(DeckSection.Commander);
             if (commanders != null && !commanders.isEmpty()) {
-                rogueDeck.setCommanderCardName(commanders.toFlatList().get(0).getName());
+                rogueDeck.setCommanderCardName(
+                    meta.getProperty("name", commanders.toFlatList().get(0).getName()));
             }
         }
 
@@ -494,10 +497,16 @@ public class RogueConfig {
 
         return FModel.getMagicDb().getCommonCards().getUniqueCards().stream()
                 .filter(card -> passesOrdinaryCardRestrictions(card) && (filter == null || filter.test(card)))
-                .map(card -> isEligibleRogueCard(card) ? card
+                .map(card -> isEligibleRoguePrinting(card) ? card
                     : findPreferredPrint(card, effectiveFilter, null).orElse(null))
                 .filter(Objects::nonNull)
                 .collect(Collectors.toList());
+    }
+
+    /** Carry Card eligibility independent of the active run. */
+    public static boolean isEligibleCarryCard(PaperCard card) {
+        return card != null && !card.getRules().getManaCost().isNoCost()
+            && !EXCLUDED_CARRY_CARD_NAMES.contains(card.getName());
     }
 
     /** Returns the Bazaar Carry Card type, or null if the card is ineligible. */
@@ -526,7 +535,9 @@ public class RogueConfig {
     /** Random Rogue cards preferring the Commander's edition when one is supplied. */
     public static List<PaperCard> getRandomCardsForEdition(Predicate<PaperCard> filter,
             String preferredEdition) {
-        Predicate<PaperCard> eligible = RogueConfig::isEligibleForSingleOpponentDraw;
+        Map<CardRules, Boolean> eligibilityByRules = new IdentityHashMap<>();
+        Predicate<PaperCard> eligible = card -> eligibilityByRules.computeIfAbsent(card.getRules(),
+                rules -> isEligibleForSingleOpponentDraw(card));
         Predicate<PaperCard> randomFilter = filter == null ? eligible : filter.and(eligible);
         Predicate<PaperCard> effectiveFilter = getAllFilters(randomFilter);
         return getAllCards(randomFilter).stream()
