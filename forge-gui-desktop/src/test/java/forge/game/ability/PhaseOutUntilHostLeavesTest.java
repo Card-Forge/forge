@@ -122,6 +122,27 @@ public class PhaseOutUntilHostLeavesTest extends AITest {
         assertTrue(bears.isPhasedOut(), "must wait for its controller's untap step");
     }
 
+    /** CR 610.4: the creature no longer waits for Out of Time, so it phases in at a later untap step. */
+    @Test
+    public void creatureThatCantPhaseInNowPhasesInLater() {
+        Game game = initAndCreateThreePlayerGame();
+        Player owner = game.getPlayers().get(1);
+        Player other = game.getPlayers().get(2);
+        Card bears = addCard("Grizzly Bears", other);
+        game.getAction().checkStateEffects(true);
+        Card host = enter(game, "Out of Time", owner);
+        assertTrue(bears.isWontPhaseInNormal(), "setup: waits for Out of Time");
+
+        addCard("Disciple of Caelus Nin", owner); // "Permanents can't phase in."
+        game.getAction().checkStateEffects(true);
+        game.getAction().destroy(host, null, false, AbilityKey.newMap());
+        game.getAction().checkStateEffects(true);
+        playUntilStackClear(game);
+
+        assertTrue(bears.isPhasedOut(), "Disciple of Caelus Nin keeps it phased out");
+        assertFalse(bears.isWontPhaseInNormal(), "it phases in at a later untap step");
+    }
+
     @Test
     public void outOfTimeDestroyed() {
         Game game = initAndCreateThreePlayerGame();

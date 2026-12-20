@@ -345,6 +345,7 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     private final List<GameCommand> faceupCommandList = Lists.newArrayList();
     private final List<GameCommand> facedownCommandList = Lists.newArrayList();
     private final List<GameCommand> phaseOutCommandList = Lists.newArrayList();
+    private final List<GameCommand> phaseInCommandList = Lists.newArrayList();
     private final List<Object[]> staticCommandList = Lists.newArrayList();
 
     // Zone-changing spells should store card's zone here
@@ -3583,6 +3584,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     public final void addPhaseOutCommand(final GameCommand c) {
         phaseOutCommandList.add(c);
     }
+    public final void addPhaseInCommand(final GameCommand c) {
+        phaseInCommandList.add(c);
+    }
     public final void addLeavesPlayCommand(final GameCommand c) {
         leavePlayCommandList.add(c);
     }
@@ -3642,6 +3646,14 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
             c.run();
         }
         phaseOutCommandList.clear();
+    }
+    public final void runPhaseInCommands() {
+        // copy first: a command may phase in other cards, which runs their commands
+        final List<GameCommand> commands = Lists.newArrayList(phaseInCommandList);
+        phaseInCommandList.clear();
+        for (final GameCommand c : commands) {
+            c.run();
+        }
     }
 
     public final void setSickness(boolean sickness0) {
@@ -5783,6 +5795,8 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
                 }
             }
 
+            runPhaseInCommands();
+
             // Just phased in, time to run the phased in trigger
             getGame().getTriggerHandler().registerActiveTrigger(this, false);
             getGame().getTriggerHandler().runTrigger(TriggerType.PhaseIn, runParams, true);
@@ -5798,11 +5812,6 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
     public final void setDirectlyPhasedOut(final boolean direct) {
         directlyPhasedOut = direct;
-    }
-
-    /** An effect created by another card, it stays when its controller leaves the game. */
-    public final boolean isLastingEffect() {
-        return getEffectSource() != null && !isEmblem();
     }
 
     public final boolean isWontPhaseInNormal() {
