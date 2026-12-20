@@ -813,6 +813,12 @@ public class CardState implements GameObject, IHasSVars, ITranslatable {
     public final FCollectionView<StaticAbility> getOwnStaticAbilities() {
         return staticAbilities;
     }
+    public final FCollectionView<Trigger> getOwnTriggers() {
+        return triggers;
+    }
+    public final FCollectionView<ReplacementEffect> getOwnReplacementEffects() {
+        return replacementEffects;
+    }
 
     public final boolean addStaticAbility(StaticAbility stab) {
         final boolean changed = staticAbilities.add(stab);

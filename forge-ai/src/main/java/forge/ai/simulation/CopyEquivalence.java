@@ -2,15 +2,16 @@ package forge.ai.simulation;
 
 import com.google.common.collect.Multiset;
 import forge.card.CardStateName;
-import forge.card.MagicColor;
 import forge.game.CardTraitBase;
 import forge.game.Game;
 import forge.game.GameEntity;
 import forge.game.GameObject;
 import forge.game.card.Card;
+import forge.game.card.CardState;
 import forge.game.card.CounterType;
 import forge.game.combat.Combat;
 import forge.game.keyword.KeywordInterface;
+import forge.game.mana.Mana;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
 import forge.game.spellability.OptionalCost;
@@ -38,19 +39,7 @@ public final class CopyEquivalence {
         ZoneType.Hand, ZoneType.Library, ZoneType.Graveyard, ZoneType.Exile, ZoneType.Battlefield, ZoneType.Command
     };
 
-    // makes FlatMC reject a rollout whose copy differs (-Dflatmc.verifyCopy=true), off because it costs two game descriptions per rollout
-    public static final boolean VERIFY = Boolean.getBoolean("flatmc.verifyCopy");
-
     private CopyEquivalence() { }
-
-    // true if the copy may be used, otherwise counts its differences in SimAudit
-    public static boolean passes(final Game orig, final Game copy, final GameCopier copier) {
-        final List<String> differences = diff(orig, copy, copier);
-        if (!differences.isEmpty()) {
-            SimAudit.recordCopyDifferences(differences);
-        }
-        return differences.isEmpty();
-    }
 
     // one line per difference, empty if the copy is equivalent
     public static List<String> diff(final Game orig, final Game copy, final GameCopier copier) {
@@ -117,7 +106,8 @@ public final class CopyEquivalence {
             sig.put(who + ".speed", String.valueOf(p.getSpeed()));
             sig.put(who + ".landsPlayed", String.valueOf(p.getLandsPlayedThisTurn()));
             sig.put(who + ".drawnThisTurn", String.valueOf(p.getNumDrawnThisTurn()));
-            sig.put(who + ".mana", mana(p));
+            sig.put(who + ".mana", mana(p, game));
+            sig.put(who + ".keywords", keywords(p.getKeywords()));
             sig.put(who + ".commanderDamage", commanderDamage(p, labels));
             sig.put(who + ".ringTempted", String.valueOf(p.getNumRingTemptedYou()));
             sig.put(who + ".ringBearer", labels.card(p.getRingBearer()));
@@ -187,12 +177,26 @@ public final class CopyEquivalence {
         }
     }
 
-    private static String mana(final Player p) {
-        final StringBuilder sb = new StringBuilder();
-        for (final byte color : MagicColor.WUBRGC) {
-            sb.append(p.getManaPool().getAmountOfColor(color)).append(',');
+    // each mana with where it came from, and whether that is this game
+    private static String mana(final Player p, final Game game) {
+        final List<String> list = new ArrayList<>();
+        for (final Mana m : p.getManaPool()) {
+            // the mana holds a last-known copy of its source: the id says which card, the game that it is not the other game's
+            list.add(m.getColor() + "@" + m.getSourceCard().getId() + (m.getSourceCard().getGame() == game ? "" : " OTHER GAME")
+                    + (m.isSnow() ? " snow" : "")
+                    + (m.isRestricted() ? " restricted" : "") + (m.triggersWhenSpent() ? " triggers" : ""));
         }
-        return sb.toString();
+        Collections.sort(list);
+        return list.toString();
+    }
+
+    private static String keywords(final Iterable<KeywordInterface> keywords) {
+        final List<String> list = new ArrayList<>();
+        for (final KeywordInterface kw : keywords) {
+            list.add(kw.getOriginal());
+        }
+        Collections.sort(list);
+        return list.toString();
     }
 
     private static String commanderDamage(final Player p, final Labels labels) {
@@ -206,7 +210,16 @@ public final class CopyEquivalence {
 
     // the script parameters decide what an ability does, so those are compared, in a fixed order
     private static String fingerprint(final CardTraitBase t) {
-        return t.getMapParams() == null ? "-" : new TreeMap<>(t.getMapParams()).toString();
+        final StringBuilder sb = new StringBuilder(t.getMapParams() == null ? "-" : new TreeMap<>(t.getMapParams()).toString());
+        if (t instanceof SpellAbility) {
+            // what is paid and what follows are built from the script, but can differ in the copy
+            final SpellAbility sa = (SpellAbility) t;
+            sb.append(" cost=").append(sa.getPayCosts());
+            if (sa.getSubAbility() != null) {
+                sb.append(" -> ").append(fingerprint(sa.getSubAbility()));
+            }
+        }
+        return sb.toString();
     }
 
     private static String fingerprints(final Iterable<? extends CardTraitBase> traits) {
@@ -254,12 +267,16 @@ public final class CopyEquivalence {
         f.put("triggers", triggers(c.getTriggers()));
         f.put("statics", fingerprints(c.getStaticAbilities()));
         f.put("replacements", fingerprints(c.getReplacementEffects()));
-        final List<String> keywords = new ArrayList<>();
-        for (final KeywordInterface kw : c.getKeywords()) {
-            keywords.add(kw.getOriginal());
+        f.put("keywords", keywords(c.getKeywords()));
+        // a card with several faces (the speed effect) must have each of them right, not only the one that is up
+        if (faces.size() > 1) {
+            for (final CardStateName name : c.getStates()) {
+                final CardState face = c.getOriginalState(name);
+                f.put("face " + name, fingerprints(face.getSpellAbilities()) + triggers(face.getTriggers())
+                        + fingerprints(face.getStaticAbilities()) + fingerprints(face.getReplacementEffects())
+                        + new TreeMap<>(face.getSVars()));
+            }
         }
-        Collections.sort(keywords);
-        f.put("keywords", keywords.toString());
         f.put("classLevel", String.valueOf(c.getClassLevel()));
         return f;
     }

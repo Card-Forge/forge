@@ -7,7 +7,6 @@ import org.testng.annotations.Test;
 
 import forge.ai.simulation.CopyEquivalence;
 import forge.ai.simulation.GameCopier;
-import forge.ai.simulation.SimAudit;
 import forge.game.Game;
 import forge.game.card.Card;
 import forge.game.card.CounterEnumType;
@@ -128,21 +127,6 @@ public class CopyEquivalenceTest extends AITest {
         copy.getAction().exile(copier.find(bear), null, null);
         final List<String> differences = diff(game, copier, copy);
         AssertJUnit.assertFalse(describe(differences), differences.isEmpty());
-    }
-
-    @Test
-    public void theGateRejectsAndCountsADifferingCopy() {
-        SimAudit.reset();
-        final Game game = initAndCreateGame();
-        final Player ai = game.getPlayers().get(1);
-        final GameCopier copier = new GameCopier(game);
-        final Game copy = copier.makeCopy();
-        AssertJUnit.assertTrue(CopyEquivalence.passes(game, copy, copier));
-
-        copier.find(ai).setLife(1, null);
-        AssertJUnit.assertFalse(CopyEquivalence.passes(game, copy, copier));
-        AssertJUnit.assertTrue(SimAudit.summary(), SimAudit.summary().contains("copy-differs:player.life=1"));
-        SimAudit.reset();
     }
 
     @Test

@@ -13,7 +13,9 @@ import forge.game.ability.effects.DetachedCardEffect;
 import forge.game.card.*;
 import forge.game.card.token.TokenInfo;
 import forge.game.combat.Combat;
+import forge.game.keyword.KeywordsChange;
 import forge.game.mana.Mana;
+import forge.game.spellability.AbilityManaPart;
 import forge.game.phase.PhaseHandler;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
@@ -141,6 +143,8 @@ public class GameCopier {
             newPlayer.setLandsPlayedThisTurn(origPlayer.getLandsPlayedThisTurn());
             newPlayer.setNumDrawnThisTurn(origPlayer.getNumDrawnThisTurn());
             newPlayer.setCounters(HashMultiset.create(origPlayer.getCounters()));
+            // that made a Radiation card of its own, the one of the game is copied with the zones
+            newPlayer.removeRadiationEffect();
             newPlayer.setSpeed(origPlayer.getSpeed());
             newPlayer.setNumRingTemptedYou(origPlayer.getNumRingTemptedYou());
             // Blessing state travels with the copied command-zone effect card
@@ -156,9 +160,6 @@ public class GameCopier {
             newPlayer.setUnlimitedHandSize(origPlayer.isUnlimitedHandSize());
             newPlayer.setCrankCounter(origPlayer.getCrankCounter());
             // TODO creatureAttackedThisTurn
-            for (Mana m : origPlayer.getManaPool()) {
-                newPlayer.getManaPool().addManaNoEvent(m);
-            }
             playerMap.put(origPlayer, newPlayer);
         }
         // the new game is made from all the match's players, a player who left the game included
@@ -185,7 +186,9 @@ public class GameCopier {
             // a commander whose owner left the game ceased to exist, but the damage it dealt is still recorded
             origPlayer.copyCommandersToSnapshot(newPlayer, c -> (Card) lenient.map(c));
             origPlayer.copyKnownTopCardToSnapshot(newPlayer, gameObjectMap::map);
-            origPlayer.copyEffectCardsToSnapshot(newPlayer, gameObjectMap::map);
+            if (origPlayer.copyEffectCardsToSnapshot(newPlayer, gameObjectMap::map) > 0) {
+                issues.add("unsupported-player-keyword-change");
+            }
             ((PlayerZoneBattlefield) newPlayer.getZone(ZoneType.Battlefield)).setTriggers(true);
         }
         newGame.getTriggerHandler().clearSuppression(TriggerType.ChangesZone);
@@ -450,6 +453,68 @@ public class GameCopier {
         }
 
         copyLeftThisTurn(newGame, aiPlayer);
+        copyMana();
+        copyEffectExpiry(newGame);
+    }
+
+    // the mana in the pools, naming the copied card, ability and player instead of the original ones
+    private void copyMana() {
+        for (Player origPlayer : origGame.getPlayers()) {
+            final Player newPlayer = playerMap.get(origPlayer);
+            for (Mana m : origPlayer.getManaPool()) {
+                // the mana keeps a last-known copy of its source, the card itself is what the copy has a counterpart of
+                final Card origSource = m.getSourceCard() == null ? null : origGame.findById(m.getSourceCard().getId());
+                final Card newSource = origSource == null ? null : cardMap.get(origSource);
+                final Player newOwner = m.getPlayer() == null ? null : playerMap.get(m.getPlayer());
+                final AbilityManaPart newPart = m.getManaAbility() == null ? null : copiedManaPart(m.getManaAbility(), origSource, newSource);
+                if ((m.getSourceCard() != null && newSource == null) || (m.getManaAbility() != null && newPart == null)
+                        || (m.getPlayer() != null && newOwner == null)) {
+                    // sharing the original's mana would let the copy spend it in the real game
+                    issues.add("unmapped-mana");
+                    continue;
+                }
+                newPlayer.getManaPool().addManaNoEvent(new Mana(m.getColor(), newSource, newPart, newOwner));
+            }
+        }
+    }
+
+    private static AbilityManaPart copiedManaPart(AbilityManaPart part, Card origSource, Card newSource) {
+        if (origSource == null || newSource == null) {
+            return null;
+        }
+        // the same part of the same ability of the card, the parts of sub-abilities included
+        final List<SpellAbility> origAbilities = Lists.newArrayList(abilitiesOfAllStates(origSource));
+        final List<SpellAbility> newAbilities = Lists.newArrayList(abilitiesOfAllStates(newSource));
+        for (int i = 0; i < origAbilities.size() && i < newAbilities.size(); i++) {
+            final List<AbilityManaPart> origParts = origAbilities.get(i).getAllManaParts();
+            final List<AbilityManaPart> newParts = newAbilities.get(i).getAllManaParts();
+            for (int k = 0; k < origParts.size() && k < newParts.size(); k++) {
+                if (origParts.get(k) == part) {
+                    return newParts.get(k);
+                }
+            }
+        }
+        // mana made by a copy of the ability (a spell on the stack is one) has no counterpart on the card: what it
+        // restricts and adds is all in the part, so a part of the new card with the same settings does the same
+        return new AbilityManaPart(newSource, part);
+    }
+
+    // an effect card that ends with the turn in the game must end with it in the copy, nothing else carries that over
+    private void copyEffectExpiry(final Game newGame) {
+        for (Player p : newGame.getPlayers()) {
+            for (final Card eff : new ArrayList<>(p.getCardsIn(ZoneType.Command))) {
+                final String duration = eff.getSVar("EffectDuration");
+                if (duration.isEmpty()) {
+                    continue;
+                }
+                if (duration.equals("EndOfTurn") || duration.equals("UntilEndOfTurn") || duration.equals("End")
+                        || duration.equals("UntilHostLeavesPlayOrEOT")) {
+                    newGame.getEndOfTurn().addUntil(() -> newGame.getAction().exileEffect(eff));
+                } else {
+                    issues.add("unsupported-effect-duration");
+                }
+            }
+        }
     }
 
     // storm counts and "second spell this turn" conditions read the spells cast this turn
@@ -580,7 +645,7 @@ public class GameCopier {
                 if (name != CardStateName.Original) {
                     newCard.addAlternateState(name, false);
                 }
-                copyFace(c.getOriginalState(name), newCard.getOriginalState(name), newCard);
+                copyFace(c, c.getOriginalState(name), newCard.getOriginalState(name), newCard);
             }
             newCard.setState(c.getCurrentStateName(), false);
             newCard.setSVars(c.getSVars());
@@ -600,10 +665,11 @@ public class GameCopier {
             }
         }
         // an effect card works through these: the monarch's draw, a regeneration shield, a damage prevention
-        for (Trigger t : c.getTriggers()) {
-            newCard.addTrigger(t.copy(newCard, true));
+        // only its own, those that trait changes added (a player's protection) come back with the player's keywords
+        for (Trigger t : c.getCurrentState().getOwnTriggers()) {
+            newCard.addTrigger(copyTrigger(c, t, newCard));
         }
-        for (ReplacementEffect re : c.getReplacementEffects()) {
+        for (ReplacementEffect re : c.getCurrentState().getOwnReplacementEffects()) {
             newCard.addReplacementEffect(re.copy(newCard, true));
         }
         newCard.setColor(c.getColor());
@@ -613,7 +679,21 @@ public class GameCopier {
     }
 
     // copies what a face of an effect card is and does
-    private static void copyFace(CardState from, CardState to, Card host) {
+    // a trigger for the new host, with how often it has run this turn (the speed of a player rises once a turn)
+    private static Trigger copyTrigger(Card origHost, Trigger t, Card newHost) {
+        final Trigger copy = t.copy(newHost, true);
+        final SpellAbility executed = t.getOverridingAbility();
+        final SpellAbility copiedExecuted = copy.getOverridingAbility();
+        if (executed != null && copiedExecuted != null) {
+            for (int i = origHost.getAbilityActivatedThisTurn(executed); i > 0; i--) {
+                newHost.addAbilityActivated(copiedExecuted);
+            }
+        }
+        return copy;
+    }
+
+    private static void copyFace(Card orig, CardState from, CardState to, Card host) {
+        to.setSVars(new HashMap<>(from.getSVars()));
         to.setName(from.getName());
         to.setImageKey(from.getImageKey());
         to.setType(new CardType(from.getType()));
@@ -627,10 +707,10 @@ public class GameCopier {
                 to.addSpellAbility(saCopy);
             }
         }
-        for (Trigger t : from.getTriggers()) {
-            to.addTrigger(t.copy(host, true));
+        for (Trigger t : from.getOwnTriggers()) {
+            to.addTrigger(copyTrigger(orig, t, host));
         }
-        for (ReplacementEffect re : from.getReplacementEffects()) {
+        for (ReplacementEffect re : from.getOwnReplacementEffects()) {
             to.addReplacementEffect(re.copy(host, true));
         }
     }
@@ -758,6 +838,13 @@ public class GameCopier {
         if (zone != ZoneType.Battlefield && !c.isImmutable() && !c.getChangedCardKeywords().isEmpty()) {
             newCard.copyFrom(c);
             newCard.updateKeywordsCache();
+            for (Table.Cell<Long, Long, KeywordsChange> cell : c.getChangedCardKeywords().cellSet()) {
+                if (cell.getColumnKey() == 0) {
+                    // given by an effect, not a static: until end of turn (flashback from Snapcaster Mage), which the copy must keep
+                    final long timestamp = cell.getRowKey();
+                    newGame.getEndOfTurn().addUntil(() -> newCard.removeChangedCardKeywords(timestamp, 0));
+                }
+            }
         }
 
         if (zone == ZoneType.Exile && c.isFaceDown()) {

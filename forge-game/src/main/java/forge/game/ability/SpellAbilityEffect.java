@@ -994,7 +994,7 @@ public abstract class SpellAbilityEffect implements IHasForgeParams {
                 eff.copyChangedTextFrom(host);
             }
 
-            game.getEndOfTurn().addUntil(() -> game.getAction().exileEffect(eff));
+            endEffectAtEndOfTurn(game, eff);
 
             game.getAction().moveToCommand(eff, sa);
         }
@@ -1188,6 +1188,12 @@ public abstract class SpellAbilityEffect implements IHasForgeParams {
                 e.getKey().getGame().getTriggerHandler().runTrigger(TriggerType.DiscardedAll, runParams, false);
             }
         }
+    }
+
+    // an effect card that ends with the turn, marked so that a copy of the game can end it too
+    protected static void endEffectAtEndOfTurn(final Game game, final Card eff) {
+        eff.setSVar("EffectDuration", "EndOfTurn");
+        game.getEndOfTurn().addUntil(() -> game.getAction().exileEffect(eff));
     }
 
     protected static void addUntilCommand(final SpellAbility sa, GameCommand until) {

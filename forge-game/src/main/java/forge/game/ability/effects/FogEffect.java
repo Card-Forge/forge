@@ -30,6 +30,6 @@ public class FogEffect extends SpellAbilityEffect {
 
         game.getAction().moveToCommand(eff, sa);
 
-        game.getEndOfTurn().addUntil(() -> game.getAction().exileEffect(eff));
+        endEffectAtEndOfTurn(game, eff);
     }
 }

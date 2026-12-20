@@ -204,4 +204,115 @@ public class GameCopierFidelityTest extends AITest {
         copier.makeCopy();
         AssertJUnit.assertTrue(copier.getIssues().contains("unsupported-stack-ability"));
     }
+
+    // the effect cards that end with the turn, in every command zone
+    private static int effectsEndingWithTheTurn(final Game game) {
+        int count = 0;
+        for (final Player p : game.getPlayers()) {
+            for (final Card c : p.getCardsIn(ZoneType.Command)) {
+                if (!c.getSVar("EffectDuration").isEmpty()) {
+                    count++;
+                }
+            }
+        }
+        return count;
+    }
+
+    @Test
+    public void anEffectThatEndsWithTheTurnEndsWithItInTheCopy() {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        addCard("Forest", ai);
+        final Card fog = addCardToZone("Fog", ai, ZoneType.Hand);
+        final SpellAbility cast = fog.getFirstSpellAbility();
+        cast.setActivatingPlayer(ai);
+        AssertJUnit.assertTrue(ComputerUtil.playStack(cast, ai, game));
+        game.getStack().resolveStack();
+        AssertJUnit.assertEquals(1, effectsEndingWithTheTurn(game));
+
+        final GameCopier copier = new GameCopier(game);
+        final Game copy = copier.makeCopy();
+        AssertJUnit.assertEquals(1, effectsEndingWithTheTurn(copy));
+        copy.getEndOfTurn().executeUntil();
+        AssertJUnit.assertEquals("Fog must not stop the next turn's combat damage", 0, effectsEndingWithTheTurn(copy));
+    }
+
+    @Test
+    public void radiationIsCopiedOnce() {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        final Multiset<CounterType> counters = HashMultiset.create();
+        counters.add(CounterEnumType.RAD, 2);
+        ai.setCounters(counters);
+
+        final GameCopier copier = new GameCopier(game);
+        final Game copy = copier.makeCopy();
+        int radiationCards = 0;
+        for (final Card c : copy.getPlayers().get(1).getCardsIn(ZoneType.Command)) {
+            if ("Radiation".equals(c.getName())) {
+                radiationCards++;
+            }
+        }
+        AssertJUnit.assertEquals("a second Radiation card would mill twice", 1, radiationCards);
+        final List<String> differences = CopyEquivalence.diff(game, copy, copier);
+        AssertJUnit.assertTrue("the copy differs:\n" + describe(differences), differences.isEmpty());
+    }
+
+    @Test
+    public void aPlayersProtectionEndsWithItsSourceInTheCopy() {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        final Card halo = addCard("Runed Halo", ai);
+        halo.addNamedCard("Grizzly Bears");
+        addCard("Leyline of Sanctity", ai);
+        game.getAction().checkStateEffects(true);
+
+        final GameCopier copier = new GameCopier(game);
+        final Game copy = copier.makeCopy();
+        final List<String> differences = CopyEquivalence.diff(game, copy, copier);
+        AssertJUnit.assertTrue("the copy differs:\n" + describe(differences), differences.isEmpty());
+
+        copy.getAction().exile(copier.find(halo), null, null);
+        copy.getAction().checkStateEffects(true);
+        AssertJUnit.assertTrue("the prevention of Runed Halo must go with it",
+                copy.getPlayers().get(1).getKeywordCard().getReplacementEffects().isEmpty());
+    }
+
+    @Test
+    public void aRingBearerThatLeftPlayIsNotCopiedAndACopyOfTheCopyWorks() {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        final Card bear = addCard("Grizzly Bears", ai);
+        ai.createTheRing(null);
+        ai.setRingLevel(1);
+        ai.setRingBearer(bear);
+        game.getAction().exile(bear, null, null);
+
+        final GameCopier copier = new GameCopier(game);
+        final Game copy = copier.makeCopy();
+        AssertJUnit.assertNull(copy.getPlayers().get(1).getRingBearer());
+        AssertJUnit.assertNotNull(new GameCopier(copy).makeCopy());
+    }
+
+    @Test
+    public void floatingManaSurvivesACopyOfACopy() {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        addCard("Swamp", ai);
+        final Card ritual = addCardToZone("Dark Ritual", ai, ZoneType.Hand);
+        final SpellAbility cast = ritual.getFirstSpellAbility();
+        cast.setActivatingPlayer(ai);
+        AssertJUnit.assertTrue(ComputerUtil.playStack(cast, ai, game));
+        game.getStack().resolveStack();
+        AssertJUnit.assertEquals(3, ai.getManaPool().totalMana());
+
+        final GameCopier copier = new GameCopier(game);
+        final Game copy = copier.makeCopy();
+        AssertJUnit.assertEquals(3, copy.getPlayers().get(1).getManaPool().totalMana());
+        final List<String> differences = CopyEquivalence.diff(game, copy, copier);
+        AssertJUnit.assertTrue("the copy differs:\n" + describe(differences), differences.isEmpty());
+
+        final Game copyOfCopy = new GameCopier(copy).makeCopy();
+        AssertJUnit.assertEquals("the mana of the copy is copied too", 3, copyOfCopy.getPlayers().get(1).getManaPool().totalMana());
+    }
 }
