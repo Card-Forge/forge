@@ -1,6 +1,13 @@
 [metadata]
 Name=Devour for Power [COM] [2011]
-Set=COM
+Set=CMD
+Description=When The Mimeoplasm becomes your commander, death becomes your friend. Opponents will watch in helpless terror as you devour creatures from one graveyard to help you pound creatures into another. It's a fiendish carnival of cadavers, and you'll be the ringmaster!
+Image=devour_for_power.png
+[shop]
+WinsToUnlock=0
+Credits=5000
+MinDifficulty=0
+MaxDifficulty=5
 [Commander]
 1 The Mimeoplasm|COM
 [Main]

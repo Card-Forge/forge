@@ -1,9 +1,7 @@
 package forge.screens.home.rogue;
 
-import forge.ImageKeys;
 import forge.game.card.CardView;
 import forge.gui.CardPicturePanel;
-import forge.gui.GuiBase;
 import forge.item.PaperCard;
 import forge.localinstance.skin.FSkinProp;
 import forge.sound.SoundEffectType;
@@ -184,9 +182,8 @@ public abstract class SelectableCardPanelBase extends SkinnedPanel implements
    */
   protected void updateCardDisplay() {
     if (faceDown) {
+      // CardPicturePanel resolves the hidden back from the owner's sleeve (or local preference for previews).
       cardPicture.setCard(CardView.getCardForUi(card).getCurrentState(), false);
-      GuiBase.getInterface().getImageFetcher().fetchImage(
-          ImageKeys.getTokenKey(ImageKeys.HIDDEN_CARD), cardPicture);
     } else if (showingAltFace && hasBackFace) {
       BufferedImage altImage = CardUtil.getCardImageAndFetchIfNeeded(card.getImageKey(true), this);
       if (altImage != null) {

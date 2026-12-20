@@ -61,7 +61,7 @@ public final class LobbySlot implements Serializable {
         changed |= setIfChanged(data.getDeckName(),        this.DeckName,       this::setDeckName);
 
         final Deck oldDeck = getDeck();
-        if (data.getDeck() != null) {
+        if (data.getDeck() != null || data.isDeckRemoved()) {
             setDeck(data.getDeck());
         } else if (oldDeck != null && data.getSection() != null && data.getCards() != null) {
             oldDeck.putSection(data.getSection(), data.getCards());

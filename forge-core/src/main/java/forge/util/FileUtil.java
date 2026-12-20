@@ -252,16 +252,16 @@ public final class FileUtil {
     public static List<String> readAllLines(final File file, final boolean mayTrim) {
         final List<String> list = new ArrayList<>();
         try {
-            final BufferedReader in = new BufferedReader(
-                    new InputStreamReader(Files.newInputStream(file.toPath()), StandardCharsets.UTF_8));
-            String line;
-            while ((line = in.readLine()) != null) {
-                if (mayTrim) {
-                    line = line.trim();
+            try (BufferedReader in = new BufferedReader(
+                    new InputStreamReader(Files.newInputStream(file.toPath()), StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = in.readLine()) != null) {
+                    if (mayTrim) {
+                        line = line.trim();
+                    }
+                    list.add(line);
                 }
-                list.add(line);
             }
-            in.close();
         } catch (final IOException ex) {
             throw new RuntimeException("FileUtil : readAllLines() error, " + ex);
         }

@@ -1658,10 +1658,17 @@ public class ComputerUtilCombat {
         if (blocker.isEquippedBy("Godsend")) {
            return true;
         }
-        if (combatantCantBeDestroyed(attacker.getController(), attacker)) {
+        if (isShieldedOrIndestructible(attacker)) {
             return false;
         }
 
+        // whether it can regenerate is slow to find out (its cost has to be payable), so ask only if it would die
+        return diesWhenAttacking(attacker, blocker, combat, withoutAbilities)
+                && !ComputerUtil.canRegenerate(attacker.getController(), attacker);
+    }
+
+    private static boolean diesWhenAttacking(final Card attacker, final Card blocker, final Combat combat,
+            final boolean withoutAbilities) {
         //Check triggers that deal damage or shrink the attacker
         if (getDamageToKill(attacker, false)
                 + predictToughnessBonusOfAttacker(attacker, blocker, combat, withoutAbilities) <= 0) {
@@ -1713,21 +1720,13 @@ public class ComputerUtilCombat {
      * @return a boolean.
      */
     public static boolean combatantCantBeDestroyed(final Player ai, final Card combatant) {
-        if (combatant.getCounters(CounterEnumType.SHIELD) > 0) {
-            return true;
-        }
+        return isShieldedOrIndestructible(combatant) || ComputerUtil.canRegenerate(ai, combatant);
+    }
 
-        // will regenerate
-        if (combatant.getShieldCount() > 0 && combatant.canBeShielded()) {
-            return true;
-        }
-
-        // either indestructible or may regenerate
-        if (combatant.hasKeyword(Keyword.INDESTRUCTIBLE) || ComputerUtil.canRegenerate(ai, combatant)) {
-            return true;
-        }
-
-        return false;
+    /** Shield counter, regeneration shield already in place, or indestructible: the quick checks, without asking whether it can regenerate. */
+    private static boolean isShieldedOrIndestructible(final Card c) {
+        return c.getCounters(CounterEnumType.SHIELD) > 0 || (c.getShieldCount() > 0 && c.canBeShielded())
+                || c.hasKeyword(Keyword.INDESTRUCTIBLE);
     }
 
     // can the blocker destroy the attacker?
@@ -1779,8 +1778,7 @@ public class ComputerUtilCombat {
             }
         } // flanking
 
-        if (((attacker.hasKeyword(Keyword.INDESTRUCTIBLE) || (!withoutAbilities && ComputerUtil.canRegenerate(ai, attacker)))
-                && !(blocker.isWitherDamage()))
+        if ((attacker.hasKeyword(Keyword.INDESTRUCTIBLE) && !blocker.isWitherDamage())
                 || (attacker.hasKeyword(Keyword.PERSIST) && !attacker.canReceiveCounters(CounterEnumType.M1M1) && (attacker
                         .getCounters(CounterEnumType.M1M1) == 0))
                 || (attacker.hasKeyword(Keyword.UNDYING) && !attacker.canReceiveCounters(CounterEnumType.P1P1) && (attacker
@@ -1788,6 +1786,13 @@ public class ComputerUtilCombat {
             return false;
         }
 
+        // whether it can regenerate is slow to find out (its cost has to be payable), so ask only if it would die
+        return damageDestroysAttacker(attacker, blocker, combat, withoutAbilities, withoutAttackerStaticAbilities)
+                && (withoutAbilities || blocker.isWitherDamage() || !ComputerUtil.canRegenerate(ai, attacker));
+    }
+
+    private static boolean damageDestroysAttacker(final Card attacker, final Card blocker, final Combat combat,
+            final boolean withoutAbilities, final boolean withoutAttackerStaticAbilities) {
         int defenderDamage;
         if (blocker.toughnessAssignsDamage()) {
             defenderDamage = blocker.getNetToughness()
@@ -1916,10 +1921,16 @@ public class ComputerUtilCombat {
             }
         }
 
-        if (blocker.hasKeyword(Keyword.INDESTRUCTIBLE) || ComputerUtil.canRegenerate(blocker.getController(), blocker)) {
+        if (blocker.hasKeyword(Keyword.INDESTRUCTIBLE)) {
             return false;
         }
 
+        // whether it can regenerate is slow to find out (its cost has to be payable), so ask only if it would die
+        return diesWhenBlocking(blocker, attacker, withoutAbilities)
+                && !ComputerUtil.canRegenerate(blocker.getController(), blocker);
+    }
+
+    private static boolean diesWhenBlocking(final Card blocker, final Card attacker, final boolean withoutAbilities) {
         if (getDamageToKill(blocker, false)
         		+ predictToughnessBonusOfBlocker(attacker, blocker, withoutAbilities) <= 0) {
         	return true;
@@ -1992,8 +2003,7 @@ public class ComputerUtilCombat {
     		return true;
     	}
 
-        if (((blocker.hasKeyword(Keyword.INDESTRUCTIBLE) || (!withoutAbilities && ComputerUtil.canRegenerate(ai, blocker)))
-                && !attacker.isWitherDamage())
+        if ((blocker.hasKeyword(Keyword.INDESTRUCTIBLE) && !attacker.isWitherDamage())
                 || (blocker.hasKeyword(Keyword.PERSIST) && !blocker.canReceiveCounters(CounterEnumType.M1M1) && blocker
                         .getCounters(CounterEnumType.M1M1) == 0)
                 || (blocker.hasKeyword(Keyword.UNDYING) && !blocker.canReceiveCounters(CounterEnumType.P1P1) && blocker
@@ -2001,6 +2011,12 @@ public class ComputerUtilCombat {
             return false;
         }
 
+        return damageDestroysBlocker(blocker, attacker, combat, withoutAbilities, withoutAttackerStaticAbilities)
+                && (withoutAbilities || attacker.isWitherDamage() || !ComputerUtil.canRegenerate(ai, blocker));
+    }
+
+    private static boolean damageDestroysBlocker(final Card blocker, final Card attacker, final Combat combat,
+            final boolean withoutAbilities, final boolean withoutAttackerStaticAbilities) {
     	if (canDestroyAttackerBeforeFirstStrike(attacker, blocker, combat, withoutAbilities)) {
     		return false;
     	}
@@ -2257,7 +2273,7 @@ public class ComputerUtilCombat {
     public static final int getEnoughDamageToKill(final Card c, final int maxDamage, final Card source, final boolean isCombat, final boolean noPrevention) {
         int killDamage = getDamageToKill(c, false);
 
-        if (c.hasKeyword(Keyword.INDESTRUCTIBLE) || c.getCounters(CounterEnumType.SHIELD) > 0 || (c.getShieldCount() > 0 && c.canBeShielded())) {
+        if (isShieldedOrIndestructible(c)) {
             if (!source.isWitherDamage()) {
                 return maxDamage + 1;
             }
