@@ -57,6 +57,7 @@ public class PhaseOutUntilHostLeavesTest extends AITest {
         ownerLeaves("Oubliette");
     }
 
+    /** The Moment targets a creature its controller controls: here one that another player owns. */
     @Test
     public void theMomentOwnerLeavesGame() {
         Game game = initAndCreateThreePlayerGame();
@@ -64,17 +65,23 @@ public class PhaseOutUntilHostLeavesTest extends AITest {
         Player other = game.getPlayers().get(2);
         Card bears = addCard("Grizzly Bears", other);
         game.getAction().checkStateEffects(true);
+        bears.addTempController(owner, game.getNextTimestamp());
+        game.getAction().controllerChangeZoneCorrection(bears);
         Card moment = enter(game, "The Moment", owner);
 
-        SpellAbility sa = AbilityFactory.getAbility(moment.getSVar("DBPhase").replace("Defined$ Targeted", "ValidTgts$ Creature"), moment);
+        SpellAbility sa = findSAWithPrefix(moment, "{2}, {T}:");
         sa.setActivatingPlayer(owner);
+        assertTrue(sa.canTarget(bears), "setup: The Moment can target a creature its controller controls");
         sa.getTargets().add(bears);
         AbilityUtils.resolve(sa);
         playUntilStackClear(game);
         assertTrue(bears.isPhasedOut(), "setup: the creature should be phased out");
 
         game.onPlayerLost(owner);
+        game.getAction().checkStateEffects(true);
+        playUntilStackClear(game);
         assertFalse(bears.isPhasedOut(), "still phased out after the owner of The Moment left");
+        assertEquals(bears.getController(), other, "the creature returns to its owner");
     }
 
     @Test
