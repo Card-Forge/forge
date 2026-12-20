@@ -1,6 +1,5 @@
 package forge.util;
 
-import com.badlogic.gdx.files.FileHandle;
 import forge.Forge;
 import forge.adventure.data.ConfigData;
 import forge.adventure.util.Config;
@@ -10,12 +9,10 @@ import forge.item.PaperCard;
 import forge.localinstance.properties.ForgeConstants;
 import io.sentry.Sentry;
 
+import java.io.File;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
-import java.nio.file.Files;
 import java.util.Arrays;
 import java.util.concurrent.TimeUnit;
 
@@ -95,41 +92,21 @@ public class LibGDXImageFetcher extends ImageFetcher {
                 return false;
             }
 
-            // First, save to a temporary file so that nothing tries to read a partial download.
-            FileHandle destFile = new FileHandle(newdespath + ".tmp");
             System.out.println(newdespath);
-            destFile.parent().mkdirs();
+            final File destFile = new File(newdespath);
+            destFile.getParentFile().mkdirs();
 
             // Instead of calling the heavy Forge->DeviceAdapter->Converter which decodes uncompressed rasters into memory,
             // pipe the raw binary incoming network bytes directly down into the disk.
             // This flatlines Object[], HashMap$Node, and ByteInterleavedRaster allocations down to 0 bytes on jfr
-            try (InputStream is = c.getInputStream();
-                 OutputStream out = Files.newOutputStream(destFile.file().toPath())) {
-
-                byte[] buffer = new byte[8192]; // Reusable local micro-buffer
-                int bytesRead;
-                while ((bytesRead = is.read(buffer)) != -1) {
-                    out.write(buffer, 0, bytesRead);
-                }
-            }
-
-            if (destFile.length() == 0) {
-                // never leave a poisoned 0-byte cache file ("downloaded" but
-                // undisplayable, and never retried because the file exists)
-                System.err.println("  Downloaded 0 bytes, skipping");
-                destFile.delete();
-                c.disconnect();
-                return false;
-            }
-            if (!GuiDownloadService.isWholeDownload(destFile.file(), newdespath, c.getContentLengthLong())) {
-                // a cut-off transfer or an error page answered with a 200: the same check as the bulk download, so neither is installed
-                System.err.println("  Not a whole image, skipping");
-                destFile.delete();
-                c.disconnect();
-                return false;
-            }
-            destFile.moveTo(new FileHandle(newdespath));
+            // Saved through a temporary file and only if it is a whole image (a cut-off transfer, an error page or a
+            // 0-byte answer would never be retried once the file exists), as in the desktop fetcher and the bulk download.
+            final boolean saved = GuiDownloadService.saveWholeDownload(c, destFile);
             c.disconnect();
+            if (!saved) {
+                System.err.println("  Not a whole image, skipping");
+                return false;
+            }
 
             System.out.println("Saved image to " + newdespath);
             GuiBase.getInterface().invokeInEdtLater(notifyObservers);

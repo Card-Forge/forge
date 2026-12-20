@@ -143,7 +143,7 @@ public abstract class ImageFetcher {
 
         if (!specVariant && !StringUtils.isBlank(setCode)) {
             String size = useArtCrop ? "art_crop" : "normal";
-            String cdnUrl = CdnUuidCache.getCdnUrlIfCached(card, setCode, langCode, face, size);
+            String cdnUrl = CdnUuidCache.getCdnUrlIfCached(setCode, card.getCollectorNumber(), langCode, face, size);
             if (cdnUrl != null && !downloadUrls.contains(cdnUrl)) downloadUrls.add(cdnUrl);
         }
 
@@ -507,21 +507,11 @@ public abstract class ImageFetcher {
     }
 
     private void setupObserver(final String destPath, final Callback callback, final ArrayList<String> downloadUrls) {
-        // Skip before registering rather than inside the download task: nothing removes a path from
-        // the in-flight set below, so a fetch registered during the cooldown would never be retried
-        // once the cooldown lifts. Only when every candidate is Scryfall - otherwise another source
-        // may still serve it (Scryfall's API and the third-party hosts that are paced are the ones that back off).
-        if (!downloadUrls.isEmpty()) {
-            boolean b = true;
-            for (String downloadUrl : downloadUrls) {
-                if (!ScryfallRateLimiter.isCoolingDown(downloadUrl)) {
-                    b = false;
-                    break;
-                }
-            }
-            if (b) {
-                return;
-            }
+        // Skip before registering, nothing is queued that can only be dropped. Only when every candidate is
+        // Scryfall - otherwise another source may still serve it (Scryfall's API and the third-party hosts
+        // that are paced are the ones that back off).
+        if (isCoolingDown(downloadUrls)) {
+            return;
         }
         // Note: No synchronization is needed here because this is executed on
         // EDT thread (see assert on top) and so is the notification of observers.
@@ -550,10 +540,34 @@ public abstract class ImageFetcher {
             currentFetches.remove(destPath);
         };
         try {
-            DownloadPool.INSTANCE.submit(getDownloadTask(downloadUrls.toArray(new String[0]), destPath, notifyObservers));
+            final Runnable task = getDownloadTask(downloadUrls.toArray(new String[0]), destPath, notifyObservers);
+            DownloadPool.INSTANCE.submit(() -> {
+                task.run();
+                if (isCoolingDown(downloadUrls)) {
+                    // it waited in the queue while a cooldown began and was dropped for that, not because the image
+                    // is missing: forget it, so that it is asked for again once the cooldown is over
+                    FThreads.invokeInEdtLater(() -> {
+                        currentFetches.remove(destPath);
+                        fetching.remove(destPath);
+                    });
+                }
+            });
         } catch (RejectedExecutionException re) {
             re.printStackTrace();
         }
+    }
+
+    /** True if every url is of a host that is being backed off from, so none of them can be asked now. */
+    private static boolean isCoolingDown(final List<String> urls) {
+        if (urls.isEmpty()) {
+            return false;
+        }
+        for (final String url : urls) {
+            if (!ScryfallRateLimiter.isCoolingDown(url)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     protected abstract Runnable getDownloadTask(String[] toArray, String destPath, Runnable notifyObservers);

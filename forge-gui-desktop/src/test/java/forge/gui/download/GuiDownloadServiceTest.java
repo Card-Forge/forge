@@ -5,6 +5,7 @@ import forge.gui.interfaces.IButton;
 import forge.gui.interfaces.IGuiBase;
 import forge.gui.interfaces.IProgressBar;
 import forge.gui.interfaces.ITextField;
+import forge.util.ScryfallRateLimiter;
 import org.testng.Assert;
 import org.testng.annotations.AfterClass;
 import org.testng.annotations.AfterMethod;
@@ -25,6 +26,8 @@ import java.lang.reflect.Proxy;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.net.URL;
+import java.net.URLConnection;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -509,5 +512,90 @@ public class GuiDownloadServiceTest {
             final int workers = GuiDownloadService.parallelDownloads();
             Assert.assertTrue(workers >= 4 && workers <= 6, "workers on a mobile port: " + workers);
         });
+    }
+
+    /** What the on-demand fetch of both platforms saves through; false for a transfer that dies halfway as well. */
+    private boolean saveWholeDownload(final File dest, final String url) throws IOException {
+        final URLConnection connection = new URL(url).openConnection();
+        try {
+            return GuiDownloadService.saveWholeDownload(connection, dest);
+        } catch (final IOException e) {
+            return false;
+        }
+    }
+
+    @Test(dataProvider = "receivedFiles")
+    public void saveWholeDownload_installsOnlyWholeFiles(final byte[] body, final long promised, final String name, final boolean whole) throws Exception {
+        final File dest = new File(dir, name);
+        Files.write(dest.toPath(), OLD_IMAGE);
+
+        final boolean saved = saveWholeDownload(dest, serve("/" + name, ok(body, promised)));
+
+        Assert.assertEquals(saved, whole);
+        Assert.assertEquals(Files.readAllBytes(dest.toPath()), whole ? body : OLD_IMAGE);
+        assertNoTempFiles();
+    }
+
+    @Test(dataProvider = "receivedFiles")
+    public void saveWholeDownload_leavesNothingWhereThereWasNothing(final byte[] body, final long promised, final String name, final boolean whole) throws Exception {
+        final File dest = new File(dir, name);
+
+        final boolean saved = saveWholeDownload(dest, serve("/" + name, ok(body, promised)));
+
+        Assert.assertEquals(saved, whole);
+        Assert.assertEquals(dest.exists(), whole);
+        assertNoTempFiles();
+    }
+
+    @Test
+    public void cancelWhileWaitingOutACooldown_doesNotQueueForATurnOnTheHost() throws Exception {
+        // a paced host of its own name: the other tests keep asking 127.0.0.1, which is not paced
+        final String url = "http://localhost:" + serverSocket.getLocalPort() + "/card.jpg";
+        ScryfallRateLimiter.paceHost(url);
+        ScryfallRateLimiter.noteIfRateLimited(503, url, "5");
+        ScryfallRateLimiter.acquire(url); // the host was just asked, so a turn on it is a second away
+        final int workers = 8;
+        final Map<String, String> files = new LinkedHashMap<>();
+        for (int i = 0; i < workers; i++) {
+            files.put(new File(dir, "card" + i + ".jpg").getAbsolutePath(), url);
+        }
+        final ITextField field = stub(ITextField.class, (name, args) -> null);
+        final CountDownLatch ready = new CountDownLatch(1);
+        final GuiDownloadService service = new GuiDownloadService() {
+            @Override
+            public String getTitle() {
+                return "Test download";
+            }
+
+            @Override
+            protected Map<String, String> getNeededFiles() {
+                return files;
+            }
+
+            @Override
+            protected int getThreadCount() {
+                return workers;
+            }
+        };
+        service.initialize(field, field, stub(IProgressBar.class, (name, args) -> null),
+                stub(IButton.class, (name, args) -> null), () -> { }, ready::countDown, null);
+        Assert.assertTrue(ready.await(10, TimeUnit.SECONDS), "the list of files was not assembled");
+
+        final Thread canceller = new Thread(() -> {
+            try {
+                Thread.sleep(300);
+            } catch (final InterruptedException e) {
+                return;
+            }
+            service.setCancel(true);
+        });
+        canceller.start();
+        final long start = System.nanoTime();
+        service.run(); // every worker waits out the cooldown
+        final long elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+
+        // taking a turn first would keep the 8 workers a second each, one after the other, behind the cancel
+        Assert.assertTrue(elapsedMs < 4000, "the run took " + elapsedMs + " ms to end after the cancel");
+        Assert.assertEquals(dir.list().length, 0, "something was downloaded");
     }
 }
