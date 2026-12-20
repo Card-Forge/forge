@@ -20,7 +20,9 @@ import forge.game.player.Player;
 import forge.game.player.RegisteredPlayer;
 import forge.game.spellability.SpellAbility;
 import forge.game.spellability.SpellAbilityStackInstance;
+import forge.game.replacement.ReplacementEffect;
 import forge.game.staticability.StaticAbility;
+import forge.game.trigger.Trigger;
 import forge.game.trigger.TriggerType;
 import forge.game.zone.PlayerZoneBattlefield;
 import forge.game.zone.ZoneType;
@@ -129,8 +131,10 @@ public class GameCopier {
             newPlayer.setLifeStartedThisTurnWith(origPlayer.getLifeStartedThisTurnWith());
             newPlayer.setDamageReceivedThisTurn(origPlayer.getDamageReceivedThisTurn());
             newPlayer.setLandsPlayedThisTurn(origPlayer.getLandsPlayedThisTurn());
+            newPlayer.setNumDrawnThisTurn(origPlayer.getNumDrawnThisTurn());
             newPlayer.setCounters(HashMultiset.create(origPlayer.getCounters()));
             newPlayer.setSpeed(origPlayer.getSpeed());
+            newPlayer.setNumRingTemptedYou(origPlayer.getNumRingTemptedYou());
             // Blessing state travels with the copied command-zone effect card
             // (wired via copyEffectCardsToSnapshot below); calling setBlessing
             // here would create a second effect card the zone copy duplicates.
@@ -240,7 +244,7 @@ public class GameCopier {
         if (copyStack)
             copyStack(origGame, newGame, gameObjectMap);
 
-        // TODO update thisTurnCast
+        copySpellsCastThisTurn(newGame);
 
         if (advanceToPhase != null) {
             newGame.getPhaseHandler().devAdvanceToPhase(advanceToPhase, () -> GameSimulator.resolveStack(newGame, aiPlayer.getWeakestOpponent()));
@@ -259,13 +263,19 @@ public class GameCopier {
         Collections.reverse(entries);
         for (SpellAbilityStackInstance origEntry : entries) {
             SpellAbility origSa = origEntry.getSpellAbility();
-            Card origHostCard = origSa.getHostCard();
-            Card newCard = map.map(origHostCard);
             SpellAbility newSa = null;
             if (origSa.isSpell()) {
-                newSa = findSAInCard(origSa, newCard);
+                try {
+                    newSa = findSAInCard(origSa, map.map(origSa.getHostCard()));
+                } catch (final RuntimeException e) {
+                    // a host that is not in the copy: leave this entry out rather than lose the whole copy
+                    continue;
+                }
             }
             if (newSa != null) {
+                if (origSa.getAlternativeCost() != null) {
+                    newSa.setAlternativeCost(origSa.getAlternativeCost());
+                }
                 newSa.setActivatingPlayer(map.map(origSa.getActivatingPlayer()));
                 try {
                     SpellAbilityChoiceCopier.copyTargets(origSa, newSa, map::map);
@@ -426,6 +436,32 @@ public class GameCopier {
         copyLeftThisTurn(newGame, aiPlayer);
     }
 
+    // storm counts and "second spell this turn" conditions read the spells cast this turn
+    private void copySpellsCastThisTurn(Game newGame) {
+        // copying the stack has recorded its spells already: start over so that each is there once
+        newGame.getStack().getSpellsCastThisTurn().clear();
+        for (SpellAbility origSa : new ArrayList<>(origGame.getStack().getSpellsCastThisTurn())) {
+            try {
+                final Card host = origSa.getHostCard();
+                final Card now = host == null ? null : origGame.findById(host.getId());
+                final Card base = now == null ? null : cardMap.get(now);
+                final Player activator = origSa.getActivatingPlayer() == null ? null : playerMap.get(origSa.getActivatingPlayer());
+                if (base == null || activator == null) {
+                    continue;
+                }
+                final SpellAbility newSa = origSa.copy(CardCopyService.getLKICopy(base), true);
+                if (newSa == null) {
+                    continue;
+                }
+                newSa.setActivatingPlayer(activator);
+                clearTargets(newSa);
+                newGame.getStack().getSpellsCastThisTurn().add(newSa);
+            } catch (final RuntimeException e) {
+                // the history is a refinement: a spell that cannot be rebuilt is left out and SimAudit reports the count
+            }
+        }
+    }
+
     /**
      * What left the battlefield and the graveyard this turn: revolt (Fatal Push, Narnam Renegade), morbid and the like
      * read it. Without it a play that depends on it is judged in a game where nothing has happened this turn.
@@ -437,6 +473,10 @@ public class GameCopier {
                 try {
                     final Card now = origGame.findById(lki.getId());
                     Card base = now == null ? null : cardMap.get(now);
+                    if (base != null && base.getCurrentStateName() != lki.getCurrentStateName()) {
+                        // it left in another face than it has now (a double-faced card that came back transformed)
+                        base = null;
+                    }
                     if (base == null) {
                         // a token (it ceased to exist): rebuild it from the last known information
                         final Player owner = playerMap.get(lki.getOwner());
@@ -444,6 +484,10 @@ public class GameCopier {
                             continue;
                         }
                         base = createCardCopy(newGame, owner, lki, aiPlayer);
+                        // it left in the face it had then
+                        if (base.getCurrentStateName() != lki.getCurrentStateName() && base.hasState(lki.getCurrentStateName())) {
+                            base.setState(lki.getCurrentStateName(), false);
+                        }
                     }
                     final Card copy = CardCopyService.getLKICopy(base);
                     final Player controller = lki.getController() == null ? null : playerMap.get(lki.getController());
@@ -507,8 +551,25 @@ public class GameCopier {
         newCard.setOwner(newOwner);
         newCard.setName(c.getName());
         newCard.setCommander(c.isCommander());
+        // an effect card with another face (the speed effect turns into Max Speed!) needs every face, the current one is set last
+        int faces = 0;
+        for (CardStateName ignored : c.getStates()) {
+            faces++;
+        }
+        if (faces > 1) {
+            for (CardStateName name : c.getStates()) {
+                if (name != CardStateName.Original) {
+                    newCard.addAlternateState(name, false);
+                }
+                copyFace(c.getOriginalState(name), newCard.getOriginalState(name), newCard);
+            }
+            newCard.setState(c.getCurrentStateName(), false);
+            newCard.setSVars(c.getSVars());
+            return newCard;
+        }
         newCard.setType(new CardType(c.getType()));
-        for (StaticAbility stAb : c.getStaticAbilities()) {
+        // only its own statics: those that trait changes added (a player's hexproof) come back with the copied changes
+        for (StaticAbility stAb : c.getCurrentState().getOwnStaticAbilities()) {
             newCard.addStaticAbility(stAb.copy(newCard, true));
         }
         for (SpellAbility sa : c.getSpellAbilities()) {
@@ -519,8 +580,40 @@ public class GameCopier {
                 System.err.println(sa.toString());
             }
         }
+        // an effect card works through these: the monarch's draw, a regeneration shield, a damage prevention
+        for (Trigger t : c.getTriggers()) {
+            newCard.addTrigger(t.copy(newCard, true));
+        }
+        for (ReplacementEffect re : c.getReplacementEffects()) {
+            newCard.addReplacementEffect(re.copy(newCard, true));
+        }
+        newCard.setColor(c.getColor());
+        newCard.setSVars(c.getSVars());
 
         return newCard;
+    }
+
+    // copies what a face of an effect card is and does
+    private static void copyFace(CardState from, CardState to, Card host) {
+        to.setName(from.getName());
+        to.setImageKey(from.getImageKey());
+        to.setType(new CardType(from.getType()));
+        to.setColor(from.getColor());
+        for (StaticAbility stAb : from.getOwnStaticAbilities()) {
+            to.addStaticAbility(stAb.copy(host, true));
+        }
+        for (SpellAbility sa : from.getSpellAbilities()) {
+            SpellAbility saCopy = sa.copy(host, true);
+            if (saCopy != null) {
+                to.addSpellAbility(saCopy);
+            }
+        }
+        for (Trigger t : from.getTriggers()) {
+            to.addTrigger(t.copy(host, true));
+        }
+        for (ReplacementEffect re : from.getReplacementEffects()) {
+            to.addReplacementEffect(re.copy(host, true));
+        }
     }
 
     private void addCard(Game newGame, ZoneType zone, Card c, Player aiPlayer) {
@@ -587,6 +680,9 @@ public class GameCopier {
             if (c.isSuspected()) {
                 newCard.setSuspected(true);
             }
+            if (c.isRingBearer()) {
+                newCard.setRingBearer(true);
+            }
             if (c.isPlaneswalker()) {
                 for (SpellAbility sa : c.getAllSpellAbilities()) {
                     int active = sa.getActivationsThisTurn();
@@ -630,6 +726,13 @@ public class GameCopier {
 
             newCard.setSVars(c.getSVars());
             newCard.copyChangedSVarsFrom(c);
+        }
+
+        // a keyword granted to a card outside the battlefield (flashback from Snapcaster Mage or Past in Flames) counts too
+        // (not an effect card: the keywords a player has are copied with the player, a second set would double the statics)
+        if (zone != ZoneType.Battlefield && !c.isImmutable() && !c.getChangedCardKeywords().isEmpty()) {
+            newCard.copyFrom(c);
+            newCard.updateKeywordsCache();
         }
 
         if (zone == ZoneType.Exile && c.isFaceDown()) {

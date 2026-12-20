@@ -56,6 +56,13 @@ public final class SimAudit {
 
     private static final Map<Long, Pending> PENDING = new java.util.concurrent.ConcurrentHashMap<>();
 
+    static {
+        if (ENABLED) {
+            // nothing else prints the report, so print it when the JVM ends
+            Runtime.getRuntime().addShutdownHook(new Thread(() -> System.err.println(summary())));
+        }
+    }
+
     private SimAudit() { }
 
     private static long key(final Game game, final Player p) {
@@ -75,10 +82,9 @@ public final class SimAudit {
                     count("play-unverifiable");
                 }
             }
-            if (game.getStack().isEmpty()) {
-                final GameSimulator sim = new GameSimulator(game, ai);
-                compare("copy", "", actual, signature(sim.getSimulatedGameState()));
-            }
+            // a decision with a spell on the stack is simulated in a copy that has the stack too
+            final GameSimulator sim = new GameSimulator(game, ai, !game.getStack().isEmpty());
+            recordCopyDifferences(CopyEquivalence.diff(game, sim.getSimulatedGameState(), sim.getGameCopier()));
         } catch (final RuntimeException e) {
             count("audit-error: " + e);
         }
@@ -108,6 +114,20 @@ public final class SimAudit {
         } catch (final RuntimeException e) {
             count("play-error: " + e.getClass().getSimpleName());
             example("play-error: " + e.getClass().getSimpleName(), play + " " + e);
+        }
+    }
+
+    // counts one game-vs-copy comparison and every difference by kind, with the first examples of each kind
+    static void recordCopyDifferences(final List<String> differences) {
+        count("copy-compared");
+        if (differences.isEmpty()) {
+            return;
+        }
+        count("copy-compared-differing");
+        for (final String line : differences) {
+            final String name = "copy-differs:" + CopyEquivalence.kindOf(line);
+            count(name);
+            example(name, line);
         }
     }
 

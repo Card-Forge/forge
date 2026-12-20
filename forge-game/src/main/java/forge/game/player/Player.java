@@ -1342,6 +1342,10 @@ public class Player extends GameEntity implements Comparable<Player> {
     public final int getNumDrawnThisTurn() {
         return numDrawnThisTurn;
     }
+    // just used for copy
+    public final void setNumDrawnThisTurn(final int n) {
+        numDrawnThisTurn = n;
+    }
     public final int getNumDrawnLastTurn() {
         return numDrawnLastTurn;
     }
@@ -2906,6 +2910,19 @@ public class Player extends GameEntity implements Comparable<Player> {
         toPlayer.contraptionSprocketEffect = mapEffectCard(contraptionSprocketEffect, mapper);
         toPlayer.radiationEffect = mapEffectCard(radiationEffect, mapper);
         toPlayer.speedEffect = mapEffectCard(speedEffect, mapper);
+        toPlayer.theRing = mapEffectCard(theRing, mapper);
+        toPlayer.ringBearer = ringBearer == null ? null : mapper.apply(ringBearer);
+        // the keywords the player has, and the statics that make them work on the keyword card, come back through the calls that made them
+        for (Table.Cell<Long, Long, IKeywordsChange> cell : changedKeywords.cellSet()) {
+            if (cell.getValue() instanceof KeywordsChange) {
+                final KeywordsChange change = (KeywordsChange) cell.getValue();
+                final List<String> added = Lists.newArrayList();
+                for (KeywordInterface kw : change.getKeywords()) {
+                    added.add(kw.getOriginal());
+                }
+                toPlayer.addChangedKeywords(added, change.getRemoveKeywords(), cell.getRowKey(), cell.getColumnKey());
+            }
+        }
     }
 
     private static Card mapEffectCard(Card effect, Function<Card, Card> mapper) {
