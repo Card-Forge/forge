@@ -270,4 +270,19 @@ public class AIIntegrationTests extends AITest {
         sa.setActivatingPlayer(p);
         ComputerUtil.targetPlayableSpellCard(p, List.of(deadLich), sa, false, false);
     }
+
+    @Test
+    public void testExiledWithSourceLKIWhenNothingWasExiledThisTurn() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(1);
+        Card source = addCard("Runeclaw Bear", p);
+        // exiled on an earlier turn: the zone holds the card but its added-this-turn list is empty
+        Card exiled = addCardToZone("Runeclaw Bear", p, ZoneType.Exile);
+        p.getZone(ZoneType.Exile).resetCardsAddedThisTurn();
+        AssertJUnit.assertFalse(exiled.hasProperty("ExiledWithSourceLKI", p, source, null));
+
+        // a card that is in no zone at all
+        Card loose = createCard("Runeclaw Bear", p);
+        AssertJUnit.assertFalse(loose.hasProperty("ExiledWithSourceLKI", p, source, null));
+    }
 }

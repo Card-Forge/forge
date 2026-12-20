@@ -372,6 +372,9 @@ public class CardProperty {
                 return false;
             }
         } else if (property.startsWith("ExiledWithSourceLKI")) {
+            if (card.getZone() == null) {
+                return false;
+            }
             List<Card> exiled = card.getZone().getCardsAddedThisTurn(null);
             exiled.sort(CardPredicates.compareByGameTimestamp());
             int idx = exiled.lastIndexOf(card);
