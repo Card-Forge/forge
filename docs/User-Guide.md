@@ -81,6 +81,7 @@ The Forge Launcher installs, updates and starts Forge on Windows, Linux and macO
 * Run/Double click `forge-launcher.jar` and follow the steps to choose what to install and where. If double clicking doesn't work, run `java -jar forge-launcher.jar` in a terminal/command line.
 * Once Forge is installed, use the launcher to play, update, repair or uninstall it, or to add and remove parts such as Adventure Mode. To update an existing installation, run it from your Forge folder.
 * Custom skins, your own Adventure planes and `forge.profile.properties` are kept on updates, but other Forge files you have changed are replaced.
+* To save card images before you play, use the Card Images tab. Download the image index first, then choose which cards to save images for.
 * When updating Forge the launcher only downloads files which have changed since your last update.
 
 ## Install Wizard (jar)
