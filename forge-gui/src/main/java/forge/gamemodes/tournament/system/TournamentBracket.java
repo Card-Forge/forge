@@ -13,7 +13,7 @@ public class TournamentBracket extends AbstractTournament {
     }
 
     public TournamentBracket(List<TournamentPlayer> allPlayers, int pairingAmount) {
-        super((int)(Math.ceil(Math.log(allPlayers.size())/Math.log(2))), allPlayers);
+        super(roundsFor(allPlayers.size()), allPlayers);
         this.playersInPairing = pairingAmount;
     }
 
@@ -28,6 +28,10 @@ public class TournamentBracket extends AbstractTournament {
         initializeTournament();
     }
 
+    public static int roundsFor(int players) {
+        return (int) Math.ceil(Math.log(players) / Math.log(2));
+    }
+
     @Override
     public void generateActivePairings() {
         activeRound++;
@@ -35,7 +39,7 @@ public class TournamentBracket extends AbstractTournament {
         int numByes = 0;
         if (activeRound == 1) {
             // Determine how many first round byes there should be.
-            int fullBracketSize = (int)(Math.pow(2, Math.ceil(Math.log(this.remainingPlayers.size())/Math.log(2))));
+            int fullBracketSize = 1 << roundsFor(this.remainingPlayers.size());
             numByes = fullBracketSize - this.remainingPlayers.size();
         }
 
@@ -66,7 +70,9 @@ public class TournamentBracket extends AbstractTournament {
         // Returns whether there are more matches left in this round
         finishMatch(pairing);
 
-        if (!pairing.isBye()) {
+        if (pairing.isBye()) {
+            pairing.getPairedPlayers().forEach(TournamentPlayer::addBye);
+        } else {
             for (TournamentPlayer tp : pairing.getPairedPlayers()) {
                 if (!tp.equals(pairing.getWinner())) {
                     tp.addLoss();

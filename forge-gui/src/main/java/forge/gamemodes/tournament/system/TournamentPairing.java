@@ -14,6 +14,8 @@ public class TournamentPairing {
     private final List<TournamentPlayer> pairedPlayers = new ArrayList<>();
     private final List<GameOutcome> outcomes = new ArrayList<>();
     private TournamentPlayer winner;
+    /** Games each paired player won, in the order of pairedPlayers. */
+    private int[] gamesWon;
 
     public TournamentPairing(int rnd, List<TournamentPlayer> plyrs) {
         pairedPlayers.addAll(plyrs);
@@ -36,6 +38,13 @@ public class TournamentPairing {
     public TournamentPlayer getWinner() { return winner; }
 
     public void setWinner(TournamentPlayer winner) { this.winner = winner; }
+
+    public void setResult(TournamentPlayer winner, int[] gamesWon) {
+        this.winner = winner;
+        this.gamesWon = gamesWon.clone();
+    }
+
+    public int[] getGamesWon() { return gamesWon == null ? new int[pairedPlayers.size()] : gamesWon.clone(); }
 
     public void setWinnerByIndex(int index) {
         for(TournamentPlayer pl : pairedPlayers) {

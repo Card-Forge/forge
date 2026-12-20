@@ -4,6 +4,7 @@ import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Random;
 
 import com.google.common.collect.Lists;
 import com.thoughtworks.xstream.io.HierarchicalStreamWriter;
@@ -26,6 +27,8 @@ public abstract class AbstractTournament implements Serializable {
     protected transient final List<TournamentPlayer> remainingPlayers = new ArrayList<>();
     protected final List<TournamentPairing> completedPairings = new ArrayList<>();
     protected final List<TournamentPairing> activePairings = new ArrayList<>();
+    /** Seeds the first pairings and Swiss's order within a score group, so a tournament seeded alike pairs alike. */
+    protected transient Random random = MyRandom.getRandom();
 
     public List<TournamentPairing> getCompletedPairings() { return completedPairings; }
     public List<TournamentPairing> getActivePairings() { return activePairings; }
@@ -44,7 +47,7 @@ public abstract class AbstractTournament implements Serializable {
 
     public void initializeTournament() {
         // "Randomly" seed players to start tournament
-        Collections.shuffle(remainingPlayers, MyRandom.getRandom());
+        Collections.shuffle(remainingPlayers, random);
         generateActivePairings();
         initialized = true;
     }
@@ -58,6 +61,10 @@ public abstract class AbstractTournament implements Serializable {
 
     public int getActiveRound() { return activeRound; }
     public int getTotalRounds() { return totalRounds; }
+
+    public void setTotalRounds(int totalRounds) { this.totalRounds = totalRounds; }
+
+    public void setRandom(Random random) { this.random = random; }
 
     public boolean isContinualPairing() { return continualPairing; }
 
