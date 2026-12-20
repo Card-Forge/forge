@@ -2,4 +2,6 @@ Name:Gunk
 ManaCost:no cost
 Types:Sorcery
 K:Cycling:4
+AI:RemoveDeck:All
+AI:RemoveDeck:Random
 Oracle:Cycling {4}
