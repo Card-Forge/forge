@@ -245,12 +245,7 @@ public class DestroyAllAi extends SpellAbilityAi {
             if (ph.getPhase().isBefore(PhaseType.MAIN2)) {
                 return new AiAbilityDecision(0, AiPlayDecision.WaitForMain2);
             }
-            for (final Player opp : opponents) {
-                if (savesFromNextAttack(ai, opp, worthIt)) {
-                    return yes;
-                }
-            }
-            return no;
+            return savesFromNextAttack(ai, opponents, worthIt) ? yes : no;
         }
         if (CardLists.getNotType(theirs, "Land").isEmpty() && CardLists.getNotType(ours, "Land").isEmpty()) {
             // without lands the board stays as it is: not while an opponent has the better one
@@ -272,23 +267,34 @@ public class DestroyAllAi extends SpellAbilityAi {
     }
 
     /**
-     * Whether that opponent's next attack would be (almost) lethal and uses some of these creatures. Like the two player
-     * check, the blocks are only worked out when the attack is dangerous even without them.
+     * Whether the most dangerous opponent's next attack would be (almost) lethal and uses some of these creatures. Only
+     * that attack, the one doing the most damage unblocked, has its blocks worked out, as that is the costly part.
      */
-    static boolean savesFromNextAttack(final Player ai, final Player opp, final CardCollection removed) {
-        final Combat combat = new Combat(opp);
-        boolean removesAttacker = false;
-        for (final Card att : opp.getCreaturesInPlay()) {
-            if (ComputerUtilCombat.canAttackNextTurn(att, ai)) {
-                combat.addAttacker(att, ai);
-                removesAttacker |= removed.contains(att);
+    static boolean savesFromNextAttack(final Player ai, final PlayerCollection opponents, final CardCollection removed) {
+        Combat worst = null;
+        int worstDamage = 0;
+        for (final Player opp : opponents) {
+            final Combat combat = new Combat(opp);
+            boolean removesAttacker = false;
+            int damage = 0;
+            for (final Card att : opp.getCreaturesInPlay()) {
+                if (ComputerUtilCombat.canAttackNextTurn(att, ai)) {
+                    combat.addAttacker(att, ai);
+                    removesAttacker |= removed.contains(att);
+                    damage += ComputerUtilCombat.damageIfUnblocked(att, ai, combat, false);
+                }
+            }
+            // blocks can only make an attack less dangerous
+            if (removesAttacker && damage > worstDamage && ComputerUtilCombat.lifeInSeriousDanger(ai, combat)) {
+                worst = combat;
+                worstDamage = damage;
             }
         }
-        if (!removesAttacker || !ComputerUtilCombat.lifeInSeriousDanger(ai, combat)) {
-            return false; // blocks can only make the attack less dangerous
+        if (worst == null) {
+            return false;
         }
-        new AiBlockController(ai, false).assignBlockersForCombat(combat);
-        return ComputerUtilCombat.lifeInSeriousDanger(ai, combat);
+        new AiBlockController(ai, false).assignBlockersForCombat(worst);
+        return ComputerUtilCombat.lifeInSeriousDanger(ai, worst);
     }
 
     @Override
