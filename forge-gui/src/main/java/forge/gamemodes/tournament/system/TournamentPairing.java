@@ -3,9 +3,6 @@ package forge.gamemodes.tournament.system;
 import java.util.ArrayList;
 import java.util.List;
 
-import com.thoughtworks.xstream.io.HierarchicalStreamWriter;
-
-import forge.LobbyPlayer;
 import forge.game.GameOutcome;
 
 public class TournamentPairing {
@@ -46,24 +43,6 @@ public class TournamentPairing {
 
     public int[] getGamesWon() { return gamesWon == null ? new int[pairedPlayers.size()] : gamesWon.clone(); }
 
-    public void setWinnerByIndex(int index) {
-        for(TournamentPlayer pl : pairedPlayers) {
-            if (pl.getIndex() == index) {
-                this.winner = pl;
-                return;
-            }
-        }
-    }
-
-    public boolean hasPlayer(LobbyPlayer player) {
-        for(TournamentPlayer pl : this.pairedPlayers) {
-            if (pl.getPlayer().equals(player)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     public String outputHeader() {
         StringBuilder sb = new StringBuilder();
         boolean first = true;
@@ -79,9 +58,5 @@ public class TournamentPairing {
             sb.append("BYE");
         }
         return sb.toString();
-    }
-
-    public void exportToXML(HierarchicalStreamWriter writer) {
-
     }
 }

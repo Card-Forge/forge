@@ -7,17 +7,6 @@ import java.util.List;
 @SuppressWarnings("serial")
 public class TournamentRoundRobin extends AbstractTournament {
     // Round Robin tournaments where you play everyone in your group/pod. Declare winner or break to top X
-    public TournamentRoundRobin(int ttlRnds, int pairingAmount) {
-        super(ttlRnds);
-        this.playersInPairing = pairingAmount;
-        // Don't initialize the tournament if no players are available
-    }
-
-    public TournamentRoundRobin(int ttlRnds, List<TournamentPlayer> allPlayers) {
-        super(ttlRnds, allPlayers);
-        initializeTournament();
-    }
-
     public TournamentRoundRobin(List<TournamentPlayer> allPlayers, int pairingAmount) {
         super(roundsFor(allPlayers.size()), allPlayers);
         this.playersInPairing = pairingAmount;
@@ -85,19 +74,6 @@ public class TournamentRoundRobin extends AbstractTournament {
             return false;
         }
         return true;
-    }
-
-    @Override
-    public boolean completeRound() {
-        if (activeRound < totalRounds) {
-            if (continualPairing) {
-                generateActivePairings();
-            }
-            return true;
-        } else {
-            endTournament();
-            return false;
-        }
     }
 
     @Override
