@@ -200,11 +200,13 @@ public final class DeckCatalog {
         return legends.isEmpty() ? null : legends.get(MyRandom.getRandom().nextInt(legends.size())).getDeck();
     }
 
-    /** Builds the colour generator deck for a "gen:color:" key, from the chosen card pool when there is one. */
+    /** Builds the colour generator deck for a "gen:color:" key, to the chosen format's deck rules when there is one. */
     private static Deck buildColours(final String key, final GameFormat pool) {
         final List<String> selection = List.of(key.substring(key.lastIndexOf(':') + 1));
-        return DeckgenUtil.colorCheck(selection)
-                ? DeckgenUtil.buildColorDeck(selection, pool == null ? null : pool.getFilterPrinted(), false) : null;
+        if (!DeckgenUtil.colorCheck(selection)) {
+            return null;
+        }
+        return pool == null ? DeckgenUtil.buildColorDeck(selection, null, false) : DeckgenUtil.buildFormatColorDeck(selection, pool, false);
     }
 
     /** Writes a card-art sleeve onto a deck and saves it, the way the desktop lobby does. */
