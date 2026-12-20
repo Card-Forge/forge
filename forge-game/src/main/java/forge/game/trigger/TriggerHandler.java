@@ -254,6 +254,14 @@ public class TriggerHandler {
         }
     }
 
+    public final void registerActiveStaticTrigger(final Card c) {
+        for (final Trigger t : c.getTriggers()) {
+            if (t.isStatic()) {
+                registerOneTrigger(t);
+            }
+        }
+    }
+
     public final boolean registerOneTrigger(final Trigger t) {
         synchronized (activeTriggersLock) {
             if (isTriggerActive(t)) {
@@ -524,7 +532,8 @@ public class TriggerHandler {
             sa.setActivatingPlayer(p);
         }
 
-        if (!sa.getActivatingPlayer().isInGame()) {
+        // static triggers of an effect aren't abilities of the player, they continue after that player left the game
+        if (!sa.getActivatingPlayer().isInGame() && !(regtrig.isStatic() && host.isLastingEffect())) {
             return;
         }
 

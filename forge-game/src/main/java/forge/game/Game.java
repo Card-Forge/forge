@@ -1013,6 +1013,10 @@ public class Game {
             // CR 800.4d if card is controlled by opponent, LTB should trigger
             if (c.getOwner().equals(p) && c.getController().equals(p)) {
                 getTriggerHandler().clearActiveTriggers(c, null);
+                // effects outlast their controller, so their static triggers still need to see the cards leaving now
+                if (c.isLastingEffect()) {
+                    getTriggerHandler().registerActiveStaticTrigger(c);
+                }
             }
         }
 
@@ -1033,7 +1037,7 @@ public class Game {
                 c.removeAttachedTo(p);
                 if (c.getOwner().equals(p)) {
                     // check that it wasn't cleaned up already
-                    if (c.getEffectSource() != null && !c.isEmblem() && p.getZone(ZoneType.Command).contains(c)) {
+                    if (c.isLastingEffect() && p.getZone(ZoneType.Command).contains(c)) {
                         c.getZone().remove(c);
                         // move effect to another player so they continue to work
                         getNextPlayerAfter(p).getZone(ZoneType.Command).add(c);

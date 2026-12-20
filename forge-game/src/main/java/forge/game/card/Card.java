@@ -5800,6 +5800,11 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         directlyPhasedOut = direct;
     }
 
+    /** An effect created by another card, it stays when its controller leaves the game. */
+    public final boolean isLastingEffect() {
+        return getEffectSource() != null && !isEmblem();
+    }
+
     public final boolean isWontPhaseInNormal() {
         return wontPhaseInNormal;
     }
