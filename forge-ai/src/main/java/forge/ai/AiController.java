@@ -533,10 +533,16 @@ public class AiController {
             if (landsInPlay.size() + landList.size() > max) {
                 for (Card c : allCards) {
                     for (SpellAbility sa : c.getSpellAbilities()) {
+                        // only an outlet that can be used where the card is now, so not cycling or a creature's
+                        // ability from the graveyard
+                        if (sa.getRestrictions() == null || sa.getRestrictions().getZone() != c.getZone().getZoneType()) {
+                            continue;
+                        }
                         Cost payCosts = sa.getPayCosts();
                         if (payCosts != null) {
                             for (CostPart part : payCosts.getCostParts()) {
-                                if (part instanceof CostDiscard) {
+                                // discarding the card itself (cycling) can't use a land held back for it
+                                if (part instanceof CostDiscard && !part.payCostFromSource()) {
                                     return null;
                                 }
                             }
