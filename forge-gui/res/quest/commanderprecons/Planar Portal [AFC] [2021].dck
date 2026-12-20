@@ -1,6 +1,13 @@
 [metadata]
 Name=Planar Portal [AFC] [2021]
 Set=AFC
+Description=Wield power drawn from Prosper's fiendish patron, pulling spells out of exile—whether you own them or not.
+Image=planar_portal.png
+[shop]
+WinsToUnlock=0
+Credits=5000
+MinDifficulty=0
+MaxDifficulty=5
 [commander]
 1 Prosper, Tome-Bound+|AFC
 [main]

@@ -4,6 +4,7 @@
   - [Releases](#releases)
 - [System Requirements](#system-requirements)
 - [Install and Run](#install-and-run)
+  - [Forge Launcher](#forge-launcher)
   - [Install Wizard (jar)](#install-wizard-jar)
   - [Manual Extraction (tar.bz2)](#manual-extraction-tarbz2)
 - [User data migration](#user-data-migration)
@@ -37,7 +38,8 @@
 
 [***CLICK HERE FOR DOWNLOAD LINKS - Forge SNAPSHOT Version (DESKTOP/ANDROID)***](https://github.com/Card-Forge/forge/releases/tag/daily-snapshots)
 
-* For Desktop, grab the installer file that ends in .jar
+* For Desktop, grab `forge-launcher.jar`. The [Forge Launcher](#forge-launcher) downloads and installs Forge for you.
+  * To install without the launcher, grab the `forge-installer` file that ends in .jar or .tar.bz2 instead.
 * For Android, grab the app file that ends in .apk
   &dash; Watch the screen recording if one of following steps isn't clear for you
 
@@ -51,7 +53,7 @@
 
 [***CLICK HERE FOR DOWNLOAD LINKS - RELEASE DESKTOP***](https://github.com/Card-Forge/forge/releases/latest)
 
-* Grab the installer file that ends in .jar
+* Grab the `forge-installer` file that ends in .jar
 
 # System Requirements
 **Forge Requires Java** to run, please make sure you have Java installed on your machine prior to attempting to run.
@@ -64,12 +66,23 @@ Most people who have problems setting up Forge, do not have Java setup properly.
 
 The memory requirements for Forge have fluctuated over time. The default  setting on your computer for the Java heap space may not be enough to prevent the above problems. If you launch Forge by double-clicking the jar files directly you could eventually receive a **java heap space error**.
 
-We have created several scripts that will launch Forge with a greater allotment of system resources. (We do this by passing `-Xmx1024m` as an argument to the Java VM.)
+We have created several scripts that will launch Forge with a greater allotment of system resources. (We do this by passing `-Xmx4096m` as an argument to the Java VM.)
+
+The [Forge Launcher](#forge-launcher) can change the maximum memory for you. Click the cog beside each client in its Play tab.
 
 If you plan to eventually download all card images make sure you have several gigabytes of free drive space.
 
 # Install and Run
-> Warning: Do **NOT** overwrite an existing installation. Always unpack/install the package in a new folder to avoid problems!
+> Warning: Do **NOT** overwrite an existing installation. Always unpack/install the package in a new folder to avoid problems! The Forge Launcher is the exception, because it can safely update an existing installation.
+
+## Forge Launcher
+The Forge Launcher installs, updates and starts Forge on Windows, Linux and macOS.
+
+* Run/Double click `forge-launcher.jar` and follow the steps to choose what to install and where. If double clicking doesn't work, run `java -jar forge-launcher.jar` in a terminal/command line.
+* Once Forge is installed, use the launcher to play, update, repair or uninstall it, or to add and remove parts such as Adventure Mode. To update an existing installation, run it from your Forge folder.
+* Custom skins, your own Adventure planes and `forge.profile.properties` are kept on updates, but other Forge files you have changed are replaced.
+* To save card images before you play, use the Card Images tab. Download the image index first, then choose which cards to save images for.
+* When updating Forge the launcher only downloads files which have changed since your last update.
 
 ## Install Wizard (jar)
 * Run/Double click "**forge-installer**-VERSION.jar" where VERSION is the current release version and click next until the Target Path window appears. If double clicking the .jar file doesn't load the main interface you can run it via terminal/command line `java -jar FILENAME.jar` where FILENAME is the name of the installer.
@@ -137,7 +150,8 @@ If you have a directory full of deck files, you can use the Import Data dialog t
 We know some people are colorblind and may not be able to differentiate between colors of the default theme. Forge does have access to other [Skins](Skins.md), which use other color palettes that might be more suitable for you.
 
 # Play Adventure Mode on Desktop
-* Run the Adventure Mode EXE or Script in the Folder you extracted.
+* In the Forge Launcher, click Play beside Forge Adventure. If it is not listed, add "Mobile client / Adventure mode" in the Installer tab.
+* Without the launcher, run the Adventure Mode EXE or Script in the Folder you extracted.
 * The game will start with an option for Adventure or Classic Mobile UI.
 * Android/Mobile builds are built as the Adventure Mode or Mobile UI and nothing special is needed.
   * If adventure mode option does not show up;
