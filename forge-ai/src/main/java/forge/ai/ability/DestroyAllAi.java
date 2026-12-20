@@ -271,22 +271,21 @@ public class DestroyAllAi extends SpellAbilityAi {
                 sa.getHostCard(), sa), predicate);
     }
 
-    /** Whether that opponent's next attack would be (almost) lethal, and no longer is without these creatures. */
+    /**
+     * Whether that opponent's next attack would be (almost) lethal and uses some of these creatures. Like the two player
+     * check, the blocks are only worked out when the attack is dangerous even without them.
+     */
     static boolean savesFromNextAttack(final Player ai, final Player opp, final CardCollection removed) {
-        return isNextAttackLethal(ai, opp, new CardCollection()) && !isNextAttackLethal(ai, opp, removed);
-    }
-
-    private static boolean isNextAttackLethal(final Player ai, final Player opp, final CardCollection without) {
         final Combat combat = new Combat(opp);
-        boolean attack = false;
+        boolean removesAttacker = false;
         for (final Card att : opp.getCreaturesInPlay()) {
-            if (!without.contains(att) && ComputerUtilCombat.canAttackNextTurn(att, ai)) {
+            if (ComputerUtilCombat.canAttackNextTurn(att, ai)) {
                 combat.addAttacker(att, ai);
-                attack = true;
+                removesAttacker |= removed.contains(att);
             }
         }
-        if (!attack) {
-            return false;
+        if (!removesAttacker || !ComputerUtilCombat.lifeInSeriousDanger(ai, combat)) {
+            return false; // blocks can only make the attack less dangerous
         }
         new AiBlockController(ai, false).assignBlockersForCombat(combat);
         return ComputerUtilCombat.lifeInSeriousDanger(ai, combat);

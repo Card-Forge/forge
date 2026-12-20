@@ -122,16 +122,8 @@ public class  DamageAllAi extends SpellAbilityAi {
         if (theirs.isEmpty()) {
             return -1;
         }
-        final int gain = ComputerUtilCard.evaluateCreatureList(theirs) - DestroyAllAi.MULTIPLAYER_MIN_GAIN
+        return ComputerUtilCard.evaluateCreatureList(theirs) - DestroyAllAi.MULTIPLAYER_MIN_GAIN
                 - ComputerUtilCard.evaluateCreatureList(getKillableCreatures(sa, ai, dmg)) * ai.getOpponents().size();
-        if (gain <= 0 && !ai.getGame().getPhaseHandler().getPhase().isBefore(PhaseType.MAIN2)) {
-            for (final Player opp : ai.getOpponents()) {
-                if (DestroyAllAi.savesFromNextAttack(ai, opp, theirs)) {
-                    return 1;
-                }
-            }
-        }
-        return gain;
     }
 
     private int evaluateDamageAll(Player ai, SpellAbility sa, final Card source, int dmg) {
