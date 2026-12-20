@@ -32,6 +32,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -54,6 +55,8 @@ public class GameCopier {
     private GameSnapshot snapshot = null;
     /** Copy the spells on the stack too (see {@link GameSimulator#COPY_STACK}); decided per copier. */
     private boolean copyStack = GameSimulator.COPY_STACK;
+    // what the last copy could not carry over: not the same as a copy that differs, the audit reports it by name
+    private final Set<String> issues = new LinkedHashSet<>();
     private final Map<SpellAbility, SpellAbility> stackMap = new HashMap<>();
 
     public GameCopier(Game origGame) {
@@ -99,7 +102,12 @@ public class GameCopier {
     public Game makeCopy() {
         return makeCopy(null, null);
     }
+    public Set<String> getIssues() {
+        return issues;
+    }
+
     public Game makeCopy(PhaseType advanceToPhase, Player aiPlayer) {
+        issues.clear();
         if (origGame.EXPERIMENTAL_RESTORE_SNAPSHOT) {
             // How do we advance to phase when using restores?
             return snapshot.makeCopy();
@@ -269,8 +277,15 @@ public class GameCopier {
                     newSa = findSAInCard(origSa, map.map(origSa.getHostCard()));
                 } catch (final RuntimeException e) {
                     // a host that is not in the copy: leave this entry out rather than lose the whole copy
+                    issues.add("failed-stack-spell");
                     continue;
                 }
+                if (newSa == null) {
+                    issues.add("failed-stack-spell");
+                }
+            } else {
+                // only spells are copied from the stack so far
+                issues.add("unsupported-stack-ability");
             }
             if (newSa != null) {
                 if (origSa.getAlternativeCost() != null) {
@@ -283,6 +298,7 @@ public class GameCopier {
                     // a target that is not in the copy (it left the game meanwhile): leave this entry out rather
                     // than lose the whole copy
                     clearTargets(newSa);
+                    issues.add("failed-stack-targets");
                     continue;
                 }
                 newGame.getStack().add(newSa);
@@ -447,17 +463,20 @@ public class GameCopier {
                 final Card base = now == null ? null : cardMap.get(now);
                 final Player activator = origSa.getActivatingPlayer() == null ? null : playerMap.get(origSa.getActivatingPlayer());
                 if (base == null || activator == null) {
+                    issues.add("failed-spell-history");
                     continue;
                 }
                 final SpellAbility newSa = origSa.copy(CardCopyService.getLKICopy(base), true);
                 if (newSa == null) {
+                    issues.add("failed-spell-history");
                     continue;
                 }
                 newSa.setActivatingPlayer(activator);
                 clearTargets(newSa);
                 newGame.getStack().getSpellsCastThisTurn().add(newSa);
             } catch (final RuntimeException e) {
-                // the history is a refinement: a spell that cannot be rebuilt is left out and SimAudit reports the count
+                // the history is a refinement: a spell that cannot be rebuilt is left out and named in the issues
+                issues.add("failed-spell-history");
             }
         }
     }
@@ -706,6 +725,7 @@ public class GameCopier {
             if (!counters.isEmpty()) {
                 newCard.setCounters(HashMultiset.create(counters));
             }
+            newCard.setClassLevel(c.getClassLevel());
             if (c.hasChosenPlayer()) {
                 newCard.setChosenPlayer(playerMap.get(c.getChosenPlayer()));
             }
@@ -726,6 +746,11 @@ public class GameCopier {
 
             newCard.setSVars(c.getSVars());
             newCard.copyChangedSVarsFrom(c);
+        }
+
+        // counters on a card outside the battlefield count too (time counters of a suspended card)
+        if (zone != ZoneType.Battlefield && !c.getCounters().isEmpty()) {
+            newCard.setCounters(HashMultiset.create(c.getCounters()));
         }
 
         // a keyword granted to a card outside the battlefield (flashback from Snapcaster Mage or Past in Flames) counts too

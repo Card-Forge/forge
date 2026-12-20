@@ -2,7 +2,9 @@ package forge.ai;
 
 import java.util.List;
 
+import com.google.common.collect.HashMultiset;
 import com.google.common.collect.Lists;
+import com.google.common.collect.Multiset;
 import org.testng.AssertJUnit;
 import org.testng.annotations.Test;
 
@@ -10,6 +12,8 @@ import forge.ai.simulation.CopyEquivalence;
 import forge.ai.simulation.GameCopier;
 import forge.game.Game;
 import forge.game.card.Card;
+import forge.game.card.CounterEnumType;
+import forge.game.card.CounterType;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
 import forge.game.zone.ZoneType;
@@ -156,5 +160,48 @@ public class GameCopierFidelityTest extends AITest {
         final Game copy = copier.makeCopy();
         final List<String> differences = CopyEquivalence.diff(game, copy, copier);
         AssertJUnit.assertTrue("the copy differs:\n" + describe(differences), differences.isEmpty());
+    }
+
+    @Test
+    public void aClassKeepsItsLevelInTheCopy() {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        final Card cleric = addCard("Cleric Class", ai);
+        cleric.setClassLevel(2);
+        game.getAction().checkStateEffects(true);
+
+        final GameCopier copier = new GameCopier(game);
+        final Game copy = copier.makeCopy();
+        AssertJUnit.assertEquals(2, copier.find(cleric).getClassLevel());
+        final List<String> differences = CopyEquivalence.diff(game, copy, copier);
+        AssertJUnit.assertTrue("the copy differs:\n" + describe(differences), differences.isEmpty());
+    }
+
+    @Test
+    public void countersOnAnExiledCardSurviveTheCopy() {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        final Card exiled = addCardToZone("Island", ai, ZoneType.Exile);
+        final Multiset<CounterType> counters = HashMultiset.create();
+        counters.add(CounterEnumType.TIME, 2);
+        exiled.setCounters(counters);
+
+        final GameCopier copier = new GameCopier(game);
+        final Game copy = copier.makeCopy();
+        AssertJUnit.assertEquals(2, copier.find(exiled).getCounters(CounterEnumType.TIME));
+        final List<String> differences = CopyEquivalence.diff(game, copy, copier);
+        AssertJUnit.assertTrue("the copy differs:\n" + describe(differences), differences.isEmpty());
+    }
+
+    @Test
+    public void aStackAbilityIsNamedAsUnsupportedNotLostSilently() {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        final Card bear = addCard("Grizzly Bears", ai);
+        game.getStack().add(new SpellAbility.EmptySa(forge.game.ability.ApiType.Draw, bear, ai));
+
+        final GameCopier copier = new GameCopier(game).withStack(true);
+        copier.makeCopy();
+        AssertJUnit.assertTrue(copier.getIssues().contains("unsupported-stack-ability"));
     }
 }

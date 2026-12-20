@@ -154,4 +154,22 @@ public class CopyEquivalenceTest extends AITest {
         AssertJUnit.assertEquals("player.zone", CopyEquivalence.kindOf("p2.Hand: [a] vs [b]"));
         AssertJUnit.assertEquals("game.stack", CopyEquivalence.kindOf("game.stack: [a] vs [b]"));
     }
+
+    @Test
+    public void sameNumberOfTriggersButDifferentParametersIsADifference() {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        final Card bob = addCard("Dark Confidant", ai);
+        final GameCopier copier = new GameCopier(game);
+        final Game copy = copier.makeCopy();
+        AssertJUnit.assertTrue(diff(game, copier, copy).isEmpty());
+
+        copier.find(bob).getTriggers().iterator().next().putParam("TriggerZones", "Graveyard");
+        final List<String> differences = diff(game, copier, copy);
+        boolean seen = false;
+        for (final String line : differences) {
+            seen |= line.contains("#triggers:");
+        }
+        AssertJUnit.assertTrue("a changed trigger must be seen:\n" + describe(differences), seen);
+    }
 }

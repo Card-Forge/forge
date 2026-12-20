@@ -2,17 +2,21 @@ package forge.ai.simulation;
 
 import com.google.common.collect.Multiset;
 import forge.card.CardStateName;
+import forge.card.MagicColor;
+import forge.game.CardTraitBase;
 import forge.game.Game;
 import forge.game.GameEntity;
 import forge.game.GameObject;
 import forge.game.card.Card;
 import forge.game.card.CounterType;
 import forge.game.combat.Combat;
+import forge.game.keyword.KeywordInterface;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
+import forge.game.spellability.OptionalCost;
 import forge.game.spellability.SpellAbilityStackInstance;
 import forge.game.spellability.TargetChoices;
-import forge.game.staticability.StaticAbility;
+import forge.game.trigger.Trigger;
 import forge.game.zone.ZoneType;
 
 import java.util.ArrayList;
@@ -20,6 +24,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Function;
 
@@ -51,7 +56,11 @@ public final class CopyEquivalence {
     public static List<String> diff(final Game orig, final Game copy, final GameCopier copier) {
         final Map<String, String> expected = signature(orig, o -> o, o -> o);
         final Map<String, String> actual = signature(copy, o -> (GameObject) copier.reverseFind(o), o -> (GameObject) copier.reverseFind(o));
-        return diff(expected, actual);
+        final List<String> result = diff(expected, actual);
+        for (final String issue : copier.getIssues()) {
+            result.add("copier." + issue + ": [supported] vs [unsupported]");
+        }
+        return result;
     }
 
     static List<String> diff(final Map<String, String> expected, final Map<String, String> actual) {
@@ -94,6 +103,8 @@ public final class CopyEquivalence {
         sig.put("game.monarch", labels.player(game.getMonarch()));
         sig.put("game.initiative", labels.player(game.getHasInitiative()));
         sig.put("game.turnOrder", playersInOrder(game, labels));
+        sig.put("game.phase", game.getPhaseHandler().getPhase() + "/" + game.getPhaseHandler().getTurn() + "/"
+                + labels.player(game.getPhaseHandler().getPlayerTurn()));
         sig.put("game.leftBattlefieldThisTurn", byName(labels, game.getLeftBattlefieldThisTurn()));
         sig.put("game.stack", stack(game, labels));
         sig.put("game.combat", combat(game.getCombat(), labels));
@@ -106,6 +117,8 @@ public final class CopyEquivalence {
             sig.put(who + ".speed", String.valueOf(p.getSpeed()));
             sig.put(who + ".landsPlayed", String.valueOf(p.getLandsPlayedThisTurn()));
             sig.put(who + ".drawnThisTurn", String.valueOf(p.getNumDrawnThisTurn()));
+            sig.put(who + ".mana", mana(p));
+            sig.put(who + ".commanderDamage", commanderDamage(p, labels));
             sig.put(who + ".ringTempted", String.valueOf(p.getNumRingTemptedYou()));
             sig.put(who + ".ringBearer", labels.card(p.getRingBearer()));
             sig.put(who + ".theRing", labels.card(p.getTheRing()));
@@ -148,11 +161,11 @@ public final class CopyEquivalence {
                 return "<nothing>";
             }
             final GameObject o = toOrigCard.apply(c);
-            // The command zone's effect cards are made anew in a copy: only their name can be the same.
-            if (!(o instanceof Card) || c.isImmutable() || ((Card) o).isImmutable()) {
+            // a card the copy made anew has no counterpart: only its name can be the same
+            if (!(o instanceof Card)) {
                 return "~" + c.getName() + "/" + (c.getOwner() == null ? "-" : player(c.getOwner()));
             }
-            return "c" + ((Card) o).getId();
+            return (((Card) o).isImmutable() ? "~" : "c") + ((Card) o).getId();
         }
 
         String player(final Player p) {
@@ -172,6 +185,47 @@ public final class CopyEquivalence {
             }
             return e == null ? "-" : "?" + e;
         }
+    }
+
+    private static String mana(final Player p) {
+        final StringBuilder sb = new StringBuilder();
+        for (final byte color : MagicColor.WUBRGC) {
+            sb.append(p.getManaPool().getAmountOfColor(color)).append(',');
+        }
+        return sb.toString();
+    }
+
+    private static String commanderDamage(final Player p, final Labels labels) {
+        final List<String> list = new ArrayList<>();
+        for (final Map.Entry<Card, Integer> e : p.getCommanderDamage()) {
+            list.add(labels.card(e.getKey()) + "=" + e.getValue());
+        }
+        Collections.sort(list);
+        return list.toString();
+    }
+
+    // the script parameters decide what an ability does, so those are compared, in a fixed order
+    private static String fingerprint(final CardTraitBase t) {
+        return t.getMapParams() == null ? "-" : new TreeMap<>(t.getMapParams()).toString();
+    }
+
+    private static String fingerprints(final Iterable<? extends CardTraitBase> traits) {
+        final List<String> list = new ArrayList<>();
+        for (final CardTraitBase t : traits) {
+            list.add(fingerprint(t));
+        }
+        Collections.sort(list);
+        return list.toString();
+    }
+
+    private static String triggers(final Iterable<Trigger> triggers) {
+        final List<String> list = new ArrayList<>();
+        for (final Trigger t : triggers) {
+            final CardTraitBase executed = t.getOverridingAbility();
+            list.add(fingerprint(t) + (executed == null ? "" : " -> " + fingerprint(executed)));
+        }
+        Collections.sort(list);
+        return list.toString();
     }
 
     private static Map<String, String> fields(final Card c, final Labels labels) {
@@ -196,21 +250,17 @@ public final class CopyEquivalence {
         f.put("counters", counters(c.getCounters()));
         f.put("on", labels.entity(c.getEntityAttachedTo()));
         f.put("attached", sorted(labels, c.getAttachedCards()));
-        // the number of each kind of ability is cheap to compare and shows a lost or doubled one
-        f.put("abilities", c.getSpellAbilities().size() + "/" + c.getManaAbilities().size());
-        f.put("triggers", String.valueOf(c.getTriggers().size()));
-        f.put("statics", String.valueOf(c.getStaticAbilities().size()));
-        if (c.isImmutable()) {
-            // which statics an effect card has, to tell a lost one from a doubled one
-            final List<String> statics = new ArrayList<>();
-            for (final StaticAbility st : c.getStaticAbilities()) {
-                statics.add(String.valueOf(st));
-            }
-            Collections.sort(statics);
-            f.put("staticList", statics.toString());
+        f.put("abilities", fingerprints(c.getSpellAbilities()) + "/" + fingerprints(c.getManaAbilities()));
+        f.put("triggers", triggers(c.getTriggers()));
+        f.put("statics", fingerprints(c.getStaticAbilities()));
+        f.put("replacements", fingerprints(c.getReplacementEffects()));
+        final List<String> keywords = new ArrayList<>();
+        for (final KeywordInterface kw : c.getKeywords()) {
+            keywords.add(kw.getOriginal());
         }
-        f.put("replacements", String.valueOf(c.getReplacementEffects().size()));
-        f.put("keywords", String.valueOf(c.getKeywords().size()));
+        Collections.sort(keywords);
+        f.put("keywords", keywords.toString());
+        f.put("classLevel", String.valueOf(c.getClassLevel()));
         return f;
     }
 
@@ -267,7 +317,16 @@ public final class CopyEquivalence {
         for (final SpellAbilityStackInstance entry : game.getStack()) {
             final SpellAbility sa = entry.getSpellAbility();
             final StringBuilder sb = new StringBuilder();
+            sb.append(sa.isSpell() ? "spell " : sa.isTrigger() ? "trigger " : sa.isActivatedAbility() ? "activated " : "other ");
             sb.append(sa.getHostCard() == null ? "-" : sa.getHostCard().getName());
+            sb.append(' ').append(fingerprint(sa));
+            sb.append(" x=").append(sa.getXManaCostPaid());
+            final List<String> optional = new ArrayList<>();
+            for (final OptionalCost cost : sa.getOptionalCosts()) {
+                optional.add(cost.toString());
+            }
+            Collections.sort(optional);
+            sb.append(" optional=").append(optional);
             sb.append(" by ").append(labels.player(sa.getActivatingPlayer()));
             sb.append(" alt=").append(sa.getAlternativeCost());
             final TargetChoices targets = sa.getTargets();
