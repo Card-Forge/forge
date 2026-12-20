@@ -851,6 +851,9 @@ public class AiAttackController {
 
         // don't hold back creatures that can't block any of the human creatures
         final List<Card> blockers = getPossibleBlockers(potentialAttackers, opponentsAttackers, true);
+        if (cleared != null) {
+            blockers.removeAll(cleared);
+        }
 
         if (!blockers.isEmpty()) {
             notNeededAsBlockers.removeAll(blockers);
@@ -915,7 +918,7 @@ public class AiAttackController {
                     lastAcceptableBaselineLife = currentBaselineLife;
                 }
             } else {
-                // in Aggro Decks AI wants to deal as much damage as it can: mostly all or none can go, so try those before halving
+                // in Aggro Decks AI wants to deal as much damage as it can
                 int safe = 0;
                 int unsafe = blockers.size() + 1;
                 int count = blockers.size();
@@ -1304,7 +1307,7 @@ public class AiAttackController {
     final boolean LOG_AI_ATTACKS = false;
 
     private List<Card> left = List.of();
-    // the creatures an earlier pass found are not needed to block, so that later passes don't predict the same combats again
+    // creatures an earlier pass found are not needed to block
     private List<Card> cleared;
 
     /**
@@ -1836,11 +1839,7 @@ public class AiAttackController {
                 System.out.println("Normal attack");
 
             left = new ArrayList<>(attackersLeft);
-            if (cleared == null) {
-                left = notNeededAsBlockers(combat.getAttackers(), left);
-            } else {
-                left.retainAll(cleared);
-            }
+            left = notNeededAsBlockers(combat.getAttackers(), left);
             left = sortAttackers(left);
 
             if ( LOG_AI_ATTACKS )
