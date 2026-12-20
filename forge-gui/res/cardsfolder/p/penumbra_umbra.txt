@@ -5,6 +5,6 @@ K:Enchant:Creature.YouCtrl:creature you control
 SVar:AttachAITgts:Card.nonLegendary
 SVar:AttachAILogic:Pump
 K:Umbra armor
-T:Mode$ ChangesZone | Origin$ Battlefield | Destination$ Graveyard | ValidCard$ Card.Self | Execute$ TrigCopy | TriggerDescription$ When Penumbra Umbra is put into a graveyard from the battlefield, create a token that's a copy of enchanted creature, except the token is black.
+T:Mode$ ChangesZone | Origin$ Battlefield | Destination$ Graveyard | ValidCard$ Card.Self | Execute$ TrigCopy | TriggerDescription$ When CARDNAME is put into a graveyard from the battlefield, create a token that's a copy of enchanted creature, except the token is black.
 SVar:TrigCopy:DB$ CopyPermanent | Defined$ Enchanted | SetColor$ Black
 Oracle:Enchant creature you control\nWhen Penumbra Umbra is put into a graveyard from the battlefield, create a token that's a copy of enchanted creature, except the token is black.\nUmbra armor (If enchanted creature would be destroyed, instead remove all damage from it and destroy this Aura.)
