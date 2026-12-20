@@ -48,6 +48,11 @@ public abstract class AbstractTournament implements Serializable {
     public void initializeTournament() {
         // "Randomly" seed players to start tournament
         Collections.shuffle(remainingPlayers, random);
+        start();
+    }
+
+    /** Pairs the first round with the players in the order they were given. */
+    public void start() {
         generateActivePairings();
         initialized = true;
     }

@@ -129,4 +129,21 @@ public class TournamentSystemTest {
         assertEquals(round2.size(), 4);
         assertTrue(round2.containsAll(byePlayers));
     }
+
+    @Test
+    public void gauntletEndsOnFirstLoss() {
+        List<TournamentPlayer> field = players(4);
+        TournamentGauntlet gauntlet = new TournamentGauntlet(field);
+        gauntlet.initializeTournament();
+        TournamentPairing first = gauntlet.getActivePairings().get(0);
+        assertEquals(first.getPairedPlayers(), List.of(field.get(0), field.get(1)));
+        first.setResult(field.get(0), new int[] {2, 0});
+        gauntlet.reportMatchCompletion(first);
+        TournamentPairing second = gauntlet.getActivePairings().get(0);
+        assertEquals(second.getPairedPlayers().get(1), field.get(2));
+        second.setResult(field.get(2), new int[] {1, 2});
+        gauntlet.reportMatchCompletion(second);
+        assertTrue(gauntlet.isTournamentOver());
+        assertEquals(gauntlet.getActiveRound(), 2);
+    }
 }
