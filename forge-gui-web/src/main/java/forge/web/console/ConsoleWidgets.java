@@ -45,10 +45,7 @@ final class ConsoleWidgets {
 
     /** A button drawn as coloured text. It is for actions that open something, not actions that change something. */
     static JButton link(final String label, final Runnable action) {
-        return asLink(button(label, action));
-    }
-
-    static JButton asLink(final JButton b) {
+        final JButton b = button(label, action);
         b.setBorderPainted(false);
         b.setContentAreaFilled(false);
         b.setMargin(new Insets(0, 0, 0, 0));
