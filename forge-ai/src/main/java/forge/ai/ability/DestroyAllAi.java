@@ -7,8 +7,10 @@ import forge.game.combat.Combat;
 import forge.game.cost.Cost;
 import forge.game.cost.CostDamage;
 import forge.game.keyword.Keyword;
+import forge.game.phase.PhaseHandler;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
+import forge.game.player.PlayerCollection;
 import forge.game.spellability.SpellAbility;
 import forge.game.zone.ZoneType;
 import forge.util.collect.FCollectionView;
@@ -66,7 +68,10 @@ public class DestroyAllAi extends SpellAbilityAi {
             ComputerUtilCost.setMaxXValue(sa, ai, sa.isTrigger());
         }
 
-        // TODO should probably sort results when targeted to use on biggest threat instead of first match
+        if (ai.getOpponents().size() > 1 && !logic.equals("RaidingParty")) {
+            return doMultiplayerRemovalLogic(ai, sa, valid);
+        }
+
         for (Player opponent: ai.getOpponents()) {
             CardCollection opplist = CardLists.getValidCards(opponent.getCardsIn(ZoneType.Battlefield), valid, source.getController(), source, sa);
             CardCollection ailist = CardLists.getValidCards(ai.getCardsIn(ZoneType.Battlefield), valid, source.getController(), source, sa);
@@ -179,6 +184,113 @@ public class DestroyAllAi extends SpellAbilityAi {
         return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
     }
     
+
+    /** The net gain, in creature value, that makes a wipe worth a card with several opponents: about two good creatures. */
+    static final int MULTIPLAYER_MIN_GAIN = 500;
+
+    /**
+     * With several opponents, every one of them counts, not just the next in turn order. A wipe is good when the AI loses
+     * clearly less than its average opponent: trading its own board for that of one opponent only helps the others.
+     */
+    private static AiAbilityDecision doMultiplayerRemovalLogic(final Player ai, final SpellAbility sa, final String valid) {
+        final AiAbilityDecision yes = new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+        final AiAbilityDecision no = new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
+        final PhaseHandler ph = ai.getGame().getPhaseHandler();
+        final PlayerCollection opponents = ai.getOpponents();
+        final CardCollection ours = removed(ai, ai, sa, valid);
+
+        if (sa.usesTargeting()) {
+            // only one player is hit: the one who loses the most
+            sa.resetTargets();
+            Player best = null;
+            int bestValue = 0;
+            for (final Player opp : opponents) {
+                final int value = sa.canTarget(opp) ? ComputerUtilCard.evaluatePermanentList(removed(ai, opp, sa, valid)) : 0;
+                if (value > bestValue) {
+                    best = opp;
+                    bestValue = value;
+                }
+            }
+            if (best == null || bestValue <= 3) {
+                return no;
+            }
+            sa.getTargets().add(best);
+            return yes;
+        }
+
+        final CardCollection theirs = new CardCollection();
+        for (final Player opp : opponents) {
+            theirs.addAll(removed(ai, opp, sa, valid));
+        }
+        final boolean creaturesOnly = CardLists.getNotType(theirs, "Creature").isEmpty()
+                && CardLists.getNotType(ours, "Creature").isEmpty();
+        final CardCollection worthIt = creaturesOnly ? ComputerUtilCard.withoutHarmlessCreatures(ai, theirs) : theirs;
+        if (worthIt.isEmpty()) {
+            return no;
+        }
+
+        // about to lose to the attack going on
+        if (ph.is(PhaseType.COMBAT_DECLARE_BLOCKERS) && ai.getGame().getCombat() != null
+                && !CardLists.getType(worthIt, "Creature").isEmpty()
+                && ComputerUtilCombat.lifeInSeriousDanger(ai, ai.getGame().getCombat())) {
+            return yes;
+        }
+
+        final int count = opponents.size();
+        if (creaturesOnly) {
+            if (ComputerUtilCard.evaluateCreatureList(ours) * count + MULTIPLAYER_MIN_GAIN
+                    < ComputerUtilCard.evaluateCreatureList(worthIt)) {
+                return yes;
+            }
+            if (ph.getPhase().isBefore(PhaseType.MAIN2)) {
+                return new AiAbilityDecision(0, AiPlayDecision.WaitForMain2);
+            }
+            for (final Player opp : opponents) {
+                if (savesFromNextAttack(ai, opp, worthIt)) {
+                    return yes;
+                }
+            }
+            return no;
+        }
+        if (CardLists.getNotType(theirs, "Land").isEmpty() && CardLists.getNotType(ours, "Land").isEmpty()) {
+            // without lands the board stays as it is: not while an opponent has the better one
+            final int ourCreatures = ComputerUtilCard.evaluateCreatureList(ai.getCreaturesInPlay());
+            for (final Player opp : opponents) {
+                if (!opp.getCreaturesInPlay().isEmpty()
+                        && ourCreatures < ComputerUtilCard.evaluateCreatureList(opp.getCreaturesInPlay()) + 200 / count) {
+                    return no;
+                }
+            }
+        }
+        return (ComputerUtilCard.evaluatePermanentList(ours) + 3) * count < ComputerUtilCard.evaluatePermanentList(worthIt)
+                ? yes : no;
+    }
+
+    private static CardCollection removed(final Player ai, final Player owner, final SpellAbility sa, final String valid) {
+        return CardLists.filter(CardLists.getValidCards(owner.getCardsIn(ZoneType.Battlefield), valid, ai,
+                sa.getHostCard(), sa), predicate);
+    }
+
+    /** Whether that opponent's next attack would be (almost) lethal, and no longer is without these creatures. */
+    static boolean savesFromNextAttack(final Player ai, final Player opp, final CardCollection removed) {
+        return isNextAttackLethal(ai, opp, new CardCollection()) && !isNextAttackLethal(ai, opp, removed);
+    }
+
+    private static boolean isNextAttackLethal(final Player ai, final Player opp, final CardCollection without) {
+        final Combat combat = new Combat(opp);
+        boolean attack = false;
+        for (final Card att : opp.getCreaturesInPlay()) {
+            if (!without.contains(att) && ComputerUtilCombat.canAttackNextTurn(att, ai)) {
+                combat.addAttacker(att, ai);
+                attack = true;
+            }
+        }
+        if (!attack) {
+            return false;
+        }
+        new AiBlockController(ai, false).assignBlockersForCombat(combat);
+        return ComputerUtilCombat.lifeInSeriousDanger(ai, combat);
+    }
 
     @Override
     public boolean willPayUnlessCost(Player payer, SpellAbility sa, Cost cost, boolean alreadyPaid, FCollectionView<Player> payers) {

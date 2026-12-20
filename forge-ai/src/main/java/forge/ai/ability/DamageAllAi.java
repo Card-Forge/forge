@@ -99,7 +99,45 @@ public class  DamageAllAi extends SpellAbilityAi {
         return bestOpp;
     }
 
+    /** Every opponent is hit and can be compared with: with only one, or a targeted one, the old comparison is right. */
+    private static boolean hitsSeveralOpponents(final Player ai, final SpellAbility sa) {
+        return ai.getOpponents().size() > 1 && !sa.usesTargeting();
+    }
+
+    private CardCollection getKillableOpposingCreatures(final Player ai, final SpellAbility sa, final int dmg) {
+        final CardCollection theirs = new CardCollection();
+        for (final Player opp : ai.getOpponents()) {
+            theirs.addAll(getKillableCreatures(sa, opp, dmg));
+        }
+        return theirs;
+    }
+
+    /** Like a wipe in {@link DestroyAllAi}: the AI has to lose clearly less than its average opponent, or be in danger. */
+    private int evaluateMultiplayerDamageAll(final Player ai, final SpellAbility sa, final Card source, final int dmg) {
+        if ("Player".equals(sa.getParam("ValidPlayers"))
+                && ai.getLife() <= ComputerUtilCombat.predictDamageTo(ai, dmg, source, false)) {
+            return -1; // don't kill yourself
+        }
+        final CardCollection theirs = ComputerUtilCard.withoutHarmlessCreatures(ai, getKillableOpposingCreatures(ai, sa, dmg));
+        if (theirs.isEmpty()) {
+            return -1;
+        }
+        final int gain = ComputerUtilCard.evaluateCreatureList(theirs) - DestroyAllAi.MULTIPLAYER_MIN_GAIN
+                - ComputerUtilCard.evaluateCreatureList(getKillableCreatures(sa, ai, dmg)) * ai.getOpponents().size();
+        if (gain <= 0 && !ai.getGame().getPhaseHandler().getPhase().isBefore(PhaseType.MAIN2)) {
+            for (final Player opp : ai.getOpponents()) {
+                if (DestroyAllAi.savesFromNextAttack(ai, opp, theirs)) {
+                    return 1;
+                }
+            }
+        }
+        return gain;
+    }
+
     private int evaluateDamageAll(Player ai, SpellAbility sa, final Card source, int dmg) {
+        if (hitsSeveralOpponents(ai, sa) && !sa.getPayCosts().isReusuableResource()) {
+            return evaluateMultiplayerDamageAll(ai, sa, source, dmg);
+        }
         final Player opp = ai.getWeakestOpponent();
         final CardCollection humanList = getKillableCreatures(sa, opp, dmg);
         CardCollection computerList = getKillableCreatures(sa, ai, dmg);
@@ -188,7 +226,9 @@ public class  DamageAllAi extends SpellAbilityAi {
 
         // Evaluate creatures getting killed
         Player enemy = ai.getWeakestOpponent();
-        final CardCollection humanList = getKillableCreatures(sa, enemy, dmg);
+        final boolean several = hitsSeveralOpponents(ai, sa);
+        final CardCollection humanList = several ? getKillableOpposingCreatures(ai, sa, dmg) : getKillableCreatures(sa, enemy, dmg);
+        final int share = several ? ai.getOpponents().size() : 1; // compare with the average opponent
         CardCollection computerList = getKillableCreatures(sa, ai, dmg);
 
         if (sa.usesTargeting() && sa.canTarget(enemy)) {
@@ -207,7 +247,7 @@ public class  DamageAllAi extends SpellAbilityAi {
             return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
         }
 
-        if (!computerList.isEmpty() && ComputerUtilCard.evaluateCreatureList(computerList) > ComputerUtilCard
+        if (!computerList.isEmpty() && ComputerUtilCard.evaluateCreatureList(computerList) * share > ComputerUtilCard
                 .evaluateCreatureList(humanList)) {
             return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
         }
@@ -260,7 +300,9 @@ public class  DamageAllAi extends SpellAbilityAi {
 
         // Evaluate creatures getting killed
         Player enemy = ai.getWeakestOpponent();
-        final CardCollection humanList = getKillableCreatures(sa, enemy, dmg);
+        final boolean several = hitsSeveralOpponents(ai, sa);
+        final CardCollection humanList = several ? getKillableOpposingCreatures(ai, sa, dmg) : getKillableCreatures(sa, enemy, dmg);
+        final int share = several ? ai.getOpponents().size() : 1; // compare with the average opponent
         CardCollection computerList = getKillableCreatures(sa, ai, dmg);
 
         if (sa.usesTargeting() && sa.canTarget(enemy)) {
@@ -284,7 +326,7 @@ public class  DamageAllAi extends SpellAbilityAi {
             return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
         }
 
-        if (!computerList.isEmpty() && ComputerUtilCard.evaluateCreatureList(computerList) + 50 >= ComputerUtilCard
+        if (!computerList.isEmpty() && (ComputerUtilCard.evaluateCreatureList(computerList) + 50) * share >= ComputerUtilCard
                 .evaluateCreatureList(humanList)) {
             return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
         }
