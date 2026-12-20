@@ -2105,6 +2105,37 @@ public class Graphics implements Disposable {
             return;
         batch.draw(image, adjustX(x), adjustY(y, h), w, h);
     }
+    /**
+     * Draws a single colour logo (only its alpha counts) in a colour of its own, with an outline of another one if
+     * that is not null: the logo is drawn in the outline colour a little to every side first.
+     */
+    public void drawSilhouette(TextureRegion image, Color fill, Color outline, float x, float y, float w, float h) {
+        if (image == null)
+            return;
+        final Color previous = new Color(batch.getColor());
+        batch.flush();
+        batch.setShader(ShaderUtil.getInstance().getShaderSilhouette());
+        // on whole pixels: between them every edge is smeared over two
+        final float ax = Math.round(adjustX(x)), ay = Math.round(adjustY(y, h));
+        w = Math.max(1, Math.round(w));
+        h = Math.max(1, Math.round(h));
+        if (outline != null) {
+            final float t = Math.max(1f, Math.min(w, h) * 0.05f);
+            batch.setColor(outline.r, outline.g, outline.b, outline.a * alphaComposite);
+            for (int dx = -1; dx <= 1; dx++) {
+                for (int dy = -1; dy <= 1; dy++) {
+                    if (dx != 0 || dy != 0)
+                        batch.draw(image, ax + dx * t, ay + dy * t, w, h);
+                }
+            }
+        }
+        batch.setColor(fill.r, fill.g, fill.b, fill.a * alphaComposite);
+        batch.draw(image, ax, ay, w, h);
+        batch.flush();
+        batch.setShader(null);
+        batch.setColor(previous);
+    }
+
     public void drawImage(TextureRegion image, float x, float y, float w, float h, int foilIndex) {
         if (image == null)
             return;
@@ -2409,6 +2440,39 @@ public class Graphics implements Disposable {
         drawFittedText(text, outlineColor, x, y + 1, w, h, wrap, horzAlignment, centerVertically);
         drawFittedText(text, outlineColor, x + 1, y + 1, w, h, wrap, horzAlignment, centerVertically);
         drawFittedText(text, textColor, x, y, w, h, wrap, horzAlignment, centerVertically);
+    }
+
+    /** Draws crisp white text with a thin dark edge and a very faint white halo. */
+    public void drawGlowingText(String text, FSkinFont skinFont, float x, float y, float w, float h,
+                                boolean wrap, int horzAlignment, boolean centerVertically) {
+        if (text == null || skinFont == null || !fitText(text, skinFont, w, h, wrap)) {
+            return;
+        }
+
+        final float oldAlpha = alphaComposite;
+        // Keep all offsets below one pixel at normal card sizes so small lettering stays sharp.
+        final float edgeRadius = Math.max(0.65f, Math.min(0.95f, skinFont.getCapHeight() * 0.055f));
+        final float glowRadius = edgeRadius * 0.65f;
+        try {
+            // Thin dark edge keeps the glyph boundaries distinct over both light and dark art.
+            alphaComposite = oldAlpha * 0.82f;
+            drawFittedText(text, Color.BLACK, x - edgeRadius, y, w, h, wrap, horzAlignment, centerVertically);
+            drawFittedText(text, Color.BLACK, x + edgeRadius, y, w, h, wrap, horzAlignment, centerVertically);
+            drawFittedText(text, Color.BLACK, x, y - edgeRadius, w, h, wrap, horzAlignment, centerVertically);
+            drawFittedText(text, Color.BLACK, x, y + edgeRadius, w, h, wrap, horzAlignment, centerVertically);
+
+            // A low-alpha white fringe gives a slight glow without washing out adjacent letters.
+            alphaComposite = oldAlpha * 0.045f;
+            drawFittedText(text, Color.WHITE, x - glowRadius, y, w, h, wrap, horzAlignment, centerVertically);
+            drawFittedText(text, Color.WHITE, x + glowRadius, y, w, h, wrap, horzAlignment, centerVertically);
+            drawFittedText(text, Color.WHITE, x, y - glowRadius, w, h, wrap, horzAlignment, centerVertically);
+            drawFittedText(text, Color.WHITE, x, y + glowRadius, w, h, wrap, horzAlignment, centerVertically);
+        } finally {
+            alphaComposite = oldAlpha;
+        }
+
+        // Draw the face last so the glow never softens the actual letterforms.
+        drawFittedText(text, Color.WHITE, x, y, w, h, wrap, horzAlignment, centerVertically);
     }
 
     private Color fade(Color c, Color scratch) {

@@ -22,7 +22,7 @@ import org.apache.commons.lang3.StringUtils;
 import java.io.File;
 import java.io.UnsupportedEncodingException;
 import java.util.ArrayList;
-import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -41,9 +41,12 @@ import java.util.function.Predicate;
  */
 public class GuiDownloadFilteredCardImages extends GuiDownloadService {
     private final Predicate<PaperCard> filter;
-    private final Predicate<CardEdition> editionFilter;
-    private final boolean includeTokens;
-    private final boolean overwrite;
+    private final Map<String, String> cardNames = new HashMap<>(); // local path -> card
+
+    /** How many images a set of cards has, counting each face, and how many of them are saved. */
+    public record Count(int total, int saved) { }
+
+    private record CardImage(PaperCard card, String face, String key, boolean saved) { }
 
     /**
      * @param filter        picks the cards
@@ -81,21 +84,10 @@ public class GuiDownloadFilteredCardImages extends GuiDownloadService {
     protected Map<String, String> getNeededFiles() throws UnsupportedEncodingException {
         final Map<String, String> downloads = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
 
-        final List<PaperCard> matches = new ArrayList<>();
-        final Set<CardEdition> tokenEditions = new HashSet<>();
-        final Map<CardEdition, Set<String>> tokenSetCodes = new HashMap<>();
+        final List<PaperCard> matches = matchingCards(filter);
         final TreeSet<String> scryfallSetCodes = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
-        for (final PaperCard c : Iterables.concat(
-                FModel.getMagicDb().getCommonCards().getAllCards(),
-                FModel.getMagicDb().getVariantCards().getAllCards())) {
-
-            if (!filter.test(c)) { continue; }
-
-            final String setCode3 = c.getEdition();
-            if (StringUtils.isBlank(setCode3) || CardEdition.UNKNOWN_CODE.equals(setCode3)) { continue; }
-
-            matches.add(c);
-            CardEdition edition = StaticData.instance().getEditions().get(setCode3);
+        for (final PaperCard c : matches) {
+            CardEdition edition = StaticData.instance().getEditions().get(c.getEdition());
             if (edition != null && !StringUtils.isBlank(edition.getScryfallCode())) {
                 scryfallSetCodes.add(edition.getScryfallCode());
             }
@@ -145,7 +137,7 @@ public class GuiDownloadFilteredCardImages extends GuiDownloadService {
         if (needSync.size() > BULK_SYNC_THRESHOLD) {
             reportStatus(needSync.size() + " sets need syncing; using bulk data sync instead of "
                     + "one-by-one requests...");
-            int setCount = ScryfallBulkDataSync.sync(ScryfallBulkDataSync.BULK_TYPE_DEFAULT_CARDS, null,
+            int setCount = ScryfallBulkDataSync.sync("en",
                     (message, fraction) -> reportStatus(message), () -> cancel);
             if (setCount < 0 && !cancel) {
                 reportStatus("Bulk sync failed; falling back to per-set sync...");
@@ -155,10 +147,9 @@ public class GuiDownloadFilteredCardImages extends GuiDownloadService {
             syncSetsOneByOne(needSync);
         }
 
-        for (final PaperCard c : matches) {
-            addIfMissing(c, "", downloads);
-            if (c.hasBackFace()) {
-                addIfMissing(c, "back", downloads);
+        for (final CardImage image : images(matches)) {
+            if (!image.saved()) {
+                addDownload(image, downloads);
             }
         }
 
@@ -166,6 +157,59 @@ public class GuiDownloadFilteredCardImages extends GuiDownloadService {
             addMissingTokens(edition, downloads);
         }
         return downloads;
+    }
+
+    /** The cards whose images were not saved, and why. */
+    public Map<String, Failure> failedCards() {
+        final Map<String, Failure> cards = new LinkedHashMap<>();
+        failures.forEach((path, failure) -> cards.put(cardNames.get(path), failure));
+        return cards;
+    }
+
+    public static Count count(Predicate<PaperCard> filter) {
+        final Set<String> total = new HashSet<>();
+        final Set<String> saved = new HashSet<>();
+        for (final CardImage image : images(matchingCards(filter))) {
+            total.add(image.key());
+            if (image.saved()) {
+                saved.add(image.key());
+            }
+        }
+        return new Count(total.size(), saved.size());
+    }
+
+    private static List<PaperCard> matchingCards(Predicate<PaperCard> filter) {
+        final List<PaperCard> matches = new ArrayList<>();
+        for (final PaperCard c : Iterables.concat(
+                FModel.getMagicDb().getCommonCards().getAllCards(),
+                FModel.getMagicDb().getVariantCards().getAllCards())) {
+            final String setCode = c.getEdition();
+            if (filter.test(c) && !StringUtils.isBlank(setCode) && !CardEdition.UNKNOWN_CODE.equals(setCode)) {
+                matches.add(c);
+            }
+        }
+        return matches;
+    }
+
+    private static List<CardImage> images(List<PaperCard> cards) {
+        // Grouped by edition so only one edition's folder listings are held at a time
+        cards.sort(Comparator.comparing(PaperCard::getEdition));
+        final List<CardImage> images = new ArrayList<>();
+        final Map<String, Set<String>> folderFiles = new HashMap<>();
+        String edition = null;
+        for (final PaperCard c : cards) {
+            if (!c.getEdition().equals(edition)) {
+                folderFiles.clear();
+                edition = c.getEdition();
+            }
+            for (final String face : c.hasBackFace() ? List.of("", "back") : List.of("")) {
+                final String key = ImageUtil.getImageKey(c, face, true);
+                if (key != null) {
+                    images.add(new CardImage(c, face, key, ImageKeys.hasSavedCardImage(key, folderFiles)));
+                }
+            }
+        }
+        return images;
     }
 
     private void syncSetsOneByOne(List<String> needSync) throws UnsupportedEncodingException {
@@ -183,24 +227,20 @@ public class GuiDownloadFilteredCardImages extends GuiDownloadService {
 
     // -------------------------------------------------------------------------
 
-    private void addIfMissing(PaperCard c, String face, Map<String, String> downloads) {
-        final String imageKey = ImageUtil.getImageKey(c, face, true);
-        if (imageKey == null) return;
-
-        final File destFull = new File(ForgeConstants.CACHE_CARD_PICS_DIR, imageKey + ".jpg");
+    private void addDownload(CardImage image, Map<String, String> downloads) {
+        final String imageKey = image.key();
         final String fbKey = TextUtil.fastReplace(imageKey, ".full", ".fullborder") +
                              (!imageKey.contains(".full") ? ".fullborder" : "");
         final File destFb = new File(ForgeConstants.CACHE_CARD_PICS_DIR, fbKey + ".jpg");
 
-        if (!overwrite && (destFull.exists() || destFb.exists())) return;
-        if (downloads.containsKey(destFull.getAbsolutePath())) return;
         if (downloads.containsKey(destFb.getAbsolutePath())) return;
 
-        final String url = buildUrl(c, face);
+        final String url = buildUrl(image.card(), image.face());
         if (url == null) return;
 
-        // ImageKeys loads .full before .fullborder, so that is the file to replace if it is there
-        downloads.put((overwrite && destFull.exists() ? destFull : destFb).getAbsolutePath(), url);
+        cardNames.put(destFb.getAbsolutePath(), ImageUtil.getNameToUse(image.card(), image.face())
+                + " (" + image.card().getEdition() + " " + image.card().getCollectorNumber() + ")");
+        downloads.put(destFb.getAbsolutePath(), url);
     }
 
     /**
@@ -380,8 +420,8 @@ public class GuiDownloadFilteredCardImages extends GuiDownloadService {
         // (or the warm-up loop above didn't resolve this set) does the API below get asked.
         if (edition != null && hasCollectorNum && hasScryfallCode) {
             String cdnUrl = CdnUuidCache.getCdnUrlIfCached(
-                    scryfallCode, collectorNum, langCode, face, "normal");
-            if (cdnUrl != null) urls.add(cdnUrl);
+                    c, scryfallCode, langCode, face, "normal");
+            if (cdnUrl != null) return cdnUrl;
         }
 
         // 2. Scryfall API

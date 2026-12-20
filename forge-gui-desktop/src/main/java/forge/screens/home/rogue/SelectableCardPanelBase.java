@@ -1,9 +1,7 @@
 package forge.screens.home.rogue;
 
-import forge.ImageKeys;
 import forge.game.card.CardView;
 import forge.gui.CardPicturePanel;
-import forge.gui.GuiBase;
 import forge.item.PaperCard;
 import forge.localinstance.skin.FSkinProp;
 import forge.sound.SoundEffectType;
@@ -77,24 +75,35 @@ public abstract class SelectableCardPanelBase extends SkinnedPanel implements
 
   private void installMouseListeners(Supplier<CardUtil> zoomUtilSupplier,
       ZoomActivation zoomActivation) {
-    addMouseListener(new MouseAdapter() {
+    MouseAdapter listener = new MouseAdapter() {
+      private boolean leftPressed;
+
       @Override
       public void mouseClicked(MouseEvent e) {
-        if (!isMiddleButtonZoom(e, zoomActivation)) {
+        if (e.getButton() != MouseEvent.BUTTON1 && !isMiddleButtonZoom(e, zoomActivation)) {
           handleCardClick(e);
         }
       }
 
       @Override
       public void mousePressed(MouseEvent e) {
-        if (isMiddleButtonZoom(e, zoomActivation)) {
+        if (e.getButton() == MouseEvent.BUTTON1) {
+          leftPressed = contains(e.getX(), e.getY());
+        } else if (isMiddleButtonZoom(e, zoomActivation)) {
           showZoom(zoomUtilSupplier);
         }
       }
 
       @Override
       public void mouseReleased(MouseEvent e) {
-        if (isMiddleButtonZoom(e, zoomActivation)) {
+        if (e.getButton() == MouseEvent.BUTTON1) {
+          boolean pressed = leftPressed;
+          leftPressed = false;
+          // Handle left clicks on release so drags ending on this card select it once.
+          if (pressed && contains(e.getX(), e.getY())) {
+            handleCardClick(e);
+          }
+        } else if (isMiddleButtonZoom(e, zoomActivation)) {
           CardUtil zoomUtil = zoomUtilSupplier != null ? zoomUtilSupplier.get() : null;
           if (zoomUtil != null) {
             zoomUtil.closeZoom();
@@ -115,7 +124,8 @@ public abstract class SelectableCardPanelBase extends SkinnedPanel implements
         setCursor(Cursor.getDefaultCursor());
         repaint();
       }
-    });
+    };
+    addMouseListener(listener);
 
     if (zoomActivation == ZoomActivation.MOUSE_WHEEL) {
       addMouseWheelListener(e -> {
@@ -172,9 +182,8 @@ public abstract class SelectableCardPanelBase extends SkinnedPanel implements
    */
   protected void updateCardDisplay() {
     if (faceDown) {
+      // CardPicturePanel resolves the hidden back from the owner's sleeve (or local preference for previews).
       cardPicture.setCard(CardView.getCardForUi(card).getCurrentState(), false);
-      GuiBase.getInterface().getImageFetcher().fetchImage(
-          ImageKeys.getTokenKey(ImageKeys.HIDDEN_CARD), cardPicture);
     } else if (showingAltFace && hasBackFace) {
       BufferedImage altImage = CardUtil.getCardImageAndFetchIfNeeded(card.getImageKey(true), this);
       if (altImage != null) {

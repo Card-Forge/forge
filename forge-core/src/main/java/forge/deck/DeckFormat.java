@@ -132,6 +132,37 @@ public enum DeckFormat {
             cmcLevels.add(ImmutablePair.of(new FilterCMC(3, 3), 3));
         }
     },
+    // Duel Commander (duelcommander.org): no sideboard (302.1), but a companion lives there in Forge (302.2).
+    DuelCommander  ( Range.is(99),                         Range.of(0, 1), 1, null,
+            card -> StaticData.instance().getDuelCommanderPredicate().test(card)
+    ) {
+        @Override
+        public boolean isLegalCommander(CardRules rules) {
+            // 304.2: some cards are legal in the 99 but banned as commander
+            return super.isLegalCommander(rules) && StaticData.instance().getDuelCommanderCommanderPredicate().test(rules);
+        }
+
+        @Override
+        public String getDeckConformanceProblem(Deck deck) {
+            String problem = super.getDeckConformanceProblem(deck);
+            if (problem != null) {
+                return problem;
+            }
+            CardPool sideboard = deck.get(DeckSection.Sideboard);
+            if (sideboard != null) {
+                for (final Entry<PaperCard, Integer> cp : sideboard) {
+                    CardRules rules = cp.getKey().getRules();
+                    if (!rules.hasStartOfKeyword("Companion")) {
+                        return Localizer.getInstance().getMessage("lblDuelCommanderOnlyCompanion", cp.getKey().getName());
+                    }
+                    if (!StaticData.instance().getDuelCommanderCompanionPredicate().test(rules)) {
+                        return Localizer.getInstance().getMessage("lblDuelCommanderBannedAsCompanion", cp.getKey().getName());
+                    }
+                }
+            }
+            return null;
+        }
+    },
     PlanarConquest ( Range.of(40, Integer.MAX_VALUE), Range.is(0), 1),
     Adventure      ( Range.of(40, Integer.MAX_VALUE), Range.of(0, Integer.MAX_VALUE), 4) {
         @Override
@@ -181,7 +212,7 @@ public enum DeckFormat {
     }
 
     public boolean hasCommander() {
-        return this == Commander || this == CommanderDraft || this == Oathbreaker || this == TinyLeaders || this == Brawl;
+        return this == Commander || this == CommanderDraft || this == Oathbreaker || this == TinyLeaders || this == Brawl || this == DuelCommander;
     }
 
     public boolean hasSignatureSpell() {
@@ -675,6 +706,9 @@ public enum DeckFormat {
     }
 
     public boolean isLegalCard(PaperCard pc) {
+        if (getMaxCardCopies(pc) == 0) {
+            return false; // Gleemox
+        }
         if (cardPoolFilter == null) {
             if (paperCardPoolFilter == null) {
                 return true;
@@ -700,12 +734,12 @@ public enum DeckFormat {
         return rules.canBeCommander();
     }
 
-    /** Without legality checks any creature or planeswalker may command, except in signature spell formats. */
+    /** Without legality checks any card may command, except in signature spell formats. */
     public boolean isAllowedCommander(CardRules rules, boolean enforceLegality) {
         if (isLegalCommander(rules)) {
             return true;
         }
-        return !enforceLegality && !hasSignatureSpell() && (rules.canBeCreature() || rules.getType().isPlaneswalker());
+        return !enforceLegality && !hasSignatureSpell();
     }
 
     /** Without legality checks any two allowed commanders may command together. */
@@ -716,20 +750,20 @@ public enum DeckFormat {
         return !enforceLegality && isAllowedCommander(a, false) && isAllowedCommander(b, false);
     }
 
-    /** The deck's only commander, if the card may join it as a partner. */
+    /** The deck's first commander, if the card may join the deck's commanders. Without legality checks any number may join. */
     public PaperCard getPartnerableCommander(Deck deck, PaperCard card, boolean enforceLegality) {
         // Oathbreaker partners would need to track whose signature spell is whose
         if (hasSignatureSpell()) {
             return null;
         }
         List<PaperCard> commanders = deck.getCommanders();
-        if (commanders.size() != 1) {
+        if (commanders.isEmpty() || enforceLegality && commanders.size() > 1) {
+            return null;
+        }
+        if (maxCardCopies == 1 && commanders.stream().anyMatch(c -> c.getName().equals(card.getName()))) {
             return null;
         }
         PaperCard commander = commanders.get(0);
-        if (maxCardCopies == 1 && commander.getName().equals(card.getName())) {
-            return null;
-        }
         return isAllowedPartnership(deck, commander.getRules(), card.getRules(), enforceLegality) ? commander : null;
     }
 
@@ -738,6 +772,9 @@ public enum DeckFormat {
      * @return the warning to confirm before placing the card, or null if the placement is legal
      */
     public String getIllegalCommanderWarning(Deck deck, PaperCard card, PaperCard partnerOf) {
+        if (partnerOf != null && deck.getCommanders().size() > 1) {
+            return Localizer.getInstance().getMessage("lblConfirmExtraCommander", card.getName());
+        }
         if (partnerOf != null && !canPartner(deck, partnerOf.getRules(), card.getRules())) {
             return Localizer.getInstance().getMessage("lblConfirmIllegalPartner", card.getName(), partnerOf.getName());
         }

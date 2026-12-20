@@ -2,6 +2,7 @@ package forge.game.player;
 
 import com.google.common.collect.ListMultimap;
 import com.google.common.collect.Lists;
+import com.google.common.collect.Maps;
 import com.google.common.collect.Multimap;
 import forge.LobbyPlayer;
 import forge.card.ColorSet;
@@ -164,6 +165,42 @@ public abstract class PlayerController {
     public abstract List<SpellAbility> chooseSpellAbilitiesForEffect(List<SpellAbility> spells, SpellAbility sa, String title, int num, Map<String, Object> params);
 
     public abstract SpellAbility chooseSingleSpellForEffect(List<SpellAbility> spells, SpellAbility sa, String title, Map<String, Object> params);
+
+    /** confirmAction param: every card the question is about, so a UI can show them next to the host. */
+    public static final String AFFECTED_CARDS = "AffectedCards";
+    /** confirmAction param: set when the deciding player has just been shown {@link #AFFECTED_CARDS}. */
+    public static final String AFFECTED_CARDS_SEEN = "AffectedCardsSeen";
+
+    /**
+     * Params naming the affected cards. Non-card objects (players) are skipped so that the cards of a mixed list
+     * are still shown, and a card named twice (fighting itself, exchanging with itself) is only listed once.
+     */
+    public static Map<String, Object> affectedCardsParams(final Iterable<?> affected) {
+        final Map<String, Object> params = Maps.newHashMap();
+        final List<Card> cards = distinctAffectedCards(null, affected);
+        if (!cards.isEmpty()) {
+            params.put(AFFECTED_CARDS, cards);
+        }
+        return params;
+    }
+
+    /**
+     * The cards a confirmation grid has to show: only cards, without duplicates (first occurrence wins, so the
+     * order is kept) and without the host, which has its own place in the prompt.
+     * @param host the card shown on its own, may be null
+     */
+    public static List<Card> distinctAffectedCards(final Card host, final Iterable<?> affected) {
+        final List<Card> cards = Lists.newArrayList();
+        if (affected == null) {
+            return cards;
+        }
+        for (final Object o : affected) {
+            if (o instanceof Card c && !c.equals(host) && !cards.contains(c)) {
+                cards.add(c);
+            }
+        }
+        return cards;
+    }
 
     public final boolean confirmAction(SpellAbility sa, PlayerActionConfirmMode mode, String message, Map<String, Object> params) {
         return confirmAction(sa, mode, message, Lists.newArrayList(), null, params);

@@ -1334,7 +1334,8 @@ public class FSkin {
         if (onInit) { //set default font size only once onInit
             defaultFontSize = FModel.getPreferences().getPrefInt(FPref.UI_DEFAULT_FONT_SIZE);
         }
-        SkinFont.setBaseFont(GuiUtils.newFont(preferredDir + ForgeConstants.FONT_FILE));
+        final Font systemFont = GuiUtils.getPreferredFont(FPref.UI_FONT_FAMILY);
+        SkinFont.setBaseFont(systemFont != null ? systemFont : GuiUtils.newFont(preferredDir + ForgeConstants.FONT_FILE));
 
         // Put various images into map (except sprite and splash).
         // Exceptions handled inside method.

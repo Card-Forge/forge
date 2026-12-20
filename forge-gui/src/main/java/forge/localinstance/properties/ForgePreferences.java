@@ -24,8 +24,11 @@ import java.util.StringJoiner;
 import java.util.TreeSet;
 
 import forge.MulliganDefs;
+import forge.card.CardEdition;
+import forge.card.SetExclusions;
 import forge.game.GameLogEntryType;
 import forge.game.GameLogVerbosity;
+import forge.util.FileUtil;
 
 public class ForgePreferences extends AbstractPreferences<ForgePreferences.FPref> {
 
@@ -38,6 +41,7 @@ public class ForgePreferences extends AbstractPreferences<ForgePreferences.FPref
         // Desktop only
         UI_COMPACT_MAIN_MENU ("false"),
         UI_SCREENREADER_OPTIMIZE("false"),
+        UI_AUTO_CLOSE_PLANAR_DICE_RESULT("true"),
         UI_TOUCHSCREEN_OPTIMIZE("false"),
         UI_DOCK_LAYOUT (""),
         UI_IMAGE_CACHE_MAXIMUM("400"),
@@ -45,6 +49,7 @@ public class ForgePreferences extends AbstractPreferences<ForgePreferences.FPref
         // Mobile only
         UI_LANDSCAPE_MODE ("false"),
         UI_FULLSCREEN_MODE ("false"),
+        UI_BORDERLESS_FULLSCREEN ("false"),
         UI_KEEP_MOUSE_IN_FULLSCREEN ("false"),
         UI_VIDEO_MODE ("720p"),
         UI_SELECTOR_MODE ("Default"),
@@ -93,6 +98,7 @@ public class ForgePreferences extends AbstractPreferences<ForgePreferences.FPref
         UI_HIDE_REMINDER_TEXT ("false"),
         UI_HIDE_PHASESTOP("false"),
         UI_CARD_IMAGE_RENDER_USE_SANS_SERIF_FONT ("true"),
+        UI_CARD_IMAGE_RENDER_FONT_FAMILY (""),
         UI_CARD_IMAGE_RENDER_HIDE_REMINDER_TEXT ("true"),
         UI_OPEN_PACKS_INDIV ("false"),
         UI_STACK_CREATURES ("false"),
@@ -162,12 +168,12 @@ public class ForgePreferences extends AbstractPreferences<ForgePreferences.FPref
         UI_REMIND_ON_PRIORITY ("false"),
         UI_CARD_COUNTER_DISPLAY_TYPE(ForgeConstants.CounterDisplayType.TEXT.getName()),
         UI_CARD_COUNTER_DISPLAY_LOCATION(ForgeConstants.CounterDisplayLocation.TOP.getName()),
-        UI_LOAD_NONLEGAL_CARDS("true"),
         ALLOW_CUSTOM_CARDS_IN_DECKS_CONFORMANCE("false"),
         UI_ALLOW_ORDER_GRAVEYARD_WHEN_NEEDED ("Never"),
         UI_UNDO_MODE (ForgeConstants.UNDO_MODE_FREE),
         UI_SEPARATE_UNDO_BUTTON ("true"),
         UI_DEFAULT_FONT_SIZE("12"),
+        UI_FONT_FAMILY(""),
         UI_CARD_ART_FORMAT("Full"),
         UI_SELECT_FROM_CARD_DISPLAYS("true"),
         UI_SWITCH_STATES_DECKVIEW("Switch back on hover"),
@@ -358,8 +364,7 @@ public class ForgePreferences extends AbstractPreferences<ForgePreferences.FPref
         SHORTCUT_AUTOYIELD_ALWAYS_NO ("78"),
         SHORTCUT_YIELD_OPTIONS ("17 89"),
         SHORTCUT_YIELD_AUTO_PASS ("80"),
-        SHORTCUT_MACRO_RECORD ("16 82"),
-        SHORTCUT_MACRO_NEXT_ACTION ("16 50"),
+        SHORTCUT_IGNORE_FOR_AUTO_PASS ("73"),
         SHORTCUT_MACRO_REPEAT_ACTIONS ("16 51"),
         SHORTCUT_CARD_ZOOM("90"),
         SHORTCUT_SHOWHOTKEYS("72"),
@@ -440,6 +445,12 @@ public class ForgePreferences extends AbstractPreferences<ForgePreferences.FPref
     /** Instantiates a ForgePreferences object. */
     public ForgePreferences() {
         super(ForgeConstants.MAIN_PREFS_FILE, FPref.class);
+        // the removed Un-card setting became an exclusion of the Funny tag; saving drops the old line
+        if (FileUtil.readFile(ForgeConstants.MAIN_PREFS_FILE).contains("UI_LOAD_NONLEGAL_CARDS=false")) {
+            Set<String> excluded = getPrefSet(FPref.UI_EXCLUDED_SETS);
+            excluded.add(SetExclusions.tagEntry(CardEdition.FUNNY_TAG));
+            setPrefSet(FPref.UI_EXCLUDED_SETS, excluded);
+        }
     }
 
     /** Parse the custom log types preference into a Set. */

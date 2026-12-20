@@ -40,6 +40,7 @@ import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 
 public interface IGuiGame {
+    int PLANAR_DICE_RESULT_TIMEOUT_MS = 1000;
 
     record OrderResult<T>(List<T> ordered, boolean rememberDecision) implements Serializable {}
 
@@ -163,6 +164,12 @@ public interface IGuiGame {
     }
     void message(String message, String title);
 
+    /** Shows a planar die result and returns after the dialog is dismissed. */
+    default boolean showPlanarDiceResult(CardView source, String message, String title) {
+        message(message, title);
+        return true;
+    }
+
     default void showErrorDialog(final String message) {
         showErrorDialog(message, "Error");
     }
@@ -184,6 +191,19 @@ public interface IGuiGame {
         return confirm(c, question, true, InputConfirm.defaultOptions);
     }
     boolean confirm(CardView c, String question, boolean defaultIsYes, List<String> options);
+
+    /** Blocking confirmation showing the host card together with every affected card. */
+    default boolean confirmWithCards(CardView host, List<CardView> affected, String question, boolean defaultIsYes, List<String> options) {
+        return confirm(host, question, defaultIsYes, options);
+    }
+
+    /**
+     * Opens a view of the affected cards for a confirmation that is answered with the prompt buttons.
+     * Calling it again while the view is open must not undo the player hiding it.
+     */
+    default void showAffectedCards(PlayerView owner, CardView host, List<CardView> affected, String question) { }
+
+    default void hideAffectedCards() { }
 
     // returned Object will never be null
     default <T> List<T> getChoices(final String message, final int min, final int max, final List<T> choices) {

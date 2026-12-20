@@ -23,6 +23,7 @@ import forge.item.PaperCard;
 import forge.item.PaperCardPredicates;
 import forge.localinstance.properties.ForgeConstants;
 import forge.model.FModel;
+import forge.util.Aggregates;
 import forge.util.FileSection;
 import forge.util.FileUtil;
 import java.io.File;
@@ -49,6 +50,8 @@ public class RogueConfig {
     private static final Set<String> DEPRIORITIZED_PRINT_SET_CODES =
         ImmutableSet.of("SLZ", "MAR", "FCA", "TLE", "PF25", "PF26", "SLD", "SLC",  "PSPL", "MBC",
             "SCH", "HOC", "PZA", "OTP", "PIO", "PSVC", "OLGC", "PLG21", "30A", "P30A");
+    private static final Set<String> EXCLUDED_CARRY_CARD_NAMES =
+        ImmutableSet.of("Haakon, Stromgald Scourge");
     private static final String FALLBACK_LAND_SET = "MH3";
     private static final String WASTES_FALLBACK_LAND_SET = "M3C";
 
@@ -214,7 +217,8 @@ public class RogueConfig {
         if (startDeck.has(DeckSection.Commander)) {
             CardPool commanders = startDeck.get(DeckSection.Commander);
             if (commanders != null && !commanders.isEmpty()) {
-                rogueDeck.setCommanderCardName(commanders.toFlatList().get(0).getName());
+                rogueDeck.setCommanderCardName(
+                    meta.getProperty("name", commanders.toFlatList().get(0).getName()));
             }
         }
 
@@ -228,6 +232,7 @@ public class RogueConfig {
         // Set metadata
         rogueDeck.setDescription(meta.getProperty("description", ""));
         rogueDeck.setThemeDescription(meta.getProperty("theme", ""));
+        rogueDeck.setContributor(meta.getProperty("contributor"));
         rogueDeck.setAvatarIndex(Integer.parseInt(meta.getProperty("avatarIndex", "1")));
         rogueDeck.setSleeveIndex(Integer.parseInt(meta.getProperty("sleeveIndex", "1")));
         rogueDeck.setLandEdition(meta.getProperty("landEdition", ""));
@@ -245,24 +250,40 @@ public class RogueConfig {
     }
 
     /**
-     * Get all plane cards from the variant cards collection.
+     * Get all supported plane cards from the variant cards collection.
      * Returns a cached CardPool to avoid reloading planes repeatedly.
      * This method is thread-safe and lazy-loads the planes on first call.
      *
      * @return CardPool containing all available plane cards
      */
-    public static CardPool getAllPlanes() {
+    public static synchronized CardPool getAllPlanes() {
         if (cachedPlanarPool == null) {
-            cachedPlanarPool = new CardPool();
-
-            // Search variant cards for planes
-            for (PaperCard card : db().getVariantCards().getAllCards()) {
-                if (card.getRules().getType().isPlane()) {
-                    cachedPlanarPool.add(card);
+            CardPool planes = new CardPool();
+            StaticData data = db();
+            for (PaperCard card : data.getVariantCards().getAllCards()) {
+                if (!card.getRules().getType().isPlane() || "PSSC".equals(card.getEdition())) {
+                    continue;
+                }
+                CardEdition edition = data.getCardEdition(card.getEdition());
+                if (edition == null || edition.getType() != CardEdition.Type.FUNNY) {
+                    planes.add(card);
                 }
             }
+            cachedPlanarPool = planes;
         }
         return cachedPlanarPool;
+    }
+
+    static List<PaperCard> getEligiblePlanes(Set<String> excludedPlaneNames) {
+        return getAllPlanes().toFlatList().stream()
+            .filter(RogueConfig::passesRogueCardExclusions)
+            .filter(card -> !excludedPlaneNames.contains(card.getName()))
+            .collect(Collectors.toList());
+    }
+
+    public static String getRandomPlaneName(Set<String> excludedPlaneNames) {
+        PaperCard plane = Aggregates.random(getEligiblePlanes(excludedPlaneNames));
+        return plane == null ? null : plane.getName();
     }
 
     /** Load Gamechangers from Forge's shared Commander bracket list. */
@@ -427,10 +448,15 @@ public class RogueConfig {
         // Parse metadata as key-value pairs
         FileSection metadata = FileSection.parse(metadataLines, FileSection.EQUALS_KV_SEPARATOR);
 
+        // Saved paths still load retired decks directly.
+        if (metadata.getBoolean("retired")) {
+            return null;
+        }
+
         // Extract required metadata
         String planeboundName = metadata.get("name", "Unknown Planebound");
         String planeName = metadata.get("planeName", "Unknown Plane");
-        int avatarIndex = metadata.getInt("avatarIndex", 1);
+        int avatarIndex = metadata.getInt("avatarIndex", RoguePlanebound.DEFAULT_AVATAR_INDEX);
         int typeIndex = metadata.getInt("type", 0); // Default to NORMAL (0)
         RoguePlaneboundType type = RoguePlaneboundType.fromIndex(typeIndex);
         int minRow = metadata.getInt("minRow", 0);
@@ -442,7 +468,14 @@ public class RogueConfig {
     }
 
     public static Deck loadPlaneboundDeck(RoguePlanebound planebound) {
-        if (planebound == null || StringUtils.isBlank(planebound.deckPath())) {
+        if (planebound == null) {
+            return null;
+        }
+        Deck generated = planebound.generatedDeck();
+        if (generated != null) {
+            return new Deck(generated);
+        }
+        if (StringUtils.isBlank(planebound.deckPath())) {
             return null;
         }
 
@@ -464,10 +497,16 @@ public class RogueConfig {
 
         return FModel.getMagicDb().getCommonCards().getUniqueCards().stream()
                 .filter(card -> passesOrdinaryCardRestrictions(card) && (filter == null || filter.test(card)))
-                .map(card -> isEligibleRogueCard(card) ? card
+                .map(card -> isEligibleRoguePrinting(card) ? card
                     : findPreferredPrint(card, effectiveFilter, null).orElse(null))
                 .filter(Objects::nonNull)
                 .collect(Collectors.toList());
+    }
+
+    /** Carry Card eligibility independent of the active run. */
+    public static boolean isEligibleCarryCard(PaperCard card) {
+        return card != null && !card.getRules().getManaCost().isNoCost()
+            && !EXCLUDED_CARRY_CARD_NAMES.contains(card.getName());
     }
 
     /** Returns the Bazaar Carry Card type, or null if the card is ineligible. */
@@ -496,7 +535,9 @@ public class RogueConfig {
     /** Random Rogue cards preferring the Commander's edition when one is supplied. */
     public static List<PaperCard> getRandomCardsForEdition(Predicate<PaperCard> filter,
             String preferredEdition) {
-        Predicate<PaperCard> eligible = RogueConfig::isEligibleForSingleOpponentDraw;
+        Map<CardRules, Boolean> eligibilityByRules = new IdentityHashMap<>();
+        Predicate<PaperCard> eligible = card -> eligibilityByRules.computeIfAbsent(card.getRules(),
+                rules -> isEligibleForSingleOpponentDraw(card));
         Predicate<PaperCard> randomFilter = filter == null ? eligible : filter.and(eligible);
         Predicate<PaperCard> effectiveFilter = getAllFilters(randomFilter);
         return getAllCards(randomFilter).stream()

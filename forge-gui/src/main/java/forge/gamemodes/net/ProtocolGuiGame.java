@@ -400,6 +400,11 @@ public class ProtocolGuiGame extends NetworkGuiGame implements IHasForgeLog {
     }
 
     @Override
+    public boolean showPlanarDiceResult(final CardView source, final String message, final String title) {
+        return Boolean.TRUE.equals(syncAndSendAndWait(ProtocolMethod.showPlanarDiceResult, source, message, title));
+    }
+
+    @Override
     public void showErrorDialog(final String message, final String title) {
         send(ProtocolMethod.showErrorDialog, message, title);
     }
@@ -425,6 +430,23 @@ public class ProtocolGuiGame extends NetworkGuiGame implements IHasForgeLog {
     public boolean confirm(final CardView c, final String question, final boolean defaultIsYes, final List<String> options) {
         final Boolean result = syncAndSendAndWait(ProtocolMethod.confirm, c, question, defaultIsYes, options);
         return result != null ? result : defaultIsYes;
+    }
+
+    @Override
+    public boolean confirmWithCards(final CardView host, final List<CardView> affected, final String question, final boolean defaultIsYes, final List<String> options) {
+        final Boolean result = syncAndSendAndWait(ProtocolMethod.confirmWithCards, host, affected, question, defaultIsYes, options);
+        return result != null ? result : defaultIsYes;
+    }
+
+    @Override
+    public void showAffectedCards(final PlayerView owner, final CardView host, final List<CardView> affected, final String question) {
+        // the sync carries any temporary visibility, so the client sees card faces
+        syncAndSend(ProtocolMethod.showAffectedCards, owner, host, affected, question);
+    }
+
+    @Override
+    public void hideAffectedCards() {
+        send(ProtocolMethod.hideAffectedCards);
     }
 
     @Override

@@ -6,6 +6,7 @@ import com.badlogic.gdx.math.Interpolation;
 import forge.Forge;
 import forge.Graphics;
 import forge.gamemodes.rogue.RogueRun;
+import forge.gamemodes.rogue.RogueRun.CommanderDisplay;
 import forge.item.PaperCard;
 import forge.screens.FScreen;
 import forge.toolbox.FDisplayObject;
@@ -16,12 +17,12 @@ import java.util.function.Supplier;
 
 /**
  * A full-width Rogue Commander screen with its buttons at the bottom. Upright, the buttons stand in rows and a run
- * screen's run bar sits directly above them. Sideways, every button stands in one row, a run screen's menu button
+ * screen's run bar sits directly above them. Sideways, buttons normally stand in one row, a run screen's menu button
  * first.
  */
 public abstract class RogueScreen extends FScreen {
     private FDisplayObject hoverSource;
-    private PaperCard hoverCard;
+    private List<PaperCard> hoverCards = List.of();
     private String hoverTitle;
     private String hoverText;
     private static final float TRANSITION_SECONDS = 0.5f;
@@ -51,6 +52,10 @@ public abstract class RogueScreen extends FScreen {
         }
     }
 
+    protected CommanderDisplay commanderDisplay(RogueRun run) {
+        return run.getStartingCommanderDisplay();
+    }
+
     /** Upright, top row first. Each button must already be added to the screen. */
     protected abstract List<List<RogueButton>> buttonRows();
 
@@ -63,11 +68,17 @@ public abstract class RogueScreen extends FScreen {
         return row;
     }
 
+    /** Keeps separate button rows sideways when the screen needs its full navigation. */
+    protected boolean stackButtonsInLandscape() {
+        return false;
+    }
+
     protected abstract void layoutBody(float x, float y, float w, float h);
 
     /**
      * Sideways, a screen that places its own buttons, the run menu's among them, does so here and returns true; it then
-     * lays out its body too, and may show the run bar, compact, where it likes. menu and bar are null outside a run.
+     * lays out its body too, and may show the run bar, compact, where it likes. The menu is null if it has no items,
+     * and both menu and bar are null outside a run.
      */
     protected boolean layoutSideways(float width, float height, RogueButton menu, RogueRunBar bar) {
         return false;
@@ -209,16 +220,21 @@ public abstract class RogueScreen extends FScreen {
 
     /** Desktop: while the pointer rests on a card, shows it large beside it, as Adventure's reward tooltips do. */
     public static void hover(FDisplayObject source, boolean hovered, PaperCard card) {
+        hoverCards(source, hovered, card == null ? List.of() : List.of(card));
+    }
+
+    /** Desktop: while the pointer rests on something that stands for cards, such as an opponent, shows them side by side. */
+    public static void hoverCards(FDisplayObject source, boolean hovered, List<PaperCard> cards) {
         if (!(Forge.getCurrentScreen() instanceof RogueScreen screen)) {
             return;
         }
-        if (hovered && card != null) {
+        if (hovered && !cards.isEmpty()) {
             screen.hoverSource = source;
-            screen.hoverCard = card;
+            screen.hoverCards = cards;
             screen.hoverText = null;
         } else if (screen.hoverSource == source) {
             screen.hoverSource = null;
-            screen.hoverCard = null;
+            screen.hoverCards = List.of();
             screen.hoverText = null;
         }
     }
@@ -227,7 +243,7 @@ public abstract class RogueScreen extends FScreen {
     public static void hoverNote(FDisplayObject source, String title, String text) {
         if (Forge.getCurrentScreen() instanceof RogueScreen screen && text != null) {
             screen.hoverSource = source;
-            screen.hoverCard = null;
+            screen.hoverCards = List.of();
             screen.hoverTitle = title;
             screen.hoverText = text;
         }
@@ -241,23 +257,33 @@ public abstract class RogueScreen extends FScreen {
             RogueTermPopup.draw(g, hoverTitle, hoverText, Forge.mouseMovedX - screenPos.x, Forge.mouseMovedY - screenPos.y, getWidth(), getHeight());
             return;
         }
-        if (hoverCard == null) {
+        if (hoverCards.isEmpty()) {
             return;
         }
         float gap = 8 * RogueLook.unit();
         float h = Math.min(getHeight() * 0.62f, getHeight() - 2 * gap);
         float w = h / RogueLook.CARD_RATIO;
+        int n = hoverCards.size();
+        float row = n * w + (n - 1) * gap;
+        if (row > getWidth() - 2 * gap) {
+            float k = (getWidth() - 2 * gap) / row;
+            w *= k;
+            h *= k;
+            row = n * w + (n - 1) * gap;
+        }
         float sx = hoverSource.screenPos.x - screenPos.x;
         float sy = hoverSource.screenPos.y - screenPos.y;
         float x = sx + hoverSource.screenPos.width + gap;
-        if (x + w > getWidth()) {
-            x = sx - gap - w;
+        if (x + row > getWidth()) {
+            x = sx - gap - row;
         }
         if (x < 0) {
-            x = (getWidth() - w) / 2;
+            x = (getWidth() - row) / 2;
         }
         float y = Math.max(gap, Math.min(sy + hoverSource.screenPos.height / 2 - h / 2, getHeight() - h - gap));
-        RogueLook.card(g, hoverCard, x, y, w, h, 1);
+        for (int i = 0; i < n; i++) {
+            RogueLook.card(g, hoverCards.get(i), x + i * (w + gap), y, w, h, 1);
+        }
     }
 
     @Override
@@ -304,18 +330,19 @@ public abstract class RogueScreen extends FScreen {
     @Override
     protected void doLayout(float startY, float width, float height) {
         float u = RogueLook.unit();
-        if (Forge.isLandscapeMode()) {
+        if (Forge.isLandscapeMode() && !stackButtonsInLandscape()) {
+            RogueButton visibleMenu = menuButton != null && !menuItems().isEmpty() ? menuButton : null;
             if (menuButton != null) {
-                menuButton.setVisible(true);
+                menuButton.setVisible(visibleMenu != null);
                 runBar.setVisible(false);
             }
-            if (layoutSideways(width, height, menuButton, runBar)) {
+            if (layoutSideways(width, height, visibleMenu, runBar)) {
                 chromeTop = height;
                 return;
             }
             List<RogueButton> row = new ArrayList<>();
-            if (menuButton != null) {
-                row.add(menuButton);
+            if (visibleMenu != null) {
+                row.add(visibleMenu);
             }
             row.addAll(wideRow());
             float total = 0;

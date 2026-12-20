@@ -28,11 +28,11 @@ public class RogueCardGrid extends RogueScrollPane {
     private int popIndex = -1;
     private float pop = 1;
 
-    public RogueCardGrid(List<PaperCard> cards, IntPredicate chosen, IntConsumer onTap, boolean crossOut) {
+    public RogueCardGrid(List<PaperCard> cards, IntPredicate chosen, IntConsumer onTap, boolean crossOut, boolean playRevealSound) {
         this.cards = cards;
         this.chosen = chosen;
         this.crossOut = crossOut;
-        deal = new RogueDeal(cards.size());
+        deal = new RogueDeal(cards.size(), playRevealSound);
         for (int i = 0; i < cards.size(); i++) {
             tiles.add(add(new Tile(i, onTap)));
         }

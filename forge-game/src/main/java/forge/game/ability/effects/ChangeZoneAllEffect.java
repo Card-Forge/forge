@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Map;
 
 import com.google.common.collect.Iterables;
+import forge.game.player.PlayerController;
 import forge.game.Game;
 import forge.game.GameActionUtil;
 import forge.game.GameEntityCounterTable;
@@ -72,6 +73,12 @@ public class ChangeZoneAllEffect extends SpellAbilityEffect {
             cards = tgtPlayers.getCardsIn(origin);
         }
 
+        cards = (CardCollection)AbilityUtils.filterListByType(cards, sa.getParam("ChangeType"), sa);
+
+        if (sa.hasParam("TypeLimit")) {
+            cards = new CardCollection(Iterables.limit(cards, AbilityUtils.calculateAmount(source, sa.getParam("TypeLimit"), sa)));
+        }
+
         if (sa.hasParam("Optional")) {
             final String targets = Lang.joinHomogenous(cards);
             final String message;
@@ -82,15 +89,9 @@ public class ChangeZoneAllEffect extends SpellAbilityEffect {
             }
 
             final Card cardToShow = cards.size() == 1 ? cards.get(0) : null;
-            if (!sa.getActivatingPlayer().getController().confirmAction(sa, null, message, cardToShow, null)) {
+            if (!sa.getActivatingPlayer().getController().confirmAction(sa, null, message, cardToShow, PlayerController.affectedCardsParams(cards))) {
                 return;
             }
-        }
-
-        cards = (CardCollection)AbilityUtils.filterListByType(cards, sa.getParam("ChangeType"), sa);
-
-        if (sa.hasParam("TypeLimit")) {
-            cards = new CardCollection(Iterables.limit(cards, AbilityUtils.calculateAmount(source, sa.getParam("TypeLimit"), sa)));
         }
 
         if (sa.hasParam("ForgetOtherRemembered")) {

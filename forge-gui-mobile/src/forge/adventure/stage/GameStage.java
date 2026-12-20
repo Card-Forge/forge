@@ -5,6 +5,7 @@ import com.badlogic.gdx.controllers.Controller;
 import com.badlogic.gdx.files.FileHandle;
 import com.badlogic.gdx.graphics.OrthographicCamera;
 import com.badlogic.gdx.graphics.g2d.TextureRegion;
+import com.badlogic.gdx.math.MathUtils;
 import com.badlogic.gdx.math.Rectangle;
 import com.badlogic.gdx.math.Vector2;
 import com.badlogic.gdx.scenes.scene2d.Actor;
@@ -74,6 +75,7 @@ import java.util.Map;
 public abstract class GameStage extends Stage {
 
     private final OrthographicCamera camera;
+    private boolean zoomChanged;
     Group backgroundSprites;
     SpriteGroup foregroundSprites;
     PlayerSprite player;
@@ -81,8 +83,8 @@ public abstract class GameStage extends Stage {
     private float touchY = -1;
     private final float timer = 0;
     private float animationTimeout = 0;
-    public static float maximumScrollDistance = 1.5f;
-    public static float minimumScrollDistance = 0.3f;
+    public static float maximumScrollDistance = 2f;
+    public static float minimumScrollDistance = 0.5f;
     private final Vector2 keyboardInput = new Vector2();
     private final Vector2 controllerInput = new Vector2();
     private final Vector2 touchInput = new Vector2();
@@ -382,7 +384,8 @@ public abstract class GameStage extends Stage {
             deckColors.skipToTheEnd();
             deckColors.setAlignment(Align.center);
             deckColors.setPosition(14, 44);
-            TextraLabel deckname = Controls.newTextraLabel(deck.getName());
+            // Textra reads square brackets as markup, and precon names carry set and year in brackets
+            TextraLabel deckname = Controls.newTextraLabel(deck.getName().replace("[", "[["));
             deckname.setAlignment(Align.center);
             deckname.setWrap(true);
             deckname.setWidth(80);
@@ -395,7 +398,7 @@ public abstract class GameStage extends Stage {
             dialog.getContentTable().add(group).height(100).width(100).center();
             dialog.getContentTable().row();
         } else {
-            TypingLabel label = Controls.newTypingLabel("[%120]" + Controls.colorIdToTypingString(DeckProxy.getColorIdentity(deck)).toUpperCase() + "\n[%]" + deck.getName());
+            TypingLabel label = Controls.newTypingLabel("[%120]" + Controls.colorIdToTypingString(DeckProxy.getColorIdentity(deck)).toUpperCase() + "\n[%]" + deck.getName().replace("[", "[["));
             label.skipToTheEnd();
             label.setAlignment(Align.center);
             dialog.getContentTable().add(label).align(Align.center);
@@ -495,6 +498,20 @@ public abstract class GameStage extends Stage {
     public void setWinner(boolean b, boolean a) {
     }
 
+    /** The saved world camera zoom, set by the World Scale setting and the mouse wheel. */
+    public static float getWorldZoom() {
+        float zoom = Config.instance().getSettingData().worldZoom;
+        return zoom <= 0 ? 1f : MathUtils.clamp(zoom, minimumScrollDistance, maximumScrollDistance);
+    }
+
+    /** Saves a mouse-wheel zoom, once on leaving rather than on every wheel step. */
+    public void saveWorldZoom() {
+        if (!zoomChanged)
+            return;
+        zoomChanged = false;
+        Config.instance().saveSettings();
+    }
+
     public void setBounds(float width, float height) {
         getViewport().setWorldSize(width, height);
     }
@@ -589,8 +606,13 @@ public abstract class GameStage extends Stage {
             }
         }
 
-        camera.position.x = Math.min(Math.max(Scene.getIntendedWidth() / 2f, player.pos().x), getViewport().getWorldWidth() - Scene.getIntendedWidth() / 2f);
-        camera.position.y = Math.min(Math.max(Scene.getIntendedHeight() / 2f, player.pos().y), getViewport().getWorldHeight() - Scene.getIntendedHeight() / 2f);
+        float halfWidth = Scene.getIntendedWidth() * camera.zoom / 2f;
+        float halfHeight = Scene.getIntendedHeight() * camera.zoom / 2f;
+        float mapWidth = getViewport().getWorldWidth();
+        float mapHeight = getViewport().getWorldHeight();
+        // a map smaller than the zoomed-out view is centred rather than pinned to one edge
+        camera.position.x = mapWidth < 2 * halfWidth ? mapWidth / 2 : MathUtils.clamp(player.pos().x, halfWidth, mapWidth - halfWidth);
+        camera.position.y = mapHeight < 2 * halfHeight ? mapHeight / 2 : MathUtils.clamp(player.pos().y, halfHeight, mapHeight - halfHeight);
 
         onActing(delta);
     }
@@ -706,6 +728,8 @@ public abstract class GameStage extends Stage {
             camera.zoom = minimumScrollDistance;
         if (camera.zoom > maximumScrollDistance)
             camera.zoom = maximumScrollDistance;
+        Config.instance().getSettingData().worldZoom = camera.zoom;
+        zoomChanged = true;
         return super.scrolled(amountX, amountY);
     }
 
@@ -784,6 +808,7 @@ public abstract class GameStage extends Stage {
 
     public void enter() {
         stop();
+        camera.zoom = getWorldZoom();
         if (!extraAnnouncement.isEmpty()) {
             showImageDialog(extraAnnouncement, null, this::clearExtraAnnouncement);
         }

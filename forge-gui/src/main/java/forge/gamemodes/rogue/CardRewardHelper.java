@@ -25,9 +25,6 @@ import java.util.stream.Collectors;
  */
 public class CardRewardHelper {
 
-    public static final int REROLL_BASE_COST = 2;
-    public static final int REROLL_COST_INCREMENT = 2;
-
     /**
      * Platform-agnostic callback for showing the card reward dialog.
      * Returns selected cards, or null if reroll was clicked.
@@ -39,33 +36,20 @@ public class CardRewardHelper {
                              String rerollLabel, int rerollCost, boolean rerollEnabled, int gold);
     }
 
-    /**
-     * Calculate reroll gold cost for a given paid reroll index (0-indexed).
-     */
-    public static int getRerollCost(int paidRerollIndex) {
-        return REROLL_BASE_COST + paidRerollIndex * REROLL_COST_INCREMENT;
-    }
-
-    /**
-     * Calculate gold cost of the next reroll, 0 while free ones are left.
-     */
-    public static int getRerollCost(int freeRerolls, int rerollCount) {
-        return rerollCount < freeRerolls ? 0 : getRerollCost(rerollCount - freeRerolls);
-    }
-
-    /**
-     * Build the reroll button label showing gold cost, or "Reroll (free)" if free.
-     */
-    public static String buildRerollLabel(int freeRerolls, int rerollCount) {
-        return "Reroll: " + getRerollCost(freeRerolls, rerollCount);
-    }
-
-    /**
-     * Check if the player can afford the next reroll.
-     */
-    public static boolean canAffordReroll(int freeRerolls, int rerollCount, int gold) {
-        if (rerollCount < freeRerolls) return true;
-        return gold >= getRerollCost(rerollCount - freeRerolls);
+    public static CardSelectionContext createCardSelectionContext(RogueRun run, int rerollCount,
+                                                                  boolean rerollAvailable) {
+        CardSelectionContext ctx = new CardSelectionContext();
+        ctx.maxRerolls = rerollAvailable ? 1 : 0;
+        RogueEffectComposite.INSTANCE.onCardSelection(ctx, run);
+        if (rerollAvailable) {
+            ctx.rerollCost = ctx.firstRerollFree && rerollCount == 0 ? 0 : 3;
+            int remainingRerolls = Math.max(0, ctx.maxRerolls - rerollCount);
+            Localizer localizer = Localizer.getInstance();
+            ctx.rerollLabel = ctx.rerollCost == 0
+                ? localizer.getMessage("lblRogueRerollsRemaining", remainingRerolls)
+                : localizer.getMessage("lblRoguePaidRerollsRemaining", remainingRerolls, ctx.rerollCost);
+        }
+        return ctx;
     }
 
     /**
@@ -82,10 +66,7 @@ public class CardRewardHelper {
         CardRewardContext rewardCtx = getRewardContext(cardRewardCtx, mythicOnly, matchRewardCtx);
         RogueEffectComposite.INSTANCE.onCardReward(rewardCtx, run);
 
-        CardSelectionContext selCtx = new CardSelectionContext();
-        RogueEffectComposite.INSTANCE.onCardSelection(selCtx, run);
-
-        List<PaperCard> chosenCards = chooseRewardCards(run, rogueDeck, dialog, mythicOnly, rewardCtx, selCtx,
+        List<PaperCard> chosenCards = chooseRewardCards(run, rogueDeck, dialog, mythicOnly, rewardCtx,
             customReward);
         applyChosenRewardCards(run, rogueDeck, chosenCards, customReward);
 
@@ -99,47 +80,36 @@ public class CardRewardHelper {
 
     private static List<PaperCard> chooseRewardCards(RogueRun run, RogueDeck rogueDeck, RewardDialog dialog,
                                                      boolean mythicOnly, CardRewardContext rewardCtx,
-                                                     CardSelectionContext selCtx, boolean customReward) {
+                                                     boolean customReward) {
         int maxPicks = rewardCtx.maxPicks;
-        int freeRerolls = customReward ? 0 : selCtx.freeRerolls;
         String title = getRewardTitle(rewardCtx, mythicOnly);
 
         List<PaperCard> chosenCards;
         int rerollCount = 0;
+        boolean rerollRequested;
         do {
+            CardSelectionContext selCtx = createCardSelectionContext(run, rerollCount, !customReward);
             List<PaperCard> rewardOptions = buildRewardOptions(run, rogueDeck, mythicOnly, rewardCtx, selCtx,
                 customReward);
             if (rewardOptions.isEmpty()) return ImmutableList.of();
             CodexHelper.recordCardRewardOptions(run, rewardOptions);
 
-            chosenCards = showRewardDialog(run, dialog, rewardOptions, maxPicks, freeRerolls, rerollCount, title,
-                customReward);
+            boolean rerollEnabled = selCtx.rerollLabel != null && rerollCount < selCtx.maxRerolls
+                && run.hasEnoughGold(selCtx.rerollCost);
+            chosenCards = dialog.show(title, rewardOptions, maxPicks, selCtx.rerollLabel, selCtx.rerollCost,
+                rerollEnabled, run.getCurrentGold());
             if (!customReward) {
                 rogueDeck.discardRewardOptions(rewardOptions);
             }
-            if (isPaidReroll(chosenCards, freeRerolls, rerollCount, customReward)) {
-                run.spendGold(getRerollCost(rerollCount - freeRerolls));
-            }
-            if (!customReward && chosenCards == null) {
+            rerollRequested = rerollEnabled && chosenCards == null;
+            if (rerollRequested) {
+                run.spendGold(selCtx.rerollCost);
                 rerollCount++;
+                RogueEffectComposite.INSTANCE.onCardOfferReroll(selCtx.rerollCost, run);
             }
-        } while (!customReward && chosenCards == null);
+        } while (rerollRequested);
 
         return chosenCards == null ? new ArrayList<>() : chosenCards;
-    }
-
-    private static List<PaperCard> showRewardDialog(RogueRun run, RewardDialog dialog, List<PaperCard> rewardOptions,
-                                                    int maxPicks, int freeRerolls, int rerollCount, String title,
-                                                    boolean customReward) {
-        String rerollLabel = customReward ? null : buildRerollLabel(freeRerolls, rerollCount);
-        boolean rerollEnabled = !customReward && canAffordReroll(freeRerolls, rerollCount, run.getCurrentGold());
-        return dialog.show(title, rewardOptions, maxPicks, rerollLabel, getRerollCost(freeRerolls, rerollCount), rerollEnabled,
-            run.getCurrentGold());
-    }
-
-    private static boolean isPaidReroll(List<PaperCard> chosenCards, int freeRerolls, int rerollCount,
-                                        boolean customReward) {
-        return !customReward && chosenCards == null && rerollCount >= freeRerolls;
     }
 
     private static List<PaperCard> buildRewardOptions(RogueRun run, RogueDeck rogueDeck, boolean mythicOnly,

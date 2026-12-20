@@ -1,11 +1,15 @@
 package forge.gamemodes.rogue;
 
+import forge.StaticData;
 import forge.deck.CardPool;
 import forge.deck.Deck;
 import forge.item.PaperCard;
+import forge.util.MyRandom;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.function.Predicate;
+import org.apache.commons.lang3.StringUtils;
 
 /**
  * Represents a Rogue Deck configuration: a Commander with a starting deck
@@ -20,6 +24,7 @@ public class RogueDeck {
     private CardPool discardedRewardPool;   // Shown reward cards that can return on reshuffle
     private String description;             // Flavor text for UI
     private String themeDescription;        // Theme/archetype (e.g., "Instants/Sorceries matter")
+    private String contributor;
     private int avatarIndex;                // Avatar image index
     private int sleeveIndex;                // Sleeve image index
     private String landEdition;             // Land edition code for basic lands in Deck Editor (optional)
@@ -42,6 +47,7 @@ public class RogueDeck {
         copy.discardedRewardPool.addAll(discardedRewardPool);
         copy.description = description;
         copy.themeDescription = themeDescription;
+        copy.contributor = contributor;
         copy.avatarIndex = avatarIndex;
         copy.sleeveIndex = sleeveIndex;
         copy.landEdition = landEdition;
@@ -70,6 +76,8 @@ public class RogueDeck {
         }
 
         List<PaperCard> allCards = poolToUse.toFlatList();
+        // the pool is read from a deck file by name, and a hidden card is still found by name
+        allCards.removeIf(StaticData.instance()::isHidden);
         if (allCards.isEmpty()) {
             return new ArrayList<>();
         }
@@ -79,7 +87,7 @@ public class RogueDeck {
 
         // Shuffle and take first 'count' cards
         List<PaperCard> result = new ArrayList<>(allCards);
-        java.util.Collections.shuffle(result);
+        Collections.shuffle(result, MyRandom.getRandom());
         return new ArrayList<>(result.subList(0, Math.min(count, result.size())));
     }
 
@@ -131,6 +139,14 @@ public class RogueDeck {
         return commanderCardName;
     }
 
+    public PaperCard getCommanderCard() {
+        List<PaperCard> commanders = startDeck.getCommanders();
+        return commanders.stream()
+            .filter(card -> card.getName().equals(commanderCardName))
+            .findFirst()
+            .orElseGet(() -> commanders.get(0));
+    }
+
     public void setCommanderCardName(String commanderCardName) {
         this.commanderCardName = commanderCardName;
     }
@@ -169,6 +185,14 @@ public class RogueDeck {
 
     public void setThemeDescription(String themeDescription) {
         this.themeDescription = themeDescription;
+    }
+
+    public String getContributor() {
+        return contributor;
+    }
+
+    public void setContributor(String contributor) {
+        this.contributor = StringUtils.stripToNull(contributor);
     }
 
     public int getAvatarIndex() {

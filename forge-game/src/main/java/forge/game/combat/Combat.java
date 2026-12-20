@@ -124,8 +124,7 @@ public class Combat {
         for (Table.Cell<Card, GameEntity, Integer> entry : combat.damageMap.get().cellSet()) {
             damageMap.get().put(map.map(entry.getRowKey()), map.map(entry.getColumnKey()), entry.getValue());
         }
-
-        attackConstraints = new AttackConstraints(this);
+        // attackConstraints is not built here: the copied game may not have its continuous effects applied yet
     }
 
     private boolean isRealCombat() {
@@ -137,6 +136,14 @@ public class Combat {
         attackableEntries.get().clear();
         // Create keys for all possible attack targets
         attackableEntries.get().addAll(CombatUtil.getAllPossibleDefenders(playerWhoAttacks));
+        refreshAttackConstraints();
+    }
+
+    /**
+     * Rebuilds only the attack constraints. Unlike {@link #initConstraints()} it keeps the possible defenders, so the
+     * existing combat assignments are not affected.
+     */
+    public final void refreshAttackConstraints() {
         attackConstraints = new AttackConstraints(this);
     }
 
@@ -204,6 +211,9 @@ public class Combat {
     }
 
     public final AttackConstraints getAttackConstraints() {
+        if (attackConstraints == null) { // a copied combat builds them when first needed
+            refreshAttackConstraints();
+        }
         return attackConstraints;
     }
     public final FCollectionView<GameEntity> getDefenders() {

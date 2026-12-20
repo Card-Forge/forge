@@ -21,6 +21,7 @@ import forge.game.zone.ZoneType;
  * Ring, planeswalkers and anything with counters stay.
  */
 public final class ParadoxOutcome {
+    static final String PARADOXICAL_OUTCOME = "Paradoxical Outcome";
     /** Fewer returned permanents than this and the spell is not worth its mana and a card. */
     static final int MIN_TARGETS = 4;
     /** The library must outlast the draw by this many cards. */
@@ -59,17 +60,27 @@ public final class ParadoxOutcome {
         }
         for (final SpellAbility sa : candidates) {
             final Card host = sa == null ? null : sa.getHostCard();
-            if (host == null || !sa.isSpell() || !host.isInZone(ZoneType.Hand) || sa.getApi() != ApiType.ChangeZone
+            // by card, not by the shape of the script: Life from the Loam and Scapegoat are ChangeZone spells to the hand too
+            if (host == null || !PARADOXICAL_OUTCOME.equals(host.getName())
+                    || !sa.isSpell() || !host.isInZone(ZoneType.Hand) || sa.getApi() != ApiType.ChangeZone
                     || !"Hand".equals(sa.getParamOrDefault("Destination", "")) || !sa.usesTargeting()
+                    || !"Battlefield".equals(sa.getParamOrDefault("Origin", ""))
                     || !sa.getParamOrDefault("ValidTgts", "").contains("YouCtrl")) {
-                continue;
+                continue; // Life from the Loam is also a ChangeZone to the hand aimed at "YouCtrl" cards: its cards are in the graveyard
             }
             sa.setActivatingPlayer(ai);
             sa.resetTargets();
+            final int max = sa.getTargetRestrictions().getMaxTargets(host, sa);
             for (final Card c : returned) {
-                sa.getTargets().add(c);
+                if (sa.getTargets().size() >= max) {
+                    break;
+                }
+                if (sa.canTarget(c)) { // whatever the card is, only what it can really target
+                    sa.getTargets().add(c);
+                }
             }
-            if (sa.canPlay() && ComputerUtilCost.canPayCost(sa, ai, false)) {
+            if (sa.getTargets().size() >= MIN_TARGETS && game.getStack().hasLegalTargeting(sa) && sa.canPlay()
+                    && ComputerUtilCost.canPayCost(sa, ai, false)) {
                 return sa;
             }
             sa.resetTargets();

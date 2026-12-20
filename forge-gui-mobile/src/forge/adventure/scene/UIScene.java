@@ -130,7 +130,7 @@ public class UIScene extends Scene {
         showDialog(errorDialog);
     }
 
-    private void requestTextInput(String text, KeyBoardDialog.ScreenKeyboardFinished e) {
+    protected void requestTextInput(String text, KeyBoardDialog.ScreenKeyboardFinished e) {
         KeyBoardDialog keyboardDialog=new KeyBoardDialog()
         {
             @Override
@@ -210,7 +210,7 @@ public class UIScene extends Scene {
     public UIScene(String uiFilePath) {
         textboxOpen = false;
         uiFile = uiFilePath;
-        stage = new Stage(new ScalingViewport(Scaling.stretch, getIntendedWidth(), getIntendedHeight()), Forge.getGraphics().getBatch()) {
+        stage = new Stage(new ScalingViewport(Scaling.stretch, getUIWidth(), getUIHeight()), Forge.getGraphics().getBatch()) {
             @Override
             public boolean keyUp(int keycode) {
                 keyReleased(keycode);
@@ -263,8 +263,11 @@ public class UIScene extends Scene {
         Dialog dialog = new Dialog(title == null ? "" : title, Controls.getSkin());
         textboxOpen = true;
 
-        if (label != null)
-            dialog.getContentTable().add(Controls.newTextraLabel(label).setWrap(wrap)).center().fill();
+        if (label != null) {
+            Cell<?> cell = dialog.getContentTable().add(Controls.newTextraLabel(label).setWrap(wrap)).center().fill();
+            if (wrap)
+                cell.width(stage.getWidth() * 0.6f);  // a wrapping label has no width of its own and collapses
+        }
 
         dialog.button(Controls.newTextButton(stringYes, runnableYes));
 
@@ -660,6 +663,7 @@ public class UIScene extends Scene {
 
     @Override
     public void enter() {
+        ui.fitToUICanvas();
         if (screenImage != null) {
             try {
                 if (Forge.lastPreview != null) {

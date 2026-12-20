@@ -13,6 +13,7 @@ import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.utils.Timer;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
+import forge.screens.match.views.VAffectedCardsDialog;
 import forge.animation.FlipOntoBattlefieldAnimation;
 import forge.game.ability.effects.FlipOntoBattlefieldEffect;
 import forge.screens.LoadingOverlay;
@@ -57,6 +58,7 @@ import forge.gamemodes.match.YieldMarker;
 import forge.gamemodes.net.NetworkGuiGame;
 import forge.gamemodes.match.HostedMatch;
 import forge.interfaces.IGameController;
+import forge.interfaces.IMacroSystem;
 import forge.gui.FThreads;
 import forge.gui.GuiBase;
 import forge.gui.util.SGuiChoose;
@@ -80,6 +82,8 @@ import forge.screens.match.views.VPlayerPanel;
 import forge.screens.match.views.VPlayerPanel.InfoTab;
 import forge.screens.match.views.VPrompt;
 import forge.screens.match.winlose.ViewWinLose;
+import forge.sound.SoundEffectType;
+import forge.sound.SoundSystem;
 import forge.toolbox.FButton;
 import forge.toolbox.FDisplayObject;
 import forge.toolbox.FOptionPane;
@@ -124,11 +128,13 @@ public class MatchController extends NetworkGuiGame {
 
     @Override
     protected void updateCurrentPlayer(final PlayerView player) {
-        for (final PlayerView other : getLocalPlayers()) {
-            if (!other.equals(player)) {
-                updatePromptForAwait(other);
+        FThreads.invokeInEdtNowOrLater(() -> {
+            for (final PlayerView other : getLocalPlayers()) {
+                if (!other.equals(player)) {
+                    updatePromptForAwait(other);
+                }
             }
-        }
+        });
     }
 
     private VDrawOfferDialog drawOfferDialog;
@@ -299,6 +305,15 @@ public class MatchController extends NetworkGuiGame {
         final VPrompt prompt = view.getPrompt(owner);
         final FButton btn1 = prompt.getBtnOk(), btn2 = prompt.getBtnCancel();
         prompt.setUndoAvailable(undoAvailable);
+        // during playback OK pauses or steps it and Cancel stops it, whatever the prompt is
+        final IMacroSystem macros = getGameController() == null ? null : getGameController().macros();
+        if (macros != null && macros.isReplaying()) {
+            btn1.setText(Forge.getLocalizer().getMessage(macros.isPaused() ? "lblMacroNextStepButton" : "lblMacroPause"));
+            btn2.setText(Forge.getLocalizer().getMessage("lblCancel"));
+            btn1.setEnabled(true);
+            btn2.setEnabled(true);
+            return;
+        }
         btn1.setText(label1);
         btn2.setText(label2);
         btn1.setEnabled(enable1);
@@ -337,6 +352,7 @@ public class MatchController extends NetworkGuiGame {
         FThreads.invokeInEdtLater(() -> runCoinWhenClear(() -> {
             try {
                 new CoinFlipOverlay(heads, caption, waitForTap, latch::countDown).show();
+                SoundSystem.instance.play(SoundEffectType.FlipCoin, SoundEffectType.FlipCoin.isSynced());
             } catch (RuntimeException e) {
                 latch.countDown();
             }
@@ -680,6 +696,7 @@ public class MatchController extends NetworkGuiGame {
     public void afterGameEnd() {
         super.afterGameEnd();
         FThreads.invokeInEdtNowOrLater(() -> {
+            DiceOverlay.getInstance().skipAll();
             CardZoom.resetForMatchEnd();
             Forge.back(true);
             if (Forge.disposeTextures)
@@ -742,6 +759,18 @@ public class MatchController extends NetworkGuiGame {
     }
 
     @Override
+    public boolean showPlanarDiceResult(final CardView source, final String message, final String title) {
+        if (DiceOverlay.getInstance().consumePlanarDiceAnimationStarted()) {
+            return true;
+        }
+        if (source != null) {
+            return confirm(source, message, true, List.of(Forge.getLocalizer().getMessage("lblOK")));
+        }
+        message(message, title);
+        return true;
+    }
+
+    @Override
     public void showErrorDialog(final String message, final String title) {
         SOptionPane.showErrorDialog(message, title);
     }
@@ -759,6 +788,18 @@ public class MatchController extends NetworkGuiGame {
     @Override
     public String showInputDialog(final String message, final String title, final FSkinProp icon, final String initialInput, final List<String> inputOptions, boolean isNumeric) {
         return SOptionPane.showInputDialog(message, title, icon, initialInput, inputOptions, isNumeric);
+    }
+
+    @Override
+    public boolean confirmWithCards(final CardView host, final List<CardView> affected, final String question, final boolean defaultIsYes, final List<String> options) {
+        final List<String> buttons = options.size() == 2 ? options
+                : List.of(Forge.getLocalizer().getMessage("lblYes"), Forge.getLocalizer().getMessage("lblNo"));
+        return new WaitCallback<Integer>() {
+            @Override
+            public void run() {
+                new VAffectedCardsDialog(host, affected, question, buttons, defaultIsYes ? 0 : 1, this).show();
+            }
+        }.invokeAndWait() == 0;
     }
 
     @Override
