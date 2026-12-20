@@ -87,10 +87,9 @@ public final class LobbyFormats {
     /** A legality format in the same shape as a game type. It is played as Constructed, so its life and match text are Constructed's. */
     static Format explained(final GameFormat format, final String heading) {
         final Localizer text = Localizer.getInstance();
-        final GameFormat.DeckRules rules = format.getDeckRules();
-        final int cards = rules.minMainDeckSize() > 0 ? rules.minMainDeckSize() : deckCards(GameType.Constructed);
+        final int cards = format.getMinMainDeckSize() > 0 ? format.getMinMainDeckSize() : deckCards(GameType.Constructed);
         final List<String> facts = new ArrayList<>();
-        if (rules.singleton()) {
+        if (format.isSingleton()) {
             facts.add(text.getMessage("lblWebFactSingleton"));
         }
         if (format.getMaxPoints() > 0) {
