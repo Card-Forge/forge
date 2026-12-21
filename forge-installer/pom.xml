@@ -92,6 +92,12 @@
             <version>${project.version}</version>
             <scope>compile</scope>
         </dependency>
+        <dependency>
+            <groupId>forge</groupId>
+            <artifactId>forge-launcher</artifactId>
+            <version>${project.version}</version>
+            <scope>compile</scope>
+        </dependency>
     </dependencies>
     <profiles>
         <profile>
@@ -190,6 +196,7 @@
                                             <fileset dir="${project.build.directory}/../../forge-gui-mobile-dev/target" includes="forge-gui-mobile-dev-${project.version}-jar-with-dependencies.jar" />
                                             <fileset dir="${project.build.directory}/../../forge-gui-mobile-dev/target/classes" includes="build.txt" />
                                         </copy>
+                                        <copy file="${project.build.directory}/../../forge-launcher/target/forge-launcher-${project.version}-jar-with-dependencies.jar" tofile="${project.build.directory}/${project.build.finalName}/forge-launcher.jar" />
                                         <mkdir dir="${project.build.directory}/${project.build.finalName}/res/cardsfolder" />
                                         <zip destfile="${project.build.directory}/${project.build.finalName}/res/cardsfolder/cardsfolder.zip" basedir="${basedir}/../forge-gui/res/cardsfolder" level="1" />
                                         <chmod file="${project.build.directory}/${project.build.finalName}/forge.sh" perm="a+rx" />
@@ -248,6 +255,10 @@
                                                 <exclude name="**/*.xcf" />
                                             </tarfileset>
                                         </tar>
+                                        <!-- updates fetch single files from these; a release with Android publishes Android's assets.zip instead -->
+                                        <zip destfile="${basedir}/target/assets.zip" basedir="${project.build.directory}/${project.build.finalName}" includes="res/**" excludes="**/*.xcf" level="1" />
+                                        <copy file="${project.build.directory}/${project.build.finalName}/res/cardsfolder/cardsfolder.zip" todir="${basedir}/target" />
+                                        <zip destfile="${basedir}/target/forge-clients.zip" basedir="${project.build.directory}/${project.build.finalName}" excludes="res/**,**/*.xcf" level="1" />
                                     </target>
                                 </configuration>
                                 <goals>

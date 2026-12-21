@@ -93,6 +93,7 @@ public abstract class GameLobby implements IHasGameType {
     }
 
     /** The format every deck must be legal in, or null when the lobby sets none. */
+    @Override
     public GameFormat getFormat() {
         final String name = data.getFormatName();
         return name == null ? null : FModel.getFormats().get(name);

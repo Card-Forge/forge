@@ -29,7 +29,7 @@ public class RogueCardPickScreen extends RogueScreen {
         this.question = question;
         this.cards = choice.shown();
         Localizer localizer = Localizer.getInstance();
-        grid = add(new RogueCardGrid(cards, picked::contains, this::toggle, choice.kind() == CardChoiceKind.REMOVE));
+        grid = add(new RogueCardGrid(cards, picked::contains, this::toggle, choice.kind() == CardChoiceKind.REMOVE, false));
         viewDeck = add(new RogueButton(localizer.getMessage("lblViewDeck"), null, RogueButton.State.NORMAL, this::viewDeck));
         clear = add(new RogueButton(localizer.getMessage("lblClearSelection"), null, RogueButton.State.NORMAL, () -> {
             picked.clear();

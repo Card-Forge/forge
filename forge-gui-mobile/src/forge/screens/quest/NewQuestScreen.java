@@ -252,7 +252,7 @@ public class NewQuestScreen extends FScreen {
 
         cbAllowUnlocks.setSelected(true);
 
-        for (PreconDeck preconDeck : QuestController.getPrecons()) {
+        for (PreconDeck preconDeck : QuestController.getAllShopPrecons()) {
             if (QuestController.getPreconDeals(preconDeck).getMinWins() > 0) {
                 continue;
             }
@@ -523,7 +523,7 @@ public class NewQuestScreen extends FScreen {
                 break;
 
             case Precon:
-                dckStartPool = QuestController.getPrecons().get(getSelectedPrecon()).getDeck();
+                dckStartPool = QuestController.getShopPrecon(getSelectedPrecon()).getDeck();
                 break;
 
             case Complete:

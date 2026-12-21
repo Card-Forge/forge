@@ -80,7 +80,11 @@ public enum CSubmenuGauntletContests implements ICDoc {
         if (gd.getUserDeck() != null) {
             userDeck = gd.getUserDeck();
         } else {
-            userDeck = view.getLstDecks().getPlayer().getDeck();
+            final RegisteredPlayer player = view.getLstDecks().getPlayer();
+            if (player == null) { // no deck selected
+                return;
+            }
+            userDeck = player.getDeck();
             gd.setUserDeck(userDeck);
         }
 

@@ -512,7 +512,7 @@ public class CardView extends GameEntityView {
     }
 
     public int getIntensity() {
-        return get (TrackableProperty.Intensity);
+        return get(TrackableProperty.Intensity);
     }
     void updateIntensity(Card c) {
         set(TrackableProperty.Intensity, c.getIntensity(true));

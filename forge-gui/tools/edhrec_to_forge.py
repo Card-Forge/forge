@@ -5,40 +5,18 @@ from __future__ import annotations
 
 import argparse
 import csv
-import html
 import json
 import re
 import random
 import sys
 import time
-import unicodedata
 from dataclasses import dataclass
-from html.parser import HTMLParser
 from pathlib import Path
-from typing import Iterable
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 
 BASE_URL = "https://edhrec.com"
-SECTION_HEADINGS = {
-    "New Cards",
-    "High Synergy Cards",
-    "Top Cards",
-    "Game Changers",
-    "Creatures",
-    "Instants",
-    "Sorceries",
-    "Utility Artifacts",
-    "Artifacts",
-    "Enchantments",
-    "Battles",
-    "Planeswalkers",
-    "Utility Lands",
-    "Mana Artifacts",
-    "Lands",
-    "Back to Top",
-}
 LAST_REQUEST_AT = 0.0
 SCRIPT_DIR = Path(__file__).resolve().parent
 RETRY_STATUS_CODES = {429, 500, 502, 503, 504}
@@ -78,20 +56,6 @@ class RawCardData:
     synergy: int | None
 
 
-class TextExtractor(HTMLParser):
-    def __init__(self) -> None:
-        super().__init__(convert_charrefs=True)
-        self.parts: list[str] = []
-
-    def handle_data(self, data: str) -> None:
-        text = " ".join(html.unescape(data).split())
-        if text:
-            self.parts.append(text)
-
-    def lines(self) -> list[str]:
-        return self.parts
-
-
 def wait_for_rate_limit(min_interval: float, jitter: float) -> None:
     global LAST_REQUEST_AT
     elapsed = time.monotonic() - LAST_REQUEST_AT
@@ -119,7 +83,6 @@ def fetch(url: str, cache_path: Path, refresh: bool, timeout: int, min_interval:
             with urlopen(request, timeout=timeout) as response:
                 LAST_REQUEST_AT = time.monotonic()
                 body = response.read().decode(response.headers.get_content_charset() or "utf-8", errors="replace")
-            cache_path.write_text(body, encoding="utf-8")
             return body
         except HTTPError as exc:
             LAST_REQUEST_AT = time.monotonic()
@@ -150,214 +113,60 @@ def parse_retry_after(value: str | None) -> float | None:
         return None
 
 
-def parse_json_text(text: str) -> dict | None:
-    try:
-        return json.loads(text)
-    except json.JSONDecodeError:
-        return None
-
-
-def extract_next_data(page: str) -> dict | None:
-    match = re.search(r'<script id="__NEXT_DATA__" type="application/json">(.*?)</script>', page, re.DOTALL)
+def extract_gallery(page: str) -> dict:
+    # Next.js can split the page data across several JSON-encoded script chunks.
+    decoder = json.JSONDecoder()
+    chunks = []
+    for match in re.finditer(r"self\.__next_f\.push\(\[1,\s*", page):
+        chunk, _ = decoder.raw_decode(page, match.end())
+        if not isinstance(chunk, str):
+            raise ValueError("invalid EDHREC page data")
+        chunks.append(chunk)
+    data = "".join(chunks)
+    match = re.search(r'"gallery"\s*:\s*(?=\{)', data)
     if not match:
-        return None
-    return parse_json_text(html.unescape(match.group(1)))
-
-
-def iter_cardlists(value: object) -> Iterable[dict]:
-    if isinstance(value, dict):
-        cardlists = value.get("cardlists")
-        if isinstance(cardlists, list):
-            for cardlist in cardlists:
-                if isinstance(cardlist, dict):
-                    yield cardlist
-        for child in value.values():
-            yield from iter_cardlists(child)
-    elif isinstance(value, list):
-        for child in value:
-            yield from iter_cardlists(child)
-
-
-def commanders_from_cardviews(cardviews: object) -> list[Commander]:
-    commanders: list[Commander] = []
-    if not isinstance(cardviews, list):
-        return commanders
-    for card in cardviews:
-        if not isinstance(card, dict):
-            continue
-        name = card.get("name")
-        rank = card.get("rank")
-        if not name or rank is None:
-            continue
-        slug = card.get("sanitized") or str(card.get("url", "")).removeprefix("/commanders/")
-        if not slug:
-            slug = slugify(name)
-        commanders.append(
-            Commander(
-                rank=int(rank),
-                name=name,
-                slug=slug,
-                decks=card.get("num_decks") or card.get("inclusion"),
-            )
-        )
-    return commanders
-
-
-def parse_commanders_from_json_payload(payload: dict, limit: int) -> tuple[list[Commander], str | None]:
-    commanders: list[Commander] = []
-    more = payload.get("more") if isinstance(payload.get("more"), str) else None
-
-    commanders.extend(commanders_from_cardviews(payload.get("cardviews")))
-
-    for cardlist in iter_cardlists(payload):
-        parsed = commanders_from_cardviews(cardlist.get("cardviews"))
-        if parsed:
-            commanders.extend(parsed)
-            if more is None and isinstance(cardlist.get("more"), str):
-                more = cardlist["more"]
-
-    deduped = {commander.rank: commander for commander in commanders}
-    result = [deduped[rank] for rank in sorted(deduped)[:limit]]
-    return result, more
-
-
-def visible_lines(page: str) -> list[str]:
-    parser = TextExtractor()
-    parser.feed(page)
-    return parser.lines()
-
-
-def slugify(name: str) -> str:
-    text = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode("ascii")
-    text = text.replace("//", " ")
-    text = text.replace("&", " and ")
-    text = re.sub(r"[^A-Za-z0-9]+", "-", text.lower())
-    return text.strip("-")
-
-
-def parse_deck_count(value: str) -> int:
-    value = value.replace(",", "").strip()
-    match = re.fullmatch(r"(\d+(?:\.\d+)?)([KkMm]?)", value)
-    if not match:
-        raise ValueError(value)
-    number = float(match.group(1))
-    suffix = match.group(2).lower()
-    if suffix == "k":
-        number *= 1_000
-    elif suffix == "m":
-        number *= 1_000_000
-    return int(round(number))
-
-
-def parse_commanders_from_html(page: str, limit: int) -> list[Commander]:
-    next_data = extract_next_data(page)
-    if next_data is not None:
-        commanders, _more = parse_commanders_from_json_payload(next_data, limit)
-        if commanders:
-            return commanders
-
-    lines = visible_lines(page)
-    commanders: list[Commander] = []
-    seen: set[int] = set()
-
-    for i, line in enumerate(lines):
-        match = re.fullmatch(r"Rank #(\d+)", line)
-        if not match:
-            continue
-        rank = int(match.group(1))
-        if rank in seen:
-            continue
-        name = previous_content_line(lines, i)
-        if not name or name in SECTION_HEADINGS:
-            continue
-        decks = None
-        if i + 1 < len(lines):
-            deck_match = re.fullmatch(r"([\d,.]+[KkMm]?) decks", lines[i + 1])
-            if deck_match:
-                decks = parse_deck_count(deck_match.group(1))
-        commanders.append(Commander(rank=rank, name=name, slug=slugify(name), decks=decks))
-        seen.add(rank)
-        if len(commanders) >= limit:
-            break
-
-    commanders.sort(key=lambda item: item.rank)
-    return commanders
-
-
-def previous_content_line(lines: list[str], index: int) -> str | None:
-    for j in range(index - 1, -1, -1):
-        candidate = lines[j].strip()
-        if candidate and not candidate.endswith("decks"):
-            return candidate
-    return None
-
-
-def commander_page_urls(page_number: int) -> Iterable[str]:
-    if page_number == 1:
-        yield f"{BASE_URL}/commanders"
-    else:
-        yield f"{BASE_URL}/commanders?page={page_number}"
-        yield f"{BASE_URL}/commanders/{page_number}"
-        yield f"{BASE_URL}/commanders?p={page_number}"
-
-
-def more_json_urls(path: str) -> Iterable[str]:
-    normalized = path.lstrip("/")
-    yield f"https://json-cloudflare.edhrec.com/pages/{normalized}"
-    yield f"https://json.edhrec.com/pages/{normalized}"
-    yield f"{BASE_URL}/{normalized}"
+        raise ValueError("missing EDHREC gallery data")
+    gallery, _ = decoder.raw_decode(data, match.end())
+    if not isinstance(gallery.get("recs"), list) or not all(isinstance(card, dict) for card in gallery["recs"]):
+        raise ValueError("invalid EDHREC recommendations")
+    return gallery
 
 
 def scrape_commanders(args: argparse.Namespace) -> list[Commander]:
-    by_rank: dict[int, Commander] = {}
-    more: str | None = None
-
-    cache_path = args.cache_dir / "commanders" / "commanders.html"
-    page = fetch(f"{BASE_URL}/commanders", cache_path, args.refresh, args.timeout, args.min_interval, args.jitter, args.retries)
-    next_data = extract_next_data(page)
-    if next_data is not None:
-        parsed, more = parse_commanders_from_json_payload(next_data, args.limit_commanders)
-    else:
-        parsed = parse_commanders_from_html(page, args.limit_commanders)
-    for commander in parsed:
-        by_rank.setdefault(commander.rank, commander)
-
-    if args.verbose:
-        print(f"commander page 1: +{len(parsed)}, total {len(by_rank)}", file=sys.stderr)
-
-    page_number = 2
-    while more and len(by_rank) < args.limit_commanders and page_number <= args.max_commander_pages:
-        page_added = 0
-        payload = None
-        for url in more_json_urls(more):
-            cache_name = re.sub(r"[^A-Za-z0-9]+", "_", more).strip("_")
-            cache_path = args.cache_dir / "commanders" / f"{cache_name}.json"
-            try:
-                text = fetch(url, cache_path, args.refresh, args.timeout, args.min_interval, args.jitter, args.retries)
-            except (HTTPError, URLError, TimeoutError) as exc:
-                if args.verbose:
-                    print(f"warning: cannot fetch {url}: {exc}", file=sys.stderr)
+    by_slug: dict[str, Commander] = {}
+    for page_number in range(1, args.max_commander_pages + 1):
+        url = f"{BASE_URL}/commanders"
+        cache_name = "commanders.html"
+        if page_number > 1:
+            url += f"?page={page_number}"
+            cache_name = f"commanders_{page_number}.html"
+        cache_path = args.cache_dir / "commanders" / cache_name
+        page = fetch(url, cache_path, args.refresh, args.timeout, args.min_interval, args.jitter, args.retries)
+        try:
+            gallery = extract_gallery(page)
+        except ValueError as exc:
+            raise SystemExit(f"Cannot parse {url}: {exc}. Raw TSV left unchanged.") from exc
+        previous_count = len(by_slug)
+        for card in gallery["recs"]:
+            name = card.get("name")
+            slug = card.get("slugOverride") or card.get("cardId")
+            if not name or not slug or card.get("rank") is None:
                 continue
-            payload = parse_json_text(text)
-            if payload is not None:
-                break
+            partner = card.get("partnerRef")
+            if isinstance(partner, dict) and partner.get("name"):
+                name = f"{name} // {partner['name']}"
+            rank = int(card["rank"])
+            by_slug.setdefault(slug, Commander(rank, name, slug, card.get("numDecks")))
 
-        if payload is None:
-            break
-
-        parsed, more = parse_commanders_from_json_payload(payload, args.limit_commanders)
-        for commander in parsed:
-            if commander.rank not in by_rank:
-                by_rank[commander.rank] = commander
-                page_added += 1
-
+        page_added = len(by_slug) - previous_count
+        if page_added and (args.refresh or not cache_path.exists()):
+            cache_path.write_text(page, encoding="utf-8")
         if args.verbose:
-            print(f"commander page {page_number}: +{page_added}, total {len(by_rank)}", file=sys.stderr)
-        if page_added == 0:
+            print(f"commander page {page_number}: +{page_added}, total {len(by_slug)}", file=sys.stderr)
+        if not page_added or len(by_slug) >= args.limit_commanders or page_number >= gallery.get("paginationTotal", 1):
             break
-        page_number += 1
 
-    return [by_rank[rank] for rank in sorted(by_rank)[: args.limit_commanders]]
+    return sorted(by_slug.values(), key=lambda commander: commander.rank)[: args.limit_commanders]
 
 
 def read_existing_rows(path: Path) -> list[RawCardData]:
@@ -403,105 +212,46 @@ def parse_card_data(commander: Commander, page: str, per_commander_limit: int) -
     if per_commander_limit <= 0:
         return []
 
-    next_data = extract_next_data(page)
-    if next_data is not None:
-        rows = parse_card_data_from_json_payload(commander, next_data, per_commander_limit)
-        if rows:
-            return rows
-
-    lines = visible_lines(page)
+    gallery = extract_gallery(page)
+    sections = {category["slug"]: category["label"] for category in gallery.get("categories", [])}
     rows: list[RawCardData] = []
     seen_cards: set[str] = set()
-    inclusion_re = re.compile(r"(\d+(?:\.\d+)?)%inclusion\s+([\d,.]+[KkMm]?) decks(?:\s+([\d,.]+[KkMm]?) decks)?")
-    synergy_re = re.compile(r"(-?\d+)%\s*synergy")
-    current_section: str | None = None
+    for card in gallery["recs"]:
+        name = card.get("name")
+        if not name or name == commander.name or name in seen_cards:
+            continue
 
-    for i, line in enumerate(lines):
-        if line in SECTION_HEADINGS:
-            current_section = line
+        included = card.get("numDecks")
+        eligible = card.get("potentialDecks")
+        if included is None:
             continue
-        match = inclusion_re.fullmatch(line)
-        if not match:
-            continue
-        card = previous_content_line(lines, i)
-        if not card or card in SECTION_HEADINGS or card == commander.name or card in seen_cards:
-            continue
-        try:
-            included_decks = parse_deck_count(match.group(2))
-            eligible_decks = parse_deck_count(match.group(3)) if match.group(3) else None
-        except ValueError:
-            continue
-        synergy = None
-        for lookahead in lines[i + 1 : i + 4]:
-            synergy_match = synergy_re.fullmatch(lookahead)
-            if synergy_match:
-                synergy = int(synergy_match.group(1))
-                break
+
+        included_decks = int(included)
+        eligible_decks = int(eligible) if eligible is not None else None
+        inclusion_percent = None
+        if eligible_decks:
+            inclusion_percent = round((included_decks / eligible_decks) * 100.0, 4)
+
+        synergy = card.get("synergy")
+        synergy_percent = round(float(synergy) * 100) if synergy is not None else None
+
         rows.append(
             RawCardData(
                 commander_rank=commander.rank,
                 commander=commander.name,
                 commander_slug=commander.slug,
                 commander_decks=commander.decks,
-                card=card,
-                section=current_section,
+                card=name,
+                section=sections.get(card.get("category")),
                 included_decks=included_decks,
                 eligible_decks=eligible_decks,
-                inclusion=float(match.group(1)),
-                synergy=synergy,
+                inclusion=inclusion_percent,
+                synergy=synergy_percent,
             )
         )
-        seen_cards.add(card)
+        seen_cards.add(name)
         if len(rows) >= per_commander_limit:
-            break
-
-    return rows
-
-
-def parse_card_data_from_json_payload(commander: Commander, payload: dict, per_commander_limit: int) -> list[RawCardData]:
-    rows: list[RawCardData] = []
-    seen_cards: set[str] = set()
-
-    for cardlist in iter_cardlists(payload):
-        section = cardlist.get("header") if isinstance(cardlist.get("header"), str) else None
-        for card in cardlist.get("cardviews", []):
-            if not isinstance(card, dict):
-                continue
-            name = card.get("name")
-            if not name or name == commander.name or name in seen_cards:
-                continue
-
-            included = card.get("num_decks") or card.get("inclusion")
-            eligible = card.get("potential_decks")
-            if included is None:
-                continue
-
-            included_decks = int(included)
-            eligible_decks = int(eligible) if eligible is not None else None
-            inclusion_percent = None
-            if eligible_decks:
-                inclusion_percent = round((included_decks / eligible_decks) * 100.0, 4)
-
-            synergy = card.get("synergy")
-            synergy_percent = round(float(synergy) * 100) if synergy is not None else None
-
-            rows.append(
-                RawCardData(
-                    commander_rank=commander.rank,
-                    commander=commander.name,
-                    commander_slug=commander.slug,
-                    commander_decks=commander.decks,
-                    card=name,
-                    section=section,
-                    included_decks=included_decks,
-                    eligible_decks=eligible_decks,
-                    inclusion=inclusion_percent,
-                    synergy=synergy_percent,
-                )
-            )
-            seen_cards.add(name)
-            if len(rows) >= per_commander_limit:
-                return rows
+            return rows
 
     return rows
 
@@ -542,7 +292,16 @@ def scrape_card_data(
         except (HTTPError, URLError, TimeoutError) as exc:
             print(f"warning: cannot fetch {commander.name} at {url}: {exc}", file=sys.stderr)
             continue
-        rows = parse_card_data(commander, page, args.cards_per_commander)
+        try:
+            rows = parse_card_data(commander, page, args.cards_per_commander)
+        except (ValueError, KeyError, TypeError) as exc:
+            print(f"warning: cannot parse {commander.name} at {url}: {exc}", file=sys.stderr)
+            continue
+        if not rows:
+            print(f"warning: no cards for {commander.name} at {url}", file=sys.stderr)
+            continue
+        if args.refresh or not cache_path.exists():
+            cache_path.write_text(page, encoding="utf-8")
         added = 0
         for row in rows:
             key = (row.commander_slug, row.card)
@@ -610,13 +369,14 @@ def parse_args() -> argparse.Namespace:
 def main() -> None:
     args = parse_args()
     commanders = scrape_commanders(args)
+    if not commanders:
+        raise SystemExit("Found no EDHREC commanders. Raw TSV left unchanged.")
     if len(commanders) < args.limit_commanders:
-        print(
-            f"warning: found {len(commanders)} commanders; EDHREC may require a browser API path for ranks beyond the HTML pages",
-            file=sys.stderr,
-        )
+        print(f"warning: found {len(commanders)} of {args.limit_commanders} requested commanders", file=sys.stderr)
     existing_rows = [] if args.no_resume or args.refresh else read_existing_rows(args.output)
     rows = scrape_card_data(args, commanders, existing_rows)
+    if not rows:
+        raise SystemExit("Found no EDHREC card data. Raw TSV left unchanged.")
     write_tsv(args.output, rows)
     print(f"Wrote raw TSV: {args.output} ({len(rows)} rows)", file=sys.stderr)
 

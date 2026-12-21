@@ -15,6 +15,8 @@ import forge.itemmanager.CardManager;
 import forge.itemmanager.ItemManagerConfig;
 import forge.localinstance.achievements.RogueCommanderAchievements;
 import forge.menu.FDropDownMenu;
+import forge.sound.SoundEffectType;
+import forge.sound.SoundSystem;
 import forge.toolbox.FDisplayObject;
 import forge.toolbox.FLabel;
 import forge.toolbox.FOptionPane;
@@ -74,18 +76,20 @@ public class RogueDeckEditor extends FDeckEditor {
     }
 
     private final class RogueHeader extends DeckHeader {
-        private final FLabel credits = add(new FLabel.Builder().icon(FSkinImage.CARD_IMAGE).font(FSkinFont.get(16)).build());
+        private final FLabel credits = add(new FLabel.Builder().icon(FSkinImage.CARD_IMAGE).font(FSkinFont.get(14)).build());
         private final FLabel undo = add(new FLabel.ButtonBuilder().text(Localizer.getInstance().getMessage("lblUndo"))
             .font(FSkinFont.get(14)).command(e -> undoLast()).build());
 
+        private RogueHeader() {
+            btnMoreOptions.setVisible(false);
+        }
+
         @Override
         protected List<FDisplayObject> layoutHeaderElements(float height, float availableWidth) {
-            List<FDisplayObject> out = super.layoutHeaderElements(height, availableWidth);
-            undo.setSize(height * 2, height);
-            out.add(undo);
-            credits.setSize(height * 1.6f, height);
-            out.add(credits);
-            return out;
+            undo.setSize(Math.min(height * 2, availableWidth / 4), height);
+            float creditsWidth = credits.getFont().getBounds(credits.getText()).width + height;
+            credits.setSize(Math.min(creditsWidth, (availableWidth - undo.getWidth()) / 2), height);
+            return List.of(undo, credits);
         }
     }
 
@@ -132,9 +136,19 @@ public class RogueDeckEditor extends FDeckEditor {
 
     private void refreshHeader() {
         RogueHeader header = (RogueHeader) deckHeader;
-        header.credits.setText(String.valueOf(run.getRemovalCredits()));
+        header.credits.setText(Localizer.getInstance().getMessage("lblRogueRemovals") + ": " + run.getRemovalCredits());
         header.undo.setEnabled(edits.canUndo());
         header.revalidate();
+    }
+
+    private int mainDeckSize() {
+        return run.getCurrentDeck().getMain().countAll();
+    }
+
+    private void playCardMoveSound(int previousSize, SoundEffectType sound) {
+        if (mainDeckSize() != previousSize) {
+            SoundSystem.instance.play(sound, sound.isSynced());
+        }
     }
 
     private MainPage mainPage() {
@@ -162,7 +176,7 @@ public class RogueDeckEditor extends FDeckEditor {
         refreshHeader();
     }
 
-    /** Only the run's own basic lands can be added, from their page. */
+    /** The generic land picker would allow prints outside the run's catalog. */
     @Override
     protected boolean allowAddBasic() {
         return false;
@@ -186,21 +200,34 @@ public class RogueDeckEditor extends FDeckEditor {
         }
 
         @Override
+        public void refresh() {
+            cardManager.setWantUnique(false);
+            super.refresh();
+        }
+
+        @Override
         public void moveCard(PaperCard card, CardManagerPage destination, int qty) {
+            RogueDeckEditor editor = holder.editor;
+            int previousSize = editor.mainDeckSize();
             super.moveCard(card, destination, qty);
-            holder.editor.edits.added(List.of(new AbstractMap.SimpleImmutableEntry<>(card, qty)));
-            holder.editor.refreshHeader();
+            editor.edits.added(List.of(new AbstractMap.SimpleImmutableEntry<>(card, qty)));
+            editor.playCardMoveSound(previousSize, SoundEffectType.Draw);
+            editor.refreshHeader();
         }
 
         @Override
         public void moveCards(Iterable<Entry<PaperCard, Integer>> cards, CardManagerPage destination) {
+            RogueDeckEditor editor = holder.editor;
+            int previousSize = editor.mainDeckSize();
             super.moveCards(cards, destination);
-            holder.editor.edits.added(cards);
-            holder.editor.refreshHeader();
+            editor.edits.added(cards);
+            editor.playCardMoveSound(previousSize, SoundEffectType.Draw);
+            editor.refreshHeader();
         }
 
         @Override
-        protected void addCommanderItems(FDropDownMenu menu, PaperCard card) {
+        protected void buildMenu(FDropDownMenu menu, PaperCard card) {
+            addMoveCardMenuItem(menu, card, this, holder.editor.getMainDeckPage());
         }
     }
 
@@ -228,11 +255,14 @@ public class RogueDeckEditor extends FDeckEditor {
         public void moveCard(PaperCard card, CardManagerPage destination, int qty) {
             int amount = Math.min(cardManager.getItemCount(card), qty);
             RogueDeckEditor editor = holder.editor;
+            int previousSize = editor.mainDeckSize();
             String refusal = editor.edits.remove(List.of(new AbstractMap.SimpleImmutableEntry<>(card, amount)),
                 () -> super.moveCard(card, destination, amount));
             if (refusal != null) {
                 FOptionPane.showMessageDialog(refusal, Localizer.getInstance().getMessage("lblRogueRemovalLimitReached"),
                     FOptionPane.WARNING_ICON);
+            } else {
+                editor.playCardMoveSound(previousSize, SoundEffectType.FlipCard);
             }
             editor.refreshHeader();
         }
@@ -240,17 +270,24 @@ public class RogueDeckEditor extends FDeckEditor {
         @Override
         public void moveCards(Iterable<Entry<PaperCard, Integer>> cards, CardManagerPage destination) {
             RogueDeckEditor editor = holder.editor;
+            int previousSize = editor.mainDeckSize();
             String refusal = editor.edits.remove(cards, () -> super.moveCards(cards, destination));
             if (refusal != null) {
                 FOptionPane.showMessageDialog(refusal, Localizer.getInstance().getMessage("lblRogueRemovalLimitReached"),
                     FOptionPane.WARNING_ICON);
+            } else {
+                editor.playCardMoveSound(previousSize, SoundEffectType.FlipCard);
             }
             editor.refreshHeader();
         }
 
-        /** The run's commander cannot be changed. */
         @Override
-        protected void addCommanderItems(FDropDownMenu menu, PaperCard card) {
+        protected void buildMenu(FDropDownMenu menu, PaperCard card) {
+            CardManagerPage lands = getCardSourcePage();
+            if (card.getRules().getType().isBasicLand()) {
+                addMoveCardMenuItem(menu, card, lands, this);
+            }
+            addMoveCardMenuItem(menu, card, this, lands);
         }
     }
 
