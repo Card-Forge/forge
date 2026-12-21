@@ -4,6 +4,7 @@ import com.google.common.collect.*;
 import forge.LobbyPlayer;
 import forge.ai.AIOption;
 import forge.ai.LobbyPlayerAi;
+import forge.GameCommand;
 import forge.card.CardRarity;
 import forge.card.CardRules;
 import forge.card.CardType;
@@ -37,6 +38,7 @@ import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 public class GameCopier {
@@ -466,9 +468,8 @@ public class GameCopier {
                 final Card origSource = m.getSourceCard() == null ? null : origGame.findById(m.getSourceCard().getId());
                 final Card newSource = origSource == null ? null : cardMap.get(origSource);
                 final Player newOwner = m.getPlayer() == null ? null : playerMap.get(m.getPlayer());
-                final AbilityManaPart newPart = m.getManaAbility() == null ? null : copiedManaPart(m.getManaAbility(), origSource, newSource);
-                if ((m.getSourceCard() != null && newSource == null) || (m.getManaAbility() != null && newPart == null)
-                        || (m.getPlayer() != null && newOwner == null)) {
+                final AbilityManaPart newPart = m.getManaAbility() == null || newSource == null ? null : m.getManaAbility().copyForGameCopy(newSource);
+                if ((m.getSourceCard() != null && newSource == null) || (m.getPlayer() != null && newOwner == null)) {
                     // sharing the original's mana would let the copy spend it in the real game
                     issues.add("unmapped-mana");
                     continue;
@@ -478,28 +479,7 @@ public class GameCopier {
         }
     }
 
-    private static AbilityManaPart copiedManaPart(AbilityManaPart part, Card origSource, Card newSource) {
-        if (origSource == null || newSource == null) {
-            return null;
-        }
-        // the same part of the same ability of the card, the parts of sub-abilities included
-        final List<SpellAbility> origAbilities = Lists.newArrayList(abilitiesOfAllStates(origSource));
-        final List<SpellAbility> newAbilities = Lists.newArrayList(abilitiesOfAllStates(newSource));
-        for (int i = 0; i < origAbilities.size() && i < newAbilities.size(); i++) {
-            final List<AbilityManaPart> origParts = origAbilities.get(i).getAllManaParts();
-            final List<AbilityManaPart> newParts = newAbilities.get(i).getAllManaParts();
-            for (int k = 0; k < origParts.size() && k < newParts.size(); k++) {
-                if (origParts.get(k) == part) {
-                    return newParts.get(k);
-                }
-            }
-        }
-        // mana made by a copy of the ability (a spell on the stack is one) has no counterpart on the card: what it
-        // restricts and adds is all in the part, so a part of the new card with the same settings does the same
-        return new AbilityManaPart(newSource, part);
-    }
-
-    // an effect card that ends with the turn in the game must end with it in the copy, nothing else carries that over
+    // an effect card that ends with the turn, or when its host leaves, in the game must do so in the copy too: nothing else carries that over
     private void copyEffectExpiry(final Game newGame) {
         for (Player p : newGame.getPlayers()) {
             for (final Card eff : new ArrayList<>(p.getCardsIn(ZoneType.Command))) {
@@ -507,15 +487,73 @@ public class GameCopier {
                 if (duration.isEmpty()) {
                     continue;
                 }
-                if (duration.equals("EndOfTurn") || duration.equals("UntilEndOfTurn") || duration.equals("End")
-                        || duration.equals("UntilHostLeavesPlayOrEOT")) {
-                    newGame.getEndOfTurn().addUntil(() -> newGame.getAction().exileEffect(eff));
+                final GameCommand end = () -> newGame.getAction().exileEffect(eff);
+                final Card host = eff.getEffectSource();
+                if (duration.equals("EndOfTurn") || duration.equals("UntilEndOfTurn") || duration.equals("End")) {
+                    newGame.getEndOfTurn().addUntil(end);
+                } else if (duration.equals("UntilEndOfCombat")) {
+                    newGame.getEndOfCombat().addUntil(end);
+                } else if (duration.startsWith("UntilHostLeavesPlay") && host != null) {
+                    host.addLeavesPlayCommand(end);
+                    if (duration.equals("UntilHostLeavesPlayOrEOT")) {
+                        newGame.getEndOfTurn().addUntil(end);
+                    } else if (duration.equals("UntilHostLeavesPlayOrEndOfCombat")) {
+                        newGame.getEndOfCombat().addUntil(end);
+                    } else if (!duration.equals("UntilHostLeavesPlay")) {
+                        issues.add("unsupported-effect-duration");
+                    }
                 } else {
                     issues.add("unsupported-effect-duration");
                 }
             }
         }
     }
+
+    // how often the abilities of a card ran this turn and this game, so that a limit of once each turn still holds
+    private void copyActivationHistory(final Card orig, final Card copy) {
+        if (orig.getAbilityActivatedThisTurn().isEmpty() && orig.getAbilityActivatedThisGame().isEmpty()
+                && orig.getAbilityResolvedThisTurn().isEmpty()) {
+            return;
+        }
+        final Map<SpellAbility, SpellAbility> counterparts = new IdentityHashMap<>();
+        final List<SpellAbility> origAbilities = Lists.newArrayList(orig.getAllSpellAbilities());
+        final List<SpellAbility> newAbilities = Lists.newArrayList(copy.getAllSpellAbilities());
+        for (int i = 0; i < origAbilities.size() && i < newAbilities.size(); i++) {
+            counterparts.put(origAbilities.get(i), newAbilities.get(i));
+        }
+        final List<Trigger> origTriggers = Lists.newArrayList(orig.getTriggers());
+        final List<Trigger> newTriggers = Lists.newArrayList(copy.getTriggers());
+        for (int i = 0; i < origTriggers.size() && i < newTriggers.size(); i++) {
+            final SpellAbility executed = origTriggers.get(i).getOverridingAbility();
+            final SpellAbility copiedExecuted = newTriggers.get(i).getOverridingAbility();
+            if (executed != null && copiedExecuted != null) {
+                counterparts.put(executed, copiedExecuted);
+            }
+        }
+        copyActivations(orig.getAbilityActivatedThisTurn(), copy.getAbilityActivatedThisTurn(), counterparts);
+        copyActivations(orig.getAbilityActivatedThisGame(), copy.getAbilityActivatedThisGame(), counterparts);
+        copyActivations(orig.getAbilityResolvedThisTurn(), copy.getAbilityResolvedThisTurn(), counterparts);
+    }
+
+    private void copyActivations(final ActivationTable from, final ActivationTable to, final Map<SpellAbility, SpellAbility> counterparts) {
+        for (Table.Cell<SpellAbility, Optional<StaticAbility>, Multiset<Player>> cell : from.cellSet()) {
+            final SpellAbility newSa = counterparts.get(cell.getRowKey());
+            // an ability that another card's static ability granted would need that static mapped too
+            if (newSa == null || cell.getColumnKey().isPresent()) {
+                issues.add("unsupported-activation-history");
+                continue;
+            }
+            final Multiset<Player> activators = HashMultiset.create();
+            for (Multiset.Entry<Player> e : cell.getValue().entrySet()) {
+                final Player mapped = playerMap.get(e.getElement());
+                if (mapped != null) {
+                    activators.add(mapped, e.getCount());
+                }
+            }
+            to.put(newSa, Optional.empty(), activators);
+        }
+    }
+
 
     // storm counts and "second spell this turn" conditions read the spells cast this turn
     private void copySpellsCastThisTurn(Game newGame) {
@@ -859,6 +897,8 @@ public class GameCopier {
                 }
             }
         }
+
+        copyActivationHistory(c, newCard);
 
         if (zone == ZoneType.Stack) {
             newGame.getStackZone().add(newCard);

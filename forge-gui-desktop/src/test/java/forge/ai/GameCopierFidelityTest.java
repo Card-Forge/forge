@@ -14,6 +14,8 @@ import forge.game.Game;
 import forge.game.card.Card;
 import forge.game.card.CounterEnumType;
 import forge.game.card.CounterType;
+import forge.card.GamePieceType;
+import forge.game.spellability.AbilityManaPart;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
 import forge.game.zone.ZoneType;
@@ -314,5 +316,71 @@ public class GameCopierFidelityTest extends AITest {
 
         final Game copyOfCopy = new GameCopier(copy).makeCopy();
         AssertJUnit.assertEquals("the mana of the copy is copied too", 3, copyOfCopy.getPlayers().get(1).getManaPool().totalMana());
+    }
+
+    @Test
+    public void aManaPartKeepsTheRestrictionAddedWhilePlaying() {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        final Card ritual = addCardToZone("Dark Ritual", ai, ZoneType.Hand);
+        final AbilityManaPart part = ritual.getFirstSpellAbility().getManaPart();
+        part.setExtraManaRestriction("Spell.Creature");
+
+        final Card other = addCard("Grizzly Bears", ai);
+        final AbilityManaPart copied = part.copyForGameCopy(other);
+        AssertJUnit.assertEquals("Spell.Creature", copied.getExtraManaRestriction());
+        AssertJUnit.assertSame(other, copied.getSourceCard());
+    }
+
+    @Test
+    public void anAbilityLimitedToOnceEachTurnCannotRunAgainInTheCopy() {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        final Card avizoa = addCard("Avizoa", ai);
+        final SpellAbility pump = activatedAbility(avizoa);
+        pump.setActivatingPlayer(ai);
+        AssertJUnit.assertTrue(ComputerUtil.playStack(pump, ai, game));
+        game.getStack().resolveStack();
+        pump.setActivatingPlayer(ai);
+        AssertJUnit.assertFalse("the limit holds in the game", pump.canPlay());
+
+        final GameCopier copier = new GameCopier(game);
+        final Game copy = copier.makeCopy();
+        final SpellAbility copiedPump = activatedAbility(copier.find(avizoa));
+        copiedPump.setActivatingPlayer(copy.getPlayers().get(1));
+        AssertJUnit.assertFalse("and in the copy", copiedPump.canPlay());
+        final List<String> differences = CopyEquivalence.diff(game, copy, copier);
+        AssertJUnit.assertTrue("the copy differs:\n" + describe(differences), differences.isEmpty());
+    }
+
+    @Test
+    public void anEffectEndsWhenItsHostLeavesPlayInTheCopy() {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        final Card host = addCard("Grizzly Bears", ai);
+        final Card effect = new Card(game.nextCardId(), null, game);
+        effect.setGamePieceType(GamePieceType.EFFECT);
+        effect.setOwner(ai);
+        effect.setName("Test Effect");
+        effect.setEffectSource(host);
+        effect.setSVar("EffectDuration", "UntilHostLeavesPlayOrEOT");
+        ai.getZone(ZoneType.Command).add(effect);
+
+        final GameCopier copier = new GameCopier(game);
+        final Game copy = copier.makeCopy();
+        final Player copyAi = copy.getPlayers().get(1);
+        AssertJUnit.assertEquals(1, copyAi.getCardsIn(ZoneType.Command).size());
+        copy.getAction().exile(copier.find(host), null, null);
+        AssertJUnit.assertEquals("the effect goes with its host", 0, copyAi.getCardsIn(ZoneType.Command).size());
+    }
+
+    // the first spell ability of a creature is casting it: the ability to activate is the one with a cost
+    private static SpellAbility activatedAbility(final Card card) {
+        for (final SpellAbility sa : card.getAllSpellAbilities()) {
+            if (sa.isActivatedAbility() && !sa.isManaAbility()) {
+                return sa;
+            }
+        }
+        throw new AssertionError("no activated ability on " + card);
     }
 }

@@ -227,6 +227,8 @@ public final class SimAudit {
                     sb.append("\nSIMAUDIT-EXAMPLE ").append(e.getKey()).append(": ").append(text);
                 }
             }
+            // a clean report is not a proof of equivalence: this is what was not compared
+            sb.append("\nSIMAUDIT-UNVERIFIED ").append(CopyEquivalence.UNCHECKED);
             return sb.toString();
         }
     }

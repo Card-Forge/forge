@@ -1,12 +1,14 @@
 package forge.ai.simulation;
 
 import com.google.common.collect.Multiset;
+import com.google.common.collect.Table;
 import forge.card.CardStateName;
 import forge.game.CardTraitBase;
 import forge.game.Game;
 import forge.game.GameEntity;
 import forge.game.GameObject;
 import forge.game.card.Card;
+import forge.game.card.ActivationTable;
 import forge.game.card.CardState;
 import forge.game.card.CounterType;
 import forge.game.combat.Combat;
@@ -14,9 +16,11 @@ import forge.game.keyword.KeywordInterface;
 import forge.game.mana.Mana;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
+import forge.game.spellability.AbilityManaPart;
 import forge.game.spellability.OptionalCost;
 import forge.game.spellability.SpellAbilityStackInstance;
 import forge.game.spellability.TargetChoices;
+import forge.game.staticability.StaticAbility;
 import forge.game.trigger.Trigger;
 import forge.game.zone.ZoneType;
 
@@ -25,6 +29,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Function;
@@ -33,7 +38,8 @@ import java.util.function.Function;
 public final class CopyEquivalence {
     // facts this check cannot read yet
     public static final List<String> UNCHECKED = Collections.unmodifiableList(java.util.Arrays.asList(
-            "waiting triggers", "delayed triggers", "replacement/prevention effect contents", "damage assignment order"));
+            "waiting triggers", "delayed triggers", "replacement/prevention effect runtime state", "damage assignment order",
+            "effects with a duration other than this turn, this combat or while their host is in play", "activation history of granted abilities"));
 
     private static final ZoneType[] ZONES = {
         ZoneType.Hand, ZoneType.Library, ZoneType.Graveyard, ZoneType.Exile, ZoneType.Battlefield, ZoneType.Command
@@ -182,9 +188,13 @@ public final class CopyEquivalence {
         final List<String> list = new ArrayList<>();
         for (final Mana m : p.getManaPool()) {
             // the mana holds a last-known copy of its source: the id says which card, the game that it is not the other game's
+            final AbilityManaPart part = m.getManaAbility();
+            // what the mana may pay for, what it adds and what it does when it is spent
+            final String config = part == null ? "-" : part.getManaRestrictions() + "|" + part.getExtraManaRestriction() + "|"
+                    + part.getKeywords() + "|" + part.getAddsKeywordsType() + "|" + part.getAddsKeywordsUntil() + "|"
+                    + part.getTriggersWhenSpent() + "|" + part.isPersistentMana() + "|" + part.isCombatMana();
             list.add(m.getColor() + "@" + m.getSourceCard().getId() + (m.getSourceCard().getGame() == game ? "" : " OTHER GAME")
-                    + (m.isSnow() ? " snow" : "")
-                    + (m.isRestricted() ? " restricted" : "") + (m.triggersWhenSpent() ? " triggers" : ""));
+                    + (m.isSnow() ? " snow" : "") + " " + config);
         }
         Collections.sort(list);
         return list.toString();
@@ -197,6 +207,22 @@ public final class CopyEquivalence {
         }
         Collections.sort(list);
         return list.toString();
+    }
+
+    // how often each ability ran this turn, this game and resolved this turn
+    private static String activations(final Card c) {
+        final List<String> list = new ArrayList<>();
+        addActivations("turn", c.getAbilityActivatedThisTurn(), list);
+        addActivations("game", c.getAbilityActivatedThisGame(), list);
+        addActivations("resolved", c.getAbilityResolvedThisTurn(), list);
+        Collections.sort(list);
+        return list.toString();
+    }
+
+    private static void addActivations(final String name, final ActivationTable table, final List<String> list) {
+        for (final Table.Cell<SpellAbility, Optional<StaticAbility>, Multiset<Player>> cell : table.cellSet()) {
+            list.add(name + " " + fingerprint(cell.getRowKey()) + " x" + cell.getValue().size());
+        }
     }
 
     private static String commanderDamage(final Player p, final Labels labels) {
@@ -217,6 +243,16 @@ public final class CopyEquivalence {
             sb.append(" cost=").append(sa.getPayCosts());
             if (sa.getSubAbility() != null) {
                 sb.append(" -> ").append(fingerprint(sa.getSubAbility()));
+            }
+            sb.append(" limits=").append(sa.getRestrictions() == null ? "-" : sa.getRestrictions().getLimitToCheck())
+                    .append('/').append(sa.getConditions() == null ? "-" : sa.getConditions().getLimitToCheck());
+            final Map<String, SpellAbility> additional = sa.getAdditionalAbilities();
+            if (additional != null && !additional.isEmpty()) {
+                final TreeMap<String, String> sorted = new TreeMap<>();
+                for (final Map.Entry<String, SpellAbility> e : additional.entrySet()) {
+                    sorted.put(e.getKey(), fingerprint(e.getValue()));
+                }
+                sb.append(" additional=").append(sorted);
             }
         }
         return sb.toString();
@@ -278,6 +314,7 @@ public final class CopyEquivalence {
             }
         }
         f.put("classLevel", String.valueOf(c.getClassLevel()));
+        f.put("activations", activations(c));
         return f;
     }
 
