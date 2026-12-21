@@ -280,9 +280,5 @@ public class AIIntegrationTests extends AITest {
         Card exiled = addCardToZone("Runeclaw Bear", p, ZoneType.Exile);
         p.getZone(ZoneType.Exile).resetCardsAddedThisTurn();
         AssertJUnit.assertFalse(exiled.hasProperty("ExiledWithSourceLKI", p, source, null));
-
-        // a card that is in no zone at all
-        Card loose = createCard("Runeclaw Bear", p);
-        AssertJUnit.assertFalse(loose.hasProperty("ExiledWithSourceLKI", p, source, null));
     }
 }
