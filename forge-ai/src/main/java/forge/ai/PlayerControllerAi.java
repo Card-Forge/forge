@@ -503,6 +503,9 @@ public class PlayerControllerAi extends PlayerController {
         if (wrapper.isMandatory()) {
             return true;
         }
+        if (RunawayLoop.triggerExceeded(player, sa)) {
+            return false; // an optional trigger that keeps causing itself (two Enduring Scalelords) has to stop somewhere
+        }
         // Store/replace target choices more properly to get this SA cleared.
         TargetChoices tc = null;
         TargetChoices subtc = null;
@@ -533,6 +536,9 @@ public class PlayerControllerAi extends PlayerController {
             sub.setTargets(subtc);
         }
 
+        if (ret) {
+            RunawayLoop.noteTrigger(player, sa);
+        }
         return ret;
     }
 

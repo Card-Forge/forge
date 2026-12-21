@@ -119,4 +119,13 @@ public class CardDbLazyCardLoadingCardMockTestCase extends CardMockTestCase {
         assertEquals(dominatingLycidCard.getEdition(), expectedSetCode);
         assertEquals(dominatingLycidCard.getRarity(), expectedCardRarity);
     }
+
+    @Test
+    public void testGetCardByFlavorNameFromEditionFile() {
+        PaperCard helmsDeep = this.cardDb.getCard("Helm's Deep", "LTC");
+        assertNotNull(helmsDeep);
+        assertEquals(helmsDeep.getName(), "Shinka, the Bloodsoaked Keep");
+        assertEquals(helmsDeep.getDisplayName(), "Helm's Deep");
+        assertEquals(helmsDeep.getEdition(), "LTC");
+    }
 }

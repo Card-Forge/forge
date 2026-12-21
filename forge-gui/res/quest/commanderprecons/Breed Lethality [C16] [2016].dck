@@ -1,6 +1,13 @@
 [metadata]
 Name=Breed Lethality [C16] [2016]
 Set=C16
+Description=Atraxa, Praetors' Voice serves as emissary for four of New Phyrexia's five praetors. The indomitable Atraxa's greatest strength is her power to spread the influence of Phyrexia, enhancing her armies while decimating the opposition.
+Image=breed_lethality.png
+[shop]
+WinsToUnlock=0
+Credits=5000
+MinDifficulty=0
+MaxDifficulty=5
 [Commander]
 1 Atraxa, Praetors' Voice+|C16
 [Main]

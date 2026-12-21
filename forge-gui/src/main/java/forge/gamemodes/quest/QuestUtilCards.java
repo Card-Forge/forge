@@ -24,6 +24,7 @@ import forge.deck.Deck;
 import forge.deck.DeckSection;
 import forge.game.GameFormat;
 import forge.gamemodes.quest.bazaar.QuestItemType;
+import forge.gamemodes.quest.data.DeckConstructionRules;
 import forge.gamemodes.quest.data.GameFormatQuest;
 import forge.gamemodes.quest.data.QuestAssets;
 import forge.gamemodes.quest.data.QuestPreferences;
@@ -325,17 +326,15 @@ public final class QuestUtilCards {
      *
      * @param fromDeck
      *            Deck, deck to import
-     * @return the deck added: fromDeck itself, or a copy without the cards the player hides
+     * @return the deck added: a copy of fromDeck without the cards the player hides
      */
     Deck addDeck(final Deck fromDeck) {
         if (fromDeck == null) {
             return null;
         }
-        Deck deck = fromDeck;
-        if (hasHiddenCards(fromDeck)) {
-            deck = new Deck(fromDeck);
-            deck.forEach(section -> section.getValue().removeIf(FModel.getMagicDb()::isHidden));
-        }
+        // precon decks are shared with the shop, so edits must go to a copy
+        final Deck deck = new Deck(fromDeck);
+        deck.forEach(section -> section.getValue().removeIf(FModel.getMagicDb()::isHidden));
         questController.getMyDecks().add(deck);
         addAllCards(deck.getAllCardsInASinglePool().toFlatList());
         return deck;
@@ -634,11 +633,15 @@ public final class QuestUtilCards {
      *            the count
      */
     private void generatePreconsInShop(final int count) {
-        Predicate<PreconDeck> formatFilter = deck -> QuestController.getPreconDeals(deck).meetsRequiremnts(questController.getAchievements());
+        Predicate<PreconDeck> formatFilter = deck -> QuestController.getPreconDeals(deck).meetsRequirements(questController.getAchievements());
         if (questController.getFormat() != null) {
             formatFilter = formatFilter.and(deck -> questController.getFormat().isSetLegal(deck.getEdition()));
         }
-        final List<PreconDeck> decks = QuestController.getPrecons().stream()
+        Stream<PreconDeck> offer = QuestController.getCommanderShopPrecons().stream();
+        if (questController.getDeckConstructionRules() != DeckConstructionRules.Commander) {
+            offer = Stream.concat(QuestController.getPrecons().stream(), offer);
+        }
+        final List<PreconDeck> decks = offer
                 .filter(formatFilter)
                 .collect(StreamUtil.random(count));
         questAssets.getShopList().addAllOfTypeFlat(decks);

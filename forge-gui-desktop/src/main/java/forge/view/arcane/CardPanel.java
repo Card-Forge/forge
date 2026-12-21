@@ -239,7 +239,7 @@ public class CardPanel extends SkinnedPanel implements CardContainer, IDisposabl
     private void updateImage() {
         FThreads.assertExecutedByEdt(true);
 
-        if (card == null)  {
+        if (card == null) {
             cachedImage = null;
             setImage(null);
             return;
@@ -831,7 +831,6 @@ public class CardPanel extends SkinnedPanel implements CardContainer, IDisposabl
                 drawCounterImage(g);
                 return;
             }
-
         }
 
         for (Multiset.Entry<CounterType> counterEntry : new HashSet<>(card.getCounters().entrySet())) {

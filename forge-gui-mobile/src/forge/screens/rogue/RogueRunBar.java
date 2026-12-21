@@ -43,7 +43,7 @@ public class RogueRunBar extends FContainer {
     /** Compact: no avatar and no menu button, the counts spread evenly under the name, for a narrow panel. */
     void setCompact(boolean compact) {
         this.compact = compact;
-        menu.setVisible(!compact);
+        menu.setVisible(!compact && !screen.menuItems().isEmpty());
     }
 
     @Override

@@ -1,4 +1,5 @@
 Name:Wound - Head
 ManaCost:no cost
 Types:Wound
+Text:Start each match with one fewer card in hand. Your maximum hand size is reduced by one.
 Oracle:Start each match with one fewer card in hand. Your maximum hand size is reduced by one.

@@ -91,7 +91,7 @@ public enum AetherEffect implements RogueEffect {
     },
 
     SPECTRAL_EXPANDER("spectral_expander", "Spectral Expander",
-        "Gain %s additional reroll(s) per Card Reward or Bazaar. Each successive reroll costs 2 more Gold.",
+        "Gain %s additional reroll(s) per Card Reward or Bazaar. The first reroll in each is free.",
         new EffectRankContext(
             new int[]{2, 4, 8, 12}, // Echo costs (rank 1-4)
             new int[]{1, 2, 3, 4},  // Effect values: 1/2/3/4 additional rerolls
@@ -99,8 +99,10 @@ public enum AetherEffect implements RogueEffect {
         EffectType.PERMANENT, null) {
         @Override
         public void onCardSelection(CardSelectionContext ctx, RogueRun run) {
-            if (ctx.maxRerolls > 0) {
-                ctx.maxRerolls += getEffectValueAtRank(run.getRunEffectRank(getId()));
+            int additionalRerolls = getEffectValueAtRank(run.getRunEffectRank(getId()));
+            if (ctx.maxRerolls > 0 && additionalRerolls > 0) {
+                ctx.maxRerolls += additionalRerolls;
+                ctx.firstRerollFree = true;
             }
         }
     },

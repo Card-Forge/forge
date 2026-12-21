@@ -706,6 +706,9 @@ public enum DeckFormat {
     }
 
     public boolean isLegalCard(PaperCard pc) {
+        if (getMaxCardCopies(pc) == 0) {
+            return false; // Gleemox
+        }
         if (cardPoolFilter == null) {
             if (paperCardPoolFilter == null) {
                 return true;

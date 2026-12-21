@@ -19,8 +19,10 @@ public class RSSReader {
         try {
             RssReader reader = new RssReader();
             URL url = new URL(commitsAtom);
-            InputStream inputStream = url.openStream();
-            List<Item> items = reader.read(inputStream).collect(Collectors.toList());
+            List<Item> items;
+            try (InputStream inputStream = url.openStream()) {
+                items = reader.read(inputStream).collect(Collectors.toList());
+            }
             StringBuilder logs = new StringBuilder();
             int c = 0;
             for (Item i : items) {
@@ -44,7 +46,6 @@ public class RSSReader {
             }
             if (logs.length() > 0)
                 message += ("\n\nLatest Changes:\n\n" + logs);
-            inputStream.close();
         } catch (Exception e) {
             e.printStackTrace();
         }
@@ -55,8 +56,10 @@ public class RSSReader {
         try {
             RssReader reader = new RssReader();
             URL url = new URL(releaseAtom);
-            InputStream inputStream = url.openStream();
-            List<Item> items = reader.read(inputStream).collect(Collectors.toList());
+            List<Item> items;
+            try (InputStream inputStream = url.openStream()) {
+                items = reader.read(inputStream).collect(Collectors.toList());
+            }
             for (Item i : items) {
                 if (i.getLink().isPresent()) {
                     try {
@@ -68,7 +71,6 @@ public class RSSReader {
                     }
                 }
             }
-            inputStream.close();
         } catch (Exception e) {
             e.printStackTrace();
         }
