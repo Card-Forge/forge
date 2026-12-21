@@ -330,11 +330,15 @@ public class TokenInfo {
                 result.setColor(colors.split(","));
             } else {
                 CardCollection cards = AbilityUtils.getDefinedCards(host, sa.getParam("TokenColors"), sa);
-                List<ColorSet> colorSets = new ArrayList<>();
-                for (Card c: cards) {
-                    colorSets.add(c.getColor());
+                if (!cards.isEmpty()) {
+                    List<ColorSet> colorSets = new ArrayList<>();
+                    for (Card c : cards) {
+                        colorSets.add(c.getColor());
+                    }
+                    result.setColor(ColorSet.combine(colorSets.toArray(new ColorSet[0])));
+                } else {
+                    result.setColor(colors.split(","));
                 }
-                result.setColor(ColorSet.combine(colorSets.toArray(new ColorSet[0])));
             }
         }
 
