@@ -1,0 +1,55 @@
+package forge.ai.ability;
+
+import forge.ai.AITest;
+import forge.ai.AiPlayDecision;
+import forge.ai.PlayerControllerAi;
+import forge.game.Game;
+import forge.game.card.Card;
+import forge.game.phase.PhaseType;
+import forge.game.player.Player;
+import forge.game.spellability.SpellAbility;
+import forge.game.zone.ZoneType;
+import org.testng.AssertJUnit;
+import org.testng.annotations.Test;
+
+/** Damage wipes with several opponents: the AI compares its losses with every opponent's, not just one. */
+public class DamageAllAiTest extends AITest {
+
+    private Player setUp(Game game, String land, int lands) {
+        Player ai = game.getPlayers().get(1);
+        addCards(land, lands, ai);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN2, ai);
+        return ai;
+    }
+
+    private AiPlayDecision decide(Player ai, String spell) {
+        ai.getGame().getAction().checkStateEffects(true);
+        Card c = addCardToZone(spell, ai, ZoneType.Hand);
+        SpellAbility sa = c.getFirstSpellAbility();
+        sa.setActivatingPlayer(ai);
+        return ((PlayerControllerAi) ai.getController()).getAi().canPlaySa(sa);
+    }
+
+    @Test
+    public void testDamageWipeNotCastToTradeWithOneOfSeveralOpponents() {
+        for (int seat : new int[] {0, 2}) {
+            Game game = initAndCreateThreePlayerGame();
+            Player ai = setUp(game, "Mountain", 3);
+            addCards("Hill Giant", 2, ai);
+            addCards("Hill Giant", 3, game.getPlayers().get(seat));
+            AssertJUnit.assertNotSame("seat " + seat, AiPlayDecision.WillPlay,
+                    decide(ai, "Anger of the Gods"));
+        }
+    }
+
+    @Test
+    public void testDamageWipeCastAgainstOneOpponentsBigBoard() {
+        for (int seat : new int[] {0, 2}) {
+            Game game = initAndCreateThreePlayerGame();
+            Player ai = setUp(game, "Mountain", 3);
+            addCards("Hill Giant", 4, game.getPlayers().get(seat));
+            AssertJUnit.assertEquals("seat " + seat, AiPlayDecision.WillPlay,
+                    decide(ai, "Anger of the Gods"));
+        }
+    }
+}

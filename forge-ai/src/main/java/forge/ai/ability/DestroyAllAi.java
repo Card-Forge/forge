@@ -188,6 +188,9 @@ public class DestroyAllAi extends SpellAbilityAi {
     /** The net gain, in creature value, that makes a wipe worth a card with several opponents: about two good creatures. */
     static final int MULTIPLAYER_MIN_GAIN = 500;
 
+    /** The creature value a targeted wipe has to take from its player, the margin of the two player check. */
+    private static final int TARGETED_CREATURE_MARGIN = 200;
+
     /**
      * With several opponents, every one of them counts, not just the next in turn order. A wipe is good when the AI loses
      * clearly less than its average opponent: trading its own board for that of one opponent only helps the others.
@@ -200,18 +203,32 @@ public class DestroyAllAi extends SpellAbilityAi {
         final CardCollection ours = removed(ai, ai, sa, valid);
 
         if (sa.usesTargeting()) {
-            // only one player is hit: the one who loses the most
+            // only one player is hit: the one who loses the most, judged as in the two player check
             sa.resetTargets();
             Player best = null;
             int bestValue = 0;
             for (final Player opp : opponents) {
-                final int value = sa.canTarget(opp) ? ComputerUtilCard.evaluatePermanentList(removed(ai, opp, sa, valid)) : 0;
-                if (value > bestValue) {
+                if (!sa.canTarget(opp)) {
+                    continue;
+                }
+                CardCollection hit = removed(ai, opp, sa, valid);
+                final boolean creatures = CardLists.getNotType(hit, "Creature").isEmpty();
+                if (creatures) {
+                    // creatures that can't hurt us (Spellskite) are not worth the card
+                    hit = ComputerUtilCard.withoutHarmlessCreatures(ai, hit);
+                }
+                if (hit.isEmpty()
+                        || (creatures ? ComputerUtilCard.evaluateCreatureList(hit) <= TARGETED_CREATURE_MARGIN
+                                : ComputerUtilCard.evaluatePermanentList(hit) <= 3)) {
+                    continue;
+                }
+                final int value = ComputerUtilCard.evaluatePermanentList(hit);
+                if (best == null || value > bestValue) {
                     best = opp;
                     bestValue = value;
                 }
             }
-            if (best == null || bestValue <= 3) {
+            if (best == null) {
                 return no;
             }
             sa.getTargets().add(best);
