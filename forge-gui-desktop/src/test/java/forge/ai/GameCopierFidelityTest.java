@@ -522,8 +522,10 @@ public class GameCopierFidelityTest extends AITest {
         final List<String> differences = CopyEquivalence.diff(game, copy, copier);
         AssertJUnit.assertTrue("the copy differs:\n" + describe(differences), differences.isEmpty());
 
+        AssertJUnit.assertEquals("the copy has the marker while it is taken", "6", copiedBears.getSVar("SacMe"));
         game.getEndOfTurn().executeUntil();
         copy.getEndOfTurn().executeUntil();
+        AssertJUnit.assertFalse("the marker for the sacrifice choice goes with the control", copiedBears.hasSVar("SacMe"));
         AssertJUnit.assertSame("back in the game", human, bears.getController());
         AssertJUnit.assertSame("and in the copy", copy.getPlayers().get(0), copiedBears.getController());
     }
@@ -547,5 +549,40 @@ public class GameCopierFidelityTest extends AITest {
 
         copy.getEndOfTurn().executeUntil();
         AssertJUnit.assertEquals("it ends with the turn", 0, copyAi.getCardsIn(ZoneType.Command).size());
+    }
+
+    @Test
+    public void anAmassEffectEndsWhenItsCreatureLeavesPlayInTheCopy() {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        final Card host = addCard("Grizzly Bears", ai);
+        // an Army that is not a Zombie, then Amass Zombies: it becomes one by an effect
+        final SpellAbility orc = AbilityFactory.getAbility("DB$ Amass | Type$ Orc | Num$ 1", host);
+        orc.setActivatingPlayer(ai);
+        AbilityUtils.resolve(orc);
+        final SpellAbility zombie = AbilityFactory.getAbility("DB$ Amass | Type$ Zombie | Num$ 1", host);
+        zombie.setActivatingPlayer(ai);
+        AbilityUtils.resolve(zombie);
+        Card army = null;
+        for (final Card c : ai.getCardsIn(ZoneType.Battlefield)) {
+            if (c.getType().hasCreatureType("Army")) {
+                army = c;
+            }
+        }
+        AssertJUnit.assertNotNull(army);
+        AssertJUnit.assertTrue("it became a Zombie", army.getType().hasCreatureType("Zombie"));
+        AssertJUnit.assertEquals("by an effect", 1, ai.getCardsIn(ZoneType.Command).size());
+
+        final GameCopier copier = new GameCopier(game);
+        final Game copy = copier.makeCopy();
+        final Player copyAi = copy.getPlayers().get(1);
+        final Card copiedArmy = copier.find(army);
+        AssertJUnit.assertEquals("the effect is in the copy", 1, copyAi.getCardsIn(ZoneType.Command).size());
+        AssertJUnit.assertFalse(copier.getIssues().contains("unsupported-effect-duration"));
+
+        game.getAction().exile(army, null, null);
+        copy.getAction().exile(copiedArmy, null, null);
+        AssertJUnit.assertEquals("gone with the creature in the game", 0, ai.getCardsIn(ZoneType.Command).size());
+        AssertJUnit.assertEquals("and in the copy", 0, copyAi.getCardsIn(ZoneType.Command).size());
     }
 }

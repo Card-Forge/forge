@@ -118,6 +118,8 @@ public class AmassEffect extends TokenEffectBase {
             String s = "Mode$ Continuous | Affected$ Card.IsRemembered | EffectZone$ Command | AddType$ " + type;
             eff.addStaticAbility(s);
 
+            // marked so that a copy of the game gives the card the same cleanup
+            eff.setSVar("EffectDuration", "UntilRememberedLeavesPlay");
             tgt.addLeavesPlayCommand(() -> game.getAction().exileEffect(eff));
             game.getAction().moveToCommand(eff, sa);
         }

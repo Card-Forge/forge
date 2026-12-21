@@ -5,6 +5,7 @@ import forge.LobbyPlayer;
 import forge.ai.AIOption;
 import forge.ai.LobbyPlayerAi;
 import forge.GameCommand;
+import forge.game.staticability.StaticAbilityCantGainControl;
 import forge.card.CardRarity;
 import forge.card.CardRules;
 import forge.card.CardType;
@@ -229,6 +230,9 @@ public class GameCopier {
                 clearTargets(sa);
             }
         }
+
+        // after what the cards remember is copied: the expiry of some effects is on the cards that they remember
+        copyEffectExpiry(newGame);
 
         // Undo effects first before calculating them below, to avoid them applying twice.
         // The effects hold the card they came from as it was when the state was last checked, and GameAction checks
@@ -462,7 +466,6 @@ public class GameCopier {
 
         copyLeftThisTurn(newGame, aiPlayer);
         copyMana(newGame, aiPlayer);
-        copyEffectExpiry(newGame);
         copyTempControllerExpiry(newGame);
     }
 
@@ -473,11 +476,27 @@ public class GameCopier {
             final Card copy = e.getValue();
             for (final Long stamp : orig.getTempControllers().keySet()) {
                 final String end = orig.getTempControllerEnd(stamp);
+                // the cards that took it, which keep it as one of the ones they took
+                final List<Card> takers = new ArrayList<>();
+                for (final Map.Entry<Card, Card> h : cardMap.entrySet()) {
+                    if (h.getKey().getGainControlTargets().contains(orig)) {
+                        takers.add(h.getValue());
+                        h.getValue().addGainControlTarget(copy);
+                    }
+                }
+                // all that the command of the effect does, the marker for the sacrifice choice that it sets included
                 final GameCommand back = () -> {
+                    if (StaticAbilityCantGainControl.cantGainControl(copy)) {
+                        return;
+                    }
                     if (copy.isInPlay()) {
                         copy.removeTempController(stamp);
                         newGame.getAction().controllerChangeZoneCorrection(copy);
                     }
+                    for (final Card taker : takers) {
+                        taker.removeGainControlTargets(copy);
+                    }
+                    copy.removeChangedSVars(stamp, 0);
                 };
                 if ("EOT".equals(end)) {
                     newGame.getEndOfTurn().addUntil(back);
@@ -579,6 +598,13 @@ public class GameCopier {
                     newGame.getEndOfTurn().addUntil(end);
                 } else if (duration.equals("UntilEndOfCombat")) {
                     newGame.getEndOfCombat().addUntil(end);
+                } else if (duration.equals("UntilRememberedLeavesPlay")) {
+                    // an effect that lasts as long as the card that it is for is in play: the card has the cleanup
+                    for (final Object o : eff.getRemembered()) {
+                        if (o instanceof Card) {
+                            ((Card) o).addLeavesPlayCommand(end);
+                        }
+                    }
                 } else if (duration.startsWith("UntilHostLeavesPlay") && host != null) {
                     host.addLeavesPlayCommand(end);
                     if (duration.equals("UntilHostLeavesPlayOrEOT")) {
