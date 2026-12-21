@@ -864,6 +864,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
 
     public boolean canBeTurnedFaceUp() {
+        if (!isInPlay()) {
+            return true;
+        }
         Map<AbilityKey, Object> repParams = AbilityKey.mapFromAffected(this);
         return !getGame().getReplacementHandler().cantHappenCheck(ReplacementType.TurnFaceUp, repParams);
     }
@@ -894,8 +897,8 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
             c.facedown = false;
             // 613.7f A permanent receives a new timestamp each time it turns face up or face down.
             c.setLayerTimestamp(ts);
-            c.turnedFaceUpThisTurn = true;
             if (c.isInPlay()) {
+                c.turnedFaceUpThisTurn = true;
                 c.updateRooms();
             }
             c.updateStateForView(); //fixes cards with backside viewable
@@ -916,7 +919,7 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
             triggerHandler.clearActiveTriggers(this, null);
             triggerHandler.registerActiveTrigger(this, false);
         }
-        if (runTriggers) {
+        if (runTriggers && isInPlay()) {
             Map<AbilityKey, Object> repParams = AbilityKey.mapFromAffected(this);
             repParams.put(AbilityKey.Cause, cause);
             game.getReplacementHandler().run(ReplacementType.TurnFaceUp, repParams);
