@@ -193,8 +193,10 @@ public final class CopyEquivalence {
             // what the mana may pay for, what it adds and what it does when it is spent
             final String config = part == null ? "-" : part.getManaRestrictions() + "|" + part.getExtraManaRestriction() + "|"
                     + part.getKeywords() + "|" + part.getAddsKeywordsType() + "|" + part.getAddsKeywordsUntil() + "|"
-                    + part.getTriggersWhenSpent() + "|" + part.isPersistentMana() + "|" + part.isCombatMana() + "|"
-                    + part.getAddsCounters() + "|" + part.isCannotCounterPaidWith();
+                    + part.getTriggersWhenSpentName() + "=" + part.getTriggerWhenSpentScript() + "|" + part.isPersistentMana() + "|"
+                    + part.isCombatMana() + "|" + part.getAddsCounters() + "|" + part.getCannotCounterSpell()
+                    // the ability that made it: the trigger takes it as its spawning ability
+                    + "|" + (part.getSourceSA() == null ? "-" : fingerprint(part.getSourceSA()));
             list.add(m.getColor() + "@" + m.getSourceCard().getId() + (m.getSourceCard().getGame() == game ? "" : " OTHER GAME")
                     + (m.isSnow() ? " snow" : "") + " " + config);
         }

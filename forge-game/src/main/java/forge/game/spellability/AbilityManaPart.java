@@ -349,6 +349,19 @@ public class AbilityManaPart implements java.io.Serializable {
         }
     }
 
+    // the name of the trigger SVar and the script it holds, what happens when the mana is spent
+    public String getTriggersWhenSpentName() {
+        return triggersWhenSpent;
+    }
+
+    public String getTriggerWhenSpentScript() {
+        return triggersWhenSpent == null || sVarHolder == null ? "" : sVarHolder.getSVar(triggersWhenSpent);
+    }
+
+    public String getCannotCounterSpell() {
+        return cannotCounterSpell;
+    }
+
     public String getAddsCounters() {
         return addsCounters;
     }

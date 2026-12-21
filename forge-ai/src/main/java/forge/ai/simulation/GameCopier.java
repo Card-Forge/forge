@@ -487,8 +487,15 @@ public class GameCopier {
                     continue;
                 }
                 final AbilityManaPart origPart = m.getManaAbility();
+                SpellAbility newSourceSA = origPart == null || newSource == null ? null
+                        : counterpartOfSourceSA(origPart, origSource != null ? origSource : lki, newSource);
+                if (newSourceSA == null && origPart != null && origPart.getSourceSA() != null && newSource != null) {
+                    // no ability of the card is the one that made the mana (a spell that has left the stack, a copy of an
+                    // ability): a copy of that ability on the copied source does what it did for the trigger when spent
+                    newSourceSA = origPart.getSourceSA().copy(newSource, true);
+                }
                 final AbilityManaPart newPart = origPart == null || newSource == null ? null
-                        : origPart.copyForGameCopy(newSource, counterpartOfSourceSA(origPart, origSource, newSource));
+                        : origPart.copyForGameCopy(newSource, newSourceSA);
                 newPlayer.getManaPool().addManaNoEvent(new Mana(m.getColor(), newSource, newPart, newOwner));
             }
         }
@@ -498,7 +505,7 @@ public class GameCopier {
     // the mana is spent), null when the part was not made by an ability of the card
     private static SpellAbility counterpartOfSourceSA(final AbilityManaPart part, final Card origSource, final Card newSource) {
         final SpellAbility sourceSA = part.getSourceSA();
-        if (sourceSA == null || origSource == null) {
+        if (sourceSA == null || origSource == null || newSource == null) {
             return null;
         }
         final List<SpellAbility> origAbilities = Lists.newArrayList();
@@ -510,7 +517,8 @@ public class GameCopier {
             collectWithSubAbilities(sa, newAbilities);
         }
         for (int i = 0; i < origAbilities.size() && i < newAbilities.size(); i++) {
-            if (origAbilities.get(i) == sourceSA) {
+            // a source that is gone is known by its last-known copy, whose abilities are the same but not the same objects
+            if (origAbilities.get(i) == sourceSA || origAbilities.get(i).equals(sourceSA)) {
                 return newAbilities.get(i);
             }
         }

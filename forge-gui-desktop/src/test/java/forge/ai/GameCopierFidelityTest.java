@@ -462,4 +462,38 @@ public class GameCopierFidelityTest extends AITest {
                 manaAbilityOf(copiedGilanra), copiedMana.getManaAbility().getSourceSA());
         AssertJUnit.assertSame(copiedGilanra, copiedMana.getManaAbility().getSourceCard());
     }
+
+    @Test
+    public void manaOfASourceThatIsGoneKeepsTheAbilityThatMadeIt() {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        final Card gilanra = addCard("Gilanra, Caller of Wirewood", ai);
+        // a token copy of it, so that it ceases to exist when it leaves
+        final Card token = new forge.game.card.token.TokenInfo(gilanra).makeOneToken(ai, game.nextCardId());
+        new forge.game.card.CardCopyService(gilanra).copyCopiableCharacteristics(token, null, null);
+        // a new timestamp, or its abilities might collide with those of the card
+        token.setGameTimestamp(game.getNextTimestamp());
+        ai.getZone(ZoneType.Battlefield).add(token);
+        // after it came to the battlefield, which makes it summoning sick
+        token.setSickness(false);
+        final SpellAbility mana = manaAbilityOf(token);
+        mana.setActivatingPlayer(ai);
+        AssertJUnit.assertTrue(ComputerUtil.playNoStack(ai, mana, game, true));
+        game.getAction().exile(token, null, null);
+        AssertJUnit.assertNull("the token is gone", game.findById(token.getId()));
+        AssertJUnit.assertEquals(1, ai.getManaPool().totalMana());
+
+        final GameCopier copier = new GameCopier(game);
+        final Game copy = copier.makeCopy();
+        final Mana copiedMana = copy.getPlayers().get(1).getManaPool().iterator().next();
+        AssertJUnit.assertFalse(copier.getIssues().contains("unmapped-mana"));
+        AssertJUnit.assertTrue(copiedMana.getManaAbility().getTriggersWhenSpent());
+        final SpellAbility copiedSA = copiedMana.getManaAbility().getSourceSA();
+        AssertJUnit.assertNotNull("the ability that made the mana is still known", copiedSA);
+        AssertJUnit.assertSame("and it belongs to the copied source", copiedMana.getManaAbility().getSourceCard(), copiedSA.getHostCard());
+        AssertJUnit.assertEquals(copiedMana.getManaAbility().getTriggerWhenSpentScript(),
+                ai.getManaPool().iterator().next().getManaAbility().getTriggerWhenSpentScript());
+        final List<String> differences = CopyEquivalence.diff(game, copy, copier);
+        AssertJUnit.assertTrue("the copy differs:\n" + describe(differences), differences.isEmpty());
+    }
 }
