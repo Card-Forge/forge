@@ -4,6 +4,7 @@ import forge.ai.*;
 import forge.card.MagicColor;
 import forge.game.card.*;
 import forge.game.combat.Combat;
+import forge.game.combat.CombatUtil;
 import forge.game.cost.Cost;
 import forge.game.cost.CostDamage;
 import forge.game.keyword.Keyword;
@@ -302,7 +303,14 @@ public class DestroyAllAi extends SpellAbilityAi {
                 }
             }
             // blocks can only make an attack less dangerous
-            if (removesAttacker && damage > worstDamage && ComputerUtilCombat.lifeInSeriousDanger(ai, combat)) {
+            if (!removesAttacker || !ComputerUtilCombat.lifeInSeriousDanger(ai, combat)) {
+                continue;
+            }
+            // what none of our creatures can block (flyers against a ground board) is lethal whatever we block
+            if (unblockableIsLethal(ai, opp)) {
+                return true;
+            }
+            if (damage > worstDamage) {
                 worst = combat;
                 worstDamage = damage;
             }
@@ -312,6 +320,30 @@ public class DestroyAllAi extends SpellAbilityAi {
         }
         new AiBlockController(ai, false).assignBlockersForCombat(worst);
         return ComputerUtilCombat.lifeInSeriousDanger(ai, worst);
+    }
+
+    /** Whether the attackers that none of the AI's creatures could block next turn are lethal on their own. */
+    private static boolean unblockableIsLethal(final Player ai, final Player opp) {
+        final Combat combat = new Combat(opp);
+        boolean any = false;
+        final CardCollection blockers = ai.getCreaturesInPlay();
+        for (final Card att : opp.getCreaturesInPlay()) {
+            if (!ComputerUtilCombat.canAttackNextTurn(att, ai)) {
+                continue;
+            }
+            boolean blockable = false;
+            for (final Card b : blockers) {
+                if (CombatUtil.canBlock(att, b, true)) {
+                    blockable = true;
+                    break;
+                }
+            }
+            if (!blockable) {
+                combat.addAttacker(att, ai);
+                any = true;
+            }
+        }
+        return any && ComputerUtilCombat.lifeInSeriousDanger(ai, combat);
     }
 
     @Override

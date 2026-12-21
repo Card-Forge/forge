@@ -68,6 +68,20 @@ public class DestroyAllAiTest extends AITest {
     }
 
     @Test
+    public void testWrathCastToStopLethalFlyersFromSmallerAttack() {
+        for (int seat : new int[] {0, 2}) {
+            Game game = initAndCreateThreePlayerGame();
+            Player ai = setUp(game, "Plains", 4);
+            ai.setLife(6, null);
+            addCards("Grizzly Bears", 4, ai);
+            // the bears block every giant, the biggest attack, but nothing blocks the drakes
+            addCards("Hill Giant", 4, game.getPlayers().get(seat));
+            addCards("Wind Drake", 3, game.getPlayers().get(2 - seat));
+            AssertJUnit.assertEquals("seat " + seat, AiPlayDecision.WillPlay, decide(ai, "Wrath of God"));
+        }
+    }
+
+    @Test
     public void testTargetedWipeNotCastOnHarmlessCreatures() {
         for (int seat : new int[] {0, 2}) {
             Game game = initAndCreateThreePlayerGame();
