@@ -16,11 +16,13 @@ import org.testng.annotations.AfterClass;
 import org.testng.annotations.BeforeClass;
 import org.testng.annotations.Test;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -45,6 +47,15 @@ public class GuiDownloadFilteredCardImagesTest {
     @AfterClass
     public void tearDown() {
         GuiBase.setInterface(previousInterface);
+    }
+
+    /** A token has no card to name it, so the launcher's list of failed images names its file. */
+    @Test
+    public void failedCards_nameTheFileOfAnImageThatHasNoCard() {
+        final GuiDownloadFilteredCardImages download = new GuiDownloadFilteredCardImages(card -> false);
+        download.failures.put(new File("pics", "goblin_token.jpg").getPath(), GuiDownloadService.Failure.NOT_FOUND);
+
+        Assert.assertEquals(download.failedCards(), Map.of("goblin_token.jpg", GuiDownloadService.Failure.NOT_FOUND));
     }
 
     private static boolean hasOwnEntries(final CardEdition edition) {

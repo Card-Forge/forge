@@ -4,7 +4,10 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import forge.card.CardSplitType;
+import forge.item.PaperCard;
 import forge.localinstance.properties.ForgeConstants;
+import forge.util.ImageUtil;
 import forge.util.ThreadUtil;
 import org.tinylog.Logger;
 
@@ -37,6 +40,7 @@ public final class CdnUuidCache {
 
     private static final String FALLBACK_LANG    = "en";
     private static final String BULK_SYNC_PROMPT_MARKER = ".bulk_sync_prompt";
+    private static final String BULK_SYNC_DONE_MARKER = ".bulk_sync_done";
     private static final Duration MISS_RETRY_AFTER = Duration.ofDays(1);
 
     /**
@@ -163,6 +167,30 @@ public final class CdnUuidCache {
         return new File(cacheDir(), BULK_SYNC_PROMPT_MARKER);
     }
 
+    /**
+     * When the last bulk sync finished, or 0 if none has or it left out the given language. Every bulk sync covers English.
+     * Single sets are cached without one as their cards are viewed.
+     */
+    public static long lastBulkSync(String langCode) {
+        File marker = new File(cacheDir(), BULK_SYNC_DONE_MARKER);
+        try {
+            return "en".equals(langCode) || marker.exists()
+                    && langCode.equals(new String(Files.readAllBytes(marker.toPath()), StandardCharsets.UTF_8)) ? marker.lastModified() : 0;
+        } catch (IOException e) {
+            Logger.warn(e, "Could not read bulk sync marker at {}", marker);
+            return 0;
+        }
+    }
+
+    static void markBulkSyncDone(String langCode) {
+        File marker = new File(cacheDir(), BULK_SYNC_DONE_MARKER);
+        try {
+            Files.write(marker.toPath(), langCode.getBytes(StandardCharsets.UTF_8));
+        } catch (IOException e) {
+            Logger.warn(e, "Could not write bulk sync marker at {}", marker);
+        }
+    }
+
     /** Deletes every local cache file and clears the in-memory cache. */
     public static void clearCache() {
         setCache.clear();
@@ -255,6 +283,15 @@ public final class CdnUuidCache {
      * Read-only counterpart to {@link #getCdnUrl}: never queues a sync or records a miss. Use
      * from the gameplay image-fetch path, which must not trigger background Scryfall traffic.
      */
+    public static String getCdnUrlIfCached(PaperCard card, String scryfallCode,
+                                           String lang, String face, String size) {
+        if ("back".equals(face) && card.getRules().getSplitType() == CardSplitType.Meld) {
+            return getCdnUrlIfCached(scryfallCode, ImageUtil.getMeldResultCollectorNumber(card), lang, "", size);
+        }
+        return getCdnUrlIfCached(scryfallCode, card.getCollectorNumber(), lang, face, size);
+    }
+
+    /** The same for a print that is only known by its collector number, like a token. */
     public static String getCdnUrlIfCached(String scryfallCode, String collectorNum,
                                            String lang, String face, String size) {
         if (scryfallCode == null || collectorNum == null) return null;

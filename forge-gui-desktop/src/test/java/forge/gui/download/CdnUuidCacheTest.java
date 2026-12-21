@@ -139,6 +139,20 @@ public class CdnUuidCacheTest {
     }
 
     @Test
+    public void ifCached_backFaceMarkOnTheCollectorNumber_resolvesTheBackFace() {
+        // Forge writes the back face of a collector number as "1" + the mark, and asks for the front of it.
+        String marked = CdnUuidCache.getCdnUrlIfCached(SET_DFC, "1\u2607", "en", "front", "normal");
+        Assert.assertEquals(marked, CdnUuidCache.cdnUrl(UUID_BACK, "back", "normal"));
+        Assert.assertEquals(marked, CdnUuidCache.getCdnUrlIfCached(SET_DFC, "1", "en", "back", "normal"));
+    }
+
+    @Test
+    public void ifCached_frontOfADfc_isNotTheBack() {
+        String url = CdnUuidCache.getCdnUrlIfCached(SET_DFC, "1", "en", "front", "normal");
+        Assert.assertEquals(url, CdnUuidCache.cdnUrl(UUID_FRONT, "front", "normal"));
+    }
+
+    @Test
     public void dfcEmptyFaceString_treatedAsFront() {
         // ImageFetcher passes "" for the front face.
         String urlEmpty = CdnUuidCache.getCdnUrl(SET_DFC, "1", "en", "",      "normal");

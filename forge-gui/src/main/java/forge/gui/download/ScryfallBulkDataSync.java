@@ -5,6 +5,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import forge.gui.GuiBase;
 import forge.util.ScryfallRateLimiter;
+import org.apache.commons.lang3.StringUtils;
 import org.tinylog.Logger;
 
 import java.io.BufferedReader;
@@ -28,8 +29,8 @@ import java.util.zip.GZIPInputStream;
  */
 public final class ScryfallBulkDataSync {
     private static final String BULK_DATA_LISTING_URL = "https://api.scryfall.com/bulk-data";
-    public static final String BULK_TYPE_DEFAULT_CARDS = "default_cards";
-    public static final String BULK_TYPE_ALL_CARDS = "all_cards";
+    private static final String BULK_TYPE_DEFAULT_CARDS = "default_cards";
+    private static final String BULK_TYPE_ALL_CARDS = "all_cards";
     private static final int CONNECT_TIMEOUT_MS = 15_000;
     private static final int READ_TIMEOUT_MS = 60_000;
 
@@ -38,9 +39,13 @@ public final class ScryfallBulkDataSync {
 
     private ScryfallBulkDataSync() {}
 
-    /** Approximate compressed download size for the given bulk type, measured against the live API. */
-    public static String approxSizeLabel(String bulkDataType) {
-        return BULK_TYPE_ALL_CARDS.equals(bulkDataType) ? "375 MB" : "75 MB";
+    /** Approximate compressed download size for the given language, measured against the live API. */
+    public static String approxSizeLabel(String langCode) {
+        return isEnglish(langCode) ? "75 MB" : "375 MB";
+    }
+
+    private static boolean isEnglish(String langCode) {
+        return StringUtils.isEmpty(langCode) || "en".equalsIgnoreCase(langCode);
     }
 
     public interface ProgressListener {
@@ -49,19 +54,20 @@ public final class ScryfallBulkDataSync {
     }
 
     /**
-     * Downloads and parses the given Scryfall bulk file type ({@link #BULK_TYPE_DEFAULT_CARDS} or
-     * {@link #BULK_TYPE_ALL_CARDS}), merging every print into {@link CdnUuidCache}. If
-     * {@code allowedLangs} is non-null, only prints in one of those languages are kept -- lets a
-     * single-language sync of {@code all_cards} skip writing the other 16+ languages to disk.
+     * Downloads and parses Scryfall's bulk file for the given language, merging its prints into
+     * {@link CdnUuidCache}. Any language but English needs the much larger {@code all_cards} file, of
+     * which only that language and English are kept, to skip writing the other 16+ languages to disk.
      * Returns the number of sets written, or -1 on failure/cancellation before any data was merged.
      */
-    public static int sync(String bulkDataType, Set<String> allowedLangs, ProgressListener progress, BooleanSupplier cancelled) {
-        String downloadUrl = findBulkDataUrl(bulkDataType, progress);
+    public static int sync(String langCode, ProgressListener progress, BooleanSupplier cancelled) {
+        boolean english = isEnglish(langCode);
+        String downloadUrl = findBulkDataUrl(english ? BULK_TYPE_DEFAULT_CARDS : BULK_TYPE_ALL_CARDS, progress);
         if (downloadUrl == null || cancelled.getAsBoolean()) {
             return -1;
         }
 
         final Map<String, Map<String, Map<String, String[]>>> bySet = new HashMap<>();
+        final Set<String> allowedLangs = english ? null : Set.of("en", langCode);
         // With every language in the file (allowedLangs == null) nothing is left out; otherwise prints that
         // exist in no English version must not vanish with the languages that are not wanted.
         final NoEnglishPrints noEnglish = allowedLangs == null ? null : new NoEnglishPrints();
@@ -92,6 +98,9 @@ public final class ScryfallBulkDataSync {
             }
             CdnUuidCache.mergeSetEntriesWithFaces(e.getKey(), e.getValue());
             setCount++;
+        }
+        if (!cancelled.getAsBoolean()) {
+            CdnUuidCache.markBulkSyncDone(langCode);
         }
         if (progress != null) {
             progress.onProgress("Synced " + setCount + " sets from the online card index.", 1.0);

@@ -1,6 +1,7 @@
 package forge.gui.download;
 
 import forge.gui.GuiBase;
+import forge.gui.download.GuiDownloadService.Failure;
 import forge.gui.interfaces.IButton;
 import forge.gui.interfaces.IGuiBase;
 import forge.gui.interfaces.IProgressBar;
@@ -33,12 +34,14 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Random;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiFunction;
 import java.util.stream.Stream;
@@ -66,6 +69,7 @@ public class GuiDownloadServiceTest {
     private String baseUrl;
     private final Map<String, Reply> routes = new ConcurrentHashMap<>();
     private File dir;
+    private GuiDownloadService lastService;
 
     @BeforeClass
     public void setUp() throws IOException {
@@ -140,6 +144,11 @@ public class GuiDownloadServiceTest {
 
     private static final Reply NOT_FOUND = out -> out.write(
             "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".getBytes(StandardCharsets.ISO_8859_1));
+
+    private static Reply status(final int code) {
+        return out -> out.write(("HTTP/1.1 " + code + " Status\r\nContent-Length: 0\r\nRetry-After: 1\r\n"
+                + "Connection: close\r\n\r\n").getBytes(StandardCharsets.ISO_8859_1));
+    }
 
     /** A 200 answer that ends when its body does; a negative declaredLength leaves out the Content-Length header. */
     private static Reply ok(final byte[] body, final long declaredLength) {
@@ -225,6 +234,7 @@ public class GuiDownloadServiceTest {
         service.initialize(field, field, progressBar, button, () -> { }, ready::countDown, null);
         Assert.assertTrue(ready.await(10, TimeUnit.SECONDS), "the list of files was not assembled");
         service.run();
+        lastService = service;
         return finalText.get();
     }
 
@@ -421,6 +431,137 @@ public class GuiDownloadServiceTest {
         Files.write(received.toPath(), body);
 
         Assert.assertEquals(GuiDownloadService.isWholeDownload(received, name, promised), whole);
+    }
+
+    /** Why a file was not saved: (status the server answers, what the download reports). */
+    @DataProvider(name = "failureKinds")
+    public Object[][] failureKinds() {
+        return new Object[][] {
+            {404, Failure.NOT_FOUND}, {302, Failure.NOT_FOUND}, // a redirect is not followed, so it leads nowhere
+            {429, Failure.RATE_LIMITED}, {500, Failure.SERVER_ERROR}, {403, Failure.OTHER}
+        };
+    }
+
+    @Test(dataProvider = "failureKinds")
+    public void unsavedFile_isReportedWithItsReason(final int status, final Failure expected) throws Exception {
+        final File dest = new File(dir, "card.jpg");
+
+        download(dest, serve("/card.jpg", status(status)));
+
+        Assert.assertEquals(lastService.failures, Map.of(dest.getAbsolutePath(), expected));
+        Assert.assertEquals(lastService.getFailureCount(), 1);
+    }
+
+    @Test
+    public void unreachableServer_isReportedAsNoConnection() throws Exception {
+        final String closed;
+        try (ServerSocket socket = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+            closed = "http://127.0.0.1:" + socket.getLocalPort(); // nobody listens here once the socket is closed
+        }
+        final File dest = new File(dir, "card.jpg");
+
+        download(dest, closed + "/card.jpg");
+
+        Assert.assertEquals(lastService.failures, Map.of(dest.getAbsolutePath(), Failure.NO_CONNECTION));
+    }
+
+    @Test
+    public void cutOffTransfer_isReportedAsOther() throws Exception {
+        final byte[] image = image("jpg", 1);
+        final File dest = new File(dir, "card.jpg");
+
+        download(dest, serve("/card.jpg", ok(firstHalf(image), image.length)));
+
+        Assert.assertEquals(lastService.failures, Map.of(dest.getAbsolutePath(), Failure.OTHER));
+    }
+
+    @Test
+    public void severalUrls_reportTheFailureOfTheLastOne() throws Exception {
+        final File dest = new File(dir, "card.jpg");
+
+        download(dest, serve("/first.jpg", status(500)) + GuiDownloadService.URL_SEPARATOR + serve("/second.jpg", status(404)));
+
+        Assert.assertEquals(lastService.failures, Map.of(dest.getAbsolutePath(), Failure.NOT_FOUND));
+    }
+
+    @Test
+    public void savedFile_isNoFailure() throws Exception {
+        final byte[] image = image("jpg", 1);
+        final File dest = new File(dir, "card.jpg");
+
+        download(dest, serve("/card.jpg", ok(image, image.length)));
+
+        Assert.assertTrue(dest.exists());
+        Assert.assertTrue(lastService.failures.isEmpty());
+        Assert.assertEquals(lastService.getFailureCount(), 0);
+    }
+
+    /** The launcher has no download dialog: it hands over a progress bar and waits for the download to end. */
+    @Test
+    public void runWithoutADialog_downloadsOnTheCallingThreadAndCountsTheFailures() throws Exception {
+        final byte[] image = image("jpg", 1);
+        final File saved = new File(dir, "saved.jpg");
+        final File broken = new File(dir, "broken.jpg");
+        final Map<String, String> files = new LinkedHashMap<>();
+        files.put(saved.getAbsolutePath(), serve("/saved.jpg", ok(image, image.length)));
+        files.put(broken.getAbsolutePath(), serve("/broken.jpg", status(500)));
+        final AtomicInteger maximum = new AtomicInteger();
+        final AtomicInteger value = new AtomicInteger();
+        final IProgressBar progressBar = stub(IProgressBar.class, (name, args) -> {
+            if (name.equals("setMaximum")) {
+                maximum.set((Integer) args[0]);
+            } else if (name.equals("setValue")) {
+                value.set((Integer) args[0]);
+            }
+            return null;
+        });
+        final GuiDownloadService service = new GuiDownloadService() {
+            @Override
+            public String getTitle() {
+                return "Test download";
+            }
+
+            @Override
+            protected Map<String, String> getNeededFiles() {
+                return files;
+            }
+
+            @Override
+            protected int getThreadCount() {
+                return 2;
+            }
+        };
+
+        service.run(progressBar);
+
+        Assert.assertTrue(saved.exists());
+        Assert.assertFalse(broken.exists());
+        Assert.assertEquals(maximum.get(), 2);
+        Assert.assertEquals(value.get(), 2);
+        Assert.assertEquals(service.failures, Map.of(broken.getAbsolutePath(), Failure.SERVER_ERROR));
+        Assert.assertEquals(service.getFailureCount(), 1);
+    }
+
+    @Test
+    public void parallelDownloads_reportEachFailureUnderItsOwnFile() throws Exception {
+        final byte[] image = image("jpg", 1);
+        final Map<String, String> files = new LinkedHashMap<>();
+        final HashSet<String> broken = new HashSet<>();
+        for (int i = 0; i < 24; i++) {
+            final String path = new File(dir, "card" + i + ".jpg").getAbsolutePath();
+            if (i % 3 == 0) {
+                broken.add(path);
+                files.put(path, serve("/card" + i + ".jpg", status(500)));
+            } else {
+                files.put(path, serve("/card" + i + ".jpg", ok(image, image.length)));
+            }
+        }
+
+        download(files, 6);
+
+        Assert.assertEquals(new HashSet<>(lastService.failures.keySet()), broken);
+        Assert.assertEquals(new HashSet<>(lastService.failures.values()), new HashSet<>(Arrays.asList(Failure.SERVER_ERROR)));
+        Assert.assertEquals(lastService.getFailureCount(), broken.size());
     }
 
     @Test

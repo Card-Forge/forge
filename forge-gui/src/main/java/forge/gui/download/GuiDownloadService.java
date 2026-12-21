@@ -38,8 +38,10 @@ import java.net.*;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Map.Entry;
@@ -53,6 +55,8 @@ import java.util.regex.Pattern;
 @SuppressWarnings("serial")
 public abstract class GuiDownloadService implements Runnable {
     public static final Proxy.Type[] TYPES = Proxy.Type.values();
+
+    public enum Failure { NOT_FOUND, RATE_LIMITED, SERVER_ERROR, NO_CONNECTION, OTHER }
 
     //Components passed from GUI component displaying download
     private ITextField txtAddress;
@@ -104,7 +108,7 @@ public abstract class GuiDownloadService implements Runnable {
     /** The last bytes of every PNG: its empty IEND chunk (length, type, CRC). */
     private static final byte[] PNG_END = {0, 0, 0, 0, 'I', 'E', 'N', 'D', (byte) 0xAE, 0x42, 0x60, (byte) 0x82};
 
-    private int skipped = 0;
+    protected final Map<String, Failure> failures = Collections.synchronizedMap(new LinkedHashMap<>()); // local path -> why it was not saved
     private int completed = 0;
     private final AtomicInteger started = new AtomicInteger();
     private long lTime = System.currentTimeMillis();
@@ -149,6 +153,18 @@ public abstract class GuiDownloadService implements Runnable {
 
             FThreads.invokeInEdtLater(() -> btnStart.requestFocusInWindow());
         }
+    }
+
+    /** Finds and downloads the files on the calling thread, for a GUI with no download dialog. */
+    public void run(final IProgressBar progressBar0) throws UnsupportedEncodingException {
+        progressBar = progressBar0;
+        files = getNeededFiles();
+        progressBar.setMaximum(files.size());
+        run();
+    }
+
+    public int getFailureCount() {
+        return failures.size();
     }
 
     protected String getStartOverrideDesc() {
@@ -238,7 +254,7 @@ public abstract class GuiDownloadService implements Runnable {
 
                 sb.append(String.format("%02d remaining.", t2Go / 1000));
             } else {
-                sb.append(String.format("%d of %d items finished! Skipped " + skipped + " items. Please close!",
+                sb.append(String.format("%d of %d items finished! Skipped " + failures.size() + " items. Please close!",
                         count, files.size()));
                 finish();
             }
@@ -249,6 +265,9 @@ public abstract class GuiDownloadService implements Runnable {
     }
 
     protected void finish() {
+        if (btnStart == null) {
+            return;
+        }
         btnStart.setText("OK");
         btnStart.setCommand(cmdClose);
         btnStart.setEnabled(true);
@@ -322,21 +341,21 @@ public abstract class GuiDownloadService implements Runnable {
             System.out.println(index + "/" + files.size() + " - .." + filePath.substring(filePath.lastIndexOf(subLastIndex)+1));
 
             // the urls of a file are alternatives: the first one that delivers it wins
-            boolean saved = false;
+            Failure failure = Failure.OTHER; //assume skipped unless saved successfully
             for (final String url : kv.getValue().split(URL_SEPARATOR)) {
-                if (saved || cancel) {
+                if (failure == null || cancel) {
                     break;
                 }
-                saved = downloadFile(decodedKey, url, p, buffer);
+                failure = downloadFile(decodedKey, url, p, buffer);
             }
 
-            finishItem(!saved); //skipped unless saved successfully
+            finishItem(kv.getKey(), failure);
         }
     }
 
-    /** Downloads one file from one url. Returns whether it was saved. */
-    private boolean downloadFile(final String decodedKey, String url, final Proxy p, final byte[] buffer) {
-        boolean saved = false;
+    /** Downloads one file from one url. Returns why it was not saved, or null if it was. */
+    private Failure downloadFile(final String decodedKey, String url, final Proxy p, final byte[] buffer) {
+        Failure failure = Failure.OTHER;
         int bufferLength;
         boolean isJPG = true;
         boolean isLogged = false;
@@ -352,7 +371,7 @@ public abstract class GuiDownloadService implements Runnable {
                 // only allow redirections to consume Scryfall API
                 HttpURLConnection conn = connect(url, p, ScryfallRateLimiter.isApiUrl(url));
                 if (conn == null) {
-                    return false; //cancelled while waiting for its turn
+                    return Failure.OTHER; //cancelled while waiting for its turn
                 }
 
                 //if .full file is not found try fullborder
@@ -363,7 +382,7 @@ public abstract class GuiDownloadService implements Runnable {
                     url = TextUtil.fastReplace(url, ".full.jpg", ".fullborder.jpg");
                     conn = connect(url, p, false);
                     if (conn == null) {
-                        return false;
+                        return Failure.OTHER;
                     }
                 }
 
@@ -379,7 +398,7 @@ public abstract class GuiDownloadService implements Runnable {
                     url = url.substring(0,url.length() - 4) + ".png";
                     conn = connect(TextUtil.fastReplace(url, ".fullborder.", ".full."), p, false);
                     if (conn == null) {
-                        return false;
+                        return Failure.OTHER;
                     }
                 }
 
@@ -404,18 +423,22 @@ public abstract class GuiDownloadService implements Runnable {
                         throw new IOException("Not a whole image: " + fileDest.getName() + " (" + received + " bytes)");
                     }
                     Files.move(tmpDest.toPath(), fileDest.toPath(), StandardCopyOption.REPLACE_EXISTING);
-                    saved = true;
+                    failure = null;
                     break;
                 case HttpURLConnection.HTTP_NOT_FOUND:
+                    failure = Failure.NOT_FOUND;
                     conn.disconnect();
                     if(url.contains("/images/") && !isJPG && !isLogged)
                         System.out.println("File not found: .." + url.substring(url.lastIndexOf("/images/")+1));
                     break;
                 case 429:
+                    failure = Failure.RATE_LIMITED;
                     ScryfallRateLimiter.noteIfRateLimited(429, url, conn.getHeaderField("Retry-After"));
                     conn.disconnect();
                     break;
                 default:
+                    failure = conn.getResponseCode() >= 500 ? Failure.SERVER_ERROR
+                            : conn.getResponseCode() < 400 ? Failure.NOT_FOUND : Failure.OTHER;
                     // a paced third-party host answers 503 when it wants to be left alone for a while
                     ScryfallRateLimiter.noteIfRateLimited(conn.getResponseCode(), url, conn.getHeaderField("Retry-After"));
                     conn.disconnect();
@@ -427,10 +450,15 @@ public abstract class GuiDownloadService implements Runnable {
             }
         }
         catch (final ConnectException ce) {
+            failure = Failure.NO_CONNECTION;
             System.out.println("  Connection refused for url: " + url);
         }
         catch (final MalformedURLException mURLe) {
             System.out.println("  Error - possibly missing URL for: " + fileDest.getName());
+        }
+        catch (final SocketException | SocketTimeoutException | UnknownHostException ex) {
+            failure = Failure.NO_CONNECTION;
+            Logger.error(ex, "Error downloading pictures");
         }
         catch (final FileNotFoundException fnfe) {
             String formatStr = "  Error - the LQ picture %s could not be found on the server. [%s] - %s";
@@ -454,7 +482,7 @@ public abstract class GuiDownloadService implements Runnable {
         }
 
 
-        return saved;
+        return failure;
     }
 
     /**
@@ -548,9 +576,9 @@ public abstract class GuiDownloadService implements Runnable {
         return conn;
     }
 
-    private synchronized void finishItem(final boolean cardSkipped) {
-        if (cardSkipped) {
-            skipped++;
+    private synchronized void finishItem(final String key, final Failure failure) {
+        if (failure != null) {
+            failures.put(key, failure);
         }
         update(++completed); //posted while holding the lock so progress reaches the EDT in order
     }
