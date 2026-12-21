@@ -9,6 +9,8 @@ import org.objectweb.asm.Type;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -16,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
@@ -27,7 +30,15 @@ import java.util.zip.ZipFile;
  * NoClassDefFoundError / NoSuchMethodError if that code path executes on iOS.
  *
  * Usage: MobiVmLinkAudit --rt rt1.jar[,rt2.jar,...] --scan app1.jar[,app2.jar,...]
+ *        [--baseline known.txt] [--forge-refs out.txt]
  * Output: one line per missing member: KIND owner.member(desc) <- count refs [sample referencer]
+ *
+ * Most hits sit in library code Forge never runs, so the full list cannot gate
+ * a build. The gate is narrower: each hit referenced from Forge's own code is a
+ * "KIND owner.member(desc) <- forge/Class.method" line, and any such line not
+ * in --baseline fails the audit with exit code 3. --forge-refs writes the
+ * current lines, which become the new baseline once each is known not to run
+ * on iOS.
  */
 public class MobiVmLinkAudit {
 
@@ -47,16 +58,38 @@ public class MobiVmLinkAudit {
     public static void main(String[] args) throws Exception {
         List<String> rtJars = new ArrayList<>();
         List<String> scanJars = new ArrayList<>();
+        String baseline = null;
+        String forgeRefsOut = null;
         for (int i = 0; i < args.length; i++) {
             if ("--rt".equals(args[i])) {
                 for (String s : args[++i].split(",")) rtJars.add(s);
             } else if ("--scan".equals(args[i])) {
                 for (String s : args[++i].split(",")) scanJars.add(s);
+            } else if ("--baseline".equals(args[i])) {
+                baseline = args[++i];
+            } else if ("--forge-refs".equals(args[i])) {
+                forgeRefsOut = args[++i];
             }
         }
         for (String jar : rtJars) index(jar);
         for (String jar : scanJars) scan(jar);
         checkServices();
+
+        Set<String> forgeRefs = forgeRefs();
+        if (forgeRefsOut != null) {
+            Files.write(Paths.get(forgeRefsOut), forgeRefs, StandardCharsets.UTF_8);
+        }
+        List<String> unknown = new ArrayList<>();
+        if (baseline != null) {
+            Set<String> known = new HashSet<>();
+            for (String line : Files.readAllLines(Paths.get(baseline), StandardCharsets.UTF_8)) {
+                String t = line.trim();
+                if (!t.isEmpty() && !t.startsWith("#")) known.add(t);
+            }
+            for (String ref : forgeRefs) {
+                if (!known.contains(ref)) unknown.add(ref);
+            }
+        }
 
         if (MISSING.isEmpty()) {
             System.out.println("AUDIT CLEAN: no unresolved java/* references");
@@ -67,7 +100,35 @@ public class MobiVmLinkAudit {
             List<String> refs = e.getValue();
             System.out.println(e.getKey() + "  <- " + refs.size() + " refs, e.g. " + refs.get(0));
         }
+        if (!unknown.isEmpty()) {
+            System.out.println("AUDIT-GATE-FAIL: Forge code calls " + unknown.size()
+                    + " APIs that do not exist on iOS and are not in " + baseline + ":");
+            for (String ref : unknown) System.out.println(ref);
+            System.exit(3);
+        }
         System.exit(2);
+    }
+
+    /**
+     * "KIND owner.member <- forge/Class.method", without the numbers javac gives
+     * lambdas and anonymous classes, so unrelated edits don't change a line.
+     */
+    static Set<String> forgeRefs() {
+        Set<String> refs = new TreeSet<>();
+        for (Map.Entry<String, List<String>> e : MISSING.entrySet()) {
+            // the bridge redirects calls to forge/compat, which lives in forge-gui-ios and is missing from the dependency scan's index
+            if (e.getKey().contains(" forge/compat/")) continue;
+            for (String where : e.getValue()) {
+                // forge/compat is the bridge's own code; $deserializeLambda$ is javac's, added for every serializable lambda
+                if (!where.startsWith("forge/") || where.startsWith("forge/compat/")
+                        || where.endsWith(".$deserializeLambda$")) continue;
+                int dot = where.lastIndexOf('.');
+                String cls = where.substring(0, dot).replaceAll("\\$\\d+", "");
+                String method = where.substring(dot + 1).replaceAll("^lambda\\$(.*)\\$\\d+$", "$1");
+                refs.add(e.getKey() + " <- " + cls + "." + method);
+            }
+        }
+        return refs;
     }
 
     // ---- indexing the runtime ----
