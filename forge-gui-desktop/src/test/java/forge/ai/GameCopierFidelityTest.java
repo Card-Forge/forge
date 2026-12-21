@@ -585,4 +585,47 @@ public class GameCopierFidelityTest extends AITest {
         AssertJUnit.assertEquals("gone with the creature in the game", 0, ai.getCardsIn(ZoneType.Command).size());
         AssertJUnit.assertEquals("and in the copy", 0, copyAi.getCardsIn(ZoneType.Command).size());
     }
+
+    @Test
+    public void aReconfigureEffectEndsWhenTheEquipmentLetsGoInTheCopy() {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        final Card blades = addCard("Lizard Blades", ai);
+        final Card bears = addCard("Grizzly Bears", ai);
+        final SpellAbility attach = AbilityFactory.getAbility("DB$ Pump | Defined$ Self", blades);
+        attach.setActivatingPlayer(ai);
+        blades.attachToEntity(bears, attach);
+        game.getAction().checkStaticAbilities();
+        AssertJUnit.assertFalse("attached, it is not a creature", blades.isCreature());
+        AssertJUnit.assertEquals("by an effect", 1, ai.getCardsIn(ZoneType.Command).size());
+
+        final GameCopier copier = new GameCopier(game);
+        final Game copy = copier.makeCopy();
+        final Card copiedBlades = copier.find(blades);
+        final Card copiedBears = copier.find(bears);
+        AssertJUnit.assertFalse(copiedBlades.isCreature());
+        AssertJUnit.assertFalse(copier.getIssues().contains("unsupported-effect-duration"));
+
+        blades.unattachFromEntity(bears);
+        copiedBlades.unattachFromEntity(copiedBears);
+        game.getAction().checkStaticAbilities();
+        copy.getAction().checkStaticAbilities();
+        AssertJUnit.assertTrue("a creature again in the game", blades.isCreature());
+        AssertJUnit.assertTrue("and in the copy", copiedBlades.isCreature());
+        AssertJUnit.assertEquals(0, copy.getPlayers().get(1).getCardsIn(ZoneType.Command).size());
+    }
+
+    @Test
+    public void aDifferenceInACardSVarIsFound() {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        final Card bears = addCard("Grizzly Bears", ai);
+        final GameCopier copier = new GameCopier(game);
+        final Game copy = copier.makeCopy();
+        AssertJUnit.assertTrue("none to begin with", CopyEquivalence.diff(game, copy, copier).isEmpty());
+        copier.find(bears).setSVar("SacMe", "6");
+        final List<String> differences = CopyEquivalence.diff(game, copy, copier);
+        AssertJUnit.assertFalse("the SVar is noticed", differences.isEmpty());
+        AssertJUnit.assertTrue(describe(differences), describe(differences).contains("svars"));
+    }
 }

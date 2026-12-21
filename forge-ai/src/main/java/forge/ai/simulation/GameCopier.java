@@ -605,6 +605,14 @@ public class GameCopier {
                             ((Card) o).addLeavesPlayCommand(end);
                         }
                     }
+                } else if (duration.equals("UntilRememberedLeavesPlayOrUnattached")) {
+                    // as long as the card is attached: it is the one that ends the effect when it leaves or lets go
+                    for (final Object o : eff.getRemembered()) {
+                        if (o instanceof Card) {
+                            ((Card) o).addLeavesPlayCommand(end);
+                            ((Card) o).addUnattachCommand(end);
+                        }
+                    }
                 } else if (duration.startsWith("UntilHostLeavesPlay") && host != null) {
                     host.addLeavesPlayCommand(end);
                     if (duration.equals("UntilHostLeavesPlayOrEOT")) {

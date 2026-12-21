@@ -3999,6 +3999,8 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
             String s = "Mode$ Continuous | AffectedDefined$ RememberedCard | EffectZone$ Command | RemoveType$ Creature";
             eff.addStaticAbility(s);
 
+            // marked so that a copy of the game ends it the same ways
+            eff.setSVar("EffectDuration", "UntilRememberedLeavesPlayOrUnattached");
             GameCommand until = () -> game.getAction().exileEffect(eff);
             addLeavesPlayCommand(until);
             addUnattachCommand(until);
