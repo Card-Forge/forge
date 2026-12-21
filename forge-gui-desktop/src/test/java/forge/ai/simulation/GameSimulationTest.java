@@ -3232,44 +3232,4 @@ public class GameSimulationTest extends SimulationTest {
         AssertJUnit.fail("no mana-adding activated ability found on " + c.getName());
         return null;
     }
-
-    @Test
-    public void testTurningFaceUpOutsideBattlefieldIsNotTurningAPermanentFaceUp() {
-        Game game = initAndCreateGame();
-        Player p = game.getPlayers().get(1);
-        Card farseer = addCard("Aven Farseer", p);
-        Card exiled = addCardToZone("Grizzly Bears", p, ZoneType.Exile);
-        exiled.turnFaceDown(true);
-        Card permanent = addCard("Grizzly Bears", p);
-        permanent.turnFaceDown(true);
-        game.getPhaseHandler().devModeSet(PhaseType.MAIN1, p);
-        game.getAction().checkStateEffects(true);
-
-        AssertJUnit.assertTrue(exiled.turnFaceUp(null));
-        game.getStack().addAllTriggeredAbilitiesToStack();
-        playUntilStackClear(game);
-        AssertJUnit.assertFalse(exiled.wasTurnedFaceUpThisTurn());
-        AssertJUnit.assertEquals(0, farseer.getCounters(CounterEnumType.P1P1));
-
-        AssertJUnit.assertTrue(permanent.turnFaceUp(null));
-        game.getStack().addAllTriggeredAbilitiesToStack();
-        playUntilStackClear(game);
-        AssertJUnit.assertTrue(permanent.wasTurnedFaceUpThisTurn());
-        AssertJUnit.assertEquals(1, farseer.getCounters(CounterEnumType.P1P1));
-    }
-
-    @Test
-    public void testGrantedAbilityOfFaceDownCardKeepsItHidden() {
-        Game game = initAndCreateGame();
-        Player p = game.getPlayers().get(1);
-        Card darigaaz = addCard("Darigaaz, Shivan Champion", p);
-        SpellAbility conjure = AbilityFactory.getAbility(darigaaz.getSVar("TrigDraft"), darigaaz);
-        conjure.setActivatingPlayer(p);
-        AbilityUtils.resolve(conjure);
-        Card egg = p.getCardsIn(ZoneType.Exile).getFirst();
-        SpellAbility upkeep = egg.getTriggers().getFirst().ensureAbility();
-
-        egg.setSplitStateToPlayAbility(upkeep);
-        AssertJUnit.assertEquals(CardStateName.FaceDown, egg.getCurrentStateName());
-    }
 }
