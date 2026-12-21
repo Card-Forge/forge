@@ -214,6 +214,21 @@ public class MobiVmLinkAudit {
         return false;
     }
 
+    static void checkMethod(String owner, String nameDesc, String where) {
+        if (classExists(owner)) {
+            // ANY indexed owner: unresolved member = will
+            // NoSuchMethodError if executed (e.g. Java 8
+            // default inherited through an app class)
+            if (!methodExists(owner, nameDesc)) {
+                report("METHOD " + owner + "." + nameDesc, where);
+            }
+        } else if (isTracked(owner)) {
+            report("CLASS " + owner, where);
+            // member-level demand: sizes the supply needed
+            report("MISSING-MEMBER " + owner + "." + nameDesc, where);
+        }
+    }
+
     static void report(String key, String referencer) {
         List<String> l = MISSING.get(key);
         if (l == null) {
@@ -284,18 +299,7 @@ public class MobiVmLinkAudit {
                             return new MethodVisitor(Opcodes.ASM9) {
                                 @Override
                                 public void visitMethodInsn(int op, String owner, String name, String desc, boolean itf) {
-                                    if (classExists(owner)) {
-                                        // ANY indexed owner: unresolved member = will
-                                        // NoSuchMethodError if executed (e.g. Java 8
-                                        // default inherited through an app class)
-                                        if (!methodExists(owner, name + desc)) {
-                                            report("METHOD " + owner + "." + name + desc, where);
-                                        }
-                                    } else if (isTracked(owner)) {
-                                        report("CLASS " + owner, where);
-                                        // member-level demand: sizes the supply needed
-                                        report("MISSING-MEMBER " + owner + "." + name + desc, where);
-                                    }
+                                    checkMethod(owner, name + desc, where);
                                 }
                                 @Override
                                 public void visitFieldInsn(int op, String owner, String name, String desc) {
@@ -325,6 +329,13 @@ public class MobiVmLinkAudit {
                                 }
                                 @Override
                                 public void visitInvokeDynamicInsn(String iname, String idesc, Handle bsm, Object... bsmArgs) {
+                                    // a method reference such as Path::of is a Handle here, not a call instruction
+                                    for (Object a : bsmArgs) {
+                                        if (a instanceof Handle && ((Handle) a).getTag() >= Opcodes.H_INVOKEVIRTUAL) {
+                                            Handle h = (Handle) a;
+                                            checkMethod(h.getOwner(), h.getName() + h.getDesc(), where);
+                                        }
+                                    }
                                     // RoboVM's lambda plugin ignores altMetafactory
                                     // FLAG_SERIALIZABLE(1); MobiVmBridge compensates by
                                     // adding an explicit java/io/Serializable marker under
