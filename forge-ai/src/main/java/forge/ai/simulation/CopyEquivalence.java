@@ -39,7 +39,8 @@ public final class CopyEquivalence {
     // facts this check cannot read yet
     public static final List<String> UNCHECKED = Collections.unmodifiableList(java.util.Arrays.asList(
             "waiting triggers", "delayed triggers", "replacement/prevention effect runtime state", "damage assignment order",
-            "effects with a duration other than this turn, this combat or while their host is in play", "activation history of granted abilities"));
+            "effects with a duration other than this turn, this combat or while their host is in play", "activation history of granted abilities",
+            "priority", "pending decisions"));
 
     private static final ZoneType[] ZONES = {
         ZoneType.Hand, ZoneType.Library, ZoneType.Graveyard, ZoneType.Exile, ZoneType.Battlefield, ZoneType.Command
@@ -192,7 +193,8 @@ public final class CopyEquivalence {
             // what the mana may pay for, what it adds and what it does when it is spent
             final String config = part == null ? "-" : part.getManaRestrictions() + "|" + part.getExtraManaRestriction() + "|"
                     + part.getKeywords() + "|" + part.getAddsKeywordsType() + "|" + part.getAddsKeywordsUntil() + "|"
-                    + part.getTriggersWhenSpent() + "|" + part.isPersistentMana() + "|" + part.isCombatMana();
+                    + part.getTriggersWhenSpent() + "|" + part.isPersistentMana() + "|" + part.isCombatMana() + "|"
+                    + part.getAddsCounters() + "|" + part.isCannotCounterPaidWith();
             list.add(m.getColor() + "@" + m.getSourceCard().getId() + (m.getSourceCard().getGame() == game ? "" : " OTHER GAME")
                     + (m.isSnow() ? " snow" : "") + " " + config);
         }
@@ -221,7 +223,12 @@ public final class CopyEquivalence {
 
     private static void addActivations(final String name, final ActivationTable table, final List<String> list) {
         for (final Table.Cell<SpellAbility, Optional<StaticAbility>, Multiset<Player>> cell : table.cellSet()) {
-            list.add(name + " " + fingerprint(cell.getRowKey()) + " x" + cell.getValue().size());
+            final List<String> activators = new ArrayList<>();
+            for (final Multiset.Entry<Player> e : cell.getValue().entrySet()) {
+                activators.add(e.getElement().getId() + "x" + e.getCount());
+            }
+            Collections.sort(activators);
+            list.add(name + " " + fingerprint(cell.getRowKey()) + " by " + activators);
         }
     }
 

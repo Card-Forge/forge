@@ -330,9 +330,15 @@ public class GameCopier {
             states.addAll(clone.values());
         }
         // by identity: SpellAbility equality goes by id, which last known information copies share
-        final Set<SpellAbility> result = Collections.newSetFromMap(new IdentityHashMap<>());
+        // in the order of the states, so that the abilities of a card and of its copy can be matched by position
+        final Set<SpellAbility> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+        final List<SpellAbility> result = new ArrayList<>();
         for (final CardState state : states) {
-            state.getSpellAbilities().forEach(result::add);
+            for (final SpellAbility sa : state.getSpellAbilities()) {
+                if (seen.add(sa)) {
+                    result.add(sa);
+                }
+            }
         }
         return result;
     }
@@ -455,27 +461,65 @@ public class GameCopier {
         }
 
         copyLeftThisTurn(newGame, aiPlayer);
-        copyMana();
+        copyMana(newGame, aiPlayer);
         copyEffectExpiry(newGame);
     }
 
     // the mana in the pools, naming the copied card, ability and player instead of the original ones
-    private void copyMana() {
+    private void copyMana(final Game newGame, final Player aiPlayer) {
         for (Player origPlayer : origGame.getPlayers()) {
             final Player newPlayer = playerMap.get(origPlayer);
             for (Mana m : origPlayer.getManaPool()) {
                 // the mana keeps a last-known copy of its source, the card itself is what the copy has a counterpart of
-                final Card origSource = m.getSourceCard() == null ? null : origGame.findById(m.getSourceCard().getId());
-                final Card newSource = origSource == null ? null : cardMap.get(origSource);
+                final Card lki = m.getSourceCard();
+                final Card origSource = lki == null ? null : origGame.findById(lki.getId());
+                Card newSource = origSource == null ? null : cardMap.get(origSource);
                 final Player newOwner = m.getPlayer() == null ? null : playerMap.get(m.getPlayer());
-                final AbilityManaPart newPart = m.getManaAbility() == null || newSource == null ? null : m.getManaAbility().copyForGameCopy(newSource);
-                if ((m.getSourceCard() != null && newSource == null) || (m.getPlayer() != null && newOwner == null)) {
+                if (newSource == null && lki != null) {
+                    // the source is gone (a sacrificed Treasure): the mana still is, with a detached copy of the source
+                    // as the game remembers it, that is in no zone of the copy
+                    final Player lkiOwner = lki.getOwner() == null ? null : playerMap.get(lki.getOwner());
+                    newSource = createCardCopy(newGame, lkiOwner == null ? newPlayer : lkiOwner, lki, aiPlayer);
+                }
+                if ((lki != null && newSource == null) || (m.getPlayer() != null && newOwner == null)) {
                     // sharing the original's mana would let the copy spend it in the real game
                     issues.add("unmapped-mana");
                     continue;
                 }
+                final AbilityManaPart origPart = m.getManaAbility();
+                final AbilityManaPart newPart = origPart == null || newSource == null ? null
+                        : origPart.copyForGameCopy(newSource, counterpartOfSourceSA(origPart, origSource, newSource));
                 newPlayer.getManaPool().addManaNoEvent(new Mana(m.getColor(), newSource, newPart, newOwner));
             }
+        }
+    }
+
+    // the ability of the copied card that is the one the part came from (a part keeps its ability for the trigger when
+    // the mana is spent), null when the part was not made by an ability of the card
+    private static SpellAbility counterpartOfSourceSA(final AbilityManaPart part, final Card origSource, final Card newSource) {
+        final SpellAbility sourceSA = part.getSourceSA();
+        if (sourceSA == null || origSource == null) {
+            return null;
+        }
+        final List<SpellAbility> origAbilities = Lists.newArrayList();
+        for (SpellAbility sa : abilitiesOfAllStates(origSource)) {
+            collectWithSubAbilities(sa, origAbilities);
+        }
+        final List<SpellAbility> newAbilities = Lists.newArrayList();
+        for (SpellAbility sa : abilitiesOfAllStates(newSource)) {
+            collectWithSubAbilities(sa, newAbilities);
+        }
+        for (int i = 0; i < origAbilities.size() && i < newAbilities.size(); i++) {
+            if (origAbilities.get(i) == sourceSA) {
+                return newAbilities.get(i);
+            }
+        }
+        return null;
+    }
+
+    private static void collectWithSubAbilities(final SpellAbility sa, final List<SpellAbility> result) {
+        for (SpellAbility s = sa; s != null; s = s.getSubAbility()) {
+            result.add(s);
         }
     }
 
@@ -487,7 +531,15 @@ public class GameCopier {
                 if (duration.isEmpty()) {
                     continue;
                 }
-                final GameCommand end = () -> newGame.getAction().exileEffect(eff);
+                final GameCommand end = () -> {
+                    newGame.getAction().exileEffect(eff);
+                    // a damage prevention shield was shown on what it protects
+                    for (final Object o : eff.getRemembered()) {
+                        if (o instanceof GameEntity) {
+                            ((GameEntity) o).getView().updatePreventNextDamage((GameEntity) o);
+                        }
+                    }
+                };
                 final Card host = eff.getEffectSource();
                 if (duration.equals("EndOfTurn") || duration.equals("UntilEndOfTurn") || duration.equals("End")) {
                     newGame.getEndOfTurn().addUntil(end);
@@ -516,8 +568,9 @@ public class GameCopier {
             return;
         }
         final Map<SpellAbility, SpellAbility> counterparts = new IdentityHashMap<>();
-        final List<SpellAbility> origAbilities = Lists.newArrayList(orig.getAllSpellAbilities());
-        final List<SpellAbility> newAbilities = Lists.newArrayList(copy.getAllSpellAbilities());
+        // the abilities under and over a copy effect too: the ones of a Clone, which ran before it was copied
+        final List<SpellAbility> origAbilities = Lists.newArrayList(abilitiesOfAllStates(orig));
+        final List<SpellAbility> newAbilities = Lists.newArrayList(abilitiesOfAllStates(copy));
         for (int i = 0; i < origAbilities.size() && i < newAbilities.size(); i++) {
             counterparts.put(origAbilities.get(i), newAbilities.get(i));
         }

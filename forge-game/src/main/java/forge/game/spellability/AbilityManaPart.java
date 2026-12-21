@@ -143,10 +143,16 @@ public class AbilityManaPart implements java.io.Serializable {
 
     // a copy for a copy of the game: all the original has, the restrictions added while playing included
     public AbilityManaPart copyForGameCopy(final Card newSource) {
+        return copyForGameCopy(newSource, null);
+    }
+
+    // the holder is the ability that made the mana, when the copy has its counterpart: the trigger when the mana is spent
+    // reads its SVars and takes it as its spawning ability. Without one the card is the holder.
+    public AbilityManaPart copyForGameCopy(final Card newSource, final SpellAbility newSourceSA) {
         final AbilityManaPart result = new AbilityManaPart(newSource, this);
         result.extraManaRestrictions = extraManaRestrictions;
         result.lastExpressChoice = lastExpressChoice;
-        result.sVarHolder = newSource;
+        result.sVarHolder = newSourceSA != null ? newSourceSA : newSource;
         return result;
     }
 
@@ -341,6 +347,10 @@ public class AbilityManaPart implements java.io.Serializable {
         if (c.isValid(parse[0], c.getController(), c, null)) {
             GameActionUtil.createETBCountersEffect(sourceCard, c, controller, parse[1], parse[2]);
         }
+    }
+
+    public String getAddsCounters() {
+        return addsCounters;
     }
 
     public boolean getTriggersWhenSpent() {

@@ -11,7 +11,10 @@ import org.testng.annotations.Test;
 import forge.ai.simulation.CopyEquivalence;
 import forge.ai.simulation.GameCopier;
 import forge.game.Game;
+import forge.game.ability.AbilityFactory;
+import forge.game.ability.AbilityUtils;
 import forge.game.card.Card;
+import forge.game.mana.Mana;
 import forge.game.card.CounterEnumType;
 import forge.game.card.CounterType;
 import forge.card.GamePieceType;
@@ -382,5 +385,81 @@ public class GameCopierFidelityTest extends AITest {
             }
         }
         throw new AssertionError("no activated ability on " + card);
+    }
+
+    private static SpellAbility manaAbilityOf(final Card card) {
+        for (final SpellAbility sa : card.getManaAbilities()) {
+            return sa;
+        }
+        throw new AssertionError("no mana ability on " + card);
+    }
+
+    @Test
+    public void floatingManaOfASacrificedTreasureSurvivesTheCopy() {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        final Card treasure = addToken("c_a_treasure_sac", ai);
+        final SpellAbility mana = manaAbilityOf(treasure);
+        mana.setActivatingPlayer(ai);
+        AssertJUnit.assertTrue(ComputerUtil.playNoStack(ai, mana, game, true));
+        AssertJUnit.assertEquals("the Treasure is gone", 0, ai.getCardsIn(ZoneType.Battlefield).size());
+        AssertJUnit.assertEquals(1, ai.getManaPool().totalMana());
+
+        final GameCopier copier = new GameCopier(game);
+        final Game copy = copier.makeCopy();
+        final Player copyAi = copy.getPlayers().get(1);
+        AssertJUnit.assertEquals("the mana is still there", 1, copyAi.getManaPool().totalMana());
+        AssertJUnit.assertFalse("and not left out of the copy", copier.getIssues().contains("unmapped-mana"));
+        final Mana origMana = ai.getManaPool().iterator().next();
+        final Mana copiedMana = copyAi.getManaPool().iterator().next();
+        AssertJUnit.assertEquals("its color", origMana.getColor(), copiedMana.getColor());
+        AssertJUnit.assertEquals("it comes from the same card", origMana.getSourceCard().getId(), copiedMana.getSourceCard().getId());
+        AssertJUnit.assertSame("a card of the copied game", copy, copiedMana.getSourceCard().getGame());
+        final List<String> differences = CopyEquivalence.diff(game, copy, copier);
+        AssertJUnit.assertTrue("the copy differs:\n" + describe(differences), differences.isEmpty());
+    }
+
+    @Test
+    public void aDamagePreventionShieldEndsWithTheTurnInTheCopy() {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        final Card host = addCard("Grizzly Bears", ai);
+        final SpellAbility shield = AbilityFactory.getAbility("DB$ PreventDamage | Defined$ You | Amount$ 3", host);
+        shield.setActivatingPlayer(ai);
+        AbilityUtils.resolve(shield);
+        AssertJUnit.assertEquals("the shield is in the game", 1, ai.getCardsIn(ZoneType.Command).size());
+        AssertJUnit.assertEquals(3, ai.getPreventNextDamageTotalShields());
+
+        final GameCopier copier = new GameCopier(game);
+        final Game copy = copier.makeCopy();
+        final Player copyAi = copy.getPlayers().get(1);
+        AssertJUnit.assertEquals("and in the copy", 1, copyAi.getCardsIn(ZoneType.Command).size());
+        AssertJUnit.assertEquals(3, copyAi.getPreventNextDamageTotalShields());
+
+        copy.getEndOfTurn().executeUntil();
+        AssertJUnit.assertEquals("the shield goes with the turn", 0, copyAi.getCardsIn(ZoneType.Command).size());
+        AssertJUnit.assertEquals(0, copyAi.getPreventNextDamageTotalShields());
+    }
+
+    @Test
+    public void manaMadeByAnAbilityKeepsThatAbilityAsTheOneThatTriggersWhenSpent() {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        final Card gilanra = addCard("Gilanra, Caller of Wirewood", ai);
+        gilanra.setSickness(false);
+        final SpellAbility mana = manaAbilityOf(gilanra);
+        mana.setActivatingPlayer(ai);
+        AssertJUnit.assertTrue(ComputerUtil.playNoStack(ai, mana, game, true));
+        AssertJUnit.assertEquals(1, ai.getManaPool().totalMana());
+        AssertJUnit.assertSame("the game's mana knows its ability", mana, ai.getManaPool().iterator().next().getManaAbility().getSourceSA());
+
+        final GameCopier copier = new GameCopier(game);
+        final Game copy = copier.makeCopy();
+        final Card copiedGilanra = copier.find(gilanra);
+        final Mana copiedMana = copy.getPlayers().get(1).getManaPool().iterator().next();
+        AssertJUnit.assertTrue(copiedMana.getManaAbility().getTriggersWhenSpent());
+        AssertJUnit.assertSame("the copy's mana knows the ability of the copied card",
+                manaAbilityOf(copiedGilanra), copiedMana.getManaAbility().getSourceSA());
+        AssertJUnit.assertSame(copiedGilanra, copiedMana.getManaAbility().getSourceCard());
     }
 }
