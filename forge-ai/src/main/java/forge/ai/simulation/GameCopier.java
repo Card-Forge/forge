@@ -463,6 +463,32 @@ public class GameCopier {
         copyLeftThisTurn(newGame, aiPlayer);
         copyMana(newGame, aiPlayer);
         copyEffectExpiry(newGame);
+        copyTempControllerExpiry(newGame);
+    }
+
+    // a creature that was taken until end of turn must go back at the end of the turn in the copy, nothing else carries that over
+    private void copyTempControllerExpiry(final Game newGame) {
+        for (final Map.Entry<Card, Card> e : cardMap.entrySet()) {
+            final Card orig = e.getKey();
+            final Card copy = e.getValue();
+            for (final Long stamp : orig.getTempControllers().keySet()) {
+                final String end = orig.getTempControllerEnd(stamp);
+                final GameCommand back = () -> {
+                    if (copy.isInPlay()) {
+                        copy.removeTempController(stamp);
+                        newGame.getAction().controllerChangeZoneCorrection(copy);
+                    }
+                };
+                if ("EOT".equals(end)) {
+                    newGame.getEndOfTurn().addUntil(back);
+                } else if ("EndOfCombat".equals(end)) {
+                    newGame.getEndOfCombat().addUntil(back);
+                } else {
+                    // the control stays for good in the copy
+                    issues.add("unsupported-temp-controller");
+                }
+            }
+        }
     }
 
     // the mana in the pools, naming the copied card, ability and player instead of the original ones
@@ -824,9 +850,9 @@ public class GameCopier {
         Player zoneOwner = owner;
         // everything the CreatureEvaluator checks must be set here
         if (zone == ZoneType.Battlefield) {
-            // TODO: Controllers' list with timestamps should be copied.
             zoneOwner = playerMap.get(c.getController());
-            newCard.setController(zoneOwner, 0);
+            // the controller the card has, the ones it has for a while and when that ends (copyTempControllerExpiry)
+            newCard.copyControllersFrom(c, playerMap);
 
             if (c.isPhasedOut()) {
                 newCard.setPhasedOut(playerMap.get(c.getPhasedOut()));

@@ -309,6 +309,8 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     private Player controller;
     private long controllerTimestamp;
     private NavigableMap<Long, Player> tempControllers = Maps.newTreeMap();
+    // when the temporary control ends, for the ones that a copy of the game must end too: "EOT" or "EndOfCombat"
+    private final Map<Long, String> tempControllerEnds = Maps.newHashMap();
 
     private String originalText = "", text = "";
     private String chosenType = "";
@@ -3716,6 +3718,7 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
 
     public final void setController(final Player player, final long tstamp) {
         tempControllers.clear();
+        tempControllerEnds.clear();
         controller = player;
         controllerTimestamp = tstamp;
         view.updateController(this);
@@ -3727,6 +3730,7 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
 
     public final void removeTempController(final long tstamp) {
+        tempControllerEnds.remove(tstamp);
         if (tempControllers.remove(tstamp) != null) {
             view.updateController(this);
         }
@@ -3734,6 +3738,7 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
 
     public final void removeTempController(final Player player) {
         boolean changed = false;
+        tempControllerEnds.keySet().removeIf(k -> tempControllers.get(k) == player);
         // Remove each key that yields this player
         while (tempControllers.values().remove(player)) {
             changed = true;
@@ -3743,13 +3748,41 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         }
     }
 
+    // what a copy of the game needs to end the temporary control the way this game does
+    public final NavigableMap<Long, Player> getTempControllers() {
+        return Collections.unmodifiableNavigableMap(tempControllers);
+    }
+
+    public final void setTempControllerEnd(final long tstamp, final String end) {
+        tempControllerEnds.put(tstamp, end);
+    }
+
+    public final String getTempControllerEnd(final long tstamp) {
+        return tempControllerEnds.get(tstamp);
+    }
+
+    // the controllers of a card of another game, with the players of this one in their place
+    public final void copyControllersFrom(final Card from, final Map<Player, Player> playerMap) {
+        tempControllers.clear();
+        tempControllerEnds.clear();
+        controller = from.controller == null ? null : playerMap.get(from.controller);
+        controllerTimestamp = from.controllerTimestamp;
+        tempControllerEnds.putAll(from.tempControllerEnds);
+        for (final Entry<Long, Player> e : from.tempControllers.entrySet()) {
+            tempControllers.put(e.getKey(), playerMap.get(e.getValue()));
+        }
+        view.updateController(this);
+    }
+
     public final void clearTempControllers() {
+        tempControllerEnds.clear();
         if (tempControllers.isEmpty()) { return; }
         tempControllers.clear();
         view.updateController(this);
     }
 
     public final void clearControllers() {
+        tempControllerEnds.clear();
         if (tempControllers.isEmpty() && controller == null) { return; }
         tempControllers.clear();
         controller = null;

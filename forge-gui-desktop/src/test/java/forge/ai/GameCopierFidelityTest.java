@@ -496,4 +496,56 @@ public class GameCopierFidelityTest extends AITest {
         final List<String> differences = CopyEquivalence.diff(game, copy, copier);
         AssertJUnit.assertTrue("the copy differs:\n" + describe(differences), differences.isEmpty());
     }
+
+    @Test
+    public void aCreatureTakenUntilEndOfTurnGoesBackInTheCopy() {
+        final Game game = initAndCreateGame();
+        final Player human = game.getPlayers().get(0);
+        final Player ai = game.getPlayers().get(1);
+        final Card bears = addCard("Grizzly Bears", human);
+        final Card host = addCard("Grizzly Bears", ai);
+        final SpellAbility steal = AbilityFactory.getAbility(
+                "DB$ GainControl | AllValid$ Creature.OppCtrl | NewController$ You | LoseControl$ EOT", host);
+        steal.setActivatingPlayer(ai);
+        AbilityUtils.resolve(steal);
+        // the ability made up for this test is not one of the card's: its run is not what is looked at here
+        host.getAbilityResolvedThisTurn().clear();
+        host.getAbilityActivatedThisTurn().clear();
+        host.getAbilityActivatedThisGame().clear();
+        AssertJUnit.assertSame("taken in the game", ai, bears.getController());
+
+        final GameCopier copier = new GameCopier(game);
+        final Game copy = copier.makeCopy();
+        final Card copiedBears = copier.find(bears);
+        AssertJUnit.assertSame("and in the copy", copy.getPlayers().get(1), copiedBears.getController());
+        AssertJUnit.assertFalse(copier.getIssues().contains("unsupported-temp-controller"));
+        final List<String> differences = CopyEquivalence.diff(game, copy, copier);
+        AssertJUnit.assertTrue("the copy differs:\n" + describe(differences), differences.isEmpty());
+
+        game.getEndOfTurn().executeUntil();
+        copy.getEndOfTurn().executeUntil();
+        AssertJUnit.assertSame("back in the game", human, bears.getController());
+        AssertJUnit.assertSame("and in the copy", copy.getPlayers().get(0), copiedBears.getController());
+    }
+
+    @Test
+    public void aSkipPhaseEffectEndsWithTheTurnInTheCopy() {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        final Card host = addCard("Grizzly Bears", ai);
+        final SpellAbility skip = AbilityFactory.getAbility(
+                "DB$ SkipPhase | Defined$ You | Phase$ Combat | Duration$ EndOfTurn", host);
+        skip.setActivatingPlayer(ai);
+        AbilityUtils.resolve(skip);
+        AssertJUnit.assertEquals("the effect is in the game", 1, ai.getCardsIn(ZoneType.Command).size());
+
+        final GameCopier copier = new GameCopier(game);
+        final Game copy = copier.makeCopy();
+        final Player copyAi = copy.getPlayers().get(1);
+        AssertJUnit.assertEquals("and in the copy", 1, copyAi.getCardsIn(ZoneType.Command).size());
+        AssertJUnit.assertFalse(copier.getIssues().contains("unsupported-effect-duration"));
+
+        copy.getEndOfTurn().executeUntil();
+        AssertJUnit.assertEquals("it ends with the turn", 0, copyAi.getCardsIn(ZoneType.Command).size());
+    }
 }

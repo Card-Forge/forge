@@ -40,7 +40,7 @@ public final class CopyEquivalence {
     public static final List<String> UNCHECKED = Collections.unmodifiableList(java.util.Arrays.asList(
             "waiting triggers", "delayed triggers", "replacement/prevention effect runtime state", "damage assignment order",
             "effects with a duration other than this turn, this combat or while their host is in play", "activation history of granted abilities",
-            "priority", "pending decisions"));
+            "priority", "pending decisions", "temporary control that does not end with the turn or the combat"));
 
     private static final ZoneType[] ZONES = {
         ZoneType.Hand, ZoneType.Library, ZoneType.Graveyard, ZoneType.Exile, ZoneType.Battlefield, ZoneType.Command
@@ -291,6 +291,11 @@ public final class CopyEquivalence {
         f.put("name", c.getName());
         f.put("owner", labels.player(c.getOwner()));
         f.put("controller", labels.player(c.getController()));
+        final List<String> temp = new ArrayList<>();
+        for (final Map.Entry<Long, Player> t : c.getTempControllers().entrySet()) {
+            temp.add(labels.player(t.getValue()) + " until " + c.getTempControllerEnd(t.getKey()));
+        }
+        f.put("tempControllers", temp.toString());
         f.put("state", String.valueOf(c.getCurrentStateName()));
         f.put("faceDown", String.valueOf(c.isFaceDown()));
         // every face that is not up must still be there, or the card cannot transform back
