@@ -328,8 +328,8 @@ public final class CopyEquivalence {
             }
         }
         f.put("classLevel", String.valueOf(c.getClassLevel()));
-        // what the abilities read when they run, the ones that effects changed included
-        f.put("svars", new TreeMap<>(c.getSVars()).toString());
+        // what the abilities read when they run, with the values that effects changed over the card's own
+        f.put("svars", c.getEffectiveSVars().toString());
         f.put("activations", activations(c));
         return f;
     }

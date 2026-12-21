@@ -628,4 +628,22 @@ public class GameCopierFidelityTest extends AITest {
         AssertJUnit.assertFalse("the SVar is noticed", differences.isEmpty());
         AssertJUnit.assertTrue(describe(differences), describe(differences).contains("svars"));
     }
+
+    @Test
+    public void aDifferenceInAChangedCardSVarIsFound() {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        final Card bears = addCard("Grizzly Bears", ai);
+        final GameCopier copier = new GameCopier(game);
+        final Game copy = copier.makeCopy();
+        AssertJUnit.assertTrue("none to begin with", CopyEquivalence.diff(game, copy, copier).isEmpty());
+        // the way a control change sets it: over the card's own, with a timestamp
+        final java.util.Map<String, String> changed = new java.util.HashMap<>();
+        changed.put("SacMe", "6");
+        copier.find(bears).addChangedSVars(changed, game.getNextTimestamp(), 0);
+        AssertJUnit.assertEquals("6", copier.find(bears).getSVar("SacMe"));
+        final List<String> differences = CopyEquivalence.diff(game, copy, copier);
+        AssertJUnit.assertFalse("the changed SVar is noticed", differences.isEmpty());
+        AssertJUnit.assertTrue(describe(differences), describe(differences).contains("svars"));
+    }
 }

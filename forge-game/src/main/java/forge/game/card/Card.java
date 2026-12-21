@@ -2014,6 +2014,20 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         currentState.setSVar(var, str);
     }
 
+    // the SVars as getSVar reads them: what effects changed (the earliest timestamp first) over what the card has
+    public final Map<String, String> getEffectiveSVars() {
+        final Map<String, String> result = new TreeMap<>();
+        for (Map<String, String> map : changedSVars.values()) {
+            for (Map.Entry<String, String> e : map.entrySet()) {
+                result.putIfAbsent(e.getKey(), e.getValue());
+            }
+        }
+        for (Map.Entry<String, String> e : currentState.getSVars().entrySet()) {
+            result.putIfAbsent(e.getKey(), e.getValue());
+        }
+        return result;
+    }
+
     public final void copyChangedSVarsFrom(Card other) {
         changedSVars.clear();
         changedSVars.putAll(other.changedSVars);
