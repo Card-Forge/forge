@@ -7476,7 +7476,8 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
 
     public void setSplitStateToPlayAbility(final SpellAbility sa) {
-        if (isInPlay()) {
+        // abilities of a face-down card must not reveal its face
+        if (isInPlay() || (isFaceDown() && !sa.isSpell() && !sa.isLandAbility())) {
             return;
         }
         if (sa.isBestow()) {

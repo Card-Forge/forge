@@ -3257,4 +3257,19 @@ public class GameSimulationTest extends SimulationTest {
         AssertJUnit.assertTrue(permanent.wasTurnedFaceUpThisTurn());
         AssertJUnit.assertEquals(1, farseer.getCounters(CounterEnumType.P1P1));
     }
+
+    @Test
+    public void testGrantedAbilityOfFaceDownCardKeepsItHidden() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(1);
+        Card darigaaz = addCard("Darigaaz, Shivan Champion", p);
+        SpellAbility conjure = AbilityFactory.getAbility(darigaaz.getSVar("TrigDraft"), darigaaz);
+        conjure.setActivatingPlayer(p);
+        AbilityUtils.resolve(conjure);
+        Card egg = p.getCardsIn(ZoneType.Exile).getFirst();
+        SpellAbility upkeep = egg.getTriggers().getFirst().ensureAbility();
+
+        egg.setSplitStateToPlayAbility(upkeep);
+        AssertJUnit.assertEquals(CardStateName.FaceDown, egg.getCurrentStateName());
+    }
 }
