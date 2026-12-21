@@ -40,7 +40,8 @@ public final class CopyEquivalence {
     public static final List<String> UNCHECKED = Collections.unmodifiableList(java.util.Arrays.asList(
             "waiting triggers", "delayed triggers", "replacement/prevention effect runtime state", "damage assignment order",
             "effects with a duration other than this turn, this combat or while their host is in play", "activation history of granted abilities",
-            "priority", "pending decisions", "temporary control that does not end with the turn or the combat"));
+            "priority", "pending decisions", "temporary control that does not end with the turn or the combat",
+            "cleanup of command-zone effects that carry no EffectDuration (only shields, skipped phases, Amass, Reconfigure, Unearth and the marked ones end in the copy)"));
 
     private static final ZoneType[] ZONES = {
         ZoneType.Hand, ZoneType.Library, ZoneType.Graveyard, ZoneType.Exile, ZoneType.Battlefield, ZoneType.Command

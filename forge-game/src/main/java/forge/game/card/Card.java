@@ -3762,9 +3762,13 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         }
     }
 
+    public final boolean hasTempControllers() {
+        return !tempControllers.isEmpty();
+    }
+
     // what a copy of the game needs to end the temporary control the way this game does
-    public final NavigableMap<Long, Player> getTempControllers() {
-        return Collections.unmodifiableNavigableMap(tempControllers);
+    public final Map<Long, Player> getTempControllers() {
+        return ImmutableMap.copyOf(tempControllers);
     }
 
     public final void setTempControllerEnd(final long tstamp, final String end) {

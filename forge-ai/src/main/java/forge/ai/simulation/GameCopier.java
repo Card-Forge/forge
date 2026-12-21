@@ -474,6 +474,10 @@ public class GameCopier {
         for (final Map.Entry<Card, Card> e : cardMap.entrySet()) {
             final Card orig = e.getKey();
             final Card copy = e.getValue();
+            // most cards have none: not worth a view of the map for each, in every copy of every rollout
+            if (!orig.hasTempControllers()) {
+                continue;
+            }
             for (final Long stamp : orig.getTempControllers().keySet()) {
                 final String end = orig.getTempControllerEnd(stamp);
                 // the cards that took it, which keep it as one of the ones they took
