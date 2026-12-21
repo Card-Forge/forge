@@ -934,6 +934,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     public boolean wasTurnedFaceUpThisTurn() {
         return turnedFaceUpThisTurn;
     }
+    public void setTurnedFaceUpThisTurn(final boolean value) {
+        turnedFaceUpThisTurn = value;
+    }
 
     public boolean canTransform(SpellAbility cause) {
         if (isFaceDown()) {
