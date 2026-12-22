@@ -106,7 +106,9 @@ public class ConquestChaosBattle extends ConquestBattle {
 
     @Override
     public void setOpponentAvatar(LobbyPlayer aiPlayer, IGuiGame gui) {
-        gui.setPlayerAvatar(aiPlayer, duel);
+        if (gui != null) {
+            gui.setPlayerAvatar(aiPlayer, duel);
+        }
     }
 
     @Override

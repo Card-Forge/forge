@@ -28,6 +28,7 @@ import forge.game.GameType;
 import forge.game.GameView;
 import forge.game.player.RegisteredPlayer;
 import forge.gamemodes.match.HostedMatch;
+import forge.gamemodes.match.PreparedMatch;
 import forge.gamemodes.planarconquest.ConquestPreferences.CQPref;
 import forge.gamemodes.quest.BoosterUtils;
 import forge.gui.FThreads;
@@ -114,8 +115,9 @@ public class ConquestController {
         prefs.save();
     }
 
-    public void startBattle(ConquestBattle battle) {
-        if (activeBattle != null) { return; }
+    /** Builds the match for a battle and marks it active; null while another is. gui may be null. */
+    public PreparedMatch prepareBattle(ConquestBattle battle, IGuiGame gui) {
+        if (activeBattle != null) { return null; }
 
         final Set<GameType> variants = battle.getVariants();
         final ConquestCommander commander = model.getSelectedCommander(); 
@@ -160,7 +162,6 @@ public class ConquestController {
         humanPlayer.setAvatarCardImageKey(commander.getCard().getImageKey(false));
         starter.add(humanStart.setPlayer(humanPlayer));
 
-        final IGuiGame gui = GuiBase.getInterface().getNewGuiGame();
         final LobbyPlayer aiPlayer = GamePlayerUtil.createAiPlayer(aiPlayerName, -1, -1);
         battle.setOpponentAvatar(aiPlayer, gui);
         starter.add(aiStart.setPlayer(aiPlayer));
@@ -173,9 +174,17 @@ public class ConquestController {
         rules.setGamesPerMatch(battle.gamesPerMatch());
         rules.setManaBurn(FModel.getPreferences().getPrefBoolean(FPref.LEGACY_MANABURN));
         rules.setOrderCombatants(FModel.getPreferences().getPrefBoolean(FPref.LEGACY_ORDER_COMBATANTS));
-        final HostedMatch hostedMatch = GuiBase.getInterface().hostMatch();
-        FThreads.invokeInEdtNowOrLater(() -> hostedMatch.startMatch(rules, variants, starter, humanStart, gui));
         activeBattle = battle;
+        return new PreparedMatch(rules, variants, starter, humanStart);
+    }
+
+    public void startBattle(ConquestBattle battle) {
+        if (activeBattle != null) { return; }
+
+        final IGuiGame gui = GuiBase.getInterface().getNewGuiGame();
+        final PreparedMatch prepared = prepareBattle(battle, gui);
+        final HostedMatch hostedMatch = GuiBase.getInterface().hostMatch();
+        FThreads.invokeInEdtNowOrLater(() -> hostedMatch.startMatch(prepared.rules(), prepared.variants(), prepared.players(), prepared.human(), gui));
     }
 
     private List<PaperCard> generatePlanarPool() {
