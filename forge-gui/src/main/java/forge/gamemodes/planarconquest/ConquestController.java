@@ -83,6 +83,37 @@ public class ConquestController {
         return decks;
     }
 
+    public static List<ConquestData> listSaves() {
+        final List<ConquestData> saves = new ArrayList<>();
+        final File[] files = new File(ForgeConstants.CONQUEST_SAVE_DIR).listFiles();
+        if (files != null) {
+            for (File f : files) {
+                if (f.isDirectory()) {
+                    saves.add(new ConquestData(f));
+                }
+            }
+        }
+        return saves;
+    }
+
+    public void create(String name, ConquestPlane plane, PaperCard planeswalker, PaperCard commander) {
+        setModel(new ConquestData(name, plane, planeswalker, commander));
+        decks.add(model.getSelectedCommander().getDeck()); //ensure starting deck is saved
+        model.saveData();
+        setCurrent(name);
+    }
+
+    public void load(ConquestData data) {
+        setCurrent(data.getName());
+        setModel(data);
+    }
+
+    private static void setCurrent(String name) {
+        ConquestPreferences prefs = FModel.getConquestPreferences();
+        prefs.setPref(CQPref.CURRENT_CONQUEST, name);
+        prefs.save();
+    }
+
     public void startBattle(ConquestBattle battle) {
         if (activeBattle != null) { return; }
 
@@ -185,10 +216,22 @@ public class ConquestController {
         activeBattle.showGameOutcome(model, game, humanPlayer, view);
     }
 
-    public void finishEvent(final IWinLoseView<? extends IButton> view) {
+    public ConquestBattle.Outcome recordOutcome(final GameView game) {
+        return activeBattle.recordOutcome(model, game, humanPlayer);
+    }
+
+    public ConquestBattle getActiveBattle() {
+        return activeBattle;
+    }
+
+    public void finishBattle() {
         if (activeBattle == null) { return; }
 
-        activeBattle.onFinished(model, view);
+        activeBattle.finish(model);
+        activeBattle = null;
+    }
+
+    public void cancelBattle() {
         activeBattle = null;
     }
 
