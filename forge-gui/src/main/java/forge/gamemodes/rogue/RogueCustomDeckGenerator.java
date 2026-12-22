@@ -295,7 +295,7 @@ public final class RogueCustomDeckGenerator {
         for (PaperCard card : cards) {
             Set<String> nextNames = new HashSet<>(completeNames);
             nextNames.addAll(CommanderBracketCalculator.getCardNames(card));
-            if (CommanderBracketCalculator.calculate(nextNames).getBracket() <= maxBracket) {
+            if (CommanderBracketCalculator.calculate(nextNames).bracket() <= maxBracket) {
                 candidates.add(card);
                 completeNames = nextNames;
             }
