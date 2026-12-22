@@ -241,6 +241,11 @@ export async function shatter(o: ShatterOptions): Promise<void> {
   let last = performance.now();
   await new Promise<void>(done => {
     const frame = (now: number) => {
+      // Leaving the match removes the layer
+      if (!layer.isConnected) {
+        done();
+        return;
+      }
       const real = Math.min(0.05, (now - last) / 1000);
       last = now;
       const before = t;

@@ -9,11 +9,13 @@ import forge.gamemodes.net.server.FServerManager;
 import forge.gamemodes.net.server.HostingServer;
 import forge.util.FileUtil;
 import forge.util.IHasForgeLog;
+import forge.util.Localizer;
 import forge.util.LogExporter;
 import forge.web.images.CardThumbnails;
 import forge.web.images.SkinSprites;
 import forge.web.protocol.BrowserChannel;
 import forge.web.protocol.PageText;
+import forge.web.protocol.ToBrowser.JoinToken;
 import forge.web.protocol.ToBrowser.PictureReady;
 import forge.web.protocol.MessageJson;
 import io.netty.bootstrap.ServerBootstrap;
@@ -54,9 +56,13 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.zip.CRC32;
 
-/** The HTTP and WebSocket server on the web port. It serves the page, card images, sounds, the browsers' sockets and the netplay tunnel for desktop and mobile Forge. It listens on every interface so that a player on another machine can open a link. The token in the link is new on each launch and keeps everyone else out. */
+/** The HTTP and WebSocket server on the web port. It serves the page, card images, sounds, the browsers' sockets and the netplay tunnel for desktop and mobile Forge. It listens on every interface so that a player on another machine can open a link. The join token in the link keeps everyone else out. */
 public final class WebServer implements AutoCloseable, IHasForgeLog {
     private static final String COOKIE = "forge_token";
+    /** The join token outlives a launch, so the cookie does too. 400 days is the longest that browsers keep a cookie. */
+    private static final long COOKIE_SECONDS = 400L * 24 * 60 * 60;
+    /** Addresses of the page itself, such as one deck in the editor, which a player can bookmark. */
+    private static final String DECKS = "/decks/";
     /** Whether a request came from a browser on this machine, not from another machine or through a tunnel. */
     private static final AttributeKey<Boolean> LOCAL = AttributeKey.valueOf("forge.local");
     private static final AttributeKey<Boolean> KEEP_ALIVE = AttributeKey.valueOf("forge.keepAlive");
@@ -77,7 +83,7 @@ public final class WebServer implements AutoCloseable, IHasForgeLog {
             ".webmanifest", "application/manifest+json");
     private final EventLoopGroup group = new NioEventLoopGroup(2, new DefaultThreadFactory("WebServer", true));
     private final Endpoint endpoint;
-    private final String token;
+    private volatile String token;
     private final Channel channel;
     private final PageBundle bundle = new PageBundle();
     /** Every open page. A closed socket leaves the group by itself. */
@@ -118,14 +124,20 @@ public final class WebServer implements AutoCloseable, IHasForgeLog {
         return ((InetSocketAddress) channel.localAddress()).getPort();
     }
 
-    /** The link for this machine's own browser. */
+    /** The link for this machine's own browser. A browser keeps cookies by host name, so this is always the same name. */
     public String url() {
-        return inviteUrl("127.0.0.1");
+        return inviteUrl("localhost");
     }
 
     /** The link at whichever address a player can reach this machine by. */
     public String inviteUrl(final String address) {
         return "http://" + address + ":" + port() + "/?token=" + token;
+    }
+
+    /** Replaces the join token. Open pages are sent the new one, so the players already here stay connected. */
+    void token(final String value) {
+        token = value;
+        toEveryBrowser(new JoinToken(value));
     }
 
     @Override
@@ -187,6 +199,15 @@ public final class WebServer implements AutoCloseable, IHasForgeLog {
         browsers.writeAndFlush(new TextWebSocketFrame(MessageJson.WRITER.toJson(MessageJson.encode(message))));
     }
 
+    /** What a browser without the join token sees in place of the page. */
+    private static byte[] noTokenPage() {
+        final Localizer text = Localizer.getInstance();
+        return ("<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>Forge</title></head>"
+                + "<body style=\"margin:0;min-height:100vh;display:grid;place-items:center;background:#161b25;color:#e8ebf1;font:15px/1.5 system-ui,sans-serif\">"
+                + "<main style=\"max-width:26em;padding:24px;text-align:center\"><h1 style=\"font-size:20px;font-weight:600\">" + text.getMessage("lblWebNoTokenTitle")
+                + "</h1><p style=\"color:#a9b1c0\">" + text.getMessage("lblWebNoTokenAbout") + "</p></main></body></html>").getBytes(StandardCharsets.UTF_8);
+    }
+
     static void notFound(final ChannelHandlerContext ctx) {
         respond(ctx, HttpResponseStatus.NOT_FOUND, new byte[0], "text/plain");
     }
@@ -238,6 +259,7 @@ public final class WebServer implements AutoCloseable, IHasForgeLog {
             cookie.setPath("/");
             cookie.setHttpOnly(true);
             cookie.setSameSite(CookieHeaderNames.SameSite.Strict);
+            cookie.setMaxAge(COOKIE_SECONDS);
             resp.headers().set(HttpHeaderNames.SET_COOKIE, ServerCookieEncoder.STRICT.encode(cookie));
         }
         send(ctx, resp);
@@ -287,7 +309,8 @@ public final class WebServer implements AutoCloseable, IHasForgeLog {
                 // The token keeps other pages out. The origin check stops them from opening a socket with a stolen cookie
                 if (!admitted || (socket && !sameOrigin(req)) || (netplay && !HostingServer.isHosting())) {
                     req.release();
-                    respond(ctx, HttpResponseStatus.FORBIDDEN, new byte[0], "text/plain");
+                    final boolean page = !admitted && ("/".equals(q.path()) || q.path().startsWith(DECKS));
+                    respond(ctx, HttpResponseStatus.FORBIDDEN, page ? noTokenPage() : new byte[0], page ? "text/html; charset=utf-8" : "text/plain");
                     return;
                 }
                 ctx.channel().attr(LOCAL).set(fromThisMachine(ctx, req));
@@ -419,7 +442,7 @@ public final class WebServer implements AutoCloseable, IHasForgeLog {
                 respondUnlessUnchanged(ctx, PageText.json(), "application/json; charset=utf-8", null, "no-cache", ifNoneMatch);
                 return;
             }
-            final String resource = "/".equals(path) ? "index.html" : path.substring(1);
+            final String resource = "/".equals(path) || path.startsWith(DECKS) ? "index.html" : path.substring(1);
             final byte[] body = resource.contains("..") ? null : "index.html".equals(resource) ? bundle.page()
                     : PageBundle.STYLES.equals(resource) ? bundle.styles() : PageBundle.readResource(resource);
             final String type = contentType(resource);

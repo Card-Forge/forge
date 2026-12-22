@@ -3,25 +3,25 @@ package forge.web;
 import forge.error.ExceptionHandler;
 import forge.gui.GuiBase;
 import forge.localinstance.properties.ForgeConstants;
+import forge.localinstance.properties.ForgeNetPreferences.FNetPref;
 import forge.localinstance.properties.ForgePreferences.FPref;
 import forge.model.FModel;
 import forge.util.IHasForgeLog;
 import forge.util.Localizer;
+import forge.util.OperatingSystem;
 import forge.web.console.ServerConsole;
 
 import java.io.File;
 import java.io.IOException;
 import java.lang.ProcessBuilder.Redirect;
 import java.net.URISyntaxException;
-import java.security.SecureRandom;
 import java.util.ArrayList;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
-/** The program's entry point. It loads Forge, opens the server window, starts the web service with this launch's link token and opens the link. The token is new on each launch, so a link from an earlier launch no longer works. */
+/** The program's entry point. It loads Forge, opens the server window, starts the web service and opens its link in the host's browser. */
 public final class WebMain implements IHasForgeLog {
     /** How long the process waits after the last browser leaves before it quits, unless the console is set to keep it open. */
     private static final long IDLE_MILLIS = 15_000;
@@ -45,7 +45,7 @@ public final class WebMain implements IHasForgeLog {
             deckGen.setDaemon(true);
             deckGen.start();
         }
-        final ServerControl service = new ServerControl(ui, IDLE_MILLIS, quit::countDown, console != null, newToken());
+        final ServerControl service = new ServerControl(ui, IDLE_MILLIS, quit::countDown, console != null);
         // Ctrl+C or a machine shutdown skips the finally below, and without this hook a forwarded port would stay open on the router
         Runtime.getRuntime().addShutdownHook(new Thread(service::stop, "ForgeWebShutdown"));
         try {
@@ -66,7 +66,7 @@ public final class WebMain implements IHasForgeLog {
             if (console != null) {
                 console.attach(service, failure);
             }
-            if (service.running() && !Boolean.getBoolean("forge.web.noBrowser")) {
+            if (service.running() && !Boolean.getBoolean("forge.web.noBrowser") && FModel.getNetPreferences().getPrefBoolean(FNetPref.WEB_OPEN_BROWSER)) {
                 openBrowser(service.url(), ui);
             }
             quit.await();
@@ -80,18 +80,41 @@ public final class WebMain implements IHasForgeLog {
         System.exit(0);
     }
 
-    private static String newToken() {
-        final byte[] bytes = new byte[16];
-        new SecureRandom().nextBytes(bytes);
-        return HexFormat.of().formatHex(bytes);
+    /** A browser found on this computer. program is a path, or an app name on macOS. */
+    public record Browser(String name, String program) {
+    }
+
+    /** Whether the program is a Chromium browser, which has a window without tabs or an address bar. */
+    public static boolean hasOwnWindow(final String program) {
+        final String lower = new File(program).getName().toLowerCase(Locale.ROOT);
+        return lower.contains("edge") || lower.contains("chrom") || lower.contains("brave") || lower.contains("vivaldi");
+    }
+
+    /** The WEB_BROWSER value that opens the system's default browser in an ordinary tab. */
+    public static final String DEFAULT_BROWSER = "default";
+
+    /** The browser the host chose, or DEFAULT_BROWSER. Until the host chooses, it is the first browser found. */
+    public static String chosenBrowser() {
+        final String chosen = FModel.getNetPreferences().getPref(FNetPref.WEB_BROWSER);
+        if (!chosen.isEmpty()) {
+            return chosen;
+        }
+        final List<Browser> found = browsers();
+        // A browser with its own window looks like an app, so one is preferred
+        return found.stream().filter(b -> hasOwnWindow(b.program())).findFirst().or(() -> found.stream().findFirst())
+                .map(Browser::program).orElse(DEFAULT_BROWSER);
+    }
+
+    public static void chooseBrowser(final String program) {
+        FModel.getNetPreferences().setPref(FNetPref.WEB_BROWSER, program);
+        FModel.getNetPreferences().save();
     }
 
     public static void openBrowser(final String url, final WebGuiBase ui) {
-        final boolean mac = System.getProperty("os.name").toLowerCase(Locale.ROOT).contains("mac");
-        // --app gives a window without tabs or an address bar
-        for (final String browser : appModeBrowsers(mac)) {
-            final List<String> command = mac ? List.of("open", "-na", browser, "--args", "--app=" + url) : List.of(browser, "--app=" + url);
-            if ((mac || new File(browser).isFile()) && launch(command, mac)) {
+        final String chosen = chosenBrowser();
+        if (!DEFAULT_BROWSER.equals(chosen)) {
+            final boolean ownWindow = hasOwnWindow(chosen) && FModel.getNetPreferences().getPrefBoolean(FNetPref.WEB_BROWSER_OWN_WINDOW);
+            if (launch(command(chosen, url, ownWindow), OperatingSystem.isMac())) {
                 return;
             }
         }
@@ -102,9 +125,16 @@ public final class WebMain implements IHasForgeLog {
         }
     }
 
+    /** On macOS the command is open, which starts the app through the system as a click would, wherever it is installed. */
+    private static List<String> command(final String program, final String url, final boolean ownWindow) {
+        if (OperatingSystem.isMac()) {
+            return ownWindow ? List.of("open", "-na", program, "--args", "--app=" + url) : List.of("open", "-a", program, url);
+        }
+        return List.of(program, ownWindow ? "--app=" + url : url);
+    }
+
     /**
-     * Starts a browser. On macOS the command is open, which starts the app through the system as a click would, wherever it is installed.
-     * open exits at once with a non-zero code when there is no such app. If it is still running after the wait, the app is starting.
+     * Starts a browser. open exits at once with a non-zero code when there is no such app. If it is still running after the wait, the app is starting.
      */
     private static boolean launch(final List<String> command, final boolean checkExit) {
         try {
@@ -120,27 +150,40 @@ public final class WebMain implements IHasForgeLog {
         }
     }
 
-    /** The browsers that have an app mode: app names on macOS, paths elsewhere. */
-    private static List<String> appModeBrowsers(final boolean mac) {
-        final List<String> candidates = new ArrayList<>();
-        if (mac) {
-            candidates.add("Google Chrome");
-            candidates.add("Microsoft Edge");
-            candidates.add("Chromium");
-        } else if (System.getProperty("os.name").toLowerCase(Locale.ROOT).contains("win")) {
-            for (final String base : new String[]{System.getenv("ProgramFiles(x86)"), System.getenv("ProgramFiles"), System.getenv("LOCALAPPDATA")}) {
-                if (base != null) {
-                    candidates.add(base + "\\Microsoft\\Edge\\Application\\msedge.exe");
-                    candidates.add(base + "\\Google\\Chrome\\Application\\chrome.exe");
+    /** The browsers installed on this computer, Chromium browsers first. */
+    public static List<Browser> browsers() {
+        final List<Browser> found = new ArrayList<>();
+        if (OperatingSystem.isMac()) {
+            for (final String app : new String[]{"Google Chrome", "Microsoft Edge", "Chromium", "Brave Browser", "Firefox", "Safari"}) {
+                if (new File("/Applications/" + app + ".app").isDirectory()
+                        || new File(System.getProperty("user.home"), "Applications/" + app + ".app").isDirectory()) {
+                    found.add(new Browser(app, app));
+                }
+            }
+        } else if (OperatingSystem.isWindows()) {
+            final String[][] known = {{"Microsoft Edge", "Microsoft\\Edge\\Application\\msedge.exe"}, {"Google Chrome", "Google\\Chrome\\Application\\chrome.exe"},
+                    {"Brave", "BraveSoftware\\Brave-Browser\\Application\\brave.exe"}, {"Firefox", "Mozilla Firefox\\firefox.exe"}};
+            for (final String[] browser : known) {
+                for (final String base : new String[]{System.getenv("ProgramFiles(x86)"), System.getenv("ProgramFiles"), System.getenv("LOCALAPPDATA")}) {
+                    if (base != null && new File(base, browser[1]).isFile()) {
+                        found.add(new Browser(browser[0], new File(base, browser[1]).getPath()));
+                        break;
+                    }
                 }
             }
         } else {
-            for (final String dir : System.getenv().getOrDefault("PATH", "").split(File.pathSeparator)) {
-                for (final String name : new String[]{"chromium", "chromium-browser", "google-chrome", "microsoft-edge"}) {
-                    candidates.add(dir + File.separator + name);
+            final String[][] known = {{"Chromium", "chromium"}, {"Chromium", "chromium-browser"}, {"Google Chrome", "google-chrome"},
+                    {"Microsoft Edge", "microsoft-edge"}, {"Brave", "brave-browser"}, {"Firefox", "firefox"}};
+            for (final String[] browser : known) {
+                for (final String dir : System.getenv().getOrDefault("PATH", "").split(File.pathSeparator)) {
+                    final File program = new File(dir, browser[1]);
+                    if (program.isFile() && found.stream().noneMatch(b -> b.name().equals(browser[0]))) {
+                        found.add(new Browser(browser[0], program.getPath()));
+                        break;
+                    }
                 }
             }
         }
-        return candidates;
+        return found;
     }
 }

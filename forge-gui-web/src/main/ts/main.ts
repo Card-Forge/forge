@@ -34,6 +34,7 @@ import { rememberStops, restoreStops } from './match/stopmemory';
 import { byId, isTyping, relayout, saveText } from './dom';
 import { pictureArrived } from './images';
 import { initNotices, showNotice } from './notices';
+import { followRoute, initRoute, renewToken, showRoute } from './route';
 import { forgetWakeLock, keepAwake } from './wakelock';
 import { deleteDeviceDeck, listDeviceDecks, putDeviceDeck } from './deck/devicedecks';
 import type { Send, ServerMessage } from './protocol';
@@ -144,6 +145,7 @@ initForm(() => {
 });
 initNotices(model, schedule);
 initPress();
+initRoute();
 initSheets();
 initDetail(actions);
 initStack(actions);
@@ -304,6 +306,7 @@ function apply(msg: ServerMessage): void {
         resetTable();
         send({ t: 'decks' });
       }
+      followRoute(model.host, msg.screen, send);
       if (!model.host && !sentDeviceDecks) {
         sentDeviceDecks = true;
         void listDeviceDecks().then(decks => actions.deviceDecks(decks));
@@ -313,6 +316,7 @@ function apply(msg: ServerMessage): void {
       // When the editor closes on a pool's deck, the pools are requested again, because the new deck changes them
       if (!msg.state && model.editor && model.screen === 'event') wire.limitedOpen(model.eventKind ?? 'SEALED', false);
       model.editor = msg.state ?? null;
+      showRoute(model.editor);
       break;
     // Scrolling requests the next page of the same query. That page is appended to the rows already shown
     case 'catalogue':
@@ -429,6 +433,13 @@ function apply(msg: ServerMessage): void {
     case 'deckFileText': saveText(msg.text, `${msg.name}.dck`, 'text/plain'); return;
     case 'flash': flash(); return;
     case 'pictureReady': pictureArrived(msg.key, msg.art); break;
+    case 'joinToken':
+      renewToken(msg.token);
+      // The invite links shown carry the token, so they are asked for again
+      model.addresses = null;
+      askedAddresses = !!model.lobby?.shareable;
+      if (askedAddresses) send({ t: 'addresses' });
+      break;
   }
   schedule();
 }

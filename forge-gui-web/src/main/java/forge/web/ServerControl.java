@@ -8,9 +8,11 @@ import forge.util.IHasForgeLog;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.util.HexFormat;
 import java.util.function.Consumer;
 
-/** The web server, in a form the console can stop and start again. The link token is kept across a restart, so old links still work. */
+/** The web server, in a form the console can stop and start again. The join token is kept between launches, so links and bookmarks keep working until the host resets it. */
 public final class ServerControl implements IHasForgeLog {
     /** Set at launch to keep the server running after its browsers leave, for example when there is no console to change the option in. */
     public static final boolean KEEP_OPEN = Boolean.getBoolean("forge.web.keepOpen");
@@ -19,10 +21,10 @@ public final class ServerControl implements IHasForgeLog {
     private final Runnable onQuit;
     /** True when a console is on screen. The console itself shows that Forge is running and waiting. */
     private final boolean consoleShown;
-    private final String token;
+    private String token;
     private WebServer server;
     private volatile WebHub sessions;
-    private boolean quitWhenEmpty = !KEEP_OPEN;
+    private boolean quitWhenEmpty = quitsWhenEmpty();
     private volatile PortForward forward;
     private volatile Forwarding forwarding = Forwarding.OFF;
     private volatile Consumer<Forwarding> onForwarding = f -> { };
@@ -30,13 +32,31 @@ public final class ServerControl implements IHasForgeLog {
     /** The state of the request to the router to forward the port. */
     public enum Forwarding { OFF, ASKING, FORWARDED, REFUSED }
 
-    ServerControl(final WebGuiBase ui, final long idleMillis, final Runnable onQuit, final boolean consoleShown,
-            final String token) {
+    ServerControl(final WebGuiBase ui, final long idleMillis, final Runnable onQuit, final boolean consoleShown) {
         this.ui = ui;
         this.idleMillis = idleMillis;
         this.onQuit = onQuit;
         this.consoleShown = consoleShown;
-        this.token = token;
+        token = FModel.getNetPreferences().getPref(FNetPref.WEB_JOIN_TOKEN);
+        if (token.isEmpty()) {
+            resetToken();
+        }
+    }
+
+    /** Makes a new join token and keeps it, so every link made before stops working. Pages already open are given the new token. */
+    public synchronized void resetToken() {
+        token = newToken();
+        FModel.getNetPreferences().setPref(FNetPref.WEB_JOIN_TOKEN, token);
+        FModel.getNetPreferences().save();
+        if (server != null) {
+            server.token(token);
+        }
+    }
+
+    private static String newToken() {
+        final byte[] bytes = new byte[16];
+        new SecureRandom().nextBytes(bytes);
+        return HexFormat.of().formatHex(bytes);
     }
 
     public synchronized boolean running() {
@@ -88,7 +108,15 @@ public final class ServerControl implements IHasForgeLog {
         NetworkLogConfig.deactivateNetworkLogging();
     }
 
+    /** Whether Forge closes when every player has left, as the host last chose. */
+    public static boolean quitsWhenEmpty() {
+        return !KEEP_OPEN && FModel.getNetPreferences().getPrefBoolean(FNetPref.WEB_QUIT_WHEN_EMPTY);
+    }
+
+    /** Kept between runs. */
     public synchronized void quitWhenEmpty(final boolean value) {
+        FModel.getNetPreferences().setPref(FNetPref.WEB_QUIT_WHEN_EMPTY, value);
+        FModel.getNetPreferences().save();
         quitWhenEmpty = value;
         if (sessions != null) {
             sessions.quitWhenEmpty(value);

@@ -318,9 +318,8 @@ html[data-motion="reduced"] .plate { animation: none; }
 .plate.teamed { padding-top: 24px; }
 .seats:has(.plate.teamed) { row-gap: 26px; }
 .team-tab-slot { position: absolute; top: -10px; left: var(--sleeve-mid); transform: translateX(-50%); z-index: 2; }
-.team-tab { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 8px; border-radius: 4px; background: var(--bg-deep); border: 1px solid var(--line-bright); color: var(--muted);
+.team-tab { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 8px; border-radius: 4px; background: var(--surface-2); border: 1px solid var(--line-bright); color: var(--text);
   font-size: 10.5px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; white-space: nowrap; }
-button.team-tab { color: var(--text); }
 .plate.mine .team-tab { border-color: var(--accent-2); }
 button.team-tab:hover, button.team-tab[aria-expanded="true"] { border-color: var(--accent-2); color: var(--accent-2); }
 .team-tab .chevron { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; opacity: .7; }

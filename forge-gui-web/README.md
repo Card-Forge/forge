@@ -31,7 +31,7 @@ desktop / mobile Forge ──WebSocket tunnel──▶ WebServer ─────
 
 ### The server side
 
-`WebServer` serves the page, images, sounds and sockets on one port. Every request must carry the link token. `PageBundle` builds the page from its files, and `ImageReplies` and `AudioReplies` answer the requests for pictures and sounds.
+`WebServer` serves the page, images, sounds and sockets on one port. Every request must carry the join token. `PageBundle` builds the page from its files, and `ImageReplies` and `AudioReplies` answer the requests for pictures and sounds.
 
 Each browser has one `WebSession`, which survives reloads. A session is always at one stage (the menu, a table, a match, an event), and it routes the browser's messages to the class that owns that stage. During a match the browser's seat is a `WebGuiGame`, the web's `IGuiGame`, which turns game state, events and questions into messages.
 
@@ -39,7 +39,7 @@ The game's questions block. When the engine asks a seat something, the netplay c
 
 ### Who can reach it
 
-The server listens on every network interface, over plain HTTP, on Forge's netplay port 36743 by default. Hosting from desktop Forge at the same time needs another `forge.web.port`. Each launch makes one random link token, shared by every player. A request without it is refused, the token is compared in constant time, the cookie that holds it is `HttpOnly` and `SameSite=Strict`, and a WebSocket must come from the page's own origin. Desktop and mobile Forge join with the same token, through the same port, so the netplay tunnel is open to no one the link does not already admit. Any browser with the link may take a free host seat, unless a host password is set in the console. A browser on the server's own machine never needs it. A request through a proxy counts as another machine.
+The server listens on every network interface, over plain HTTP, on Forge's netplay port 36743 by default. Hosting from desktop Forge at the same time needs another `forge.web.port`. One random join token, shared by every player, is kept between launches. The console's Reset join token button replaces it, and open pages receive the new token, so connected players stay in. A request without it is refused, the token is compared in constant time, the cookie that holds it is `HttpOnly`, `SameSite=Strict` and lasts 400 days, and a WebSocket must come from the page's own origin. Page URLs stay the same between launches, so they can be bookmarked. The token leaves the address bar once the page loads, so a bookmark does not carry it. Desktop and mobile Forge join with the same token, through the same port, so the netplay tunnel is open to no one the link does not already admit. Any browser with the link may take a free host seat, unless a host password is set in the console. A browser on the server's own machine never needs it. A request through a proxy counts as another machine.
 
 A small Swing window shows the links and the number of players connected. It also starts and stops the server and exports Forge's logs. From it the host can forward the port by UPnP, for players outside the network. It is off until the host turns it on.
 

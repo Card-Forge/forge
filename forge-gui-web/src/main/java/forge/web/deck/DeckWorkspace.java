@@ -72,6 +72,17 @@ public final class DeckWorkspace implements IHasForgeLog {
                 }
             })
             .on(EditorOpen.class, DeckWorkspace::openFromBrowser)
+            // The format's decks are listed first, because a deck is opened by its key in that list
+            .on(EditorOpenAt.class, (d, ch, at) -> {
+                final GameType format = Arrays.stream(GameType.values()).filter(t -> t.name().equalsIgnoreCase(at.format())).findFirst().orElse(null);
+                if (format != null && d.host.getAsBoolean() && !d.atTable.getAsBoolean()) {
+                    d.lobby.setBrowseFormat(format);
+                    d.lobby.queueDecks(ch, list -> d.inTurn(() -> {
+                        list.run();
+                        d.openFromBrowser(ch, new EditorOpen(DeckCatalog.MINE + ":/" + at.path(), null, null, false));
+                    }));
+                }
+            })
             .on(EditorEdit.class, edit((d, ch, e) -> d.change(e)))
             .on(EditorRename.class, edit((d, ch, r) -> d.editor.rename(r.name())))
             .on(EditorCheck.class, edit((d, ch, c) -> d.editor.setCheck(check(c.format(), c.cardPool(), c.unrestricted()))))
