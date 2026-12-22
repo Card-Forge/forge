@@ -175,6 +175,10 @@ public class NetConnectUtil {
 
         // An http link with a token is a web server's invite link. It is joined through a WebSocket on the web port
         final WebSocketTunnel tunnel = WebSocketTunnel.of(url);
+        // MobiVM lacks the SSLParameters method the tunnel uses to check an https host's certificate
+        if (tunnel != null && GuiBase.isIOS() && "wss".equals(tunnel.uri().getScheme())) {
+            return new ChatMessage(null, ForgeConstants.CONN_ERROR_PREFIX + Localizer.getInstance().getMessage("lblHttpsLinkNotOnIOS"));
+        }
         if (tunnel != null) {
             hostname = tunnel.uri().getHost();
             port = tunnel.uri().getPort();
