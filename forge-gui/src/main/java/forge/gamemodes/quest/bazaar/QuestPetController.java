@@ -20,8 +20,8 @@ package forge.gamemodes.quest.bazaar;
 import java.util.ArrayList;
 import java.util.List;
 
-import com.thoughtworks.xstream.annotations.XStreamAlias;
-import com.thoughtworks.xstream.annotations.XStreamAsAttribute;
+import forge.util.xml.XmlAlias;
+import forge.util.xml.XmlAsAttribute;
 
 import forge.gamemodes.quest.QuestController;
 import forge.gamemodes.quest.data.QuestAssets;
@@ -46,19 +46,19 @@ import forge.model.FModel;
 public class QuestPetController implements IQuestBazaarItem {
 
     /** The level. */
-    @XStreamAsAttribute()
+    @XmlAsAttribute()
     private final int maxLevel;
 
     private final List<QuestPetStats> levels = new ArrayList<>();
 
-    @XStreamAsAttribute()
+    @XmlAsAttribute()
     private final String name;
 
-    @XStreamAlias(value = "desc")
+    @XmlAlias(value = "desc")
     private final String description;
-    @XStreamAsAttribute()
+    @XmlAsAttribute()
     private final String saveFileKey;
-    @XStreamAsAttribute()
+    @XmlAsAttribute()
     private int slot;
 
     /**

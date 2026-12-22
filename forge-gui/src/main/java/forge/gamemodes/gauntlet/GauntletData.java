@@ -8,7 +8,7 @@ import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 
-import com.thoughtworks.xstream.annotations.XStreamOmitField;
+import forge.util.xml.XmlOmitField;
 
 import forge.deck.Deck;
 import forge.game.GameType;
@@ -24,7 +24,7 @@ import forge.localinstance.properties.ForgeConstants;
  * <br><br><i>(S at beginning of class name denotes a static factory.)</i>
  */
 public final class GauntletData {
-    @XStreamOmitField
+    @XmlOmitField
     private String name; // set based on the the filename on load
 
     private transient HostedMatch hostedMatch = null;

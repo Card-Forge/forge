@@ -64,8 +64,8 @@
     <!-- adventure ui_skin.json references TenPatchDrawable by NAME (libGDX skin
          JSON deserialization) — invisible to RoboVM's reachability analysis -->
     <pattern>com.ray3k.tenpatch.**</pattern>
-    <!-- XStream serialization support -->
-    <pattern>com.thoughtworks.xstream.**</pattern>
+    <!-- save game (de)serialization is reflection based -->
+    <pattern>forge.util.xml.**</pattern>
     <pattern>java.io.ObjectInputStream</pattern>
     <pattern>java.io.ObjectOutputStream</pattern>
     <pattern>java.io.ObjectStreamClass</pattern>

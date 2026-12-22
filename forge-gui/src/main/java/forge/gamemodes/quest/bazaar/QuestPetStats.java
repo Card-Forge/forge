@@ -3,8 +3,8 @@ package forge.gamemodes.quest.bazaar;
 import java.io.File;
 import java.util.List;
 
-import com.thoughtworks.xstream.annotations.XStreamAlias;
-import com.thoughtworks.xstream.annotations.XStreamAsAttribute;
+import forge.util.xml.XmlAlias;
+import forge.util.xml.XmlAsAttribute;
 
 import forge.card.CardEdition;
 import forge.card.CardRules;
@@ -17,27 +17,27 @@ import forge.util.FileUtil;
  * TODO: Write javadoc for this type.
  *
  */
-@XStreamAlias(value = "level")
+@XmlAlias(value = "level")
 public class QuestPetStats {
 
-    @XStreamAsAttribute()
-    @XStreamAlias(value = "value")
+    @XmlAsAttribute()
+    @XmlAlias(value = "value")
     private int levelValue;
 
-    @XStreamAsAttribute()
-    @XStreamAlias(value = "pic")
+    @XmlAsAttribute()
+    @XmlAlias(value = "pic")
     private String picture;
 
-    @XStreamAsAttribute()
+    @XmlAsAttribute()
     private String stats;
 
-    @XStreamAsAttribute()
+    @XmlAsAttribute()
     private String cardFile;
 
-    @XStreamAsAttribute()
+    @XmlAsAttribute()
     private int cost;
 
-    @XStreamAsAttribute()
+    @XmlAsAttribute()
     private String nextLevel;
 
     private transient PaperToken petCard = null;

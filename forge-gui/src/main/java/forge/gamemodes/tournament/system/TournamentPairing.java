@@ -3,7 +3,7 @@ package forge.gamemodes.tournament.system;
 import java.util.ArrayList;
 import java.util.List;
 
-import com.thoughtworks.xstream.io.HierarchicalStreamWriter;
+import forge.util.xml.XmlWriter;
 
 import forge.LobbyPlayer;
 import forge.game.GameOutcome;
@@ -72,7 +72,7 @@ public class TournamentPairing {
         return sb.toString();
     }
 
-    public void exportToXML(HierarchicalStreamWriter writer) {
+    public void exportToXML(XmlWriter writer) {
 
     }
 }
