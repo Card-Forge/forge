@@ -16,6 +16,7 @@ import forge.assets.FSkinImage;
 import forge.gamemodes.planarconquest.ConquestController;
 import forge.gamemodes.planarconquest.ConquestData;
 import forge.gamemodes.planarconquest.ConquestPreferences.CQPref;
+import forge.gamemodes.planarconquest.ConquestUtil;
 import forge.gamemodes.quest.QuestUtil;
 import forge.gui.FThreads;
 import forge.gui.util.SOptionPane;
@@ -167,20 +168,9 @@ public class LoadConquestScreen extends LaunchScreen {
                 questName = QuestUtil.cleanString(questName);
                 if (questName.equals(oldConquestName)) { return; } //quit if chose same name
 
-                if (questName.isEmpty()) {
-                    SOptionPane.showMessageDialog(Forge.getLocalizer().getMessage("lblPleaseSpecifyConquestName"));
-                    continue;
-                }
-
-                boolean exists = false;
-                for (ConquestData questData : lstConquests) {
-                    if (questData.getName().equalsIgnoreCase(questName)) {
-                        exists = true;
-                        break;
-                    }
-                }
-                if (exists) {
-                    SOptionPane.showMessageDialog(Forge.getLocalizer().getMessage("lblConquestNameExistsPleasePickAnotherName"));
+                String problem = ConquestUtil.getNameProblem(questName);
+                if (problem != null) {
+                    SOptionPane.showMessageDialog(problem);
                     continue;
                 }
                 break;
