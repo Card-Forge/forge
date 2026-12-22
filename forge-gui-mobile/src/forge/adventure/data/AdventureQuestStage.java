@@ -9,6 +9,7 @@ import forge.adventure.util.AdventureQuestController;
 import forge.adventure.util.AdventureQuestEvent;
 import forge.adventure.util.AdventureQuestEventType;
 import forge.adventure.util.Current;
+import forge.adventure.world.WorldSave;
 import forge.util.Aggregates;
 
 import java.io.Serializable;
@@ -424,6 +425,8 @@ public class AdventureQuestStage implements Serializable {
             case HaveReputation:
             case HaveReputationInCurrentLocation:
                 return atTarget && TileMapScene.instance().getPointOfInterestChanges().getMapReputation() >= count3;
+            case Clear:
+                return atTarget && TileMapScene.instance().getPointOfInterestChanges().isCleared();
             default:
                 return false;
         }
