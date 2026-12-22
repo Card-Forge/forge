@@ -2091,7 +2091,11 @@ public class CardImageRenderer {
     /** Returns the width of the P/T, loyalty or defense box and prepares its text pieces for drawing. */
     private static float getPtBoxWidth(CardStateView state) {
         ptPieces.clear();
-        if (state.isCreature()) {
+        if (state.isAugment()) {
+            ptPieces.add(state.getPowerModifier());
+            ptPieces.add("/");
+            ptPieces.add(state.getToughnessModifier());
+        } else if (state.isCreature()) {
             ptPieces.add(String.valueOf(state.getPower()));
             ptPieces.add("/");
             ptPieces.add(String.valueOf(state.getToughness()));
