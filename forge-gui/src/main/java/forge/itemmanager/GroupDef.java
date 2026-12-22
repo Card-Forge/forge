@@ -125,7 +125,7 @@ public enum GroupDef {
                     if (type.isPlaneswalker()){
                         return 0;
                     }
-                    if (((PaperCard) item).getRarity().toString() == "R"){
+                    if ("R".equals(((PaperCard) item).getRarity().toString())){
                         return 1;
                     }
                     if (type.isCreature()){
