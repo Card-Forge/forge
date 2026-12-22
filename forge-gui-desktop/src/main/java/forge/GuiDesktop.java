@@ -91,6 +91,11 @@ public class GuiDesktop implements IGuiBase {
     }
 
     @Override
+    public String getGuiName() {
+        return "Desktop";
+    }
+
+    @Override
     public String getAssetsDir() {
         return StringUtils.containsIgnoreCase(BuildInfo.getVersionString(), "git") ?
                 // FIXME: replace this hardcoded value!!

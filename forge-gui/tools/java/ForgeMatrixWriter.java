@@ -158,6 +158,7 @@ public final class ForgeMatrixWriter {
         @Override public boolean isLibgdxPort() { return false; }
         @Override public String getCurrentVersion() { return "headless"; }
         @Override public String getUserAgent() { return "Forge/" + forge.util.BuildInfo.getVersionString() + " (matrix-writer)"; }
+        @Override public String getGuiName() { return "Matrix-Writer"; }
         @Override public void invokeInEdtNow(Runnable runnable) { runnable.run(); }
         @Override public void invokeInEdtLater(Runnable runnable) { runnable.run(); }
         @Override public void invokeInEdtAndWait(Runnable proc) { proc.run(); }

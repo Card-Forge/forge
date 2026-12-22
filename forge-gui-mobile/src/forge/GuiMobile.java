@@ -83,6 +83,11 @@ public class GuiMobile implements IGuiBase {
     }
 
     @Override
+    public String getGuiName() {
+        return isRunningOnDesktop() ? "Mobile-Dev" : "Mobile";
+    }
+
+    @Override
     public String getAssetsDir() {
         return assetsDir;
     }
