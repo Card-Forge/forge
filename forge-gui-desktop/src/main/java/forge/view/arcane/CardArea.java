@@ -272,7 +272,7 @@ public class CardArea extends CardPanelContainer implements CardPanelMouseListen
         this.mouseDragStartY = dragPanel.getCardY();
         dragPanel.setDisplayEnabled(false);
 
-        CardPanel.setDragAnimationPanel(new CardPanel(dragPanel.getMatchUI(), dragPanel.getCard()));
+        CardPanel.setDragAnimationPanel(new CardPanel(dragPanel));
         final RootPaneContainer frame = (RootPaneContainer) SwingUtilities.windowForComponent(this);
 	final JLayeredPane layeredPane = frame.getLayeredPane();
         layeredPane.add(CardPanel.getDragAnimationPanel());

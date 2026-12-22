@@ -349,6 +349,10 @@ public class FChoiceList<T> extends FList<T> implements ActivateHandler {
         return false;
     }
 
+    protected void drawCardItem(Graphics g, FSkinFont font, FSkinColor foreColor, CardView card, float x, float y, float w, float h) {
+        CardRenderer.drawCardListItem(g, font, foreColor, card, 0, null, x, y, w, h, compactModeHandler.isCompactMode());
+    }
+
     protected abstract class ItemRenderer {
         public abstract FSkinFont getDefaultFont();
 
@@ -407,7 +411,7 @@ public class FChoiceList<T> extends FList<T> implements ActivateHandler {
         @Override
         public void drawValue(Graphics g, T value, FSkinFont font, FSkinColor foreColor, boolean pressed, float x, float y, float w, float h) {
             if (value instanceof CardView) {
-                CardRenderer.drawCardListItem(g, font, foreColor, (CardView) value, 0, null, x, y, w, h, compactModeHandler.isCompactMode());
+                drawCardItem(g, font, foreColor, (CardView) value, x, y, w, h);
             }
             //update manacost text to draw symbols instead
             else if (value != null && value.toString().contains(" {")) {
@@ -531,7 +535,7 @@ public class FChoiceList<T> extends FList<T> implements ActivateHandler {
 
         @Override
         public void drawValue(Graphics g, T value, FSkinFont font, FSkinColor foreColor, boolean pressed, float x, float y, float w, float h) {
-            CardRenderer.drawCardListItem(g, font, foreColor, (CardView) value, 0, null, x, y, w, h, compactModeHandler.isCompactMode());
+            drawCardItem(g, font, foreColor, (CardView) value, x, y, w, h);
         }
     }
 

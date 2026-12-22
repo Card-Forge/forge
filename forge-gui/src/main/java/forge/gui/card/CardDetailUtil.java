@@ -12,6 +12,7 @@ import forge.game.card.CardView.CardStateView;
 import forge.game.card.CounterType;
 import forge.game.player.PlayerView;
 import forge.game.zone.ZoneType;
+import forge.gui.interfaces.IMayViewCards;
 import forge.item.InventoryItemFromSet;
 import forge.item.PaperCard;
 import forge.item.PreconDeck;
@@ -34,6 +35,23 @@ import java.util.stream.Collectors;
 public class CardDetailUtil {
 
     private CardDetailUtil() {
+    }
+
+    public static CardStateView getViewableFaceDownState(final CardView card, final IMayViewCards viewer) {
+        if (viewer == null || card == null || !card.isFaceDown() || !viewer.mayView(card) || !viewer.mayFlip(card)) {
+            return null;
+        }
+        final CardStateView face = card.getAlternateState();
+        return face != null && !face.getName().isEmpty() ? face : null;
+    }
+
+    public static String formatFaceDownCard(final CardView card, final CardStateView face) {
+        final String hiddenId = String.valueOf(card.getHiddenId());
+        if (face == null) {
+            return Localizer.getInstance().getMessage("lblHiddenFaceDownCard", hiddenId);
+        }
+        return Localizer.getInstance().getMessage("lblViewableFaceDownCard",
+                CardTranslation.getTranslatedName(face.getName()), hiddenId);
     }
 
     public enum DetailColors {
