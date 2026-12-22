@@ -96,7 +96,7 @@ public final class ImageKeys {
 
     // Written by every thread that looks a picture up, and by the service pool that finds one by its set
     private static final Map<String, File> cachedCards = new ConcurrentHashMap<>(50000);
-    public static final Set<String> missingCards = ConcurrentHashMap.newKeySet();
+    public static final Set<String> missingCards = Collections.newSetFromMap(new ConcurrentHashMap<>());
     public static void clearMissingCards() {
         missingCards.clear();
     }
