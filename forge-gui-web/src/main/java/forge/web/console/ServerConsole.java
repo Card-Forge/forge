@@ -4,6 +4,8 @@ import com.google.common.util.concurrent.ThreadFactoryBuilder;
 import forge.gamemodes.net.server.FServerManager;
 import forge.gui.FThreads;
 import forge.gui.interfaces.IProgressBar;
+import forge.localinstance.properties.ForgeNetPreferences.FNetPref;
+import forge.model.FModel;
 import forge.util.IHasForgeLog;
 import forge.util.Localizer;
 import forge.util.LogExporter;
@@ -28,6 +30,7 @@ import java.awt.event.WindowEvent;
 import java.awt.geom.Arc2D;
 import java.awt.geom.Path2D;
 import java.io.File;
+import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.net.BindException;
 import java.net.URISyntaxException;
@@ -37,12 +40,16 @@ import java.util.concurrent.Executors;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
+import javax.swing.DefaultListCellRenderer;
 import javax.swing.Icon;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
+import javax.swing.JComboBox;
 import javax.swing.JComponent;
+import javax.swing.JFileChooser;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
+import javax.swing.JList;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JPasswordField;
@@ -57,6 +64,7 @@ import javax.swing.Timer;
 import javax.swing.UIManager;
 import javax.swing.UnsupportedLookAndFeelException;
 import javax.swing.WindowConstants;
+import javax.swing.filechooser.FileSystemView;
 import javax.swing.plaf.basic.BasicArrowButton;
 import javax.swing.plaf.basic.BasicButtonUI;
 
@@ -115,7 +123,14 @@ public final class ServerConsole implements IProgressBar, IHasForgeLog {
     private final JButton moreHome = new BasicArrowButton(SwingConstants.SOUTH);
     private final JButton copyNet = copyButton(TEXT.getMessage("lblWebConsoleCopyLink"), () -> service.inviteUrl(internet));
     private final JCheckBox quitWhenEmpty = new JCheckBox(TEXT.getMessage("lblWebConsoleQuitWhenEmpty"), ServerControl.quitsWhenEmpty());
+    private final JCheckBox openOnStart = new JCheckBox(TEXT.getMessage("lblWebConsoleOpenOnStart"),
+            FModel.getNetPreferences().getPrefBoolean(FNetPref.WEB_OPEN_BROWSER));
+    private final JCheckBox ownWindow = new JCheckBox(TEXT.getMessage("lblWebConsoleOwnWindow"),
+            FModel.getNetPreferences().getPrefBoolean(FNetPref.WEB_BROWSER_OWN_WINDOW));
+    private final JComboBox<BrowserChoice> browserBox = new JComboBox<>();
     private final JButton reset = resetButton();
+    /** Set while the browser menu is refilled, which selects entries without the host choosing them. */
+    private boolean filling;
     private final JCheckBox forwardPort = new JCheckBox(TEXT.getMessage("lblWebConsoleForwardPort"));
     private final Light forwardLight = new Light();
     private final JTextArea forwardState = wrapped("", UIManager.getColor("Label.foreground"), TEXT_WIDTH - 60);
@@ -171,6 +186,8 @@ public final class ServerConsole implements IProgressBar, IHasForgeLog {
         SwingUtilities.invokeLater(() -> {
             quitWhenEmpty.setEnabled(true);
             reset.setEnabled(true);
+            fillBrowsers(WebMain.chosenBrowser());
+            browserBox.setEnabled(true);
             forwardPort.setEnabled(true);
         });
         driven.onForwarding(this::forwarding);
@@ -336,6 +353,72 @@ public final class ServerConsole implements IProgressBar, IHasForgeLog {
         }
     }
 
+    private static void keep(final FNetPref pref, final boolean value) {
+        FModel.getNetPreferences().setPref(pref, value);
+        FModel.getNetPreferences().save();
+    }
+
+    /** One entry of the browser menu. A heading only labels the entries under it, and choose asks for a program. */
+    private record BrowserChoice(String label, String program, boolean heading, boolean choose) {
+        @Override
+        public String toString() {
+            return label;
+        }
+    }
+
+    /** The browsers found, then the default browser and a way to choose any program. A program chosen before stays in the menu. */
+    private void fillBrowsers(final String chosen) {
+        filling = true;
+        browserBox.removeAllItems();
+        browserBox.addItem(new BrowserChoice(TEXT.getMessage("lblWebConsoleBrowserFound"), null, true, false));
+        BrowserChoice selected = null;
+        for (final WebMain.Browser b : WebMain.browsers()) {
+            final BrowserChoice item = new BrowserChoice(b.name(), b.program(), false, false);
+            browserBox.addItem(item);
+            if (b.program().equals(chosen)) {
+                selected = item;
+            }
+        }
+        final BrowserChoice fallback = new BrowserChoice(TEXT.getMessage("lblWebConsoleBrowserDefault"), WebMain.DEFAULT_BROWSER, false, false);
+        if (selected == null && !WebMain.DEFAULT_BROWSER.equals(chosen)) {
+            selected = new BrowserChoice(new File(chosen).getName(), chosen, false, false);
+            browserBox.addItem(selected);
+        }
+        browserBox.addItem(fallback);
+        browserBox.addItem(new BrowserChoice(TEXT.getMessage("lblWebConsoleBrowserChoose"), null, false, true));
+        browserBox.setSelectedItem(selected == null ? fallback : selected);
+        ownWindow.setEnabled(WebMain.hasOwnWindow(chosen));
+        filling = false;
+    }
+
+    private void pickBrowser() {
+        if (filling || !(browserBox.getSelectedItem() instanceof BrowserChoice picked)) {
+            return;
+        }
+        String program = picked.program();
+        if (picked.choose()) {
+            final JFileChooser chooser = new JFileChooser();
+            chooser.setDialogTitle(TEXT.getMessage("lblWebConsoleBrowserChoose"));
+            program = chooser.showOpenDialog(frame) == JFileChooser.APPROVE_OPTION ? programOf(chooser.getSelectedFile()).getAbsolutePath() : null;
+        }
+        if (program != null) {
+            WebMain.chooseBrowser(program);
+        }
+        // A heading or a cancelled choice puts the chosen browser back, and a program chosen by its path joins the menu
+        SwingUtilities.invokeLater(() -> fillBrowsers(WebMain.chosenBrowser()));
+    }
+
+    /** The program a Windows shortcut starts, since a shortcut itself cannot be started. Any other file is the program. */
+    private static File programOf(final File chosen) {
+        final FileSystemView files = FileSystemView.getFileSystemView();
+        try {
+            final File target = files.isLink(chosen) ? files.getLinkLocation(chosen) : null;
+            return target != null ? target : chosen;
+        } catch (final FileNotFoundException e) {
+            return chosen;
+        }
+    }
+
     /** The button beside the invite heading. One token is in every link, so one button resets them all. */
     private static JButton resetButton() {
         final JButton b = new JButton(TEXT.getMessage("lblWebConsoleResetToken"), new ResetIcon());
@@ -477,6 +560,13 @@ public final class ServerConsole implements IProgressBar, IHasForgeLog {
 
         quitWhenEmpty.setEnabled(false);
         quitWhenEmpty.addActionListener(e -> service.quitWhenEmpty(quitWhenEmpty.isSelected()));
+        openOnStart.addActionListener(e -> keep(FNetPref.WEB_OPEN_BROWSER, openOnStart.isSelected()));
+        ownWindow.addActionListener(e -> keep(FNetPref.WEB_BROWSER_OWN_WINDOW, ownWindow.isSelected()));
+        browserBox.setEnabled(false);
+        ownWindow.setEnabled(false);
+        browserBox.setRenderer(new BrowserRenderer());
+        browserBox.getAccessibleContext().setAccessibleName(TEXT.getMessage("lblWebConsoleBrowser"));
+        browserBox.addActionListener(e -> pickBrowser());
         reset.addActionListener(e -> resetToken());
 
         main = new JPanel() {
@@ -520,7 +610,9 @@ public final class ServerConsole implements IProgressBar, IHasForgeLog {
         section(main, title(TEXT.getMessage("lblSettings")),
                 stack(row(new JLabel(TEXT.getMessage("lblWebConsoleHostPassword")), Box.createHorizontalStrut(12), passwordBox(), Box.createHorizontalGlue()),
                         wrapped(TEXT.getMessage("lblWebConsoleHostPasswordAbout"), quiet, TEXT_WIDTH)),
-                quitWhenEmpty);
+                row(new JLabel(TEXT.getMessage("lblWebConsoleBrowser")), Box.createHorizontalStrut(12), browserBox, Box.createHorizontalStrut(12),
+                        ownWindow, Box.createHorizontalGlue()),
+                openOnStart, quitWhenEmpty);
         final JPanel foot = row(Box.createHorizontalGlue(), link(TEXT.getMessage("lblExportLogs"), this::exportLogs));
         // A row left centred would push every left-aligned row in by half its width
         foot.setAlignmentX(0f);
@@ -663,6 +755,29 @@ public final class ServerConsole implements IProgressBar, IHasForgeLog {
                 frame.dispose();
             }
         });
+    }
+
+    /** Shows the menu's heading as a label that cannot be chosen, and a line between the browsers found and the other entries. */
+    private static final class BrowserRenderer extends DefaultListCellRenderer {
+        @Override
+        public Component getListCellRendererComponent(final JList<?> list, final Object value, final int index, final boolean selected, final boolean focused) {
+            if (index < 0 || !(value instanceof BrowserChoice choice)) {
+                return super.getListCellRendererComponent(list, value, index, selected, focused);
+            }
+            final boolean heading = choice.heading();
+            final JLabel label = (JLabel) super.getListCellRendererComponent(list, value, index, selected && !heading, focused && !heading);
+            if (heading) {
+                label.setForeground(UIManager.getColor("Label.disabledForeground"));
+                label.setFont(label.getFont().deriveFont(label.getFont().getSize2D() - 1f));
+            } else {
+                label.setBorder(BorderFactory.createEmptyBorder(1, 12, 1, 4));
+            }
+            if (WebMain.DEFAULT_BROWSER.equals(choice.program())) {
+                label.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(1, 0, 0, 0, UIManager.getColor("Separator.foreground")),
+                        BorderFactory.createEmptyBorder(3, 12, 1, 4)));
+            }
+            return label;
+        }
     }
 
     /** Most of a circle, ending in an arrowhead. */

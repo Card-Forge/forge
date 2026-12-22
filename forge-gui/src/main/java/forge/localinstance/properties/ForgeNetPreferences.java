@@ -31,6 +31,11 @@ public class ForgeNetPreferences extends AbstractPreferences<ForgeNetPreferences
         WEB_HOST_PASSWORD(""),
         /** The token in the web server's links. Kept between launches so links and bookmarks keep working. Empty until the first launch makes one. */
         WEB_JOIN_TOKEN(""),
+        /** The program the web server opens its page in: a path, an app name on macOS, or "default". Empty until the first launch finds one. */
+        WEB_BROWSER(""),
+        /** Whether the web page opens in a window without tabs or an address bar. Only Chromium browsers have one. */
+        WEB_BROWSER_OWN_WINDOW("true"),
+        WEB_OPEN_BROWSER("true"),
         WEB_QUIT_WHEN_EMPTY("true"),
         NET_BANDWIDTH_LOGGING("false"),
         NET_LOG_CLEANUP_ENABLED("true"),
