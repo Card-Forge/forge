@@ -86,6 +86,23 @@ public class WebServerTest {
         Assert.assertTrue(cookie.contains("forge_token=secret"), cookie);
         Assert.assertTrue(cookie.toLowerCase().contains("; httponly"), cookie);
         Assert.assertTrue(cookie.contains("SameSite=Strict"), cookie);
+        Assert.assertTrue(cookie.contains("Max-Age="), cookie);
+    }
+
+    // Fails if a deck's address does not serve the page, or if the cookie still lets a browser in after the host resets the token
+    @Test
+    public void aDeckAddressServesThePageUntilTheTokenIsReset() throws Exception {
+        final HttpResponse<String> page = get("/decks/constructed/Mono%20Red", "forge_token=secret");
+        Assert.assertEquals(page.statusCode(), 200);
+        Assert.assertTrue(page.body().contains("<title>"));
+        server.token("fresh");
+        try {
+            final HttpResponse<String> refused = get("/decks/constructed/Mono%20Red", "forge_token=secret");
+            Assert.assertEquals(refused.statusCode(), 403);
+            Assert.assertTrue(refused.body().contains("<h1"), refused.body());
+        } finally {
+            server.token("secret");
+        }
     }
 
     // Fails if a request that a proxy forwarded counts as this machine and is given the logs

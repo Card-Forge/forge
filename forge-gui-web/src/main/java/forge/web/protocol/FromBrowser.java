@@ -173,6 +173,11 @@ public final class FromBrowser {
     public record BrowseFormat(GameType format) {
     }
 
+    /** Opens one of the host's saved decks from the page's address. format is the format's name in any case, and path is the deck's folders and name under that format's decks. */
+    @Command("editorOpenAt")
+    public record EditorOpenAt(String format, String path) {
+    }
+
     /** Opens a deck from the finder or the planar deck menu by key, or a new deck for a format. seat is the seat whose finder it came from. copy edits a copy. */
     @Command("editorOpen")
     public record EditorOpen(@Nullable String key, @Nullable GameType newFormat, @Nullable Integer seat, boolean copy) {

@@ -13,15 +13,13 @@ import java.io.File;
 import java.io.IOException;
 import java.lang.ProcessBuilder.Redirect;
 import java.net.URISyntaxException;
-import java.security.SecureRandom;
 import java.util.ArrayList;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
-/** The program's entry point. It loads Forge, opens the server window, starts the web service with this launch's link token and opens the link. The token is new on each launch, so a link from an earlier launch no longer works. */
+/** The program's entry point. It loads Forge, opens the server window, starts the web service and opens its link in the host's browser. */
 public final class WebMain implements IHasForgeLog {
     /** How long the process waits after the last browser leaves before it quits, unless the console is set to keep it open. */
     private static final long IDLE_MILLIS = 15_000;
@@ -45,7 +43,7 @@ public final class WebMain implements IHasForgeLog {
             deckGen.setDaemon(true);
             deckGen.start();
         }
-        final ServerControl service = new ServerControl(ui, IDLE_MILLIS, quit::countDown, console != null, newToken());
+        final ServerControl service = new ServerControl(ui, IDLE_MILLIS, quit::countDown, console != null);
         // Ctrl+C or a machine shutdown skips the finally below, and without this hook a forwarded port would stay open on the router
         Runtime.getRuntime().addShutdownHook(new Thread(service::stop, "ForgeWebShutdown"));
         try {
@@ -78,12 +76,6 @@ public final class WebMain implements IHasForgeLog {
         }
         // Some engine and netplay threads are not daemons
         System.exit(0);
-    }
-
-    private static String newToken() {
-        final byte[] bytes = new byte[16];
-        new SecureRandom().nextBytes(bytes);
-        return HexFormat.of().formatHex(bytes);
     }
 
     public static void openBrowser(final String url, final WebGuiBase ui) {

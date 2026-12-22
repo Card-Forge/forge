@@ -526,6 +526,11 @@ public final class ToBrowser {
     public record Flash() {
     }
 
+    /** The host reset the join token. The page asks for itself with the new token, so its cookie carries the new one. */
+    @Message("joinToken")
+    public record JoinToken(String token) {
+    }
+
     /** A picture the page was told is missing has been downloaded. key is the key the page asked for, and art says it is sleeve art. */
     @Message("pictureReady")
     public record PictureReady(String key, boolean art) {
