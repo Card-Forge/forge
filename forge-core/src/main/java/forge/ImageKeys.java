@@ -53,7 +53,7 @@ public final class ImageKeys {
     private static Map<String, Boolean> editionImageLookup = new HashMap<>();
 
     private static final Map<String, Set<String>> editionAlias = new ConcurrentHashMap<>();
-    private static final Set<String> toFind = ConcurrentHashMap.newKeySet();
+    private static final Set<String> toFind = Collections.newSetFromMap(new ConcurrentHashMap<>());
 
     private static boolean isLibGDXPort = false;
 
@@ -96,7 +96,7 @@ public final class ImageKeys {
 
     // Written by every thread that looks a picture up, and by the service pool that finds one by its set
     private static final Map<String, File> cachedCards = new ConcurrentHashMap<>(50000);
-    public static final Set<String> missingCards = ConcurrentHashMap.newKeySet();
+    public static final Set<String> missingCards = Collections.newSetFromMap(new ConcurrentHashMap<>());
     public static void clearMissingCards() {
         missingCards.clear();
     }
