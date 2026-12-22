@@ -17,6 +17,7 @@ import org.testng.annotations.BeforeClass;
 import org.testng.annotations.Test;
 
 import java.io.File;
+import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -34,25 +35,42 @@ import java.util.Set;
 @Test(groups = {"UnitTest"})
 public class GuiDownloadFilteredCardImagesTest {
     private IGuiBase previousInterface;
+    private StaticData previousData;
     private StaticData data;
 
     @BeforeClass
     public void setUp() {
         previousInterface = GuiBase.getInterface();
+        previousData = StaticData.instance();
         GuiBase.setInterface(new GuiDesktop()); // ForgeConstants needs it
         Localizer.getInstance().initialize("en-US", ForgeConstants.LANG_DIR);
+        // lazy, since loading every card needs the game's language data, which no test may have set up yet
         data = CardDatabaseHelper.createStaticData("GuiDownloadFilteredCardImagesTest", true);
+        setStaticData(data); // the download reads StaticData.instance(), which may be a database built since this one
     }
 
     @AfterClass
     public void tearDown() {
         GuiBase.setInterface(previousInterface);
+        // Building a database makes it the process-wide one. This one has next to no cards loaded, so tests that run
+        // later (Unfinity's sticker sheets, a Canadian Highlander deck) must find the previous one again.
+        setStaticData(previousData);
+    }
+
+    private static void setStaticData(final StaticData staticData) {
+        try {
+            final Field instance = StaticData.class.getDeclaredField("lastInstance");
+            instance.setAccessible(true);
+            instance.set(null, staticData);
+        } catch (final ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     /** A token has no card to name it, so the launcher's list of failed images names its file. */
     @Test
     public void failedCards_nameTheFileOfAnImageThatHasNoCard() {
-        final GuiDownloadFilteredCardImages download = new GuiDownloadFilteredCardImages(card -> false);
+        final GuiDownloadFilteredCardImages download = new GuiDownloadFilteredCardImages(card -> false, edition -> false, false, false);
         download.failures.put(new File("pics", "goblin_token.jpg").getPath(), GuiDownloadService.Failure.NOT_FOUND);
 
         Assert.assertEquals(download.failedCards(), Map.of("goblin_token.jpg", GuiDownloadService.Failure.NOT_FOUND));
@@ -124,7 +142,7 @@ public class GuiDownloadFilteredCardImagesTest {
     }
 
     private static int total(final CardEdition... editions) {
-        return GuiDownloadFilteredCardImages.countTokenImages(Arrays.asList(editions))[0];
+        return GuiDownloadFilteredCardImages.countTokenImages(Arrays.asList(editions)).total();
     }
 
     /** Editions that have no tokens or extras of their own and a TokenFallbackCode: Magic 2014 Promos and the like. */
@@ -190,6 +208,6 @@ public class GuiDownloadFilteredCardImagesTest {
     @Test
     public void editionThatIsNoneOfThat_hasNoTokenImages() {
         Assert.assertFalse(GuiDownloadFilteredCardImages.hasTokenImages(null));
-        Assert.assertEquals(GuiDownloadFilteredCardImages.countTokenImages(new ArrayList<>())[0], 0);
+        Assert.assertEquals(GuiDownloadFilteredCardImages.countTokenImages(new ArrayList<>()).total(), 0);
     }
 }

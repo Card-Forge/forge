@@ -53,10 +53,6 @@ public class GuiDownloadFilteredCardImages extends GuiDownloadService {
 
     private record CardImage(PaperCard card, String face, String key, boolean saved) { }
 
-    public GuiDownloadFilteredCardImages(Predicate<PaperCard> filter) {
-        this(filter, edition -> false, false, false);
-    }
-
     /**
      * @param filter        picks the cards
      * @param editionFilter says whether an edition is selected; only asked for editions that have no cards of their
@@ -94,32 +90,20 @@ public class GuiDownloadFilteredCardImages extends GuiDownloadService {
         final Map<String, String> downloads = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
 
         final List<PaperCard> matches = matchingCards(filter);
-        final Set<CardEdition> tokenEditions = new HashSet<>();
-        final Map<CardEdition, Set<String>> tokenSetCodes = new HashMap<>();
         final TreeSet<String> scryfallSetCodes = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
         for (final PaperCard c : matches) {
             CardEdition edition = StaticData.instance().getEditions().get(c.getEdition());
             if (edition != null && !StringUtils.isBlank(edition.getScryfallCode())) {
                 scryfallSetCodes.add(edition.getScryfallCode());
             }
-            if (hasTokenImages(edition)) {
-                // token sets are synced with the card sets, so tokens find the CDN even when they are not downloaded now;
-                // they are the sets of the editions that hold the tokens (PM14 uses those of M14), and an edition whose
-                // tokens a site other than Scryfall hosts (Old Border, Duelist) has no token set there
-                scryfallSetCodes.addAll(tokenSetCodes.computeIfAbsent(edition, GuiDownloadFilteredCardImages::getScryfallTokenSetCodes));
-                if (includeTokens) {
-                    tokenEditions.add(edition);
-                }
-            }
         }
 
-        final Set<CardEdition> tokenOnlyEditions = new HashSet<>();
-        addTokenOnlyEditions(tokenOnlyEditions, editionFilter);
-        for (final CardEdition edition : tokenOnlyEditions) {
+        // token sets are synced with the card sets, so tokens find the CDN even when they are not downloaded now;
+        // they are the sets of the editions that hold the tokens (PM14 uses those of M14), and an edition whose
+        // tokens a site other than Scryfall hosts (Old Border, Duelist) has no token set there
+        final Set<CardEdition> tokenEditions = tokenEditions(matches, editionFilter);
+        for (final CardEdition edition : tokenEditions) {
             scryfallSetCodes.addAll(getScryfallTokenSetCodes(edition));
-        }
-        if (includeTokens) {
-            tokenEditions.addAll(tokenOnlyEditions);
         }
 
         // Warm the CDN UUID cache for every needed set before resolving URLs below, so this run
@@ -164,8 +148,10 @@ public class GuiDownloadFilteredCardImages extends GuiDownloadService {
             }
         }
 
-        for (final CardEdition edition : tokenEditions) {
-            addMissingTokens(edition, downloads);
+        if (includeTokens) {
+            for (final CardEdition edition : tokenEditions) {
+                addMissingTokens(edition, downloads);
+            }
         }
         return downloads;
     }
@@ -177,16 +163,25 @@ public class GuiDownloadFilteredCardImages extends GuiDownloadService {
         return cards;
     }
 
-    public static Count count(Predicate<PaperCard> filter) {
+    /**
+     * The images of a selection as the download handles them: every face of the chosen cards and, with includeTokens,
+     * the token images that go with them. The arguments are those of the constructor.
+     */
+    public static Count count(Predicate<PaperCard> filter, Predicate<CardEdition> editionFilter, boolean includeTokens) {
+        final List<PaperCard> matches = matchingCards(filter);
         final Set<String> total = new HashSet<>();
         final Set<String> saved = new HashSet<>();
-        for (final CardImage image : images(matchingCards(filter))) {
+        for (final CardImage image : images(matches)) {
             total.add(image.key());
             if (image.saved()) {
                 saved.add(image.key());
             }
         }
-        return new Count(total.size(), saved.size());
+        if (!includeTokens) {
+            return new Count(total.size(), saved.size());
+        }
+        final Count tokens = countTokenImages(tokenEditions(matches, editionFilter));
+        return new Count(total.size() + tokens.total(), saved.size() + tokens.saved());
     }
 
     private static List<PaperCard> matchingCards(Predicate<PaperCard> filter) {
@@ -262,7 +257,7 @@ public class GuiDownloadFilteredCardImages extends GuiDownloadService {
      * True if the edition has token images to download: tokens or named extras, its own or those of the editions its
      * TokenFallbackCode leads to (Magic 2014 Promos uses the tokens of Magic 2014), and they are not of a custom set.
      */
-    public static boolean hasTokenImages(final CardEdition edition) {
+    static boolean hasTokenImages(final CardEdition edition) {
         for (final CardEdition source : getTokenSources(edition)) {
             if (hasOwnTokenImages(source)) {
                 return true;
@@ -288,32 +283,40 @@ public class GuiDownloadFilteredCardImages extends GuiDownloadService {
     }
 
     /**
-     * Adds the editions that have token images but no cards of their own (Old Border Custom, Duelist Magazine,
-     * Magic Player Rewards 2002) and that the filter accepts. No card of them can match a card filter, so the
-     * tokens of such an edition are only reached this way.
+     * The editions whose token images go with the cards: theirs, and the editions that have token images but no cards
+     * of their own (Old Border Custom, Duelist Magazine, Magic Player Rewards 2002) and that the filter accepts. No
+     * card of those can match a card filter, so their tokens are only reached this way.
      */
-    public static void addTokenOnlyEditions(final Collection<CardEdition> editions, final Predicate<CardEdition> filter) {
-        for (final CardEdition edition : StaticData.instance().getEditions()) {
-            if (hasTokenImages(edition) && edition.getAllCardsInSet().isEmpty() && filter.test(edition)) {
+    private static Set<CardEdition> tokenEditions(final List<PaperCard> cards, final Predicate<CardEdition> editionFilter) {
+        final Set<CardEdition> editions = new HashSet<>();
+        for (final PaperCard c : cards) {
+            final CardEdition edition = StaticData.instance().getEditions().get(c.getEdition());
+            if (hasTokenImages(edition)) {
                 editions.add(edition);
             }
         }
+        for (final CardEdition edition : StaticData.instance().getEditions()) {
+            if (hasTokenImages(edition) && edition.getAllCardsInSet().isEmpty() && editionFilter.test(edition)) {
+                editions.add(edition);
+            }
+        }
+        return editions;
     }
 
-    /** How many token images the editions have: {total, downloaded, missing}. */
-    public static int[] countTokenImages(final Collection<CardEdition> editions) {
+    /** How many token images the editions have, and how many of them are saved. */
+    static Count countTokenImages(final Collection<CardEdition> editions) {
         // by file: an edition and the one it falls back on (PM14 and M14) can both be selected and share their images
         final Map<String, TokenImage> images = new HashMap<>();
         for (final CardEdition edition : editions) {
             images.putAll(getTokenImages(edition));
         }
-        int downloaded = 0;
+        int saved = 0;
         for (final TokenImage image : images.values()) {
             if (image.file.exists()) {
-                downloaded++;
+                saved++;
             }
         }
-        return new int[] {images.size(), downloaded, images.size() - downloaded};
+        return new Count(images.size(), saved);
     }
 
     /** A token image of an edition and the file it is saved as. */

@@ -1,7 +1,5 @@
 package forge.screens.home.settings;
 
-import com.google.common.collect.Iterables;
-import forge.StaticData;
 import forge.card.CardEdition;
 import forge.download.GuiDownloader;
 import forge.game.GameFormat;
@@ -9,6 +7,7 @@ import forge.gui.FThreads;
 import forge.gui.SOverlayUtils;
 import forge.gui.download.CdnUuidCache;
 import forge.gui.download.GuiDownloadFilteredCardImages;
+import forge.gui.download.GuiDownloadFilteredCardImages.Count;
 import forge.gui.download.ScryfallBulkDataSync;
 import forge.gui.util.SOptionPane;
 import forge.item.PaperCard;
@@ -27,10 +26,8 @@ import javax.swing.SwingConstants;
 import javax.swing.Timer;
 import java.awt.Font;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Predicate;
@@ -179,35 +176,13 @@ public class DialogDownloadCardImages {
         final boolean withTokens = cbIncludeTokens.isSelected();
 
         FThreads.invokeInBackgroundThread(() -> {
-            int total = 0, downloaded = 0, missing = 0;
-            final Set<CardEdition> tokenEditions = new HashSet<>();
-            for (PaperCard card : Iterables.concat(
-                    FModel.getMagicDb().getCommonCards().getAllCards(),
-                    FModel.getMagicDb().getVariantCards().getAllCards())) {
-                if (combined.test(card)) {
-                    total++;
-                    if (card.hasImage()) { downloaded++; } else { missing++; }
-                    if (withTokens) {
-                        final CardEdition edition = StaticData.instance().getEditions().get(card.getEdition());
-                        if (GuiDownloadFilteredCardImages.hasTokenImages(edition)) { tokenEditions.add(edition); }
-                    }
-                }
-            }
-            if (withTokens) {
-                GuiDownloadFilteredCardImages.addTokenOnlyEditions(tokenEditions, editionFilter);
-                final int[] tokens = GuiDownloadFilteredCardImages.countTokenImages(tokenEditions);
-                total += tokens[0];
-                downloaded += tokens[1];
-                missing += tokens[2];
-            }
-
+            final Count count = GuiDownloadFilteredCardImages.count(combined, editionFilter, withTokens);
             if (generation.get() != gen) { return; }
-            final int fTotal = total, fDownloaded = downloaded, fMissing = missing;
             FThreads.invokeInEdtLater(() -> {
                 if (generation.get() != gen) { return; }
-                lblTotal.setText(localizer.getMessage("lblTotalCards") + ": " + fTotal);
-                lblDownloaded.setText(localizer.getMessage("lblDownloaded") + ": " + fDownloaded);
-                lblMissing.setText(localizer.getMessage("lblMissing") + ": " + fMissing);
+                lblTotal.setText(localizer.getMessage("lblTotalCards") + ": " + count.total());
+                lblDownloaded.setText(localizer.getMessage("lblDownloaded") + ": " + count.saved());
+                lblMissing.setText(localizer.getMessage("lblMissing") + ": " + (count.total() - count.saved()));
             });
         });
     }
