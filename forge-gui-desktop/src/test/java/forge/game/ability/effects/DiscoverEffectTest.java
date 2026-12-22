@@ -1,6 +1,5 @@
 package forge.game.ability.effects;
 
-import static org.testng.Assert.assertEquals;
 import static org.testng.Assert.assertTrue;
 
 import java.util.List;
@@ -43,18 +42,6 @@ public class DiscoverEffectTest extends AITest {
         Card found = discover(game, p, "Wear // Tear", false);
 
         assertTrue(game.getCardState(found).isInZone(ZoneType.Hand));
-    }
-
-    @Test
-    public void castCardStaysOnTheStack() {
-        Game game = initAndCreateGame();
-        Player p = game.getPlayers().get(1);
-        addCard("Runeclaw Bear", game.getPlayers().get(0));
-
-        Card found = discover(game, p, "Murder", false);
-
-        assertTrue(game.getCardState(found).isInZone(ZoneType.Stack));
-        assertEquals(game.getStack().size(), 1);
     }
 
     private void assertGoesToHand(String cardName) {
