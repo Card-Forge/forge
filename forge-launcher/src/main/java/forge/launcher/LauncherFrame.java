@@ -171,7 +171,8 @@ final class LauncherFrame extends JFrame {
     private final JLabel statusRight = formLabel(" ");
     private final JButton playUpdateButton = accentButton("Update");
     /** The Play tab's and the Installer tab's, which open the same list. */
-    private final List<JButton> whatsNewLinks = List.of(whatsNewLink(), whatsNewLink());
+    private final List<JButton> whatsNewLinks = List.of(link("What's new", this::showWhatsNew), link("What's new", this::showWhatsNew));
+    private final JButton releaseNotesLink = link("Release notes", this::showReleaseNotes);
     private String releaseError;
     private final JPanel installerPanel = new JPanel(new BorderLayout(0, 12));
     private final CardImagesTab cardImagesTab = new CardImagesTab(this::showCardImagesStatus);
@@ -287,7 +288,10 @@ final class LauncherFrame extends JFrame {
 
     private JPanel buildForm(String channel) {
         JPanel form = clear(new JPanel(new GridBagLayout()));
-        addRow(form, 1, installedLabel, installedValue);
+        JPanel installedRow = clear(new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0)));
+        installedRow.add(installedValue);
+        installedRow.add(releaseNotesLink);
+        addRow(form, 1, installedLabel, installedRow);
         JPanel available = clear(new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0)));
         available.add(availableValue);
         available.add(whatsNewLinks.get(1));
@@ -576,14 +580,14 @@ final class LauncherFrame extends JFrame {
     }
 
     /** Drawn as a link, since it opens a list to read rather than changing anything. */
-    private JButton whatsNewLink() {
-        JButton link = new JButton("<html><u>What's new</u></html>");
+    private static JButton link(String text, Runnable action) {
+        JButton link = new JButton("<html><u>" + text + "</u></html>");
         link.setBorderPainted(false);
         link.setContentAreaFilled(false);
         link.setBorder(BorderFactory.createEmptyBorder(0, 12, 0, 12));
         link.setForeground(ACCENT);
         link.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        link.addActionListener(e -> showWhatsNew());
+        link.addActionListener(e -> action.run());
         link.setVisible(false);
         return link;
     }
@@ -609,7 +613,7 @@ final class LauncherFrame extends JFrame {
                 whatsNewLinks.forEach(link -> link.setEnabled(true));
                 setCursor(Cursor.getDefaultCursor());
                 try {
-                    showChanges(version, get());
+                    showChanges("What's new", version, get());
                 } catch (Exception e) {
                     JOptionPane.showMessageDialog(LauncherFrame.this, "Could not read the changes: " + rootMessage(e),
                             "Forge Launcher", JOptionPane.ERROR_MESSAGE);
@@ -618,8 +622,8 @@ final class LauncherFrame extends JFrame {
         }.execute();
     }
 
-    private void showChanges(String version, WhatsNew.Result result) {
-        JDialog dialog = new JDialog(this, "What's new", true);
+    private void showChanges(String title, String version, WhatsNew.Result result) {
+        JDialog dialog = new JDialog(this, title, true);
         dialog.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
         dialog.getRootPane().registerKeyboardAction(e -> dialog.dispose(), KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0),
                 JComponent.WHEN_IN_FOCUSED_WINDOW);
@@ -1085,6 +1089,17 @@ final class LauncherFrame extends JFrame {
         row.add(holder, BorderLayout.EAST);
         row.setAlignmentX(LEFT_ALIGNMENT);
         return row;
+    }
+
+    private void showReleaseNotes() {
+        Path file = installDir.resolve(WhatsNew.FILE);
+        String version = installed == null || installed.version() == null ? "this version" : installed.version();
+        try {
+            String text = Files.isRegularFile(file) ? Files.readString(file, StandardCharsets.UTF_8) : "";
+            showChanges("Release notes", version, WhatsNew.between(null, text));
+        } catch (IOException e) {
+            JOptionPane.showMessageDialog(this, "Could not read the changes: " + rootMessage(e), "Forge Launcher", JOptionPane.ERROR_MESSAGE);
+        }
     }
 
     /** The same zip the clients' Export Logs makes, saved where they save it. */
@@ -1831,6 +1846,7 @@ final class LauncherFrame extends JFrame {
         availableValue.setText(remote.version());
         installedLabel.setVisible(installed != null);
         installedValue.setVisible(installed != null);
+        releaseNotesLink.setVisible(installed != null && Files.isRegularFile(installDir.resolve(WhatsNew.FILE)));
         if (installed != null) {
             installedValue.setText(installed.version() == null ? "" : installed.version());
         }
