@@ -23,6 +23,7 @@ METHOD java/nio/file/Files.isWritable(Ljava/nio/file/Path;)Z <- forge/download/L
 METHOD java/nio/file/Files.readAttributes(Ljava/nio/file/Path;Ljava/lang/Class;[Ljava/nio/file/LinkOption;)Ljava/nio/file/attribute/BasicFileAttributes; <- forge/update/IncrementalUpdater.isLink
 METHOD java/nio/file/Files.write(Ljava/nio/file/Path;Ljava/lang/Iterable;[Ljava/nio/file/OpenOption;)Ljava/nio/file/Path; <- forge/gamemodes/rogue/RoguePlaneboundDeckGenerator.save
 METHOD java/util/zip/ZipFile.<init>(Ljava/lang/String;Ljava/nio/charset/Charset;)V <- forge/gui/download/GuiDownloadZipService.extract
+METHOD javax/net/ssl/SSLParameters.setEndpointIdentificationAlgorithm(Ljava/lang/String;)V <- forge/gamemodes/net/WebSocketTunnel.addHandlers
 MISSING-MEMBER java/awt/Desktop.browse(Ljava/net/URI;)V <- forge/download/AutoUpdater.downloadFromBrowser
 MISSING-MEMBER java/awt/Desktop.getDesktop()Ljava/awt/Desktop; <- forge/download/AutoUpdater.downloadFromBrowser
 MISSING-MEMBER java/awt/Desktop.getDesktop()Ljava/awt/Desktop; <- forge/download/AutoUpdater.extractUpdate

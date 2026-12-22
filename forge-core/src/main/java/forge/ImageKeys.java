@@ -53,7 +53,7 @@ public final class ImageKeys {
     private static Map<String, Boolean> editionImageLookup = new HashMap<>();
 
     private static final Map<String, Set<String>> editionAlias = new ConcurrentHashMap<>();
-    private static final Set<String> toFind = ConcurrentHashMap.newKeySet();
+    private static final Set<String> toFind = Collections.newSetFromMap(new ConcurrentHashMap<>());
 
     private static boolean isLibGDXPort = false;
 
