@@ -15,6 +15,7 @@ import forge.gamemodes.net.ChatMessage;
 import forge.gamemodes.net.CompatibleObjectDecoder;
 import forge.gamemodes.net.CompatibleObjectEncoder;
 import forge.gamemodes.net.EventPhase;
+import forge.gamemodes.net.PublicLobbyService;
 import forge.gamemodes.net.NetworkLogConfig;
 import forge.gamemodes.net.draft.BoosterDraftHost;
 import forge.util.IHasForgeLog;
@@ -155,6 +156,8 @@ public final class FServerManager implements IHasForgeLog, HostingServer.Server 
     private ILobbyListener lobbyListener;
     private IDraftEventHandler draftHandler;
     private int port;
+    private int boundPort;
+    private final PublicLobbyService publicLobby = new PublicLobbyService();
     private static final Localizer localizer = Localizer.getInstance();
     private final Thread shutdownHook = new Thread(() -> {
         if (HostingServer.isHosting()) {
@@ -261,6 +264,7 @@ public final class FServerManager implements IHasForgeLog, HostingServer.Server 
 
             // Bind and start to accept incoming connections.
             final ChannelFuture ch = b.bind(port).sync().channel().closeFuture();
+            boundPort = ((InetSocketAddress) ch.channel().localAddress()).getPort();
             final EventLoopGroup boss = bossGroup;
             new Thread(() -> {
                 try {
@@ -307,6 +311,10 @@ public final class FServerManager implements IHasForgeLog, HostingServer.Server 
         }
     }
 
+    public PublicLobbyService getPublicLobby() {
+        return publicLobby;
+    }
+
     public void stopServer() {
         stopServer(true);
     }
@@ -315,6 +323,7 @@ public final class FServerManager implements IHasForgeLog, HostingServer.Server 
         if (!HostingServer.isHosting()) {
             return;
         }
+        publicLobby.stopHosting();
         // Cancel all reconnect timers
         for (final Timer timer : reconnectTimers.values()) {
             timer.cancel();
@@ -484,6 +493,9 @@ public final class FServerManager implements IHasForgeLog, HostingServer.Server 
 
     public void setLobby(final ServerGameLobby lobby) {
         this.localLobby = lobby;
+        if (HostingServer.isHosting() && lobby != null) {
+            publicLobby.startHosting(lobby, boundPort);
+        }
     }
 
     public void unsetReady() {
