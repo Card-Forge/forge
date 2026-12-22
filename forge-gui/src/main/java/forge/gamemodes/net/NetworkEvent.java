@@ -18,7 +18,9 @@ import forge.util.storage.IStorage;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -197,13 +199,13 @@ public final class NetworkEvent {
     }
 
     /** The pool deck saved for a past event id, or null if none is on disk. */
-    private static Deck findEventDeck(String eventId) {
+    public static Deck findEventDeck(String eventId) {
         List<Deck> decks = findEventDecks(eventId);
         return decks.isEmpty() ? null : decks.get(0);
     }
 
     /** Every deck saved for a past event id: the player's own pool and, on the host, the bot decks. */
-    private static List<Deck> findEventDecks(String eventId) {
+    public static List<Deck> findEventDecks(String eventId) {
         List<Deck> decks = new ArrayList<>();
         for (Deck d : FModel.getDecks().getNetworkEventDecks()) {
             if (eventId.equals(DeckProxy.getEventTag(d, "eventId"))) {
@@ -273,6 +275,23 @@ public final class NetworkEvent {
         }
         return SGuiChoose.oneOrNone(Localizer.getInstance().getMessage("lblNetworkSealedPodSizePrompt"),
                 podSizes, BoosterDraft.N_PLAYERS, NetworkEvent::podSizeLabel);
+    }
+
+    /** The ids of the past events whose pools are on disk, newest first. */
+    public static List<String> pastEventIds() {
+        Map<String, String> datesByEventId = new LinkedHashMap<>();
+        for (Deck d : FModel.getDecks().getNetworkEventDecks()) {
+            String eventId = DeckProxy.getEventTag(d, "eventId");
+            if (eventId != null) {
+                datesByEventId.putIfAbsent(eventId, DeckProxy.getEventTag(d, "eventDate"));
+            }
+        }
+        List<String> ids = new ArrayList<>(datesByEventId.keySet());
+        // eventDate is "yyyy-MM-dd HH:mm", so reverse lexical order lists newest first
+        ids.sort(Comparator.comparing(
+                (String id) -> datesByEventId.get(id) != null ? datesByEventId.get(id) : "",
+                Comparator.reverseOrder()));
+        return ids;
     }
 
     /** Short display label for a past event id, e.g., "Draft — Innistrad — (2026-04-20 10:15)". */
