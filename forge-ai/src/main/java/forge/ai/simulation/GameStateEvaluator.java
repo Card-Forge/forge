@@ -403,6 +403,16 @@ public class GameStateEvaluator {
             return value == other.value && availableValue == other.availableValue;
         }
 
+        @Override
+        public boolean equals(Object obj) {
+            return obj instanceof Score && equals((Score) obj);
+        }
+
+        @Override
+        public int hashCode() {
+            return 31 * value + availableValue;
+        }
+
         public String toString() {
             return value + (availableValue != value ? " (available " + availableValue + ")" : "");
         }
