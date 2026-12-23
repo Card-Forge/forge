@@ -80,11 +80,13 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.Set;
+import java.util.function.Consumer;
 
 public class Main extends AndroidApplication {
     private static final TaggedLogger netLog = Logger.tag("NETWORK");
     private static final long HEAP_HEARTBEAT_MS = 30_000L;
 
+    private final FilePicker filePicker = new FilePicker(this);
     private AndroidAdapter Gadapter;
     private ArrayList<String> gamepads;
     private AndroidClipboard androidClipboard;
@@ -130,6 +132,12 @@ public class Main extends AndroidApplication {
         return 0;
     }
 
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        filePicker.onActivityResult(requestCode, resultCode, data);
+    }
+
     private AndroidClipboard getAndroidClipboard() {
         if (androidClipboard == null)
             androidClipboard = new AndroidClipboard();
@@ -138,10 +146,6 @@ public class Main extends AndroidApplication {
 
     public static boolean isMiUi() {
         return !TextUtils.isEmpty(getSystemProperty("ro.miui.ui.version.name"));
-    }
-
-    public boolean needExternalFileAccess() {
-        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !Environment.isExternalStorageManager();
     }
 
     public static String getSystemProperty(String propName) {
@@ -307,11 +311,6 @@ public class Main extends AndroidApplication {
         text.setGravity(Gravity.LEFT);
         text.setTypeface(Typeface.SERIF);
         String SP = "Storage Permission";
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            SP = "Photos and Videos, Music and Audio Permissions";
-        } else if (Build.VERSION.SDK_INT > Build.VERSION_CODES.Q) {
-            SP = "Files & Media Permissions";
-        }
 
         String title = "Forge needs " + SP + " to run properly...\n" +
                 "Follow these simple steps:\n\n";
@@ -508,15 +507,11 @@ public class Main extends AndroidApplication {
     private boolean checkPermission() {
         int pid = android.os.Process.myPid();
         int uid = android.os.Process.myUid();
+        //Android 11+ only uses app-specific storage, which needs no permission
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
+            return true;
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                if (getBaseContext().checkPermission(android.Manifest.permission.READ_MEDIA_IMAGES, pid, uid) == PackageManager.PERMISSION_GRANTED)
-                    if (getBaseContext().checkPermission(android.Manifest.permission.READ_MEDIA_AUDIO, pid, uid) == PackageManager.PERMISSION_GRANTED)
-                        return getBaseContext().checkPermission(android.Manifest.permission.READ_MEDIA_VIDEO, pid, uid) == PackageManager.PERMISSION_GRANTED;
-                return false;
-            } else {
-                return getBaseContext().checkPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE, pid, uid) == PackageManager.PERMISSION_GRANTED;
-            }
+            return getBaseContext().checkPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE, pid, uid) == PackageManager.PERMISSION_GRANTED;
         } catch (NullPointerException e) {
             return false;
         }
@@ -747,18 +742,29 @@ public class Main extends AndroidApplication {
         }
 
         @Override
-        public boolean needFileAccess() {
-            return needExternalFileAccess();
+        public boolean useSystemFilePicker() {
+            return Build.VERSION.SDK_INT >= Build.VERSION_CODES.R;
         }
 
         @Override
-        public void requestFileAcces() {
-            /* This is needed for Android 11 and upwards to have access on external storage (direct file path)
-            ie adventure mode -> data -> restore. Though it's not fast like the app-specific storage...*/
-            Intent intent = new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION);
-            Uri uri = Uri.fromParts("package", getPackageName(), null);
-            intent.setData(uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            startActivity(intent);
+        public void pickFile(String copyName, Consumer<File> onPicked) {
+            filePicker.pick(copyName, onPicked);
+        }
+
+        @Override
+        public String getUpdateDownloadDir() {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R)
+                return getDownloadsDir();
+            //app-specific, so a same-named APK saved by a browser or an older install can't block the download
+            File dir = getContext().getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+            if (dir == null)
+                return getDownloadsDir();
+            File[] oldUpdates = dir.listFiles((d, name) -> name.endsWith(".apk"));
+            if (oldUpdates != null) {
+                for (File apk : oldUpdates)
+                    apk.delete();
+            }
+            return dir.getAbsolutePath() + "/";
         }
 
         @Override

@@ -5,22 +5,10 @@
     <uses-sdk
         android:minSdkVersion="26"
         android:targetSdkVersion="35" />
-    <!-- When your app targets Android 11 or higher and it declares the MANAGE_EXTERNAL_STORAGE permission,
-         Android Studio shows the lint warning. This warning reminds you that the Google Play store has a policy
-         that limits usage of the permission. -->
-    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"/>
-    <!-- Required only if your app needs to access images or photos
-         that other apps created. -->
-    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
-    <!-- Required only if your app needs to access videos
-         that other apps created. -->
-    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
-    <!-- Required only if your app needs to access audio files
-         that other apps created. -->
-    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
-    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"/>
-    <!-- This one needs Android Runtime Permission for Android 6+ -->
-    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"/>
+    <!-- Storage permissions are only needed up to Android 10, where Forge data lives in shared storage.
+         Android 11+ keeps it in the app's own OBB directory, which needs no permission. -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="29"/>
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29"/>
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.VIBRATE"/>
@@ -37,6 +25,7 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:label="@string/app_name"
         android:largeHeap="true"
+        android:requestLegacyExternalStorage="true"
         android:resizeableActivity="false">
         <activity
             android:name=".Launcher"
