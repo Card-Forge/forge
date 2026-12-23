@@ -32,6 +32,11 @@ final class GameServerHandler extends GameProtocolHandler<IGameController> imple
     }
 
     @Override
+    protected void dispatch(final ChannelHandlerContext ctx, final ProtocolMethod protocolMethod, final Runnable toRun) {
+        getClient(ctx).invokeInInputThread(toRun);
+    }
+
+    @Override
     protected IGameController getToInvoke(final ChannelHandlerContext ctx) {
         final RemoteClient client = getClient(ctx);
         return client != null ? server.getController(client.getIndex()) : null;
