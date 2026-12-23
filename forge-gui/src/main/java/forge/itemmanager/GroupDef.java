@@ -9,6 +9,7 @@ import java.util.function.Function;
 import com.google.common.collect.Lists;
 
 import forge.card.CardEdition;
+import forge.card.CardRarity;
 import forge.card.CardType;
 import forge.card.ColorSet;
 import forge.deck.DeckProxy;
@@ -77,7 +78,6 @@ public enum GroupDef {
                 }
                 return -1;
             }),
-
     CARD_TYPE("lblType",
             new String[] { "Planeswalker", "Creature", "Sorcery", "Instant", "Artifact", "Enchantment", "Land", "Battle" },
             groupIndex -> {
@@ -125,7 +125,7 @@ public enum GroupDef {
                     if (type.isPlaneswalker()){
                         return 0;
                     }
-                    if (((PaperCard) item).getRarity().toString() == "R"){
+                    if (((PaperCard) item).getRarity() == CardRarity.Rare) {
                         return 1;
                     }
                     if (type.isCreature()){

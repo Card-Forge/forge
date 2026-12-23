@@ -54,7 +54,6 @@ import forge.game.replacement.ReplacementLayer;
 import forge.game.spellability.*;
 import forge.game.staticability.StaticAbility;
 import forge.game.staticability.StaticAbilityMode;
-import forge.game.staticability.StaticAbilityView;
 import forge.game.trigger.Trigger;
 import forge.game.trigger.TriggerType;
 import forge.game.trigger.WrappedAbility;
@@ -171,6 +170,27 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
 
     public PlayerView getLocalPlayerView() {
         return player == null ? null : player.getView();
+    }
+
+    private record SimpleSerializableMapping(int id, String string) implements Serializable  {
+
+        @Override
+        public String toString() {
+            return string;
+        }
+    }
+
+    private record CardViewSerializableMapping(int id, String string, CardView view) implements Serializable, IHasCardView  {
+
+        @Override
+        public String toString() {
+            return string;
+        }
+
+        @Override
+        public CardView getCardView() {
+            return view;
+        }
     }
 
     @Override
@@ -1586,24 +1606,38 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
     }
 
     @Override
-    public List<Integer> chooseDiceToReroll(List<Integer> rolls) {
-        return getGui().many(Localizer.getInstance().getMessage("lblChooseDiceToRerollTitle"),
-                Localizer.getInstance().getMessage("lblChooseDiceToRerollCaption"),0, rolls.size(), rolls, null);
+    public List<RollDiceEffect.DieRollResult> chooseDiceToReroll(List<RollDiceEffect.DieRollResult> rolls, int min, int max) {
+        List<SimpleSerializableMapping> rollMapping = rolls.stream().map(r -> new SimpleSerializableMapping(r.getIndex(), r.toString())).collect(Collectors.toList());
+        List<SimpleSerializableMapping> map = getGui().many(Localizer.getInstance().getMessage("lblChooseDiceToRerollTitle"),
+                Localizer.getInstance().getMessage("lblChooseDiceToRerollCaption"),min, max, rollMapping, null);
+        List<Integer> chosenIndexes = map.stream().map(SimpleSerializableMapping::id).collect(Collectors.toList());
+        return rolls.stream().filter(r -> chosenIndexes.contains(r.getIndex())).collect(Collectors.toList());
     }
 
     @Override
-    public Integer chooseRollToModify(List<Integer> rolls) {
-        return getGui().oneOrNone(Localizer.getInstance().getMessage("lblChooseRollToModify"), rolls);
+    public RollDiceEffect.DieRollResult chooseRollToModify(List<RollDiceEffect.DieRollResult> rolls) {
+        List<SimpleSerializableMapping> rollMapping = rolls.stream().map(r -> new SimpleSerializableMapping(r.getIndex(), r.toString())).collect(Collectors.toList());
+        SimpleSerializableMapping result = getGui().oneOrNone(Localizer.getInstance().getMessage("lblChooseRollToModify"), rollMapping);
+        return result != null ? rolls.stream().filter(r -> r.getIndex() == result.id()).findAny().orElse(null) : null;
     }
 
     @Override
     public RollDiceEffect.DieRollResult chooseRollToSwap(List<RollDiceEffect.DieRollResult> rolls) {
-        return getGui().oneOrNone(Localizer.getInstance().getMessage("lblChooseRollToSwap"), rolls);
+        List<SimpleSerializableMapping> rollMapping = rolls.stream().map(r -> new SimpleSerializableMapping(r.getIndex(), r.toString())).collect(Collectors.toList());
+        SimpleSerializableMapping result = getGui().oneOrNone(Localizer.getInstance().getMessage("lblChooseRollToSwap"), rollMapping);
+        return result != null ? rolls.stream().filter(r -> r.getIndex() == result.id()).findAny().orElse(null) : null;
     }
 
     @Override
     public String chooseRollSwapValue(List<String> swapChoices, Integer currentResult, int power, int toughness) {
         return getGui().oneOrNone(Localizer.getInstance().getMessage("lblChooseSwapPT", currentResult, power, toughness), swapChoices);
+    }
+
+    @Override
+    public StaticAbility chooseAbilityToModifyWith(List<StaticAbility> abilities, String message) {
+        List<CardViewSerializableMapping> abilityMapping = abilities.stream().map(s -> new CardViewSerializableMapping(s.getId(), s.toString(), s.getCardView())).collect(Collectors.toList());
+        CardViewSerializableMapping stm = getGui().oneOrNone(message, abilityMapping);
+        return stm != null ? abilities.stream().filter(st -> st.getId() == stm.id).findAny().orElse(null) : null;
     }
 
     @Override
@@ -2464,8 +2498,9 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
         String prompt = Localizer.getInstance().getMessage(isCostReduction ? "lblChooseCostReduction" : "lblChooseAbilityToPlay");
         if (!GuiBase.isNetPlay(getGui())) //non network game don't need serialization
             return getGui().one(prompt, possibleStatics);
-        StaticAbilityView stv = getGui().one(prompt, possibleStatics.stream().map(StaticAbility::getView).collect(Collectors.toList()));
-        return possibleStatics.stream().filter(st -> st.getId() == stv.getId()).findAny().orElse(first);
+        List<CardViewSerializableMapping> abilityMapping = possibleStatics.stream().map(s -> new CardViewSerializableMapping(s.getId(), s.toString(), s.getCardView())).collect(Collectors.toList());
+        CardViewSerializableMapping stm = getGui().one(prompt, abilityMapping);
+        return possibleStatics.stream().filter(st -> st.getId() == stm.id).findAny().orElse(first);
     }
 
     @Override
@@ -3282,6 +3317,22 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
 
             final Player pPriority = getGame().getPhaseHandler().getPriorityPlayer();
             if (pPriority == null) {
+                getGui().message(localizer.getMessage("lblNoPlayerPriorityGameStateCannotBeSetup"));
+                return;
+            }
+            state.applyToGame(getGame());
+        }
+
+        @Override
+        public void setupGameState(final List<String> lines) {
+            final GameState state = createGameStateObject();
+            try {
+                state.parse(lines);
+            } catch (final RuntimeException e) {
+                getGui().showErrorDialog(localizer.getMessage("lblErrorLoadingBattleSetupFile"));
+                return;
+            }
+            if (getGame().getPhaseHandler().getPriorityPlayer() == null) {
                 getGui().message(localizer.getMessage("lblNoPlayerPriorityGameStateCannotBeSetup"));
                 return;
             }

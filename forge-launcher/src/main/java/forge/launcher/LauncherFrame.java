@@ -27,6 +27,8 @@ import javax.swing.JTabbedPane;
 import javax.swing.JTable;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
+import javax.swing.KeyStroke;
+import javax.swing.Scrollable;
 import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
 import javax.swing.UIManager;
@@ -41,6 +43,7 @@ import java.awt.BorderLayout;
 import java.awt.CardLayout;
 import java.awt.Color;
 import java.awt.Component;
+import java.awt.Cursor;
 import java.awt.Desktop;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
@@ -51,12 +54,17 @@ import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Image;
 import java.awt.Insets;
+import java.awt.Rectangle;
 import java.awt.RenderingHints;
 import java.awt.Shape;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.Area;
 import java.awt.geom.Ellipse2D;
+import java.awt.geom.Path2D;
 import java.awt.geom.RoundRectangle2D;
+import java.awt.event.KeyEvent;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.awt.image.BufferedImage;
@@ -67,6 +75,7 @@ import java.io.InputStream;
 import java.net.URI;
 import java.net.URL;
 import java.net.Proxy;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
@@ -88,10 +97,10 @@ final class LauncherFrame extends JFrame {
     private static final Color DANGER = new Color(0xb42318);
     static final Color ACCENT = new Color(0x0b5cad);
     private static final Color ZEBRA = new Color(0xf5f5f5);
-    private static final Color LINE = new Color(0xdcdcdc);
-    private static final Color UPDATE_BACKGROUND = new Color(0xeaf2fb);
-    private static final Color UPDATE_LINE = new Color(0xb9d3ee);
-    private static final Color UPDATE_TEXT = new Color(0x3d4a57);
+    static final Color LINE = new Color(0xdcdcdc);
+    static final Color UPDATE_BACKGROUND = new Color(0xeaf2fb);
+    static final Color UPDATE_LINE = new Color(0xb9d3ee);
+    static final Color UPDATE_TEXT = new Color(0x3d4a57);
     private static final Color ROW_LINE = new Color(0xececec);
     private static final Color PATH_BACKGROUND = new Color(0xf7f7f7);
     private static final Color PATH_LINE = new Color(0xe3e3e3);
@@ -103,6 +112,7 @@ final class LauncherFrame extends JFrame {
     private static final List<Client> CLIENTS = List.of(
             new Client(ReleaseModules.DESKTOP, "Forge", "forge", "res/skins/default/hd_logo.png"),
             new Client(ReleaseModules.MOBILE, "Forge Adventure", "forge-adventure", "res/skins/default/adv_logo.png"),
+            new Client(ReleaseModules.WEB, "Forge Web", "forge-web", null),
             new Client(ReleaseModules.EDITOR, "Adventure editor", "adventure-editor", null));
     private static final String USER_DIR_HOLDS = "decks, preferences and saves";
     private static final String CONTENT_DIR_HOLDS = "downloaded card images";
@@ -161,8 +171,14 @@ final class LauncherFrame extends JFrame {
     private final JLabel statusUpdate = new JLabel();
     private final JLabel statusRight = formLabel(" ");
     private final JButton playUpdateButton = accentButton("Update");
+    /** The Play tab's and the Installer tab's, which open the same list. */
+    private final List<JButton> whatsNewLinks = List.of(link("What's new", this::showWhatsNew), link("What's new", this::showWhatsNew));
+    private final JButton releaseNotesLink = link("Release notes", this::showReleaseNotes);
     private String releaseError;
     private final JPanel installerPanel = new JPanel(new BorderLayout(0, 12));
+    private final CardImagesTab cardImagesTab = new CardImagesTab(this::showCardImagesStatus);
+    /** What the Card Images tab is doing, or null. Nothing may change the files it uses until it ends. */
+    private String cardImagesStatus;
     private final JPanel settingsPanel = new JPanel();
     private UserData userData;
     private boolean controlsEnabled = true;
@@ -273,8 +289,14 @@ final class LauncherFrame extends JFrame {
 
     private JPanel buildForm(String channel) {
         JPanel form = clear(new JPanel(new GridBagLayout()));
-        addRow(form, 1, installedLabel, installedValue);
-        addRow(form, 2, formLabel("Available"), availableValue);
+        JPanel installedRow = clear(new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0)));
+        installedRow.add(installedValue);
+        installedRow.add(releaseNotesLink);
+        addRow(form, 1, installedLabel, installedRow);
+        JPanel available = clear(new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0)));
+        available.add(availableValue);
+        available.add(whatsNewLinks.get(1));
+        addRow(form, 2, formLabel("Available"), available);
         int selected = channel.equalsIgnoreCase("release") ? 0 : 1;
         channelBox.setSelectedIndex(selected);
         channelDescription.setText(CHANNEL_DESCRIPTIONS[selected]);
@@ -309,6 +331,7 @@ final class LauncherFrame extends JFrame {
         statusUpdate.setFont(statusUpdate.getFont().deriveFont(Font.BOLD));
         JPanel right = clear(new JPanel(new GridBagLayout()));
         right.add(statusRight);
+        right.add(whatsNewLinks.get(0));
         right.add(playUpdateButton);
         statusStrip.add(text, BorderLayout.CENTER);
         statusStrip.add(right, BorderLayout.EAST);
@@ -331,13 +354,18 @@ final class LauncherFrame extends JFrame {
                 : "Installed: " + (installed.version() == null ? "" : installed.version()) + "      Release channel: " + channel);
         long bytes = remote == null || installed == null ? 0
                 : Release.withDependencies(remote, installedModules).stream().mapToLong(m -> changedBytes.getOrDefault(m, 0L)).sum();
-        boolean update = !checking && bytes > 0;
+        boolean update = !checking && bytes > 0 && cardImagesStatus == null;
         statusUpdate.setVisible(update);
         statusUpdate.setText(update ? "Update available: " + remote.version() + ", about " + megabytes(bytes) : "");
         playUpdateButton.setVisible(update);
+        boolean whatsNew = !checking && bytes > 0 && remote.files().containsKey(WhatsNew.FILE);
+        // the Play tab's status strip gives way to the card images status, the Installer tab's version does not
+        whatsNewLinks.get(0).setVisible(whatsNew && update);
+        whatsNewLinks.get(1).setVisible(whatsNew);
         statusRight.setVisible(!update);
-        statusRight.setText(releaseError != null ? "Could not check for updates" : checking ? "Checking for updates..." : "Up to date");
+        statusRight.setText(cardImagesStatus != null ? cardImagesStatus : releaseError != null ? "Could not check for updates" : checking ? "Checking for updates..." : "Up to date");
         statusRight.setToolTipText(releaseError);
+        statusRight.setForeground(cardImagesStatus != null ? ACCENT : UIManager.getColor("Label.disabledForeground"));
         statusStrip.setOpaque(update);
         statusStrip.setBackground(UPDATE_BACKGROUND);
         statusVersions.setForeground(update ? UPDATE_TEXT : UIManager.getColor("Label.foreground"));
@@ -401,7 +429,7 @@ final class LauncherFrame extends JFrame {
     }
 
     /** The system look and feel ignores a button's background, so this one paints its own fill. */
-    private static JButton accentButton(String text) {
+    static JButton accentButton(String text) {
         JButton button = new JButton(text) {
             @Override
             protected void paintComponent(Graphics g) {
@@ -503,7 +531,7 @@ final class LauncherFrame extends JFrame {
     }
 
     /** Drawn as a shape, so it stays sharp when the system scales the window. */
-    private record CogIcon(int size) implements Icon {
+    record CogIcon(int size) implements Icon {
         @Override
         public void paintIcon(Component c, Graphics g, int x, int y) {
             double r = size / 2.0;
@@ -533,7 +561,7 @@ final class LauncherFrame extends JFrame {
     }
 
     private void setPlayEnabled(boolean enabled) {
-        playButtons.forEach(b -> b.setEnabled(enabled));
+        playButtons.forEach(b -> b.setEnabled(enabled || cardImagesStatus != null));
         playUpdateButton.setEnabled(enabled && !applying);
     }
 
@@ -543,11 +571,251 @@ final class LauncherFrame extends JFrame {
             List<String> command = options.isDefault() ? startCommand(client.startScript())
                     : options.command(Integration.java(), startScript(client));
             new ProcessBuilder(command).directory(installDir.toFile()).start();
-            System.exit(0);
+            if (cardImagesStatus == null) {
+                System.exit(0);
+            }
         } catch (IOException e) {
             JOptionPane.showMessageDialog(this, "Could not start " + client.title() + ": " + e.getMessage(),
                     "Forge Launcher", JOptionPane.ERROR_MESSAGE);
         }
+    }
+
+    /** Drawn as a link, since it opens a list to read rather than changing anything. */
+    private static JButton link(String text, Runnable action) {
+        JButton link = new JButton("<html><u>" + text + "</u></html>");
+        link.setBorderPainted(false);
+        link.setContentAreaFilled(false);
+        link.setBorder(BorderFactory.createEmptyBorder(0, 12, 0, 12));
+        link.setForeground(ACCENT);
+        link.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        link.addActionListener(e -> action.run());
+        link.setVisible(false);
+        return link;
+    }
+
+    /** Lists the commits the waiting update adds, read from its changelog and the installed one. */
+    private void showWhatsNew() {
+        AssetManifest.Entry entry = remote.files().get(WhatsNew.FILE);
+        String version = remote.version();
+        Path installedFile = installDir.resolve(WhatsNew.FILE);
+        HttpSource source = new HttpSource(baseUrl, Proxy.NO_PROXY);
+        whatsNewLinks.forEach(link -> link.setEnabled(false));
+        setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
+        new SwingWorker<WhatsNew.Result, Void>() {
+            @Override
+            protected WhatsNew.Result doInBackground() throws IOException {
+                String release = new String(IncrementalUpdater.download(source, entry), StandardCharsets.UTF_8);
+                String installed = Files.isRegularFile(installedFile) ? Files.readString(installedFile, StandardCharsets.UTF_8) : null;
+                return WhatsNew.between(installed, release);
+            }
+
+            @Override
+            protected void done() {
+                whatsNewLinks.forEach(link -> link.setEnabled(true));
+                setCursor(Cursor.getDefaultCursor());
+                try {
+                    showChanges("What's new", version, get());
+                } catch (Exception e) {
+                    JOptionPane.showMessageDialog(LauncherFrame.this, "Could not read the changes: " + rootMessage(e),
+                            "Forge Launcher", JOptionPane.ERROR_MESSAGE);
+                }
+            }
+        }.execute();
+    }
+
+    private void showChanges(String title, String version, WhatsNew.Result result) {
+        JDialog dialog = new JDialog(this, title, true);
+        dialog.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
+        dialog.getRootPane().registerKeyboardAction(e -> dialog.dispose(), KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0),
+                JComponent.WHEN_IN_FOCUSED_WINDOW);
+        int count = result.changes().size();
+        JLabel heading = new JLabel(count == 0 ? "No changes are listed for " + version + "."
+                : count + (count == 1 ? " change" : " changes") + (result.sinceInstalled() ? " since your version" : " since the last release"));
+        heading.setFont(heading.getFont().deriveFont(Font.BOLD));
+        heading.setBorder(BorderFactory.createEmptyBorder(14, 16, 10, 16));
+
+        JPanel rows = new JPanel();
+        rows.setLayout(new BoxLayout(rows, BoxLayout.Y_AXIS));
+        rows.setBackground(Color.WHITE);
+        for (int i = 0; i < count; i++) {
+            rows.add(changeRow(result.changes().get(i), rowBackground(i)));
+        }
+        JPanel rowsHolder = new WidthTrackingPanel();
+        rowsHolder.setBackground(Color.WHITE);
+        rowsHolder.add(rows, BorderLayout.NORTH);
+        JScrollPane scroll = new JScrollPane(rowsHolder, JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED, JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+        scroll.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createEmptyBorder(0, 16, 0, 16),
+                BorderFactory.createLineBorder(LINE, 1, true)));
+        scroll.setPreferredSize(new Dimension(560, 400));
+        scroll.getViewport().setBackground(Color.WHITE);
+
+        JButton close = new JButton("Close");
+        close.addActionListener(e -> dialog.dispose());
+        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
+        buttons.setBorder(BorderFactory.createEmptyBorder(12, 16, 16, 16));
+        buttons.add(close);
+
+        dialog.getContentPane().add(heading, BorderLayout.NORTH);
+        dialog.getContentPane().add(scroll, BorderLayout.CENTER);
+        dialog.getContentPane().add(buttons, BorderLayout.SOUTH);
+        dialog.getRootPane().setDefaultButton(close);
+        // otherwise the first row's arrow takes focus and opens the list marked with a focus outline
+        dialog.addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowOpened(WindowEvent e) {
+                close.requestFocusInWindow();
+            }
+        });
+        dialog.pack();
+        dialog.setLocationRelativeTo(this);
+        SwingUtilities.invokeLater(() -> scroll.getVerticalScrollBar().setValue(0));
+        dialog.setVisible(true);
+    }
+
+    /** A commit's title and date, which open to its message when it has one. */
+    private static JPanel changeRow(WhatsNew.Change change, Color background) {
+        JPanel row = new JPanel(new BorderLayout(0, 4));
+        row.setBackground(background);
+        row.setBorder(BorderFactory.createEmptyBorder(7, 6, 7, 12));
+        JPanel header = clear(new JPanel(new BorderLayout(6, 0)));
+        JTextArea title = hint(change.title());
+        title.setForeground(UIManager.getColor("Label.foreground"));
+        header.add(title, BorderLayout.CENTER);
+        header.add(formLabel(change.date()), BorderLayout.EAST);
+        row.add(header, BorderLayout.NORTH);
+
+        JButton toggle = new JButton(new ChevronIcon(false));
+        toggle.setBorderPainted(false);
+        toggle.setContentAreaFilled(false);
+        // at the top and as tall as one line, so it sits beside the title's first line when the title wraps
+        int pad = Math.max(0, (title.getFontMetrics(title.getFont()).getHeight() - ChevronIcon.SIZE) / 2);
+        toggle.setBorder(BorderFactory.createEmptyBorder(pad, 4, pad, 4));
+        JPanel toggleHolder = clear(new JPanel(new BorderLayout()));
+        toggleHolder.add(toggle, BorderLayout.NORTH);
+        header.add(toggleHolder, BorderLayout.WEST);
+        if (change.details().isEmpty()) {
+            // keeps the titles in line with those that open
+            toggle.setIcon(blankIcon(ChevronIcon.SIZE));
+            toggle.setEnabled(false);
+            toggle.setFocusable(false);
+            return row;
+        }
+        JTextArea details = hint(change.details());
+        details.setBorder(BorderFactory.createEmptyBorder(0, toggle.getPreferredSize().width + 6, 2, 0));
+        details.setVisible(false);
+        row.add(details, BorderLayout.CENTER);
+        toggle.getAccessibleContext().setAccessibleName("Show details: " + change.title());
+        Runnable flip = () -> {
+            boolean open = !details.isVisible();
+            details.setVisible(open);
+            toggle.setIcon(new ChevronIcon(open));
+            toggle.getAccessibleContext().setAccessibleName((open ? "Hide details: " : "Show details: ") + change.title());
+            row.revalidate();
+        };
+        toggle.addActionListener(e -> flip.run());
+        MouseAdapter click = new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent e) {
+                // a double click would open and close it again
+                if (e.getClickCount() == 1) {
+                    flip.run();
+                }
+            }
+        };
+        for (Component c : List.of(header, title)) {
+            c.addMouseListener(click);
+            c.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        }
+        return row;
+    }
+
+    /** Takes the scroll pane's width, so opened text wraps instead of pushing the dates out of view. */
+    private static final class WidthTrackingPanel extends JPanel implements Scrollable {
+        WidthTrackingPanel() {
+            super(new BorderLayout());
+        }
+
+        @Override
+        public Dimension getPreferredScrollableViewportSize() {
+            return getPreferredSize();
+        }
+
+        @Override
+        public int getScrollableUnitIncrement(Rectangle visible, int orientation, int direction) {
+            return 16;
+        }
+
+        @Override
+        public int getScrollableBlockIncrement(Rectangle visible, int orientation, int direction) {
+            return visible.height;
+        }
+
+        @Override
+        public boolean getScrollableTracksViewportWidth() {
+            return true;
+        }
+
+        @Override
+        public boolean getScrollableTracksViewportHeight() {
+            return false;
+        }
+    }
+
+    /** A triangle that points right when closed and down when open. */
+    record ChevronIcon(boolean open) implements Icon {
+        static final int SIZE = 12;
+
+        @Override
+        public void paintIcon(Component c, Graphics g, int x, int y) {
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g2.translate(x, y);
+            g2.setColor(new Color(0x555555));
+            Path2D arrow = new Path2D.Double();
+            if (open) {
+                arrow.moveTo(2, 4);
+                arrow.lineTo(10, 4);
+                arrow.lineTo(6, 9);
+            } else {
+                arrow.moveTo(4, 2);
+                arrow.lineTo(9, 6);
+                arrow.lineTo(4, 10);
+            }
+            arrow.closePath();
+            g2.fill(arrow);
+            g2.dispose();
+        }
+
+        @Override
+        public int getIconWidth() {
+            return SIZE;
+        }
+
+        @Override
+        public int getIconHeight() {
+            return SIZE;
+        }
+    }
+
+    private void showCardImagesStatus(String status) {
+        boolean changed = (status == null) != (cardImagesStatus == null);
+        cardImagesStatus = status;
+        if (changed) {
+            setControlsEnabled(status == null);
+            refreshPlay();
+        } else if (status != null) {
+            statusRight.setText(status);
+        }
+    }
+
+    /** Any client will do, since each jar holds the same card data and download code. */
+    private Path clientJar() throws IOException {
+        for (Client client : CLIENTS) {
+            if (Files.isRegularFile(installDir.resolve(client.startScript() + ".sh"))) {
+                return installDir.resolve(startScript(client).jar());
+            }
+        }
+        throw new FileNotFoundException("No client is installed");
     }
 
     /** Every install has the .sh script whatever the system, so it is the one read for the client's Java arguments. */
@@ -736,7 +1004,7 @@ final class LauncherFrame extends JFrame {
     }
 
     private void resetPreferences() {
-        if (warnIfClientRunning()) {
+        if (warnIfClientRunning(this, installDir)) {
             return;
         }
         if (JOptionPane.showConfirmDialog(this, "This will reset all preferences to their defaults.\n\nReset preferences?",
@@ -748,7 +1016,7 @@ final class LauncherFrame extends JFrame {
     }
 
     /** Says so when a client is running from this folder, which would hold files open or write them back on exit. */
-    private boolean warnIfClientRunning() {
+    static boolean warnIfClientRunning(Component parent, Path installDir) {
         try {
             if (!Release.clientRunning(installDir)) {
                 return false;
@@ -756,7 +1024,7 @@ final class LauncherFrame extends JFrame {
         } catch (IOException e) {
             return false;
         }
-        JOptionPane.showMessageDialog(this, CLIENT_RUNNING, "Forge Launcher", JOptionPane.WARNING_MESSAGE);
+        JOptionPane.showMessageDialog(parent, CLIENT_RUNNING, "Forge Launcher", JOptionPane.WARNING_MESSAGE);
         return true;
     }
 
@@ -824,9 +1092,20 @@ final class LauncherFrame extends JFrame {
         return row;
     }
 
+    private void showReleaseNotes() {
+        Path file = installDir.resolve(WhatsNew.FILE);
+        String version = installed == null || installed.version() == null ? "this version" : installed.version();
+        try {
+            String text = Files.isRegularFile(file) ? Files.readString(file, StandardCharsets.UTF_8) : "";
+            showChanges("Release notes", version, WhatsNew.between(null, text));
+        } catch (IOException e) {
+            JOptionPane.showMessageDialog(this, "Could not read the changes: " + rootMessage(e), "Forge Launcher", JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
     /** The same zip the clients' Export Logs makes, saved where they save it. */
     private void exportLogs() {
-        if (warnIfClientRunning()) {
+        if (warnIfClientRunning(this, installDir)) {
             return;
         }
         File downloads = new File(System.getProperty("user.home"), "Downloads");
@@ -1101,7 +1380,7 @@ final class LauncherFrame extends JFrame {
         return row;
     }
 
-    private static <T extends JComponent> T clear(T component) {
+    static <T extends JComponent> T clear(T component) {
         component.setOpaque(false);
         return component;
     }
@@ -1192,6 +1471,7 @@ final class LauncherFrame extends JFrame {
         if (!inFlow) {
             tabs.addTab("Play", playPanel);
             tabs.addTab("Installer", installerPanel);
+            tabs.addTab("Card Images", cardImagesTab);
             tabs.addTab("Settings", settingsPanel);
             tabs.addTab("Help", helpPanel);
             if (selected != null && tabs.indexOfComponent(selected) >= 0) {
@@ -1253,6 +1533,9 @@ final class LauncherFrame extends JFrame {
         footer.setHorizontalAlignment(inFlow ? JLabel.RIGHT : JLabel.LEADING);
         getRootPane().setDefaultButton(stepping ? nextButton : actionButton);
         styleTabs();
+        if (tabs.getSelectedComponent() == cardImagesTab && controlsEnabled && !applying) {
+            cardImagesTab.open(installDir, this::clientJar);
+        }
     }
 
     /** The selected tab is bold and the others muted. Each label keeps its bold width, so tabs don't shift when selected. */
@@ -1288,7 +1571,7 @@ final class LauncherFrame extends JFrame {
      * hold their files.
      */
     private void changeDataFolder(String name, String key, Path current, boolean deletable, String marker, String holds) {
-        if (warnIfClientRunning()) {
+        if (warnIfClientRunning(this, installDir)) {
             return;
         }
         Path chosen = chooseFolder(current);
@@ -1315,6 +1598,7 @@ final class LauncherFrame extends JFrame {
         }
         boolean moveData = move;
         Path install = installDir;
+        cardImagesTab.close();
         runLocked("The " + name + " could not be changed", () -> {
             if (moveData) {
                 Release.copyTree(current, target);
@@ -1414,7 +1698,7 @@ final class LauncherFrame extends JFrame {
     }
 
     /** Zebra shading in place of grid lines keeps a row easy to follow across the wide columns. */
-    private static Color rowBackground(int row) {
+    static Color rowBackground(int row) {
         return row % 2 == 0 ? Color.WHITE : ZEBRA;
     }
 
@@ -1438,7 +1722,7 @@ final class LauncherFrame extends JFrame {
         return footerPanel;
     }
 
-    private static JLabel formLabel(String text) {
+    static JLabel formLabel(String text) {
         JLabel label = new JLabel(text);
         label.setForeground(UIManager.getColor("Label.disabledForeground"));
         return label;
@@ -1563,6 +1847,7 @@ final class LauncherFrame extends JFrame {
         availableValue.setText(remote.version());
         installedLabel.setVisible(installed != null);
         installedValue.setVisible(installed != null);
+        releaseNotesLink.setVisible(installed != null && Files.isRegularFile(installDir.resolve(WhatsNew.FILE)));
         if (installed != null) {
             installedValue.setText(installed.version() == null ? "" : installed.version());
         }
@@ -1577,7 +1862,7 @@ final class LauncherFrame extends JFrame {
 
     private void refreshFooter() {
         canApply = showWhatApplyDoes();
-        actionButton.setEnabled(canApply);
+        actionButton.setEnabled(controlsEnabled && canApply);
         tabChanged();
     }
 
@@ -1664,9 +1949,10 @@ final class LauncherFrame extends JFrame {
     }
 
     private void startUpdate(Set<String> modules) {
-        if (warnIfClientRunning()) {
+        if (warnIfClientRunning(this, installDir)) {
             return;
         }
+        cardImagesTab.close();
         applying = true;
         installing = true;
         cancelRequested = false;
@@ -1807,7 +2093,8 @@ final class LauncherFrame extends JFrame {
         }.execute();
     }
 
-    private void setControlsEnabled(boolean enabled) {
+    private void setControlsEnabled(boolean enable) {
+        boolean enabled = enable && cardImagesStatus == null;
         actionButton.setEnabled(enabled && canApply);
         channelBox.setEnabled(enabled);
         startMenuBox.setEnabled(enabled);
@@ -1835,7 +2122,7 @@ final class LauncherFrame extends JFrame {
     }
 
     private void startUninstall() {
-        if (warnIfClientRunning()) {
+        if (warnIfClientRunning(this, installDir)) {
             return;
         }
         UserData data = UserData.locate(installDir);
@@ -1858,6 +2145,7 @@ final class LauncherFrame extends JFrame {
             return;
         }
         boolean wipe = deleteData.isSelected();
+        cardImagesTab.close();
         setControlsEnabled(false);
         applying = true;
         footer.setText("Uninstalling...");
@@ -1931,7 +2219,7 @@ final class LauncherFrame extends JFrame {
             return restartCommand;
         }
         boolean windows = Integration.WINDOWS;
-        for (String script : List.of("forge", "forge-adventure")) {
+        for (String script : List.of("forge", "forge-adventure", "forge-web")) {
             Path exe = installDir.resolve(script + ".exe");
             Path sh = installDir.resolve(script + ".sh");
             if (windows && Files.isRegularFile(exe)) {
@@ -1944,7 +2232,7 @@ final class LauncherFrame extends JFrame {
         return restartCommand;
     }
 
-    private static String rootMessage(Throwable e) {
+    static String rootMessage(Throwable e) {
         while (e.getCause() != null) {
             e = e.getCause();
         }

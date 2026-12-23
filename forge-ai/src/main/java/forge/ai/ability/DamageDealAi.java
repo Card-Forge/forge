@@ -702,10 +702,8 @@ public class DamageDealAi extends DamageAiBase {
                 Card c = dealDamageChooseTgtC(ai, sa, dmg, noPrevention, enemy, false);
                 if (c != null) {
                     //option to hold removal instead only applies for single targeted removal
-                    if (sa.isSpell() && !divided && !immediately && sa.getMaxTargets() == 1) {
-                        if (!ComputerUtilCard.useRemovalNow(sa, c, dmg, ZoneType.Graveyard)) {
-                            return false;
-                        }
+                    if (sa.isSpell() && !immediately && !divided && sa.getMaxTargets() == 1 && !ComputerUtilCard.useRemovalNow(sa, c, dmg, ZoneType.Graveyard)) {
+                        return false;
                     }
                     tcs.add(c);
                     if (divided) {
@@ -730,22 +728,19 @@ public class DamageDealAi extends DamageAiBase {
                 final Card c = dealDamageChooseTgtC(ai, sa, dmg, noPrevention, enemy, mandatory);
                 if (c != null) {
                     //option to hold removal instead only applies for single targeted removal
-                    if (!immediately && sa.getMaxTargets() == 1 && !divided) {
-                        if (!ComputerUtilCard.useRemovalNow(sa, c, dmg, ZoneType.Graveyard)) {
-                            return false;
-                        }
+                    if (!immediately && !divided && sa.getMaxTargets() == 1 && !ComputerUtilCard.useRemovalNow(sa, c, dmg, ZoneType.Graveyard)) {
+                        return false;
                     }
                     tcs.add(c);
                     if (divided) {
-                        // if only other legal targets hurt own stuff just dump all dmg into this
                         final Card nextTarget = dealDamageChooseTgtC(ai, sa, dmg, noPrevention, enemy, mandatory);
-                        boolean dump = false;
-                        if (nextTarget != null && nextTarget.getController().equals(ai)) {
-                            dump = true;
+                        int assignedDamage = dmg;
+                        // if only other legal targets hurt own stuff just dump all dmg into this
+                        if (nextTarget == null || !nextTarget.getController().equals(ai)) {
+                            assignedDamage = Math.min(dmg, ComputerUtilCombat.getEnoughDamageToKill(c, dmg, source, false, noPrevention));
                         }
-                        final int assignedDamage = dump ? dmg : ComputerUtilCombat.getEnoughDamageToKill(c, dmg, source, false, noPrevention);
-                        sa.addDividedAllocation(c, Math.min(assignedDamage, dmg));
-                        dmg = dmg - assignedDamage;
+                        sa.addDividedAllocation(c, assignedDamage);
+                        dmg -= assignedDamage;
                         if (dmg <= 0) {
                             break;
                         }

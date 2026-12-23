@@ -124,6 +124,7 @@ public class AiAttackController {
         this.nextTurn = nextTurn;
         defendingOpponent = defender;
         myList = CardLists.filter(ai.getCreaturesInPlay(), c -> !combat.isAttacking(c));
+        cleared = free;
         refreshCombatants(defender);
         attackers.retainAll(free);
     }
@@ -850,6 +851,9 @@ public class AiAttackController {
 
         // don't hold back creatures that can't block any of the human creatures
         final List<Card> blockers = getPossibleBlockers(potentialAttackers, opponentsAttackers, true);
+        if (cleared != null) {
+            blockers.removeAll(cleared);
+        }
 
         if (!blockers.isEmpty()) {
             notNeededAsBlockers.removeAll(blockers);
@@ -877,22 +881,21 @@ public class AiAttackController {
 
             // try to use strongest as attacker first
             CardLists.sortByPowerDesc(blockers);
+            // TODO predict the chance a vigilant creature might die if attacking
+            blockers.removeAll(vigilantes);
 
-            for (Card c : blockers) {
-                if (vigilantes.contains(c)) {
-                    // TODO predict the chance it might die if attacking
-                    continue;
-                }
-                notNeededAsBlockers.add(c);
-                int currentBaselineLife = ComputerUtil.predictNextCombatsRemainingLife(ai, playAggro, pilotsNonAggroDeck, 0, notNeededAsBlockers);
-                // AI doesn't know from what it will lose, so it might still keep an unnecessary blocker back sometimes
-                if (currentBaselineLife == Integer.MIN_VALUE) {
-                    notNeededAsBlockers.remove(c);
-                    break;
-                }
+            // a quarter of the remaining time stays for choosing the attack
+            final long deadline = System.nanoTime() + AITimeoutTracker.remainingNanos() / 4 * 3;
+            if (pilotsNonAggroDeck) {
+                for (Card c : blockers) {
+                    notNeededAsBlockers.add(c);
+                    int currentBaselineLife = remainingLifeWithout(notNeededAsBlockers, playAggro, true, deadline);
+                    // AI doesn't know from what it will lose, so it might still keep an unnecessary blocker back sometimes
+                    if (currentBaselineLife == Integer.MIN_VALUE) {
+                        notNeededAsBlockers.remove(c);
+                        break;
+                    }
 
-                // in Aggro Decks AI wants to deal as much damage as it can
-                if (pilotsNonAggroDeck) {
                     int ownAttackerDmg = c.getNetCombatDamage();
                     // TODO maybe add performance switch to skip these predictions?
                     if (c.toughnessAssignsDamage()) {
@@ -914,6 +917,23 @@ public class AiAttackController {
                     }
                     lastAcceptableBaselineLife = currentBaselineLife;
                 }
+            } else {
+                // in Aggro Decks AI wants to deal as much damage as it can
+                int safe = 0;
+                int unsafe = blockers.size() + 1;
+                int count = blockers.size();
+                // binary search is possible since the safe amounts will be ordered first (barring very niche board states)
+                while (safe < count && count < unsafe) {
+                    final CardCollection released = new CardCollection(notNeededAsBlockers);
+                    released.addAll(blockers.subList(0, count));
+                    if (remainingLifeWithout(released, playAggro, false, deadline) == Integer.MIN_VALUE) {
+                        unsafe = count;
+                    } else {
+                        safe = count;
+                    }
+                    count = safe == 0 && unsafe == blockers.size() ? 1 : (safe + unsafe) / 2;
+                }
+                notNeededAsBlockers.addAll(blockers.subList(0, safe));
             }
         }
 
@@ -956,6 +976,18 @@ public class AiAttackController {
             }
         }
         return notNeededAsBlockers;
+    }
+
+    /** {@link ComputerUtil#predictNextCombatsRemainingLife}, which also counts as lost when it can't be predicted by the deadline. */
+    private int remainingLifeWithout(final CardCollection excludedBlockers, final boolean serious, final boolean checkDiff, final long deadline) {
+        final Object limit = AITimeoutTracker.arm(deadline, false);
+        try {
+            return ComputerUtil.predictNextCombatsRemainingLife(ai, serious, checkDiff, 0, excludedBlockers);
+        } catch (AITimeoutTracker.Expired e) {
+            return Integer.MIN_VALUE;
+        } finally {
+            AITimeoutTracker.disarm(limit);
+        }
     }
 
     public void reinforceWithBanding(final Combat combat) {
@@ -1276,6 +1308,8 @@ public class AiAttackController {
     final boolean LOG_AI_ATTACKS = false;
 
     private List<Card> left = List.of();
+    // creatures an earlier pass found are not needed to block
+    private List<Card> cleared;
 
     /**
      * <p>

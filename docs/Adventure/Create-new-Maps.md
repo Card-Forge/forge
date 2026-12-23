@@ -22,6 +22,8 @@ See [Duel effect layers](Configure-Planes.md#duel-effect-layers) for how the eff
  
 ## Object types
 
+`optional` true on an enemy, reward or dialog object to leave it out of the check for a cleared map. An optional enemy also does not count for quest `Clear` stages or the remaining-enemies counter. Use it for NPCs that are only scenery.
+
 # enemy
 will spawn an Enemy on the map. On collide with the player a magic duel will be started.  
 If the player win, the enemy will be removed from the map and the player will get the reward.  

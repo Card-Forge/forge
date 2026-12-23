@@ -1,5 +1,7 @@
 package forge.update;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -347,24 +349,44 @@ public final class IncrementalUpdater {
     // Decompresses one archive entry into staging and checks it against the manifest.
     private void stage(AssetManifest.Entry e, byte[] data) throws IOException {
         File part = new File(staging, e.sha256() + ".part");
-        Inflater inflater = new Inflater(true);
         String hash;
         try (OutputStream out = new FileOutputStream(part)) {
-            InputStream in = new java.io.ByteArrayInputStream(data);
-            if (e.method() == ZipEntry.DEFLATED) {
-                in = new InflaterInputStream(in, inflater);
-            } else if (e.method() != ZipEntry.STORED) {
-                throw new IOException("Unsupported compression for " + e.path());
-            }
-            hash = Hashes.copy(in, out);
-        } finally {
-            inflater.end();
+            hash = unpack(e, data, out);
         }
         if (!hash.equals(e.sha256()) || part.length() != e.size()) {
             part.delete();
             throw new IOException("Checksum mismatch for " + e.path());
         }
         replace(part, new File(staging, e.sha256()));
+    }
+
+    /** One file of a release, checked against the manifest but not installed. */
+    public static byte[] download(RemoteSource source, AssetManifest.Entry e) throws IOException {
+        byte[] data;
+        try (InputStream in = source.openRange(e.archive(), e.offset(), e.length())) {
+            data = readFully(in, e.length(), null, read -> { });
+        }
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        if (!unpack(e, data, out).equals(e.sha256()) || out.size() != e.size()) {
+            throw new IOException("Checksum mismatch for " + e.path());
+        }
+        return out.toByteArray();
+    }
+
+    /** Writes an archive entry's bytes, decompressed, to out and returns their hash. */
+    private static String unpack(AssetManifest.Entry e, byte[] data, OutputStream out) throws IOException {
+        Inflater inflater = new Inflater(true);
+        try {
+            InputStream in = new ByteArrayInputStream(data);
+            if (e.method() == ZipEntry.DEFLATED) {
+                in = new InflaterInputStream(in, inflater);
+            } else if (e.method() != ZipEntry.STORED) {
+                throw new IOException("Unsupported compression for " + e.path());
+            }
+            return Hashes.copy(in, out);
+        } finally {
+            inflater.end();
+        }
     }
 
     // Writes a new nested zip from unchanged local members and staged downloads.

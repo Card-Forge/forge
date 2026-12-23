@@ -134,7 +134,7 @@ public final class Main {
         if (self == null) {
             return false;
         }
-        Path copy = tempCopy(self.toPath());
+        Path copy = tempCopy(self.toPath(), "forge-launcher-");
 
         List<String> command = new ArrayList<>();
         command.add(ProcessHandle.current().info().command().orElse("java"));
@@ -151,15 +151,15 @@ public final class Main {
         return true;
     }
 
-    /** One copy per launcher build, named by its hash so later starts reuse it; copies of older builds are removed. */
-    private static Path tempCopy(Path jar) throws Exception {
+    /** One copy per build of the jar, named by its hash so later starts reuse it; copies of older builds are removed. */
+    static Path tempCopy(Path jar, String prefix) throws Exception {
         byte[] bytes = Files.readAllBytes(jar);
         String hash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes)).substring(0, 16);
         Path tempDir = Path.of(System.getProperty("java.io.tmpdir"));
-        Path copy = tempDir.resolve("forge-launcher-" + hash + ".jar");
+        Path copy = tempDir.resolve(prefix + hash + ".jar");
         if (!Files.isRegularFile(copy) || Files.size(copy) != bytes.length) {
             // written beside it and moved into place, so a launcher starting at the same time never runs a part-written copy
-            Path part = Files.createTempFile(tempDir, "forge-launcher-", ".part");
+            Path part = Files.createTempFile(tempDir, prefix, ".part");
             Files.write(part, bytes);
             try {
                 Files.move(part, copy, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
@@ -171,7 +171,7 @@ public final class Main {
                 }
             }
         }
-        try (DirectoryStream<Path> old = Files.newDirectoryStream(tempDir, "forge-launcher-*.jar")) {
+        try (DirectoryStream<Path> old = Files.newDirectoryStream(tempDir, prefix + "*.jar")) {
             for (Path p : old) {
                 if (!p.equals(copy)) {
                     try {
