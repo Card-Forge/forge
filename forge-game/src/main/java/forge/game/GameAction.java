@@ -183,6 +183,8 @@ public class GameAction {
             if (!StaticAbilityCountersRemain.countersRemain(lastKnownInfo, zoneTo)) {
                 copied.clearCounters();
             }
+            // a card turned face up before it enters was never a permanent turned face up
+            copied.setTurnedFaceUpThisTurn(false);
         } else {
             // if from Battlefield to Graveyard and Card does exist in LastStateBattlefield
             // use that instead

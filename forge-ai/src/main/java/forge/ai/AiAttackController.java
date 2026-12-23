@@ -922,6 +922,7 @@ public class AiAttackController {
                 int safe = 0;
                 int unsafe = blockers.size() + 1;
                 int count = blockers.size();
+                // binary search is possible since the safe amounts will be ordered first (barring very niche board states)
                 while (safe < count && count < unsafe) {
                     final CardCollection released = new CardCollection(notNeededAsBlockers);
                     released.addAll(blockers.subList(0, count));

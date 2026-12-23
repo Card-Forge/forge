@@ -16,7 +16,7 @@ public class LandDropDiscardOutletTest extends AITest {
     private boolean playsLand(String onBattlefield, String inGraveyard) {
         Game game = initAndCreateGame();
         Player ai = game.getPlayers().get(1);
-        addCards("Swamp", 6, ai);
+        addCards("Swamp", 10, ai);
         if (onBattlefield != null) {
             addCard(onBattlefield, ai);
         }

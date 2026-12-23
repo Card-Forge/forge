@@ -3,10 +3,8 @@ package forge.game.ability.effects;
 import forge.game.Game;
 import forge.game.PlanarDice;
 import forge.game.ability.SpellAbilityEffect;
-import forge.game.event.GameEventRollDie;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
-import forge.util.Localizer;
 
 /**
  * TODO: Write javadoc for this type.
@@ -28,9 +26,6 @@ public class RollPlanarDiceEffect extends SpellAbilityEffect {
         if (sa.hasParam("SpecialAction")) {
             game.getPhaseHandler().incPlanarDiceSpecialActionThisTurn();
         }
-        PlanarDice result = PlanarDice.roll(activator, null);
-        game.fireEvent(new GameEventRollDie(result));
-        String message = Localizer.getInstance().getMessage("lblPlanarDiceResult", result.toString());
-        game.getAction().notifyOfValue(sa, activator, message, null);
+        PlanarDice.roll(activator, null);
     }
 }

@@ -12,11 +12,13 @@ public final class ReleaseModules {
     public static final String DESKTOP = "forge-gui-desktop";
     public static final String MOBILE = "forge-gui-mobile-dev";
     public static final String EDITOR = "adventure-editor";
+    public static final String WEB = "forge-gui-web";
 
     public static final List<AssetManifest.Module> ALL = List.of(
             new AssetManifest.Module(RES, "Resources", true, false, null),
             new AssetManifest.Module(DESKTOP, "Desktop client", false, true, null),
             new AssetManifest.Module(MOBILE, "Mobile client / Adventure mode", false, true, null),
+            new AssetManifest.Module(WEB, "Web client", false, true, null),
             new AssetManifest.Module(EDITOR, "Adventure editor", false, false, MOBILE));
 
     // The jars, launchers and docs a desktop install adds to the resources in assets.zip; Android skips it.
@@ -38,6 +40,9 @@ public final class ReleaseModules {
         if (topLevel && (path.startsWith("forge-gui-desktop-") || path.equals("forge.exe") || path.equals("forge.sh")
                 || path.equals("forge.cmd") || path.equals("forge.command"))) {
             return DESKTOP;
+        }
+        if (topLevel && (path.startsWith("forge-gui-web-") || path.startsWith("forge-web."))) {
+            return WEB;
         }
         return RES;
     }

@@ -314,7 +314,7 @@ public final class RogueCommanderDeckGenerator {
         startingCards.removeIf(card -> excludedStartingCardNames.contains(card.getName()));
         Map<String, PaperCard> eligibleByName = indexByName(eligibleCards);
         Map<String, PaperCard> startingByName = indexByName(startingCards);
-        int commanderBracket = CommanderBracketCalculator.calculate(commanderInfo.bracketNames()).getBracket();
+        int commanderBracket = CommanderBracketCalculator.calculate(commanderInfo.bracketNames()).bracket();
         int maxBracket = Math.max(MAX_STARTING_SUPPORT_BRACKET, commanderBracket);
         List<Map.Entry<PaperCard, Integer>> rankedSynergy = new ArrayList<>(synergy);
         Collections.shuffle(rankedSynergy, MyRandom.getRandom());
@@ -683,12 +683,12 @@ public final class RogueCommanderDeckGenerator {
         Set<String> nextSupporting = new HashSet<>(supportingNames);
         nextSupporting.addAll(cardNames);
         // Supporting cards stay at bracket 2; the Commander may make the complete deck higher.
-        if (CommanderBracketCalculator.calculate(nextSupporting).getBracket() > MAX_STARTING_SUPPORT_BRACKET) {
+        if (CommanderBracketCalculator.calculate(nextSupporting).bracket() > MAX_STARTING_SUPPORT_BRACKET) {
             return false;
         }
         Set<String> nextComplete = new HashSet<>(completeNames);
         nextComplete.addAll(cardNames);
-        return CommanderBracketCalculator.calculate(nextComplete).getBracket() <= maxBracket;
+        return CommanderBracketCalculator.calculate(nextComplete).bracket() <= maxBracket;
     }
 
     private static boolean addReward(CardPool rewards, Set<String> used, PaperCard card) {
