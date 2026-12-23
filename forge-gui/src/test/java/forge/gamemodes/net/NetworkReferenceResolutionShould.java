@@ -1,5 +1,6 @@
 package forge.gamemodes.net;
 
+import forge.card.CardType;
 import forge.game.card.CardView;
 import forge.game.event.GameEventCardTapped;
 import forge.game.player.PlayerView;
@@ -123,11 +124,14 @@ public class NetworkReferenceResolutionShould {
     @Test
     public void keepAnEventsOwnCardWhenTheHostHasSinceReplacedIt() {
         CardView inEvent = card(host, "Delver of Secrets");
+        inEvent.getCurrentState().set(TrackableProperty.Type, CardType.parse("Creature - Human Wizard", false));
         // The card has transformed since the event, which gives it a new view on both sides
         host.putObj(TrackableTypes.CardViewType, CARD_ID, card(host, "Insectile Aberration"));
         client.putObj(TrackableTypes.CardViewType, CARD_ID, card(client, "Insectile Aberration"));
 
-        assertThat(sendInEvent(inEvent).getName()).isEqualTo("Delver of Secrets");
+        CardView received = sendInEvent(inEvent);
+        assertThat(received.getName()).isEqualTo("Delver of Secrets");
+        assertThat(received.getCurrentState().isCreature()).isTrue();
     }
 
     private GuiGameEvent send(GuiGameEvent event) throws Exception {

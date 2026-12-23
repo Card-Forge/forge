@@ -1,6 +1,8 @@
 package forge.gamemodes.net;
 
+import forge.card.CardTypeView;
 import forge.game.card.CardView;
+import forge.game.card.CardView.CardStateView;
 import forge.game.event.GameEvent;
 import forge.game.player.PlayerView;
 import forge.trackable.TrackableObject;
@@ -41,7 +43,7 @@ public final class TrackableSerializer implements IHasForgeLog {
     }
 
     /** CardView ref inside a wrapped event. {@code preserveSnapshot=true} forces fallback even if the tracker has the id. */
-    record EventCardRef(int id, String name, String imageKey, boolean preserveSnapshot) implements Serializable {
+    record EventCardRef(int id, String name, String imageKey, CardTypeView type, boolean preserveSnapshot) implements Serializable {
         @Serial private static final long serialVersionUID = 1L;
     }
 
@@ -106,9 +108,11 @@ public final class TrackableSerializer implements IHasForgeLog {
                 }
             }
             CardView cv = (CardView) trackable;
-            String imgKey = cv.getCurrentState() != null
-                    ? cv.getCurrentState().getImageKey() : null;
-            return new EventCardRef(trackable.getId(), cv.getName(), imgKey, preserveSnapshot);
+            CardStateView state = cv.getCurrentState();
+            String imgKey = state != null ? state.getImageKey() : null;
+            // Only a replaced card's snapshot is read for its type. Otherwise the client's tracker has the card
+            CardTypeView type = preserveSnapshot && state != null ? state.getType() : null;
+            return new EventCardRef(trackable.getId(), cv.getName(), imgKey, type, preserveSnapshot);
         }
         return obj;
     }
@@ -130,6 +134,9 @@ public final class TrackableSerializer implements IHasForgeLog {
             }
             if (ref.imageKey() != null) {
                 detached.getCurrentState().set(TrackableProperty.ImageKey, ref.imageKey());
+            }
+            if (ref.type() != null) {
+                detached.getCurrentState().set(TrackableProperty.Type, ref.type());
             }
             return detached;
         }
