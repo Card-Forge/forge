@@ -2,10 +2,8 @@ package forge.screens.planarconquest;
 
 import java.util.Arrays;
 import java.util.Comparator;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 import com.badlogic.gdx.graphics.Color;
@@ -13,7 +11,6 @@ import com.badlogic.gdx.math.Rectangle;
 import com.badlogic.gdx.utils.Align;
 import com.google.common.collect.ImmutableList;
 
-import com.google.common.collect.Iterables;
 import forge.Forge;
 import forge.Graphics;
 import forge.animation.ForgeAnimation;
@@ -24,16 +21,14 @@ import forge.assets.FSkinFont;
 import forge.assets.FSkinTexture;
 import forge.assets.TextRenderer;
 import forge.card.CardFaceSymbols;
-import forge.card.CardRarity;
 import forge.card.CardRenderer;
 import forge.card.CardRenderer.CardStackPosition;
 import forge.card.CardZoom;
 import forge.card.ColorSet;
 import forge.card.MagicColor;
+import forge.gamemodes.planarconquest.ConquestAether;
 import forge.gamemodes.planarconquest.ConquestCommander;
 import forge.gamemodes.planarconquest.ConquestData;
-import forge.gamemodes.planarconquest.ConquestPlane;
-import forge.gamemodes.planarconquest.ConquestPreferences.CQPref;
 import forge.gamemodes.planarconquest.ConquestUtil;
 import forge.item.PaperCard;
 import forge.localinstance.skin.FSkinProp;
@@ -55,9 +50,7 @@ public class ConquestAEtherScreen extends FScreen {
     private static final float PADDING = Utils.scale(5f);
 
     private final AEtherDisplay display = add(new AEtherDisplay());
-    private final Set<PaperCard> pool = new HashSet<>();
-    private final Set<PaperCard> filteredPool = new HashSet<>();
-    private final Set<PaperCard> strictPool = new HashSet<>();
+    private ConquestAether.Pools pools;
 
     private final ColorButton btnColorFilter = add(new ColorButton(Forge.getLocalizer().getMessage("lblColor")));
     private final FilterButton<ConquestUtil.TypeFilter> btnTypeFilter = add(new FilterButton<ConquestUtil.TypeFilter>(Forge.getLocalizer().getMessage("lblType"), ConquestUtil.TypeFilter.values()));
@@ -77,7 +70,6 @@ public class ConquestAEtherScreen extends FScreen {
     @Override
     public void onActivate() {
         ConquestData model = FModel.getConquest().getModel();
-        ConquestPlane plane = model.getCurrentPlane();
 
         setHeaderCaption(model.getName());
 
@@ -87,51 +79,26 @@ public class ConquestAEtherScreen extends FScreen {
             resetFilters(); //reset filters if commander changed since the last time this screen was opened
         }
 
-        pool.clear();
-        for (PaperCard original : plane.getCardPool().getAllCards()) {
-            PaperCard card = plane.awardablePrint(original);
-            if (card != null && !model.hasUnlockedCard(card) && !model.hasUnlockedCard(original) && !card.getRules().getType().isBasicLand()) { //don't allow pulling basic lands
-                pool.add(card);
-            }
-        }
         updateFilteredPool();
         updateAvailableShards();
     }
 
     private void resetFilters() {
-        btnColorFilter.setSelectedOption(commander.getCard().getRules().getColorIdentity());
-        btnTypeFilter.setSelectedOption(ConquestUtil.TypeFilter.CREATURE);
-        btnRarityFilter.setSelectedOption(ConquestUtil.RarityFilter.COMMON);
-        btnCMCFilter.setSelectedOption(ConquestUtil.CMCFilter.CMC_LOW_MID);
+        ConquestAether.Filter filter = ConquestAether.Filter.startingFor(commander);
+        btnColorFilter.setSelectedOption(filter.colors());
+        btnTypeFilter.setSelectedOption(filter.type());
+        btnRarityFilter.setSelectedOption(filter.rarity());
+        btnCMCFilter.setSelectedOption(filter.cmc());
+    }
+
+    private ConquestAether.Filter filter() {
+        return new ConquestAether.Filter(btnColorFilter.selectedOption, btnTypeFilter.selectedOption, btnRarityFilter.selectedOption, btnCMCFilter.selectedOption);
     }
 
     private void updateFilteredPool() {
-        Predicate<PaperCard> predicate = btnColorFilter
-                .and(btnTypeFilter)
-                .and(btnRarityFilter)
-                .and(btnCMCFilter);
-
-        final CardRarity selectedRarity = btnRarityFilter.selectedOption.getRarity();
-
-        filteredPool.clear();
-        strictPool.clear();
-        for (PaperCard card : pool) {
-            if (predicate.test(card)) {
-                filteredPool.add(card);
-                if (selectedRarity == card.getRarity()) {
-                    strictPool.add(card);
-                }
-            } else if (card.getRarity() == CardRarity.BasicLand
-                    && !card.isVeryBasicLand()
-                    && !card.getName().equals("Wastes")
-                    && !MagicColor.Constant.SNOW_LANDS.contains(card.getName())
-                    && selectedRarity == CardRarity.Common
-                    && btnCMCFilter.selectedOption == ConquestUtil.CMCFilter.CMC_LOW
-                    && card.getRules().getColorIdentity().hasNoColorsExcept(commander.getCard().getRules().getColorIdentity())) {
-                filteredPool.add(card);
-            }
-        }
-        updateShardCost();
+        pools = ConquestAether.pools(FModel.getConquest().getModel(), filter());
+        shardCost = ConquestAether.cost(pools, filter());
+        display.updateMessage();
     }
 
     private void updateAvailableShards() {
@@ -139,67 +106,14 @@ public class ConquestAEtherScreen extends FScreen {
         lblShards.setText(Forge.getLocalizer().getMessage("lblShardsAE", "{AE}") + availableShards);
     }
 
-    private void updateShardCost() {
-        if (filteredPool.isEmpty()) {
-            shardCost = 0;
-        }
-        else {
-            shardCost = ConquestUtil.getShardValue(btnRarityFilter.selectedOption.getRarity(), CQPref.AETHER_BASE_PULL_COST);
-        }
-        display.updateMessage();
-    }
-
     private void pullFromTheAEther() {
-        if (filteredPool.isEmpty() || strictPool.isEmpty()) { return; }
-
-        ConquestData model = FModel.getConquest().getModel();
-        if (model.getAEtherShards() < shardCost) { return; }
-
-        //determine final pool to pull from based on rarity odds
-        Iterable<PaperCard> rewardPool;
-        CardRarity minRarity = btnRarityFilter.selectedOption.getRarity();
-        CardRarity rarity = btnRarityFilter.selectedOption.getRarity(MyRandom.getRandom().nextDouble());
-        while (true) {
-            final CardRarity allowedRarity = rarity;
-            rewardPool = IterableUtil.filter(filteredPool, card -> allowedRarity == card.getRarity()
-                    || allowedRarity == CardRarity.Rare && card.getRarity() == CardRarity.Special
-                    || allowedRarity == CardRarity.Common && card.getRarity() == CardRarity.BasicLand); // allow L rarity for Common (except very basic lands)
-            if (Iterables.isEmpty(rewardPool)) { //if pool is empty, must reduce rarity and try again
-                if (rarity == minRarity) {
-                    return;
-                }
-                switch (rarity) {
-                case MythicRare:
-                    rarity = CardRarity.Rare;
-                    continue;
-                case Rare:
-                    rarity = CardRarity.Uncommon;
-                    continue;
-                case Uncommon:
-                    rarity = CardRarity.Common;
-                    continue;
-                default:
-                    break;
-                }
-            }
-            break;
-        }
-
-        PaperCard card = Aggregates.random(rewardPool);
-        if (card == null) { return; } //shouldn't happen, but prevent crash if it does
-
-        pool.remove(card);
-        filteredPool.remove(card);
-        strictPool.remove(card); // Card might not have been in strictPool in the first place; that's fine
+        PaperCard card = ConquestAether.pull(FModel.getConquest().getModel(), filter());
+        if (card == null) { return; }
 
         activePullAnimation = new PullAnimation(card);
         activePullAnimation.start();
 
-        model.spendAEtherShards(shardCost);
-        model.unlockCard(card);
-        model.saveData();
-
-        updateShardCost();
+        updateFilteredPool();
         updateAvailableShards();
     }
 
@@ -237,23 +151,23 @@ public class ConquestAEtherScreen extends FScreen {
 
             message += " (";
 
-            if (strictPool.isEmpty()) {
+            if (pools.strict().isEmpty()) {
                 message += TextRenderer.startColor(Color.RED) + "0" + TextRenderer.endColor();
             }
             else {
-                message += strictPool.size();
+                message += pools.strict().size();
             }
 
             message += " [";
 
-            if (filteredPool.isEmpty()) {
+            if (pools.filtered().isEmpty()) {
                 message += TextRenderer.startColor(Color.RED) + "0" + TextRenderer.endColor();
             }
             else {
-                message += filteredPool.size();
+                message += pools.filtered().size();
             }
 
-            message += "] / " + pool.size() + ")";
+            message += "] / " + pools.locked().size() + ")";
         }
 
         @Override
@@ -359,7 +273,7 @@ public class ConquestAEtherScreen extends FScreen {
         }
     }
 
-    private abstract class AbstractFilterButton<T> extends FLabel implements Predicate<PaperCard> {
+    private abstract class AbstractFilterButton<T> extends FLabel {
         private final String caption;
         private final List<T> options;
         protected T selectedOption;
@@ -408,11 +322,6 @@ public class ConquestAEtherScreen extends FScreen {
             setIcon(new ColorSetImage(selectedOption));
         }
 
-        @Override
-        public boolean test(PaperCard card) {
-            return card.getRules().getColorIdentity().hasNoColorsExcept(selectedOption);
-        }
-
         private record ColorSetImage(ColorSet colorSet, int shardCount) implements FImage {
             public ColorSetImage(ColorSet colorSet0) {
                 this(colorSet0, colorSet0.getOrderedColors().size());
@@ -442,7 +351,7 @@ public class ConquestAEtherScreen extends FScreen {
         }
     }
 
-    private class FilterButton<T extends Enum<T> & IHasSkinProp & Predicate<PaperCard>> extends AbstractFilterButton<T> {
+    private class FilterButton<T extends Enum<T> & IHasSkinProp> extends AbstractFilterButton<T> {
         private FilterButton(String caption0, T[] options0) {
             super(caption0, options0, null);
         }
@@ -452,11 +361,6 @@ public class ConquestAEtherScreen extends FScreen {
             super.setSelectedOption(selectedOption0);
 
             setIcon(FSkin.getImages().get(selectedOption.getSkinProp()));
-        }
-
-        @Override
-        public boolean test(PaperCard card) {
-            return selectedOption.test(card);
         }
     }
 }
