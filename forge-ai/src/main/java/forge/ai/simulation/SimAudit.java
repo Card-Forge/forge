@@ -86,7 +86,24 @@ public final class SimAudit {
             final GameSimulator sim = new GameSimulator(game, ai, !game.getStack().isEmpty());
             recordCopyDifferences(CopyEquivalence.diff(game, sim.getSimulatedGameState(), sim.getGameCopier()));
         } catch (final RuntimeException e) {
-            count("audit-error: " + e);
+            // where it happened, so that thousands of them are not one line without a cause
+            // the first few places of Forge code that it passed through, with the cause's own when there is one
+            final StringBuilder where = new StringBuilder();
+            Throwable t = e;
+            while (t.getCause() != null && t.getCause() != t) {
+                t = t.getCause();
+            }
+            int frames = 0;
+            for (final StackTraceElement frame : t.getStackTrace()) {
+                if (frame.getClassName().startsWith("forge.") && frames++ < 4) {
+                    where.append(frames == 1 ? " at " : " < ").append(frame.getClassName().substring(frame.getClassName().lastIndexOf('.') + 1))
+                            .append('.').append(frame.getMethodName()).append(':').append(frame.getLineNumber());
+                }
+            }
+            if (t != e) {
+                where.append(" (cause: ").append(t).append(')');
+            }
+            count("audit-error: " + e + where);
         }
     }
 

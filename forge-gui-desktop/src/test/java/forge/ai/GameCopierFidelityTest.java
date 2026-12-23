@@ -210,6 +210,26 @@ public class GameCopierFidelityTest extends AITest {
         AssertJUnit.assertTrue(copier.getIssues().contains("unsupported-stack-ability"));
     }
 
+    @Test
+    public void anActivatedAbilityOnTheStackIsInTheCopy() {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        final Card avizoa = addCard("Avizoa", ai);
+        final SpellAbility pump = activatedAbility(avizoa);
+        pump.setActivatingPlayer(ai);
+        AssertJUnit.assertTrue(ComputerUtil.playStack(pump, ai, game));
+        AssertJUnit.assertFalse(game.getStack().isEmpty());
+
+        final GameCopier copier = new GameCopier(game).withStack(true);
+        final Game copy = copier.makeCopy();
+        AssertJUnit.assertFalse("not named as unsupported", copier.getIssues().contains("unsupported-stack-ability"));
+        AssertJUnit.assertEquals(1, copy.getStack().size());
+        final SpellAbility onStack = copy.getStack().peekAbility();
+        AssertJUnit.assertSame(copier.find(avizoa), onStack.getHostCard());
+        AssertJUnit.assertSame(copy.getPlayers().get(1), onStack.getActivatingPlayer());
+        AssertJUnit.assertNotSame("its own object, not the card's", activatedAbility(copier.find(avizoa)), onStack);
+    }
+
     // the effect cards that end with the turn, in every command zone
     private static int effectsEndingWithTheTurn(final Game game) {
         int count = 0;
@@ -645,5 +665,27 @@ public class GameCopierFidelityTest extends AITest {
         final List<String> differences = CopyEquivalence.diff(game, copy, copier);
         AssertJUnit.assertFalse("the changed SVar is noticed", differences.isEmpty());
         AssertJUnit.assertTrue(describe(differences), describe(differences).contains("svars"));
+    }
+
+    @Test
+    public void anEffectUntilItsControllersNextTurnEndsThenInTheCopy() {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        final Card host = addCard("Grizzly Bears", ai);
+        final SpellAbility effect = AbilityFactory.getAbility("DB$ Effect | Name$ Test Effect | Duration$ UntilYourNextTurn", host);
+        effect.setActivatingPlayer(ai);
+        AbilityUtils.resolve(effect);
+        AssertJUnit.assertEquals("the effect is in the game", 1, ai.getCardsIn(ZoneType.Command).size());
+
+        final GameCopier copier = new GameCopier(game);
+        final Game copy = copier.makeCopy();
+        final Player copyAi = copy.getPlayers().get(1);
+        AssertJUnit.assertEquals("and in the copy", 1, copyAi.getCardsIn(ZoneType.Command).size());
+        AssertJUnit.assertFalse(copier.getIssues().contains("unsupported-effect-duration"));
+
+        copy.getCleanup().executeUntil(copy.getPlayers().get(0));
+        AssertJUnit.assertEquals("not at the end of the other player's turn", 1, copyAi.getCardsIn(ZoneType.Command).size());
+        copy.getCleanup().executeUntil(copyAi);
+        AssertJUnit.assertEquals("its controller's turn ends it", 0, copyAi.getCardsIn(ZoneType.Command).size());
     }
 }

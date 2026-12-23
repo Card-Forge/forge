@@ -55,9 +55,25 @@ public final class CopyEquivalence {
         final Map<String, String> actual = signature(copy, o -> (GameObject) copier.reverseFind(o), o -> (GameObject) copier.reverseFind(o));
         final List<String> result = diff(expected, actual);
         for (final String issue : copier.getIssues()) {
-            result.add("copier." + issue + ": [supported] vs [unsupported]");
+            result.add("copier." + issue + ": [supported] vs [unsupported" + (copier.getIssueDetails(issue).isEmpty() ? "" : " " + copier.getIssueDetails(issue)) + "]");
         }
         return result;
+    }
+
+    // "[a] vs [b]", and for long texts only what surrounds the first place where they differ (what is shown is cut short)
+    private static String windowAroundDifference(final String a, final String b) {
+        if (b == null || Math.max(a.length(), b.length()) <= 240) {
+            return "[" + a + "] vs [" + b + "]";
+        }
+        int i = 0;
+        while (i < a.length() && i < b.length() && a.charAt(i) == b.charAt(i)) {
+            i++;
+        }
+        final int from = Math.max(0, i - 60);
+        // the position goes last: what comes before the first ": [" is what groups the differences
+        return "[" + (from > 0 ? "..." : "") + a.substring(from, Math.min(a.length(), i + 120)) + "] vs ["
+                + (from > 0 ? "..." : "") + b.substring(from, Math.min(b.length(), i + 120)) + "] (differ at " + i + " of "
+                + a.length() + "/" + b.length() + ")";
     }
 
     static List<String> diff(final Map<String, String> expected, final Map<String, String> actual) {
@@ -65,7 +81,7 @@ public final class CopyEquivalence {
         for (final Map.Entry<String, String> e : expected.entrySet()) {
             final String other = actual.get(e.getKey());
             if (!e.getValue().equals(other)) {
-                result.add(e.getKey() + ": [" + e.getValue() + "] vs [" + other + "]");
+                result.add(e.getKey() + ": " + windowAroundDifference(e.getValue(), other));
             }
         }
         for (final String key : actual.keySet()) {
@@ -226,9 +242,13 @@ public final class CopyEquivalence {
 
     private static void addActivations(final String name, final ActivationTable table, final List<String> list) {
         for (final Table.Cell<SpellAbility, Optional<StaticAbility>, Multiset<Player>> cell : table.cellSet()) {
+            if (!GameCopier.activationMatters(cell.getRowKey())) {
+                continue;
+            }
             final List<String> activators = new ArrayList<>();
             for (final Multiset.Entry<Player> e : cell.getValue().entrySet()) {
-                activators.add(e.getElement().getId() + "x" + e.getCount());
+                // an activation with no player on record is possible: count it, do not fail the audit on it
+                activators.add((e.getElement() == null ? "-" : String.valueOf(e.getElement().getId())) + "x" + e.getCount());
             }
             Collections.sort(activators);
             list.add(name + " " + fingerprint(cell.getRowKey()) + " by " + activators);
@@ -251,7 +271,8 @@ public final class CopyEquivalence {
             // what is paid and what follows are built from the script, but can differ in the copy
             final SpellAbility sa = (SpellAbility) t;
             sb.append(" cost=").append(sa.getPayCosts());
-            if (sa.getSubAbility() != null) {
+            // the chain of a charm is the modes that were chosen, which the card in hand does not have: not part of the card
+            if (sa.getSubAbility() != null && sa.getApi() != forge.game.ability.ApiType.Charm) {
                 sb.append(" -> ").append(fingerprint(sa.getSubAbility()));
             }
             sb.append(" limits=").append(sa.getRestrictions() == null ? "-" : sa.getRestrictions().getLimitToCheck())
