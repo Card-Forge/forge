@@ -71,7 +71,7 @@ public final class ForgeMatrixWriter {
                 true,
                 false,
                 false,
-                false,
+                null,
                 null);
 
         HashMap<String, List<Map.Entry<PaperCard, Integer>>> matrix = new HashMap<>();

@@ -185,8 +185,10 @@ public class CountersPutEffect extends SpellAbilityEffect {
         boolean putOnEachOther = sa.hasParam("PutOnEachOther");
         boolean putOnDefined = sa.hasParam("PutOnDefined");
 
+        // with Choices the receivers are picked after this question, so there are no affected cards yet
         if (sa.hasParam("Optional") && !pc.confirmAction
-                (sa, null, Localizer.getInstance().getMessage("lblDoYouWantPutCounter"), null)) {
+                (sa, null, Localizer.getInstance().getMessage("lblDoYouWantPutCounter"), sa.hasParam("Choices") ? null
+                        : PlayerController.affectedCardsParams(getDefinedEntitiesOrTargeted(sa, "Defined")))) {
             return;
         }
 
@@ -463,8 +465,14 @@ public class CountersPutEffect extends SpellAbilityEffect {
                     if (sa.hasParam("CounterNumPerDefined")) {
                         counterAmount = AbilityUtils.calculateAmount(gameCard, sa.getParam("CounterNumPerDefined"), sa);
                     }
-                    counterAmount = sa.usesTargeting() && sa.isDividedAsYouChoose() ? sa.getDividedValue(gameCard)
-                            : counterAmount;
+                    if (sa.usesTargeting() && sa.isDividedAsYouChoose()) {
+                        Integer dividedAmount = sa.getDividedValue(gameCard);
+                        if (dividedAmount == null) {
+                            // Only apply counters explicitly allocated to this target.
+                            continue;
+                        }
+                        counterAmount = dividedAmount;
+                    }
                     if (sa.hasParam("UpTo")) {
                         int min = AbilityUtils.calculateAmount(card, sa.getParamOrDefault("UpToMin", "0"), sa);
                         Map<String, Object> params = Maps.newHashMap();
@@ -532,7 +540,8 @@ public class CountersPutEffect extends SpellAbilityEffect {
                         placer = pc.chooseSingleEntityForEffect(activator.getOpponents(), sa,
                                 Localizer.getInstance().getMessage("lblChooseAnOpponent"), params);
 
-                        if (placer.getController().confirmAction(sa, PlayerActionConfirmMode.Tribute, message, gameCard, null)) {
+                        params.putAll(PlayerController.affectedCardsParams(Collections.singletonList(gameCard)));
+                        if (placer.getController().confirmAction(sa, PlayerActionConfirmMode.Tribute, message, gameCard, params)) {
                             gameCard.setTributed(true);
                         } else {
                             continue;

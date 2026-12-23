@@ -1,5 +1,7 @@
 package forge.game.ability.effects;
 
+import forge.game.player.PlayerController;
+import java.util.Collections;
 import forge.game.Game;
 import forge.game.ability.AbilityKey;
 import forge.game.ability.AbilityUtils;
@@ -82,6 +84,7 @@ public class DiscoverEffect extends SpellAbilityEffect {
             Map<String, Object> params = new HashMap<>();
             params.put("Card", found);
             if (found != null) {
+                params.putAll(PlayerController.affectedCardsParams(Collections.singletonList(found)));
                 String prompt = Localizer.getInstance().getMessage("lblDiscoverChoice",
                         found.getTranslatedName());
                 final Zone origin = found.getZone();
@@ -89,7 +92,6 @@ public class DiscoverEffect extends SpellAbilityEffect {
                         Arrays.asList(StringUtils.capitalize(Localizer.getInstance().getMessage("lblCast")),
                                 StringUtils.capitalize(Localizer.getInstance().getMessage("lblHandZone")));
                 final boolean play = p.getController().confirmAction(sa, null, prompt, options, found, params);
-                boolean cancel = false;
 
                 if (play) {
                     // get basic spells (no flashback, etc.)
@@ -100,14 +102,10 @@ public class DiscoverEffect extends SpellAbilityEffect {
                     // the spell must also have a mana value equal to or less than the discover number
                     sas.removeIf(sp -> sp.getPayCosts().getTotalMana().getCMC() > num);
 
-                    if (sas.isEmpty()) { // shouldn't happen!
-                        System.err.println("DiscoverEffect Error: " + host + " found " + found + " but couldn't play sa");
-                    } else {
+                    if (!sas.isEmpty()) { // empty e.g. Bone Splinters with no creature to sacrifice
                         SpellAbility tgtSA = p.getController().getAbilityToPlay(found, sas);
 
-                        if (tgtSA == null) { // in case player canceled from choice dialog
-                            cancel = true;
-                        } else {
+                        if (tgtSA != null) { // null if the player canceled from the choice dialog
                             tgtSA = tgtSA.copyWithNoManaCost();
 
                             // 118.8c
@@ -140,7 +138,11 @@ public class DiscoverEffect extends SpellAbilityEffect {
                         }
                     }
                 }
-                if (!play || cancel) changeZone(new CardCollection(found), ZoneType.Hand, game, sa);
+                // not cast, so put it into the hand: like Cascade, go by what is still in exile
+                final Card current = game.getCardState(found);
+                if (current.isInZone(ZoneType.Exile)) {
+                    changeZone(new CardCollection(current), ZoneType.Hand, game, sa);
+                }
             }
 
             // Put the rest on the bottom in a random order.

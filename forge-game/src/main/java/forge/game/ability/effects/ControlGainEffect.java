@@ -1,5 +1,6 @@
 package forge.game.ability.effects;
 
+import forge.game.player.PlayerController;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -141,7 +142,7 @@ public class ControlGainEffect extends SpellAbilityEffect {
 
             if (!sa.hasParam("Choices") && optional && !activator.getController().confirmAction(sa, null,
                     Localizer.getInstance().getMessage("lblGainControlConfirm", newController,
-                            tgtC.getTranslatedName()), tgtC, null)) {
+                            tgtC.getTranslatedName()), tgtC, PlayerController.affectedCardsParams(Collections.singletonList(tgtC)))) {
                 continue;
             }
 

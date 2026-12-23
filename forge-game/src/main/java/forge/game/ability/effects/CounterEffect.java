@@ -1,5 +1,7 @@
 package forge.game.ability.effects;
 
+import forge.game.player.PlayerController;
+import java.util.Collections;
 import com.google.common.collect.Lists;
 import forge.game.Game;
 import forge.game.GameLogEntryType;
@@ -63,7 +65,7 @@ public class CounterEffect extends SpellAbilityEffect {
         for (final SpellAbility tgtSA : getTargetSpells(sa)) {
             final Card tgtSACard = tgtSA.getHostCard();
             if (sa.hasParam("Optional") && !sa.getActivatingPlayer().getController().confirmAction(sa, null,
-                    Localizer.getInstance().getMessage("lblWouldYouLikeProceedWithOptionalAbility") + " " + sa.getHostCard() + "?", tgtSACard, null)) {
+                    Localizer.getInstance().getMessage("lblWouldYouLikeProceedWithOptionalAbility") + " " + sa.getHostCard() + "?", tgtSACard, PlayerController.affectedCardsParams(Collections.singletonList(tgtSACard)))) {
                 return;
             }
 

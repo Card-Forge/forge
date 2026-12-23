@@ -49,7 +49,11 @@ Card scripts are in `forge-gui/res/cardsfolder`. The [Card scripting API](https:
 
 The easiest way to write a new script is to use a similar card as a template. Prefer one from a recent set, since older scripts can use outdated forms. Test the card in a game before you open a PR.
 
+It is recommended to run the card-script linter before you open a PR, to identify mistakes such as misspelt parameters and ones the engine doesn't read. [Card-script linting](https://github.com/Card-Forge/forge/wiki/Card-Script-Linting) explains how to run it and what its findings mean.
+
 ## Opening a pull request
+
+Forge is a community project and all pull requests have to be reviewed by a human volunteer before they are merged. Please be conscious of volunteer time and resources when opening new requests.
 
 Before opening a pull request you should do the following:
 
@@ -57,9 +61,17 @@ Before opening a pull request you should do the following:
 - For a large change, it can be helpful to seek feedback on [Discord](https://discord.gg/HcPJNyD66a) before opening a PR.
 - In particular, new features for formats like Adventure Mode should be discussed with existing developers in the planning stage before any PR is opened. Sometimes stand-alone features make more sense to integrate into other mechanics, or a desired quality-of-life change may be better addressed by expanding on existing gameplay systems rather than simplifying them.
 - Keep each PR to one goal or feature. Avoid lumping different features into the same PR that could be dealt with separately.
+- Related small changes, such as multiple card scripts from the same set, can go in the same PR. However a PR should still be kept to a reviewable size of 10-15 scripts at most.
 - For a change that may affect performance, you should profile the impact on different board states (e.g. 1v1, 4v4 Commander, wide token decks) and give before and after performance numbers in the PR description.
 - If your PR involves a visual or UI change, include a screenshot or video in the PR description.
 - Build and run the tests before you open a PR. CI runs `mvn clean test`, and Checkstyle fails the build on unused or redundant imports.
+
+You should consider the following if you are contributing multiple pull requests:
+
+- Avoid opening large numbers of PRs at the same time. Opening many PRs simultaneously makes it less likely that any single PR will be reviewed and merged quickly.
+- AI agents make it quick to produce many changes, but each one still needs a volunteer to review it. Prioritise the changes that matter most.
+- Try and finish the review process for your current PRs, including responding to review comments, before opening new ones.
+- Maintainers may close or convert PRs to draft if a contributor has too many open at once.
 
 ## Using AI coding agents
 

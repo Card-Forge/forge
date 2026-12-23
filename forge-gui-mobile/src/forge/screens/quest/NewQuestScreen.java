@@ -252,7 +252,7 @@ public class NewQuestScreen extends FScreen {
 
         cbAllowUnlocks.setSelected(true);
 
-        for (PreconDeck preconDeck : QuestController.getPrecons()) {
+        for (PreconDeck preconDeck : QuestController.getAllShopPrecons()) {
             if (QuestController.getPreconDeals(preconDeck).getMinWins() > 0) {
                 continue;
             }
@@ -523,7 +523,7 @@ public class NewQuestScreen extends FScreen {
                 break;
 
             case Precon:
-                dckStartPool = QuestController.getPrecons().get(getSelectedPrecon()).getDeck();
+                dckStartPool = QuestController.getShopPrecon(getSelectedPrecon()).getDeck();
                 break;
 
             case Complete:
@@ -604,7 +604,7 @@ public class NewQuestScreen extends FScreen {
 
             DeckConstructionRules dcr = isCommander() ?  DeckConstructionRules.Commander: DeckConstructionRules.Default;
 
-            qc.newGame(questName, getSelectedDifficulty(), mode, fmtPrizes, isUnlockSetsAllowed(), dckStartPool, fmtStartPool, getStartingWorldName(), userPrefs, dcr);
+            boolean startingDeckChanged = qc.newGame(questName, getSelectedDifficulty(), mode, fmtPrizes, isUnlockSetsAllowed(), dckStartPool, fmtStartPool, getStartingWorldName(), userPrefs, dcr);
             qc.save();
 
             // Save in preferences.
@@ -612,6 +612,9 @@ public class NewQuestScreen extends FScreen {
             FModel.getQuestPreferences().save();
 
             QuestMenu.launchQuestMode(LaunchReason.NewQuest, isCommander()); //launch quest mode for new quest
+            if (startingDeckChanged)
+                FOptionPane.showMessageDialog(Forge.getLocalizer().getMessage("lblStarterDeckChangedByExclusions"),
+                        Forge.getLocalizer().getMessage("lblExcludedSets"));
         }));
     }
 }

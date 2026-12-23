@@ -205,7 +205,23 @@ public class ImageCache {
 
     private static int sleeveIndexOf(final CardView cardView) {
         final PlayerView owner = cardView != null ? cardView.getOwner() : null;
-        return owner != null ? owner.getSleeveIndex() : 0;
+        if (owner != null) {
+            return owner.getSleeveIndex();
+        }
+
+        // Card previews without a game owner use the local player's selected sleeve.
+        final String[] selectedSleeves = FModel.getPreferences().getPref(FPref.UI_SLEEVES).split(",");
+        if (selectedSleeves.length > 0) {
+            try {
+                final int selectedIndex = Integer.parseInt(selectedSleeves[0].trim());
+                if (selectedIndex >= 0 && selectedIndex < FSkin.getSleeves().size()) {
+                    return selectedIndex;
+                }
+            } catch (NumberFormatException ignored) {
+                // Fall through to the default sleeve.
+            }
+        }
+        return 0;
     }
 
     private static String hiddenSleeveCacheKey(final CardView cardView, final int width, final int height) {
@@ -375,7 +391,7 @@ public class ImageCache {
         }
 
         // Owner's sleeve as the back for any card the viewer can't see
-        // With no sleeve set, fall through so the standard t:hidden back renders
+        // For ownerless previews, sleeveIndexOf() uses the local player's selected sleeve.
         if (imageKey.equals(ImageKeys.getTokenKey(ImageKeys.HIDDEN_CARD))) {
             final BufferedImage artBack = customSleeveBack(cardView);
             if (artBack != null) {
@@ -449,7 +465,8 @@ public class ImageCache {
 
         boolean noBorder = !useArtCrop && !isPreferenceEnabled(ForgePreferences.FPref.UI_RENDER_BLACK_BORDERS);
         boolean fetcherEnabled = isPreferenceEnabled(ForgePreferences.FPref.UI_ENABLE_ONLINE_IMAGE_FETCHER);
-        boolean isPlaceholder = (original == null) && fetcherEnabled;
+        // Custom cards are not fetched, so their rendered images can be cached.
+        boolean isPlaceholder = (original == null) && fetcherEnabled && (ipc == null || !ipc.getRules().isCustom());
         String setCode = imageKey.split("/")[0].trim().toUpperCase();
 
         // If the user has indicated that they prefer Forge NOT render a black border, round the image corners
@@ -584,6 +601,10 @@ public class ImageCache {
         } else {
             int destWidth  = (int)(original.getWidth()  * bestFitScale);
             int destHeight = (int)(original.getHeight() * bestFitScale);
+            if (!isSupportedImageSize(destWidth, destHeight)) {
+                // keeping the aspect ratio can shrink one side below what the resampler accepts
+                return null;
+            }
 
             ResampleOp resampler = new ResampleOp(destWidth, destHeight);
             result = resampler.filter(original, null);

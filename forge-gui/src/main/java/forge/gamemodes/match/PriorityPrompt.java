@@ -1,6 +1,7 @@
 package forge.gamemodes.match;
 
 import java.util.List;
+import java.util.stream.Collectors;
 
 import forge.game.GameView;
 import forge.game.card.CardView;
@@ -90,9 +91,7 @@ public final class PriorityPrompt {
         if (macros != null) {
             final String playbackText = macros.playbackText();
             if (playbackText != null) {
-                sb.append("\n").append(macros.isRecording() ? "Macro Recording -- " : "Macro Playback -- ").append(playbackText);
-            } else if (macros.isRecording()) {
-                sb.append("\n").append("Macro Recording -- ");
+                sb.append("\n").append("Macro Playback -- ").append(playbackText);
             }
         }
         return sb.toString();
@@ -109,7 +108,7 @@ public final class PriorityPrompt {
         }
         // Without a click to place a menu at, offer only what can be played
         final List<SpellAbilityView> offered = triggerEvent == null
-                ? abilities.stream().filter(SpellAbilityView::canPlay).toList() : abilities;
+                ? abilities.stream().filter(SpellAbilityView::canPlay).collect(Collectors.toList()) : abilities;
         final SpellAbilityView chosen = gui.getAbilityToPlay(card, offered, triggerEvent);
         if (chosen != null) {
             controller().answer(new Answer.Play(question.id(), chosen, others));
@@ -123,6 +122,11 @@ public final class PriorityPrompt {
 
     void ok() {
         final IGameController controller = controller();
+        // OK pauses or steps macro playback, which the controller handles
+        if (controller.macros().isReplaying()) {
+            controller.selectButtonOk();
+            return;
+        }
         final SuggestionType accepted = suggestion;
         if (accepted == null) {
             passAfterWarning(controller, () -> { });

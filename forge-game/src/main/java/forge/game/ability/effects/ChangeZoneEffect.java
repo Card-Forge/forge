@@ -1,5 +1,6 @@
 package forge.game.ability.effects;
 
+import java.util.Collections;
 import com.google.common.collect.Iterables;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
@@ -587,12 +588,11 @@ public class ChangeZoneEffect extends SpellAbilityEffect {
                 continue;
             }
 
-            if (sa.hasParam("RememberLKI")) {
-                hostCard.addRemembered(CardCopyService.getLKICopy(gameCard));
-            }
+            final Card lkiCopy = sa.hasParam("RememberLKI") ? CardCopyService.getLKICopy(gameCard) : null;
 
             final String prompt = TextUtil.concatWithSpace(Localizer.getInstance().getMessage("lblDoYouWantMoveTargetFromOriToDest", gameCard.getTranslatedName(), Lang.joinHomogenous(origin, ZoneType::getTranslatedName), destination.getTranslatedName()));
-            if (optional && !chooser.getController().confirmAction(sa, null, prompt, gameCard, null)) {
+            if (optional && !chooser.getController().confirmAction(sa, null, prompt, gameCard,
+                    PlayerController.affectedCardsParams(Collections.singletonList(gameCard)))) {
                 continue;
             }
 
@@ -814,6 +814,10 @@ public class ChangeZoneEffect extends SpellAbilityEffect {
                     movedCard.setDiscarded(true);
                 }
             }
+            if (lkiCopy != null && movedCard.getZone().is(destination)) {
+                hostCard.addRemembered(lkiCopy);
+            }
+
             if (!movedCard.getZone().equals(originZone)) {
                 Card meld = null;
                 if (gameCard.getMeldedWith() != null) {
@@ -909,7 +913,7 @@ public class ChangeZoneEffect extends SpellAbilityEffect {
                     // FCollection already does use set.
                     pl.add(tgtC.getOwner());
                 }
-                if (pl.isEmpty()) {
+                if (pl.isEmpty() && !sa.usesTargeting()) {
                     pl.add(activator);
                 }
             }
@@ -1174,8 +1178,9 @@ public class ChangeZoneEffect extends SpellAbilityEffect {
                 if (!sa.hasParam("SelectPrompt")) {
                     // new default messaging for multi select
                     if (fetchList.size() > changeNum) {
-                        //Select up to %changeNum cards from %players %origin
-                        selectPrompt = MessageUtil.formatMessage(Localizer.getInstance().getMessage("lblSelectUpToNumCardFromPlayerZone", String.valueOf(changeNum), "{player's}", Lang.joinHomogenous(origin, ZoneType::getTranslatedName).toLowerCase()), decider, player);
+                        //Select (up to) %changeNum cards from %players %origin
+                        final String promptKey = sa.hasParam("Mandatory") ? "lblSelectNumCardFromPlayerZone" : "lblSelectUpToNumCardFromPlayerZone";
+                        selectPrompt = MessageUtil.formatMessage(Localizer.getInstance().getMessage(promptKey, String.valueOf(changeNum), "{player's}", Lang.joinHomogenous(origin, ZoneType::getTranslatedName).toLowerCase()), decider, player);
                     } else {
                         selectPrompt = MessageUtil.formatMessage(Localizer.getInstance().getMessage("lblSelectCardsFromPlayerZone", "{player's}", Lang.joinHomogenous(origin, ZoneType::getTranslatedName).toLowerCase()), decider, player);
                     }
@@ -1340,6 +1345,7 @@ public class ChangeZoneEffect extends SpellAbilityEffect {
             for (final Card c : chosenCards) {
                 Card movedCard;
                 final Zone originZone = game.getZoneOf(c);
+                final Card lkiCopy = sa.hasParam("RememberLKI") ? CardCopyService.getLKICopy(c) : null;
                 Map<AbilityKey, Object> moveParams = AbilityKey.newMap();
                 moveParams.put(AbilityKey.FoundSearchingLibrary, searchedLibrary);
                 AbilityKey.addCardZoneTableParams(moveParams, triggerList);
@@ -1525,8 +1531,8 @@ public class ChangeZoneEffect extends SpellAbilityEffect {
                         }
                     }
                 }
-                if (sa.hasParam("RememberLKI")) {
-                    source.addRemembered(CardCopyService.getLKICopy(c));
+                if (lkiCopy != null && movedCard.getZone().is(destination)) {
+                    source.addRemembered(lkiCopy);
                 }
                 if (forget) {
                     source.removeRemembered(movedCard);
@@ -1734,7 +1740,8 @@ public class ChangeZoneEffect extends SpellAbilityEffect {
             // Prefer showing the card being moved (e.g. Illuna's revealed permanent) over the SA host
             final Card cardToShow = cardsToMove != null && cardsToMove.size() == 1 ? cardsToMove.get(0) : null;
             if (decider != null && !decider.getController().confirmAction(sa,
-                    PlayerActionConfirmMode.ChangeZoneToAltDestination, prompt, options, cardToShow, null))
+                    PlayerActionConfirmMode.ChangeZoneToAltDestination, prompt, options, cardToShow,
+                    cardsToMove == null ? null : PlayerController.affectedCardsParams(cardsToMove)))
                 return alt;
         }
         return Pair.of(dest1, libPos1);

@@ -1,0 +1,6 @@
+Name:Cursed - Avaricious
+ManaCost:no cost
+Types:Cursed
+T:Mode$ Phase | Phase$ Draw | ValidPlayer$ Opponent | TriggerZones$ Command | Execute$ TrigDraw | TriggerDescription$ At the beginning of each opponent's draw step, that player draws an additional card.
+SVar:TrigDraw:DB$ Draw | Defined$ TriggeredPlayer
+Oracle:At the beginning of each opponent's draw step, that player draws an additional card.

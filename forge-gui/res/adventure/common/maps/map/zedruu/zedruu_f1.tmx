@@ -1,16 +1,16 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.10.1" orientation="orthogonal" renderorder="right-down" width="31" height="22" tilewidth="16" tileheight="16" infinite="0" nextlayerid="27" nextobjectid="226">
+<map version="1.10" tiledversion="1.11.2" orientation="orthogonal" renderorder="right-down" width="31" height="22" tilewidth="16" tileheight="16" infinite="0" nextlayerid="27" nextobjectid="226">
  <editorsettings>
   <export format="tmx"/>
  </editorsettings>
  <tileset firstgid="1" source="../../tileset/main.tsx"/>
  <tileset firstgid="10113" source="../../tileset/buildings.tsx"/>
  <tileset firstgid="11905" source="../../tileset/dungeon.tsx"/>
- <tileset firstgid="16001" source="../../tileset/FarmFood.tsx"/>
- <tileset firstgid="20097" source="../../tileset/main-nocollide.tsx"/>
+ <tileset firstgid="16385" source="../../tileset/FarmFood.tsx"/>
+ <tileset firstgid="20481" source="../../tileset/main-nocollide.tsx"/>
  <layer id="25" name="Collision" width="31" height="22">
   <data encoding="base64" compression="zlib">
-   eJxjYBgF1AJ8AvgxJfrpYTc2mhhAyG5SzCIVDKTdhNxFL3uI8SctwgJbWsFmB7obsbHxuY8YM8lxN6XmkAMIhRUhfcTm08GQB6gBSPX3QAFC5Q85cvjUkutGUuSpGcb0tjtEcuDsHgXUBwCRlA5C
+   eJxjYBgF1AJ8AvgxJfrpYTc2mhhAyG5SzCIVDKTdhNxFL3uI8SctwgJbWsFmB7obsbHxuY8YM8lxN6XmkALcOLHbTSzAlT/xhdlA5wFqAFL9jQxgYU4PgB7eILthNDZ5fHkAhB8x4leLD+DyNzFlBCnqSQH0sBvZ3yGS9LV7FNAWAABtcRCl
   </data>
  </layer>
  <layer id="23" name="Background" width="31" height="22">
@@ -20,12 +20,12 @@
  </layer>
  <layer id="22" name="Wall" width="31" height="22">
   <data encoding="base64" compression="zlib">
-   eJy9lksKwjAQhlNduZGCNiC48ASuuiu+Np6gx/BIotYLiidQBxo6nTbviQM/JKHJlz+ZJinnQpSMOs/cxcn1nQN8lxVCTAzaS15Ni47d/MqXdV/1SohXIt0j2BB4XcDHP9k4mpa9ye1KxebwDWHqy8326cvJ3kn9/0XzCnSQw7lw+T5Jc1/KwhHLdtlvn/YYNvVkY9tCx64D1tyF/dx2SrnmlEXVIPaV5PGtvT9UqDtAMaq2/Cbsz7I/Dq5D4PGx75rMX7dPthzCvqFu863YSro4WvIgJTvUN803zB471ypDG70zM02fsTHUuejyZlrkQ1H/UA95U4WyH0ih7C8OdYO5
+   eJwz4WNgMKEiduMkHlPTXlLdAFLHKMrAwIQH24lRFzOLIuxeCGTnyKDiEEkGhvc0wvMpsBsEkMMF5A962o0MFkLtVhAgjGllNzX8DQL49FLbblL0UtNuWzHc+Qs9XYGwvRimW6jlb8c0wv7GFQ6U2k1MfJMiTond6H4iZDchgMvuEDLCnBi7F+khMC3DHN0udLwQye45aOl4HrT+gAFYHQCzwxrK/ohm938RiP5HjBAaxkfPL/PQ/B2C5n5c8UQoDSH7G8Qn5G+Y3TCMCziIDZzd5PobPb0h242tXLPGI4ZeZzLi0IPNDFi5SEybSVgAE6P7H8Qnp01Frt0LkDC5dgMAoDSFJQ==
   </data>
  </layer>
  <layer id="26" name="AboveSprites" width="31" height="22">
   <data encoding="base64" compression="zlib">
-   eJxjYBgFQxU08jMwNBGBFQWob7c80EwFIjCt7CYGDEd/Dye7lVPoa/eBFOLzDAyrUNHfhPyBDIixcyjYDQpzYuOP2naD1OwF4n00wPtJSOchkrjlcOUBbOLE5peRDh7yoNKjYOgDAGpcPmg=
+   eJxjYBgFQxU08jMwNBGBFQWob7c80EwFIjCt7CYGDEd/Dye7F6fS126HNOLzDAyrUNHfhPyBDIixcyjYDQpzYuOP2naD1OwF4n00wPtJSOchkrjlcOUBbOLE5peRDh7yoNKjYOgDADvpP3A=
   </data>
  </layer>
  <layer id="24" name="Clutter" width="31" height="22">
@@ -33,7 +33,7 @@
    <property name="spriteLayer" type="bool" value="true"/>
   </properties>
   <data encoding="base64" compression="zlib">
-   eJztlLtOwzAUhk/LWmgr0VAYCqikjEwdGGEAAV2QmBiQoGXlPjMgNmCBFXoZeQMmHgImhBh4AfaKofxHiWX31HHpZewnfXJ84vjEx06IRijiGaKjaaJjeAJP4Rk8hxewNdk+3uyXcb/SRcmGp72cJUrMEI3DCZiEKZiGpRxRDe9WN+S+IoYx8S5KNj0t585ng7hsGVduptd1b3lazj0Iva675GkHze1iIdsZ+85pd+eHk6fso8bw0HeP214N7JcDy/yxAmoMxwo6Jtf9KM6K/IYU90Wih2JnfBn7RIXOeA2xOmxY7pn8hu065lnx9DUZ8TfkfQ9zXyW1kn3f3Ur2YD1BdLMUfDN3aJ+NepjXcym7ipbvbiX8L1NWM/Yx3XKr/L2um2vK626Srnk/eV3rjVq3ifxP2XhNaYfJU5ib65+v6Diff3Nv1Bgl3//0gme+RO3MeSSq5nzmGphnTTyr+tdT9uej4ovG9/yDOSy/8zai9vs/eyF5Ma5vI96PaYZto48cUfA6d9K6H1Ufkw/HWR8xGH9S62Lb
+   eJztlL1OwzAQxy9lLbSVqCkMBQQJI1MHRoQEAjoyMSBBKSOfOwNiAxZYgTZi4g2YeAdgQogBHoC9Yih3ci07Vychacf+pZ9sX86+3PkDYCClTBFgfxzgADlEjpBj5AT5dgDao0F/c1xDn90YuFaF5nQSIDsBMIyMIDkkjxSQahmggf/WNKCxkoM+mRi41oSGYs+UpJ23pKjYpKR5rwsNxe5FSfOuCk2vsaM0W+q2fZU1m9P9iVNzscZI3Y32e1mSpNWOZX3Hk/diyNM2nvctOyv8DildVwBuKt32Bdwn8LrtDbQ1Ed/yzdQvsiJkf3FPtmqs+q8Y960T+yyn4dp2o1uuLaSZBbiYl3fmCttHox5mfypvR6ntRrdc9JYp7ot2n7jYKn7SvKmmlHcLdM3TxI3KNyxvU/ydsuk5r+mn7jqxqf4PdW2n82/ujfJR0PcPIed8iuCa5jpcquZ05nxcZ5nNVePzMfv8MPuccZ9/cA3Lcx5Q2H7/Zy+4noz+Zcj/kVqd1k8RI0yU50ZBj8PqY+pdxPsMlE5/jYRnYQ==
   </data>
  </layer>
  <objectgroup id="12" name="Objects" opacity="0.9" offsetx="3.15789" offsety="7.89474">
@@ -62,7 +62,19 @@
   </object>
   <object id="122" template="../../obj/enemy.tx" x="45.042" y="175.604">
    <properties>
+    <property name="dialog">[
+  {
+    &quot;text&quot;: &quot;I mean no harm, just minding my own business.&quot;,
+    &quot;options&quot;: [
+      {
+        &quot;name&quot;: &quot;Leave&quot;,
+        &quot;locname&quot;: &quot;adv.shared.leave&quot;
+      }
+    ]
+  }
+]</property>
     <property name="enemy" value="Farmer"/>
+    <property name="optional" type="bool" value="true"/>
    </properties>
   </object>
   <object id="162" template="../../obj/enemy.tx" x="238.509" y="262.772">
@@ -113,17 +125,53 @@
   <object id="199" template="../../obj/waypoint.tx" x="109.805" y="213.071"/>
   <object id="201" template="../../obj/enemy.tx" x="42.1754" y="220.772">
    <properties>
+    <property name="dialog">[
+  {
+    &quot;text&quot;: &quot;I mean no harm, just minding my own business.&quot;,
+    &quot;options&quot;: [
+      {
+        &quot;name&quot;: &quot;Leave&quot;,
+        &quot;locname&quot;: &quot;adv.shared.leave&quot;
+      }
+    ]
+  }
+]</property>
     <property name="enemy" value="Farmer"/>
+    <property name="optional" type="bool" value="true"/>
    </properties>
   </object>
   <object id="202" template="../../obj/enemy.tx" x="45.5088" y="281.439">
    <properties>
+    <property name="dialog">[
+  {
+    &quot;text&quot;: &quot;I mean no harm, just minding my own business.&quot;,
+    &quot;options&quot;: [
+      {
+        &quot;name&quot;: &quot;Leave&quot;,
+        &quot;locname&quot;: &quot;adv.shared.leave&quot;
+      }
+    ]
+  }
+]</property>
     <property name="enemy" value="Farmer"/>
+    <property name="optional" type="bool" value="true"/>
    </properties>
   </object>
   <object id="203" template="../../obj/enemy.tx" x="333.509" y="281.439">
    <properties>
+    <property name="dialog">[
+  {
+    &quot;text&quot;: &quot;I mean no harm, just minding my own business.&quot;,
+    &quot;options&quot;: [
+      {
+        &quot;name&quot;: &quot;Leave&quot;,
+        &quot;locname&quot;: &quot;adv.shared.leave&quot;
+      }
+    ]
+  }
+]</property>
     <property name="enemy" value="Farmer"/>
+    <property name="optional" type="bool" value="true"/>
    </properties>
   </object>
   <object id="204" template="../../obj/waypoint.tx" x="137.508" y="92.7719"/>
@@ -133,7 +181,6 @@
   <object id="209" template="../../obj/collision.tx" x="463.076" y="26.7721" width="16.8657" height="285.333"/>
   <object id="210" template="../../obj/collision.tx" x="269.076" y="28.1054" width="16.8657" height="122.666"/>
   <object id="211" template="../../obj/collision.tx" x="203.743" y="36.1054" width="16.8657" height="114"/>
-  <object id="212" template="../../obj/collision.tx" x="76.4093" y="136.105" width="16.8657" height="166"/>
   <object id="214" template="../../obj/collision.tx" x="271.409" y="294.772" width="185.199" height="16"/>
   <object id="215" template="../../obj/door_up.tx" x="423.509" y="279.439" width="28.6667" height="16">
    <properties>

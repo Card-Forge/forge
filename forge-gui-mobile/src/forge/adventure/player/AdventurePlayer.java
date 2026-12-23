@@ -10,6 +10,7 @@ import com.google.common.collect.Lists;
 
 import forge.Forge;
 import forge.adventure.data.*;
+import forge.adventure.pointofintrest.PointOfInterest;
 import forge.adventure.pointofintrest.PointOfInterestChanges;
 import forge.adventure.scene.AdventureDeckEditor;
 import forge.adventure.scene.DeckEditScene;
@@ -69,6 +70,7 @@ public class AdventurePlayer implements Serializable, SaveFileContent {
     private final Map<String, Byte> questFlags = new HashMap<>();
     private final Map<String, Byte> characterFlags = new HashMap<>();
     private final Map<String, Byte> tutorialFlags = new HashMap<>();
+    private final Set<Integer> questsThatResetDungeons = new HashSet<>();
 
     private final ArrayList<ItemData> inventoryItems = new ArrayList<>();
     private final Array<Deck> boostersOwned = new Array<>();
@@ -77,6 +79,8 @@ public class AdventurePlayer implements Serializable, SaveFileContent {
     private final List<AdventureQuestData> quests = new ArrayList<>();
     private final List<AdventureQuestData> unseenFinishedQuests = new ArrayList<>();
     private final List<AdventureEventData> events = new ArrayList<>();
+    private String navigationTargetId;
+    private PointOfInterest navigationTarget;
     private final Set<PaperCard> unsupportedCards = new HashSet<>();
     private final Predicate<PaperCard> isUnsupported = pc -> pc != null && pc.getRules() != null && pc.getRules().isUnsupported();
     private final Predicate<PaperCard> isValid = pc -> pc != null && pc.getRules() != null && !pc.getRules().isUnsupported();
@@ -86,6 +90,7 @@ public class AdventurePlayer implements Serializable, SaveFileContent {
     private boolean announceFantasy = false;
     private boolean usingCustomDeck = false;
     private boolean announceCustom = false;
+    private boolean announceExcludedStarterCards = false;
 
     // Signals
     final SignalList onLifeTotalChangeList = new SignalList();
@@ -121,6 +126,7 @@ public class AdventurePlayer implements Serializable, SaveFileContent {
         //Reset all properties HERE.
         fantasyMode = false;
         announceFantasy = false;
+        announceExcludedStarterCards = false;
         usingCustomDeck = false;
         adventureMode = null;
         modifiers.clear();
@@ -137,9 +143,11 @@ public class AdventurePlayer implements Serializable, SaveFileContent {
         deckLoadouts.clear();
         characterFlags.clear();
         questFlags.clear();
+        questsThatResetDungeons.clear();
         quests.clear();
         unseenFinishedQuests.clear();
         events.clear();
+        setNavigationTarget(null);
         cards.clear();
         statistic.clear();
         newCards.clear();
@@ -172,6 +180,7 @@ public class AdventurePlayer implements Serializable, SaveFileContent {
         this.maxDeckCount = Math.max(Math.min(this.maxDeckCount, 99), 20);
 
         clearDecks(); // Reset the empty decks to now already have the commander in the command zone.
+        announceExcludedStarterCards = CardUtil.keepAllowedPrints(startingDeck);
         deck = startingDeck;
         decks.set(0, deck);
 
@@ -214,7 +223,6 @@ public class AdventurePlayer implements Serializable, SaveFileContent {
     public void setSelectedDeckSlot(int slot) {
         setSelectedDeckSlot(slot, true);
     }
-
     public void setSelectedDeckSlot(int slot, boolean switchLoadout) {
         if (slot >= 0 && slot < getDeckCount()) {
             boolean bindLoadouts = Config.instance().getSettingData().bindEquipmentLoadoutsToDecks;
@@ -253,7 +261,7 @@ public class AdventurePlayer implements Serializable, SaveFileContent {
     }
 
     public void updateDifficulty(DifficultyData diff) {
-        maxLife = diff.startingLife;
+        maxLife = diff.startingLife + getModifiersMaxLifeBonus();
         this.difficultyData.startingShards = diff.startingShards;
         this.difficultyData.startingLife = diff.startingLife;
         this.difficultyData.startingMoney = diff.startingMoney;
@@ -268,7 +276,6 @@ public class AdventurePlayer implements Serializable, SaveFileContent {
         resetToMaxLife();
     }
 
-    //Getters
     public int getSelectedDeckIndex() {
         return selectedDeckIndex;
     }
@@ -355,8 +362,52 @@ public class AdventurePlayer implements Serializable, SaveFileContent {
     }
 
     public void setModifiers(Map<String, String> chosen) {
+        int oldMaxLifeBonus = getModifiersMaxLifeBonus();
         modifiers.clear();
         modifiers.putAll(chosen);
+        gold = Math.min(gold, getMaxGold());
+        onGoldChangeList.emit();
+        changeMaxLifeAndLife(getModifiersMaxLifeBonus() - oldMaxLifeBonus);
+    }
+
+    private int getModifiersMaxLifeBonus() {
+        return getActiveModifiers().stream().mapToInt(modifier -> modifier.maxLifeBonus).sum();
+    }
+
+    /** Takes the max life the chosen modifiers cost for losing a fight. */
+    public void loseModifierMaxLife() {
+        changeMaxLifeAndLife(-getActiveModifiers().stream().mapToInt(modifier -> modifier.maxLifeLostOnDefeat).sum());
+    }
+
+    /** Changes max life and life by the same amount, keeping both at 1 or more. */
+    private void changeMaxLifeAndLife(int amount) {
+        if (amount == 0)
+            return;
+        maxLife = Math.max(1, maxLife + amount);
+        life = Math.max(1, life + amount);
+        onLifeTotalChangeList.emit();
+    }
+
+    /** @return the most gold the chosen modifiers let the player hold, or Integer.MAX_VALUE when none sets a limit */
+    private int getMaxGold() {
+        return getActiveModifiers().stream().filter(modifier -> modifier.maxGold >= 0)
+                .mapToInt(modifier -> modifier.maxGold).min().orElse(Integer.MAX_VALUE);
+    }
+
+    /** @return how much more gold the player can gain, or Integer.MAX_VALUE when no modifier limits it */
+    public int getGoldRoom() {
+        int max = getMaxGold();
+        return max == Integer.MAX_VALUE ? max : Math.max(0, max - gold);
+    }
+
+    /** @return whether any chosen modifier has the rule */
+    public boolean hasModifierRule(Predicate<ModifierData> rule) {
+        return getActiveModifiers().stream().anyMatch(rule);
+    }
+
+    /** @return whether every chosen RarityLimit and ColorLimit modifier allows the card */
+    public boolean modifiersAllowCard(PaperCard card) {
+        return getActiveModifiers().stream().allMatch(modifier -> modifier.allowedCards(modifiers.get(modifier.name)).test(card));
     }
 
     /** @return the plane's modifiers that this run has turned on, in the plane's order */
@@ -645,6 +696,8 @@ public class AdventurePlayer implements Serializable, SaveFileContent {
                 questFlags.put(keys[i], values[i]);
             }
         }
+        if (data.containsKey("questsThatResetDungeons"))
+            questsThatResetDungeons.addAll(Arrays.asList((Integer[]) data.readObject("questsThatResetDungeons")));
         if (data.containsKey("quests")) {
             quests.clear();
             Object[] q = (Object[]) data.readObject("quests");
@@ -653,6 +706,7 @@ public class AdventurePlayer implements Serializable, SaveFileContent {
                     quests.add((AdventureQuestData) itsReallyAQuest);
             }
         }
+        navigationTargetId = data.readString("navigationTarget");
         if (data.containsKey("unseenFinishedQuests")) {
             Object[] q = (Object[]) data.readObject("unseenFinishedQuests");
             if (q != null) {
@@ -845,6 +899,7 @@ public class AdventurePlayer implements Serializable, SaveFileContent {
         announceFantasy = data.containsKey("announceFantasy") && data.readBool("announceFantasy");
         usingCustomDeck = data.containsKey("usingCustomDeck") && data.readBool("usingCustomDeck");
         announceCustom = data.containsKey("announceCustom") && data.readBool("announceCustom");
+        announceExcludedStarterCards = data.containsKey("announceExcludedStarterCards") && data.readBool("announceExcludedStarterCards");
         if (migration) {
             getCurrentGameStage().setExtraAnnouncement(Forge.getLocalizer().getMessage("lblDataMigrationMsg"));
         }
@@ -885,6 +940,7 @@ public class AdventurePlayer implements Serializable, SaveFileContent {
         data.store("announceFantasy", announceFantasy);
         data.store("usingCustomDeck", usingCustomDeck);
         data.store("announceCustom", announceCustom);
+        data.store("announceExcludedStarterCards", announceExcludedStarterCards);
 
         data.store("worldPosX", worldPosX);
         data.store("worldPosY", worldPosY);
@@ -930,8 +986,11 @@ public class AdventurePlayer implements Serializable, SaveFileContent {
         }
         data.storeObject("questFlagsKey", questFlagsKey.toArray(new String[0]));
         data.storeObject("questFlagsValue", questFlagsValue.toArray(new Byte[0]));
+        data.storeObject("questsThatResetDungeons", questsThatResetDungeons.toArray(new Integer[0]));
         data.storeObject("quests", quests.toArray());
         data.storeObject("unseenFinishedQuests", unseenFinishedQuests.toArray());
+        if (navigationTargetId != null)
+            data.store("navigationTarget", navigationTargetId);
         data.storeObject("events", events.toArray());
 
         data.storeObject("deckCards", deck.getMain().toCardList("\n").split("\n"));
@@ -1075,7 +1134,7 @@ public class AdventurePlayer implements Serializable, SaveFileContent {
     }
 
     private void addGold(int goldCount) {
-        gold += goldCount;
+        gold = Math.min(gold + goldCount, getMaxGold());
         onGoldChangeList.emit();
     }
 
@@ -1175,7 +1234,7 @@ public class AdventurePlayer implements Serializable, SaveFileContent {
     }
 
     public void takeGold(int price) {
-        gold -= price;
+        gold = Math.min(gold - price, getMaxGold());
         onGoldChangeList.emit();
         //play sfx
         SoundSystem.instance.play(SoundEffectType.CoinsDrop, false);
@@ -1238,6 +1297,14 @@ public class AdventurePlayer implements Serializable, SaveFileContent {
 
     public void clearAnnounceCustom() {
         announceCustom = false;
+    }
+
+    public boolean hasAnnounceExcludedStarterCards() {
+        return announceExcludedStarterCards;
+    }
+
+    public void clearAnnounceExcludedStarterCards() {
+        announceExcludedStarterCards = false;
     }
 
     public boolean hasColorView() {
@@ -1346,7 +1413,7 @@ public class AdventurePlayer implements Serializable, SaveFileContent {
         }
 
         float townPriceModifier = currentLocationChanges == null ? 1f : currentLocationChanges.getTownPriceModifier();
-        return (int) (basePrice * (2.0f - townPriceModifier));
+        return Math.min((int) (basePrice * (2.0f - townPriceModifier)), getGoldRoom());
     }
 
     /**
@@ -1509,6 +1576,7 @@ public class AdventurePlayer implements Serializable, SaveFileContent {
         } else {
             characterFlags.put(key, (byte) 1);
         }
+        AdventureQuestController.instance().updateQuestsCharacterFlag(key, characterFlags.get(key));
     }
 
     public boolean checkCharacterFlag(String key) {
@@ -1534,6 +1602,7 @@ public class AdventurePlayer implements Serializable, SaveFileContent {
         } else {
             questFlags.put(key, (byte) 1);
         }
+        AdventureQuestController.instance().updateQuestsQuestFlag(key, questFlags.get(key));
     }
 
     public boolean checkQuestFlag(String key) {
@@ -1555,6 +1624,7 @@ public class AdventurePlayer implements Serializable, SaveFileContent {
     /** Forget all global quest progress so every quest can be offered again (New Game+, resetQuests) */
     public void resetQuestFlags() {
         questFlags.clear();
+        questsThatResetDungeons.clear();
         for (String flag : QUEST_GATE_CHARACTER_FLAGS) {
             setCharacterFlag(flag, 0);
         }
@@ -1583,6 +1653,7 @@ public class AdventurePlayer implements Serializable, SaveFileContent {
             }
         }
         quests.add(q);
+        q.resetTargetDungeons();
         if (noTrackedQuests || q.autoTrack)
             AdventureQuestController.trackQuest(q);
         q.activateNextStages();
@@ -1619,8 +1690,39 @@ public class AdventurePlayer implements Serializable, SaveFileContent {
         return deckNumber;
     }
 
+    /** Records a dialog quest resetting its dungeons. False if it already did, and the player has not completed it since. */
+    public boolean claimDungeonReset(int questID) {
+        return questsThatResetDungeons.add(questID);
+    }
+
+    public void releaseDungeonReset(int questID) {
+        questsThatResetDungeons.remove(questID);
+    }
+
     public void removeQuest(AdventureQuestData quest) {
         quests.remove(quest);
+        if (Arrays.stream(quest.stages).anyMatch(stage -> stage.hasValidPOI(getNavigationTarget())))
+            setNavigationTarget(null);
+    }
+
+    /** The world's POI the arrow points to, or null if there is none or it is not on the map. Use WorldStage.getNavigationPOI, which also picks a tracked quest's next objective. Looked up by ID, because the player loads before the world and quests hold copies of POIs. */
+    public PointOfInterest getNavigationTarget() {
+        if (navigationTarget == null && navigationTargetId != null) {
+            for (PointOfInterest poi : Current.world().getAllPointOfInterest()) {
+                if (poi.getID().equals(navigationTargetId)) {
+                    navigationTarget = poi;
+                    break;
+                }
+            }
+            if (navigationTarget == null)
+                navigationTargetId = null;
+        }
+        return navigationTarget != null && navigationTarget.getActive() ? navigationTarget : null;
+    }
+
+    public void setNavigationTarget(PointOfInterest poi) {
+        navigationTarget = null;
+        navigationTargetId = poi == null ? null : poi.getID();
     }
 
     public List<AdventureQuestData> getUnseenFinishedQuests() {
@@ -1659,18 +1761,42 @@ public class AdventurePlayer implements Serializable, SaveFileContent {
      * @return int - index of new copy slot, or -1 if no slot was available
      */
     public int copyDeck() {
+        int i = findEmptyDeckSlot();
+        if (i < 0)
+            return -1;
+        decks.set(i, (Deck) deck.copyTo(deck.getName() + " (" + Forge.getLocalizer().getMessage("lblCopy") + ")"));
+        // Copy loadout from source deck to new slot
+        ensureDeckLoadoutsSize();
+        HashMap<String, Long> sourceLoadout = selectedDeckIndex < deckLoadouts.size() ? deckLoadouts.get(selectedDeckIndex) : null;
+        deckLoadouts.set(i, sourceLoadout != null ? new HashMap<>(sourceLoadout) : null);
+        return i;
+    }
+
+    /**
+     * Puts a deck into the first empty deck slot.
+     *
+     * @return int - index of the slot used, or -1 if no slot was available
+     */
+    public int addDeckToEmptySlot(Deck newDeck) {
+        int i = findEmptyDeckSlot();
+        if (i < 0)
+            return -1;
+        decks.set(i, newDeck);
+        // The player may have the empty slot selected, so refresh the selected deck from it
+        if (i == selectedDeckIndex)
+            setSelectedDeckSlot(i, false);
+        return i;
+    }
+
+    /** Adds deck slots up to the maximum while searching, so a returned index is always valid. */
+    private int findEmptyDeckSlot() {
+        if (hasModifierRule(modifier -> modifier.singleDeck))
+            return isEmptyDeck(selectedDeckIndex) ? selectedDeckIndex : -1;
         for (int i = 0; i < maxDeckCount; i++) {
             if (i >= getDeckCount()) addDeck();
-            if (isEmptyDeck(i)) {
-                decks.set(i, (Deck) deck.copyTo(deck.getName() + " (" + Forge.getLocalizer().getMessage("lblCopy") + ")"));
-                // Copy loadout from source deck to new slot
-                ensureDeckLoadoutsSize();
-                HashMap<String, Long> sourceLoadout = selectedDeckIndex < deckLoadouts.size() ? deckLoadouts.get(selectedDeckIndex) : null;
-                deckLoadouts.set(i, sourceLoadout != null ? new HashMap<>(sourceLoadout) : null);
+            if (isEmptyDeck(i))
                 return i;
-            }
         }
-
         return -1;
     }
 

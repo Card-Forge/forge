@@ -19,6 +19,7 @@ public sealed interface YieldUpdate extends Serializable
                 YieldUpdate.StackYield,
                 YieldUpdate.SetAutoPassUntilEndOfTurn,
                 YieldUpdate.CardAutoYield,
+                YieldUpdate.IgnoreForAutoPass,
                 YieldUpdate.TriggerDecision,
                 YieldUpdate.SetDisableYields,
                 YieldUpdate.SetDisableTriggers,
@@ -27,7 +28,8 @@ public sealed interface YieldUpdate extends Serializable
                 YieldUpdate.SeedFromClient,
                 YieldUpdate.ClearAbilityOrders,
                 YieldUpdate.Suggest,
-                YieldUpdate.DeclineSuggestion {
+                YieldUpdate.DeclineSuggestion,
+                YieldUpdate.ChooseIgnoredCards {
 
     /** {@code atOrPastAtClick}: priority was at-or-past target on owner's turn when the user clicked — computed by the UI so client cache and host PCH initialize identically. */
     record SetMarker(PlayerView phaseOwner, PhaseType phase, boolean atOrPastAtClick) implements YieldUpdate {}
@@ -39,6 +41,9 @@ public sealed interface YieldUpdate extends Serializable
     record SetAutoPassUntilEndOfTurn(PlayerView player, boolean active) implements YieldUpdate {}
 
     record CardAutoYield(String cardKey, boolean active) implements YieldUpdate {}
+
+    /** Card ids only last one game, so this stays out of {@link SeedFromClient} and the host replays it on reconnect. */
+    record IgnoreForAutoPass(int cardId, boolean ignored) implements YieldUpdate {}
 
     /** Param order mirrors {@link CardAutoYield} (key, value). */
     record TriggerDecision(String storageKey, AutoYieldStore.TriggerDecision decision) implements YieldUpdate {}
@@ -62,4 +67,7 @@ public sealed interface YieldUpdate extends Serializable
     record Suggest(PlayerView player, SuggestionType type) implements YieldUpdate {}
     /** GUI to host: the player declined a suggestion, so the host does not repeat it within the decline scope. */
     record DeclineSuggestion(PlayerView player, SuggestionType type) implements YieldUpdate {}
+
+    /** Asks the receiving PCH to prompt its player to pick the cards auto-pass ignores. */
+    record ChooseIgnoredCards() implements YieldUpdate {}
 }

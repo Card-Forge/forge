@@ -1,5 +1,6 @@
 package forge.game.ability.effects;
 
+import forge.game.player.PlayerController;
 import java.util.List;
 import java.util.Map;
 
@@ -17,9 +18,11 @@ import forge.game.card.CardCollection;
 import forge.game.card.CardCollectionView;
 import forge.game.card.CardLists;
 import forge.game.card.CardZoneTable;
+import forge.game.player.DelayedReveal;
 import forge.game.player.Player;
 import forge.game.player.PlayerActionConfirmMode;
 import forge.game.player.PlayerPredicates;
+import forge.game.player.PlayerView;
 import forge.game.spellability.AbilityStatic;
 import forge.game.spellability.SpellAbility;
 import forge.game.zone.ZoneType;
@@ -141,7 +144,8 @@ public class DiscardEffect extends SpellAbilityEffect {
                     continue;
                 }
 
-                if (sa.hasParam("Optional") && !p.getController().confirmAction(sa, PlayerActionConfirmMode.Random, sa.getParam("DiscardMessage"), null)) {
+                if (sa.hasParam("Optional") && !p.getController().confirmAction(sa, PlayerActionConfirmMode.Random, sa.getParam("DiscardMessage"),
+                        PlayerController.affectedCardsParams(AbilityUtils.getDefinedCards(source, sa.getParam("DefinedCards"), sa)))) {
                     continue;
                 }
 
@@ -159,7 +163,9 @@ public class DiscardEffect extends SpellAbilityEffect {
 
                 String message = Localizer.getInstance().getMessage("lblDoYouWantDiscardYourHand");
                 if (sa.hasParam("Optional")) {
-                    if (!p.getController().confirmAction(sa, PlayerActionConfirmMode.Random, message, null)) {
+                    final Card cardToShow = toBeDiscarded.size() == 1 ? toBeDiscarded.get(0) : null;
+                    if (!p.getController().confirmAction(sa, PlayerActionConfirmMode.Random, message, cardToShow,
+                            PlayerController.affectedCardsParams(toBeDiscarded))) {
                         continue;
                     } else if (discarders.size() > 1) {
                         // later players need to know the decision
@@ -238,27 +244,30 @@ public class DiscardEffect extends SpellAbilityEffect {
                     chooser = targets.get(0);
                 }
 
-                if (mode.startsWith("Reveal")) {
-                    game.getAction().reveal(dPHand, p);
-                }
-                if (mode.startsWith("Look") && p != chooser) {
-                    game.getAction().revealTo(dPHand, chooser);
-                }
-
-                if (!p.canDiscardBy(sa, true)) {
-                    continue;
-                }
-
                 final String valid = sa.getParamOrDefault("DiscardValid", "Card");
                 CardCollection validCards = CardLists.getValidCards(dPHand, valid, source.getController(), source, sa);
 
                 int min = sa.hasParam("AnyNumber") || sa.hasParam("Optional") ? 0 : Math.min(validCards.size(), numCards);
                 int max = sa.hasParam("AnyNumber") ? validCards.size() : Math.min(validCards.size(), numCards);
 
+                // a chooser about to pick is shown dPHand by that choice, so gets no separate reveal
+                final boolean canDiscard = p.canDiscardBy(sa, true);
+                final Player choosing = max > 0 && canDiscard ? chooser : null;
+                if (mode.startsWith("Reveal")) {
+                    game.getAction().revealTo(dPHand, game.getPlayers().filter(other -> other != p && other != choosing));
+                }
+                if (mode.startsWith("Look") && p != chooser && choosing == null) {
+                    game.getAction().revealTo(dPHand, chooser);
+                }
+
+                if (!canDiscard) {
+                    continue;
+                }
+
                 // Reveal/Look modes disclose dPHand to the chooser; non-valid revealed cards should remain visible during the choice.
                 final boolean revealed = mode.startsWith("Reveal") || mode.startsWith("Look");
-                final CardCollectionView visibleToChooser = revealed ? dPHand : validCards;
-                toBeDiscarded = max == 0 ? CardCollection.EMPTY : chooser.getController().chooseCardsToDiscardFrom(p, sa, validCards, min, max, visibleToChooser);
+                final DelayedReveal delayedReveal = revealed ? new DelayedReveal(dPHand, ZoneType.Hand, PlayerView.get(p)) : null;
+                toBeDiscarded = max == 0 ? CardCollection.EMPTY : chooser.getController().chooseCardsToDiscardFrom(p, sa, validCards, min, max, delayedReveal);
 
                 if (toBeDiscarded.isEmpty()) {
                     continue;

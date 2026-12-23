@@ -120,7 +120,7 @@ public class PriorityPromptShould {
 
     @Test
     public void endTheTurnByPassingNowThenYieldingForTheRestOfTheTurn() {
-        // Passing first works even where the yield cannot pass by itself, such as while a macro records
+        // Passing first works even where the yield cannot pass by itself
         ask(false);
         gui.selectButtonCancel();
 
@@ -163,6 +163,19 @@ public class PriorityPromptShould {
         gui.selectButtonCancel();
 
         verify(host).selectButtonCancel();
+        verify(host, never()).answer(any());
+    }
+
+    @Test
+    public void letOkPauseMacroPlayback() {
+        final IMacroSystem macros = mock(IMacroSystem.class);
+        when(macros.isReplaying()).thenReturn(true);
+        when(host.macros()).thenReturn(macros);
+        ask(true);
+
+        gui.selectButtonOk();
+
+        verify(host).selectButtonOk();
         verify(host, never()).answer(any());
     }
 

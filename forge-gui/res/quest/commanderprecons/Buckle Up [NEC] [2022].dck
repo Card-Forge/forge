@@ -1,6 +1,13 @@
 [metadata]
 Name=Buckle Up [NEC] [2022]
 Set=NEC
+Description=Hitch a ride with Kotori and her fleet of souped-up vehicles, then run your opponents off the road. If you can master all the ways to bring your artifacts to life, you'll be miles ahead of the competition.
+Image=buckle_up.png
+[shop]
+WinsToUnlock=0
+Credits=5000
+MinDifficulty=0
+MaxDifficulty=5
 [Commander]
 1 Kotori, Pilot Prodigy|NEC|1
 [Main]

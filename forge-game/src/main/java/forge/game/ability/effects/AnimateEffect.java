@@ -7,6 +7,7 @@ import java.util.Map;
 import com.google.common.collect.Maps;
 import com.google.common.collect.Lists;
 
+import forge.game.player.PlayerController;
 import forge.card.CardType;
 import forge.card.ColorSet;
 import forge.game.Game;
@@ -19,6 +20,12 @@ import forge.util.TextUtil;
 
 
 public class AnimateEffect extends AnimateEffectBase {
+    public static final String[] OPTIONAL_PARAMS = {
+        "Abilities", "AtEOT", "AtEOTCondition", "AtEOTDesc", "Colors", "Defined", "DefinedDesc",
+        "Duration", "HiddenKeywords", "IfDesc", "ImprintCards", "Keywords", "Name",
+        "OptionQuestion", "Optional", "Power", "RememberObjects", "RemoveTypes", "Replacements",
+        "Toughness", "Triggers", "Types", "sVars", "staticAbilities",
+    };
 
     /* (non-Javadoc)
      * @see forge.card.abilityfactory.SpellEffect#resolve(java.util.Map, forge.card.spellability.SpellAbility)
@@ -159,7 +166,7 @@ public class AnimateEffect extends AnimateEffectBase {
                     : getStackDescription(sa);
 
             final Card cardToShow = tgts.size() == 1 ? tgts.get(0) : null;
-            if (!sa.getActivatingPlayer().getController().confirmAction(sa, null, message, cardToShow, null)) {
+            if (!sa.getActivatingPlayer().getController().confirmAction(sa, null, message, cardToShow, PlayerController.affectedCardsParams(tgts))) {
                 return;
             }
         }

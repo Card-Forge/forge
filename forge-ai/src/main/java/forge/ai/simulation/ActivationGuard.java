@@ -1,14 +1,30 @@
 package forge.ai.simulation;
 
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import org.apache.commons.lang3.tuple.Pair;
 
 import forge.ai.ComputerUtilCard;
+import forge.ai.BounceValue;
+import forge.ai.ComputerUtilMana;
+import forge.ai.PlayRelevance;
+import forge.ai.ability.AnimateAi;
+import forge.game.ability.AbilityUtils;
 import forge.game.ability.ApiType;
 import forge.game.card.Card;
+import forge.game.combat.CombatUtil;
 import forge.game.card.CardCollection;
 import forge.game.card.CardLists;
+import forge.game.card.CardPredicates;
 import forge.game.card.CounterEnumType;
+import forge.game.staticability.StaticAbilityCantAttackBlock;
 import forge.game.keyword.Keyword;
 import forge.game.cost.Cost;
 import forge.game.cost.CostDiscard;
@@ -24,6 +40,8 @@ import forge.game.GameEntity;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
 import forge.game.spellability.TargetRestrictions;
+import forge.game.trigger.Trigger;
+import forge.game.trigger.TriggerType;
 import forge.game.zone.ZoneType;
 
 /**
@@ -79,6 +97,9 @@ public final class ActivationGuard {
         if (costUnpayable(ai, sa)) {
             return "cost-unpayable";
         }
+        if (AnimateAi.needsItsOwnMana(ai, sa)) {
+            return "cost-unpayable"; // the land would tap itself to animate itself: a tapped creature
+        }
         if (onlyValuableSacrifice(ai, sa)) {
             return "valuable-sacrifice";
         }
@@ -91,10 +112,18 @@ public final class ActivationGuard {
         if (declinedByAristocratLogic(ai, sa)) {
             return "aristocrat-declines";
         }
+        if (forge.ai.ability.DigAi.isPayingToSeeKeptCard(ai, sa)) {
+            return "nothing-to-affect"; // Nylea would only reveal the card it kept on top
+        }
         if (loyaltyGain(sa)) {
             return null; // a Planeswalker's plus ability is worth its loyalty whatever the effect does
         }
-        return idleChain(ai, sa);
+        final String idle = idleChain(ai, sa);
+        if (idle != null) {
+            return idle; // the more specific reason first
+        }
+        final String pump = PlayRelevance.pointlessPump(ai, sa);
+        return pump != null ? pump : badBounce(ai, sa);
     }
 
     /**
@@ -126,10 +155,514 @@ public final class ActivationGuard {
                     return null;
                 }
             }
-            return idleChain(ai, sa);
+            if (givesMoreThanItTakes(ai, sa)) {
+                return "gift-exceeds-target";
+            }
+            final String idle = idleChain(ai, sa);
+            if (idle != null) {
+                return idle;
+            }
+            final String pump = PlayRelevance.pointlessPump(ai, sa);
+            return pump != null ? pump : badBounce(ai, sa);
         } catch (final RuntimeException e) {
             return null; // a refinement only
         }
+    }
+
+    /** What a basic land is worth to the player who gets it, on the scale of {@link ComputerUtilCard#evaluateCreature}. */
+    static final int LAND_GIFT = 130;
+    /** What a 3/3 token is worth to the player who gets it (Beast Within, Generous Gift). */
+    static final int TOKEN_GIFT = 190;
+
+    /**
+     * Manabarbs and its kin: what a play costs in life through the lands that it taps, against the life the AI can
+     * spare. The reserve is what the opponent's creatures could hit for next turn (at least three). A play that removes
+     * the source of the damage is the exception, it may take the life down to one; so is a play that costs nothing.
+     * Returns true when the cost is too high.
+     */
+    public static boolean tooPainfulToPay(final Player ai, final SpellAbility sa) {
+        if (ai == null || sa == null || sa.isManaAbility() || sa.isTrigger() || !ai.canLoseLife()
+                || ai.cantLoseForZeroOrLessLife()) {
+            return false;
+        }
+        final List<SpellAbility> payment = ComputerUtilMana.estimateTapPayment(ai, sa);
+        final int damage = ComputerUtilMana.tapDamage(ai, payment);
+        if (damage <= 0) {
+            return false;
+        }
+        final boolean clearsTapDamage = removesAllTapDamage(ai, sa);
+        // Judge survival on the board the play leaves behind: removed attackers are gone, and creatures tapped for mana
+        // cannot block during the opponent's next turn. Clearing the tap-damage source lowers the fixed reserve to 1,
+        // but it must not make the AI ignore an attacker that will still hit it next turn.
+        final int threat = nextTurnThreat(ai, removedByPlay(ai, sa), creaturesSpentOnMana(payment));
+        final int reserve = clearsTapDamage ? Math.max(1, threat + 1) : Math.max(3, threat + 1);
+        return ai.getLife() - damage < reserve;
+    }
+
+    /**
+     * What the opponent's creatures can hit for on their next turn, not on this one: a tapped attacker untaps, a creature that
+     * came this turn is no longer sick. Each untapped creature of the AI that can block takes the strongest attacker that it can
+     * block out of the sum (a rough count: no tricks, no gang blocks). Defenders do not attack.
+     */
+    public static int nextTurnThreat(final Player ai) {
+        return nextTurnThreat(ai, Collections.<Card>emptySet(), Collections.<Card>emptySet());
+    }
+
+    /**
+     * {@link #nextTurnThreat(Player)} for the board that a play leaves behind: {@code gone} are creatures the play takes
+     * off the table (neither attack nor block), {@code spent} are creatures of the AI tapped to pay for it (no block).
+     */
+    static int nextTurnThreat(final Player ai, final Collection<Card> gone, final Collection<Card> spent) {
+        final List<Card> attackers = new ArrayList<>();
+        final List<Card> availableBlockers = new ArrayList<>();
+        for (final Player opp : ai.getOpponents()) {
+            for (final Card c : opp.getCreaturesInPlay()) {
+                // what it deals in combat (toughness under Doran), and whether it may attack at all (a defender under Arcades may)
+                if (!gone.contains(c) && c.getNetCombatDamage() > 0
+                        && StaticAbilityCantAttackBlock.getCantAttackKeyword(c) == null && !c.isDetained()
+                        && StaticAbilityCantAttackBlock.findCantAttackAbility(c, ai) == null
+                        && !(c.isTapped() && c.hasKeyword("CARDNAME doesn't untap during your untap step."))) {
+                    attackers.add(c);
+                }
+            }
+        }
+        for (final Card blocker : ai.getCreaturesInPlay()) {
+            // A creature that already carries lethal damage (or deathtouch damage, e.g. in Main 2) is dead before it can
+            // block, unless it cannot be destroyed (indestructible). One that regenerates is tapped by it and cannot block
+            // either, so a regeneration shield changes nothing here.
+            final boolean doomed = (blocker.getLethalDamage() <= 0 || blocker.hasBeenDealtDeathtouchDamage())
+                    && blocker.canBeDestroyed();
+            if (!blocker.isTapped() && !gone.contains(blocker) && !spent.contains(blocker) && !doomed) {
+                availableBlockers.add(blocker);
+            }
+        }
+
+        // Assign scarce blockers to the attackers with the fewest legal options first. In particular, one ground
+        // blocker must not be spent on an attacker that another blocker could handle while a flyer goes through.
+        final List<ThreatTarget> assignments = new ArrayList<>(attackers.size());
+        for (final Card attacker : attackers) {
+            final Pair<Integer, Integer> limits = StaticAbilityCantAttackBlock.getMinMaxBlocker(attacker, ai);
+            final List<Card> candidates = new ArrayList<>();
+            for (final Card blocker : availableBlockers) {
+                if (CombatUtil.canBlock(attacker, blocker, true)) {
+                    candidates.add(blocker);
+                }
+            }
+            int min = Math.max(1, limits.getLeft());
+            if (attacker.hasKeyword("CARDNAME must be blocked by two or more creatures if able.")) {
+                min = Math.max(min, 2); // Gorm the Great: with fewer blockers than that, the estimate treats it as unblocked
+            }
+            assignments.add(new ThreatTarget(attacker, candidates, min, limits.getRight()));
+        }
+
+        assignments.sort((a, b) -> {
+            final int aSlack = a.blockers.size() - a.minBlockers;
+            final int bSlack = b.blockers.size() - b.minBlockers;
+            final int bySlack = Integer.compare(aSlack, bSlack);
+            if (bySlack != 0) {
+                return bySlack;
+            }
+            final int byRequirement = Integer.compare(b.minBlockers, a.minBlockers);
+            return byRequirement != 0 ? byRequirement : Integer.compare(b.attacker.getNetCombatDamage(), a.attacker.getNetCombatDamage());
+        });
+
+        int threat = 0;
+        for (final ThreatTarget assignment : assignments) {
+            final Card attacker = assignment.attacker;
+            final List<Card> candidates = new ArrayList<>();
+            for (final Card blocker : assignment.blockers) {
+                if (availableBlockers.contains(blocker)) {
+                    candidates.add(blocker);
+                }
+            }
+            final int power = Math.max(0, attacker.getNetCombatDamage());
+            if (assignment.maxBlockers < assignment.minBlockers || candidates.size() < assignment.minBlockers) {
+                // menace / a blocker restriction: not enough legal blockers
+                threat += combatDamage(ai, attacker, attacker.hasDoubleStrike() ? power * 2 : power);
+                continue;
+            }
+
+            if (attacker.hasKeyword(Keyword.TRAMPLE)) {
+                // For trample, assign the minimum legal group and credit only the damage those blockers can absorb.
+                // This intentionally errs on the cautious side when additional blockers could also be assigned.
+                candidates.sort((a, b) -> Integer.compare(b.getNetToughness(), a.getNetToughness()));
+            }
+            int blockedDamage = 0;
+            for (int i = 0; i < assignment.minBlockers; i++) {
+                final Card blocker = candidates.get(i);
+                availableBlockers.remove(blocker);
+                if (attacker.hasKeyword(Keyword.TRAMPLE)) {
+                    // Existing marked damage reduces what must be assigned as lethal; deathtouch needs only one.
+                    blockedDamage += attacker.hasKeyword(Keyword.DEATHTOUCH) ? 1 : Math.max(0, blocker.getLethalDamage());
+                }
+            }
+            if (attacker.hasKeyword(Keyword.TRAMPLE)) {
+                // Double strike can deal damage in both combat-damage steps. Do not assume a blocker survives the first one.
+                final int damage = attacker.hasDoubleStrike() ? power * 2 : power;
+                threat += combatDamage(ai, attacker, Math.max(0, damage - blockedDamage));
+            }
+        }
+        return threat;
+    }
+
+    /** What this much combat damage from the attacker comes to after the replacement effects on the AI (Dictate of the Twin Gods, Furnace of Rath). */
+    private static int combatDamage(final Player ai, final Card attacker, final int damage) {
+        return damage <= 0 ? 0 : Math.max(0, ai.staticReplaceDamage(damage, attacker, true));
+    }
+
+    private static final class ThreatTarget {
+        final Card attacker;
+        final List<Card> blockers;
+        final int minBlockers;
+        final int maxBlockers;
+
+        ThreatTarget(final Card attacker, final List<Card> blockers, final int minBlockers, final int maxBlockers) {
+            this.attacker = attacker;
+            this.blockers = blockers;
+            this.minBlockers = minBlockers;
+            this.maxBlockers = maxBlockers;
+        }
+    }
+
+    /** The creatures of the AI that the payment taps (or sacrifices) for mana: they are not there to block next turn. */
+    static Set<Card> creaturesSpentOnMana(final List<SpellAbility> payment) {
+        final Set<Card> spent = new HashSet<>();
+        for (final SpellAbility tap : payment) {
+            final Card host = tap.getHostCard();
+            if (host != null && host.isCreature()) {
+                spent.add(host);
+            }
+        }
+        return spent;
+    }
+
+    /**
+     * The creatures that the play takes off the table before their next turn: the chosen targets (or the defined cards) of
+     * a destroy, an exile or bounce, damage that is lethal, a shrink to nothing, and the creatures that a mass effect names.
+     * Tapping and enchanting (Pacifism) are not counted: that threat stays in the reserve.
+     */
+    static Set<Card> removedByPlay(final Player ai, final SpellAbility sa) {
+        final Set<Card> gone = new HashSet<>();
+        for (SpellAbility node = sa; node != null; node = node.getSubAbility()) {
+            final ApiType api = node.getApi();
+            if (api == null) {
+                continue;
+            }
+            final Card host = node.getHostCard();
+            switch (api) {
+                case Destroy:
+                    for (final Card c : aimedCards(node)) {
+                        if (destroyable(c, node)) {
+                            gone.add(c);
+                        }
+                    }
+                    break;
+                case ChangeZone:
+                    if (leavesBattlefield(node)) {
+                        gone.addAll(aimedCards(node));
+                    }
+                    break;
+                case DealDamage: {
+                    final int dmg = AbilityUtils.calculateAmount(host, node.getParamOrDefault("NumDmg", "0"), node);
+                    for (final Card c : aimedCards(node)) {
+                        if (c.isCreature() && dmg > 0 && destroyable(c, node) && c.getLethalDamage() <= dmg) {
+                            gone.add(c);
+                        }
+                    }
+                    break;
+                }
+                case Pump: {
+                    final int def = AbilityUtils.calculateAmount(host, node.getParamOrDefault("NumDef", "0"), node);
+                    for (final Card c : aimedCards(node)) {
+                        if (c.isCreature() && def < 0 && c.getNetToughness() + def <= 0) {
+                            gone.add(c);
+                        }
+                    }
+                    break;
+                }
+                case DestroyAll:
+                case DamageAll:
+                case ChangeZoneAll:
+                    gone.addAll(sweptBy(ai, node, api));
+                    break;
+                default:
+                    break;
+            }
+        }
+        return gone;
+    }
+
+    private static List<Card> aimedCards(final SpellAbility node) {
+        if (node.usesTargeting()) {
+            return new ArrayList<>(node.getTargets().getTargetCards());
+        }
+        if (node.hasParam("Defined")) {
+            return new ArrayList<>(AbilityUtils.getDefinedCards(node.getHostCard(), node.getParam("Defined"), node));
+        }
+        return new ArrayList<>();
+    }
+
+    private static boolean destroyable(final Card c, final SpellAbility node) {
+        return c.canBeDestroyed() && !regenerates(c, node);
+    }
+
+    /** A regeneration shield saves the creature from this destruction (it stays, tapped) unless the effect forbids it. */
+    private static boolean regenerates(final Card c, final SpellAbility node) {
+        return !node.hasParam("NoRegen") && c.getShieldCount() > 0 && c.canBeShielded();
+    }
+
+    private static boolean leavesBattlefield(final SpellAbility node) {
+        return node.getParamOrDefault("Origin", "Battlefield").contains("Battlefield")
+                && !"Battlefield".equals(node.getParam("Destination"));
+    }
+
+    /** The creatures of both sides that a mass effect (Wrath of God, Pyroclasm, a sweeping exile) takes. */
+    private static List<Card> sweptBy(final Player ai, final SpellAbility node, final ApiType api) {
+        final List<Card> swept = new ArrayList<>();
+        final String valid = api == ApiType.ChangeZoneAll ? node.getParam("ChangeType") : node.getParam("ValidCards");
+        if (valid == null || api == ApiType.ChangeZoneAll && !leavesBattlefield(node)) {
+            return swept;
+        }
+        final int dmg = api == ApiType.DamageAll
+                ? AbilityUtils.calculateAmount(node.getHostCard(), node.getParamOrDefault("NumDmg", "0"), node) : 0;
+        for (final Card c : ai.getGame().getCardsIn(ZoneType.Battlefield)) {
+            if (!c.isCreature() || !c.isValid(valid, ai, node.getHostCard(), node)) {
+                continue;
+            }
+            if (api == ApiType.DestroyAll && !destroyable(c, node)) {
+                continue;
+            }
+            if (api == ApiType.DamageAll && (dmg <= 0 || !destroyable(c, node) || c.getLethalDamage() > dmg)) {
+                continue;
+            }
+            swept.add(c);
+        }
+        return swept;
+    }
+
+    /**
+     * The play really takes the damage source away: a spell aimed at it (the chosen target, not any legal one), or a
+     * mass effect that takes it with the rest. A Disenchant aimed at another permanent does not qualify.
+     */
+    private static boolean removesAllTapDamage(final Player ai, final SpellAbility sa) {
+        boolean found = false;
+        for (final Card c : ai.getGame().getCardsIn(ZoneType.Battlefield)) {
+            if (!ComputerUtilMana.damagesWhoeverTaps(c, ai)) {
+                continue;
+            }
+            found = true;
+            if (!removesTapDamageSource(ai, sa, c)) {
+                return false; // one recognized source remains active; do not grant the life-to-one exception
+            }
+        }
+        return found;
+    }
+
+    /** True only when this play will actually remove this particular tap-damage permanent. */
+    private static boolean removesTapDamageSource(final Player ai, final SpellAbility sa, final Card source) {
+        for (SpellAbility node = sa; node != null; node = node.getSubAbility()) {
+            final ApiType api = node.getApi();
+            if (api == ApiType.Destroy || api == ApiType.ChangeZone) {
+                for (final Card target : aimedCards(node)) {
+                    if (target != source) {
+                        continue;
+                    }
+                    if (api == ApiType.Destroy && destroyable(source, node)
+                            || api == ApiType.ChangeZone && leavesBattlefield(node)) {
+                        return true;
+                    }
+                }
+            } else if (api == ApiType.DestroyAll) {
+                final String valid = node.getParam("ValidCards");
+                if (valid != null && source.isValid(valid, ai, node.getHostCard(), node)
+                        && destroyable(source, node)) {
+                    return true;
+                }
+            } else if (api == ApiType.ChangeZoneAll) {
+                // ChangeZoneAll uses ChangeType, not ValidCards.
+                final String changeType = node.getParam("ChangeType");
+                if (leavesBattlefield(node) && changeType != null
+                        && source.isValid(changeType, ai, node.getHostCard(), node)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Removal that pays its victim's controller (Path to Exile, Erode, Assassin's Trophy: a land; Beast Within, Generous
+     * Gift: a 3/3) is only worth it for a target that is worth more than the gift: aimed at a mana dork or a small body
+     * it spends the card to ramp the opponent, and the removal is gone for something that matters. Judged on the chosen
+     * targets, else on everything the spell could be aimed at, so a real threat in play still gets the spell.
+     */
+    public static boolean givesMoreThanItTakes(final Player ai, final SpellAbility sa) {
+        if (sa == null || !sa.isSpell() || !sa.usesTargeting()) {
+            return false;
+        }
+        int gift = 0;
+        for (SpellAbility node = sa.getSubAbility(); node != null; node = node.getSubAbility()) {
+            if (node.getApi() == ApiType.ChangeZone && "Library".equals(node.getParam("Origin"))
+                    && "Battlefield".equals(node.getParam("Destination"))
+                    && node.getParamOrDefault("ChangeType", "").contains("Land")
+                    && "TargetedController".equals(node.getParam("DefinedPlayer"))) {
+                gift = Math.max(gift, LAND_GIFT);
+            } else if (node.getApi() == ApiType.Token && "TargetedController".equals(node.getParam("TokenOwner"))) {
+                gift = Math.max(gift, TOKEN_GIFT);
+            }
+        }
+        if (gift == 0) {
+            return false;
+        }
+        final List<Card> candidates = new ArrayList<>();
+        if (sa.getTargets() != null && !sa.getTargets().getTargetCards().isEmpty()) {
+            candidates.addAll(sa.getTargets().getTargetCards());
+        } else {
+            for (final Card c : ai.getOpponents().getCardsIn(ZoneType.Battlefield)) {
+                if (sa.canTarget(c)) {
+                    candidates.add(c);
+                }
+            }
+        }
+        if (candidates.isEmpty()) {
+            return false;
+        }
+        for (final Card c : candidates) {
+            if (!c.isCreature() || c.isLand()) {
+                return false; // a planeswalker, an artifact, an enchantment: not judged here
+            }
+            if (!isSmallBody(c) && ComputerUtilCard.evaluateCreature(c) >= gift) {
+                return false; // something that is worth the gift
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Evoking an elemental by exiling a card from the hand (Solitude, Fury) spends two cards for one enter-the-battlefield
+     * removal: against a mana dork the AI gives up a good removal and a card for a card that only ramped them (#13026).
+     * Judged on everything the removal could hit, so a creature of theirs that is worth the second card keeps the play
+     * open. Only single-target creature removal is judged (Fury divides its damage and may kill several): Grief, Endurance and Subtlety do not aim at creatures.
+     */
+    public static boolean evokeOnlyHitsManaDorks(final Player ai, final SpellAbility sa) {
+        if (sa == null || !sa.isSpell() || !sa.isEvoke() || sa.getPayCosts() == null || sa.getHostCard() == null) {
+            return false;
+        }
+        boolean pitchesACard = false;
+        for (final CostPart part : sa.getPayCosts().getCostParts()) {
+            pitchesACard |= part instanceof CostExile && ((CostExile) part).getFrom().contains(ZoneType.Hand);
+        }
+        if (!pitchesACard) {
+            return false; // paying mana for an evoke (Shriekmaw) is a different trade
+        }
+        boolean anyTarget = false;
+        for (final Trigger t : sa.getHostCard().getTriggers()) {
+            if (t.getMode() != TriggerType.ChangesZone || !"Battlefield".equals(t.getParam("Destination"))
+                    || !"Card.Self".equals(t.getParam("ValidCard"))) {
+                continue;
+            }
+            final SpellAbility shared = t.ensureAbility(); // cached on the trigger and shared with the card state: never modified here
+            final String valid = shared == null ? "" : shared.getParamOrDefault("ValidTgts", "");
+            if (!valid.startsWith("Creature") || valid.contains("Player")) {
+                continue;
+            }
+            if (shared == null || !shared.usesTargeting()) {
+                continue;
+            }
+            // Targetability depends on the controller of this trigger: hexproof, shroud and protection
+            // must not make an otherwise valuable creature look like a legal alternative to a mana dork.
+            final SpellAbility etb;
+            try {
+                etb = shared.copy(ai);
+            } catch (final RuntimeException e) {
+                return false;
+            }
+            if (etb.hasParam("DividedAsYouChoose") || etb.hasParam("TargetMax") && !"1".equals(etb.getParam("TargetMax"))) {
+                continue; // Fury: 4 damage divided can kill two mana dorks, a two-for-two. Only a single-target removal is judged here
+            }
+            for (final Card c : ai.getOpponents().getCardsIn(ZoneType.Battlefield)) {
+                final boolean targetable;
+                try {
+                    targetable = etb.canTarget(c);
+                } catch (final RuntimeException e) {
+                    return false; // fail open if an unusual target restriction cannot be evaluated
+                }
+                if (!targetable) {
+                    continue;
+                }
+                if (!c.isCreature()) {
+                    return false; // a legal planeswalker target is an alternative worth preserving the evoke for
+                }
+                anyTarget = true;
+                if (!isSmallBody(c) || c.getManaAbilities().isEmpty()) {
+                    return false; // a creature that is worth the second card
+                }
+            }
+        }
+        return anyTarget;
+    }
+
+    /**
+     * A bounce spell or ability aimed at the permanent of an opponent that is not worth the card (see {@link BounceValue}):
+     * the creature that gives them a second enter-the-battlefield trigger (Vendilion Clique, Mulldrifter), that comes back
+     * with flash, or that costs nothing to cast again. Judged on the chosen targets, else on everything it could be aimed at:
+     * a creature of the AI's own among them (a rescue, a second trigger of its own) keeps the play open.
+     *
+     * @return "bounce-feeds-opponent", else null
+     */
+    public static String badBounce(final Player ai, final SpellAbility sa) {
+        if (sa == null || sa.isTrigger() || sa.getHostCard() == null) {
+            return null;
+        }
+        try {
+            return bounceVerdict(ai, sa);
+        } catch (final RuntimeException e) {
+            // a refinement of the targeting: an odd game state must not stop the AI's turn, but it is not swept under
+            System.err.println("badBounce could not judge " + sa + ": " + e);
+            return null;
+        }
+    }
+
+    private static String bounceVerdict(final Player ai, final SpellAbility sa) {
+        for (SpellAbility node = sa; node != null; node = node.getSubAbility()) {
+            if (node.getApi() != ApiType.ChangeZone || !node.usesTargeting()
+                    || !"Battlefield".equals(node.getParam("Origin")) || !"Hand".equals(node.getParam("Destination"))) {
+                continue;
+            }
+            final List<Card> candidates = new ArrayList<>();
+            if (node.getTargets() != null && !node.getTargets().getTargetCards().isEmpty()) {
+                candidates.addAll(node.getTargets().getTargetCards());
+            } else {
+                for (final Card c : ai.getGame().getCardsIn(ZoneType.Battlefield)) {
+                    if (node.canTarget(c)) {
+                        candidates.add(c);
+                    }
+                }
+            }
+            if (candidates.isEmpty()) {
+                continue;
+            }
+            boolean worth = false;
+            for (final Card c : candidates) {
+                if (BounceValue.worthBouncing(ai, c)) {
+                    worth = true;
+                    break;
+                }
+            }
+            if (!worth) {
+                return "bounce-feeds-opponent";
+            }
+        }
+        return null;
+    }
+
+    /** A creature worth less than what a removal spell gives away for it: a mana creature or another body with no use of its own. */
+    private static boolean isSmallBody(final Card c) {
+        // no ability but mana (Stoneforge Mystic, Mother of Runes are worth removing), no continuous effect on others (a lord), power 1 at most
+        // (a 0/3 Treefolk Harbinger has nothing left to do once it has fetched its card)
+        return c.getCMC() <= 2 && c.getNetPower() <= 1 && c.getStaticAbilities().stream().noneMatch(st -> st.checkMode(forge.game.staticability.StaticAbilityMode.Continuous)) // (flying and the like are statics too, but no lord's)
+                && c.getSpellAbilities().stream().noneMatch(a -> a.isAbility() && !a.isManaAbility()) // (the cast of the card itself is a Spell, not an ability)
+                && !c.hasSVar("HasAttackEffect") && c.getAttachedCards().isEmpty() && c.getCounters(CounterEnumType.P1P1) == 0;
     }
 
     private static String idleChain(final Player ai, final SpellAbility sa) {
@@ -174,6 +707,70 @@ public final class ActivationGuard {
                 if (!part.canPay(sa, ai, false)) {
                     return true;
                 }
+            }
+        }
+        return sacrificesNeedMoreCards(ai, sa, cost);
+    }
+
+    /**
+     * Whether the sacrifice parts of a cost cannot be paid with different permanents. Each part passes {@code canPay}
+     * on its own, but a permanent is sacrificed once: one creature that is blue, black and red (Grixis Grimblade) is
+     * not the blue, the black and the red creature that Demon's Herald asks for.
+     */
+    static boolean sacrificesNeedMoreCards(final Player ai, final SpellAbility sa, final Cost cost) {
+        final Card host = sa.getHostCard();
+        final List<CardCollection> slots = new ArrayList<>(); // one for each permanent the cost sacrifices
+        for (final CostPart part : cost.getCostParts()) {
+            if (!(part instanceof CostSacrifice)) {
+                continue;
+            }
+            if (part.payCostFromSource()) {
+                slots.add(new CardCollection(host));
+            } else if ("OriginalHost".equals(part.getType())) {
+                if (sa.getOriginalHost() != null) {
+                    slots.add(new CardCollection(sa.getOriginalHost()));
+                }
+            } else {
+                final int amount;
+                try {
+                    amount = Integer.parseInt(part.getAmount());
+                } catch (final NumberFormatException e) {
+                    continue; // X or all: not counted here
+                }
+                final String type = part.getType().replace("+WithDifferentNames", "");
+                if (type.contains("X")) {
+                    continue; // what it asks for depends on X
+                }
+                final CardCollection fit = CardLists.filter(CardLists.getValidCards(ai.getCardsIn(ZoneType.Battlefield),
+                        type.split(";"), ai, host, sa), CardPredicates.canBeSacrificedBy(sa, false));
+                for (int i = 0; i < amount; i++) {
+                    slots.add(fit);
+                }
+            }
+        }
+        if (slots.size() < 2) {
+            return false;
+        }
+        final Map<Card, Integer> takenBy = new HashMap<>();
+        for (int slot = 0; slot < slots.size(); slot++) {
+            if (!giveDistinctCard(slot, slots, takenBy, new HashSet<>())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Matches the slot to a card that no other slot uses, moving another slot to a different card when it must. */
+    private static boolean giveDistinctCard(final int slot, final List<CardCollection> slots,
+                                            final Map<Card, Integer> takenBy, final Set<Card> seen) {
+        for (final Card c : slots.get(slot)) {
+            if (!seen.add(c)) {
+                continue;
+            }
+            final Integer other = takenBy.get(c);
+            if (other == null || giveDistinctCard(other, slots, takenBy, seen)) {
+                takenBy.put(c, slot);
+                return true;
             }
         }
         return false;
@@ -238,6 +835,7 @@ public final class ActivationGuard {
             return false;
         }
         final Player opp = ai.getWeakestOpponent();
+        final boolean goblinCombo = root.getHostCard() != null && root.getHostCard().getName().equals("Conspicuous Snoop");
         int copies = 0;
         int power = 0;
         for (final Card c : ai.getCardsIn(ZoneType.Battlefield)) {
@@ -246,7 +844,8 @@ public final class ActivationGuard {
                 power += Math.max(0, c.getNetPower());
             }
         }
-        return copies >= MAX_COPIES || opp != null && copies > 0 && power >= opp.getLife() + 3;
+        // the Snoops are worth a life each to Sling-Gang Lieutenant, whatever their power
+        return copies >= MAX_COPIES || !goblinCombo && opp != null && copies > 0 && power >= opp.getLife() + 3;
     }
 
     static boolean poorSacrifice(final Player ai, final SpellAbility sa) {
@@ -265,7 +864,10 @@ public final class ActivationGuard {
             }
             final CardCollection paid = forge.ai.ComputerUtil.chooseSacrificeType(ai, type, sa, null, false, 1, null);
             if (paid == null || paid.isEmpty()) {
-                continue; // cannot be paid: costUnpayable says so
+                if (sa.getParamOrDefault("AILogic", "").startsWith("AristocratCounters")) {
+                    return true;
+                }
+                continue;
             }
             final Card c = paid.get(0);
             if (c.equals(host)) {
@@ -397,7 +999,8 @@ public final class ActivationGuard {
      *   <li>Adapt (Emperor of Bones, Sharktocrab): nothing happens while the creature has a +1/+1 counter, unless a
      *   static ability lets it adapt anyway;</li>
      *   <li>Monstrosity: nothing happens to a creature that is already monstrous;</li>
-     *   <li>a keyword ability ("{1}: gains flying until end of turn") when the creature has all the keywords already.</li>
+     *   <li>a keyword ability ("{1}: gains flying until end of turn") when the creature has all the keywords already;</li>
+     *   <li>"CARDNAME can't be blocked this turn" (Aetherling) when no opposing creature can block it already.</li>
      * </ul>
      * The activation costs mana and gains nothing, and Flat Monte Carlo cannot tell a repeat from the first.
      */
@@ -422,6 +1025,11 @@ public final class ActivationGuard {
             return true;
         }
         if (alreadyAnimated(node, host)) {
+            return true;
+        }
+        // Check every opponent's potential blockers (including animations/transforms), not a second random defender.
+        if (forge.ai.ability.EffectAi.isSelfUnblockableEffect(node)
+                && !forge.ai.ability.EffectAi.canBeBlockedByAnyOpponent(host)) {
             return true;
         }
         if (node.getApi() == ApiType.Pump && node.hasParam("KW")) {
@@ -599,12 +1207,27 @@ public final class ActivationGuard {
             final Card current = node.getHostCard().getEquipping();
             for (final GameEntity e : tr.getAllCandidates(node)) {
                 if (e != current) {
-                    return null;
+                    // another creature to move to: worth a try, unless an equip {0} has already been round the table
+                    return freeEquipSpent(ai, node) ? Verdict.IDLE_TARGETS : null;
                 }
             }
             return Verdict.IDLE_TARGETS;
         }
         return null;
+    }
+
+    /** Activations of an equip {0} in one turn (the first puts it on, one more may move it) before moving it again is idle. */
+    static final int FREE_EQUIP_ACTIVATIONS = 2;
+
+    /**
+     * An equip that costs nothing (Lightning Greaves) moved from one creature to another and back is free every time,
+     * so the rollouts keep finding a swap that beats doing nothing and the AI burns its turn on it. The moves of the
+     * equip are counted per turn and per Equipment permanent across all its equip abilities. The cost is checked after
+     * reductions, and only successful zero-mana activations count; an equip that still costs mana is not limited.
+     */
+    private static boolean freeEquipSpent(final Player ai, final SpellAbility node) {
+        return forge.ai.RunawayLoop.isFreeEquip(ai, node)
+                && forge.ai.RunawayLoop.exceededEquipByCard(ai, node, FREE_EQUIP_ACTIVATIONS);
     }
 
     /**

@@ -112,6 +112,14 @@ public final class CEditorConstructed extends CDeckEditor<Deck> {
 
                 wantUnique = true;
                 break;
+            case DuelCommander:
+                allSections.add(DeckSection.Commander);
+
+                commanderPool = FModel.getDuelCommanderCommander();
+                normalPool = FModel.getAllCards();
+
+                wantUnique = true;
+                break;
             case Oathbreaker:
                 allSections.add(DeckSection.Commander);
 
@@ -179,6 +187,10 @@ public final class CEditorConstructed extends CDeckEditor<Deck> {
             case TinyLeaders:
                 this.controller = new DeckController<>(FModel.getDecks().getTinyLeaders(), this, newCreator);
                 break;
+            case DuelCommander:
+                // a Commander deck built and checked under Duel Commander rules
+                this.controller = new DeckController<>(FModel.getDecks().getCommander(), this, newCreator);
+                break;
             default:
         }
 
@@ -199,6 +211,7 @@ public final class CEditorConstructed extends CDeckEditor<Deck> {
                 case Commander:
                 case Oathbreaker:
                 case TinyLeaders:
+                case DuelCommander:
                 case Brawl:
                     return CardLimit.Singleton;
                 default:
@@ -215,7 +228,7 @@ public final class CEditorConstructed extends CDeckEditor<Deck> {
         case Commander:
             if (!items.iterator().hasNext()) { return; }
             PaperCard newCard = items.iterator().next().getKey(); //can only add one card at a time when on commander section
-            if (!confirmCommander(editor.gameType, newCard, null)) { return; }
+            if (!confirmCommander(editor.gameType, controller.getModel(), newCard, null)) { return; }
             int count = editor.getDeckManager().getItemCount();
             if (count > 0) {
                 if (editor.gameType == GameType.Oathbreaker) { //replace oathbreaker or signature spell if needed
@@ -482,7 +495,7 @@ public final class CEditorConstructed extends CDeckEditor<Deck> {
         if (ce.controller.getModel().getOrCreate(DeckSection.Commander).countByName(card) > 0) { return; }
         // A catalog add obeys the same copy limit as a normal add
         if (isAdd && ce.getAllowedAdditions(Collections.singletonMap(card, 1).entrySet()).isEmpty()) { return; }
-        if (!confirmCommander(ce.gameType, card, partnerOf)) { return; }
+        if (!confirmCommander(ce.gameType, ce.controller.getModel(), card, partnerOf)) { return; }
         if (!isAdd) {
             ce.deckManager.removeItem(card, 1);
         }
@@ -492,8 +505,8 @@ public final class CEditorConstructed extends CDeckEditor<Deck> {
         ce.getCbxSection().setSelectedItem(DeckSection.Commander);
     }
 
-    private static boolean confirmCommander(GameType gt, PaperCard card, PaperCard partnerOf) {
-        String warning = gt.getDeckFormat().getIllegalCommanderWarning(card, partnerOf);
+    private static boolean confirmCommander(GameType gt, Deck deck, PaperCard card, PaperCard partnerOf) {
+        String warning = gt.getDeckFormat().getIllegalCommanderWarning(deck, card, partnerOf);
         return warning == null || FOptionPane.showConfirmDialog(warning);
     }
 
@@ -594,7 +607,7 @@ public final class CEditorConstructed extends CDeckEditor<Deck> {
                 DeckFormat df = gameType.getDeckFormat();
                 ItemPool<PaperCard> pool = commanderPool;
                 if (!FModel.getPreferences().getPrefBoolean(FPref.ENFORCE_DECK_LEGALITY) && !df.hasSignatureSpell()) {
-                    pool = normalPool.getFilteredPool(c -> df.isAllowedCommander(c.getRules(), false));
+                    pool = normalPool;
                 }
                 this.getCatalogManager().setup(ItemManagerConfig.COMMANDER_POOL);
                 this.getCatalogManager().setPool(pool, true);

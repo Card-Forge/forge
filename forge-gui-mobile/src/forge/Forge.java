@@ -31,6 +31,8 @@ import forge.assets.FSkin;
 import forge.assets.FSkinFont;
 import forge.assets.FSkinTexture;
 import forge.assets.ImageCache;
+import forge.card.CardDb;
+import forge.card.CardImageRenderer;
 import forge.error.ExceptionHandler;
 import forge.gamemodes.limited.BoosterDraft;
 import forge.gui.FThreads;
@@ -133,6 +135,7 @@ public class Forge implements ApplicationListener {
     public static boolean createNewAdventureMap = false;
     private static Localizer localizer;
     private static boolean desktopAutoOrientation = true;
+    private static boolean borderlessFullscreen; //the launcher opened Borderless Fullscreen, see setBorderlessFullscreen
     public static final int HIGH_SPRITES_CAP = 1500; // Adventure and Classic sprites capacity
     public static boolean isDisposed = false;
     public static boolean invokeWorldSave = false;
@@ -245,6 +248,7 @@ public class Forge implements ApplicationListener {
         altPlayerLayout = getForgePreferences().getPrefBoolean(FPref.UI_ALT_PLAYERINFOLAYOUT);
         animatedCardTapUntap = getForgePreferences().getPrefBoolean(FPref.UI_ANIMATED_CARD_TAPUNTAP);
         enableUIMask = getForgePreferences().getPref(FPref.UI_ENABLE_BORDER_MASKING);
+        forge.card.CardImageRenderer.setFrameCacheEnabled(getForgePreferences().getPrefBoolean(FPref.UI_CACHE_CARD_FRAMES));
         if (getForgePreferences().getPref(FPref.UI_ENABLE_BORDER_MASKING).equals("true")) //override old settings if not updated
             enableUIMask = "Full";
         else if (getForgePreferences().getPref(FPref.UI_ENABLE_BORDER_MASKING).equals("false"))
@@ -292,7 +296,7 @@ public class Forge implements ApplicationListener {
         if (GuiBase.isAndroid() || deviceAdapter == null || Gdx.graphics == null) {
             return;
         }
-        boolean confine = Gdx.graphics.isFullscreen()
+        boolean confine = (Gdx.graphics.isFullscreen() || borderlessFullscreen)
                 && FModel.getPreferences().getPrefBoolean(FPref.UI_KEEP_MOUSE_IN_FULLSCREEN);
         deviceAdapter.setMouseConfined(confine);
     }
@@ -411,6 +415,7 @@ public class Forge implements ApplicationListener {
         FSkinTexture.invalidateAdventureTextures();
         GuiBase.setAdventureDirectory(null);
         GuiBase.setAdventureCacheDirectory(null);
+        CardDb.setExclusionsSuspended(false);
         clearScreenStack();
         openHomeScreen(-1, null); //default for startup
         isMobileAdventureMode = false;
@@ -1093,6 +1098,7 @@ public class Forge implements ApplicationListener {
     @Override
     public void resume() {
         lifecycleClosing = false;
+        CardImageRenderer.FrameCache.clear(); //the contents of frame buffers are lost with the GL context; does not initialize CardImageRenderer
         setWindowFocus(true);
         try {
             Texture.setAssetManager(getAssets().manager());
@@ -1209,6 +1215,16 @@ public class Forge implements ApplicationListener {
         if (!(currentScene instanceof ForgeScene)) {
             ScreenUtil.getInstance().takeScreenshot();
         }
+    }
+
+    /** Returns to a scene already in the back history, dropping the scenes opened after it. False if it is not there. */
+    public static boolean switchBackTo(Scene scene) {
+        int i = lastScene.indexOf(scene, false);
+        if (i < 0)
+            return false;
+        lastScene.setSize(i + 1);
+        switchToLast();
+        return true;
     }
 
     public static Scene switchToLast() {
@@ -1807,5 +1823,10 @@ public class Forge implements ApplicationListener {
 
     public static void setDesktopAutoOrientation(boolean auto) {
         desktopAutoOrientation = auto;
+    }
+
+    /** Set by the desktop launcher when it opened Borderless Fullscreen instead of regular fullscreen. */
+    public static void setBorderlessFullscreen(boolean borderless) {
+        borderlessFullscreen = borderless;
     }
 }

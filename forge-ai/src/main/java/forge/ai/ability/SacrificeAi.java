@@ -3,6 +3,7 @@ package forge.ai.ability;
 import forge.ai.AiAbilityDecision;
 import forge.ai.AiPlayDecision;
 import forge.ai.PlaceholderTargetAi;
+import forge.ai.ComputerUtil;
 import forge.ai.ComputerUtilCard;
 import forge.ai.ComputerUtilCost;
 import forge.ai.SpellAbilityAi;
@@ -36,7 +37,7 @@ public class SacrificeAi extends SpellAbilityAi {
     public AiAbilityDecision chkDrawback(Player ai, SpellAbility sa) {
         // AI should only activate this during Human's turn
 
-        return sacrificeTgtAI(ai, sa, false);
+        return sacrificeTgtAI(ai, sa, sa.isTrigger() && !sa.isOptionalTrigger());
     }
 
     @Override
@@ -106,7 +107,7 @@ public class SacrificeAi extends SpellAbilityAi {
 
             // If the Human has at least half rounded up of the amount to be
             // sacrificed, cast the spell
-            if (!sa.isTrigger() && list.size() < half) {
+            if (list.size() < half) {
                 return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
             }
         }
@@ -116,7 +117,7 @@ public class SacrificeAi extends SpellAbilityAi {
         if (valid.equals("Self")) {
             // Self Sacrifice.
         } else if (defined.equals("Player") || targeted.equals("Player") || targeted.equals("Opponent")
-                || ((defined.equals("Player.Opponent") || defined.equals("Opponent")) && !sa.isTrigger())) {
+                || ((defined.equals("Player.Opponent") || defined.equals("Opponent")) && !mandatory)) {
             // is either "Defined$ Player.Opponent" or "Defined$ Opponent" obsolete?
 
             // If Sacrifice hits both players:
@@ -135,8 +136,20 @@ public class SacrificeAi extends SpellAbilityAi {
             // Since all of the cards have AI:RemoveDeck:All, I enabled 1 for 1
             // (or X for X) trades for special decks
             return humanList.size() >= amount ? new AiAbilityDecision(100, AiPlayDecision.WillPlay) : new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
-        } else if (defined.equals("You")) {
+        } else if (defined.equals("You") && !mandatory) {
             List<Card> computerList = CardLists.getValidCards(ai.getCardsIn(ZoneType.Battlefield), valid, sa.getActivatingPlayer(), source, sa);
+            final boolean hasSacCostPreference = source.hasSVar("AIPreference") && source.getSVar("AIPreference").contains("SacCost$");
+            final boolean isNarrowNonCreatureSacrifice = !computerList.isEmpty()
+                    && CardLists.getType(computerList, "Creature").isEmpty()
+                    && !valid.contains("Permanent");
+            // Reuse sacrifice-cost heuristics for explicit preferences and narrow noncreature sacrifice effects.
+            // Broad permanent sacrifice effects stay on the conservative fallback below.
+            if (hasSacCostPreference || isNarrowNonCreatureSacrifice) {
+                final Card preferredSacrifice = ComputerUtil.getCardPreference(ai, source, "SacCost", new CardCollection(computerList), sa);
+                if (preferredSacrifice != null && !preferredSacrifice.equals(source)) {
+                    return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+                }
+            }
             for (Card c : computerList) {
                 if ("Lethal".equals(aiLogic)) {
                     boolean isLethal = false;
@@ -158,7 +171,7 @@ public class SacrificeAi extends SpellAbilityAi {
                     }
                     return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
                 }
-                if (c.hasSVar("SacMe") || ComputerUtilCard.evaluateCreature(c) <= 135) {
+                if (c.hasSVar("SacMe") || (c.isCreature() && ComputerUtilCard.evaluateCreature(c) <= 135)) {
                     return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
                 }
             }
@@ -235,7 +248,8 @@ public class SacrificeAi extends SpellAbilityAi {
         final int limit = given.getCMC() + 1;
         final int giveUp = ComputerUtilCard.evaluateCreature(given);
         for (final Card c : top) {
-            if (c.isCreature() && c.getCMC() <= limit && ComputerUtilCard.evaluateCreature(c) > giveUp) {
+            if (c.isCreature() && c.getCMC() <= limit && ComputerUtilCard.evaluateCreature(c) > giveUp
+                    && !DigAi.legendIsAlreadyHere(ai, c, given)) {
                 return true;
             }
         }

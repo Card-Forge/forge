@@ -21,12 +21,16 @@ import forge.deck.Deck;
 import forge.deck.DeckGroup;
 import forge.deck.io.DeckGroupSerializer;
 import forge.deck.io.DeckStorage;
+import forge.gamemodes.quest.QuestController;
+import forge.item.PreconDeck;
 import forge.localinstance.properties.ForgeConstants;
 import forge.util.storage.IStorage;
 import forge.util.storage.StorageBase;
 import forge.util.storage.StorageImmediatelySerialized;
 
 import java.io.File;
+import java.util.Map;
+import java.util.TreeMap;
 
 /**
  * Holds editable maps of decks saved to disk. Adding or removing items to(from)
@@ -130,8 +134,13 @@ public class CardCollections {
     public IStorage<Deck> getCommanderPrecons() {
         if (commanderPrecons == null) {
             // Read-only: these ship with Forge, and saving one (a sleeve change, say) would rewrite the file in res
-            commanderPrecons = new StorageBase<>("Commander Precon decks",
-                    new DeckStorage(new File(ForgeConstants.COMMANDER_PRECON_DIR), ForgeConstants.QUEST_PRECON_DIR));
+            // The quest shop reads the same folder, so take the decks it built for us instead of reading it twice
+            final Map<String, Deck> decks = new TreeMap<>();
+            final IStorage<PreconDeck> precons = QuestController.getCommanderPrecons();
+            for (final String key : precons.getItemNames()) {
+                decks.put(key, QuestController.getCommanderPreconSelectorDeck(precons.get(key)));
+            }
+            commanderPrecons = new StorageBase<>("Commander Precon decks", ForgeConstants.COMMANDER_PRECON_DIR, decks);
         }
         return commanderPrecons;
     }

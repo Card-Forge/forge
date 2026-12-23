@@ -12,6 +12,7 @@ import forge.game.phase.PhaseType;
 import forge.game.player.PlayerView;
 import forge.game.spellability.SpellAbilityStackInstance;
 import forge.game.spellability.StackItemView;
+import forge.game.zone.ZoneType;
 import forge.gui.interfaces.IGuiGame;
 import forge.interfaces.IGameController;
 import forge.localinstance.properties.ForgeConstants;
@@ -25,6 +26,7 @@ import forge.player.PlayerControllerHuman;
 import forge.util.collect.FCollectionView;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -49,7 +51,7 @@ public class YieldController {
 
     /** Yield FPrefs synced per-PCH; enumerated here so the client snapshot includes every value, not just touched overrides.
      * Stored String-typed (see {@link forge.localinstance.properties.IPreferences}); consumers parse via {@link #getBoolPref}/{@link #getStringPref} according to the pref's expected type. */
-    private static final EnumSet<FPref> SYNCED_PREFS = EnumSet.of(
+    public static final Set<FPref> SYNCED_PREFS = Collections.unmodifiableSet(EnumSet.of(
             FPref.YIELD_INTERRUPT_ON_ATTACKERS,
             FPref.YIELD_INTERRUPT_ON_OPPONENT_SPELL,
             FPref.YIELD_INTERRUPT_ON_TARGETING,
@@ -68,7 +70,7 @@ public class YieldController {
             // Not yield prefs, but seeded the same way: the host runs preview scans on
             // the remote player's behalf and must use that client's highlight settings, not its own.
             FPref.UI_SHOW_ACTIONABLE_HIGHLIGHTS,
-            FPref.UI_SHOW_AUTOTAP_PREVIEW);
+            FPref.UI_SHOW_AUTOTAP_PREVIEW));
 
     private final PlayerControllerHuman owner;
 
@@ -85,8 +87,10 @@ public class YieldController {
 
     private final AutoYieldStore localStore = new AutoYieldStore();
     private final Map<PlayerView, EnumSet<PhaseType>> skipPhases = new HashMap<>();
+    private final Set<Integer> ignoredForAutoPass = new HashSet<>();
 
-    /** Populated only on the host's proxy of a remote player (via {@link #applyClientSeed} and {@link YieldUpdate.SetYieldPref} envelopes); local controllers always defer to FModel. Override wins, FModel is fallback. */
+    /** Populated on the host's proxy of a remote player (via {@link #applyClientSeed} and {@link YieldUpdate.SetYieldPref} envelopes), and by a client
+     * whose player's settings are not the ones in FModel. Override wins, FModel is fallback. */
     private final EnumMap<FPref, String> prefOverrides = new EnumMap<>(FPref.class);
 
     public YieldController(PlayerControllerHuman owner) {
@@ -116,6 +120,17 @@ public class YieldController {
         EnumSet<PhaseType> set = skipPhases.computeIfAbsent(turnPlayer, k -> EnumSet.noneOf(PhaseType.class));
         if (skip) set.add(phase);
         else set.remove(phase);
+    }
+
+    public synchronized boolean isIgnoredForAutoPass(int cardId) {
+        return ignoredForAutoPass.contains(cardId);
+    }
+    public synchronized Set<Integer> getIgnoredForAutoPass() {
+        return new HashSet<>(ignoredForAutoPass);
+    }
+    private synchronized void setIgnoredForAutoPass(int cardId, boolean ignored) {
+        if (ignored) ignoredForAutoPass.add(cardId);
+        else ignoredForAutoPass.remove(cardId);
     }
 
     public boolean autoPassUntilStackEmpty() {
@@ -160,6 +175,14 @@ public class YieldController {
         autoPassUntilMarker = null;
         hasLeftMarker = false;
         activationOnMarker = false;
+    }
+
+    /** True when {@code card} is in a zone that AvailableActions scans for {@code player}. */
+    public static boolean coversForAutoPass(PlayerView player, CardView card) {
+        final ZoneType zone = card.getZone();
+        if (player == null || zone == null) return false;
+        if (player.getFlashback().contains(card)) return true;
+        return (zone == ZoneType.Hand || zone == ZoneType.Battlefield) && player.equals(card.getController());
     }
 
     /** Click-site helper: true when priority is at or past {@code phase} on {@code phaseOwner}'s current turn. */
@@ -219,7 +242,7 @@ public class YieldController {
 
     /** True when the active auto-decision scope is per-ability (any tier above per-card/per-game). */
     public boolean isAbilityScope() {
-        return !ForgeConstants.AUTO_DECISION_PER_CARD.equals(FModel.getPreferences().getPref(FPref.UI_AUTO_DECISION_MODE));
+        return !ForgeConstants.AUTO_DECISION_PER_CARD.equals(getStringPref(FPref.UI_AUTO_DECISION_MODE));
     }
 
     /** Tier-aware user-initiated set. Returns the storage key (stripped if ability-scope) for wire propagation. */
@@ -249,12 +272,12 @@ public class YieldController {
         return owner == null || !owner.isRemoteClient();
     }
 
-    private static boolean activeModeIsInstall() {
-        return ForgeConstants.AUTO_DECISION_PER_ABILITY_INSTALL.equals(FModel.getPreferences().getPref(FPref.UI_AUTO_DECISION_MODE));
+    private boolean activeModeIsInstall() {
+        return ForgeConstants.AUTO_DECISION_PER_ABILITY_INSTALL.equals(getStringPref(FPref.UI_AUTO_DECISION_MODE));
     }
 
-    private static AutoYieldStore.Tier activeTier() {
-        String mode = FModel.getPreferences().getPref(FPref.UI_AUTO_DECISION_MODE);
+    private AutoYieldStore.Tier activeTier() {
+        String mode = getStringPref(FPref.UI_AUTO_DECISION_MODE);
         if (ForgeConstants.AUTO_DECISION_PER_CARD.equals(mode))            return AutoYieldStore.Tier.GAME;
         if (ForgeConstants.AUTO_DECISION_PER_ABILITY_SESSION.equals(mode)) return AutoYieldStore.Tier.SESSION;
         return AutoYieldStore.Tier.MATCH;
@@ -387,6 +410,8 @@ public class YieldController {
             return u.active();
         } else if (update instanceof YieldUpdate.CardAutoYield u) {
             activeStore().setYield(AutoYieldStore.Tier.GAME, u.cardKey(), u.active());
+        } else if (update instanceof YieldUpdate.IgnoreForAutoPass u) {
+            setIgnoredForAutoPass(u.cardId(), u.ignored());
         } else if (update instanceof YieldUpdate.TriggerDecision u) {
             activeStore().setTriggerDecision(AutoYieldStore.Tier.GAME, u.storageKey(), u.decision());
         } else if (update instanceof YieldUpdate.SetDisableYields u) {
@@ -449,12 +474,13 @@ public class YieldController {
         if (local != null && gui != null) gui.applyYieldUpdate(new YieldUpdate.SetAutoPassUntilEndOfTurn(local, false));
     }
 
-    /** Active yields as updates, to refill a client's empty cache after reconnect. */
+    /** Active yields and ignored cards as updates, to refill a client's empty cache after reconnect. */
     public synchronized List<YieldUpdate> activeYieldUpdates(PlayerView local) {
         List<YieldUpdate> updates = new ArrayList<>();
         if (autoPassUntilEOT) updates.add(new YieldUpdate.SetAutoPassUntilEndOfTurn(local, true));
         if (autoPassUntilStackEmpty) updates.add(new YieldUpdate.StackYield(local, true, stackYieldRespectsInterrupts));
         if (autoPassUntilMarker != null) updates.add(new YieldUpdate.SetMarker(autoPassUntilMarker.getPhaseOwner(), autoPassUntilMarker.getPhase(), false));
+        for (int cardId : ignoredForAutoPass) updates.add(new YieldUpdate.IgnoreForAutoPass(cardId, true));
         return updates;
     }
 
@@ -474,16 +500,27 @@ public class YieldController {
      * yield state or APINA on), clears everything. Otherwise turns APINA on. So one
      * key acts as both "stop any yielding" and "start auto-passing" depending on state.
      */
-    public static void toggleAutoPassOrStopAll(IGameController ctrl) {
+    public static void toggleAutoPassOrStopAll(IGameController ctrl, PlayerView local, IGuiGame gui) {
         if (ctrl == null) return;
         YieldController yc = ctrl.getYieldController();
         boolean apinaOn = FModel.getPreferences().getPrefBoolean(FPref.YIELD_AUTO_PASS_NO_ACTIONS);
         if (yc.isYieldActive() || apinaOn) {
-            yc.clearActiveYieldAndDispatch();
+            stopYielding(ctrl, local, gui);
             if (apinaOn) toggleAutoPassNoActions(ctrl);
         } else {
             toggleAutoPassNoActions(ctrl);
         }
+    }
+
+    /** Ends every running yield of {@code local} through the update path, which a netplay client sends on to the host. */
+    public static void stopYielding(IGameController ctrl, PlayerView local, IGuiGame gui) {
+        if (ctrl == null || local == null) return;
+        YieldController yc = ctrl.getYieldController();
+        if (yc.getAutoPassUntilMarker() != null) ctrl.sendYieldUpdate(new YieldUpdate.ClearMarker(local));
+        if (yc.autoPassUntilStackEmpty()) ctrl.sendYieldUpdate(new YieldUpdate.StackYield(local, false, false));
+        if (yc.autoPassUntilEndOfTurn()) ctrl.sendYieldUpdate(new YieldUpdate.SetAutoPassUntilEndOfTurn(local, false));
+        gui.refreshYieldUi(local);
+        gui.updateAutoPassPrompt();
     }
 
     /** Activate auto-pass-until-end-of-turn for {@code local} via the unified envelope path. */
