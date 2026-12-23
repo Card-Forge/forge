@@ -3,6 +3,8 @@ package forge.web.limited;
 import forge.card.CardRules;
 import forge.gamemodes.limited.CardRanker;
 import forge.item.PaperCard;
+import forge.model.FModel;
+import forge.web.WebGuiBase;
 import forge.web.deck.CardCatalog;
 import forge.web.images.Foil;
 import forge.web.protocol.PropertyJson;
@@ -12,14 +14,26 @@ import forge.web.protocol.ToBrowser.DraftLogLine;
 import forge.web.protocol.ToBrowser.DraftState;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.function.IntFunction;
+import java.util.stream.Collectors;
 
 /** The draft as the browser sees it. A step number identifies the pack in hand, so each pick names the exact pack it was made from. */
 final class DraftView {
     private int step;
     private volatile DraftState latest;
     private final List<DraftLogLine> log = new ArrayList<>();
+
+    /** The booster picture of the set most of these cards come from, or null when no set has at least half of them, as in a cube or a full card pool. */
+    static String boosterImageOf(final Collection<PaperCard> cards) {
+        return cards.stream().collect(Collectors.groupingBy(PaperCard::getEdition, Collectors.counting())).entrySet().stream()
+                .max(Map.Entry.comparingByValue())
+                .filter(e -> e.getValue() * 2 >= cards.size())
+                .map(e -> FModel.getMagicDb().getEditions().get(e.getKey()))
+                .map(WebGuiBase::boosterImage).orElse(null);
+    }
 
     /** Packs go to the next seat (1) in odd rounds and to the previous seat (-1) in even rounds, as in BoosterDraft.passPacks. round counts from 1, and 0 means before the first round. */
     static int passDirection(final int round) {

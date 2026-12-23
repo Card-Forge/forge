@@ -157,7 +157,7 @@ public final class EventSeat {
         if (type == GameType.Sealed) {
             final List<PaperCard> cards = pool.getAllCardsInASinglePool().toFlatList();
             // An online event does not record how many packs a sealed pool opened. A pack holds about 14 cards
-            session.tell(new PacksOpened(event.getProductDescription(), Math.max(1, Math.round(cards.size() / 14f)), WebGuiBase.boosterImageOf(cards)));
+            session.tell(new PacksOpened(event.getProductDescription(), Math.max(1, Math.round(cards.size() / 14f)), DraftView.boosterImageOf(cards)));
         }
         if (session.hosting()) {
             final IStorage<Deck> eventDecks = FModel.getDecks().getNetworkEventDecks();

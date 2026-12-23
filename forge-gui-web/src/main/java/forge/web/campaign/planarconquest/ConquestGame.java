@@ -1,4 +1,4 @@
-package forge.web.campaign.conquest;
+package forge.web.campaign.planarconquest;
 
 import com.google.common.collect.Lists;
 import com.google.common.primitives.Ints;
@@ -748,7 +748,7 @@ public final class ConquestGame implements Campaign {
     }
 
     private static void startBattle(final ConquestBattle battle, final Host host) {
-        host.startMatch("conquest", model().getName(), () -> FModel.getConquest().prepareBattle(battle, null), () -> FModel.getConquest().cancelBattle());
+        host.startMatch("planarconquest", model().getName(), () -> FModel.getConquest().prepareBattle(battle, null), () -> FModel.getConquest().cancelBattle());
     }
 
     /** A command to this conquest. save is the open save, or null when the command comes from the list of saves. */

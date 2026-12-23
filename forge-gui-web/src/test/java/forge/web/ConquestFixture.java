@@ -76,16 +76,6 @@ final class ConquestFixture {
         return data;
     }
 
-    /** A name that a test will create or rename a conquest to. Its folder is removed afterwards. */
-    static String expected() {
-        if (currentBefore == null) {
-            currentBefore = FModel.getConquestPreferences().getPref(CQPref.CURRENT_CONQUEST);
-        }
-        final String name = name();
-        junk.add(Path.of(ForgeConstants.CONQUEST_SAVE_DIR, name.replace(' ', '_')));
-        return name;
-    }
-
     /** Writes a save folder whose data cannot be read, and returns the name it would be listed under. */
     static String broken(final String xml) throws IOException {
         final String name = name();
@@ -94,21 +84,6 @@ final class ConquestFixture {
         Files.writeString(dir.resolve("data.xml"), xml);
         junk.add(dir);
         return name;
-    }
-
-    /** The first place on a plane whose event opens a secret plane, or null. */
-    static ConquestLocation portal(final ConquestPlane plane) {
-        for (int region = 0; region < plane.getRegions().size(); region++) {
-            for (int row = 0; row < plane.getRowsPerRegion(); row++) {
-                for (int col = 0; col < plane.getCols(); col++) {
-                    final ConquestLocation loc = new ConquestLocation(plane, region, row, col);
-                    if (loc.getEvent().getTemporaryUnlock() != null) {
-                        return loc;
-                    }
-                }
-            }
-        }
-        return null;
     }
 
     static void cleanUp() {

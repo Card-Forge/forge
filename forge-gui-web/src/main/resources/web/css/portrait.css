@@ -436,6 +436,8 @@ html[data-form="portrait"] {
      Its text runs over the middle of the art, so it takes the start page's fade, which darkens the card from the top. */
   .chooser-kinds .kind-card.plaque { flex-direction: column; align-items: stretch; padding-left: 0; --plaque-fade: initial; }
   .kind-main { justify-content: center; padding-left: 78px; }
+  /* The text stops short of a coming-soon ribbon, which crosses the card's right end */
+  .kind-card.soon .kind-main { padding-right: 76px; }
   /* Space under the last choice for the chat bar in the corner */
   #menu { padding-bottom: 64px; }
   /* A phone is too short to fix the links over the bottom of the page, so they come after the page content */

@@ -181,7 +181,7 @@ public final class OfflineLimited implements IHasForgeLog {
                 session.move(now, new Event(EventFormat.SEALED, name));
             }
             session.tell(OfflinePools.pools());
-            session.tell(new PacksOpened(null, 0, WebGuiBase.boosterImageOf(group.getHumanDeck().getAllCardsInASinglePool().toFlatList())));
+            session.tell(new PacksOpened(null, 0, DraftView.boosterImageOf(group.getHumanDeck().getAllCardsInASinglePool().toFlatList())));
             decks.openPool(group.getHumanDeck(), FModel.getDecks().getSealed(), GameType.Sealed, session.browser());
         });
     }

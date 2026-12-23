@@ -16,7 +16,7 @@ import { isPortrait } from '../form';
 
 /** The time the marker takes for one step, the same as mobile's token. */
 const STEP_MS = 500;
-/** When the counts go up after a win, and when the win animation ends. They match the .camp-map.won rules in conquest.css. */
+/** When the counts go up after a win, and when the win animation ends. They match the .camp-map.won rules in planarconquest.css. */
 const COUNT_MS = 2000;
 const WON_MS = 2600;
 const HOVER_W = 232;

@@ -17,7 +17,7 @@ import forge.util.LogSafe;
 import forge.util.storage.IStorage;
 import forge.web.campaign.Campaign;
 import forge.web.campaign.CampaignSession;
-import forge.web.campaign.conquest.ConquestGame;
+import forge.web.campaign.planarconquest.ConquestGame;
 import forge.web.deck.CardCatalog;
 import forge.web.deck.DeckCatalog;
 import forge.web.deck.DeckWorkspace;
@@ -211,7 +211,7 @@ public final class WebSession implements IHasForgeLog {
         this.limited = new OfflineLimited(this, ui, lobby, decks, local);
         this.eventSeat = new EventSeat(this, ui, lobby, decks, local, sessions::hostLobby, sessions::seatsChanged);
         this.table = new TableCommands(this, lobby, decks, limited, ui, sessions);
-        modes.put("conquest", new ConquestGame());
+        modes.put("planarconquest", new ConquestGame());
         this.campaigns = new CampaignSession(new CampaignHost(), modes);
     }
 

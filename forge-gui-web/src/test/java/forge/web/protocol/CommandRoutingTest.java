@@ -4,7 +4,7 @@ import com.google.gson.JsonObject;
 import forge.web.TableCommands;
 import forge.web.WebSession;
 import forge.web.campaign.CampaignSession;
-import forge.web.campaign.conquest.ConquestGame;
+import forge.web.campaign.planarconquest.ConquestGame;
 import forge.web.deck.DeckWorkspace;
 import forge.web.limited.OfflineLimited;
 import forge.web.match.WebGuiGame;

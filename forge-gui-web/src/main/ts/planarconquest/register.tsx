@@ -69,10 +69,10 @@ const ICON = <><circle cx="24" cy="24" r="11" /><ellipse cx="24" cy="24" rx="20"
 Object.assign(ui, { conquestTab: 'map', conquestOpened: {}, conquestWheel: '' });
 
 registerMode({
-  mode: 'conquest',
+  mode: 'planarconquest',
   fields: () => ({ conquestSaves: null, conquestOptions: null, ...NO_CONQUEST }),
   hello: (model, msg) => {
-    if (msg.campaign !== 'conquest') {
+    if (msg.campaign !== 'planarconquest') {
       Object.assign(model, NO_CONQUEST);
       ui.conquestTab = 'map';
       ui.conquestWheel = '';

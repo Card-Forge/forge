@@ -21,7 +21,7 @@
 .cq-banner.done span { color: var(--accent-2); font-weight: 700; }
 /* A banner or an empty place can be a disabled button. It is not dimmed. */
 button.cq-banner:disabled, button.cq-tile:disabled { opacity: 1; cursor: default; }
-/* Clicking the banner of any region except yours folds it back to its spine (conquest/map.tsx) */
+/* Clicking the banner of any region except yours folds it back to its spine (planarconquest/map.tsx) */
 button.cq-banner:not(:disabled):hover { filter: brightness(1.15); }
 button.cq-banner:not(:disabled):active { filter: brightness(.75); }
 
@@ -63,7 +63,7 @@ button.cq-banner:not(:disabled):active { filter: brightness(.75); }
 @keyframes cq-you-pulse { from { transform: scale(1); opacity: .9; } to { transform: scale(1.9); opacity: 0; } }
 .cq-you b { margin-top: -9px; font: 800 9.5px/1 system-ui, sans-serif; letter-spacing: .1em; text-transform: uppercase; padding: 3px 8px; border-radius: 999px; background: #fff; color: #0b0e14; box-shadow: 0 2px 6px #000a; }
 html[data-motion="reduced"] .cq-you::before { animation: none; opacity: 0; }
-/* A region the player opens or folds moves as an accordion (conquest/map.tsx). Everything after it slides along the road while it grows from its spine or shrinks back to one.
+/* A region the player opens or folds moves as an accordion (planarconquest/map.tsx). Everything after it slides along the road while it grows from its spine or shrinks back to one.
    An opened region's places then fade in step by step along the road. */
 .cq-trail-in.moving :is(.cq-banner, .cq-spine, .cq-you) { transition: left .38s cubic-bezier(.3,.7,.3,1); }
 .cq-trail-in.moving .cq-tie { transition: left .38s cubic-bezier(.3,.7,.3,1), width .38s cubic-bezier(.3,.7,.3,1); }
@@ -76,7 +76,7 @@ html[data-motion="reduced"] .cq-you::before { animation: none; opacity: 0; }
 @keyframes cq-arrive { from { opacity: 0; } }
 html[data-motion="reduced"] :is(.cq-banner.grow, .cq-banner.grow > *, .cq-spine.shrink, .cq-tile.arrive, .cq-tie.arrive) { animation: none; }
 html[data-motion="reduced"] .cq-trail-in.moving * { transition: none; }
-/* Win animation, played after the reward reveal closes (conquest/map.tsx). The won tile is stamped and new ties grow from it. Then the unlocked tiles fade in one by one, and the counts go up. */
+/* Win animation, played after the reward reveal closes (planarconquest/map.tsx). The won tile is stamped and new ties grow from it. Then the unlocked tiles fade in one by one, and the counts go up. */
 .camp-map.won .cq-tile.sealed { animation: cq-sealed .65s .3s ease-out; }
 @keyframes cq-sealed { 35% { transform: scale(1.08); filter: brightness(1.6); } }
 .cq-burst { position: absolute; z-index: 7; pointer-events: none; border-radius: 12px; border: 3px solid #f6d37a; box-shadow: 0 0 30px 6px #f2c34499, inset 0 0 20px #f2c34466; opacity: 0; animation: cq-burst .7s .3s cubic-bezier(.2,.7,.3,1); }
@@ -230,7 +230,7 @@ html[data-motion="reduced"] .cq-ae-card * { animation: none; }
 .cq-plane-art::before { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 35%, var(--surface) 100%); }
 .cq-plane-art h3 { position: relative; margin: 0; font: 700 26px/1.1 Georgia, "Times New Roman", serif; text-shadow: 0 2px 8px #000; }
 
-/* The setup ticket's buttons and the Random roll (conquest/new.tsx) */
+/* The setup ticket's buttons and the Random roll (planarconquest/new.tsx) */
 .ticket-foot .ticket-prefs { justify-self: center; display: flex; align-items: center; gap: 6px; background: none; border-color: transparent; color: var(--muted); font-size: 12.5px; }
 .ticket-foot .ticket-prefs:hover { color: var(--text); background: var(--surface-2); }
 .ticket-foot .ticket-prefs svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }

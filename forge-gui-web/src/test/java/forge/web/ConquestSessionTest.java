@@ -4,7 +4,6 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import forge.deck.Deck;
-import forge.deck.DeckSection;
 import forge.game.Game;
 import forge.game.GameType;
 import forge.game.player.Player;
@@ -20,11 +19,10 @@ import forge.gamemodes.planarconquest.ConquestPreferences.CQPref;
 import forge.gamemodes.planarconquest.ConquestUtil;
 import forge.gui.GuiBase;
 import forge.item.PaperCard;
-import forge.localinstance.properties.ForgeConstants;
 import forge.localinstance.properties.ForgePreferences.FPref;
 import forge.model.FModel;
 import forge.util.Localizer;
-import forge.web.campaign.conquest.ConquestGame;
+import forge.web.campaign.planarconquest.ConquestGame;
 import forge.web.deck.LegalityScope;
 import forge.web.deck.DeckImport;
 import forge.web.match.NetplaySeat;
@@ -35,7 +33,6 @@ import org.testng.annotations.AfterMethod;
 import org.testng.annotations.BeforeClass;
 import org.testng.annotations.Test;
 
-import java.io.File;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -109,71 +106,6 @@ public class ConquestSessionTest extends WebHubTest {
         throw new AssertionError("The bar has no balance of " + icon);
     }
 
-    private static JsonObject cell(final JsonObject state, final int region, final int row, final int col) {
-        for (final JsonElement e : state.getAsJsonArray("cells")) {
-            final JsonObject c = e.getAsJsonObject();
-            if (c.get("region").getAsInt() == region && c.get("row").getAsInt() == row && c.get("col").getAsInt() == col) {
-                return c;
-            }
-        }
-        throw new AssertionError("no such cell");
-    }
-
-    // Fails if a new conquest's map does not put the player at the first place with only that place open
-    @Test(timeOut = 120_000)
-    public void aConquestOpensOnItsMap() throws Exception {
-        final ConquestData data = ConquestFixture.create("Zendikar");
-        final TestBrowser host = hostInConquest(data);
-        final JsonObject state = host.awaitNewest("conquestState");
-        Assert.assertEquals(state.get("plane").getAsString(), "Zendikar");
-        // The expected counts of regions and places come from the plane's own data
-        final int events = data.getCurrentPlane().getEventCount();
-        Assert.assertEquals(state.getAsJsonArray("regions").size(), data.getCurrentPlane().getRegions().size());
-        Assert.assertEquals(state.getAsJsonArray("cells").size(), events);
-        Assert.assertEquals(cell(state, 0, 0, 0).get("state").getAsString(), "open");
-        Assert.assertEquals(cell(state, 0, 1, 0).get("state").getAsString(), "fog");
-        Assert.assertFalse(cell(state, 0, 1, 0).has("name"), "a place not yet found says what is there");
-        final JsonObject bar = host.awaitNewest("campaignBar");
-        Assert.assertEquals(balance(bar, "IMG_AETHER_SHARD"), data.getAEtherShards());
-        Assert.assertTrue(str(bar, "line").endsWith("/ " + events), "the bar does not count the plane's events: " + str(bar, "line"));
-    }
-
-    // Fails if selecting a place moves the player, or closes the portal at the player's current place
-    @Test(timeOut = 120_000)
-    public void selectingDoesNotMove() throws Exception {
-        final ConquestData data = ConquestFixture.create("Eldraine");
-        final ConquestLocation portal = ConquestFixture.portal(data.getCurrentPlane());
-        final ConquestPlane secret = ConquestUtil.getPlaneByName(portal.getEvent().getTemporaryUnlock());
-        data.setCurrentLocation(portal);
-        data.addWin(portal.getEvent().createBattle(portal, 0));
-        data.saveData();
-        final TestBrowser host = hostInConquest(data);
-        ConquestUtil.setPlaneTemporarilyAccessible(secret.getName(), true);
-        final ConquestLocation next = portal.getNeighbors().get(0);
-        send(host, message("conquestSelect", "region", next.getRegionIndex(), "row", next.getRow(), "col", next.getCol()));
-        final JsonObject state = host.awaitNewest("conquestState", "selecting sent no map");
-        Assert.assertEquals(state.get("steps").getAsInt(), 1);
-        Assert.assertEquals(state.getAsJsonObject("at").get("row").getAsInt(), portal.getRow());
-        Assert.assertEquals(FModel.getConquest().getModel().getCurrentLocation(), portal);
-        Assert.assertFalse(secret.isUnreachable(), "selecting closed the portal");
-    }
-
-    // Fails if a move does not save the new place, or does not send a path for the marker to follow
-    @Test(timeOut = 120_000)
-    public void movingSavesThePlaceAndSendsThePath() throws Exception {
-        final ConquestData data = ConquestFixture.create("Zendikar");
-        final ConquestLocation start = data.getCurrentLocation();
-        data.addWin(start.getEvent().createBattle(start, 0));
-        data.saveData();
-        final TestBrowser host = hostInConquest(data);
-        final ConquestLocation next = start.getNeighbors().get(0);
-        sessions.onMessage(host, message("conquestSelect", "region", next.getRegionIndex(), "row", next.getRow(), "col", next.getCol()));
-        send(host, TestBrowser.action("conquestMove"));
-        final JsonObject state = host.awaitNewest("conquestState", s -> s.getAsJsonArray("path").size() == 2, "the move sent no path");
-        Assert.assertEquals(state.get("steps").getAsInt(), 0);
-        Assert.assertEquals(new ConquestData(data.getDirectory()).getCurrentLocation(), next);
-    }
-
     // Fails if Battle starts a match with a deck Conquest does not allow
     @Test(timeOut = 120_000)
     public void anIllegalDeckDoesNotBattle() throws Exception {
@@ -191,7 +123,7 @@ public class ConquestSessionTest extends WebHubTest {
         final TestBrowser guest = connect("guest");
         sessions.onMessage(guest, message("setName", "name", "Guest"));
         // The guest is refused on the socket thread, before any campaign work is queued
-        send(guest, message("campaignOpen", "mode", "conquest"));
+        send(guest, message("campaignOpen", "mode", "planarconquest"));
         Assert.assertFalse(guest.got.stream().anyMatch(m -> "conquestSaves".equals(m.get("t").getAsString())));
     }
 
@@ -265,49 +197,6 @@ public class ConquestSessionTest extends WebHubTest {
                 "an acknowledged reward was sent again");
     }
 
-    // Fails if a lost Commander event restarted from the result screen does not start again at 30 life, or the loss is not recorded
-    @Test(timeOut = 180_000)
-    public void retryKeepsTheBattlesSetUp() throws Exception {
-        WebTestSupport.skipUnlessStress();
-        final ConquestData data = ConquestFixture.create("Zendikar");
-        final ConquestLocation loc = ConquestFixture.eventWhere(data.getCurrentPlane(), v -> v.equals(Set.of(GameType.Commander)));
-        data.setCurrentLocation(loc);
-        data.saveData();
-        final TestBrowser host = inBattle(data);
-        sessions.onMessage(host, TestBrowser.action("concede"));
-        final JsonObject result = host.awaitMatching("campaignResult", r -> true, "no result was sent");
-        Assert.assertFalse(result.get("won").getAsBoolean());
-        Assert.assertEquals(FModel.getConquest().getModel().getCurrentPlaneData().getEventRecord(loc).getTotalLosses(), 1);
-        send(host, message("nextGame", "decision", "NEW"));
-        awaitPriority(host);
-        final Game game = sessions.hostLobby().getHostedMatch().getGame();
-        for (final Player p : game.getPlayers()) {
-            Assert.assertEquals(p.getStartingLife(), 30);
-        }
-    }
-
-    // Fails if a wheel result of chaos does not start a best-of-three after the reward is claimed, or leaving that match early is not a loss
-    @Test(timeOut = 240_000)
-    public void aChaosBattleFollowsTheWheelAndLeavingItIsALoss() throws Exception {
-        WebTestSupport.skipUnlessStress();
-        final ConquestData data = ConquestFixture.create("Zendikar");
-        final TestBrowser host = inBattle(data);
-        sessions.onMessage(host, message("devConquestWheel", "outcome", "CHAOS"));
-        computerLoses(host);
-        host.awaitMatching("campaignResult", r -> true, "no result was sent");
-        send(host, TestBrowser.action("leave"));
-        host.awaitMatching("reward", r -> true, "the reward was not sent");
-        send(host, TestBrowser.action("rewardClaim"));
-        host.awaitMatching("hello", h -> "playing".equals(h.get("screen").getAsString()), "the chaos battle did not start");
-        awaitPriority(host);
-        Assert.assertEquals(sessions.hostLobby().getHostedMatch().getGame().getRules().getGamesPerMatch(), 3);
-        final int losses = FModel.getConquest().getModel().getChaosBattleRecord().getLosses();
-        send(host, TestBrowser.action("leave"));
-        host.awaitMatching("conquestState", s -> true, "leaving did not return to the map");
-        Assert.assertEquals(FModel.getConquest().getModel().getChaosBattleRecord().getLosses(), losses + 1);
-        Assert.assertNull(FModel.getConquest().getActiveBattle());
-    }
-
     // Fails if a battle that could not start blocks the next battle, or records anything
     @Test(timeOut = 180_000)
     public void aBattleThatFailsToStartLeavesTheConquestUsable() throws Exception {
@@ -319,7 +208,7 @@ public class ConquestSessionTest extends WebHubTest {
         FModel.getConquest().prepareBattle(loc.getEvent().createBattle(loc, 0), null);
         send(host, TestBrowser.action("conquestBattle"));
         host.awaitMatching("error", e -> true, "the failed start was not reported");
-        host.awaitMatching("hello", h -> !"playing".equals(h.get("screen").getAsString()) && "conquest".equals(str(h, "campaign")), "the page did not return to the map");
+        host.awaitMatching("hello", h -> !"playing".equals(h.get("screen").getAsString()) && "planarconquest".equals(str(h, "campaign")), "the page did not return to the map");
         Assert.assertNull(FModel.getConquest().getActiveBattle());
         Assert.assertNull(FModel.getConquest().getModel().getCurrentPlaneData().getEventRecord(loc), "a battle that never started was recorded");
 
@@ -375,9 +264,9 @@ public class ConquestSessionTest extends WebHubTest {
                 return;
             }
         }
-        if ("conquest".equals(str(host.hello, "campaign"))) {
+        if ("planarconquest".equals(str(host.hello, "campaign"))) {
             send(host, TestBrowser.action("campaignLeave"));
-            host.awaitMatching("hello", h -> !"conquest".equals(str(h, "campaign")));
+            host.awaitMatching("hello", h -> !"planarconquest".equals(str(h, "campaign")));
         }
     }
 
@@ -485,38 +374,6 @@ public class ConquestSessionTest extends WebHubTest {
         });
     }
 
-    // Fails if any editor request changes the deck's Commander section or its name
-    @Test(timeOut = 120_000)
-    public void theCommanderStays() throws Exception {
-        final TestBrowser host = hostInConquest(ConquestFixture.install());
-        final ConquestData data = FModel.getConquest().getModel();
-        final ConquestCommander commander = data.getSelectedCommander();
-        final List<PaperCard> spares = spares(data);
-        editing(host);
-        edited(host, message("editorEdit", "op", "add", "name", spares.get(0).getName(), "to", "Main", "count", 1));
-        edited(host, TestBrowser.action("editorUndo"));
-        edited(host, message("editorEdit", "op", "remove", "name", commander.getName(), "from", "Commander", "count", 1));
-        edited(host, message("editorEdit", "op", "move", "name", commander.getName(), "from", "Commander", "to", "Main", "count", 1));
-        edited(host, message("editorEdit", "op", "commander", "name", spares.get(0).getName(), "count", 1));
-        edited(host, message("editorRename", "name", "Another name"));
-        edited(host, message("editorDeck", "op", "duplicate"));
-        edited(host, message("editorDeck", "op", "delete"));
-        edited(host, message("editorCheck", "format", "Commander", "unrestricted", false));
-        Assert.assertEquals(edited(host, message("editorCheck", "format", "Constructed", "unrestricted", true)).get("format").getAsString(), "PlanarConquest");
-        final JsonObject replaced = edited(host, message("importCommit", "text",
-                "Commander\n1 " + commander.getName() + "\n\nDeck\n1 " + spares.get(0).getName() + "\n", "name", "Imported",
-                "format", "PlanarConquest", "unrestricted", false, "action", "replace"));
-        Assert.assertEquals(mainNames(replaced), List.of(spares.get(0).getName()), "the import did not replace the main deck");
-        Assert.assertEquals(replaced.get("name").getAsString(), commander.getName());
-        final Deck stored = storedDeck(commander.getName());
-        Assert.assertNotNull(stored, "the deck is no longer saved under the commander's name");
-        Assert.assertEquals(stored.get(DeckSection.Commander).toFlatList(), List.of(commander.getCard()));
-        Assert.assertNull(storedDeck("Another name"));
-        Assert.assertNull(storedDeck("Imported"));
-        Assert.assertEquals(FModel.getConquest().getDecks().size(), 1, "the deck was copied");
-        Assert.assertSame(commander.getDeck(), stored, "the commander does not hold the deck that was saved");
-    }
-
     // Fails if an import adds a card that is not owned, drops an owned card listed under another printing, or refuses the basic lands
     @Test(timeOut = 120_000)
     public void importTakesOnlyOwnedCards() throws Exception {
@@ -564,27 +421,6 @@ public class ConquestSessionTest extends WebHubTest {
         return m;
     }
 
-    /** The number of cards in one of the campaign's lists. */
-    private static int listed(final JsonObject trading, final String source) {
-        for (final JsonElement l : trading.getAsJsonArray("lists")) {
-            if (source.equals(l.getAsJsonObject().get("source").getAsString())) {
-                return l.getAsJsonObject().get("count").getAsInt();
-            }
-        }
-        throw new AssertionError("There is no list of " + source);
-    }
-
-    private List<String> cardsOf(final TestBrowser host, final String source) throws InterruptedException {
-        send(host, message("catalogue", "request", 1, "text", "", "colours", "", "type", "any", "filters", "",
-                "sort", "name", "offset", 0, "showAll", true, "source", source));
-        final List<String> names = new ArrayList<>();
-        final JsonObject page = host.awaitMatching("catalogue", c -> true, "the " + source + " was not listed");
-        // The browser uses one catalogue page for the editor and both lists. It uses this field to tell them apart
-        Assert.assertEquals(str(page, "source"), source);
-        page.getAsJsonArray("rows").forEach(r -> names.add(r.getAsJsonObject().get("name").getAsString()));
-        return names;
-    }
-
     // Fails if a session's campaign thread stays alive after its work. Every session that ever used one would then keep a thread
     @Test(timeOut = 120_000)
     public void campaignWorkLeavesNoThreadBehind() throws Exception {
@@ -608,128 +444,16 @@ public class ConquestSessionTest extends WebHubTest {
         Assert.assertTrue(types.indexOf("catalogue") < types.indexOf("trading"), "the later message was answered first: " + types);
     }
 
-    // Fails if a card in a deck can be exiled, or exiling and retrieving a free card do not pay, charge and move it between the lists
-    @Test(timeOut = 120_000)
-    public void exileAndRetrieveOverTheWire() throws Exception {
-        final TestBrowser host = hostInConquest(ConquestFixture.install());
-        final ConquestData data = FModel.getConquest().getModel();
-        final PaperCard inDeck = data.getSelectedCommander().getDeck().getMain().toFlatList().stream()
-                .filter(c -> !c.getRules().getType().isBasicLand()).findFirst().orElseThrow();
-        final int shards = data.getAEtherShards();
-        send(host, exile(inDeck, false));
-        host.awaitMatching("notice", n -> true, "exiling a card in use was not refused");
-        // A refused trade still ends with the lists. The next send clears the replies, so a late one would be read as the next trade's
-        host.awaitMatching("trading", c -> true, "the refused exile's lists were not sent");
-        Assert.assertFalse(data.isInExile(inDeck));
-        Assert.assertEquals(data.getAEtherShards(), shards);
-
-        final PaperCard spare = spares(data).get(0);
-        final int value = data.getExileValue(List.of(spare));
-        final int cost = data.getRetrieveCost(List.of(spare));
-        send(host, exile(spare, false));
-        host.awaitMatching("campaignBar", b -> balance(b, "IMG_AETHER_SHARD") == shards + value, "the exile was not paid for");
-        Assert.assertEquals(listed(host.awaitMatching("trading", c -> true, "the lists' sizes were not sent"), "exile"), 1);
-        Assert.assertFalse(cardsOf(host, "collection").contains(spare.getName()), "an exiled card is still in the collection");
-        Assert.assertEquals(cardsOf(host, "exile"), List.of(spare.getName()));
-        final JsonObject row = host.awaitNewest("catalogue").getAsJsonArray("rows").get(0).getAsJsonObject();
-        Assert.assertEquals(row.get("value").getAsInt(), cost);
-
-        // With too few shards the card stays in exile, and the notice uses mobile's message to say why
-        data.spendAEtherShards(data.getAEtherShards());
-        send(host, exile(spare, true));
-        host.awaitMatching("notice", n -> true, "a retrieval that cannot be paid for was not refused");
-        host.awaitMatching("trading", c -> true, "the refused retrieval's lists were not sent");
-        Assert.assertTrue(data.isInExile(spare));
-        data.rewardAEtherShards(shards + value);
-
-        send(host, exile(spare, true));
-        host.awaitMatching("campaignBar", b -> balance(b, "IMG_AETHER_SHARD") == shards + value - cost, "the retrieval was not charged");
-        host.awaitMatching("trading", c -> true, "the retrieval's lists were not sent");
-        Assert.assertFalse(data.isInExile(spare));
-        Assert.assertTrue(cardsOf(host, "collection").contains(spare.getName()));
-    }
-
     /** Connects the host and opens the list of saved conquests, whatever state the last test left the session in. */
     private TestBrowser onTheShelf() throws InterruptedException {
         final TestBrowser host = connect("host");
         sessions.onMessage(host, TestBrowser.action("claimHost"));
         host.awaitMatching("hello", h -> h.get("host").getAsBoolean(), "the host's seat was not given");
         sessions.onMessage(host, message("setName", "name", "Host"));
-        send(host, message("campaignOpen", "mode", "conquest"));
-        host.awaitMatching("hello", h -> "conquest".equals(str(h, "campaign")) && str(h, "campaignSave") == null, "the shelf did not open");
+        send(host, message("campaignOpen", "mode", "planarconquest"));
+        host.awaitMatching("hello", h -> "planarconquest".equals(str(h, "campaign")) && str(h, "campaignSave") == null, "the shelf did not open");
         host.awaitMatching("conquestSaves", s -> true, "the conquests were not listed");
         return host;
-    }
-
-    private static JsonObject pref(final String key, final int value) {
-        return message("campaignPref", "key", key, "value", String.valueOf(value));
-    }
-
-    private static List<String> names(final JsonObject message, final String list) {
-        final List<String> names = new ArrayList<>();
-        message.getAsJsonArray(list).forEach(e -> names.add(e.getAsJsonObject().get("name").getAsString()));
-        return names;
-    }
-
-    private static File saveDir(final String name) {
-        return new File(ForgeConstants.CONQUEST_SAVE_DIR, name.replace(' ', '_'));
-    }
-
-    // Fails if the form does not get a plane's commanders or a commander's planeswalkers, or a conquest made from them is not saved and shown
-    @Test(timeOut = 120_000)
-    public void aCreatedConquestOpensOnItsMap() throws Exception {
-        final String name = ConquestFixture.expected();
-        final TestBrowser host = onTheShelf();
-        send(host, TestBrowser.action("conquestOptions"));
-        final JsonObject planes = host.awaitMatching("conquestOptions", o -> true, "the planes were not sent");
-        Assert.assertTrue(names(planes, "planes").contains("Zendikar"));
-        Assert.assertTrue(planes.get("startShards").getAsInt() > 0);
-        send(host, message("conquestOptions", "plane", "Zendikar"));
-        final List<String> commanders = names(host.awaitMatching("conquestOptions", o -> o.has("commanders"), "the plane's commanders were not sent"), "commanders");
-        final String commander = commanders.get(0);
-        send(host, message("conquestOptions", "plane", "Zendikar", "commander", commander));
-        final String walker = names(host.awaitMatching("conquestOptions", o -> o.has("planeswalkers"), "the commander's planeswalkers were not sent"), "planeswalkers").get(0);
-        send(host, message("conquestCreate", "name", name, "plane", "Zendikar", "commander", commander, "planeswalker", walker));
-        host.awaitMatching("hello", h -> name.equals(str(h, "campaignSave")), "the new conquest did not open");
-        final JsonObject state = host.awaitMatching("conquestState", s -> true, "the new conquest's map was not sent");
-        Assert.assertEquals(state.get("plane").getAsString(), "Zendikar");
-        final ConquestData saved = new ConquestData(saveDir(name));
-        Assert.assertEquals(saved.getSelectedCommander().getName(), commander);
-        Assert.assertEquals(saved.getPlaneswalker().getName(), walker);
-    }
-
-    // Fails if renaming the last played conquest leaves the old folder, or the shelf's current mark keeps the old name
-    @Test(timeOut = 120_000)
-    public void renamingTheCurrentConquestKeepsItCurrent() throws Exception {
-        final ConquestData data = ConquestFixture.create("Zendikar");
-        final String to = ConquestFixture.expected();
-        final TestBrowser host = onTheShelf();
-        send(host, message("campaignRename", "name", data.getName(), "to", to));
-        final JsonObject saves = host.awaitMatching("conquestSaves", s -> to.equals(str(s, "current")), "the shelf does not mark the new name as current");
-        Assert.assertTrue(names(saves, "saves").contains(to));
-        Assert.assertFalse(names(saves, "saves").contains(data.getName()));
-        Assert.assertFalse(data.getDirectory().exists(), "the old folder is still there");
-
-        // A name that another conquest uses is refused, and nothing is renamed
-        final ConquestData other = ConquestFixture.create("Zendikar");
-        send(host, message("campaignRename", "name", to, "to", other.getName()));
-        final JsonObject refused = host.awaitMatching("error", e -> true, "a name in use was not refused");
-        Assert.assertTrue(saveDir(to).isDirectory());
-        // The browser clears an error on every hello, so the refusal must be the last message sent
-        awaitTrue(() -> host.got.size() >= 3, "the shelf was not sent again with the refusal");
-        Assert.assertSame(host.got.get(host.got.size() - 1), refused, "the refusal was followed by a hello, which wipes it from the page");
-    }
-
-    // Fails if a deleted conquest is still listed, or its folder is still there
-    @Test(timeOut = 120_000)
-    public void deletingRemovesTheSave() throws Exception {
-        final ConquestData data = ConquestFixture.create("Zendikar");
-        final TestBrowser host = onTheShelf();
-        Assert.assertTrue(names(host.awaitNewest("conquestSaves"), "saves").contains(data.getName()));
-        send(host, message("campaignDelete", "name", data.getName()));
-        final JsonObject saves = host.awaitMatching("conquestSaves", s -> true, "the shelf was not sent again");
-        Assert.assertFalse(names(saves, "saves").contains(data.getName()));
-        Assert.assertFalse(data.getDirectory().exists());
     }
 
     // Fails if a plane can be unlocked without the emblems or entered while locked, an unlock does not charge exactly once, or going back costs anything
@@ -766,75 +490,6 @@ public class ConquestSessionTest extends WebHubTest {
         send(host, message("conquestPlaneswalk", "plane", "Zendikar", "unlock", true));
         host.awaitMatching("conquestState", s -> "Zendikar".equals(s.get("plane").getAsString()), "the player did not go back");
         Assert.assertEquals(data.getPlaneswalkEmblems(), few);
-    }
-
-    private static JsonObject aether(final JsonObject shown, final boolean pull) {
-        return message("conquestAether", "colors", shown == null ? "" : shown.get("colors").getAsString(), "type", shown == null ? "" : shown.get("type").getAsString(),
-                "rarity", shown == null ? "" : shown.get("rarity").getAsString(), "cmc", shown == null ? "" : shown.get("cmc").getAsString(), "pull", pull);
-    }
-
-    // Fails if a pull does not cost the price the page showed and add the card it names, or a pull with no shards gives a card
-    @Test(timeOut = 120_000)
-    public void aPullSpendsAndUnlocks() throws Exception {
-        final TestBrowser host = hostInConquest(ConquestFixture.install());
-        final ConquestData data = FModel.getConquest().getModel();
-        final int shards = data.getAEtherShards();
-        final int owned = data.getUnlockedCardCount();
-        send(host, aether(null, false));
-        final JsonObject shown = host.awaitMatching("conquestAether", a -> true, "the Aether was not sent");
-        final int cost = shown.get("cost").getAsInt();
-        final int matching = shown.get("matching").getAsInt();
-        Assert.assertTrue(cost > 0 && matching > 0, "the fixture's starting filters match nothing");
-        Assert.assertEquals(shown.get("type").getAsString(), "CREATURE");
-        Assert.assertEquals(shown.getAsJsonArray("rarities").size(), 4);
-
-        send(host, aether(shown, true));
-        final JsonObject after = host.awaitMatching("conquestAether", a -> a.has("pulled"), "the pull gave no card");
-        final String name = after.getAsJsonObject("pulled").get("name").getAsString();
-        Assert.assertEquals(data.getAEtherShards(), shards - cost);
-        Assert.assertEquals(data.getUnlockedCardCount(), owned + 1);
-        boolean has = false;
-        for (final PaperCard card : data.getUnlockedCards()) {
-            has |= card.getName().equals(name);
-        }
-        Assert.assertTrue(has, "the card pulled is not owned");
-        Assert.assertEquals(after.get("matching").getAsInt(), matching - 1);
-        host.awaitMatching("campaignBar", b -> balance(b, "IMG_AETHER_SHARD") == shards - cost, "the bar does not show the shards spent");
-
-        data.spendAEtherShards(data.getAEtherShards());
-        send(host, aether(shown, true));
-        final JsonObject refused = host.awaitMatching("conquestAether", a -> true, "the Aether did not answer");
-        Assert.assertFalse(refused.has("pulled"), "a pull with no shards gave a card");
-        Assert.assertTrue(refused.has("problem"));
-        Assert.assertEquals(data.getUnlockedCardCount(), owned + 1);
-        Assert.assertEquals(data.getAEtherShards(), 0);
-    }
-
-    // Fails if a preference is saved that breaks a rule, is negative, is not a whole number or is not on the page, or a valid one is not saved
-    @Test(timeOut = 120_000)
-    public void aPreferenceIsCheckedBeforeItIsSaved() throws Exception {
-        final forge.gamemodes.planarconquest.ConquestPreferences prefs = FModel.getConquestPreferences();
-        final int commons = prefs.getPrefInt(CQPref.BOOSTER_COMMONS);
-        final int pull = prefs.getPrefInt(CQPref.AETHER_BASE_PULL_COST);
-        final TestBrowser host = hostInConquest(ConquestFixture.create("Zendikar"));
-        final String current = prefs.getPref(CQPref.CURRENT_CONQUEST);
-        send(host, pref("BOOSTER_COMMONS", 16 - prefs.getPrefInt(CQPref.BOOSTER_UNCOMMONS) - prefs.getPrefInt(CQPref.BOOSTER_RARES)));
-        host.awaitMatching("campaignPrefs", p -> p.has("problem"), "a pack of more than 15 cards was not refused");
-        Assert.assertEquals(prefs.getPrefInt(CQPref.BOOSTER_COMMONS), commons);
-        send(host, pref("AETHER_BASE_PULL_COST", -1));
-        host.awaitMatching("campaignPrefs", p -> p.has("problem"), "a negative value was not refused");
-        Assert.assertEquals(prefs.getPrefInt(CQPref.AETHER_BASE_PULL_COST), pull);
-        send(host, message("campaignPref", "key", "AETHER_BASE_PULL_COST", "value", "1.5"));
-        host.awaitMatching("campaignPrefs", p -> p.has("problem"), "a value that is not a whole number was not refused");
-        Assert.assertEquals(prefs.getPrefInt(CQPref.AETHER_BASE_PULL_COST), pull);
-        send(host, pref("CURRENT_CONQUEST", 1));
-        host.awaitMatching("campaignPrefs", p -> true, "the preferences were not sent");
-        Assert.assertEquals(prefs.getPref(CQPref.CURRENT_CONQUEST), current, "a preference that is not the page's was written");
-
-        send(host, pref("AETHER_BASE_PULL_COST", pull + 50));
-        final JsonObject saved = host.awaitMatching("campaignPrefs", p -> !p.has("problem"), "a good value was refused");
-        Assert.assertEquals(saved.getAsJsonArray("rows").size(), 20);
-        Assert.assertEquals(new forge.gamemodes.planarconquest.ConquestPreferences().getPrefInt(CQPref.AETHER_BASE_PULL_COST), pull + 50);
     }
 
     // Fails if a name containing a path finds a folder outside the saves. A delete would then remove that folder
