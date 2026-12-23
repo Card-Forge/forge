@@ -72,7 +72,6 @@ public class InputPassPriority extends InputSyncronizedBase {
 
     public InputPassPriority(final PlayerControllerHuman controller) {
         super(controller);
-        refreshAbilities();
     }
 
     /** Enumerating abilities touches the game, so call this on the game thread or while it is parked on this input. */
@@ -100,7 +99,7 @@ public class InputPassPriority extends InputSyncronizedBase {
         }
     }
 
-    /** Asks the priority question. A yield suggestion is the yield layer's, sent just before the question. */
+    /** Asks the priority question from the game as it is now, so showing this input again after a cheat asks it afresh. A yield suggestion is the yield layer's, sent just before the question. */
     @Override
     public final void showMessage() {
         chosenSa = null;
@@ -113,6 +112,7 @@ public class InputPassPriority extends InputSyncronizedBase {
         final Player player = getController().getPlayer();
         // The phase cannot end while the stack holds something, so no mana is lost by passing then
         final boolean losesMana = game.getStack().isEmpty() && player.getManaPool().willManaBeLostAtEndOfPhase();
+        refreshAbilities();
         question = new Question.Priority(getController().getInputProxy().nextQuestionId(), getOwner(), abilitiesByCard,
                 getController().canUndoLastAction(), game.getUndoManager().undosLeft(),
                 losesMana, losesMana && player.getManaPool().hasBurn());

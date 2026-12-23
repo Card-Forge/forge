@@ -42,11 +42,16 @@ final class TestMatch {
 
     /** Applies the state on the game thread and waits until the cards are placed. */
     static void apply(final GameState state, final Game game) throws InterruptedException {
-        final CountDownLatch placed = new CountDownLatch(1);
+        onGameThread(game, () -> state.applyToGame(game));
+    }
+
+    /** Runs the change on the game thread and waits until it is done. */
+    static void onGameThread(final Game game, final Runnable change) throws InterruptedException {
+        final CountDownLatch done = new CountDownLatch(1);
         game.getAction().invoke(() -> {
-            state.applyToGame(game);
-            placed.countDown();
+            change.run();
+            done.countDown();
         });
-        Assert.assertTrue(placed.await(30, TimeUnit.SECONDS), "the game never placed the cards");
+        Assert.assertTrue(done.await(30, TimeUnit.SECONDS), "the game never made the change");
     }
 }

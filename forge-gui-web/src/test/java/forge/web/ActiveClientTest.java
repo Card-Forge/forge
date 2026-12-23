@@ -12,6 +12,7 @@ import forge.game.phase.PhaseType;
 import forge.game.player.Player;
 import forge.game.zone.ZoneType;
 import forge.gamemodes.net.DeltaPacket;
+import forge.player.PlayerControllerHuman;
 import forge.web.match.MatchProbe;
 import forge.web.match.WebGuiGame;
 import org.testng.Assert;
@@ -46,8 +47,9 @@ public class ActiveClientTest {
         final boolean webFirst = WebTestSupport.isWebSeat(game.getPlayers().get(0));
         final String web = webFirst ? "human" : "ai";
         final String ai = webFirst ? "ai" : "human";
-        final GameState state = new GameState();
-        state.parse(List.of(
+        final PlayerControllerHuman seat = (PlayerControllerHuman) game.getPlayers().get(webFirst ? 0 : 1).getController();
+        // Through the dev-mode cheat a player uses, which asks a pending priority question again
+        final List<String> lines = List.of(
                 "activeplayer=" + web,
                 "activephase=MAIN1",
                 "removesummoningsickness=true",
@@ -58,8 +60,8 @@ public class ActiveClientTest {
                 ai + "life=20",
                 ai + "hand=" + aiHand,
                 ai + "battlefield=" + aiBattlefield,
-                ai + "library=Forest;Forest;Forest;Forest;Forest"));
-        TestMatch.apply(state, game);
+                ai + "library=Forest;Forest;Forest;Forest;Forest");
+        TestMatch.onGameThread(game, () -> seat.cheat().setupGameState(lines));
     }
 
     // Fails if the web seat never gets the Temple's scry or Evolving Wilds' library search, including after a reload while a request is open, or if a property has no JSON form

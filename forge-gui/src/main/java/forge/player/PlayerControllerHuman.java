@@ -3140,10 +3140,12 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
         return canPlayUnlimitedLands;
     }
 
-    /** Sends a change made outside the game's loop, such as an undo or a cheat, which would otherwise wait in the forwarder's buffer for the next action. */
+    /** Sends a change made outside the game's loop, such as an undo or a cheat, which would otherwise wait in the forwarder's buffer for the next action. Showing each human's input again also asks a pending priority question afresh. */
     private void sendToRemoteClients() {
-        if (getGui().isNetGame()) {
-            inputQueue.updateObservers();
+        for (final Player p : getGame().getPlayers()) {
+            if (p.getController() instanceof PlayerControllerHuman human) {
+                human.inputQueue.updateObservers();
+            }
         }
     }
 
@@ -3215,6 +3217,7 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
         public void setCanPlayUnlimitedLands(final boolean canPlayUnlimitedLands0) {
             canPlayUnlimitedLands = canPlayUnlimitedLands0;
             getGame().fireEvent(new GameEventPlayerStatsChanged(player));
+            sendToRemoteClients();
         }
 
         /*
@@ -3319,7 +3322,7 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
                 getGui().message(localizer.getMessage("lblNoPlayerPriorityGameStateCannotBeSetup"));
                 return;
             }
-            state.applyToGame(getGame());
+            invokeThenSend(() -> state.applyToGame(getGame()));
         }
 
         @Override
@@ -3335,7 +3338,7 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
                 getGui().message(localizer.getMessage("lblNoPlayerPriorityGameStateCannotBeSetup"));
                 return;
             }
-            state.applyToGame(getGame());
+            invokeThenSend(() -> state.applyToGame(getGame()));
         }
 
         /*
