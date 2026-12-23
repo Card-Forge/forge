@@ -200,6 +200,8 @@ html:not([data-form="portrait"]) .camp-foot { padding-bottom: 14px; }
 .camp-coll-bar .select-button { padding: 7px 10px 7px 12px; }
 .camp-coll-bar .colours { margin: 0; align-self: center; }
 .camp-coll-note { font-size: 12.5px; color: var(--muted); margin-left: auto; }
+.camp-coll-main { flex: 1; display: flex; min-height: 0; }
+.camp-coll-main > .camp-coll-grid { min-width: 0; }
 .camp-coll-grid { flex: 1; overflow-y: auto; padding: 18px 24px 130px; display: grid; grid-template-columns: repeat(auto-fill, 148px); gap: 16px 14px; justify-content: center; align-content: start; }
 .camp-cc { position: relative; padding: 0; border: 0; background: none; border-radius: 8px; display: flex; flex-direction: column; gap: 5px; text-align: left; color: var(--text); }
 .camp-cc[aria-disabled="true"] { cursor: help; }
