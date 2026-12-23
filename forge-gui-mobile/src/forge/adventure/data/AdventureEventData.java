@@ -21,6 +21,9 @@ import forge.gamemodes.limited.BoosterDraft;
 import forge.gamemodes.limited.LimitedPlayer;
 import forge.gamemodes.limited.LimitedPoolType;
 import forge.gamemodes.limited.SealedDeckBuilder;
+import forge.gamemodes.tournament.Tournament;
+import forge.gamemodes.tournament.TournamentView;
+import forge.gamemodes.tournament.system.TournamentPairing;
 import forge.item.SealedTemplate;
 import forge.item.generation.IUnOpenedProduct;
 import forge.model.CardBlock;
@@ -30,7 +33,10 @@ import forge.util.IterableUtil;
 import forge.util.Localizer;
 import forge.util.MyRandom;
 import forge.util.StreamUtil;
+import org.tinylog.Logger;
 
+import java.io.IOException;
+import java.io.ObjectOutputStream;
 import java.io.Serial;
 import java.io.Serializable;
 import java.util.*;
@@ -43,8 +49,6 @@ public class AdventureEventData implements Serializable {
     private static final int JUMPSTART_TO_PICK_FROM = 6;
     public transient BoosterDraft draft;
     public AdventureEventParticipant[] participants;
-    public int rounds;
-    public int currentRound;
     public AdventureEventRules eventRules = new AdventureEventRules();
     public AdventureEventReward[] rewards;
     public int eventOrigin;
@@ -68,7 +72,6 @@ public class AdventureEventData implements Serializable {
 
     public AdventureEventData(AdventureEventData other) {
         participants = other.participants.clone();
-        rounds = other.rounds;
         eventRules = other.eventRules;
         rewards = other.rewards.clone();
         eventOrigin = other.eventOrigin;
@@ -527,9 +530,149 @@ public class AdventureEventData implements Serializable {
 
     public void startEvent() {
         if (eventStatus == AdventureEventController.EventStatus.Ready) {
-            currentRound = 1;
+            matches = null;
+            running = new Tournament(format.toString(), settings(), entrantNames(), 1);
             eventStatus = AdventureEventController.EventStatus.Started;
         }
+    }
+
+    private Tournament.Settings settings() {
+        return new Tournament.Settings(structure(), 0, eventRules.gamesPerMatch, Tournament.AiMatches.WEIGHTED,
+                Tournament.BetweenRounds.FREE, Tournament.MatchShape.ONE_V_ONE);
+    }
+
+    private List<String> entrantNames() {
+        return entrants().stream().map(AdventureEventParticipant::getName).collect(Collectors.toList());
+    }
+
+    /** Ends the rounds, taking the player's record and whether they won from the tournament. */
+    public void finish() {
+        final TournamentView view = tournament().view();
+        final TournamentView.Standing mine = view.standings().stream().filter(s -> s.entrant() == 0).findFirst().get();
+        matchesWon = mine.wins();
+        matchesLost = mine.losses();
+        playerWon = view.champion() == 0;
+        eventStatus = AdventureEventController.EventStatus.Completed;
+    }
+
+    private Tournament.Structure structure() {
+        return switch (eventRules.pairingStyle) {
+            case SingleElimination -> Tournament.Structure.SINGLE_ELIMINATION;
+            case Swiss -> Tournament.Structure.SWISS;
+            case RoundRobin -> Tournament.Structure.ROUND_ROBIN;
+        };
+    }
+
+    public int rounds() {
+        return tournament() != null ? tournament().settings().rounds() : Tournament.defaultRounds(structure(), participants.length);
+    }
+
+    /**
+     * The tournament the rounds are played in, from when the event starts. If a saved one no longer replays, because the pairings
+     * changed since it was saved, an event in its rounds restarts them. One whose rounds are over keeps its result and has none.
+     */
+    public Tournament tournament() {
+        final boolean started = eventStatus.compareTo(AdventureEventController.EventStatus.Ready) > 0;
+        if (running == null && !replayFailed && (tournament != null || matches != null && started)) {
+            try {
+                running = tournament != null ? Tournament.fromSaved(tournament) : fromMatches();
+                matches = null;
+            } catch (RuntimeException e) {
+                Logger.warn(e, "The event's rounds could not be replayed");
+                replayFailed = true;
+                if (eventStatus == AdventureEventController.EventStatus.Started) {
+                    restart();
+                }
+            }
+        }
+        return running;
+    }
+
+    /** Sends the event back to Ready, so its rounds are played again with the deck it registered. */
+    private void restart() {
+        tournament = null;
+        eventStatus = AdventureEventController.EventStatus.Ready;
+        matchesWon = 0;
+        matchesLost = 0;
+    }
+
+    /** Rebuilds the tournament of an event from an older save, which kept its rounds as matches, by reporting their results again. */
+    private Tournament fromMatches() {
+        final List<AdventureEventParticipant> entrants = entrants();
+        final List<Integer> seating = oldSeating().stream().map(entrants::indexOf).collect(Collectors.toList());
+        final Tournament t = Tournament.fromSaved(new Tournament.Saved(format.toString(), settings(), MyRandom.getRandom().nextLong(),
+                entrantNames(), 1, seating, List.of()));
+        for (int round = 1; matches.containsKey(round); round++) {
+            for (AdventureEventMatch match : matches.get(round)) {
+                if (match.winner == null) {
+                    continue;
+                }
+                final int winner = entrants.indexOf(match.winner);
+                final TournamentPairing pairing = t.pairingOf(winner);
+                final int loser = entrants.indexOf(match.winner == match.p1 ? match.p2 : match.p1);
+                if (pairing == null || !Tournament.entrants(pairing).contains(loser)) {
+                    throw new IllegalStateException("No match in round " + round + " between " + winner + " and " + loser);
+                }
+                t.report(pairing, Tournament.entrants(pairing).indexOf(winner), new int[] {0, 0}, Tournament.Decided.PLAYED);
+            }
+        }
+        if (eventStatus == AdventureEventController.EventStatus.Completed) {
+            // A bracket of four ended after one round in older versions, so it has no champion
+            playerWon = matchesLost == 0 || t.view().champion() == 0;
+        }
+        return t;
+    }
+
+    /** The order that pairs an older save's matches. The participants cannot give it, because they were sorted by their records. */
+    private List<AdventureEventParticipant> oldSeating() {
+        final List<AdventureEventParticipant> seating = new ArrayList<>();
+        if (style == AdventureEventController.EventStyle.RoundRobin) {
+            // Round 1 paired the first with the last, and so on inwards. The player was last, but their match may hold them first
+            for (AdventureEventMatch match : matches.get(1)) {
+                final boolean swapped = match.p1 instanceof AdventureEventHuman;
+                seating.add(seating.size() / 2, swapped ? match.p2 : match.p1);
+                seating.add(seating.size() / 2 + 1, swapped ? match.p1 : match.p2);
+            }
+            return seating;
+        }
+        // Each bracket round was drawn at random, so work back from the last one, putting each player's match in their place
+        for (AdventureEventMatch match : matches.get(matches.size())) {
+            seating.add(match.p1);
+            seating.add(match.p2);
+        }
+        for (int round = matches.size() - 1; round > 0; round--) {
+            for (AdventureEventMatch match : matches.get(round)) {
+                final int place = seating.indexOf(match.winner);
+                seating.set(place, match.p1);
+                seating.add(place + 1, match.p2);
+            }
+        }
+        return seating;
+    }
+
+    public AdventureEventParticipant participant(int entrant) {
+        return entrants().get(entrant);
+    }
+
+    /** The participants as the tournament's entrants: the player first, as entrant 0, then the others in order. */
+    private List<AdventureEventParticipant> entrants() {
+        final List<AdventureEventParticipant> entrants = new ArrayList<>();
+        for (AdventureEventParticipant p : participants) {
+            if (p instanceof AdventureEventHuman) {
+                entrants.add(0, p);
+            } else {
+                entrants.add(p);
+            }
+        }
+        return entrants;
+    }
+
+    @Serial
+    private void writeObject(ObjectOutputStream out) throws IOException {
+        if (running != null) {
+            tournament = running.save();
+        }
+        out.defaultWriteObject();
     }
 
     public void generateParticipants() {
@@ -645,16 +788,6 @@ public class AdventureEventData implements Serializable {
                 }
             }
         }
-
-        switch (this.style) {
-            case Swiss:
-            case Bracket:
-                this.rounds = (participants.length / 2) - 1;
-                break;
-            case RoundRobin:
-                this.rounds = participants.length - 1;
-                break;
-        }
     }
 
     public static int getRecommendedPodSize(CardBlock cardBlock) {
@@ -683,66 +816,12 @@ public class AdventureEventData implements Serializable {
 
     public AdventureEventParticipant nextOpponent = null;
 
-    public List<AdventureEventMatch> getMatches(int round) {
-        if (matches.containsKey(round)) {
-            return matches.get(round);
-        }
-
-        List<AdventureEventParticipant> activePlayers = new ArrayList<>();
-        if (style == AdventureEventController.EventStyle.Bracket) {
-            if (round == 1) {
-                activePlayers = Arrays.stream(participants).collect(Collectors.toList());
-            } else {
-                if (matches.get(round - 1) == null) {
-                    return null;
-                }
-                for (int i = 0; i < matches.get(round - 1).size(); i++) {
-                    AdventureEventParticipant w = matches.get(round - 1).get(i).winner;
-                    if (w == null)
-                        return null;
-                    else
-                        activePlayers.add(w);
-                }
-            }
-            matches.put(round, new ArrayList<>());
-            while (!activePlayers.isEmpty()) {
-                AdventureEventMatch match = new AdventureEventMatch();
-                match.p1 = activePlayers.remove(MyRandom.getRandom().nextInt(activePlayers.size()));
-                if (!activePlayers.isEmpty()) {
-                    match.p2 = activePlayers.remove(MyRandom.getRandom().nextInt(activePlayers.size()));
-                }
-                matches.get(round).add(match);
-            }
-        } else if (style == AdventureEventController.EventStyle.RoundRobin) {
-            // In a roundrobin everyone plays everyone else once
-            // We do have this logic already in ForgeTOurnament, we should see if we could reuse it
-            matches.put(round, new ArrayList<>());
-            activePlayers = Arrays.stream(participants).collect(Collectors.toList());
-
-            if (round > 1) {
-                AdventureEventParticipant pivot = activePlayers.remove(0);
-                for(int i = 1; i < round; i++) {
-                    // Rotate X amount of players, where X is the current round-1
-                    AdventureEventParticipant rotate = activePlayers.remove(0);
-                    activePlayers.add(rotate);
-                }
-                activePlayers.add(0, pivot);
-            }
-
-            int numPlayers = activePlayers.size();
-            for (int i = 0; i < numPlayers / 2; i++) {
-                AdventureEventMatch match = new AdventureEventMatch();
-                match.p1 = activePlayers.get(i);
-                match.p2 = activePlayers.get(numPlayers - i - 1);
-                matches.get(round).add(match);
-            }
-        } else {
-            System.out.println(style + " not yet implemented!!!");
-        }
-        return matches.get(currentRound);
-    }
-
-    public Map<Integer, List<AdventureEventMatch>> matches = new HashMap<>();
+    /** The tournament as saved. running is the tournament it was rebuilt into, which is saved again with the event. */
+    private Tournament.Saved tournament;
+    private transient Tournament running;
+    private transient boolean replayFailed;
+    /** Each round's matches in an event from an older save, until they are rebuilt into the tournament. */
+    private Map<Integer, List<AdventureEventMatch>> matches;
 
     public void giveRewards() {
         int wins = matchesWon;
@@ -806,60 +885,6 @@ public class AdventureEventData implements Serializable {
         if (ret.size > 0) {
             RewardScene.instance().loadRewards(ret, RewardScene.Type.EventReward, null);
             Forge.switchScene(RewardScene.instance());
-        }
-
-        //todo: more robust logic for event types that can be won without perfect record (Swiss w/cut, round robin)
-        if (style == AdventureEventController.EventStyle.Bracket) {
-            playerWon = matchesLost == 0 || matchesWon == rounds;
-        } else if (style == AdventureEventController.EventStyle.RoundRobin) {
-            if (matchesWon == rounds) {
-                playerWon = true;
-            } else {
-                //If multiple players are tied for first, only the one with the best tiebreaker wins
-                List<AdventureEventParticipant> topPlayers = new ArrayList<>();
-                int bestRecord = 0;
-                for (AdventureEventParticipant p : participants) {
-                    if (p.wins > bestRecord) {
-                        bestRecord = p.wins;
-                        topPlayers.clear();
-                        topPlayers.add(p);
-                    } else if (p.wins == bestRecord) {
-                        topPlayers.add(p);
-                    }
-                }
-                if (topPlayers.size() == 1) {
-                    playerWon = topPlayers.get(0).getName().equals(getHumanPlayer().getName());
-                } else {
-                    //multiple players tied for first, use tiebreaker
-                    Map<AdventureEventParticipant, Integer> tiebreakers = new HashMap<>();
-                    for (AdventureEventParticipant p : topPlayers) {
-                        int tb = 0;
-                        for (AdventureEventMatch m : matches.values().stream().flatMap(List::stream).collect(Collectors.toList())) {
-                            if (m.p1 == p && m.winner != null && m.winner != p) {
-                                tb += m.p2.wins;
-                            } else if (m.p2 == p && m.winner != null && m.winner != p) {
-                                tb += m.p1.wins;
-                            }
-                        }
-                        tiebreakers.put(p, tb);
-                    }
-                    int bestTiebreaker = 0;
-                    AdventureEventParticipant winner = null;
-                    boolean tie = false;
-                    for (AdventureEventParticipant p : tiebreakers.keySet()) {
-                        if (tiebreakers.get(p) > bestTiebreaker) {
-                            bestTiebreaker = tiebreakers.get(p);
-                            winner = p;
-                            tie = false;
-                        } else if (tiebreakers.get(p) == bestTiebreaker) {
-                            tie = true;
-                        }
-                    }
-                    playerWon = !tie && winner != null && winner.getName().equals(getHumanPlayer().getName());
-                }
-            }
-        } else {
-            playerWon = false;
         }
 
         eventStatus = AdventureEventController.EventStatus.Awarded;
@@ -933,25 +958,18 @@ public class AdventureEventData implements Serializable {
     }
 
 
-    public static class AdventureEventParticipant implements Serializable, Comparable<AdventureEventParticipant> {
+    public static class AdventureEventParticipant implements Serializable {
         @Serial
         private static final long serialVersionUID = 1L;
         private transient EnemySprite sprite;
         String enemyDataName;
         Deck registeredDeck;
 
-        public int wins;
-        public int losses;
-
         public AdventureEventParticipant generate(EnemyData data) {
             AdventureEventParticipant ret = new AdventureEventParticipant();
             ret.enemyDataName = data.getName();
             ret.sprite = new EnemySprite(data);
             return ret;
-        }
-
-        public String getRecord() {
-            return String.format("%d-%d", wins, losses);
         }
 
         private AdventureEventParticipant() {
@@ -989,14 +1007,6 @@ public class AdventureEventData implements Serializable {
                 sprite = new EnemySprite(WorldData.getEnemy(enemyDataName));
             }
             return sprite;
-        }
-
-        @Override
-        public int compareTo(AdventureEventParticipant other) {
-            if (this.wins != other.wins)
-                return other.wins - this.wins;
-            else
-                return this.losses - other.losses;
         }
 
         public void setDeck(Deck deck) {
@@ -1095,21 +1105,19 @@ public class AdventureEventData implements Serializable {
         public String getPairingDescription() {
             return switch (pairingStyle) {
                 case Swiss -> "swiss";
-                case SwissWithCut -> "swiss (with cut)";
                 case RoundRobin -> "round robin";
                 case SingleElimination -> "single elimination";
-                case DoubleElimination -> "double elimination";
             };
         }
     }
 
-    public static class AdventureEventMatch implements Serializable {
+    /** A match in an older save. */
+    private static class AdventureEventMatch implements Serializable {
         @Serial
         private static final long serialVersionUID = 1L;
-        public AdventureEventParticipant p1;
-        public AdventureEventParticipant p2;
-        public AdventureEventParticipant winner;
-        public int round;
+        AdventureEventParticipant p1;
+        AdventureEventParticipant p2;
+        AdventureEventParticipant winner;
     }
 
     public static class AdventureEventReward implements Serializable {
@@ -1125,9 +1133,7 @@ public class AdventureEventData implements Serializable {
 
     public enum PairingStyle {
         SingleElimination,
-        DoubleElimination,
         Swiss,
-        SwissWithCut,
         RoundRobin
     }
 }

@@ -34,6 +34,7 @@ import forge.game.GameType;
 import forge.game.player.Player;
 import forge.game.player.RegisteredPlayer;
 import forge.game.GameOutcome;
+import forge.game.Match;
 import forge.gamemodes.match.HostedMatch;
 import forge.gamemodes.quest.QuestUtil;
 import forge.localinstance.properties.ForgePreferences;
@@ -152,6 +153,13 @@ public class DuelScene extends ForgeScene {
 
     public EnemySprite getEnemy() {
         return enemy;
+    }
+
+    /** The games each side won in the match just played: the player's, then the opponent's. */
+    int[] score() {
+        Match match = hostedMatch.getGame().getMatch();
+        int won = match.getGamesWonBy(humanPlayer.getPlayer());
+        return new int[] {won, (int) match.getOutcomes().stream().filter(o -> !o.isDraw()).count() - won};
     }
 
     public void GameEnd() {

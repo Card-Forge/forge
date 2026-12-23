@@ -32,16 +32,19 @@ import forge.adventure.util.Current;
 import forge.adventure.world.WorldSave;
 import forge.deck.Deck;
 import forge.deck.DeckSection;
+import forge.gamemodes.tournament.Tournament;
+import forge.gamemodes.tournament.TournamentView;
+import forge.gamemodes.tournament.system.TournamentPairing;
 import forge.gui.FThreads;
 import forge.screens.TransitionScreen;
 import forge.sound.SoundEffectType;
 import forge.sound.SoundSystem;
 import forge.util.Localizer;
-import forge.util.MyRandom;
 import forge.util.ScreenUtil;
 
-import java.util.Arrays;
 import java.util.List;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import static forge.adventure.util.AdventureEventController.EventStatus.*;
 
@@ -62,7 +65,6 @@ public class EventScene extends MenuScene implements IAfterMatch {
     static PointOfInterestChanges changes;
 
     private Array<DialogData> entryDialog;
-    private AdventureEventData.AdventureEventMatch humanMatch = null;
 
     private int packsSelected = 0; //Used for meta drafts, booster drafts will use existing logic.
 
@@ -255,47 +257,53 @@ public class EventScene extends MenuScene implements IAfterMatch {
             scrollContainer = new Table(Controls.getSkin());
             scrollContainer.row();
 
-            Arrays.sort(currentEvent.participants);
-
-            for (AdventureEventData.AdventureEventParticipant participant : currentEvent.participants) {
+            Tournament tournament = currentEvent.tournament();
+            TournamentView view = tournament == null ? null : tournament.view();
+            List<Integer> order = view == null ? IntStream.range(0, currentEvent.participants.length).boxed().collect(Collectors.toList())
+                    : view.standings().stream().map(TournamentView.Standing::entrant).collect(Collectors.toList());
+            for (int entrant : order) {
+                AdventureEventData.AdventureEventParticipant participant = currentEvent.participant(entrant);
                 Image avatar = participant.getAvatar();
                 avatar.setScaling(Scaling.stretch);
                 scrollContainer.add(avatar).pad(5).size(16).fillY();
                 scrollContainer.add().width(16);
 
-                boolean notEliminated = !currentEvent.eventStatus.equals(AdventureEventController.EventStatus.Started) || !currentEvent.matches.containsKey(currentEvent.currentRound) || currentEvent.matches.get(currentEvent.currentRound).stream().anyMatch(q -> q.p1.equals(participant) || q.p2.equals(participant));
-                TextraLabel participantName = Controls.newTextraLabel((notEliminated ? "" : "[RED]") + participant.getName());
+                boolean out = currentEvent.eventStatus == Started && view.entrants().get(entrant).out();
+                TextraLabel participantName = Controls.newTextraLabel((out ? "[RED]" : "") + participant.getName());
                 participantName.setWrap(true);
 
                 scrollContainer.add(participantName).fillX().pad(5).width(120);
                 scrollContainer.add().width(16);
-                scrollContainer.add(String.format("%d-%d", participant.wins, participant.losses)).pad(5);
+                scrollContainer.add(record(view, entrant)).pad(5);
                 scrollContainer.row();
             }
 
-            eventPages = new Table[currentEvent.rounds + 1];
+            int rounds = currentEvent.rounds();
+            eventPages = new Table[rounds + 1];
             eventPages[0] = scrollContainer;
-            for (int i = 0; i < currentEvent.rounds; i++) {
+            for (int i = 0; i < rounds; i++) {
 
                 Table round = new Table(Controls.getSkin());
                 round.row();
 
-                List<AdventureEventData.AdventureEventMatch> matches = currentEvent.getMatches(i + 1);
+                List<TournamentView.Match> matches = view == null ? List.of() : view.schedule().get(i);
 
-                if (matches == null) {
+                if (matches.isEmpty()) {
                     round.add(Controls.newTextraLabel(Forge.getLocalizer().getMessage("advPairingsNotGenerated")));
                 } else {
                     Table roundScrollContainer = new Table(Controls.getSkin());
-                    for (AdventureEventData.AdventureEventMatch match : matches) {
+                    for (TournamentView.Match match : matches) {
+                        AdventureEventData.AdventureEventParticipant p1 = currentEvent.participant(match.players().get(0));
+                        AdventureEventData.AdventureEventParticipant p2 = match.players().size() < 2 ? null : currentEvent.participant(match.players().get(1));
 
                         Table p1Table = new Table(Controls.getSkin());
 
-                        Image p1Avatar = match.p1.getAvatar();
+                        Image p1Avatar = p1.getAvatar();
                         p1Avatar.setScaling(Scaling.stretch);
 
                         p1Table.add(p1Avatar).pad(5).size(16).fillY().top();
-                        String color = match.winner == null ? "" : match.winner.equals(match.p1) ? "[GREEN]" : match.winner.equals(match.p2) ? "[RED]" : "";
-                        TypingLabel p1Name = Controls.newTypingLabel(color + match.p1.getName());
+                        String color = match.winner() == 0 ? "[GREEN]" : match.winner() == 1 ? "[RED]" : "";
+                        TypingLabel p1Name = Controls.newTypingLabel(color + p1.getName());
                         p1Name.skipToTheEnd();
                         p1Name.setWrap(true);
                         p1Table.add(p1Name).width(50).expandX().top();
@@ -305,11 +313,11 @@ public class EventScene extends MenuScene implements IAfterMatch {
                         Table verbTable = new Table(Controls.getSkin());
 
                         //todo: add translations
-                        if (match.p2 == null) {
+                        if (p2 == null) {
                             verbTable.add("has a bye").expand().fillX().top();
-                        } else if (match.winner != null && match.winner.equals(match.p1)) {
+                        } else if (match.winner() == 0) {
                             verbTable.add("defeated").expand().fillX().top();
-                        } else if (match.winner != null && match.winner.equals(match.p2)) {
+                        } else if (match.winner() == 1) {
                             verbTable.add("defeated by").expand().fillX().top();
                         } else {
                             verbTable.add("versus").expand().fillX().top();
@@ -318,11 +326,11 @@ public class EventScene extends MenuScene implements IAfterMatch {
                         roundScrollContainer.add(verbTable).padLeft(10).padRight(10).top();
 
                         Table p2Table = new Table(Controls.getSkin());
-                        if (match.p2 != null) {
-                            Image p2Avatar = match.p2.getAvatar();
+                        if (p2 != null) {
+                            Image p2Avatar = p2.getAvatar();
                             p2Avatar.setScaling(Scaling.stretch);
-                            String color2 = match.winner == null ? "" : match.winner.equals(match.p2) ? "[GREEN]" : match.winner.equals(match.p1) ? "[RED]" : "";
-                            TypingLabel p2Name = Controls.newTypingLabel(color2 + match.p2.getName());
+                            String color2 = match.winner() == 1 ? "[GREEN]" : match.winner() == 0 ? "[RED]" : "";
+                            TypingLabel p2Name = Controls.newTypingLabel(color2 + p2.getName());
                             p2Name.skipToTheEnd();
                             p2Name.setWrap(true);
                             p2Table.add(p2Name).width(50).expandX().top();
@@ -393,7 +401,7 @@ public class EventScene extends MenuScene implements IAfterMatch {
                 previousPage.setDisabled(false);
                 break;
             case Started:
-                advance.setText("Play round " + currentEvent.currentRound);
+                advance.setText("Play round " + currentEvent.tournament().view().round());
                 advance.setVisible(true);
                 editDeck.setDisabled(false);
                 editDeck.setVisible(true);
@@ -574,43 +582,15 @@ public class EventScene extends MenuScene implements IAfterMatch {
     }
 
     public void startRound() {
-        for (AdventureEventData.AdventureEventMatch match : currentEvent.getMatches(currentEvent.currentRound)) {
-            match.round = currentEvent.currentRound;
-            if (match.winner != null) continue;
-
-            if (match.p2 == null) {
-                //shouldn't happen under current setup, but this would be a bye
-                match.winner = match.p1;
-                match.p1.wins += 1;
-            }
-
-            if (match.p1 instanceof AdventureEventData.AdventureEventHuman) {
-                humanMatch = match;
-            } else if (match.p2 instanceof AdventureEventData.AdventureEventHuman) {
-                AdventureEventData.AdventureEventParticipant placeholder = match.p1;
-                match.p1 = match.p2;
-                match.p2 = placeholder;
-                humanMatch = match;
-            } else {
-                //Todo: Actually run match simulation here
-                if (MyRandom.percentTrue(50)) {
-                    match.p1.wins++;
-                    match.p2.losses++;
-                    match.winner = match.p1;
-                } else {
-                    match.p1.losses++;
-                    match.p2.wins++;
-                    match.winner = match.p2;
-                }
-            }
-        }
-
-        if (humanMatch != null && humanMatch.round != currentEvent.currentRound)
-            humanMatch = null;
+        Tournament tournament = currentEvent.tournament();
+        TournamentPairing humanMatch = tournament.pairingOf(0);
         if (humanMatch != null) {
+            int opponent = Tournament.entrants(humanMatch).stream().filter(e -> e != 0).findFirst().get();
+            TournamentView view = tournament.view();
             DuelScene duelScene = DuelScene.instance();
-            EnemySprite enemy = humanMatch.p2.getSprite();
-            currentEvent.nextOpponent = humanMatch.p2;
+            AdventureEventData.AdventureEventParticipant other = currentEvent.participant(opponent);
+            EnemySprite enemy = other.getSprite();
+            currentEvent.nextOpponent = other;
             advance.setDisabled(true);
             TransitionScreen transitionScreen = new TransitionScreen(() -> {
                 duelScene.initDuels(WorldStage.getInstance().getPlayerSprite(), enemy, false, currentEvent);
@@ -618,27 +598,37 @@ public class EventScene extends MenuScene implements IAfterMatch {
                 advance.setDisabled(false);
                 Forge.switchScene(duelScene);
             }, ScreenUtil.getInstance().takeScreenshot(), true, false, false, false,"",
-            Current.player().avatar(), enemy.getAtlasPath(), Current.player().getName(), enemy.getName(), humanMatch.p1.getRecord(), humanMatch.p2.getRecord());
+            Current.player().avatar(), enemy.getAtlasPath(), Current.player().getName(), enemy.getName(), record(view, 0), record(view, opponent));
             transitionScreen.eventDuel = true;
             FThreads.invokeInEdtNowOrLater(() -> Forge.setTransitionScreen(transitionScreen));
         } else {
+            decideAiMatches();
             finishRound();
             advance.setDisabled(false);
         }
     }
 
-    public void setWinner(boolean winner, boolean isArena) {
-        if (winner) {
-            humanMatch.winner = humanMatch.p1;
-            humanMatch.p1.wins++;
-            humanMatch.p2.losses++;
-            currentEvent.matchesWon++;
-        } else {
-            humanMatch.winner = humanMatch.p2;
-            humanMatch.p2.wins++;
-            humanMatch.p1.losses++;
-            currentEvent.matchesLost++;
+    /** Decides the round's matches between opponents. Equal strengths give each side even odds. */
+    private void decideAiMatches() {
+        //Todo: Actually run match simulation here
+        Tournament tournament = currentEvent.tournament();
+        for (TournamentPairing match : tournament.undecided()) {
+            if (!tournament.hasHuman(match))
+                tournament.reportWeighted(match, entrant -> 0);
         }
+    }
+
+    public void setWinner(boolean winner, boolean isArena) {
+        decideAiMatches();
+        Tournament tournament = currentEvent.tournament();
+        TournamentPairing humanMatch = tournament.pairingOf(0);
+        int side = Tournament.entrants(humanMatch).indexOf(0);
+        int[] score = DuelScene.instance().score();
+        int[] games = side == 0 ? score : new int[] {score[1], score[0]};
+        int winningSide = winner ? side : 1 - side;
+        // A player who quits the match loses it, so the opponent gets the games they still needed
+        games[winningSide] = currentEvent.eventRules.gamesPerMatch / 2 + 1;
+        tournament.report(humanMatch, winningSide, games, Tournament.Decided.PLAYED);
 
 //        if (winner) {
 //            AdventureQuestController.instance().updateQuestsWin(currentMob,enemies);
@@ -655,14 +645,23 @@ public class EventScene extends MenuScene implements IAfterMatch {
         // TODO: Handle the scenario where a 3-match duel includes a draw. 
         // Currently, the system does not account for draws, which may lead to incorrect behavior.
         // Consider adding logic to track and resolve draw matches, ensuring the overall match outcome is determined correctly.
-        if (currentEvent.currentRound == currentEvent.rounds) {
+        if (currentEvent.tournament().isOver()) {
             finishEvent();
-        } else currentEvent.currentRound += 1;
+        }
         refresh();
     }
 
     public void finishEvent() {
-        currentEvent.eventStatus = AdventureEventController.EventStatus.Completed;
+        currentEvent.finish();
+    }
+
+    /** An entrant's match record as wins-losses. */
+    private static String record(TournamentView view, int entrant) {
+        if (view == null) {
+            return "0-0";
+        }
+        TournamentView.Standing standing = view.standings().stream().filter(s -> s.entrant() == entrant).findFirst().get();
+        return String.format("%d-%d", standing.wins(), standing.losses());
     }
 
     public void loadMetaDraft() {
