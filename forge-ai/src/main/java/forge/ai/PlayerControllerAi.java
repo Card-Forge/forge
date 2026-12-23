@@ -1976,6 +1976,10 @@ public class PlayerControllerAi extends PlayerController {
 
     @Override
     public String chooseCardName(SpellAbility sa, Predicate<ICardFace> cpp, String valid, String message) {
+        final Predicate<String> allowed = name -> {
+            final ICardFace face = StaticData.instance().getCommonCards().getFaceByName(name);
+            return face != null && cpp.test(face);
+        };
         if (sa.hasParam("AILogic")) {
             CardCollectionView aiLibrary = player.getCardsIn(ZoneType.Library);
             CardCollectionView oppLibrary = player.getStrongestOpponent().getCardsIn(ZoneType.Library);
@@ -2037,7 +2041,11 @@ public class PlayerControllerAi extends PlayerController {
                 return outside; // Demonic Consultation with Thassa's Oracle: a card that is not in the library
             }
             CardCollectionView list = CardLists.filterControlledBy(getGame().getCardsInGame(), player.getOpponents());
-            list = CardLists.filter(list, CardPredicates.NON_LANDS);
+            list = CardLists.filter(list, c -> allowed.test(c.getName()));
+            final CardCollectionView nonLands = CardLists.filter(list, CardPredicates.NON_LANDS);
+            if (!nonLands.isEmpty()) {
+                list = nonLands;
+            }
             if (!list.isEmpty()) {
                 // Meddling Mage: not the name another copy already holds, and a key card of the opponent's deck first (#12801)
                 final Set<String> taken = SpecialCardAi.namesTakenByOtherCopies(player, sa);
@@ -2072,7 +2080,12 @@ public class PlayerControllerAi extends PlayerController {
                 return ComputerUtilCard.getBestAI(keyCards.isEmpty() ? pool : keyCards).getName();
             }
         }
-        return "Morphling";
+        if (allowed.test("Morphling")) {
+            return "Morphling";
+        }
+        StaticData.instance().ensureAllCardsLoaded();
+        return StaticData.instance().getCommonCards().streamAllFaces()
+                .filter(cpp).collect(StreamUtil.random()).map(ICardFace::getName).orElse("");
     }
 
     @Override

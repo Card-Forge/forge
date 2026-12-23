@@ -688,6 +688,19 @@ public class AiReportScenarioTest extends AITest {
 
     // ------------------------------------------------------------------------------------------ scenarios
 
+    private static Scenario alpineMoonNames(final String id, final String title, final java.util.function.Predicate<String> allowed, final String... oppHand) {
+        return new Scenario(id, title, Fid.EXACT, "MAIN1", true,
+                c -> { for (final String name : oppHand) { c.hand(name, c.opp); } },
+                c -> {
+                    final Card moon = c.bf("Alpine Moon", c.ai);
+                    final SpellAbility naming = moon.getReplacementEffects().get(0).getOverridingAbility();
+                    naming.setActivatingPlayer(c.ai);
+                    c.decisions++;
+                    new forge.game.ability.effects.ChooseCardNameEffect().resolve(naming);
+                    return allowed.test(moon.getNamedCard()) ? null : "named " + moon.getNamedCard();
+                });
+    }
+
     /** Casts the Machine God's Effigy for the AI, lets it resolve, and checks what it became (the name of the copied card, or its own). */
     private String effigyBecame(final Ctx c, final String expected) {
         final Card effigy = c.hand("Machine God's Effigy", c.ai);
@@ -823,6 +836,12 @@ public class AiReportScenarioTest extends AITest {
                         return wanted.equals(name) ? null : "named " + name + " instead of " + wanted;
                     }));
         }
+        // "Choose a nonbasic land card name"
+        l.add(alpineMoonNames("name-land", "Alpine Moon names the opponent's nonbasic land", "Mutavault"::equals, "Mutavault", "Forest", "Grizzly Bears"));
+        l.add(alpineMoonNames("name-fallback", "Alpine Moon names a nonbasic land when the opponent has none", n -> {
+            final forge.card.ICardFace face = forge.StaticData.instance().getCommonCards().getFaceByName(n);
+            return face != null && face.getType().isLand() && !face.getType().isBasicLand();
+        }, "Forest", "Grizzly Bears"));
         // Vampire Hexmage: "remove all counters" frees an impending permanent (Overlord of the Balemurk is no creature until the last time counter is gone)
         l.add(aimed("hexmage-impending-end-step", "Vampire Hexmage frees the impending Overlord at the opponent's end step", Fid.EXACT, "END_OF_TURN", false,
                 "Vampire Hexmage", "Overlord of the Balemurk",
