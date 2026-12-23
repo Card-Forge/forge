@@ -325,7 +325,7 @@ public class ConquestSessionTest extends WebHubTest {
     // Fails if the editor's catalogue lists a card that is exiled or not owned, or such a card can be added to the deck
     @Test(timeOut = 120_000)
     public void theEditorOffersOnlyOwnedCards() throws Exception {
-        final TestBrowser host = hostInConquest(ConquestFixture.install());
+        final TestBrowser host = hostInConquest(ConquestFixture.createWithSpares());
         final ConquestData data = FModel.getConquest().getModel();
         final PaperCard exiled = spares(data).get(0);
         data.exile(List.of(exiled));
@@ -354,7 +354,7 @@ public class ConquestSessionTest extends WebHubTest {
     // Fails if a card added in the editor is not in the next battle's deck, or the map does not get the deck's new size on close
     @Test(timeOut = 120_000)
     public void anEditedDeckIsTheDeckFoughtWith() throws Exception {
-        final TestBrowser host = hostInConquest(ConquestFixture.install());
+        final TestBrowser host = hostInConquest(ConquestFixture.createWithSpares());
         final ConquestData data = FModel.getConquest().getModel();
         final String spare = spares(data).get(0).getName();
         final int size = data.getSelectedCommander().getDeck().getMain().countAll();
@@ -377,7 +377,7 @@ public class ConquestSessionTest extends WebHubTest {
     // Fails if an import adds a card that is not owned, drops an owned card listed under another printing, or refuses the basic lands
     @Test(timeOut = 120_000)
     public void importTakesOnlyOwnedCards() throws Exception {
-        final TestBrowser host = hostInConquest(ConquestFixture.install());
+        final TestBrowser host = hostInConquest(ConquestFixture.createWithSpares());
         final ConquestData data = FModel.getConquest().getModel();
         PaperCard owned = null;
         PaperCard otherPrinting = null;
@@ -389,7 +389,7 @@ public class ConquestSessionTest extends WebHubTest {
                 }
             }
         }
-        Assert.assertNotNull(owned, "the fixture owns no spare card with a second printing");
+        Assert.assertNotNull(owned, "the conquest owns no spare card with a second printing");
         final String stranger = stranger(data).getName();
         final int forests = data.getSelectedCommander().getDeck().getMain().countByName("Forest");
         final String list = "1 " + owned.getName() + " (" + otherPrinting.getEdition() + ")\n1 " + stranger + "\n5 Forest\n";
@@ -432,7 +432,7 @@ public class ConquestSessionTest extends WebHubTest {
     // Fails if a conquest's messages are answered out of order, as can happen when they run on separate threads
     @Test(timeOut = 120_000)
     public void messagesAreAnsweredInTheOrderSent() throws Exception {
-        final TestBrowser host = hostInConquest(ConquestFixture.install());
+        final TestBrowser host = hostInConquest(ConquestFixture.create("Zendikar"));
         host.forget();
         sessions.onMessage(host, message("catalogue", "request", 1, "text", "", "colours", "", "type", "any", "filters", "",
                 "sort", "name", "offset", 0, "showAll", true, "source", "collection"));
@@ -459,12 +459,12 @@ public class ConquestSessionTest extends WebHubTest {
     // Fails if a plane can be unlocked without the emblems or entered while locked, an unlock does not charge exactly once, or going back costs anything
     @Test(timeOut = 120_000)
     public void unlockingSpendsOnce() throws Exception {
-        final TestBrowser host = hostInConquest(ConquestFixture.install());
+        final TestBrowser host = hostInConquest(ConquestFixture.create("Zendikar"));
         final ConquestData data = FModel.getConquest().getModel();
         final ConquestPlane alara = FModel.getPlanes().get("Alara");
         final int cost = data.getPlaneUnlockCost();
         final int few = data.getPlaneswalkEmblems();
-        Assert.assertTrue(few < cost, "the fixture can already afford a plane");
+        Assert.assertTrue(few < cost, "the conquest can already afford a plane");
         send(host, message("conquestPlaneswalk", "plane", "Alara", "unlock", true));
         host.awaitMatching("error", e -> true, "an unlock that cannot be paid for was not refused");
         Assert.assertFalse(data.isPlaneUnlocked(alara));

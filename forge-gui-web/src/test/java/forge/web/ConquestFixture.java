@@ -13,7 +13,6 @@ import forge.model.FModel;
 import forge.util.FileUtil;
 
 import java.io.IOException;
-import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -21,7 +20,6 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
-import java.util.stream.Stream;
 
 /** Creates conquests in the test profile for a test, and removes them afterwards. */
 final class ConquestFixture {
@@ -54,25 +52,12 @@ final class ConquestFixture {
         return data;
     }
 
-    /** Copies a saved conquest into the profile under a new name. It has Zendikar, the first event won, 3000 shards, 1 emblem, 42 cards and a 40-card deck. */
-    static ConquestData install() throws IOException, URISyntaxException {
-        if (currentBefore == null) {
-            currentBefore = FModel.getConquestPreferences().getPref(CQPref.CURRENT_CONQUEST);
-        }
-        final Path from = Path.of(ConquestFixture.class.getResource("/conquest/Fixture_conquest").toURI());
-        final Path to = Path.of(ForgeConstants.CONQUEST_SAVE_DIR, name().replace(' ', '_'));
-        try (Stream<Path> files = Files.walk(from)) {
-            for (final Path file : (Iterable<Path>) files::iterator) {
-                final Path target = to.resolve(from.relativize(file).toString());
-                if (Files.isDirectory(file)) {
-                    Files.createDirectories(target);
-                } else {
-                    Files.copy(file, target);
-                }
-            }
-        }
-        final ConquestData data = new ConquestData(to.toFile());
-        made.add(data);
+    /** A new conquest on Zendikar that also owns Millstone and Ornithopter. The random starting deck cannot hold them, because no Zendikar set prints them. */
+    static ConquestData createWithSpares() {
+        final ConquestData data = create("Zendikar");
+        data.unlockCard(FModel.getMagicDb().getCommonCards().getCard("Millstone"));
+        data.unlockCard(FModel.getMagicDb().getCommonCards().getCard("Ornithopter"));
+        data.saveData();
         return data;
     }
 
