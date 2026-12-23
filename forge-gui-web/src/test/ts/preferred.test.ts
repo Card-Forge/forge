@@ -25,7 +25,8 @@ describe('addCard', () => {
     expect(sent(deck(['Llanowar Elves']), 'Llanowar Elves')).toEqual({ op: 'add', name: 'Llanowar Elves', to: 'Main', count: 1 });
     expect(sent(deck([]), 'Forest')).toEqual({ op: 'add', name: 'Forest', to: 'Main', count: 1 });
   });
-  it("leaves a pool's deck to its own printings", () => {
+  it("leaves a pool's deck and a campaign's to their own printings", () => {
     expect(sent(deck([], { limited: true }), 'Llanowar Elves')).toEqual({ op: 'add', name: 'Llanowar Elves', to: 'Main', count: 1 });
+    expect(sent(deck([], { collection: 'Planar Conquest' }), 'Llanowar Elves')).toEqual({ op: 'add', name: 'Llanowar Elves', to: 'Main', count: 1 });
   });
 });

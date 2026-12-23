@@ -2,6 +2,10 @@
 
 import { connect } from './net';
 import { createModel, applyState, cardMenu, concedingEndsGame, isLocal, oldestRequest, players, stackPick } from './model';
+// The campaigns and their modes. A build without a mode removes its line
+import './campaign/register';
+import './conquest/register';
+import { campaigns } from './campaigns';
 import { asked, createActions, type Actions } from './actions';
 import { changeUi, initUi, resetMatchUi, transition, ui } from './ui';
 import { initForm, isPortrait } from './form';
@@ -39,6 +43,7 @@ import { forgetWakeLock, keepAwake } from './wakelock';
 import { deleteDeviceDeck, listDeviceDecks, putDeviceDeck } from './deck/devicedecks';
 import type { Send, ServerMessage } from './protocol';
 import { closeShownZones } from './match/zones';
+import { packsOpened } from './limited/packintro';
 
 const model = createModel();
 const pacer = createPacer(model, apply);
@@ -129,6 +134,7 @@ const actions = {
     model.error = null;
     wire.sealedCreate(c);
   },
+  ...campaigns()?.actions(sendNow, model, schedule),
 } as Actions;
 
 // A change made inside a view transition must draw at once, so it does not start a slide of its own
@@ -266,11 +272,12 @@ function apply(msg: ServerMessage): void {
       applyAudioSettings();
       model.screen = msg.screen;
       model.eventPool = msg.eventPool ?? null;
-      model.sealedPools = msg.sealedPools;
-      model.draftPools = msg.draftPools;
       // A gauntlet result belongs to the game before it. Every new match starts with a hello, so the result is cleared here
       model.limitedResult = null;
       model.eventKind = msg.eventKind ?? null;
+      model.campaign = msg.campaign ?? null;
+      model.campaignSave = msg.campaignSave ?? null;
+      campaigns()?.hello(model, msg);
       model.drafting = msg.drafting;
       if (!msg.drafting) {
         model.draft = null;
@@ -314,7 +321,7 @@ function apply(msg: ServerMessage): void {
       break;
     case 'editor':
       // When the editor closes on a pool's deck, the pools are requested again, because the new deck changes them
-      if (!msg.state && model.editor && model.screen === 'event') wire.limitedOpen(model.eventKind ?? 'SEALED', false);
+      if (!msg.state && model.editor && model.screen === 'event') wire.limitedOpen(model.eventKind ?? 'SEALED');
       model.editor = msg.state ?? null;
       showRoute(model.editor);
       break;
@@ -371,6 +378,7 @@ function apply(msg: ServerMessage): void {
     case 'cardSearch': model.cardNames = msg.names ?? []; break;
     case 'printings': model.printings = { name: msg.name, list: msg.printings ?? [] }; break;
     case 'hostChoice': model.hostChoice = msg; break;
+    case 'packsOpened': packsOpened(msg); break;
     case 'error':
       // A stored name can belong to someone else on this server. It is forgotten so the player is asked for another
       if (model.nameSent) {
@@ -440,6 +448,7 @@ function apply(msg: ServerMessage): void {
       askedAddresses = !!model.lobby?.shareable;
       if (askedAddresses) send({ t: 'addresses' });
       break;
+    default: campaigns()?.message(model, msg); break;
   }
   schedule();
 }
@@ -500,7 +509,7 @@ function draw(): void {
   const enteringMatch = under === 'match' && shownUnder !== 'match';
   shownUnder = under;
   byId('editor').hidden = page !== 'editor';
-  for (const id of ['menu', 'lobby', 'limited', 'drafting', 'match']) {
+  for (const id of ['menu', 'lobby', 'limited', 'drafting', 'campaign', 'match']) {
     const el = byId(id);
     // A phone's editor hides the page under it, and the page that started a match stays drawn until the board is on screen (match/matchentry.ts)
     el.hidden = (id !== (under === 'name' ? 'menu' : under) || (page === 'editor' && isPortrait())) && !el.classList.contains('to-match');

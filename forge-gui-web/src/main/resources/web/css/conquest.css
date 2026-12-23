@@ -1,0 +1,244 @@
+/* Planar Conquest. The bar, side panel and reveal reuse the campaign styles in campaign.css, and the shelves the Limited shelf (limited.css). */
+
+.cq-save .ev-line .camp-coin { margin-left: 6px; }
+
+.cq-reward-line { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+
+.cq-stage { position: relative; min-width: 0; overflow: hidden; display: flex; flex-direction: column; background: radial-gradient(100% 80% at 50% 40%, #131a26 0%, #080b11 100%); }
+.cq-map-head { display: flex; align-items: baseline; gap: 14px; padding: 18px 28px 12px; }
+.cq-map-head h2 { margin: 0; font-size: 22px; font-family: Georgia, "Times New Roman", serif; letter-spacing: .02em; }
+.cq-map-head .muted { font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.cq-trail { flex: 1; overflow-x: auto; overflow-y: auto; padding: 0 24px 6px; scrollbar-width: thin; scrollbar-color: #6b7890 #ffffff0f; }
+.cq-trail-in { position: relative; }
+.cq-trail-in.walking .cq-tile { cursor: default; }
+
+.cq-banner { position: absolute; border: 0; border-radius: 12px; background: #111 center 40% / cover; overflow: hidden; display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; padding: 10px 14px; color: var(--text); text-align: left; opacity: 1; }
+.cq-banner::before { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, #0b0e1400 25%, #0b0e14cc 100%); }
+.cq-banner > * { position: relative; }
+.cq-banner b { font: 700 20px/1 Georgia, "Times New Roman", serif; letter-spacing: .02em; text-shadow: 0 2px 6px #000; }
+.cq-banner span { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: #d6dde6; font-variant-numeric: tabular-nums; }
+.cq-banner span img { width: 16px; height: 16px; }
+.cq-banner.done span { color: var(--accent-2); font-weight: 700; }
+/* A banner or an empty place can be a disabled button. It is not dimmed. */
+button.cq-banner:disabled, button.cq-tile:disabled { opacity: 1; cursor: default; }
+/* Clicking the banner of any region except yours folds it back to its spine (conquest/map.tsx) */
+button.cq-banner:not(:disabled):hover { filter: brightness(1.15); }
+button.cq-banner:not(:disabled):active { filter: brightness(.75); }
+
+/* A place that can be fought next is in full colour with a gold glow. Conquered places are dimmed. Places not yet found are empty. */
+.cq-tile { position: absolute; padding: 8px; border: 0; border-radius: 9px; background: #141a26 center 20% / cover; overflow: hidden; display: flex; align-items: flex-end; text-align: left; color: var(--text); opacity: 1; transition: transform .12s, box-shadow .12s, filter .12s; }
+.cq-tile span { position: relative; z-index: 1; font-size: 11.5px; font-weight: 600; line-height: 1.2; text-shadow: 0 1px 3px #000; }
+.cq-tile.open { box-shadow: 0 0 0 2px var(--accent-2), 0 0 18px color-mix(in srgb, var(--accent-2) 45%, transparent); }
+.cq-tile.open::before, .cq-tile.here::before { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 50%, #0b0e14e6 100%); }
+.cq-tile.won { filter: saturate(.45) brightness(.7); box-shadow: 0 0 0 1px #ffffff40; }
+.cq-tile.won:is(.hover, .here, .sel) { filter: none; }
+.cq-tile.fog { background: none; box-shadow: inset 0 0 0 1px #ffffff12; cursor: default; }
+.cq-tile.hover { box-shadow: 0 0 0 2px #fff, 0 10px 24px #000c; transform: translateY(-3px); z-index: 5; }
+.cq-tile.open.hover { box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--accent-2), 0 10px 24px #000c; }
+.cq-tile.sel { box-shadow: 0 0 0 2px #fff; z-index: 4; }
+.cq-tile.open.sel { box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--accent-2); }
+.cq-tile.here { box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--accent-2), 0 0 30px 4px color-mix(in srgb, var(--accent-2) 60%, transparent); z-index: 4; }
+
+/* A region that nobody has reached, or one that is finished, is folded to a spine */
+.cq-spine { position: absolute; padding: 0 0 12px; border: 0; border-radius: 12px; overflow: hidden; background: #0d1118; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 10px; color: var(--muted); box-shadow: inset 0 0 0 1px #ffffff12; opacity: 1; }
+.cq-spine i { position: absolute; inset: 0; background: #111 center / cover; opacity: .2; filter: grayscale(.8); }
+.cq-spine b { position: relative; writing-mode: vertical-rl; transform: rotate(180deg); font: 700 16px/1 Georgia, "Times New Roman", serif; letter-spacing: .04em; color: #aeb8c6; white-space: nowrap; }
+.cq-spine span { position: relative; font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.cq-spine:hover i { opacity: .4; }
+.cq-spine.done i { opacity: .7; filter: none; }
+.cq-spine.done span { color: var(--accent-2); font-weight: 700; }
+.cq-spine.done b { color: #fff; text-shadow: 0 1px 4px #000; }
+
+/* Ties join neighbouring places. A tie between conquered places is light grey. A tie to a place that a conquest opened is gold. */
+.cq-tie { position: absolute; z-index: 1; height: 4px; margin-top: -2px; pointer-events: none; }
+.cq-tie.down { width: 4px; height: auto; margin: 0 0 0 -2px; }
+.cq-tie.won { background: #c3ccd9; }
+.cq-tie.open { background: var(--accent-2); box-shadow: 0 0 8px color-mix(in srgb, var(--accent-2) 60%, transparent); }
+
+/* The player's marker on the map. It has a white ring, and it is the only thing on the map that moves. */
+.cq-you { position: absolute; z-index: 6; pointer-events: none; display: grid; justify-items: center; transform: translate(-50%, -50%); }
+.cq-trail-in.walking .cq-you { transition: left .5s linear, top .5s linear; }
+.cq-you i { width: 58px; height: 58px; border-radius: 50%; background: var(--surface-2) center 15% / cover; border: 3px solid #fff; box-shadow: 0 0 0 2px #0b0e14, 0 0 0 4px var(--accent-2), 0 0 24px 8px #ffffff66, 0 8px 16px #000; }
+.cq-you::before { content: ''; position: absolute; left: 50%; top: 29px; width: 58px; height: 58px; margin: -29px; border-radius: 50%; border: 2px solid #fff; animation: cq-you-pulse 1.8s ease-out infinite; }
+@keyframes cq-you-pulse { from { transform: scale(1); opacity: .9; } to { transform: scale(1.9); opacity: 0; } }
+.cq-you b { margin-top: -9px; font: 800 9.5px/1 system-ui, sans-serif; letter-spacing: .1em; text-transform: uppercase; padding: 3px 8px; border-radius: 999px; background: #fff; color: #0b0e14; box-shadow: 0 2px 6px #000a; }
+html[data-motion="reduced"] .cq-you::before { animation: none; opacity: 0; }
+/* A region the player opens or folds moves as an accordion (conquest/map.tsx). Everything after it slides along the road while it grows from its spine or shrinks back to one.
+   An opened region's places then fade in step by step along the road. */
+.cq-trail-in.moving :is(.cq-banner, .cq-spine, .cq-you) { transition: left .38s cubic-bezier(.3,.7,.3,1); }
+.cq-trail-in.moving .cq-tie { transition: left .38s cubic-bezier(.3,.7,.3,1), width .38s cubic-bezier(.3,.7,.3,1); }
+.cq-trail-in.moving .cq-tile { transition: left .38s cubic-bezier(.3,.7,.3,1), transform .12s, box-shadow .12s, filter .12s; }
+:is(.cq-banner.grow, .cq-spine.shrink) { animation: cq-grow .38s cubic-bezier(.3,.7,.3,1); }
+@keyframes cq-grow { from { width: var(--from); } }
+.cq-banner.grow > * { animation: cq-arrive .25s .2s ease-out both; }
+.cq-tile.arrive { animation: cq-arrive .3s calc(.18s + var(--step) * .07s) ease-out both; }
+.cq-tie.arrive { animation: cq-arrive .3s .3s ease-out both; }
+@keyframes cq-arrive { from { opacity: 0; } }
+html[data-motion="reduced"] :is(.cq-banner.grow, .cq-banner.grow > *, .cq-spine.shrink, .cq-tile.arrive, .cq-tie.arrive) { animation: none; }
+html[data-motion="reduced"] .cq-trail-in.moving * { transition: none; }
+/* Win animation, played after the reward reveal closes (conquest/map.tsx). The won tile is stamped and new ties grow from it. Then the unlocked tiles fade in one by one, and the counts go up. */
+.camp-map.won .cq-tile.sealed { animation: cq-sealed .65s .3s ease-out; }
+@keyframes cq-sealed { 35% { transform: scale(1.08); filter: brightness(1.6); } }
+.cq-burst { position: absolute; z-index: 7; pointer-events: none; border-radius: 12px; border: 3px solid #f6d37a; box-shadow: 0 0 30px 6px #f2c34499, inset 0 0 20px #f2c34466; opacity: 0; animation: cq-burst .7s .3s cubic-bezier(.2,.7,.3,1); }
+@keyframes cq-burst { from { transform: none; opacity: 1; } to { transform: scale(1.55); opacity: 0; } }
+.cq-stamp { position: absolute; z-index: 8; pointer-events: none; width: 64px; height: 64px; margin: -32px 0 0 -32px; display: grid; place-items: center; border-radius: 50%; background: radial-gradient(circle, #2a2210 0%, #120e05 70%); border: 2px solid #f6d37a; box-shadow: 0 0 0 3px #0b0e14, 0 0 26px 8px #f2c34488; opacity: 0; animation: cq-stamp 1.3s .3s ease-out; }
+.cq-stamp img { width: 38px; height: 38px; }
+@keyframes cq-stamp { 0% { transform: scale(2.2); opacity: 0; } 22% { transform: scale(.92); opacity: 1; } 32%, 75% { transform: none; opacity: 1; } 100% { transform: scale(.6) translateY(-20px); opacity: 0; } }
+/* The marker fades while the stamp covers it */
+.camp-map.won .cq-you { animation: cq-you-aside 1.3s .3s ease-in-out; }
+@keyframes cq-you-aside { 20%, 75% { opacity: .15; } }
+.camp-map.won .camp-side .camp-chip.brass { animation: cq-chip-in .3s .7s ease-out both; }
+@keyframes cq-chip-in { from { opacity: 0; transform: translateY(4px); } }
+.camp-map.won .cq-tie.drawn { transform-origin: left; animation: cq-draw-x .32s 1s cubic-bezier(.3,.7,.3,1) both; }
+.camp-map.won .cq-tie.drawn.back { transform-origin: right; }
+.camp-map.won .cq-tie.down.drawn { transform-origin: top; animation-name: cq-draw-y; }
+.camp-map.won .cq-tie.down.drawn.back { transform-origin: bottom; }
+@keyframes cq-draw-x { from { transform: scaleX(0); } }
+@keyframes cq-draw-y { from { transform: scaleY(0); } }
+.camp-map.won .cq-tile.unveiled { animation: cq-unveil .75s calc(1.3s + var(--i) * .22s) cubic-bezier(.2,.7,.3,1) both; }
+@keyframes cq-unveil { from { filter: blur(9px) brightness(.15) saturate(0); transform: scale(.9); opacity: 0; } 55% { filter: blur(2px) brightness(1.5) saturate(1.2); transform: scale(1.04); opacity: 1; } }
+.camp-map.won .cq-tile.unveiled span { animation: cq-name-in .38s calc(1.68s + var(--i) * .22s) ease-out both; }
+@keyframes cq-name-in { from { opacity: 0; letter-spacing: .45em; } }
+.camp-map.won .cq-tile.unveiled::after { content: ''; position: absolute; inset: 0; z-index: 2; background: linear-gradient(105deg, transparent 30%, #fff7d999 48%, transparent 66%); transform: translateX(-120%); animation: cq-sweep .7s calc(1.55s + var(--i) * .22s) ease-in-out forwards; }
+@keyframes cq-sweep { to { transform: translateX(120%); } }
+.camp-map.won .cq-count { animation: cq-count .6s 2s ease-out; }
+@keyframes cq-count { from { color: #f6d37a; transform: scale(1.3); } }
+
+.cq-hov { position: absolute; z-index: 8; display: grid; gap: 8px; padding: 11px 13px 12px; border-radius: 10px; background: var(--surface-3); border: 1px solid var(--line-bright); box-shadow: 0 14px 34px #000d; pointer-events: none; }
+.cq-hov > b { font-size: 14.5px; line-height: 1.25; }
+
+.cq-steps { margin: 0; font-size: 12px; color: var(--muted); }
+/* The event panel's Format and Reward sections. Each heading has a rule running to the panel's edge */
+.cq-sec { display: grid; gap: 8px; }
+.cq-sec > .camp-kicker { display: flex; align-items: center; gap: 10px; }
+.cq-sec > .camp-kicker::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+.cq-sec-row { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 11px; align-items: start; }
+.cq-sec-icon { width: 34px; height: 34px; border-radius: 8px; display: grid; place-items: center; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line-bright); }
+.cq-sec-icon.brass { background: var(--accent-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-2) 45%, #000); }
+.cq-sec-icon img { width: 20px; height: 20px; object-fit: contain; }
+.cq-sec-row b { display: block; font-size: 14px; line-height: 1.3; }
+.cq-sec-row p { margin: 2px 0 0; font-size: 12.5px; color: var(--muted); line-height: 1.45; }
+.cq-sec-tag { margin-left: 6px; font-size: 10.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--accent-2); }
+/* The chat dock covers the bottom of the page, so the panel stops above it */
+
+.cq-save { grid-template-rows: auto auto 1fr auto; }
+.cq-save.current { border-color: color-mix(in srgb, var(--accent-2) 60%, #000); }
+.cq-save-art { position: relative; height: 92px; border-radius: 11px 11px 0 0; background: #111 center 30% / cover; }
+.cq-save-art::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(180deg, transparent 35%, var(--surface) 100%); }
+.cq-medal { position: absolute; right: 14px; top: 18px; z-index: 1; width: 46px; height: 46px; border-radius: 50%; object-fit: cover; object-position: 50% 18%; border: 2px solid var(--accent-2); box-shadow: 0 0 0 3px #0b0e14, 0 6px 14px #000a; background: var(--surface-2); }
+.cq-save .ev-top { padding-top: 6px; }
+.cq-save .ev-line .sp { flex: 1; }
+.cq-save .pct { font-variant-numeric: tabular-nums; color: var(--text); }
+.cq-save .ev-menu button.plain { color: var(--text); }
+
+/* Starting a conquest. Planes are tiles, and commanders and planeswalkers are rows. The ticket shows a picture. */
+.cq-plane-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: max-content; gap: 8px; max-height: 372px; overflow-y: auto; padding: 2px; }
+.cq-plane { display: grid; gap: 2px; padding: 0 0 9px; overflow: hidden; border-radius: 9px; background: var(--bg); text-align: left; }
+.cq-plane .a { height: 70px; margin-bottom: 6px; background: #111 center 35% / cover; }
+.cq-plane b { padding: 0 10px; font-size: 13.5px; }
+.cq-plane span { padding: 0 10px; font-size: 11.5px; color: var(--muted); }
+.cq-plane:hover, .cq-plane:focus-visible { border-color: var(--accent-2); box-shadow: 0 0 0 1px var(--accent-2); }
+.cq-plane:hover b, .cq-plane:focus-visible b { color: var(--accent-2); }
+.cq-new { position: relative; }
+/* The art slots' background shorthand would cover the shared Random mark's hatch */
+.cq-plane .a.roll-mark, .cq-pick-row > i.roll-mark { background-color: var(--surface-3); background-image: var(--hatch); }
+.cq-plane-desc { margin: 10px 0 0; min-height: 3.1em; font-size: 12.5px; line-height: 1.5; color: var(--muted); }
+.cq-pick { display: grid; gap: 8px; }
+.cq-pick input { background: var(--surface-2); border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; color: var(--text); font: inherit; }
+.cq-pick-list { display: grid; grid-auto-rows: max-content; gap: 4px; max-height: 410px; overflow-y: auto; padding: 2px; }
+.cq-pick-row { display: grid; grid-template-columns: 40px minmax(0, 1fr) 92px; align-items: center; gap: 12px; padding: 4px 12px 4px 4px; border-radius: 8px; background: var(--bg); text-align: left; }
+.cq-pick-row > i { width: 40px; height: 40px; border-radius: 5px; background: #111 center 20% / cover; }
+.cq-pick-row b { font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cq-pick-row:hover, .cq-pick-row:focus-visible { border-color: var(--accent-2); background: var(--accent-soft); }
+.cq-pick-row:hover b { color: var(--accent-2); }
+.cq-ticket-art { margin: 0 18px 10px; height: 120px; border-radius: 9px; border: 1px solid var(--line); background: #111 center 35% / cover; }
+.cq-ticket-cards { margin: 0 18px 10px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.cq-ticket-cards .camp-pic { position: relative; aspect-ratio: 63 / 88; border-radius: 6px; background: var(--surface-2); overflow: hidden; }
+.cq-ticket-cards .camp-pic .nm { position: absolute; left: 8px; right: 8px; top: 8px; font-size: 11.5px; color: var(--muted); }
+.cq-ticket-cards .camp-pic img { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+.cq-aether { position: relative; display: grid; grid-template-columns: 372px minmax(0, 1fr); min-height: 0; }
+.cq-ae-filters { border-right: 1px solid var(--line); background: var(--surface); padding: 20px 20px 80px; display: grid; gap: 20px; align-content: start; overflow-y: auto; }
+.cq-ae-filters h4 { margin: 0 0 7px; display: flex; justify-content: space-between; align-items: center; font-size: 10.5px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.cq-ae-filters h4 span { display: inline-flex; align-items: center; gap: 5px; letter-spacing: 0; text-transform: none; font-weight: 400; color: var(--faint); }
+.cq-ae-filters .colours { margin: 0; }
+.cq-opts { display: grid; gap: 7px; }
+.cq-opts.two { grid-template-columns: 1fr 1fr; }
+.cq-opt { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 8px; background: var(--bg); text-align: left; font-size: 13px; line-height: 1.35; }
+.cq-opt b { flex: 1; font-weight: 500; }
+.cq-opt .r { display: inline-flex; align-items: center; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cq-opt[aria-checked="true"] { border-color: var(--accent-2); background: var(--accent-soft); }
+.cq-opt[aria-checked="true"] b { color: var(--accent-2); font-weight: 700; }
+.cq-ae-stage { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px 24px 150px; overflow-y: auto; background: radial-gradient(70% 60% at 50% 45%, #1a1030 0%, #080b11 100%); }
+.cq-ae-core, .cq-ae-card { display: grid; justify-items: center; gap: 16px; }
+.cq-ae-orb { display: block; width: 230px; height: 230px; filter: drop-shadow(0 0 40px #8040ff55); }
+/* The orb's glow runs past its region of the skin's sprite sheet, which cuts it off in straight lines. A round fade hides them. The glow around it is on the wrapper, because a mask would also cut that */
+.cq-ae-orb img { display: block; width: 100%; height: 100%; mask-image: radial-gradient(closest-side, #000 93%, transparent); }
+.cq-ae-pull { display: inline-flex; align-items: center; padding: 13px 28px; font-size: 17px; font-variant-numeric: tabular-nums; }
+.cq-ae-pull .camp-shard { margin-right: 8px; }
+.cq-ae-count { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.cq-ae-face img { display: block; width: 250px; aspect-ratio: 63 / 88; border-radius: 12px; background: var(--surface-2); box-shadow: 0 16px 44px #000c; }
+.cq-ae-card .what { display: flex; align-items: center; gap: 10px; font-size: 16px; }
+/* The orb takes the card's height, so the Pull button stays where it is when a card replaces the orb */
+.cq-ae-core .cq-ae-orb { margin: 59px 10px 60px; }
+.cq-ae-core .camp-chips, .cq-ae-card .what { min-height: 26px; }
+/* A pulled card grows out of the orb face down, then turns face up as a pack's cards do. A rare or mythic then gets a pack rare's rising light */
+.cq-ae-box { position: relative; isolation: isolate; --radius: 12px; }
+.cq-ae-box.rare { --rise: #f0c05a; }
+.cq-ae-box.mythic { --rise: #ff8a3d; }
+.cq-ae-box .rise { display: none; }
+.cq-ae-box.rare .rise { display: block; position: absolute; z-index: -1; pointer-events: none; mix-blend-mode: plus-lighter; animation: cq-ae-show .4s .8s both; }
+.cq-ae-ghost { position: absolute; opacity: 0; pointer-events: none; }
+.cq-ae-ghost:not(.cq-ae-orb) { inset: 0; width: 100%; height: 100%; border-radius: 12px; animation: cq-ae-leave .22s cubic-bezier(.4,0,.2,1); }
+.cq-ae-ghost.cq-ae-orb { left: 10px; top: 59px; animation: cq-ae-orb-out .32s cubic-bezier(.4,0,.2,1); }
+@keyframes cq-ae-leave { from { opacity: 1; } to { opacity: 0; transform: translateY(12px) scale(.94); } }
+@keyframes cq-ae-orb-out { from { opacity: 1; } to { opacity: 0; transform: scale(.8); } }
+.cq-ae-face { position: relative; display: block; padding: 0; border: 0; background: none; border-radius: 12px; animation: cq-ae-grow .82s .08s cubic-bezier(.4,0,.2,1) both; }
+/* The turn is on its own element, because the fade-in on the button would flatten it and show the face through the back */
+.cq-ae-turn { display: block; transform-style: preserve-3d; animation: inherit; animation-name: cq-ae-turn; }
+/* Both faces share the preview, because the pointer can rest on the back while the card turns */
+.cq-ae-faces { display: block; transform-style: preserve-3d; }
+.cq-ae-box.from-orb .cq-ae-face { animation-delay: 0s; }
+.cq-ae-face img, .cq-ae-back { backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.cq-ae-back { position: absolute; inset: 0; border-radius: 12px; box-shadow: 0 16px 44px #000c; }
+.cq-ae-back { transform: rotateY(180deg); border: 1px solid #574319; background: radial-gradient(circle, #f0c05a55 0 9%, transparent 10%), repeating-linear-gradient(135deg, #2d2513 0 8px, #251e0f 8px 16px); }
+.cq-ae-card .what { animation: cq-ae-show .24s .86s both; }
+@keyframes cq-ae-grow { 0% { opacity: 0; transform: scale(.4); } 45% { opacity: 1; transform: none; } }
+@keyframes cq-ae-turn { 0%, 45% { transform: perspective(1000px) rotateY(180deg); } 100% { transform: perspective(1000px) rotateY(0deg); } }
+@keyframes cq-ae-show { from { opacity: 0; } }
+html[data-motion="reduced"] .cq-ae-card * { animation: none; }
+.cq-ae-card .what .new-card { position: static; }
+.cq-ae-recent { position: absolute; left: 24px; bottom: 66px; display: flex; gap: 10px; }
+.cq-ae-recent img { display: block; width: 52px; aspect-ratio: 63 / 88; border-radius: 4px; background: var(--surface-2); }
+
+.cq-planes { display: grid; grid-template-columns: minmax(0, 1fr) 372px; min-height: 0; }
+.cq-planes-list { padding: 18px 24px 80px; overflow-y: auto; display: grid; gap: 12px; align-content: start; }
+.cq-planes-list h4 { margin: 6px 0 0; font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.cq-planes-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); grid-auto-rows: max-content; gap: 12px; }
+.cq-plane-card { position: relative; display: grid; padding: 0; overflow: hidden; border-radius: 11px; background: var(--surface); text-align: left; }
+.cq-plane-card .a { height: 104px; background: #111 center 35% / cover; }
+.cq-plane-card.locked .a { filter: grayscale(1) brightness(.6); }
+.cq-plane-card .t { padding: 10px 12px 12px; display: grid; gap: 6px; }
+.cq-plane-card .t b { font-size: 14.5px; }
+.cq-plane-card .l { display: flex; align-items: center; gap: 4px; font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.cq-plane-card .l .sp { flex: 1; }
+.cq-plane-card .tag { position: absolute; left: 8px; top: 8px; background: #0b0e14e6; text-transform: uppercase; letter-spacing: .06em; font-size: 10.5px; }
+.cq-plane-card .lock { position: absolute; right: 8px; top: 8px; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: #0b0e14cc; border: 1px solid var(--line-bright); }
+.cq-plane-card .lock svg { width: 14px; height: 14px; fill: none; stroke: var(--text); stroke-width: 1.3; }
+.cq-plane-card[aria-pressed="true"] { border-color: var(--accent-2); box-shadow: 0 0 0 1px var(--accent-2); }
+.cq-plane-art { position: relative; height: 190px; flex: none; background: #111 center 35% / cover; display: flex; align-items: flex-end; padding: 0 20px 12px; }
+.cq-plane-art::before { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 35%, var(--surface) 100%); }
+.cq-plane-art h3 { position: relative; margin: 0; font: 700 26px/1.1 Georgia, "Times New Roman", serif; text-shadow: 0 2px 8px #000; }
+
+/* The setup ticket's buttons and the Random roll (conquest/new.tsx) */
+.ticket-foot .ticket-prefs { justify-self: center; display: flex; align-items: center; gap: 6px; background: none; border-color: transparent; color: var(--muted); font-size: 12.5px; }
+.ticket-foot .ticket-prefs:hover { color: var(--text); background: var(--surface-2); }
+.ticket-foot .ticket-prefs svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* Random is a question mark on a faint crosshatch until it rolls. A rolled face's art covers the hatch (useRoll) */
+.roll-mark { position: relative; overflow: hidden; display: grid; place-items: center; font: normal 700 26px/1 Georgia, "Times New Roman", serif; color: var(--text);
+  text-shadow: 0 1px 6px #000; background-color: var(--surface-3); background-image: var(--hatch);
+  --hatch: repeating-linear-gradient(45deg, #ffffff10 0 1px, transparent 1px 7px), repeating-linear-gradient(-45deg, #ffffff10 0 1px, transparent 1px 7px); }
+.tile-choice .roll-mark { flex: none; width: 22px; height: 22px; border-radius: 4px; font-size: 15px; }
+/* Each face fades in over the one before */
+.roll-face { position: absolute; inset: 0; background-position: inherit; background-size: cover; animation: roll-face .12s ease-out both; }
+@keyframes roll-face { from { opacity: 0; } }

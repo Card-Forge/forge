@@ -24,6 +24,8 @@
 <link rel="stylesheet" href="css/import.css">
 <link rel="stylesheet" href="css/limited.css">
 <link rel="stylesheet" href="css/draft.css">
+<link rel="stylesheet" href="css/campaign.css">
+<link rel="stylesheet" href="css/conquest.css">
 <link rel="stylesheet" href="css/board.css">
 <link rel="stylesheet" href="css/hand.css">
 <link rel="stylesheet" href="css/prompt.css">
@@ -36,6 +38,7 @@
 <main id="editor" hidden></main>
 <main id="limited" hidden></main>
 <main id="drafting" hidden></main>
+<main id="campaign" hidden></main>
 <main id="match" hidden>
   <section id="opponent" class="seat"></section>
   <div id="sky" hidden></div>
@@ -66,7 +69,23 @@
 <div id="leave-ask" hidden><p data-text="lblWebPortraitLeaveMatch"></p><button class="stay" data-text="lblWebPortraitStay"></button><button class="leave" data-text="lblLeave"></button></div>
 <div id="turn-upright" data-text="lblWebPortraitTurnUpright"></div>
 <div id="banner" hidden data-text="lblReconnectTitle"></div>
+<!-- The glow round a sealed pack (campaign.css). Noise pushes its edge about. The two frequencies walk a closed loop,
+     so the field keeps changing in one direction with no jump. The two copies start at different points in that loop. -->
 <svg width="0" height="0" aria-hidden="true" focusable="false" style="position: absolute">
+  <filter id="zone-warp-a" x="-60%" y="-60%" width="220%" height="220%">
+    <feTurbulence type="turbulence" baseFrequency="0.058 0.068" numOctaves="3" seed="2" result="n">
+      <animate attributeName="baseFrequency" dur="15s" repeatCount="indefinite"
+        values="0.058 0.068; 0.055 0.074; 0.048 0.077; 0.041 0.074; 0.038 0.068; 0.041 0.062; 0.048 0.059; 0.055 0.062; 0.058 0.068"/>
+    </feTurbulence>
+    <feDisplacementMap in="SourceGraphic" in2="n" scale="18" xChannelSelector="R" yChannelSelector="G"/>
+  </filter>
+  <filter id="zone-warp-b" x="-60%" y="-60%" width="220%" height="220%">
+    <feTurbulence type="turbulence" baseFrequency="0.041 0.074" numOctaves="3" seed="5" result="n">
+      <animate attributeName="baseFrequency" dur="15s" repeatCount="indefinite" begin="-5s"
+        values="0.058 0.068; 0.055 0.074; 0.048 0.077; 0.041 0.074; 0.038 0.068; 0.041 0.062; 0.048 0.059; 0.055 0.062; 0.058 0.068"/>
+    </feTurbulence>
+    <feDisplacementMap in="SourceGraphic" in2="n" scale="18" xChannelSelector="R" yChannelSelector="G"/>
+  </filter>
   <!-- Light rising round a card playable from another zone, or a rare in an opened pack (hand.css). Two copies of the noise move at different
        speeds and directions, so the strands change shape as they rise. The light fades with distance from the edge. Fits a card up to about 250 by 340 -->
   <filter id="rise-a" filterUnits="userSpaceOnUse" primitiveUnits="userSpaceOnUse" x="-40" y="-40" width="352" height="632" color-interpolation-filters="sRGB">
@@ -80,6 +99,21 @@
     <feComponentTransfer in="spread" result="wide"><feFuncA type="gamma" amplitude="58" exponent="2.2"/></feComponentTransfer>
     <feComposite in="wide" in2="mask" operator="in" result="wisps"/>
     <feDisplacementMap in="wisps" in2="moving" scale="4" xChannelSelector="R" yChannelSelector="G" result="licks"/>
+    <feGaussianBlur in="SourceGraphic" stdDeviation="1.6" result="tight"/>
+    <feMerge><feMergeNode in="licks"/><feMergeNode in="tight"/><feMergeNode in="SourceGraphic"/></feMerge>
+  </filter>
+  <!-- rise-a with light that reaches twice as far from the edge, for a rare in an opened pack (campaign.css) -->
+  <filter id="rise-far" filterUnits="userSpaceOnUse" primitiveUnits="userSpaceOnUse" x="-60" y="-60" width="392" height="672" color-interpolation-filters="sRGB">
+    <feTurbulence type="fractalNoise" baseFrequency="0.0625" numOctaves="3" seed="5" stitchTiles="stitch" x="-60" y="-60" width="352" height="192" result="tile"/>
+    <feTile in="tile" x="-60" y="-60" width="392" height="672" result="tiles"/>
+    <feOffset in="tiles" result="up"><animate attributeName="dy" from="0" to="-192" dur="20s" repeatCount="indefinite"/></feOffset>
+    <feOffset in="tiles" result="across"><animate attributeName="dx" from="0" to="-352" dur="53s" repeatCount="indefinite"/><animate attributeName="dy" from="0" to="-192" dur="31s" repeatCount="indefinite"/></feOffset>
+    <feComposite in="up" in2="across" operator="arithmetic" k2=".5" k3=".5" result="moving"/>
+    <feColorMatrix in="moving" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  2 0 0 0 -.6" result="mask"/>
+    <feGaussianBlur in="SourceGraphic" stdDeviation="9" result="spread"/>
+    <feComponentTransfer in="spread" result="wide"><feFuncA type="gamma" amplitude="45" exponent="1.4"/></feComponentTransfer>
+    <feComposite in="wide" in2="mask" operator="in" result="wisps"/>
+    <feDisplacementMap in="wisps" in2="moving" scale="6" xChannelSelector="R" yChannelSelector="G" result="licks"/>
     <feGaussianBlur in="SourceGraphic" stdDeviation="1.6" result="tight"/>
     <feMerge><feMergeNode in="licks"/><feMergeNode in="tight"/><feMergeNode in="SourceGraphic"/></feMerge>
   </filter>

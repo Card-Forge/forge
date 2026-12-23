@@ -52,7 +52,7 @@ final class DraftView {
         final double score = CardRanker.getRawScore(card);
         return new DraftCard(card.getName(), Foil.key(card), PropertyJson.manaCost(rules.getManaCost()),
                 rules.getManaCost().getCMC(), CardCatalog.letters(rules.getColor()), rules.getType().toString(),
-                rules.getOracleText().replace("\\n", "\n").replace("\r\n", "\n"), CardCatalog.pt(rules),
+                CardCatalog.oracle(rules), CardCatalog.pt(rules),
                 card.getRarity(), score <= 0 ? null : (int) Math.max(1, Math.round(Math.min(99, score))), packNumber, pickNumber, sideboard);
     }
 

@@ -432,11 +432,10 @@ html[data-form="portrait"] {
   :is(.modes .mode, .kind-card).plaque .mode-art { top: 50%; transform: translateY(-50%); }
   :is(.modes .mode, .kind-card).plaque .mode-text { flex: 1; min-width: 0; }
   .chooser-kinds { grid-template-columns: minmax(0, 1fr); gap: 10px; }
-  /* A chooser card keeps its two buttons stacked, and its main button leaves the room for the icon instead.
+  /* A chooser card's main button leaves the room for the icon.
      Its text runs over the middle of the art, so it takes the start page's fade, which darkens the card from the top. */
   .chooser-kinds .kind-card.plaque { flex-direction: column; align-items: stretch; padding-left: 0; --plaque-fade: initial; }
   .kind-main { justify-content: center; padding-left: 78px; }
-  .kind-resume { margin-left: 78px; }
   /* Space under the last choice for the chat bar in the corner */
   #menu { padding-bottom: 64px; }
   /* A phone is too short to fix the links over the bottom of the page, so they come after the page content */

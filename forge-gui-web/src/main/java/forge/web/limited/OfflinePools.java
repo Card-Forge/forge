@@ -72,23 +72,6 @@ public final class OfflinePools {
                 themes.stream().map(ThemedChaosDraft::getLabel).toList(), FModel.getPreferences().getPref(FPref.LAST_IMPORTED_CUBE_ID));
     }
 
-    /** The pool of a kind that was saved or played most recently, judged by its file times on disk. Null if there is none. */
-    public static String latest(final EventFormat kind) {
-        final String dir = kind == EventFormat.BOOSTER_DRAFT ? ForgeConstants.DECK_DRAFT_DIR : ForgeConstants.DECK_SEALED_DIR;
-        String latest = null;
-        long newest = Long.MIN_VALUE;
-        synchronized (DeckCatalog.DECKS) {
-            for (final String name : storage(kind).getItemNames()) {
-                final long time = changed(new File(dir, name));
-                if (time > newest) {
-                    newest = time;
-                    latest = name;
-                }
-            }
-        }
-        return latest;
-    }
-
     /** When a pool's folder or any file in it last changed on disk, or 0 if it has no folder. */
     private static long changed(final File folder) {
         long time = folder.lastModified();
