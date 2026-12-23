@@ -176,11 +176,6 @@ public abstract class CustomKeyword extends KeywordInstance<CustomKeyword> {
     }
 
     @Override
-    protected IHasSVars getSVarFallback() {
-        return this;
-    }
-
-    @Override
     public final Map<String, String> getSVars() {
         return sVars;
     }

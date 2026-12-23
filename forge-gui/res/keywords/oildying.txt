@@ -1,8 +1,7 @@
 Name:Oildying
 Type:SimpleKeyword
 IsMultipleRedundant:False
-ListKeyword:False
 VariantOf:Undying
-T:Mode$ ChangesZone | Origin$ Battlefield | Destination$ Graveyard | ValidCard$ Card.Self+counters_EQ0_OIL | TriggerZones$ Battlefield | Execute$ DBReturn | TriggerDescription$ KEYWORDNAME REMINDERTEXT
+T:Mode$ ChangesZone | Origin$ Battlefield | Destination$ Graveyard | ValidCard$ Card.Self+counters_EQ0_OIL | TriggerZones$ Battlefield | Execute$ DBReturn | Secondary$ True | TriggerDescription$ KEYWORDNAME REMINDERTEXT
 SVar:DBReturn:DB$ ChangeZone | Defined$ TriggeredNewCardLKICopy | Origin$ Graveyard | Destination$ Battlefield | WithCountersType$ OIL
 ReminderText:When this creature dies, if it had no oil counters on it, return it to the battlefield under its owner's control with an oil counter on it.

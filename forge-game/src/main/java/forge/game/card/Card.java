@@ -2473,12 +2473,12 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
                 if (!inst.listKeyword()) {
                     continue;
                 }
-                if (sb.length() != 0) {
-                    sb.append("\r\n");
+                if (sbLong.length() != 0) {
+                    sbLong.append("\r\n");
                 }
-                sb.append(inst.getTitle());
+                sbLong.append(inst.getTitle());
                 if (!printedKW.contains(keyword) && !inst.getReminderText().isEmpty()) {
-                    sb.append(" (").append(inst.getReminderText()).append(")");
+                    sbLong.append(" (").append(inst.getReminderText()).append(")");
                     printedKW.add(keyword);
                 }
                 continue;
@@ -3201,13 +3201,11 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
                 if (!inst.listKeyword()) {
                     continue;
                 }
-                if (sb.length() != 0) {
-                    sb.append("\r\n");
-                }
-                sb.append(inst.getTitle());
+                sbAfter.append(inst.getTitle());
                 if (!inst.getReminderText().isEmpty()) {
-                    sb.append(" (").append(inst.getReminderText()).append(")");
+                    sbAfter.append(" (").append(inst.getReminderText()).append(")");
                 }
+                sbAfter.append("\r\n");
                 continue;
             }
             try {

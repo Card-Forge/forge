@@ -2,7 +2,7 @@ Name:Earl of Squirrel
 ManaCost:4 G G
 Types:Creature Squirrel Noble Advisor
 PT:4/4
-K:TypeLink:Squirrel
+K:Squirrellink
 S:Mode$ Continuous | EffectZone$ Battlefield | Affected$ Creature.token+YouCtrl | AddType$ Squirrel | Description$ Creature tokens you control are Squirrels in addition to their other creature types.
 S:Mode$ Continuous | EffectZone$ Battlefield | Affected$ Squirrel.Other+YouCtrl | AddPower$ 1 | AddToughness$ 1 | Description$ Other Squirrels you control get +1/+1.
 DeckHas:Ability$Token
