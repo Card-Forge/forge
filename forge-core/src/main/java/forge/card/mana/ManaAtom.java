@@ -1,6 +1,7 @@
 package forge.card.mana;
 
 import forge.card.MagicColor;
+import java.util.Locale;
 
 /** A bitmask to represent any mana symbol as an integer. */
 public abstract class ManaAtom {
@@ -46,7 +47,7 @@ public abstract class ManaAtom {
         } else if (s.length() == 1) {
             return fromName(s.charAt(0));
         }
-        s = s.toLowerCase();
+        s = s.toLowerCase(Locale.ROOT);
 
         switch (s) {
             case MagicColor.Constant.WHITE: return WHITE;

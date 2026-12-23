@@ -163,7 +163,7 @@ public class DeckRecognizer {
         }
 
         public static Token DeckSection(final String sectionName0, List<DeckSection> allowedDeckSections){
-            String sectionName = sectionName0.toLowerCase().trim();
+            String sectionName = sectionName0.toLowerCase(Locale.ROOT).trim();
             DeckSection matchedSection = null;
             if (sectionName.equals("side") || sectionName.contains("sideboard") || sectionName.equals("sb"))
                 matchedSection = DeckSection.Sideboard;
@@ -584,7 +584,7 @@ public class DeckRecognizer {
         // CoreTypesNames
         List<CardType.CoreType> coreTypes = Lists.newArrayList(CardType.CoreType.values());
         for (CardType.CoreType coreType : coreTypes)
-            cardTypesList.add(coreType.name().toLowerCase());
+            cardTypesList.add(coreType.name().toLowerCase(Locale.ROOT));
         // Manual Additions:
         // NOTE: "sorceries" is also included as it can be found in exported deck, even if it's incorrect.
         // Example: https://deckstats.net/decks/70852/556925-artifacts/en - see Issue 1010
@@ -864,7 +864,7 @@ public class DeckRecognizer {
     // This would save tons of time in parsing Input + would also allow to return UnsupportedCardTokens beforehand
     private DeckSection getTokenSection(String deckSec, DeckSection currentDeckSection, PaperCard card){
         if (deckSec != null) {
-            DeckSection cardSection = switch (deckSec.toUpperCase().trim()) {
+            DeckSection cardSection = switch (deckSec.toUpperCase(Locale.ROOT).trim()) {
                 case "MB" -> DeckSection.Main;
                 case "SB" -> DeckSection.Sideboard;
                 case "CM" -> DeckSection.Commander;
@@ -995,7 +995,7 @@ public class DeckRecognizer {
         String nonCardToken = nonCardTokenMatch(lineAsIs);
         if (nonCardToken == null)
             return false;
-        return StringUtils.startsWithAny(nonCardToken.toLowerCase(), CARD_TYPES);
+        return StringUtils.startsWithAny(nonCardToken.toLowerCase(Locale.ROOT), CARD_TYPES);
     }
 
     public static boolean isCardRarity(final String lineAsIs){
@@ -1049,7 +1049,7 @@ public class DeckRecognizer {
 
     private String getCardCMCMatch(String lineAsIs) {
         String tokenMatch = cardCMCTokenMatch(lineAsIs);
-        tokenMatch = tokenMatch.toUpperCase();
+        tokenMatch = tokenMatch.toUpperCase(Locale.ROOT);
         if (tokenMatch.contains("CC"))
             tokenMatch = tokenMatch.replaceAll("CC", "").trim();
         else
@@ -1117,7 +1117,7 @@ public class DeckRecognizer {
     }
 
     private static MagicColor.Color getMagicColor(String colorName){
-        if (colorName.toLowerCase().startsWith("multi") || colorName.equalsIgnoreCase("m"))
+        if (colorName.toLowerCase(Locale.ROOT).startsWith("multi") || colorName.equalsIgnoreCase("m"))
             return null;  // will be handled separately
         return MagicColor.Color.fromName(toLongColourName(colorName));
     }

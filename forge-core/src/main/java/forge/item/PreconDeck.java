@@ -30,6 +30,7 @@ import java.io.File;
 import java.io.FilenameFilter;
 import java.util.List;
 import java.util.Map;
+import java.util.Locale;
 
 public class PreconDeck implements InventoryItemFromSet {
     private final Deck deck;
@@ -103,7 +104,7 @@ public class PreconDeck implements InventoryItemFromSet {
             String imageFilename = kv.get("Image");
             String description = kv.get("Description");
             String deckEdition = kv.get("set");
-            String set = deckEdition == null || StaticData.instance().getEditions().get(deckEdition.toUpperCase()) == null ? "n/a" : deckEdition;
+            String set = deckEdition == null || StaticData.instance().getEditions().get(deckEdition.toUpperCase(Locale.ROOT)) == null ? "n/a" : deckEdition;
             PreconDeck result = new PreconDeck(DeckSerializer.fromSections(sections), set, description);
             result.imageFilename = imageFilename;
             return result;
