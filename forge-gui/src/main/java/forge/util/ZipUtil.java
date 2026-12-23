@@ -154,7 +154,14 @@ public class ZipUtil {
     // true if file is a readable zip whose entries all stay under the directory rootName
     public static boolean isBackupOf(File file, String rootName) {
         try (ZipFile zipFile = new ZipFile(file)) {
-            return zipFile.size() > 0 && zipFile.stream().allMatch(e -> e.getName().startsWith(rootName + "/") && !e.getName().contains("/../"));
+            var entries = zipFile.entries();
+            while (entries.hasMoreElements()) {
+                String name = entries.nextElement().getName();
+                if (!name.startsWith(rootName + "/") || name.contains("/../")) {
+                    return false;
+                }
+            }
+            return zipFile.size() > 0;
         } catch (Exception e) {
             return false;
         }
