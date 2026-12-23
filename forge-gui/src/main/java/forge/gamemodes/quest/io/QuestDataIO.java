@@ -577,11 +577,6 @@ public class QuestDataIO {
                 }
                 writer.endNode();
 
-                // TODO Save bracket instead of standings
-                //writer.startNode("bracket");
-                //draft.getBracket().exportToXML(writer);
-                //writer.endNode();
-
                 writer.startNode("aiNames");
                 i = 0;
                 for (String name : draft.getAINames()) {
@@ -651,7 +646,6 @@ public class QuestDataIO {
                             block = reader.getValue();
                             break;
                         case "standings":
-                            // TODO Leaving for older quest datas, but will convert immediately to bracket
                             standings = new String[15];
                             int i = 0;
                             while (reader.hasMoreChildren()) {
@@ -659,9 +653,6 @@ public class QuestDataIO {
                                 standings[i++] = reader.getValue();
                                 reader.moveUp();
                             }
-                            break;
-                        case "bracket":
-                            // TODO For newer quest datas, that store brackets
                             break;
                         case "aiNames":
                             int ii = 0;
@@ -695,12 +686,10 @@ public class QuestDataIO {
                 draft.setBoosterConfiguration(boosterConfiguration);
                 draft.setEntryFee(entryFee);
                 draft.setBlock(block);
-                // TODO Stop setting standings once Bracket is loading from IO
-                draft.setStandings(standings);
-                if (standings != null) {
-                    draft.setBracket(QuestEventDraft.createBracketFromStandings(standings, aiNames, aiIcons));
-                }
                 draft.setAINames(aiNames);
+                if (standings != null) {
+                    draft.setStandings(standings);
+                }
                 draft.setAIIcons(aiIcons);
                 draft.setStarted(started);
                 draft.setAge(age);

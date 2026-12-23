@@ -3,8 +3,6 @@ package forge.gamemodes.tournament.system;
 import java.util.ArrayList;
 import java.util.List;
 
-import com.thoughtworks.xstream.io.HierarchicalStreamWriter;
-
 import forge.LobbyPlayer;
 import forge.util.TextUtil;
 
@@ -22,10 +20,6 @@ public class TournamentPlayer {
     private List<Integer> previousOpponents = new ArrayList<>();
 
     private int index = -1;
-
-    public TournamentPlayer(LobbyPlayer plyr) {
-        player = plyr;
-    }
 
     public TournamentPlayer(LobbyPlayer plyr, int idx) {
         player = plyr;
@@ -111,8 +105,4 @@ public class TournamentPlayer {
     public void setIndex(int index) { this.index = index; }
 
     public List<Integer> getPreviousOpponents() { return previousOpponents; }
-
-    public void exportToXML(HierarchicalStreamWriter writer) {
-
-    }
 }
