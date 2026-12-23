@@ -21,6 +21,7 @@ import forge.game.player.RegisteredPlayer;
 import forge.game.spellability.SpellAbility;
 import forge.game.spellability.SpellAbilityStackInstance;
 import forge.game.staticability.StaticAbility;
+import forge.game.trigger.Trigger;
 import forge.game.trigger.TriggerType;
 import forge.game.zone.PlayerZoneBattlefield;
 import forge.game.zone.Zone;
@@ -654,15 +655,23 @@ public class GameCopier {
                 final int thisTurn = sa.getActivationsThisTurn();
                 final int thisGame = sa.getActivationsThisGame();
                 if (thisTurn > 0 || thisGame > 0) {
-                    SpellAbility newSa = findSAInCard(sa, newCard);
-                    if (newSa != null) {
-                        for (int i = 0; i < thisTurn; i++) {
-                            newCard.addAbilityActivated(newSa);
-                        }
-                        for (int i = thisTurn; i < thisGame; i++) {
-                            newCard.getAbilityActivatedThisGame().add(newSa);
-                        }
-                    }
+                    copyActivations(newCard, findSAInCard(sa, newCard), thisTurn, thisGame);
+                }
+            }
+            // A trigger's count ("This ability triggers only once") is kept under its own ability, which is not among
+            // the card's spell abilities. The copy is built from the same script, so its trigger in the same place is
+            // the same one.
+            final List<Trigger> triggers = Lists.newArrayList(c.getTriggers());
+            final List<Trigger> newTriggers = Lists.newArrayList(newCard.getTriggers());
+            for (int i = 0; i < triggers.size() && i < newTriggers.size(); i++) {
+                final Trigger t = triggers.get(i);
+                if (t.getOverridingAbility() == null || !t.getMapParams().equals(newTriggers.get(i).getMapParams())) {
+                    continue;
+                }
+                final int thisTurn = t.getActivationsThisTurn();
+                final int thisGame = t.getActivationsThisGame();
+                if (thisTurn > 0 || thisGame > 0) {
+                    copyActivations(newCard, newTriggers.get(i).ensureAbility(), thisTurn, thisGame);
                 }
             }
 
@@ -717,6 +726,18 @@ public class GameCopier {
         }
         // the zone set it to this turn
         newCard.setTurnInZone(c.getTurnInZone());
+    }
+
+    private static void copyActivations(Card newCard, SpellAbility newSa, int thisTurn, int thisGame) {
+        if (newSa == null) {
+            return;
+        }
+        for (int i = 0; i < thisTurn; i++) {
+            newCard.addAbilityActivated(newSa);
+        }
+        for (int i = thisTurn; i < thisGame; i++) {
+            newCard.getAbilityActivatedThisGame().add(newSa);
+        }
     }
 
     private static SpellAbility findSAInCard(SpellAbility sa, Card c) {

@@ -15,6 +15,7 @@ import forge.game.combat.CombatUtil;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
+import forge.game.trigger.Trigger;
 import forge.game.zone.ZoneType;
 
 /**
@@ -213,6 +214,30 @@ public class GameCopierTurnStateTest extends SimulationTest {
         final List<SpellAbility> copied = activated(find(copy, "Skyblade's Boon"));
         AssertJUnit.assertEquals(0, copied.get(0).getActivationsThisTurn());
         AssertJUnit.assertEquals(1, copied.get(1).getActivationsThisTurn());
+    }
+
+    /**
+     * "This ability triggers only once" (GameActivationLimit on a trigger): its count is kept under the trigger's
+     * ability, which is not among the card's spell abilities. Fired in an earlier turn, it must not fire again.
+     */
+    @Test
+    public void aTriggerThatFiredOnceThisGameDoesNotFireAgainInTheCopy() {
+        final Game game = newGameInMain2(5);
+        final Player p = game.getPlayers().get(1);
+        final Card collector = addCard("Ruby Collector", p);
+        final Trigger trigger = collector.getTriggers().getFirst();
+        trigger.ensureAbility().setActivatingPlayer(p);
+        trigger.triggerRun(); // as when it went on the stack
+        collector.getAbilityActivatedThisTurn().clear(); // as at the end of that turn
+        AssertJUnit.assertEquals(1, trigger.getActivationsThisGame());
+        AssertJUnit.assertEquals(0, trigger.limitByActivations(1));
+
+        final Game copy = new GameCopier(game).makeCopy();
+
+        final Trigger copied = find(copy, "Ruby Collector").getTriggers().getFirst();
+        AssertJUnit.assertEquals(0, copied.getActivationsThisTurn());
+        AssertJUnit.assertEquals(1, copied.getActivationsThisGame());
+        AssertJUnit.assertEquals(0, copied.limitByActivations(1));
     }
 
     /** A card moved twice this turn (battlefield, exile, graveyard): each zone keeps where its card came from. */
