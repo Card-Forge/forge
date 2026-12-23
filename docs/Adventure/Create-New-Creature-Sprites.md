@@ -1,11 +1,9 @@
 # How to Create Creature Sprites for Use in Forge Adventure Mode
 
-by Hesitant_Weevil
-
 So, would you like to see a particular creature show up among the enemies or selectable player character sprites in Forge Adventure Mode? Perhaps a generic looking creature sprite of a certain creature type, or perhaps a unique sprite that looks just like that cool Legend from your favorite commander deck?
 
 Here is a how-to guide based on my own experiences making creature sprites for the Fallen Empires quests in Shandalar Old Border Adventure Mode.  
-<br/>Caveat: This tutorial is made by someone who has no formal background in graphic design or animation. I only started experimenting with sprites and pixel art a handful of months ago and am still learning as I go along. This guide is just meant as a fairly detailed starting point to help you get going with your own creative experiments.
+<br/>Caveat: This tutorial is made by someone who has no formal background in graphic design or animation. I (Hesitant_Weevil) only started experimenting with sprites and pixel art a handful of months ago and am still learning as I go along. This guide is just meant as a fairly detailed starting point to help you get going with your own creative experiments.
 
 ### **Creature Sprites 101**
 
@@ -42,7 +40,7 @@ Two approaches:
 
 1. Use the 'Magic Wand' tool to mark the color you want to change. If your software has such an option, first toggle off the 'contiguous' setting for the Magic Wand tool. With this off, click on a spot anywhere on the sprite sheet that contains the color you want to change. The Magic Wand tool will now mark all areas of this color on the entire sprite sheet. With those areas marked, select the Color Fill tool and likewise toggle off the 'contiguous' setting for that one. Select the new color you want and click on one of the selected areas. Voilà! All areas with the old color have now been replaced with the new color you chose.
 
-![Screenshot of orc_warrior sprite sheet png in Aseprite with highlight of Magic Wand tool settings](images/image1.png "Magic Wand non-contiguous color select")
+![Screenshot of orc_warrior sprite sheet png in Aseprite with highlight of Magic Wand tool settings](https://github.com/user-attachments/assets/e471d297-7a46-468b-a26e-c400222f98d9 "Magic Wand non-contiguous color select")
 
 Here's an example taken from the Aseprite image editor. I've circled the mentioned Magic Wand Tool settings. You can see that all instances of one color on the Orc sprite sheet have been selected at the same time.
 
@@ -51,8 +49,8 @@ Here's an example taken from the Aseprite image editor. I've circled the mention
 Repeat the procedure until you've replaced all the colors you want.
 
 <div style="display: flex; gap: 10px;">
-  <img src="images/image2.png" alt="orc_warrior original sprite sheet used in Adventure Mode" style="width: 50%; height: auto;" title="orc_warrior original"/>
-  <img src="images/image3.png" alt="Recolored orc_warrior sprite sheet with different green hues" style="width: 50%; height: auto;" title="orc_warrior recolored"/>
+  <img src="https://github.com/user-attachments/assets/b91b6fd4-0c49-424e-a856-7687b0c4a7dc" alt="orc_warrior original sprite sheet used in Adventure Mode" style="width: 40%; height: auto;" title="orc_warrior original"/>
+  <img src="https://github.com/user-attachments/assets/ca5d7055-0a58-4b18-8331-ce6271483029" alt="Recolored orc_warrior sprite sheet with different green hues" style="width: 40%; height: auto;" title="orc_warrior recolored"/>
 </div>
 Example: original 'orc_warrior' on the left, recolored version on the right.
 
@@ -81,13 +79,13 @@ Alright. Now we're about to do some image editing that's a bit more involved tha
 
 Let's first take a closer look at a couple of sprite sheets already used in Adventure Mode:
 
-<img src="images/image4.png" width="64" title="16x16 Human Wizard" alt="Adventure Mode Standard 16x16 Human Wizard sprite sheet" height="96"/>
+<img src="https://github.com/user-attachments/assets/f894e5f1-a31b-49e0-bb07-b23d7efaa5fc" width="128" title="16x16 Human Wizard" alt="Adventure Mode Standard 16x16 Human Wizard sprite sheet" height="192"/>
 
 This is the sprite sheet for a standard human wizard. Each individual sprite image on the sheet measures only 16x16 pixels. This is the smallest sprite size currently used in Adventure Mode. Most creatures in the game are of this size, while a few are larger - typically 32x32 pixels.
 
 Here is an example of an existing sprite sheet with images at 32x32 pixels each:
 
-![Adventure Mode standard 32x32 Dwarf sprite sheet](images/image5.png "32x32 Dwarf")
+<img src="https://github.com/user-attachments/assets/dfc790d8-1c5c-4979-a008-1c07cd23cedb" width="75%" title="32x32 Dwarf" alt="Adventure Mode Standard 32x32 Dwarf sprite sheet" height="75%"/>
 
 Quite a difference. When making new creature sprites based on existing ones you'll mostly be working at one of these two resolutions, since these are most common.
 
@@ -98,7 +96,7 @@ The 16x16 sprites can be edited very quickly, but the looks and movements can be
 Now let's break down the contents and functions of one of these sprite sheets.  
 Here is the standard human wizard again, now with some explanations added:
 
-![Standard 16x16 Human Wizard sprite sheet with components described](images/image6.png "Sprite Sheet Explained")
+![Standard 16x16 Human Wizard sprite sheet with components described](https://github.com/user-attachments/assets/1a7123e0-965e-40e2-b75d-3099cde37614 "Sprite Sheet Explained")
 
 The 16x16 pixel avatar is the portrait that shows on the screen when you battle this enemy in an MtG game. Note that on the larger 32x32 dwarf sprite sheet above no separate avatar image is shown. This is because the creature sprite itself is large enough that the game can use a snapshot of the face part of one of the animation category images as the avatar instead. Here in the example of the human wizard, the tiny animation sprites result in the need for a separate avatar portrait.
 
@@ -120,13 +118,13 @@ To edit a copy of an existing sprite sheet I recommend you do the following:
 
 Here is how such a setup might look:
 
-![Sprite Sheet Images copied into matching categories of animation frames and with one animation category per layer](images/image7.png "Aseprite Screenshot of Frames and Layers")
+![Sprite Sheet Images copied into matching categories of animation frames and with one animation category per layer](https://github.com/user-attachments/assets/fd698f3f-26e4-4e26-907a-3b1244b839b7 "Aseprite Screenshot of Frames and Layers")
 
 What I typically do is to make all the changes I want to the very first sprite in the Idle category. Then after that I copy those changes over to all the other sprite images, adjusting each so that it matches the existing movements and actions of those.
 
 A trick I use to make this process easier is to temporarily place a second copy of the same frame of the original sprite image next to the one I'll be editing. This way I can quickly reference the old one while making the new version.
 
-![New and old 32x32 Dwarf sprite shown side-by-side](images/image8.png "Side-by-Side Edit Example")
+![New and old 32x32 Dwarf sprite shown side-by-side](https://github.com/user-attachments/assets/140de598-e8f2-43fe-baa3-e4278478d40a "Side-by-Side Edit Example")
 
 New on the left, original on the right.
 
@@ -144,15 +142,15 @@ So, the sprite sheet editing process is principally the same for hero characters
 To close out this tutorial section, here are a couple of examples of new sprites I've made based on existing ones:
 
 <div style="display: flex; gap: 10px;">
-  <img src="images/image9.png" alt="dwarflarge original sprite sheet used in Adventure Mode" style="width: 50%; height: auto;" title="dwarflarge original"/>
-  <img src="images/image10.png" alt="New dwarven_trader sprite sheet based on original dwarflarge" style="width: 50%; height: auto;" title="dwarven_trader"/>
+  <img src="https://github.com/user-attachments/assets/28f8443f-0104-42a0-9394-d21ae4def4d0" alt="dwarflarge original sprite sheet used in Adventure Mode" style="width: 50%; height: auto;" title="dwarflarge original"/>
+  <img src="https://github.com/user-attachments/assets/66a80dd3-ea5c-4453-8b1f-a6af985bd0d7" alt="New dwarven_trader sprite sheet based on original dwarflarge" style="width: 40%; height: auto;" title="dwarven_trader"/>
 </div>
 
 On the left: the 'dwarflarge' sprite sheet currently included in Forge. On the right: a new 'dwarven_trader' sprite sheet based on it. I also made a brand-new death animation sequence on the bottom row, since I didn't quite like the original one (the four images on the bottom of the original sheet).  
 
 <div style="display: flex; gap: 10px;">
-  <img src="images/image12.png" alt="orc_hunter original sprite sheet used in Adventure Mode" style="width: 50%; height: auto;" title="orc_hunter original"/>
-  <img src="images/image13.png" alt="New orcish_spy sprite sheet based on original orc_hunter" style="width: auto; height: 50%;" title="dwarven_trader"/>
+  <img src="https://github.com/user-attachments/assets/ceae7d15-6a31-45cc-8027-2de296f7fc90" alt="orc_hunter original sprite sheet used in Adventure Mode" style="width: 40%; height: auto;" title="orc_hunter original"/>
+  <img src="https://github.com/user-attachments/assets/8c2d3b16-0913-4d67-81d5-da67c8f7de30" alt="New orcish_spy sprite sheet based on original orc_hunter" style="width: 40%; height: auto;" title="orcish_spy"/>
 </div>
 
 On the left: the existing 'orc_hunter' sprite sheet included in Forge. On the right: a new 'orcish_spy' sprite sheet based on it.
@@ -169,7 +167,7 @@ First of all, for this you'll need some reference material to base your sprite o
 
 In this example I'll use the Orgg creature card.
 
-<img src="images/image14.png" width="244" height="340" title="Orgg" alt="Orgg creature card."/>
+<img src="https://github.com/user-attachments/assets/558edd74-e289-4fef-85aa-999f651270a8" width="244" height="340" title="Orgg" alt="Orgg creature card."/>
 
 ### **3.2 Isolate the Creature Part of the Image** ###
 
@@ -178,37 +176,37 @@ Now it's time to convert your reference image into a simplified version that can
 
 1. In the gray box at the bottom of the screen, check which image property it currently states. If it says Layer, you're good to go onto the next step. If it says 'Background', then right click on it and select the option to convert background to layer.
 
-![Screenshot from Aseprite with menu option to convert image background to layer](images/image15.png "Convert Image Background to Layer")
+![Screenshot from Aseprite with menu option to convert image background to layer](https://github.com/user-attachments/assets/d1465568-d9cc-4fd9-84e0-46c1f202d61a "Convert Image Background to Layer")
 
 2. Use the polygonal lasso tool (shift-q) and the eraser tool (e) to delete the background and other unneeded parts of the picture, leaving only the creature itself. Try to cut reasonably close to the outline of the creature, but don't obsess over precision. The main thing is to remove all background colors that don't repeat on the creature itself, since we won't need those in the color palette we're about to build.
 
-![Screenshot from Aseprite showing process to delete card frame and background parts of image](images/image16.png "Delete Image Background")
+![Screenshot from Aseprite showing process to delete card frame and background parts of image](https://github.com/user-attachments/assets/c5de1d32-c3f1-43be-9263-ea82f656f950 "Delete Image Background")
 
 **3.3 Build the Color Palette**
 
 With all the unneeded image parts removed, go to the Sprite Menu in the top toolbar, look under Color Mode, and select Indexed.
 
-![Screenshot of Aseprite menu option to convert image to indexed color mode](images/image17.png "Convert to Indexed Color Mode")
+![Screenshot of Aseprite menu option to convert image to indexed color mode](https://github.com/user-attachments/assets/cd98d85c-c50a-4eac-800d-87f2beac7c55 "Convert to Indexed Color Mode")
 
 Then click on the button with three horizontal lines at the top of your color palette on the left side of the window. There, select New Palette from Sprite.
 
-![Screenshot of Aseprite menu to create new palette from sprite](images/image18.png "New Palette from Sprite")
+![Screenshot of Aseprite menu to create new palette from sprite](https://github.com/user-attachments/assets/efeb77a4-a8e9-4953-8918-8f35b9f65f6f "New Palette from Sprite")
 
 A prompt will then ask you to select the number of colors. You can choose any number you like, but I usually go for something like 16. This is most often enough to cover what you need for a good-looking creature sprite in the game. We'll soon be working at a small scale with a very limited pixel count, so there won't be much room for lots of color nuances and gradual fades from one color to another. Also, with too many colors on your palette you'll easily get frustrated trying to pick the best one.
 
-![Screenshot of Aseprite menu option to select color count limit of new palette](images/image19.png "Select Palette Color Count Limit")  
+![Screenshot of Aseprite menu option to select color count limit of new palette](https://github.com/user-attachments/assets/db4700c8-12ba-4829-be7b-dbd69b07fdf1 "Select Palette Color Count Limit")  
 **Note:** Once you click OK to this prompt, your image will disappear from view. But don't worry, the very next step will bring it back.
 
 At the bottom of your now much smaller color palette on the left side of the window, you should see this button:
 
-![Screenshot from Aseprite showing Remap Palette button](images/image20.png "Remap Palette")
+![Screenshot from Aseprite showing Remap Palette button](https://github.com/user-attachments/assets/4f38ba25-1031-4311-b67e-05e1c56700ad "Remap Palette")
 
 Press it, and your image will reappear. Now recolored according to the much smaller palette size you chose. This will make the next stages of the drawing process much easier.  
 You can always add more colors to your palette later on, if you decide that your sprite needs it.
 
 At this point your image might look something like this:
 
-![Screenshot of Orgg image with surroundings removed and simplified color palette](images/image21.png "Isolated Creature with Simplified Colors")  
+![Screenshot of Orgg image with surroundings removed and simplified color palette](https://github.com/user-attachments/assets/35fe72ea-8fcc-4bb0-b131-c2bdda0b0f87 "Isolated Creature with Simplified Colors")  
 Simplified colors and lots of empty space from the deleted background and foreground parts of the illustration, as well as from the removal of the entire card frame and text box.
 
 ### **3.4 Scale Down the Image Resolution** ###
@@ -228,15 +226,17 @@ For giant sized creatures or creatures with particularly tricky image details, I
 
 What you need to do now is to go to the Sprite category in the top menu and select Canvas Size.
 
-![Screenshot from Aseprite showing menu option to adjust sprite canvas size](images/image22.png "Resize Canvas A")
+![Screenshot from Aseprite showing menu option to adjust sprite canvas size](https://github.com/user-attachments/assets/55f20591-c41a-42d9-84f7-1c239f4e9ad5 "Resize Canvas A")
 
 There you'll see that your canvas right now is probably quite large - and depending on your source image - might showcase the exact proportions of a Magic card.
 
-![Screenshot from Aseprite showing menu options to resize width/height of canvas](images/image23.png "Resize Canvas B")
+![Screenshot from Aseprite showing menu options to resize width/height of canvas](https://github.com/user-attachments/assets/86644efb-1d1d-42ba-97aa-cb99586f705 "Resize Canvas B")
 
-Right now, don't worry about resolution. We'll get to that in a second. What's important is that you take a look at your image and try to get a feel for the dimensions of any extra space you want to reserve around it. Should it move in a particular way - for instance fly with the use of unfolded wings? Should it attack in a way that reaches out far - for instance with long claws or a spear?
+Right now, don't worry about resolution. We'll get to that in a second. What's important is that you take a look at your image and try to get a feel for the dimensions of any extra space you want to reserve around it. Should it move in a particular way - for instance fly with the use of unfolded wings? Should it attack in a way that reaches out far - for instance with long claws, a spear, or a thrown javelin?
 
-![Gif animation that shows long reaching spear attack move of a merfolk creature sprite](images/image24.gif "River Merfolk Attack")
+![Gif animation that shows long reaching spear attack move of a merfolk creature sprite](https://github.com/user-attachments/assets/2aed874a-74f0-474e-96b9-1182e290bc05 "River Merfolk Attack")
+
+![Gif animation that shows a javelin throw attack move of a human creature sprite](https://github.com/user-attachments/assets/bf14f902-8544-4042-ac56-98ba3d6e1620 "Icatian Javelineer Attack")
 
 You can also adjust these dimensions later. Just be aware that if you from the onset decide to work at close to the maximally supported 128x128 pixel size, then you might face problems later if you want more space for your creature's movements.  
 For now, center your illustration as you prefer and adjust the canvas to give it the approximate dimensions you want. Don't worry about pixel resolution right now. Confirm and exit the menu prompt.
@@ -247,7 +247,7 @@ Try and do the downscaling gradually in a number of steps, for instance by takin
 
 Here is what the isolated Orgg image looks like when reduced to 128x128 pixels. I decided to stop here, since I wanted the Orgg sprite to appear very large and detailed inside the game. After all, it is a 6/6 creature with a flavor text that says "It's bigger than it thinks." Also, since I decided to make it an enemy boss fight in one of the Fallen Empires quests I worked on, I wanted to signal to the players that this creature was a bigger deal than the others they'd encounter nearby.
 
-![Low 128x128 pixel resolution, 16 color, isolated Orgg creature image](images/image25.png "Orgg 128x128 Reference Image")
+![Low 128x128 pixel resolution, 16 color, isolated Orgg creature image](https://github.com/user-attachments/assets/1b5298e8-f5dd-4701-90c5-3afa48767110 "Orgg 128x128 Reference Image")
 
 Already here I've made the choice to emphasize body size over movement. Each square in the background represents 16x16 pixels, so this canvas is already at the maximum size currently allowed in Adventure Mode. Consequently, all walk, attack, and death animations will now need to fit within this canvas space.  
 If I had started lower than 128, I would have retained more flexibility to extend the canvas later, if I decided to add more wide-ranging movements of arms and legs.
@@ -261,18 +261,18 @@ Here, I recommend that you start out by creating a new layer that goes on top of
 
 Double-click on the Layer line in the window below your image and rename it to something like 'Base' so you can tell it apart. Then, right click that same line and select New Layer.
 
-![Screenshot from Aseprite showing the menu option to add a new image empty layer on top of the existing one](images/image26.png "First New Empty Layer")
+![Screenshot from Aseprite showing the menu option to add a new image empty layer on top of the existing one](https://github.com/user-attachments/assets/022bd430-c97d-403a-8d7d-afda163e8105 "First New Empty Layer")
 
 Your setup should now look something like this:
 
-![Screenshot from Aseprite showing a new empty layer positioned atop the base reference layer](images/image27.png "Base Image Plus New Layer")
+![Screenshot from Aseprite showing a new empty layer positioned atop the base reference layer](https://github.com/user-attachments/assets/e8091645-77e7-4249-92fc-3d32d614404f "Base Image Plus New Layer")
 
 The new layer is so far empty and placed on top of our base image. This allows us to draw on it and create a fresh version by retracing the outline and by repeating the color and position of each pixel that we want to keep. It also gives us a place to sketch in the parts of the creature that may be missing from the original image.  
 By toggling the 'eye' icons on the left side on and off, you can quickly check your progress as you go along.
 
 Note: Be very careful to make sure that you always have the correct layer active when you're editing the image, or else things will soon get messy and confusing. You can help ensure this by pressing the padlock icon on the Base layer. This prevents further changes to that layer.
 
-![Screenshot showing the process of drawing body parts missing from the original Orgg image](images/image28.png "Draw Missing Parts")
+![Screenshot showing the process of drawing body parts missing from the original Orgg image](https://github.com/user-attachments/assets/17efea2b-3ff8-48e4-a6c1-f13c1e23e1d0 "Draw Missing Parts")
 
 Here I've tried to sketch in the Orgg's missing legs and the arm as I imagine they might look. For the legs with clawed feet, I found inspiration by looking at the Starter 99 / Starter 2000 version of the Trained Orgg card, so far the only such published Orgg creature card with the feet showing on the illustration. I then did a freehand sketch on Layer 1 with the Aseprite pencil tool set to the size of 1 pixel. After the first rough sketch, I did a few more passes to adjust and erase unneeded pixels from the sketch until it finally looked like it does above.
 
@@ -282,17 +282,17 @@ After making the first outline sketch I proceeded to draw the entire creature sp
 
 Here is the finished result of that process:
 
-![Gif showing the process from initial reference image to fill-in of missing parts to final sprite drawing](images/image30.gif "Orgg Drawing Process")
+![Gif showing the process from initial reference image to fill-in of missing parts to final sprite drawing](https://github.com/user-attachments/assets/816fdad9-9503-4d4b-bce6-8cddf2173b6b "Orgg Drawing Process")
 
 For a 128x128 sprite image, this process can take quite a long time and cause you some frustrations along the way. So, I recommend that you at least for your first projects try to stay at a lower resolution, ideally around 64x64 pixels or even less. The 64x64 should be big enough for many MtG card based creature sprites to look recognizable while still small enough to draw and edit without getting overwhelmed.
 
 Here are two examples of smaller MtG based sprites I've made, shown next to the downscaled reference image I used for each of them:
 
-![Seasinger 64x48 reference image on the left, finished sprite on the right](images/image31.png "Seasinger Reference and Finished Sprite")
+![Seasinger 64x48 reference image on the left, finished sprite on the right](https://github.com/user-attachments/assets/10661d0e-a7a8-4456-ab00-9855e57dd48e "Seasinger Reference and Finished Sprite")
 
 Seasinger sprite at 64x48 pixels.
 
-![Svyelunite Priest 64x64 reference on the left, finished sprite on the right](images/image32.png "Svyelunite Priest Reference and Finished Sprite")
+![Svyelunite Priest 64x64 reference on the left, finished sprite on the right](https://github.com/user-attachments/assets/b985c35d-0f29-441f-b9ee-f4af76091f37 "Svyelunite Priest Reference and Finished Sprite")
 
 Svyelunite Priest sprite at 64x64 pixels. I added a bubble to the finished sprite, because I couldn't figure out how this very fish-like creature could otherwise make sense moving around on the dry land areas of Adventure Mode (let's not talk about Adventure Mode and merfolk in general 😅).
 
@@ -335,7 +335,7 @@ The first step of this is to decide which parts of your creature you would like 
 
 Take for example this little guy: The twisting movement of its skull-imaged carapace took me as long a time to draw as did the animations of all of its other moving parts added together.
 
-![Gif showing 2D sprite animation of a creature that twists its back in a way that simulates 3D animation](images/image33.gif "Viscerid Drone Attack")
+![Gif showing 2D sprite animation of a creature that twists its back in a way that simulates 3D animation](https://github.com/user-attachments/assets/4e738974-9415-45d9-bf9b-8de1ecfef0d0 "Viscerid Drone Attack")
 
 Now, back to your own drawing:
 
@@ -345,7 +345,7 @@ Next, go to the layer with the fresh copy of your pixel drawing. To prepare it f
 Use the polygonal lasso tool to select each body part, weapon, whatever, cut it, and then paste it into another new layer you've just created for that part. Name that layer something that matches the part you put there.  
 Continue doing so until you have split everything into the parts you want. Remember that in pixel animation software like Aseprite the higher layers are displayed on top of the lower ones. So for example, if there is a hand in front of the body in your still image, then that hand should be cut and pasted into a layer above the layer of the body itself.
 
-![Screenshot from Aseprite that shows layers of different body components for the Orgg creature sprite](images/image34.png "Sprite Image Split Into Components")
+![Screenshot from Aseprite that shows layers of different body components for the Orgg creature sprite](https://github.com/user-attachments/assets/2f53b97e-029b-4b94-bf83-5ba7180bd79c "Sprite Image Split Into Components")
 
 This is how I initially ended up organizing my Orgg drawing. Yours, of course, will look very different depending on the source material for your chosen creature.  
 Note how I've also organized all of these layers into a combined group that I called 'Components'. This kind of grouping is very useful for keeping things organized as you move forward. You can do this by shift-clicking each layer you want to add and then right click and select the 'Add to Group' option. Then double-click the group folder to name it as you prefer.  
@@ -355,7 +355,7 @@ Now it's time to check and prepare each layer. Select one layer at a time and hi
 
 Here's how I've done it for two of the Orgg creature's body parts:
 
-![Gif showing process of coloring in empty areas of the torso component of the Orgg sprite](images/image35.gif "Orgg Torso Fill-In") ![Gif showing process of coloring in empty areas of the upper left arm component of the Orgg sprite](images/image36.gif "Orgg Upper Left Arm Fill-In")
+![Gif showing process of coloring in empty areas of the torso component of the Orgg sprite](https://github.com/user-attachments/assets/109b9ea0-2cbc-40ee-a8fe-22e33193b619 "Orgg Torso Fill-In") ![Gif showing process of coloring in empty areas of the upper left arm component of the Orgg sprite](https://github.com/user-attachments/assets/f718a307-b1aa-478c-a501-4ded68a8e114 "Orgg Upper Left Arm Fill-In")
 
 The torso and the one upper arm both had other parts positioned in front of them, so after cutting those parts into separate layers, I drew a bunch of pixels to fill in the gaps left behind. No external references used, just some quick freehand improvisation. These areas won't show for more than a split second at a time anyway, so no need for perfection.
 
@@ -373,11 +373,11 @@ Pick a movement category and begin to copy-paste the components from the first f
 
 I like to first try and assemble a rough draft of the entire movement and then only later go back to finalize each frame. Below you can see such a first take I made for the Attack animation of the Orgg.
 
-![Gif showing the first rough sketch of the attack animation for the Orgg creature sprite](images/image37.gif "Orgg Attack Rough Sketch")
+![Gif showing the first rough sketch of the attack animation for the Orgg creature sprite](https://github.com/user-attachments/assets/fe0d4d4b-efd9-4e2b-b596-e34d4bb490c0 "Orgg Attack Rough Sketch")
 
 As you can see, turning/transforming motions tend to cause distortion of the affected area's pixel order. In contrast, with up/down/left/right moves you only need to fill in any missing pixels that may appear in the gaps between the moved components. The 8 frame animation shown here ended up being composed of 12 image layers, which is perhaps a bit on the high end for this sort of sprite animation work. But as you can see on the image below, I split some of the arms into three layers (upper arm, forearm, fist) to make the animation movements look more realistic. Also, I added two extra layers along the way, just so that parts of one of the Orgg's small arms could move in front of the creature's face on the last two frames.
 
-![Screenshot from Aseprite showing the various image layers and components that are part of the Orgg creature sprite animations](images/image38.png "Orgg Attack Animation Components and Layers")
+![Screenshot from Aseprite showing the various image layers and components that are part of the Orgg creature sprite animations](https://github.com/user-attachments/assets/6817ab14-8c44-43b0-a51a-f9e82fd042b0 "Orgg Attack Animation Components and Layers")
 
 For your creature animations in the Walk and Idle categories, remember that those will play on loop inside Adventure Mode. This means that you should try and make sure that the last frame of your animation transitions smoothly back into the first one again. Otherwise, your creature's movements will look choppy inside the game.
 
@@ -389,19 +389,19 @@ By only flattening a copy of each animation category you ensure that you'll stil
 
 Here are the completed Idle, Walk, Attack, and Death animations for the Orgg creature.
 
-![Gif showing the finished Idle animation for the Orgg creature sprite](images/image39.gif "Orgg Idle")![Gif showing the finished Walk animation for the Orgg creature sprite](images/image40.gif "Orgg Walk")![Gif showing the finished Attack animation for the Orgg creature sprite](images/image41.gif "Orgg Attack")![Gif showing the finished Death animation for the Orgg creature sprite](images/image42.gif "Orgg Death")
+![Gif showing the finished Idle animation for the Orgg creature sprite](https://github.com/user-attachments/assets/add6a2cb-9315-4b49-8b33-d1e9c63901bc "Orgg Idle")![Gif showing the finished Walk animation for the Orgg creature sprite](https://github.com/user-attachments/assets/e62f246c-f252-44aa-80bd-125cc2f66921 "Orgg Walk")![Gif showing the finished Attack animation for the Orgg creature sprite](https://github.com/user-attachments/assets/8b9ba2b0-cf39-4e4d-9475-cf2323828cb3 "Orgg Attack")![Gif showing the finished Death animation for the Orgg creature sprite](https://github.com/user-attachments/assets/2945931e-652c-4b7b-8a82-ec626eda1097 "Orgg Death")
 
 Lastly, create a single new single layer apart from all the others and name it 'Avatar'. The avatar images are the portraits that show on the screen while you battle the corresponding enemy in an MtG game. You'll need to include such a 16x16 pixel portrait image of your creature on its sprite sheet, and by doing it here you can experiment with different copy-pasted snapshots of the creature's face to see which one works best.
 
 Here's the one I decided on for the Orgg:
 
-![16x16 pixel avatar portrait for use with the Orgg creature sprite](images/image43.png "Orgg 16x16 Avatar")
+![16x16 pixel avatar portrait for use with the Orgg creature sprite](https://github.com/user-attachments/assets/ab11d672-5159-4664-865b-109230599a71 "Orgg 16x16 Avatar")
 
 I kind of like the way the Adventure Mode game already does this sort of extreme close-up of some of the final castle bosses. It makes the creatures seem very big when the players battle them. So, I did the same here for the Orgg.
 
 You can also at this point decide to draw an entirely new avatar portrait, perhaps in case the pixel resolution or features of your creature sprite's head or face don't work well in the form of a direct copy.
 
-![Seasinger 16x16 Avatar portrait shown next its 64x48 creature sprite image](images/image44.png "Sesinger with Avatar Protrait")
+![Seasinger 16x16 Avatar portrait shown next its 64x48 creature sprite image](https://github.com/user-attachments/assets/96604e7e-18ac-484d-ba54-4427f496f373 "Seasinger with Avatar Portrait")
 
 For example, all the hair in front of the face on this Seasinger sprite prevented me from getting a good 16x16 avatar out of a regular copy-pasted snapshot. Instead, I drew a separate slightly enhanced avatar portrait that included more of the face.
 
@@ -423,7 +423,7 @@ If you've made a separate avatar portrait, remember to include a 16x16 pixel spa
 
 Once you've assembled your full sprite sheet, save it as a png file with the name of the creature. Note: use only lower-case letters for the name of the file. This keeps it aligned with the formatting of the other sprite sheets already used in Adventure Mode.
 
-![The completed 1.024x512 png sprite sheet for Orgg creature sprite](images/image45.png "Orgg Full Sprite Sheet")
+![The completed 1.024x512 png sprite sheet for Orgg creature sprite](https://github.com/user-attachments/assets/88336575-70c2-469c-9e66-00d761891327 "Orgg Full Sprite Sheet")
 
 Here is the assembled sprite sheet for the Orgg creature. Total size 1024x512 pixels. On this sheet there is no need to include a separate 16x16 avatar picture, since the overall sprite resolution is high enough that one can be defined from a section of one of the faces.
 
@@ -462,7 +462,7 @@ The **xy** numbers specify the exact coordinates of the first pixel in the upper
 
 The **size** numbers below tell the game how many pixels this particular sprite frame consists of. That is, starting from the xy coordinates, how many pixels should it render in left-to-right and up-to-down directions before the entire image is shown.
 
-![Annotated version of the Orgg sprite sheet that shows the coordinate system used by the associated .atlas file](images/image46.png "Annotated Orgg Sprite Sheet")
+![Annotated version of the Orgg sprite sheet that shows the coordinate system used by the associated .atlas file](https://github.com/user-attachments/assets/e3fd05b5-ab8a-4f41-8c27-6fe0a9a4da2e "Annotated Orgg Sprite Sheet")
 
 In the example picture above, the <span style="color:red;">red square</span> indicates the 128x128 size of one particular sprite frame.
 
@@ -482,7 +482,7 @@ In the Orgg example above, the highlighted frame is number 4 out of 8 of the Att
 
 **Tip:** If you want a particular animation frame to stay visible for longer - for instance if you want your creature to stop and hold a particular pose for a moment - you can do this by copy-pasting the same entry several times in the atlas file. Each duplication adds 0.2 seconds to the time that the selected frame displays in the game.
 
-In image editing software like Aseprite you can easily check the xy pixel coordinates as you move the cursor across an image. Down in the lower left corner of the program screen, the numbers on the left change all the time, matching your current cursor location. ![Screenshot from Aseprite that shows the dynamic xy coordinate display in the lower left corner of the program screen](images/image47.png "Pixel coordinates")
+In image editing software like Aseprite you can easily check the xy pixel coordinates as you move the cursor across an image. Down in the lower left corner of the program screen, the numbers on the left change all the time, matching your current cursor location. ![Screenshot from Aseprite that shows the dynamic xy coordinate display in the lower left corner of the program screen](https://github.com/user-attachments/assets/98fc0529-bec5-4a4c-8424-fdf3169f8e6d "Pixel coordinates")
 
 In general, though, setting up atlas files becomes trivially easy once you're familiar with the xy grid system. When you know the pixel size of your sprites and the layout of your sprite sheet, then filling out the xy coordinates becomes a simple matter of adding numbers together.
 
