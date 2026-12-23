@@ -434,8 +434,8 @@ public class DuelScene extends ForgeScene {
 
     private boolean needsEnemyDeckGeneration() {
         if (chaosBattle) return false;
-        //Sealed events build an opponent's deck the first time it is faced, see AdventureEventData.generateOpponentDeck.
-        if (eventData != null && !arenaBattleChallenge) return eventData.needsOpponentDeck(eventData.nextOpponent);
+        //Sealed events build every opponent's deck before the first match, because their matches with each other are decided by deck strength.
+        if (eventData != null && !arenaBattleChallenge) return Arrays.stream(eventData.participants).anyMatch(eventData::needsOpponentDeck);
         return arenaBattleChallenge || (eventData == null && !enemy.getData().copyPlayerDeck);
     }
 
@@ -457,8 +457,9 @@ public class DuelScene extends ForgeScene {
             List<Deck> decks = new ArrayList<>();
             try {
                 if (eventData != null && !arenaBattleChallenge) {
-                    //The opponent's deck is stored on the event participant, there is nothing to hand back in the list.
-                    eventData.generateOpponentDeck(eventData.nextOpponent);
+                    //The opponents' decks are stored on the event participants, there is nothing to hand back in the list.
+                    for (AdventureEventData.AdventureEventParticipant participant : eventData.participants)
+                        eventData.generateOpponentDeck(participant);
                 } else {
                     EnemyData e = enemy.getData();
                     for (int i = 0; i < 9 && e != null; i++) {

@@ -32,6 +32,7 @@ import forge.adventure.util.Current;
 import forge.adventure.world.WorldSave;
 import forge.deck.Deck;
 import forge.deck.DeckSection;
+import forge.gamemodes.limited.LimitedDeckEvaluator;
 import forge.gamemodes.tournament.Tournament;
 import forge.gamemodes.tournament.TournamentView;
 import forge.gamemodes.tournament.system.TournamentPairing;
@@ -608,14 +609,19 @@ public class EventScene extends MenuScene implements IAfterMatch {
         }
     }
 
-    /** Decides the round's matches between opponents. Equal strengths give each side even odds. */
+    /** Decides the round's matches between opponents. They wait for the player's match, because sealed decks are built while it loads. */
     private void decideAiMatches() {
         //Todo: Actually run match simulation here
         Tournament tournament = currentEvent.tournament();
         for (TournamentPairing match : tournament.undecided()) {
             if (!tournament.hasHuman(match))
-                tournament.reportWeighted(match, entrant -> 0);
+                tournament.reportWeighted(match, this::strength);
         }
+    }
+
+    private double strength(int entrant) {
+        Deck deck = currentEvent.participant(entrant).getDeck();
+        return deck == null ? 0 : LimitedDeckEvaluator.getDeckDraftValue(deck); // Null if a sealed deck was never built
     }
 
     public void setWinner(boolean winner, boolean isArena) {

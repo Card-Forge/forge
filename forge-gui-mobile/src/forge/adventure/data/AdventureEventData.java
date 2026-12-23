@@ -318,8 +318,8 @@ public class AdventureEventData implements Serializable {
     /**
      * Opens the player's boosters and stores the result as the registered deck's sideboard.
      * The opponents' pools and decks are deliberately not built here: building an AI deck is by far the most
-     * expensive part of a sealed event (especially for sets with a lot of tokens/deck hints) and only the next
-     * opponent's deck is ever needed. See {@link #generateOpponentDeck(AdventureEventParticipant)}.
+     * expensive part of a sealed event (especially for sets with a lot of tokens/deck hints). They are built before
+     * the player's first match instead. See {@link #generateOpponentDeck(AdventureEventParticipant)}.
      */
     public void generateSealedPool() {
         //cardBlock is transient, so it is null for an event that was loaded from a save.
