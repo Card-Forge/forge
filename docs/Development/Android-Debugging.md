@@ -47,7 +47,7 @@ Profile XML for debugging:
                         </configuration>
                     </plugin>
                     <plugin>
-                        <groupId>com.github.cardforge.maven.plugins</groupId>
+                        <groupId>com.github.Card-Forge</groupId>
                         <artifactId>android-maven-plugin</artifactId>
                         <dependencies>
                             <dependency>
@@ -68,7 +68,7 @@ Profile XML for debugging:
                                 <systemPath>${pom.basedir}/libs/sun-misc.jar</systemPath>
                             </dependency>
                         </dependencies>
-                        <version>4.6.2</version>
+                        <version>4.6.5</version>
                         <extensions>true</extensions>
                         <configuration>
                             <sign>
