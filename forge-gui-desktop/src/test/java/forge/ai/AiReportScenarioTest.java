@@ -688,16 +688,16 @@ public class AiReportScenarioTest extends AITest {
 
     // ------------------------------------------------------------------------------------------ scenarios
 
-    private static Scenario alpineMoonNames(final String id, final String title, final java.util.function.Predicate<String> allowed, final String... oppHand) {
+    private static Scenario names(final String card, final String id, final String title, final java.util.function.Predicate<String> allowed, final String... oppHand) {
         return new Scenario(id, title, Fid.EXACT, "MAIN1", true,
                 c -> { for (final String name : oppHand) { c.hand(name, c.opp); } },
                 c -> {
-                    final Card moon = c.bf("Alpine Moon", c.ai);
-                    final SpellAbility naming = moon.getReplacementEffects().get(0).getOverridingAbility();
+                    final Card host = c.bf(card, c.ai);
+                    final SpellAbility naming = host.getReplacementEffects().get(0).getOverridingAbility();
                     naming.setActivatingPlayer(c.ai);
                     c.decisions++;
                     new forge.game.ability.effects.ChooseCardNameEffect().resolve(naming);
-                    return allowed.test(moon.getNamedCard()) ? null : "named " + moon.getNamedCard();
+                    return allowed.test(host.getNamedCard()) ? null : "named " + host.getNamedCard();
                 });
     }
 
@@ -837,11 +837,13 @@ public class AiReportScenarioTest extends AITest {
                     }));
         }
         // "Choose a nonbasic land card name"
-        l.add(alpineMoonNames("name-land", "Alpine Moon names the opponent's nonbasic land", "Mutavault"::equals, "Mutavault", "Forest", "Grizzly Bears"));
-        l.add(alpineMoonNames("name-fallback", "Alpine Moon names a nonbasic land when the opponent has none", n -> {
+        l.add(names("Alpine Moon", "name-land", "Alpine Moon names the opponent's nonbasic land", "Mutavault"::equals, "Mutavault", "Forest", "Grizzly Bears"));
+        l.add(names("Alpine Moon", "name-fallback", "Alpine Moon names a nonbasic land when the opponent has none", n -> {
             final forge.card.ICardFace face = forge.StaticData.instance().getCommonCards().getFaceByName(n);
             return face != null && face.getType().isLand() && !face.getType().isBasicLand();
         }, "Forest", "Grizzly Bears"));
+        l.add(names("Council of the Absolute", "name-split", "Council of the Absolute names one half of the opponent's split card",
+                n -> n.equals("Fire") || n.equals("Ice"), "Fire // Ice", "Grizzly Bears"));
         // Vampire Hexmage: "remove all counters" frees an impending permanent (Overlord of the Balemurk is no creature until the last time counter is gone)
         l.add(aimed("hexmage-impending-end-step", "Vampire Hexmage frees the impending Overlord at the opponent's end step", Fid.EXACT, "END_OF_TURN", false,
                 "Vampire Hexmage", "Overlord of the Balemurk",
