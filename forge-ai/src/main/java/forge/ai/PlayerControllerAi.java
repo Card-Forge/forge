@@ -874,13 +874,13 @@ public class PlayerControllerAi extends PlayerController {
     }
 
     @Override
-    public List<Integer> chooseDiceToReroll(List<Integer> rolls) {
+    public List<RollDiceEffect.DieRollResult> chooseDiceToReroll(List<RollDiceEffect.DieRollResult> rolls, int min, int max) {
         //TODO create AI logic for this
-        return new ArrayList<>();
+        return Aggregates.random(rolls, min);
     }
 
     @Override
-    public Integer chooseRollToModify(List<Integer> rolls) {
+    public RollDiceEffect.DieRollResult chooseRollToModify(List<RollDiceEffect.DieRollResult> rolls) {
         //TODO create AI logic for this
         return Aggregates.random(rolls);
     }
@@ -895,6 +895,11 @@ public class PlayerControllerAi extends PlayerController {
     public String chooseRollSwapValue(List<String> swapChoices, Integer currentResult, int power, int toughness) {
         //TODO create AI logic for this
         return Aggregates.random(swapChoices);
+    }
+
+    @Override
+    public StaticAbility chooseAbilityToModifyWith(List<StaticAbility> abilities, String message) {
+        return null;
     }
 
     /** Momir Basic and MoJhoSto: every deck is basic lands, the avatar in the command zone is the whole game. */
