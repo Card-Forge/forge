@@ -477,19 +477,32 @@ public class GameCopier {
         }
     }
 
-    /** Last known information of the copy's card for {@code lki}'s; a token that ceased to exist rebuilt. Null: none. */
+    /**
+     * {@code lki} in the copy: the card as it was then, not as the card is now. An animated land that died was a
+     * creature (morbid), and a creature that left and came back was another object, with another timestamp (raid
+     * counts it twice). Built in the copy from the card's script, a token's included, then given what {@code lki}
+     * had; like a copied permanent, it shares the original's tables of changed characteristics. Null: none.
+     */
     private Card lkiCopy(Game newGame, Card lki, Player aiPlayer) {
         try {
-            final Card now = origGame.findById(lki.getId());
-            Card base = now == null ? null : cardMap.get(now);
-            if (base == null) {
-                final Player owner = playerMap.get(lki.getOwner());
-                if (owner == null) {
-                    return null;
-                }
-                base = createCardCopy(newGame, owner, lki, aiPlayer);
+            final Player owner = playerMap.get(lki.getOwner());
+            if (owner == null) {
+                return null;
             }
-            final Card copy = CardCopyService.getLKICopy(base);
+            final Card copy = CardCopyService.getLKICopy(createCardCopy(newGame, owner, lki, aiPlayer));
+            // the face it showed, a copy effect or face down included
+            copy.getCurrentState().copyFrom(lki.getCurrentState(), true);
+            copy.copyFrom(lki); // changed types, colors, keywords, names and traits
+            copy.updateKeywordsCache();
+            copy.setBasePower(lki.getCurrentPower());
+            copy.setBaseToughness(lki.getCurrentToughness());
+            copy.setLKICMC(lki.getCMC());
+            copy.setCounters(HashMultiset.create(lki.getCounters()));
+            copy.setTapped(lki.isTapped());
+            copy.setGameTimestamp(lki.getGameTimestamp());
+            copy.setLayerTimestamp(lki.getLayerTimestamp());
+            copy.setTurnInZone(lki.getTurnInZone());
+            copy.setLastKnownZone(copyZone(newGame, lki.getLastKnownZone()));
             // a stolen creature is recorded under who controlled it, not its owner (morbid with YouCtrl)
             final Player controller = lki.getController() == null ? null : playerMap.get(lki.getController());
             if (controller != null && !controller.equals(copy.getController())) {
@@ -502,6 +515,18 @@ public class GameCopier {
                     lki, lki.getId());
             return null;
         }
+    }
+
+    /** The copy's zone for a zone of the original game. Null: none. */
+    private Zone copyZone(Game newGame, Zone zone) {
+        if (zone == null) {
+            return null;
+        }
+        if (zone.getZoneType() == ZoneType.Stack) {
+            return newGame.getStackZone();
+        }
+        final Player player = zone.getPlayer() == null ? null : playerMap.get(zone.getPlayer());
+        return player == null ? null : player.getZone(zone.getZoneType());
     }
 
     /**

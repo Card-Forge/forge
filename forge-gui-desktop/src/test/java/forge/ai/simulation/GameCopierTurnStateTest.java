@@ -8,6 +8,8 @@ import org.testng.AssertJUnit;
 import org.testng.annotations.Test;
 
 import forge.game.Game;
+import forge.game.ability.AbilityFactory;
+import forge.game.ability.AbilityUtils;
 import forge.game.card.Card;
 import forge.game.card.CardCopyService;
 import forge.game.combat.Combat;
@@ -214,6 +216,53 @@ public class GameCopierTurnStateTest extends SimulationTest {
         final List<SpellAbility> copied = activated(find(copy, "Skyblade's Boon"));
         AssertJUnit.assertEquals(0, copied.get(0).getActivationsThisTurn());
         AssertJUnit.assertEquals(1, copied.get(1).getActivationsThisTurn());
+    }
+
+    /** A count as an ability of player {@code p} on {@code host} reads it. */
+    private static int count(Card host, Player p, String amount) {
+        final SpellAbility sa = AbilityFactory.getAbility("DB$ Pump | Defined$ Self", host);
+        sa.setActivatingPlayer(p);
+        return AbilityUtils.calculateAmount(host, amount, sa);
+    }
+
+    /** Morbid: an animated Mishra's Factory that died was a creature then, though in the graveyard it is a land. */
+    @Test
+    public void anAnimatedLandThatDiedWasACreatureInTheCopy() {
+        final Game game = newGameInMain2(3);
+        final Player p = game.getPlayers().get(1);
+        addCard("Island", p);
+        final Card factory = addCard("Mishra's Factory", p);
+        final SpellAbility animate = AbilityFactory.getAbility("DB$ Animate | Defined$ Self | Power$ 2 | Toughness$ 2"
+                + " | Types$ Artifact,Creature,Assembly-Worker | RemoveCreatureTypes$ True", factory);
+        animate.setActivatingPlayer(p);
+        AbilityUtils.resolve(animate);
+        AssertJUnit.assertTrue(factory.isCreature());
+        game.getAction().moveToGraveyard(factory, null);
+        AssertJUnit.assertEquals(1, count(find(game, "Island"), p, "Count$Morbid.1.0"));
+
+        final Game copy = new GameCopier(game).makeCopy();
+
+        AssertJUnit.assertEquals(1, count(find(copy, "Island"), copy.getPlayers().get(1), "Count$Morbid.1.0"));
+    }
+
+    /** Raid counts each attacker once, by object: a creature that attacked, left, came back and attacked is two. */
+    @Test
+    public void aCreatureThatAttackedLeftAndCameBackIsTwoAttackersInTheCopy() {
+        final Game game = newGameInMain2(3);
+        final Player p = game.getPlayers().get(1);
+        final Player o = game.getPlayers().get(0);
+        addCard("Island", p);
+        final Card bears = addCard("Grizzly Bears", p);
+        p.addCreaturesAttackedThisTurn(CardCopyService.getLKICopy(bears), o);
+        final Card exiled = game.getAction().exile(bears, null, null);
+        final Card back = game.getAction().moveToPlay(exiled, null, null);
+        AssertJUnit.assertTrue(back.getGameTimestamp() != bears.getGameTimestamp());
+        p.addCreaturesAttackedThisTurn(CardCopyService.getLKICopy(back), o);
+        AssertJUnit.assertEquals(2, count(find(game, "Island"), p, "Count$AttackersDeclared"));
+
+        final Game copy = new GameCopier(game).makeCopy();
+
+        AssertJUnit.assertEquals(2, count(find(copy, "Island"), copy.getPlayers().get(1), "Count$AttackersDeclared"));
     }
 
     /**
