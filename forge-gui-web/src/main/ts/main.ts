@@ -15,7 +15,7 @@ import { renderMatch, renderSky, resetTable } from './match/board';
 import { resetZoom } from './match/boardzoom';
 import { arriveAtMatch, dimIntoMatch } from './match/matchentry';
 import { renderPrompt, flash, pressPromptButton } from './match/prompt';
-import { appendLog, initLog, logTints } from './match/log';
+import { appendLog, clearLog, initLog, logTints } from './match/log';
 import { initSide, renderSide, showLog } from './match/side';
 import { initDetail, nextFace, renderDetail } from './preview';
 import { initStack, showStack } from './match/stack';
@@ -264,6 +264,8 @@ function apply(msg: ServerMessage): void {
       model.hostPassword = msg.hostPassword;
       onServerSettings(msg.settings);
       applyAudioSettings();
+      // The next game of a match stays on this screen, so only a match just opened loses the log of the one before
+      if (msg.screen === 'playing' && model.screen !== 'playing') clearLog();
       model.screen = msg.screen;
       model.eventPool = msg.eventPool ?? null;
       model.sealedPools = msg.sealedPools;
