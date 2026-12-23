@@ -19,9 +19,12 @@
 package forge.error;
 
 import forge.FTrace;
+import forge.gui.GuiBase;
 import forge.gui.error.BugReporter;
 import forge.localinstance.properties.ForgeConstants;
 import forge.util.MultiplexOutputStream;
+import io.sentry.ScopeType;
+import io.sentry.Sentry;
 
 import java.io.*;
 import java.lang.Thread.UncaughtExceptionHandler;
@@ -112,6 +115,7 @@ public class ExceptionHandler implements UncaughtExceptionHandler {
             // by the archive-probe loop) and would also claim a second log slot.
             return;
         }
+        Sentry.configureScope(ScopeType.GLOBAL, scope -> scope.setTag("GUI", GuiBase.getInterface().getGuiName()));
 
         File parent = new File(ForgeConstants.LOG_FILE).getParentFile();
         parent.mkdirs();
