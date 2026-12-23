@@ -260,6 +260,7 @@
   }
 ]</property>
     <property name="enemy" value="Farmer"/>
+    <property name="optional" type="bool" value="true"/>
     <property name="spawn.Easy" type="bool" value="true"/>
     <property name="spawn.Hard" type="bool" value="true"/>
     <property name="spawn.Normal" type="bool" value="true"/>
@@ -894,6 +895,7 @@
   }
 ]</property>
     <property name="enemy" value="Archer"/>
+    <property name="optional" type="bool" value="true"/>
     <property name="spawn.Easy" type="bool" value="true"/>
     <property name="spawn.Hard" type="bool" value="true"/>
     <property name="spawn.Normal" type="bool" value="true"/>
@@ -915,6 +917,7 @@
   }
 ]</property>
     <property name="enemy" value="Archer"/>
+    <property name="optional" type="bool" value="true"/>
     <property name="spawn.Easy" type="bool" value="true"/>
     <property name="spawn.Hard" type="bool" value="true"/>
     <property name="spawn.Normal" type="bool" value="true"/>
@@ -1158,6 +1161,7 @@
 	}
 ]</property>
     <property name="enemy" value="Knight"/>
+    <property name="optional" type="bool" value="true"/>
     <property name="spawn.Easy" type="bool" value="true"/>
     <property name="spawn.Hard" type="bool" value="true"/>
     <property name="spawn.Normal" type="bool" value="true"/>

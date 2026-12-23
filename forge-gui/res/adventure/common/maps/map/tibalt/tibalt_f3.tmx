@@ -64,6 +64,7 @@
    <properties>
     <property name="displayNameOverride" value="Prisoner"/>
     <property name="enemy" value="Farmer"/>
+    <property name="optional" type="bool" value="true"/>
     <property name="threatRange" type="int" value="0"/>
    </properties>
   </object>
@@ -246,6 +247,7 @@
    <properties>
     <property name="displayNameOverride" value="Prisoner"/>
     <property name="enemy" value="Farmer"/>
+    <property name="optional" type="bool" value="true"/>
     <property name="threatRange" type="int" value="0"/>
    </properties>
   </object>
@@ -253,6 +255,7 @@
    <properties>
     <property name="displayNameOverride" value="Prisoner"/>
     <property name="enemy" value="Farmer"/>
+    <property name="optional" type="bool" value="true"/>
     <property name="threatRange" type="int" value="0"/>
    </properties>
   </object>
@@ -260,6 +263,7 @@
    <properties>
     <property name="displayNameOverride" value="Prisoner"/>
     <property name="enemy" value="Farmer"/>
+    <property name="optional" type="bool" value="true"/>
     <property name="threatRange" type="int" value="0"/>
    </properties>
   </object>
