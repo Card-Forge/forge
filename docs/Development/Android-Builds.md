@@ -4,13 +4,6 @@ Forge's Android app is built with Maven, so Android Studio cannot build it. Buil
 
 1. JDK 17.
 2. Android SDK with Platform 35, Build-Tools 35.0.0 and Platform-Tools (`adb`).
-3. Forge's fork of android-maven-plugin, which is not on Maven Central. Download it into your local Maven repository:
-    ```
-    mkdir -p ~/.m2/repository/com/simpligility/maven/plugins/android-maven-plugin/4.6.2
-    cd ~/.m2/repository/com/simpligility/maven/plugins/android-maven-plugin/4.6.2
-    curl -L -O https://github.com/Card-Forge/android-maven-plugin/releases/download/4.6.2/android-maven-plugin-4.6.2.jar
-    curl -L -O https://github.com/Card-Forge/android-maven-plugin/releases/download/4.6.2/android-maven-plugin-4.6.2.pom
-    ```
 
 ## Release builds
 
