@@ -837,20 +837,16 @@ public class ComputerUtilCombat {
         if (!trigger.zonesCheck(game.getZoneOf(trigger.getHostCard()))) {
             return false;
         }
-        // A self-only attack trigger (e.g. Training) can scan the entire battlefield
-        // in requirementsCheck. Reject irrelevant pairs first, but keep the planned
-        // source exception below: the source need not be the attacker being scored.
-        final boolean attacks = mode == TriggerType.Attacks;
-        if (attacks && combat.isAttacking(attacker)) {
-            return false; // The trigger should have triggered already
-        }
-        final boolean selfOnly = attacks && "Card.Self".equals(trigger.getParam("ValidCard"));
-        if (!selfOnly && !trigger.requirementsCheck(game)) {
+        // For attack triggers, reject unrelated attackers before scanning the battlefield for requirements.
+        if (mode != TriggerType.Attacks && !trigger.requirementsCheck(game)) {
             return false;
         }
 
-        if (attacks) {
+        if (mode == TriggerType.Attacks) {
             willTrigger = true;
+            if (combat.isAttacking(attacker)) {
+                return false; // The trigger should have triggered already
+            }
             if (trigger.hasParam("ValidCard")) {
                 final boolean sourceWillAttack = combat.isAttacking(source)
                         || plannedAttackers != null && plannedAttackers.contains(source);
@@ -860,7 +856,7 @@ public class ComputerUtilCombat {
                     return false;
                 }
             }
-            if (selfOnly && !trigger.requirementsCheck(game)) {
+            if (!trigger.requirementsCheck(game)) {
                 return false;
             }
             if (trigger.hasParam("Attacked")) {

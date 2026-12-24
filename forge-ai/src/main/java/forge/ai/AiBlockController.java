@@ -272,6 +272,9 @@ public class AiBlockController {
                     for (Trigger trigger : attacker.getTriggers()) {
                         TriggerType mode = trigger.getMode();
 
+                        if (mode != TriggerType.DamageDone && mode != TriggerType.AttackerUnblocked) {
+                            continue;
+                        }
                         if (!trigger.requirementsCheck(attacker.getGame())) {
                             continue;
                         }
