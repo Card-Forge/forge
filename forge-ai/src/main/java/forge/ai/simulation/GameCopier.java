@@ -406,6 +406,43 @@ public class GameCopier {
             // TODO: Verify that the above relationships are preserved bi-directionally or not.
         }
 
+        // A permanent can count cards exiled with it (e.g. Veteran Survivor).
+        // Restore simple, non-returning graveyard exiles; delayed return commands
+        // are separate state and must not be reconstructed from this link alone.
+        IEntityMap exileMap = null;
+        for (final Card exiled : origGame.getCardsIn(ZoneType.Exile)) {
+            final Card host = exiled.getExiledWith();
+            final SpellAbility cause = exiled.getExiledSA();
+            if (host == null || !host.isInPlay() || cause == null || cause.getHostCard() != host
+                    || !host.getExiledCards().contains(exiled) || host.getUntilLeavesBattlefield().contains(exiled)
+                    || !"Graveyard".equals(cause.getParam("Origin")) || !"Exile".equals(cause.getParam("Destination"))
+                    || cause.hasParam("Duration") || cause.hasParam("ReturnAbility") || cause.hasAdditionalAbility("ReturnAbility")
+                    || cause.getSubAbility() != null) {
+                continue;
+            }
+            final Card copiedHost = cardMap.get(host);
+            final Card copiedExiled = cardMap.get(exiled);
+            if (copiedHost == null || copiedExiled == null) {
+                continue;
+            }
+            final SpellAbility copiedCause = cause.copy(copiedHost, true);
+            copiedCause.setActivatingPlayer(playerMap.get(cause.getActivatingPlayer()));
+            copiedCause.resetTargets();
+            if (exileMap == null) {
+                exileMap = lenientMap(newGame);
+            }
+            for (final GameObject target : cause.getTargets()) {
+                final GameObject mapped = exileMap.map(target);
+                if (mapped != null) {
+                    copiedCause.getTargets().add(mapped);
+                }
+            }
+            copiedHost.addExiledCard(copiedExiled);
+            copiedExiled.setExiledWith(copiedHost);
+            copiedExiled.setExiledBy(playerMap.get(exiled.getExiledBy()));
+            copiedExiled.setExiledSA(copiedCause);
+        }
+
         for (Card card : origGame.getCardsIn(ZoneType.Command)) {
             Card otherCard = cardMap.get(card);
             if (card.getEffectSource() != null) {
@@ -650,6 +687,8 @@ public class GameCopier {
         } else {
             zoneOwner.getZone(zone).add(newCard);
         }
+        // Zone insertion marks a new entry; a copy must retain the original turn.
+        newCard.setTurnInZone(c.getTurnInZone());
     }
 
     private static SpellAbility findSAInCard(SpellAbility sa, Card c) {
