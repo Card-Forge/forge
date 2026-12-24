@@ -1,9 +1,9 @@
 // The editor's right half. It shows the deck as the deck finder does, but editable
 
 import type { ComponentChildren } from 'preact';
-import { useLayoutEffect, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { flyingFor, land } from '../flight';
-import { drawHand, headingText, regroup, type GroupBy } from './decklist';
+import { drawHand, drawOneMore, headingText, regroup, type GroupBy } from './decklist';
 import { artUrl, hideBroken, imageUrl, smallImage } from '../images';
 import { Curve, useDeckView } from './deckview';
 import { Pip, Pips, SymbolText } from '../symbols';
@@ -13,6 +13,8 @@ import type { DeckSection, Edition, EditorCard, EditorSection, EditorState } fro
 import { store, stored } from '../storage';
 import { t, tCap, tSentence } from '../text';
 import { Backdrop, Dropdown } from '../dialog';
+import { reducedMotion } from '../dom';
+import { useDismiss } from '../hooks';
 import { Select } from '../select';
 
 const GROUP_KEY = 'forge.groupBy';
@@ -29,7 +31,12 @@ export function DeckHalf({ actions, state, handlers, check, adding, addTo }: {
   const half = Math.ceil(state.sideboard.length / 2);
   const groups = regroup(state, by);
   // A deck that is only the wrong size has no flagged card to show
-  const flagged = [...state.main.flatMap(g => g.cards), ...state.sideboard, ...state.commanders].some(card => card.problem);
+  const flaggedCards = flaggedOnce([...state.commanders, ...state.main.flatMap(g => g.cards), ...state.sideboard]);
+  const flagged = flaggedCards.length > 0;
+  // A pool or a collection fixes its cards by its own rules, so its verdict stays in the heading
+  const strip = !!state.verdict && !state.limited && !state.collection;
+  const [problemsOpen, setProblemsOpen] = useState(false);
+  useEffect(() => { if (!flagged) setProblemsOpen(false); }, [flagged]);
   // A double-click on a card removes one copy. A pool's cards cannot leave the pool, so in limited mode the copy moves to the other section
   const takeOut = (name: string, zone: 'Main' | 'Sideboard') => (state.limited
     ? actions.edit({ op: 'move', name, from: zone, to: zone === 'Main' ? 'Sideboard' : 'Main', count: 1 })
@@ -42,27 +49,37 @@ export function DeckHalf({ actions, state, handlers, check, adding, addTo }: {
     const place = document.querySelector<HTMLElement>(`.deck-half [data-from="${zone}"][data-card="${CSS.escape(state.landed)}"]`);
     land(place, place?.closest('.zone-body'), place?.closest('.zone')?.querySelector('h4'));
   }, [state]);
-  const group = (g: typeof groups[number]) => (
-    <div key={g.heading} class="group">
-      <h4><span class="hn" title={headingText(g.heading)}>{headingText(g.heading)}</span><span>{g.cards.reduce((n, c) => n + c.count, 0)}</span></h4>
-      {g.cards.map(c => cards
+  const [across, setAcross] = useState(0);
+  const mainBody = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const body = mainBody.current;
+    if (!body || !cards) return;
+    const watch = new ResizeObserver(() => setAcross(Math.floor((body.clientWidth + PILE_GAP) / (PILE_WIDTH + PILE_GAP))));
+    watch.observe(body);
+    return () => watch.disconnect();
+  }, [cards]);
+  const group = (g: typeof groups[number], pile = g.cards, part = 0) => (
+    <div key={`${g.heading}:${part}`} class={part ? 'group more' : 'group'}>
+      <h4 aria-hidden={part ? true : undefined}><span class="hn" title={headingText(g.heading)}>{headingText(g.heading)}</span><span>{g.cards.reduce((n, c) => n + c.count, 0)}</span></h4>
+      {pile.map(c => cards
         ? <Stack key={c.name} card={c} zone="Main" takeOut={() => takeOut(c.name, 'Main')} landed={state.landed === c.name} handlers={handlers} />
-        : <Line key={c.name} card={c} zone="Main" takeOut={() => takeOut(c.name, 'Main')} landed={state.landed === c.name} actions={actions} handlers={handlers} />)}
+        : <Line key={c.name} card={c} zone="Main" takeOut={() => takeOut(c.name, 'Main')} landed={state.landed === c.name} actions={actions} handlers={handlers}
+          mainOnly={!!state.collection} />)}
     </div>
   );
   return (
     <section class="deck-half" data-list>
       {/* A card dropped anywhere on the heading becomes the commander */}
-      <div class={hasCommander ? 'deck-head with-commander' : 'deck-head'} data-zone={hasCommander ? 'Commander' : undefined}>
+      <div class={hasCommander ? 'deck-head with-commander' : 'deck-head'} data-zone={hasCommander && !!!state.collection ? 'Commander' : undefined}>
         {hasCommander && <Commanders actions={actions} state={state} handlers={handlers} />}
         <div class="deck-about">
           <h3>{state.name} <span class="pips"><Pips colors={state.identity} /></span></h3>
           <p class="sizes">{state.limited
             ? t('lblWebEditorSizesLimited', state.stats.total, state.stats.lands, state.stats.sideboard)
+            : !!state.collection ? t('lblWebFinderSizesNoSideboard', state.stats.main, state.stats.lands)
             : t('lblWebEditorSizes', state.stats.total, state.stats.sideboard, state.stats.lands)}</p>
-          {state.verdict
-            ? <p class="verdict no">{state.verdict} {flagged && <button class="link" onClick={showProblems}>{t('lblWebEditorShowThem')}</button>}</p>
-            : <p class="verdict yes">{t('lblWebEditorLegalFor', state.check)}</p>}
+          {!state.verdict ? <p class="verdict yes">{t('lblWebEditorLegalFor', state.check)}</p>
+            : !strip && <p class="verdict no">{state.verdict} {flagged && <button class="link" onClick={showProblems}>{t('lblWebEditorShowThem')}</button>}</p>}
           {state.commanders.filter(c => c.problem).map(c => <p key={c.name} class="flag">! {c.problem}</p>)}
           {check && <div class="deck-check">{check}</div>}
           <button class="small" disabled={!state.stats.main} onClick={() => setHand(drawHand(state, HAND))}>{tSentence('lblSampleHand')}</button>
@@ -72,6 +89,7 @@ export function DeckHalf({ actions, state, handlers, check, adding, addTo }: {
           <Breakdown title={t('lblWebEditorManaSymbols')} counts={state.stats.symbols} />
         </div>
       </div>
+      {strip && <Problems state={state} cards={flaggedCards} open={problemsOpen} setOpen={setProblemsOpen} actions={actions} />}
       <div class="zone main-zone" data-zone="Main">
         <h4>
           <span class="zn">{t('lblMainDeck')}</span>
@@ -86,14 +104,14 @@ export function DeckHalf({ actions, state, handlers, check, adding, addTo }: {
           }} choices={[{ value: 'type', label: t('lblType') }, { value: 'mv', label: t('lblCMC') },
             { value: 'colour', label: t('lblColor') }]} />
         </h4>
-        <div class={cards ? 'zone-body deck-cols' : 'zone-body cols'}>
+        <div ref={mainBody} class={cards ? 'zone-body deck-cols' : 'zone-body cols'}>
           {state.main.length === 0 && <p class="none">{state.commanderWanted ? t('lblWebEditorChooseCommanderFirst') : t('lblWebEditorClickToAdd')}</p>}
           {cards
-            ? groups.map(group)
-            : twoColumns(groups).map((column, i) => <div key={i}>{column.map(group)}</div>)}
+            ? piles(groups, across).map(([g, pile, part]) => group(g, pile, part))
+            : twoColumns(groups).map((column, i) => <div key={i}>{column.map(g => group(g))}</div>)}
         </div>
       </div>
-      {!state.limited && <div class="zone side-zone" data-zone="Sideboard">
+      {!state.limited && !!!state.collection && <div class="zone side-zone" data-zone="Sideboard">
         <h4><span class="zn">{t('lblSideboard')}</span><span class="count">{state.stats.sideboard}</span></h4>
         {cards
           ? (
@@ -144,7 +162,7 @@ export function DeckHalf({ actions, state, handlers, check, adding, addTo }: {
         </span>}
       </div>
       {hand && <SampleHand hand={hand} again={() => setHand(drawHand(state, HAND))}
-        more={() => setHand(drawHand(state, hand.length + 1))} close={() => setHand(null)} />}
+        more={() => setHand(drawOneMore(state, hand))} close={() => setHand(null)} />}
     </section>
   );
 }
@@ -210,6 +228,8 @@ function AddSection({ sections, addTo }: { sections: EditorSection[]; addTo: (se
 
 /** The commanders' cards at the start of the deck's heading, or an empty outline until one is chosen. */
 function Commanders({ actions, state, handlers }: { actions: Actions; state: EditorState; handlers: CardHandlers }) {
+  // A collection's deck keeps the commander it was made for. It cannot be dragged out or changed
+  const kept = !!state.collection;
   if (!state.commanders.length) {
     return <span class="card-outline cmd-card" title={t('lblWebEditorChooseCommanderHint')}>{t('lblCommander')}</span>;
   }
@@ -217,15 +237,36 @@ function Commanders({ actions, state, handlers }: { actions: Actions; state: Edi
     <div class="cmd-cards">
       {state.commanders.map(c => (
         <div key={c.name} class={c.problem ? 'cmd-card bad' : 'cmd-card'} title={c.problem ?? undefined}>
-          <div class="cmd-art" data-image={c.image} data-card={c.name} data-from="Commander" {...handlers(c.name, 'Commander', c.image, 1)}>
+          <div class="cmd-art" data-image={c.image} data-card={c.name} data-from="Commander" {...(kept ? {} : handlers(c.name, 'Commander', c.image, 1))}>
             <img alt={c.name} src={smallImage(imageUrl(c.image))} draggable={false} />
             <span class="cmd-tag">{t('lblCommander')}</span>
           </div>
-          <button class="link" onClick={() => actions.edit({ op: 'move', name: c.name, from: 'Commander', to: 'Main', count: 1 })}>{t('lblWebMenuChange')}</button>
+          {!kept && <button class="link" onClick={() => actions.edit({ op: 'move', name: c.name, from: 'Commander', to: 'Main', count: 1 })}>{t('lblWebMenuChange')}</button>}
         </div>
       ))}
     </div>
   );
+}
+
+/** Each group in the card view is a pile, and a pile is as wide as the narrowest column .deck-cols allows. */
+const PILE_WIDTH = 104;
+const PILE_GAP = 10;
+/** A pile this short is not split further. */
+const SHORT_PILE = 4;
+
+/** The groups as piles, filling the columns that fit across. The tallest group gets the next spare column, and its cards are shared out between its piles. */
+function piles<G extends { cards: EditorCard[] }>(groups: G[], across: number): [G, EditorCard[], number][] {
+  const split = groups.map(() => 1);
+  for (let spare = across - groups.length; spare > 0; spare--) {
+    const height = (i: number) => Math.ceil(groups[i].cards.length / split[i]);
+    const tallest = groups.reduce((best, _, i) => (height(i) > height(best) ? i : best), 0);
+    if (!groups.length || height(tallest) <= SHORT_PILE) break;
+    split[tallest]++;
+  }
+  return groups.flatMap((g, i) => {
+    const per = Math.ceil(g.cards.length / split[i]);
+    return Array.from({ length: Math.ceil(g.cards.length / per) || 1 }, (_, part): [G, EditorCard[], number] => [g, g.cards.slice(part * per, (part + 1) * per), part]);
+  });
 }
 
 /** Splits the groups into two columns of about equal height, keeping their order. A heading counts as two lines. */
@@ -259,8 +300,8 @@ function Stack({ card, zone, landed, handlers, takeOut }: {
   );
 }
 
-function Line({ card, zone, landed, actions, handlers, takeOut }: {
-  card: EditorCard; zone: 'Main' | 'Sideboard'; landed: boolean; actions: Actions; handlers: CardHandlers; takeOut: () => void;
+function Line({ card, zone, landed, actions, handlers, mainOnly, takeOut }: {
+  card: EditorCard; zone: 'Main' | 'Sideboard'; landed: boolean; actions: Actions; handlers: CardHandlers; mainOnly?: boolean; takeOut: () => void;
 }) {
   const other: DeckSection = zone === 'Main' ? 'Sideboard' : 'Main';
   return (
@@ -276,7 +317,7 @@ function Line({ card, zone, landed, actions, handlers, takeOut }: {
       <span class="ra">
         <button aria-label={t('lblWebEditorOneFewer', card.name)} onClick={() => actions.edit({ op: 'remove', name: card.name, from: zone, count: 1 })}>&minus;</button>
         <button aria-label={t('lblWebEditorOneMore', card.name)} onClick={() => actions.edit({ op: 'add', name: card.name, to: zone, count: 1 })}>+</button>
-        <button onClick={() => actions.edit({ op: 'move', name: card.name, from: zone, to: other, count: 1 })}>{other === 'Main' ? t('lblMain') : t('lblSide')}</button>
+        {!mainOnly && <button onClick={() => actions.edit({ op: 'move', name: card.name, from: zone, to: other, count: 1 })}>{other === 'Main' ? t('lblMain') : t('lblSide')}</button>}
       </span>
     </div>
   );
@@ -356,13 +397,26 @@ function LandSetMenu({ sets, current, choose }: { sets: Edition[]; current: stri
   );
 }
 
+/** Cards dealt into a sample hand slide in from the left one after another; one drawn more slides in alone. */
 function SampleHand({ hand, again, more, close }: { hand: EditorCard[]; again: () => void; more: () => void; close: () => void }) {
+  const row = useRef<HTMLDivElement>(null);
+  const shown = useRef<EditorCard[]>([]);
+  useLayoutEffect(() => {
+    const before = shown.current;
+    shown.current = hand;
+    if (reducedMotion()) return;
+    const drawnOne = hand.length === before.length + 1 && before.every((c, i) => c === hand[i]);
+    const from = drawnOne ? before.length : 0;
+    ([...row.current!.children] as HTMLElement[]).slice(from).forEach((card, i) => card.animate(
+      [{ transform: 'translateX(-48px) rotate(-6deg)', opacity: 0 }, { transform: 'none', opacity: 1 }],
+      { duration: 320, delay: i * 70, easing: 'cubic-bezier(.215, .61, .355, 1)', fill: 'backwards' }));
+  }, [hand]);
   return (
     <Backdrop dismiss={close}>
       <div class="dialog sample-hand">
         <h3>{tSentence('lblSampleHand')}</h3>
         <p class="hint">{t('lblWebEditorSampleHandHint')}</p>
-        <div class="hand-cards">{hand.map((c, i) => <img key={i} alt={c.name} title={c.name} src={imageUrl(c.image)} />)}</div>
+        <div class="hand-cards" ref={row}>{hand.map((c, i) => <img key={i} alt={c.name} title={c.name} src={imageUrl(c.image)} />)}</div>
         <div class="actions">
           <button onClick={more}>{t('lblWebEditorDrawOneMore')}</button>
           <button onClick={again}>{t('lblWebEditorNewHand')}</button>
@@ -371,6 +425,58 @@ function SampleHand({ hand, again, more, close }: { hand: EditorCard[]; again: (
       </div>
     </Backdrop>
   );
+}
+
+/** Each flagged card once, though it may be in more than one section. */
+function flaggedOnce(cards: EditorCard[]): EditorCard[] {
+  const seen = new Map<string, EditorCard>();
+  for (const card of cards) if (card.problem && !seen.has(card.name)) seen.set(card.name, card);
+  return [...seen.values()];
+}
+
+/**
+ * A strip above the main deck that says why the deck is not legal. When the check flags cards it names them, and opens downwards into a sheet with a fix for each.
+ * Otherwise it shows the engine's verdict, such as a deck that is too small.
+ */
+function Problems({ state, cards, open, setOpen, actions }: {
+  state: EditorState; cards: EditorCard[]; open: boolean; setOpen: (open: boolean) => void; actions: Actions;
+}) {
+  const root = useRef<HTMLDivElement>(null);
+  useDismiss(open, root, () => setOpen(false));
+  const warn = <svg class="problems-warn" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5 15 14H1z" /><path d="M8 6v4M8 11.6v.4" /></svg>;
+  const heading = <b>{tCap('lblWebLegalityNotLegalIn', state.cardPool ?? state.check)}</b>;
+  if (!cards.length) {
+    return <div class="problems"><p class="problems-bar">{warn}{heading}<span class="problems-names">{state.verdict}</span></p></div>;
+  }
+  const count = cards.length === 1 ? t('lblWebEditorProblemsOne') : t('lblWebEditorProblems', cards.length);
+  return (
+    <div ref={root} class={open ? 'problems open' : 'problems'}>
+      <button class="problems-bar" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {warn}
+        {heading}
+        <span class="problems-names">{cards.map(c => c.name).join(', ')}</span>
+        <span class="problems-toggle">{open ? `${t('lblWebStackHide')} \u25B4` : `${count} \u25BE`}</span>
+      </button>
+      {open && (
+        <div class="problems-sheet">
+          {cards.map(c => (
+            <div key={c.name} class="problem">
+              <img alt="" src={smallImage(imageUrl(c.image))} draggable={false} onError={hideBroken} />
+              <span class="problem-name">{c.name}</span>
+              <span class="problem-why">{c.most != null ? t('lblWebEditorTooManyCopies', c.problem!) : capitalised(c.problem!)}</span>
+              <button class="small" onClick={() => actions.edit({ op: 'fix', name: c.name, count: 0 })}>
+                {c.most != null ? t('lblWebEditorCutTo', c.most) : t('lblRemove')}
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function capitalised(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 function showProblems(): void {

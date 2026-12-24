@@ -123,6 +123,7 @@ export const ui: UiState = {
   seatsOpen: false,
   seenOnField: new Map(),
   menuSheet: null,
+  // The campaign modes add their own fields when they load (each mode's register.tsx)
 } as UiState;
 
 let redraw: () => void = () => {};

@@ -602,6 +602,7 @@ public class DeckRecognizer {
     private List<String> allowedSetCodes = null;
     private List<String> gameFormatBannedCards = null;
     private List<String> gameFormatRestrictedCards = null;
+    private List<String> gameFormatAdditionalCards = null;
     private List<DeckSection> allowedDeckSections = null;
     private boolean includeBannedAndRestricted = false;
     private DeckFormat deckFormat = null;
@@ -844,7 +845,7 @@ public class DeckRecognizer {
                                        final boolean cardRequestHasSetCode) {
         // Note: Always Check Allowed Set First to avoid accidentally importing invalid cards
         // e.g. Banned Cards from not-allowed sets!
-        if (IsIllegalInFormat(edition.getCode()))
+        if (IsIllegalInFormat(pc, edition.getCode()))
             // Mark as illegal card
             return Token.NotAllowedCard(pc, cardCount, cardRequestHasSetCode);
 
@@ -921,8 +922,10 @@ public class DeckRecognizer {
                 (this.gameFormatRestrictedCards.contains(pc.getName()) && cardCount > 1));
     }
 
-    private boolean IsIllegalInFormat(String setCode) {
-        return this.allowedSetCodes != null && !this.allowedSetCodes.contains(setCode);
+    private boolean IsIllegalInFormat(PaperCard pc, String setCode) {
+        return this.allowedSetCodes != null && !this.allowedSetCodes.contains(setCode) &&
+                (this.gameFormatAdditionalCards == null || !this.gameFormatAdditionalCards.contains(pc.getName())) &&
+                !StaticData.instance().getCommonCards().wasPrintedInSets(this.allowedSetCodes).test(pc);
     }
 
     private boolean isNotCompliantWithReleaseDateRestrictions(CardEdition edition){
@@ -1180,7 +1183,8 @@ public class DeckRecognizer {
     }
 
     public void setGameFormatConstraint(List<String> allowedSetCodes,
-                                        List<String> bannedCards, List<String> restrictedCards){
+                                        List<String> bannedCards, List<String> restrictedCards,
+                                        List<String> additionalCards){
         if (allowedSetCodes != null && !allowedSetCodes.isEmpty())
             this.allowedSetCodes = allowedSetCodes;
         else
@@ -1196,6 +1200,10 @@ public class DeckRecognizer {
         else
             this.gameFormatRestrictedCards = null;
 
+        if (additionalCards != null && !additionalCards.isEmpty())
+            this.gameFormatAdditionalCards = additionalCards;
+        else
+            this.gameFormatAdditionalCards = null;
     }
 
     public void setDeckFormatConstraint(DeckFormat deckFormat0){

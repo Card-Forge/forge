@@ -129,7 +129,10 @@ export function Importer({ model, actions, from, seat, initialText, initialUrl, 
           <label class="namefield">{t('lblDeckName')}
             <input value={name} maxLength={60} onInput={e => setTypedName(e.currentTarget.value)} />
           </label>
-          <CheckSelect model={model} value={check} change={setCheck} />
+          {/* A deck built from a collection has one fixed format, and the server reads the list in that format */}
+          {from === 'editor' && model.editor?.collection
+            ? <span class="check-fixed">{model.editor.check}</span>
+            : <CheckSelect model={model} value={check} change={setCheck} />}
         </div>
         <div class="imp-body">
           <div class="paste">

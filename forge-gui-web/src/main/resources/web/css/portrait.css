@@ -56,11 +56,15 @@
   body:has(#match:not([hidden])):not(:has(:is(input, textarea):focus)) #turn-upright { display: grid; place-items: center; position: fixed; inset: 0; z-index: 99; padding: 24px; text-align: center; background: var(--bg-deep); font-size: 18px; }
 }
 @media (hover: none) {
-  .zone-answer kbd, .dialog .actions kbd, .word-foot kbd, .word-keys { display: none; }
+  .zone-answer kbd, .dialog .actions kbd, .word-foot kbd, .word-keys, .camp-reveal-foot kbd { display: none; }
 }
 .picks-toggle { flex: 1; display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0; border: 0; background: none; color: var(--text); font-size: 15px; font-weight: 700; text-align: left; }
 .picks-toggle .caret { margin-left: auto; color: var(--muted); font-size: 13px; }
 .picks-scrim { position: fixed; inset: 0; z-index: 34; background: var(--scrim-deep); }
+@property --fade-l { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --fade-r { syntax: '<length>'; inherits: false; initial-value: 28px; }
+@keyframes camp-tabs-fade { 0% { --fade-l: 0px; --fade-r: 28px; } 8%, 92% { --fade-l: 28px; --fade-r: 28px; } 100% { --fade-l: 28px; --fade-r: 0px; } }
+@keyframes camp-fold { from { max-height: 180px; } 45% { opacity: 0; } to { max-height: 0; margin-top: 0; padding-block: 0; border-width: 0; opacity: 0; } }
 
 html[data-form="portrait"] {
   /* Turns off pull to refresh */
@@ -432,11 +436,12 @@ html[data-form="portrait"] {
   :is(.modes .mode, .kind-card).plaque .mode-art { top: 50%; transform: translateY(-50%); }
   :is(.modes .mode, .kind-card).plaque .mode-text { flex: 1; min-width: 0; }
   .chooser-kinds { grid-template-columns: minmax(0, 1fr); gap: 10px; }
-  /* A chooser card keeps its two buttons stacked, and its main button leaves the room for the icon instead.
+  /* A chooser card's main button leaves the room for the icon.
      Its text runs over the middle of the art, so it takes the start page's fade, which darkens the card from the top. */
   .chooser-kinds .kind-card.plaque { flex-direction: column; align-items: stretch; padding-left: 0; --plaque-fade: initial; }
   .kind-main { justify-content: center; padding-left: 78px; }
-  .kind-resume { margin-left: 78px; }
+  /* The text stops short of a coming-soon ribbon, which crosses the card's right end */
+  .kind-card.soon .kind-main { padding-right: 76px; }
   /* Space under the last choice for the chat bar in the corner */
   #menu { padding-bottom: 64px; }
   /* A phone is too short to fix the links over the bottom of the page, so they come after the page content */
@@ -722,7 +727,12 @@ html[data-form="portrait"] {
   .ph-title h2 { margin: 0; font-size: 15px; line-height: 1.2; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
   .ph-title .wordmark-block { justify-items: start; padding-left: 6px; }
   .ph-line { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 11.5px; color: var(--muted); }
+  .ph-line { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 11.5px; color: var(--muted); }
   .ph-line > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ph-line .camp-purse { flex: none; display: inline-flex; gap: 9px; margin: 0; padding: 0; }
+  .ph-line .camp-coin { gap: 3px; padding: 0; border: 0; background: none; }
+  .ph-line .camp-coin img { width: 13px; height: 13px; }
+  .ph-line .camp-coin b { font-size: 12.5px; color: var(--text); }
   .ph .popup-anchor > .menu-button { width: 40px; height: 40px; padding: 0; display: grid; place-items: center; border: 0; background: none; color: var(--muted); }
   .ph .popup-anchor > .invite-button { color: var(--accent-2); }
   .ph .popup-anchor > .invite-button::after { content: none; }
@@ -740,13 +750,178 @@ html[data-form="portrait"] {
   .ph-more { position: relative; flex: none; }
   .ph-menu { position: absolute; top: calc(100% + 4px); right: 0; z-index: 40; width: 240px; padding: 6px; display: grid; gap: 2px; background: var(--surface-3); border: 1px solid var(--line-bright); border-radius: 12px; box-shadow: 0 18px 40px #000d;
     animation: menu-in .14s cubic-bezier(.2,.7,.3,1); transform-origin: 100% 0; }
-  .ph-menu > button { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 10px; border: 0; border-radius: 8px; background: none; color: var(--text); font-size: 14px; text-align: left; white-space: nowrap; }
+  :is(.ph-menu > button, .ph-menu-row) { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 10px; border: 0; border-radius: 8px; background: none; color: var(--text); font-size: 14px; text-align: left; white-space: nowrap; }
   .ph-menu > button:active { background: var(--surface-2); }
-  .ph-menu > button svg { flex: none; width: 18px; height: 18px; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  :is(.ph-menu > button, .ph-menu-row) svg { flex: none; width: 18px; height: 18px; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .ph-menu-sep { margin: 4px 6px; border: 0; border-top: 1px solid var(--line); }
+  .ph-menu-head { padding: 2px 10px 0; font-size: 10.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .ph-menu-row .select { margin-left: auto; min-width: 0; max-width: 110px; }
+  .ph-menu-row .select-button { height: 34px; font-size: 13px; }
+  /* A campaign's tabs are a strip that scrolls by itself, and fades at whichever end has more tabs past it */
+  .ph .camp-tabs { overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; padding: 0 6px;
+    --fade-l: 0px; --fade-r: 28px; -webkit-mask: linear-gradient(90deg, transparent, #000 var(--fade-l), #000 calc(100% - var(--fade-r)), transparent); mask: linear-gradient(90deg, transparent, #000 var(--fade-l), #000 calc(100% - var(--fade-r)), transparent);
+    animation: camp-tabs-fade linear both; animation-timeline: scroll(self inline); }
+  .ph .camp-tab { flex: none; min-height: 40px; padding: 0 12px; font-size: 13px; white-space: nowrap; scroll-snap-align: start; }
+  .ph .camp-tab:last-child { margin-right: 28px; }
   /* Under a phone header the setup pages start near the top */
   .limited-page > .setup-head { margin-top: 12px; }
   .menu-shell:has(> .ph) .menu-page { align-content: start; padding-top: 12px; }
   #lobby:has(> .ph) .lobby-main { padding-top: 12px; }
+
+  .camp-shell { height: 100dvh; }
+  /* A page holds its own scroll, so the bar stays at the top */
+  .camp-main { grid-template-rows: minmax(0, 1fr); }
+  /* A page with a list and a panel shows the list. The panel under it keeps the chosen item's name, a strip of its picture, two lines of its text and its actions. */
+  :is(.camp-party, .cq-planes) { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+  .camp-side { border-left: 0; border-top: 1px solid var(--line); max-height: 46dvh; }
+  .camp-panel { padding: 10px 16px 4px; gap: 6px; }
+  .camp-panel h3 { font-size: 16px; }
+  .camp-side .camp-art { height: 44px; background-position: center 30%; padding-bottom: 6px; }
+  .camp-desc { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 12px; }
+  :is(.camp-panel .camp-chips, .cq-reward-line) { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none;
+    -webkit-mask: linear-gradient(90deg, #000 calc(100% - 24px), transparent); mask: linear-gradient(90deg, #000 calc(100% - 24px), transparent); }
+  .camp-foot { padding: 8px 16px 10px; gap: 8px; }
+  .camp-big { padding: 9px 14px; font-size: 15px; min-height: 42px; }
+  .camp-face2 { width: 36px; height: 36px; }
+  .camp-mine > button:last-child { min-height: 34px; }
+
+  /* The map takes the room the panel leaves. The bar already names the plane and the count. */
+  .cq-map-head { display: none; }
+  .cq-trail { padding: 6px 12px; }
+  /* A tap leaves :hover on the tile, and the panel already shows what the hover card would */
+  .cq-hov { display: none; }
+  /* The map fills the page. The chosen event is a card floating over the map's foot. A tap on its name opens the picture, the text and the deck (SidePanel's fold). */
+  .camp-map:has(> .cq-stage) { position: relative; grid-template-rows: minmax(0, 1fr); }
+  .camp-map:has(> .cq-stage) .cq-trail { padding-bottom: 210px; }
+  .camp-map > .cq-stage + .camp-side { position: absolute; left: 8px; right: 8px; bottom: 10px; z-index: 9; max-height: calc(100% - 70px); border: 1px solid var(--line-bright); border-radius: 14px; overflow: hidden;
+    background: color-mix(in srgb, var(--surface) 90%, transparent); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); box-shadow: 0 14px 34px #000c; }
+  .cq-stage + .camp-side .camp-panel { padding: 10px 14px 0; gap: 4px; }
+  .cq-stage + .camp-side .camp-where { gap: 6px; }
+  .camp-fold { width: 100%; display: flex; align-items: center; gap: 8px; padding: 2px 0; border: 0; background: none; color: inherit; font: inherit; font-size: 15.5px; text-align: left; }
+  .camp-fold::after { content: ''; margin-left: auto; flex: none; width: 8px; height: 8px; border: solid var(--muted); border-width: 2px 2px 0 0; transform: translateY(2px) rotate(-45deg); transition: transform .15s; }
+  .camp-fold[aria-expanded="true"]::after { transform: translateY(-2px) rotate(135deg); }
+  .cq-stage + .camp-side :is(.camp-art, .camp-desc, .camp-chips, .camp-mine .t) { display: none; }
+  .cq-stage + .camp-side.open :is(.camp-art, .camp-chips) { display: flex; }
+  .cq-stage + .camp-side.open .camp-desc { display: -webkit-box; -webkit-line-clamp: 5; }
+  .cq-stage + .camp-side.open .camp-art { height: 64px; order: -1; margin: -10px -14px 4px; border-radius: 0; }
+  .cq-stage + .camp-side.open .camp-mine .t { display: grid; }
+  .cq-stage + .camp-side .camp-panel { grid-template-columns: minmax(0, 1fr) auto; }
+  .cq-stage + .camp-side .camp-panel > * { grid-column: 1 / -1; }
+  .cq-stage + .camp-side .cq-reward-line { grid-column: 1; }
+  .cq-stage + .camp-side .cq-steps { grid-column: 2; align-self: center; font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .cq-stage + .camp-side .camp-foot { grid-template-columns: auto minmax(0, 1fr); align-items: center; border-top: 0; background: none; padding: 8px 12px 12px; }
+  .cq-stage + .camp-side.open .camp-foot { grid-template-columns: minmax(0, 1fr); }
+
+  /* Commanders and planeswalkers are rows. The selected one's name, chips and actions are under the list, without its card picture. */
+  .camp-party-list, .cq-planes-list { padding: 12px 12px 16px; gap: 14px; }
+  .camp-party-list .find { width: 100%; }
+  .camp-cmd-grid { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .camp-cmd { grid-template-columns: 64px minmax(0, 1fr); }
+  .camp-cmd .a { min-height: 64px; }
+  .camp-cmd .t { padding: 8px 10px; }
+  .camp-cmd .tag { top: 8px; bottom: auto; }
+  .camp-cmd-detail { padding: 10px 16px 4px; gap: 8px; min-height: 0; }
+  .camp-cmd-detail :is(img.camp-card, .curve) { display: none; }
+  .camp-cmd-detail h3 { font-size: 16px; }
+
+  .cq-planes-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .cq-plane-card .a { height: 64px; }
+  .cq-plane-card .t { padding: 7px 9px 9px; gap: 3px; }
+  .cq-plane-card .t b { font-size: 13.5px; }
+  .cq-plane-art { height: 64px; padding: 0 16px 8px; }
+  .cq-plane-art h3 { font-size: 20px; }
+  .cq-planes .camp-panel { padding-top: 6px; }
+
+  /* The Aether fits one screen. The orb, the pool's counts and the pull are a short block at the top. Each filter is one labelled row under it, except rarity, whose long odds take two columns. */
+  .cq-aether { display: flex; flex-direction: column; overflow-y: auto; }
+  .cq-ae-stage { order: -1; flex: none; overflow: visible; display: grid; grid-template-columns: 76px minmax(0, 1fr); align-items: center; gap: 6px 12px; padding: 12px 16px; }
+  .cq-ae-core { display: contents; }
+  .cq-ae-orb { grid-column: 1; grid-row: 1 / span 2; width: 76px; height: 76px; margin: 0; }
+  .cq-ae-core .camp-chips { grid-column: 2; grid-row: 1; gap: 4px; align-self: end; }
+  .cq-ae-core .camp-chip { font-size: 11px; padding: 1px 7px; }
+  .cq-ae-count { grid-column: 2; grid-row: 2; align-self: start; font-size: 12px; }
+  .cq-ae-pull { grid-column: 1 / -1; grid-row: 3; justify-content: center; padding: 10px 16px; font-size: 15px; }
+  .cq-ae-stage > .camp-warn { grid-column: 1 / -1; margin: 0; text-align: center; }
+  .cq-ae-recent { grid-column: 1 / -1; position: static; flex-wrap: wrap; gap: 6px; }
+  .cq-ae-recent:empty { display: none; }
+  .cq-ae-recent img { width: 36px; }
+  /* A pulled card shows beside its name, with the next pull under both */
+  .cq-ae-stage:has(.cq-ae-card) { grid-template-columns: minmax(0, 1fr); }
+  .cq-ae-stage:has(.cq-ae-card) .cq-ae-count { grid-column: 1 / -1; grid-row: auto; justify-self: end; }
+  .cq-ae-card { grid-column: 1 / -1; grid-template-columns: 96px minmax(0, 1fr); grid-template-rows: auto auto; justify-items: start; align-items: center; gap: 8px 14px; }
+  .cq-ae-box { grid-row: 1 / span 2; }
+  :is(.cq-ae-face img, .cq-ae-back) { width: 96px; border-radius: 6px; }
+  .cq-ae-box { --radius: 6px; }
+  .cq-ae-ghost { display: none; }
+  .cq-ae-card .what { grid-column: 2; grid-row: 1; align-self: end; font-size: 15px; flex-wrap: wrap; }
+  .cq-ae-card .cq-ae-pull { grid-column: 1 / -1; grid-row: 3; width: 100%; }
+  .cq-ae-filters { overflow: visible; border-right: 0; border-top: 1px solid var(--line); padding: 10px 16px 64px; gap: 10px; }
+  .cq-ae-filters > div { display: grid; grid-template-columns: 48px minmax(0, 1fr); align-items: center; gap: 4px 8px; }
+  .cq-ae-filters h4 { margin: 0; font-size: 10px; }
+  .cq-ae-filters h4 > span { display: none; }
+  .cq-ae-filters .colours { justify-self: start; gap: 2px; padding: 2px; }
+  .cq-ae-filters .colour { width: 34px; height: 34px; }
+  .cq-ae-filters .cq-opts { grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 6px; }
+  .cq-ae-filters .cq-opts.two { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .cq-opt { min-height: 36px; padding: 6px 8px; font-size: 12px; line-height: 1.25; justify-content: center; text-align: center; }
+  .cq-opt b { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
+  /* Rarity's odds are long, so its label goes above and its tiles are two to a row with the price under the odds */
+  .cq-ae-filters > div:has(.cq-opt .r) { grid-template-columns: minmax(0, 1fr); }
+  .cq-ae-filters > div:has(.cq-opt .r) .cq-opts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cq-opt:has(.r) { flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 3px; text-align: left; font-size: 11.5px; }
+
+  /* The collection and the exile. The list switch and the search stay on one row. The colours, type, plane and note fold away as the cards scroll, and come back at the top. */
+  .camp-coll { timeline-scope: --camp-cards; }
+  .camp-coll-grid { scroll-timeline: --camp-cards block; }
+  .camp-coll-bar { display: grid; grid-template-columns: auto minmax(96px, 1fr); gap: 0 6px; padding: 8px 12px; }
+  .camp-coll-bar .seg { display: flex; justify-self: stretch; }
+  .camp-coll-bar .seg button { flex: 1; min-height: 36px; padding: 0 10px; font-size: 12.5px; white-space: nowrap; }
+  .camp-coll-bar .find { width: auto; min-width: 0; height: 36px; }
+  .camp-coll-bar .colours { order: 1; gap: 1px; padding: 2px; justify-self: start; }
+  .camp-coll-bar .colour { width: 34px; height: 34px; }
+  .camp-coll-bar .select { order: 2; min-width: 0; }
+  .camp-coll-bar .select-button { height: 36px; }
+  .camp-coll-bar .select ~ .select { order: 3; justify-self: stretch; }
+  .camp-coll-note { order: 4; grid-column: 1 / -1; margin: 0; font-size: 11.5px; line-height: 1.35; }
+  .camp-coll-bar > :is(.colours, .select, .camp-coll-note) { margin-top: 6px; }
+  .camp-coll-bar > :is(.colours, .select, .camp-coll-note) { overflow: hidden; animation: camp-fold linear both; animation-timeline: --camp-cards; animation-range: 0 140px; }
+  .camp-coll-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 8px; padding: 10px 12px 120px; }
+  .camp-cc .val { font-size: 11px; }
+  .camp-cc .inuse { bottom: 24px; left: 4px; right: 4px; font-size: 10px; padding: 2px 4px; }
+  .camp-sel-bar { left: 10px; right: 10px; bottom: 6px; transform: none; justify-content: space-between; gap: 8px; padding: 6px 6px 6px 12px; font-size: 13px; }
+  .camp-sel-bar button { min-height: 38px; min-width: 0; flex-wrap: wrap; justify-content: center; }
+
+  .camp-wheel-host { --d: min(440px, 56vh, 100vw - 84px); padding: 30px 0 24px; }
+  .camp-rv-grid { gap: 10px 8px; }
+  .camp-rv-slot { flex-basis: calc((100% - 3 * 8px) / 4); }
+
+  .camp-stats { padding: 14px 12px 70px; gap: 10px; }
+  .camp-stats-head h2 { font-size: 18px; }
+  .camp-figures { gap: 8px; }
+  .camp-figure { padding: 10px 12px; gap: 2px; }
+  .camp-figure p b { font-size: 22px; }
+
+  .backdrop:has(> .camp-prefs) { padding: 0; }
+  .dialog.camp-prefs { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; border-radius: 0; border: 0; display: flex; flex-direction: column; }
+  .camp-prefs header, .camp-prefs footer { padding: 10px 16px; }
+  .camp-prefs-body { columns: 1; padding: 12px 16px; flex: 1; overflow-y: auto; }
+  .camp-pref input { width: 76px; height: 36px; }
+
+  /* The shelves. The new-save tile is a short row, so the saves start near the top. */
+  #campaign .event-shelf { gap: 10px; }
+  #campaign .ev.new { grid-template-rows: none; grid-auto-flow: column; justify-content: start; align-items: center; gap: 12px; min-height: 0; padding: 12px 16px; text-align: left; }
+  #campaign .ev.new > :not(:first-child, :nth-child(2)) { display: none; }
+  /* The new-conquest rows give the name the room the empty right column took */
+  .cq-pick-row { grid-template-columns: 40px minmax(0, 1fr) auto; }
+
+  /* An upright tablet has room for more than one column */
+  @media (min-width: 600px) {
+    .camp-cmd-grid { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+    .cq-planes-grid { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+    .camp-coll-grid { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
+    .dialog.camp-prefs { width: min(92vw, 640px); height: auto; max-height: calc(100dvh - 32px); border-radius: 12px; border: 1px solid var(--line); }
+    .backdrop:has(> .camp-prefs) { padding: 16px; }
+  }
   /* A phone has no room for the filter list beside a filter's panel. The menu is a sheet along the bottom, showing the list or the chosen panel */
   .filter-menu { position: fixed; left: 0; right: 0; top: auto; bottom: 0; z-index: 60; flex-direction: column; align-items: stretch; gap: 0; }
   .filter-menu :is(.mlist, .fpanel) { width: auto; max-height: 75dvh; overflow-y: auto; box-sizing: border-box; border-radius: 14px 14px 0 0; padding: 10px 12px calc(14px + env(safe-area-inset-bottom)); }

@@ -6527,6 +6527,78 @@ public class AiReportScenarioTest extends AITest {
         }
     }
 
+    /** Builds a game with an opposing Drannith Magistrate and a lethal Lightning Bolt in the AI's hand. */
+    private Game magistrateGame(final boolean fullSimulation) {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        final Player opponent = game.getPlayers().get(0);
+        ai.setTeam(0);
+        opponent.setTeam(1);
+        final AiController brain = ((PlayerControllerAi) ai.getController()).getAi();
+        if (fullSimulation) {
+            brain.setUseSimulation(AIOption.USE_FULL_SIMULATION);
+        } else {
+            game.AI_FLAT_MONTE_CARLO = true;
+            brain.setFlatMonteCarloOverride(true);
+        }
+        opponent.setLife(3, null);
+        addCard("Drannith Magistrate", opponent);
+        addCard("Mountain", ai);
+        addCardToZone("Lightning Bolt", ai, ZoneType.Hand);
+        for (int i = 0; i < 10; i++) {
+            addCardToZone("Mountain", ai, ZoneType.Library);
+            addCardToZone("Plains", opponent, ZoneType.Library);
+        }
+        game.getAction().checkStateEffects(true);
+        return game;
+    }
+
+    /** The first spell of the named card in the given zone of the AI, with the AI as its caster. */
+    private static SpellAbility magistrateSpell(final Player ai, final ZoneType zone) {
+        final SpellAbility sa = ai.getCardsIn(zone).stream().filter(k -> k.getName().equals("Lightning Bolt"))
+                .findFirst().get().getFirstSpellAbility();
+        sa.setActivatingPlayer(ai);
+        return sa;
+    }
+
+    /** Magistrate allows a spell from hand and forbids one from the graveyard. */
+    @Test(timeOut = 120000)
+    public void drannithMagistrateRestrictsOnlySpellsFromOutsideTheHand() {
+        final Game game = magistrateGame(false);
+        final Player ai = game.getPlayers().get(1);
+        addCardToZone("Lightning Bolt", ai, ZoneType.Graveyard);
+
+        AssertJUnit.assertTrue(ComputerUtilAbility.checkRestrictions(magistrateSpell(ai, ZoneType.Hand), ai));
+        AssertJUnit.assertFalse(ComputerUtilAbility.checkRestrictions(magistrateSpell(ai, ZoneType.Graveyard), ai));
+    }
+
+    /** The checks behind Monte Carlo's extra candidates accept a spell in hand under Magistrate. */
+    @Test(timeOut = 120000)
+    public void drannithMagistrateLeavesHandSpellADiscoveryCandidate() {
+        final Game game = magistrateGame(false);
+        final Player ai = game.getPlayers().get(1);
+        final SpellAbility spell = magistrateSpell(ai, ZoneType.Hand);
+
+        AssertJUnit.assertNull(forge.ai.simulation.LegalityGuard.problem(ai, spell));
+        AssertJUnit.assertTrue(((PlayerControllerAi) ai.getController()).getAi().isStillCastable(spell));
+    }
+
+    /** The Monte Carlo AI casts a lethal spell from hand under Magistrate. */
+    @Test(timeOut = 120000)
+    public void drannithMagistrateMonteCarloAiCastsFromHand() {
+        final Game game = magistrateGame(false);
+        playUntilNextTurn(game);
+        AssertJUnit.assertEquals(0, countCardsWithName(game, "Lightning Bolt", ZoneType.Hand));
+    }
+
+    /** The full simulation AI casts a lethal spell from hand under Magistrate. */
+    @Test(timeOut = 120000)
+    public void drannithMagistrateSimulationAiCastsFromHand() {
+        final Game game = magistrateGame(true);
+        playUntilNextTurn(game);
+        AssertJUnit.assertEquals(0, countCardsWithName(game, "Lightning Bolt", ZoneType.Hand));
+    }
+
     @AfterClass
     public void printSummary() {
         System.out.println("===== AI report scenarios (profile: " + (PROFILE.isEmpty() ? "default" : PROFILE) + ", FlatMC: " + FLAT_MC + ") =====");

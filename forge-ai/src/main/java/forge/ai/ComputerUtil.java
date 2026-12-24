@@ -792,12 +792,12 @@ public class ComputerUtil {
             typeList.remove(activate);
         }
 
-        if (typeList.size() < amount) {
-            return null;
+        if (sa.isKeyword(Keyword.STATION)) {
+            typeList = CardLists.filter(typeList, c -> c.getNetPower() > 0);
         }
 
-        if (sa.isKeyword(Keyword.STATION)) {
-            typeList.removeAll(CardLists.filter(typeList, c -> c.getNetPower() <= 0));
+        if (typeList.size() < amount) {
+            return null;
         }
 
         CardLists.sortByPowerAsc(typeList);

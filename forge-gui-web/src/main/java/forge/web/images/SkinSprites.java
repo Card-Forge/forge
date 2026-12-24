@@ -72,6 +72,15 @@ public final class SkinSprites implements IHasForgeLog {
         return encoded.computeIfAbsent("k" + name, k -> cell(sheetFor(prop), prop, k));
     }
 
+    /** PNG bytes of a skin icon named by its FSkinProp. Null for an unknown name, or for one not cut from a sheet, such as a colour. */
+    public static byte[] iconPng(final String name) {
+        final FSkinProp prop = prop(name);
+        if (prop == null || prop.getType().getFilename() == null) {
+            return null;
+        }
+        return encoded.computeIfAbsent("c" + name, k -> cell(iconSheet(prop.getType().getFilename()), prop, k));
+    }
+
     /** A face of the coin tossed before a match's first game. The art is mobile's. */
     public static byte[] coinPng(final boolean heads) {
         final String name = heads ? "coin_heads.png" : "coin_tails.png";

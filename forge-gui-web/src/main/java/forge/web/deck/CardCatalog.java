@@ -58,6 +58,10 @@ public final class CardCatalog {
     public record Query(String text, String colours, String type, String filters, String sort, int offset, boolean showAll, Predicate<PaperCard> printed) {
     }
 
+    /** What a collection adds to a card's row. */
+    public record Extra(Boolean isNew, Integer value) {
+    }
+
     private record Row(PaperCard card, String normalised, String colours, String cost, int mv, String heading) {
     }
 
@@ -123,9 +127,9 @@ public final class CardCatalog {
                 rules.getManaCost().getCMC(), heading(card));
     }
 
-    /** A card that problemOf finds a problem with is left out, unless the query asks for everything. commanderOnly may be null. */
+    /** A card that problemOf finds a problem with is left out, unless the query asks for everything. commanderOnly and extras may be null. */
     public CataloguePage query(final int request, final Query q, final Function<PaperCard, String> problemOf,
-            final Predicate<PaperCard> commanderOnly, final ToIntFunction<String> inDeck) {
+            final Predicate<PaperCard> commanderOnly, final ToIntFunction<String> inDeck, final Function<PaperCard, Extra> extras) {
         final String typed = q.text() == null ? "" : q.text().trim();
         // Desktop's own parser reads search syntax such as c:bg or mv<=3. Plain text is a name, ranked the way desktop ranks names
         final Predicate<PaperCard> syntax = usesSyntax(typed) ? SFilterUtil.buildTextFilter(typed, false, true, false, false, false) : null;
@@ -166,9 +170,10 @@ public final class CardCatalog {
         final List<CatalogueRow> page = new ArrayList<>();
         for (final Hit hit : ordered.subList(from, Math.min(from + PAGE, ordered.size()))) {
             final Row row = hit.row();
-            page.add(toBrowser(row, hit.shown(), problemOf.apply(row.card()), inDeck.applyAsInt(row.card().getName())));
+            page.add(toBrowser(row, hit.shown(), problemOf.apply(row.card()), inDeck.applyAsInt(row.card().getName()),
+                    extras == null ? null : extras.apply(row.card())));
         }
-        return new CataloguePage(request, page, ordered.size(), from, ordered.isEmpty() ? hidden : 0, !text.isEmpty(), anyPrinting);
+        return new CataloguePage(request, page, ordered.size(), from, ordered.isEmpty() ? hidden : 0, !text.isEmpty(), anyPrinting, null);
     }
 
     /** Whether a search names a property of a printing, such as its set or rarity, so that different printings of a card can differ. */
@@ -263,10 +268,11 @@ public final class CardCatalog {
         };
     }
 
-    private static CatalogueRow toBrowser(final Row row, final PaperCard shown, final String problem, final int inDeck) {
+    private static CatalogueRow toBrowser(final Row row, final PaperCard shown, final String problem, final int inDeck, final Extra extra) {
         final CardRules rules = row.card().getRules();
         return new CatalogueRow(row.card().getName(), Foil.key(shown), row.cost(), row.mv(),
-                row.colours(), rules.getType().toString(), pt(rules), row.heading(), inDeck, problem, ownLimit(row.card()));
+                row.colours(), rules.getType().toString(), pt(rules), row.heading(), inDeck, problem,
+                extra == null ? null : extra.isNew(), extra == null ? null : extra.value(), ownLimit(row.card()));
     }
 
     /** The copy limit a card sets for itself, as DeckFormat reads it. A basic land is left out, because the page knows those have none. */
@@ -279,6 +285,11 @@ public final class CardCatalog {
             return limit;
         }
         return DeckFormat.canHaveAnyNumberOf(card) ? Integer.MAX_VALUE : null;
+    }
+
+    /** A card's rules text with real line breaks, where card scripts write them as \n. */
+    public static String oracle(final CardRules rules) {
+        return rules.getOracleText().replace("\\n", "\n").replace("\r\n", "\n");
     }
 
     public static String pt(final CardRules rules) {
@@ -372,7 +383,7 @@ public final class CardCatalog {
                     .map(p -> new EditorPrinting(p.getKey().getImageKey(false), p.getValue())).toList();
             out.add(new EditorCard(name, printings.stream().mapToInt(Map.Entry::getValue).sum(), Foil.key(shown),
                     PropertyJson.manaCost(rules.getManaCost()), rules.getManaCost().getCMC(), letters(rules.getColor()),
-                    printings.size(), split, legality.flags().get(name), printings.stream().allMatch(p -> p.getKey().isFoil())));
+                    printings.size(), split, legality.flags().get(name), legality.most().get(name), printings.stream().allMatch(p -> p.getKey().isFoil())));
         });
         out.sort(Comparator.comparingInt(EditorCard::mv).thenComparing(EditorCard::name));
         return out;
