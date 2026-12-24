@@ -837,10 +837,6 @@ public class ComputerUtilCombat {
         if (!trigger.zonesCheck(game.getZoneOf(trigger.getHostCard()))) {
             return false;
         }
-        // For attack triggers, reject unrelated attackers before scanning the battlefield for requirements.
-        if (mode != TriggerType.Attacks && !trigger.requirementsCheck(game)) {
-            return false;
-        }
 
         if (mode == TriggerType.Attacks) {
             willTrigger = true;
@@ -855,9 +851,6 @@ public class ComputerUtilCombat {
                             && !trigger.hasParam("Alone"))) {
                     return false;
                 }
-            }
-            if (!trigger.requirementsCheck(game)) {
-                return false;
             }
             if (trigger.hasParam("Attacked")) {
                 if (combat.isAttacking(attacker)) {
@@ -879,6 +872,11 @@ public class ComputerUtilCombat {
             if (trigger.hasParam("Alone") && plannedAttackers != null && plannedAttackers.size() != 1) {
                 return false; // won't trigger since the AI is planning to attack with more than one creature
             }
+        }
+
+        // Reject unrelated attacks before scanning the battlefield for trigger requirements.
+        if (!trigger.requirementsCheck(game)) {
+            return false;
         }
 
         // defender == null means unblocked
