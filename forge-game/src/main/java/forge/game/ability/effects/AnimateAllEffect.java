@@ -7,7 +7,6 @@ import java.util.Map;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 
-import forge.card.CardType;
 import forge.card.ColorSet;
 import forge.game.Game;
 import forge.game.ability.AbilityUtils;
@@ -47,21 +46,21 @@ public class AnimateAllEffect extends AnimateEffectBase {
         // Every Animate event needs a unique time stamp
         final long timestamp = game.getNextTimestamp();
 
-        final CardType types = new CardType(true);
+        final List<String> types = Lists.newArrayList();
         if (sa.hasParam("Types")) {
             types.addAll(Arrays.asList(sa.getParam("Types").split(",")));
         }
 
-        final CardType removeTypes = new CardType(true);
+        final List<String> removeTypes = Lists.newArrayList();
         if (sa.hasParam("RemoveTypes")) {
             removeTypes.addAll(Arrays.asList(sa.getParam("RemoveTypes").split(",")));
         }
 
         // allow ChosenType - overrides anything else specified
-        if (types.hasSubtype("ChosenType")) {
+        if (types.contains("ChosenType")) {
             types.clear();
             types.add(host.getChosenType());
-        } else if (types.hasSubtype("ChosenType2")) {
+        } else if (types.contains("ChosenType2")) {
             types.clear();
             types.add(host.getChosenType2());
         }
@@ -148,8 +147,9 @@ public class AnimateAllEffect extends AnimateEffectBase {
 
         list = AbilityUtils.filterListByType(list, valid, sa);
 
+        final Card typeEffect = createTypeEffect(sa, timestamp, typeParams(sa, types, removeTypes));
         for (final Card c : list) {
-            doAnimate(c, sa, power, toughness, types, removeTypes, finalColors, keywords, removeKeywords,
+            doAnimate(c, sa, power, toughness, typeEffect, finalColors, keywords, removeKeywords,
                     hiddenKeywords, abilities, triggers, replacements, stAbs, timestamp, sa.getParam("Duration"));
 
             // give sVars
