@@ -54,6 +54,7 @@ import forge.util.Lang;
 import forge.util.TextUtil;
 import org.apache.commons.lang3.StringUtils;
 
+import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
@@ -747,21 +748,40 @@ public final class GameActionUtil {
             }
         }
 
-        if (sa.isHarmonize()) {
+        if (sa.isHarmonize() && !sa.hasOptionalKeywordAmount(sa.getKeyword())) {
             CardCollectionView creatures = activator.getCreaturesInPlay();
             if (!creatures.isEmpty()) {
-                int max = Aggregates.max(creatures, Card::getNetPower);
-                int n = pc.chooseNumber(sa, "Choose power of creature to tap", 0, max);
-                final String harmonizeCost = "tapXType<1/Creature.powerEQ" + n + "/creature for Harmonize>";
-                final Cost cost = new Cost(harmonizeCost, false);
-
-                if (pc.addKeywordCost(sa, cost, sa.getKeyword(), "Tap creature?")) {
-                    if (result == null) {
-                        result = sa.copy();
+                if (pc.isAI()) {
+                    // Preview the tap cost with its reduction before checking affordability.
+                    final List<Integer> powers = creatures.stream().filter(c -> !c.isTapped())
+                            .map(Card::getNetPower).filter(n -> n > 0).distinct()
+                            .sorted(Comparator.reverseOrder()).toList();
+                    for (int n : powers) {
+                        final Cost cost = new Cost("tapXType<1/Creature.powerEQ" + n + "/creature for Harmonize>", false);
+                        final SpellAbility preview = sa.copy();
+                        preview.setOptionalKeywordAmount(sa.getKeyword(), n);
+                        if (pc.addKeywordCost(preview, cost, sa.getKeyword(), "Tap creature?")) {
+                            if (result == null) {
+                                result = sa.copy();
+                            }
+                            result.getPayCosts().add(cost);
+                            reset = true;
+                            result.setOptionalKeywordAmount(sa.getKeyword(), n);
+                            break;
+                        }
                     }
-                    result.getPayCosts().add(cost);
-                    reset = true;
-                    result.setOptionalKeywordAmount(sa.getKeyword(), n);
+                } else {
+                    int max = Aggregates.max(creatures, Card::getNetPower);
+                    int n = pc.chooseNumber(sa, "Choose power of creature to tap", 0, max);
+                    final Cost cost = new Cost("tapXType<1/Creature.powerEQ" + n + "/creature for Harmonize>", false);
+                    if (pc.addKeywordCost(sa, cost, sa.getKeyword(), "Tap creature?")) {
+                        if (result == null) {
+                            result = sa.copy();
+                        }
+                        result.getPayCosts().add(cost);
+                        reset = true;
+                        result.setOptionalKeywordAmount(sa.getKeyword(), n);
+                    }
                 }
             }
         }

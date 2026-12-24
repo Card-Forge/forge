@@ -123,6 +123,13 @@ public class ComputerUtilAbility {
                     possible.removeAll(unhiddenAltCost.get(sa));
                 }
             }
+            // The AI filters candidates by mana before paying optional costs. For
+            // Harmonize, a legal tap can make an otherwise unaffordable cast payable.
+            if (activator.getController().isAI()) {
+                possible.replaceAll(sa -> sa.isHarmonize() && sa.canPlay()
+                        && !ComputerUtilCost.canPayCost(sa, activator, false)
+                        ? GameActionUtil.addExtraKeywordCost(sa) : sa);
+            }
             spellAbilities.addAll(possible);
         }
         return spellAbilities;

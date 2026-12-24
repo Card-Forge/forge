@@ -2164,6 +2164,13 @@ public class PlayerControllerAi extends PlayerController {
 
     @Override
     public int chooseNumberForKeywordCost(SpellAbility sa, Cost cost, KeywordInterface keyword, String prompt, int max) {
+        if (keyword.getKeyword() == Keyword.HARMONIZE && sa.hasOptionalKeywordAmount(keyword)) {
+            final Cost total = sa.getPayCosts().copy();
+            total.add(cost);
+            final SpellAbility preview = sa.copyWithDefinedCost(total);
+            preview.setOptionalKeywordAmount(keyword, sa.getOptionalKeywordAmount(keyword));
+            return ComputerUtilCost.canPayCost(preview, player, false) ? 1 : 0;
+        }
         if (sa.hasOptionalKeywordAmount(keyword)) {
             final int selectedAmount = sa.getOptionalKeywordAmount(keyword);
             if (keyword.getKeyword() != Keyword.MULTIKICKER || selectedAmount > 0) {
