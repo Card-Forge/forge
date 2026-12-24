@@ -35,6 +35,7 @@ import forge.web.protocol.BrowserChannel;
 import forge.web.protocol.Commands;
 import forge.web.protocol.Commands.Handler;
 import forge.web.protocol.FromBrowser.*;
+import forge.web.protocol.ProtocolTypes;
 import forge.web.protocol.ToBrowser.*;
 import forge.web.protocol.MessageJson;
 import org.apache.commons.lang3.StringUtils;
@@ -739,6 +740,7 @@ public final class WebSession implements IHasForgeLog {
                 now instanceof InCampaign c ? c.save() : now instanceof Playing p && p.back() instanceof InCampaign c ? c.save() : null,
                 // The jar's manifest holds the version, so a server run from classes has none
                 WebSession.class.getPackage().getImplementationVersion(),
+                ProtocolTypes.fingerprint(),
                 // The menu's volume slider and music need the settings before any match sends them with its controls
                 Options.values(settings), number);
     }

@@ -22,8 +22,6 @@ import forge.game.event.GameEventSpellResolved;
 import forge.game.player.PlayerView;
 import forge.game.zone.ZoneType;
 import forge.game.zone.ZoneView;
-import forge.trackable.TrackableTypes;
-import forge.trackable.Tracker;
 import forge.web.protocol.ToBrowser.Attack;
 import forge.web.protocol.ToBrowser.AttackersDeclared;
 import forge.web.protocol.ToBrowser.Block;
@@ -53,15 +51,9 @@ final class BrowserEvents {
     }
 
     /** Returns null for an event the browser does not animate. The state update already shows its result. */
-    static Record forwarded(final GameEvent event, final Tracker tracker) {
+    static Record forwarded(final GameEvent event) {
         if (event instanceof GameEventCardChangeZone e && e.card() != null) {
-            PlayerView caster = null;
-            if (e.to() != null && e.to().zoneType() == ZoneType.Stack) {
-                caster = e.card().getController();
-                // A card the game copied as it moved has no controller, so the controller is read from the tracker's copy
-                final CardView tracked = caster == null && tracker != null ? tracker.getObj(TrackableTypes.CardViewType, e.card().getId()) : null;
-                caster = tracked == null ? caster : tracked.getController();
-            }
+            final PlayerView caster = e.to() != null && e.to().zoneType() == ZoneType.Stack ? e.card().getController() : null;
             return new CardMoved(e.card(), place(e.from()), place(e.to()),
                     caster);
         }

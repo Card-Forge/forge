@@ -26,6 +26,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.WebSocket;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutionException;
@@ -222,10 +223,13 @@ public class WebServerTest {
         Assert.assertTrue(styles.body().contains(get("/css/portrait.css?token=secret", null).body()));
     }
 
-    /** forwarded names a header that a proxy adds, sent with a made-up address, or is null for a direct socket. */
+    /** origin is null for a program, which sends none. forwarded names a header that a proxy adds, sent with a made-up address, or is null for a direct socket. */
     private WebSocket openSocket(final String origin, final List<String> texts, final String forwarded) throws Exception {
         connected = null;
-        final WebSocket.Builder b = http.newWebSocketBuilder().header("Origin", origin);
+        final WebSocket.Builder b = http.newWebSocketBuilder();
+        if (origin != null) {
+            b.header("Origin", origin);
+        }
         if (forwarded != null) {
             b.header(forwarded, "203.0.113.7");
         }
@@ -252,6 +256,32 @@ public class WebServerTest {
         WebHubTest.awaitTrue(() -> !texts.isEmpty(), "the browser never got the server's message");
         Assert.assertTrue(texts.get(0).contains("pong"));
         ws.sendClose(WebSocket.NORMAL_CLOSURE, "").get(5, TimeUnit.SECONDS);
+    }
+
+    // Fails if a program's socket, which sends no origin, is refused with the link's token, counts as this machine, or gets in
+    // by a wrong token or the cookie alone, at /ws or at a path under it that Netty also upgrades
+    @Test
+    public void aProgramGetsInByTheLinksTokenOnly() throws Exception {
+        for (final String path : List.of("/ws", "/ws/")) {
+            connected = null;
+            final WebSocket program = programSocket(path + "?token=secret", null).get(5, TimeUnit.SECONDS);
+            awaitConnected();
+            Assert.assertFalse(connectedLocal, "a program's socket at " + path + " counted as this machine");
+            program.sendClose(WebSocket.NORMAL_CLOSURE, "").get(5, TimeUnit.SECONDS);
+
+            final CompletableFuture<WebSocket> byWrongToken = programSocket(path + "?token=wrong", null);
+            Assert.assertThrows(ExecutionException.class, () -> byWrongToken.get(5, TimeUnit.SECONDS));
+            final CompletableFuture<WebSocket> byCookie = programSocket(path, "forge_token=secret");
+            Assert.assertThrows(ExecutionException.class, () -> byCookie.get(5, TimeUnit.SECONDS));
+        }
+    }
+
+    private CompletableFuture<WebSocket> programSocket(final String pathAndQuery, final String cookie) {
+        final WebSocket.Builder b = http.newWebSocketBuilder();
+        if (cookie != null) {
+            b.header("Cookie", cookie);
+        }
+        return b.buildAsync(URI.create("ws://127.0.0.1:" + server.port() + pathAndQuery), new WebSocket.Listener() { });
     }
 
     // Fails if a socket opened by a page from another site is accepted

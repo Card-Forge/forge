@@ -1,9 +1,15 @@
 package forge.gamemodes.net;
 
+import forge.StaticData;
+import forge.card.CardRarity;
+import forge.card.CardRules;
+import forge.card.CardType;
 import forge.game.card.CardView;
+import forge.game.event.GameEvent;
 import forge.game.event.GameEventCardTapped;
 import forge.game.player.PlayerView;
 import forge.gamemodes.net.event.GuiGameEvent;
+import forge.item.PaperCard;
 import forge.trackable.TrackableCollection;
 import forge.trackable.TrackableProperty;
 import forge.trackable.TrackableTypes;
@@ -11,11 +17,14 @@ import forge.trackable.Tracker;
 import io.netty.buffer.ByteBufAllocator;
 import io.netty.channel.embedded.EmbeddedChannel;
 import io.netty.handler.codec.serialization.ClassResolvers;
+import org.mockito.Mockito;
 import org.testng.annotations.AfterMethod;
 import org.testng.annotations.BeforeMethod;
 import org.testng.annotations.Test;
 
+import java.lang.reflect.Field;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -130,14 +139,93 @@ public class NetworkReferenceResolutionShould {
         assertThat(sendInEvent(inEvent).getName()).isEqualTo("Delver of Secrets");
     }
 
+    @Test
+    public void keepAnEventsOwnPictureWhenTheClientsCardHasTheSameNameButAnother() {
+        CardView inEvent = card(host, "Grizzly Bears");
+        inEvent.getCurrentState().set(TrackableProperty.ImageKey, "c:Grizzly Bears|M10");
+        // A clone that copied the card has been flickered and copied it again from another printing
+        CardView afterTheFlicker = card(client, "Grizzly Bears");
+        afterTheFlicker.getCurrentState().set(TrackableProperty.ImageKey, "c:Grizzly Bears|DOM");
+        client.putObj(TrackableTypes.CardViewType, CARD_ID, afterTheFlicker);
+
+        assertThat(sendInEvent(inEvent).getCurrentState().getImageKey()).isEqualTo("c:Grizzly Bears|M10");
+    }
+
+    @Test
+    public void showAnEventsMovedCardAsTheClientHasItWhenAnEarlierPacketMovedIt() {
+        CardView inEvent = card(host, "Grizzly Bears");
+        CardView onClient = card(client, "Grizzly Bears");
+        client.putObj(TrackableTypes.CardViewType, CARD_ID, onClient);
+
+        assertThat(sendInEvent(inEvent)).isSameAs(onClient);
+    }
+
+    @Test
+    public void showAMovedCloneAsTheClientLastHadItWhenHostAndClientShowClonesDifferently() throws Exception {
+        CardView inEvent = clone(host);
+        CardView beforeTheMove = clone(client);
+        StaticData settings = Mockito.mock(StaticData.class);
+        // This module's Mockito cannot mock static methods, and a real StaticData loads the card database
+        Field instance = StaticData.class.getDeclaredField("lastInstance");
+        instance.setAccessible(true);
+        Object previous = instance.get(null);
+        instance.set(null, settings);
+        try {
+            // The clone setting is each machine's own: the host shows a clone with the picture of the card it copies, the client does not
+            Mockito.when(settings.useSourceImageForClone()).thenReturn(true);
+            List<Object> wrapped = TrackableSerializer.wrapEvents(List.of(new GameEventCardTapped(inEvent, true)), host, CONSUMER);
+            Mockito.when(settings.useSourceImageForClone()).thenReturn(false);
+            List<GameEvent> received = TrackableSerializer.unwrapEvents(wrapped, client, Map.of(CARD_ID, beforeTheMove));
+
+            assertThat(((GameEventCardTapped) received.get(0)).card()).isSameAs(beforeTheMove);
+        } finally {
+            instance.set(null, previous);
+        }
+    }
+
+    @Test
+    public void resolveAnEventsCardToTheCardTheClientHolds() {
+        CardView onHost = card(host, "Grizzly Bears");
+        onHost.registerConsumer(CONSUMER);
+        CardView onClient = card(client, "Grizzly Bears");
+        client.putObj(TrackableTypes.CardViewType, CARD_ID, onClient);
+
+        assertThat(sendInEvent(onHost, Map.of(CARD_ID, card(client, "Grizzly Bears")))).isSameAs(onClient);
+    }
+
+    @Test
+    public void showAnEventsMovedCardAsTheClientLastHadIt() {
+        CardView inEvent = card(host, "Grizzly Bears");
+        // The client's own copy of the card has the state delta sync gave it, which the event's reference does not carry
+        CardView beforeTheMove = card(client, "Grizzly Bears");
+        beforeTheMove.getCurrentState().set(TrackableProperty.Type, CardType.parse("Creature - Bear", false));
+        // The card has moved zones, so the packet carrying the event gave the client a new view of it
+        client.putObj(TrackableTypes.CardViewType, CARD_ID, card(client, "Grizzly Bears"));
+
+        assertThat(sendInEvent(inEvent, Map.of(CARD_ID, beforeTheMove))).isSameAs(beforeTheMove);
+    }
+
     private GuiGameEvent send(GuiGameEvent event) throws Exception {
         channel.writeInbound(encoder.encodeToBuf(event, ByteBufAllocator.DEFAULT));
         return channel.readInbound();
     }
 
     private CardView sendInEvent(CardView card) {
-        List<Object> wrapped = TrackableSerializer.wrapEvents(List.of(new GameEventCardTapped(card, true)), host);
-        return ((GameEventCardTapped) TrackableSerializer.unwrapEvents(wrapped, client).get(0)).card();
+        return sendInEvent(card, Map.of());
+    }
+
+    private CardView sendInEvent(CardView card, Map<Integer, CardView> replacedCards) {
+        List<Object> wrapped = TrackableSerializer.wrapEvents(List.of(new GameEventCardTapped(card, true)), host, CONSUMER);
+        return ((GameEventCardTapped) TrackableSerializer.unwrapEvents(wrapped, client, replacedCards).get(0)).card();
+    }
+
+    /** A Clone that copied Grizzly Bears, so the card it was printed as is Clone. */
+    private static CardView clone(Tracker tracker) {
+        CardView card = card(tracker, "Grizzly Bears");
+        card.set(TrackableProperty.Cloned, true);
+        card.set(TrackableProperty.PaperCardBackup, new PaperCard(CardRules.fromScript(List.of("Name:Clone", "ManaCost:3 U", "Types:Creature Shapeshifter", "PT:0/0")), "", CardRarity.Rare));
+        card.getCurrentState().set(TrackableProperty.ImageKey, "c:Grizzly Bears");
+        return card;
     }
 
     private static CardView card(Tracker tracker, String name) {

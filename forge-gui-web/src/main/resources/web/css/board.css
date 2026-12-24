@@ -1320,13 +1320,13 @@ html:has(#match[hidden]) #coin-toss { display: none; }
 /* The opening hand's panel (opening.ts), drawn as the coin toss's. The hand itself is laid over its middle row (hand.css).
    The title and the answers rows are the same height, so that row is at the middle of the window, where the hand is */
 #opening { position: fixed; inset: 0 calc(var(--side-w) + 16px) 0 0; z-index: 68; display: grid; place-content: center; justify-items: center;
-  grid-template-rows: 76px calc(var(--open-w) * 88 / 63 + 12px) 76px; gap: 14px; background: radial-gradient(closest-side, #070910d9, #07091000); animation: backdrop-in .25s ease-out; }
+  grid-template-rows: 76px calc(var(--open-w) * 88 / 63 + 12px) 76px; gap: 26px; background: radial-gradient(closest-side, #070910d9, #07091000); animation: backdrop-in .25s ease-out; }
 #opening.closing { animation: backdrop-out .25s ease-in forwards; }
 /* Following the coin toss's panel, the backdrop is already dark, so it does not fade in a second time */
 #match:has(#coin-toss) #opening { animation: none; }
 #opening h3 { align-self: end; margin: 0 0 14px; font-size: 26px; font-weight: 700; text-align: center; text-shadow: 0 1px 8px #000; }
 #opening h3 small { display: block; margin-top: 4px; font-size: 14px; font-weight: 600; color: var(--muted); text-shadow: none; }
-#opening :is(.first-answers, .others) { display: flex; align-self: start; }
+#opening :is(.first-answers, .others) { display: flex; align-self: start; margin-top: 16px; }
 #opening button.pressed { animation: pressed .18s ease-out; }
 #opening .others { gap: 12px; }
 #opening .other { display: flex; align-items: baseline; gap: 8px; padding: 7px 14px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line-bright); }

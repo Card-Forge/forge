@@ -47,13 +47,14 @@ public final class ToBrowser {
     /**
      * eventKind is set on the event screen, and campaign on the campaign screen.
      * hostPassword says the host's seat needs the password from this browser.
+     * protocol is an epoch and a hash of protocol.gen.ts, so a program can refuse a server whose protocol it was not built for.
      */
     @Message("hello")
     public record Hello(Screen screen, boolean spectating, boolean host,
             boolean canClaimHost, boolean hostPassword, boolean networked, @Nullable String playerName, List<Integer> avatars, List<Integer> sleeves, int avatarCount,
             int sleeveCount, List<SavedSleeveArt> sleeveArt, @Nullable String eventPool,
             @Nullable EventFormat eventKind, boolean drafting, @Nullable String campaign, @Nullable String campaignSave,
-            @Nullable String version, ServerSettings settings, int session) {
+            @Nullable String version, @Nullable String protocol, ServerSettings settings, int session) {
     }
 
     public record SavedSleeveArt(String key, int offset) {
