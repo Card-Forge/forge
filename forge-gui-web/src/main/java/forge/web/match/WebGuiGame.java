@@ -83,6 +83,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.BiConsumer;
 import java.util.function.Predicate;
 import java.util.stream.IntStream;
 
@@ -96,16 +97,16 @@ public class WebGuiGame extends NetworkGuiGame {
     public static final Commands<WebGuiGame> COMMANDS = new Commands<WebGuiGame>()
             .on(Reply.class, (g, ch, r) -> g.requests.complete(r.id(), r.value()))
             .on(KeyCommand.class, WebGuiGame::keyCommand)
-            .on(SelectCard.class, play((g, controller, click) -> {
+            .on(SelectCard.class, prompted((g, click) -> {
                 final CardView card = g.lookup(click.key(), TrackableTypes.CardViewType);
                 if (card != null) {
                     final BrowserClick at = new BrowserClick(click.menu(), click.x(), click.y());
                     g.lastClick.set(at);
-                    controller.selectCard(card, null, at);
+                    g.selectCard(card, null, at);
                 }
             }))
-            .on(Plain.ok, play((g, controller, c) -> controller.selectButtonOk()))
-            .on(Plain.cancel, play((g, controller, c) -> controller.selectButtonCancel()))
+            .on(Plain.ok, prompted((g, c) -> g.selectButtonOk()))
+            .on(Plain.cancel, prompted((g, c) -> g.selectButtonCancel()))
             .on(Plain.concede, play((g, controller, c) -> controller.concede()))
             .on(DrawOfferCommand.class, play((g, controller, d) -> controller.drawOfferAction(d.action())))
             .on(AutoDecisionCommand.class, play((g, controller, a) -> g.autoDecisions(controller, a)))
@@ -1205,6 +1206,11 @@ public class WebGuiGame extends NetworkGuiGame {
             }
         }
         return newMain;
+    }
+
+    /** Runs on the dispatch thread, where the priority prompt can wait for the browser's answer. */
+    private static <T extends Record> Handler<WebGuiGame, T> prompted(final BiConsumer<WebGuiGame, T> action) {
+        return (g, ch, command) -> g.dispatchExecutor().execute(() -> action.accept(g, command));
     }
 
     private static <T extends Record> Handler<WebGuiGame, T> play(final Play<T> action) {

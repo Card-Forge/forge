@@ -5,6 +5,7 @@ import forge.LobbyPlayer;
 import forge.StaticData;
 import forge.ai.AIOption;
 import forge.ai.AvailableActions;
+import forge.ai.ComputerUtilAbility;
 import forge.game.GameState;
 import forge.ai.PlayerControllerAi;
 import forge.game.undo.UndoManager;
@@ -61,6 +62,7 @@ import forge.game.zone.MagicStack;
 import forge.game.zone.PlayerZone;
 import forge.game.zone.Zone;
 import forge.game.zone.ZoneType;
+import forge.gamemodes.match.Answer;
 import forge.gamemodes.match.DeclineScope;
 import forge.gamemodes.match.DrawOfferCoordinator;
 import forge.gamemodes.match.DrawOfferMessage;
@@ -3099,6 +3101,38 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
     }
 
     @Override
+    public void answer(final Answer answer) {
+        inputProxy.answer(answer);
+    }
+
+    /**
+     * Every ability of every card the player can see and might act on, with its view flagged by {@code canPlay}.
+     * Lists what the engine allows, not what the available-actions heuristic guesses can be completed.
+     */
+    public Map<SpellAbilityView, SpellAbility> collectPriorityAbilities() {
+        // Wider than the engine's activatable-card filter, which misses play-time options such as Harmonize and Plot
+        final CardCollection cards = ComputerUtilAbility.getAvailableCards(getGame(), player);
+        cards.addAll(player.getCardsActivatableInExternalZones(true));
+        final PlayerView viewer = player.getView();
+        final Map<SpellAbilityView, SpellAbility> result = new LinkedHashMap<>();
+        for (final Card card : cards) {
+            if (!card.getView().canBeShownTo(viewer)) {
+                continue;
+            }
+            final boolean own = player.equals(card.getController());
+            for (final SpellAbility sa : card.getAllPossibleAbilities(player, false)) {
+                final SpellAbilityView view = sa.getView();
+                view.updateCanPlay(sa);
+                // Another player's abilities the player cannot use now would only be noise
+                if (own || view.canPlay()) {
+                    result.put(view, sa);
+                }
+            }
+        }
+        return result;
+    }
+
+    @Override
     public void selectStackItem(final StackItemView item) {
         // stack entries can be picked by the stack-only input, and by the normal targeting input when a spell
         // may target a spell or a permanent (Chaoslace and the like)
@@ -3141,10 +3175,12 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
         return canPlayUnlimitedLands;
     }
 
-    /** Sends a change made outside the game's loop, such as an undo or a cheat, which would otherwise wait in the forwarder's buffer for the next action. */
+    /** Sends a change made outside the game's loop, such as an undo or a cheat, which would otherwise wait in the forwarder's buffer for the next action. Showing each human's input again also asks a pending priority question afresh. */
     private void sendToRemoteClients() {
-        if (getGui().isNetGame()) {
-            inputQueue.updateObservers();
+        for (final Player p : getGame().getPlayers()) {
+            if (p.getController() instanceof PlayerControllerHuman human) {
+                human.inputQueue.updateObservers();
+            }
         }
     }
 
@@ -3216,6 +3252,7 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
         public void setCanPlayUnlimitedLands(final boolean canPlayUnlimitedLands0) {
             canPlayUnlimitedLands = canPlayUnlimitedLands0;
             getGame().fireEvent(new GameEventPlayerStatsChanged(player));
+            sendToRemoteClients();
         }
 
         /*
@@ -3320,7 +3357,7 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
                 getGui().message(localizer.getMessage("lblNoPlayerPriorityGameStateCannotBeSetup"));
                 return;
             }
-            state.applyToGame(getGame());
+            invokeThenSend(() -> state.applyToGame(getGame()));
         }
 
         @Override
@@ -3336,7 +3373,7 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
                 getGui().message(localizer.getMessage("lblNoPlayerPriorityGameStateCannotBeSetup"));
                 return;
             }
-            state.applyToGame(getGame());
+            invokeThenSend(() -> state.applyToGame(getGame()));
         }
 
         /*
@@ -4265,6 +4302,12 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
 
     @Override
     public void applyYieldUpdate(final YieldUpdate update) {
+        // A GUI reaches a player it controls through the controlling player's controller; send that prompt's yields on
+        if (inputProxy.getInput() instanceof InputPassPriority priority && priority.getController() != this
+                && priority.getOwner().equals(yieldOwner(update))) {
+            priority.getController().applyYieldUpdate(update);
+            return;
+        }
         if (update instanceof YieldUpdate.ClearAbilityOrders) {
             orderedSALookup.clear();
             rememberedKeys.clear();
@@ -4289,12 +4332,24 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
                 getGui().updateAutoPassPrompt();
             }
         }
+        if (update instanceof YieldUpdate.DeclineSuggestion && inputProxy.getInput() instanceof InputPassPriority priority) {
+            priority.suggestionDeclined();
+        }
         if (update instanceof YieldUpdate.SeedFromClient || update instanceof YieldUpdate.IgnoreForAutoPass
                 || (update instanceof YieldUpdate.SetYieldPref u
                         && u.pref() == FPref.YIELD_AUTO_PASS_NO_ACTIONS && Boolean.parseBoolean(u.value()))) {
             refreshAvailableActionsForPrompt();
         }
         tryAutoPassNow();
+    }
+
+    /** The player a prompt's yield update acts for, or null for updates that are not about one player's priority. */
+    private static PlayerView yieldOwner(final YieldUpdate update) {
+        if (update instanceof YieldUpdate.StackYield u) return u.player();
+        if (update instanceof YieldUpdate.SetAutoPassUntilEndOfTurn u) return u.player();
+        if (update instanceof YieldUpdate.SetMarker u) return u.phaseOwner();
+        if (update instanceof YieldUpdate.DeclineSuggestion u) return u.player();
+        return null;
     }
 
     /** Picked like the dev-mode tap cheat, with the ignored cards preselected. Needs priority, so the game thread is waiting. */

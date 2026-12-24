@@ -1002,7 +1002,7 @@ public class RecordActionsMacroSystem implements IMacroSystem {
     }
 
     private int waitForInput(final Input input) {
-        // OK accepts a yield suggestion when the priority prompt is showing one; ask for the pass itself
+        // The priority input takes no OK on the host; its answers come from the GUI
         if (input instanceof InputPassPriority priorityInput) {
             priorityInput.passPriority();
         } else {
@@ -1152,7 +1152,10 @@ public class RecordActionsMacroSystem implements IMacroSystem {
         }
         replayedManaAbility = action instanceof SelectCardAction select ? select.getAbilityDescription() : null;
         try {
-            if (!playerControllerHuman.selectCard(card.getView(), null, null)) {
+            final boolean activated = playerControllerHuman.getInputProxy().getInput() instanceof InputPassPriority priorityInput
+                    ? playAtPriority(priorityInput, card, replayedManaAbility)
+                    : playerControllerHuman.selectCard(card.getView(), null, null);
+            if (!activated) {
                 return false;
             }
         } finally {
@@ -1327,21 +1330,29 @@ public class RecordActionsMacroSystem implements IMacroSystem {
         }
 
         if (inp instanceof InputPassPriority passPriorityInput) {
-            if (directCard == null) {
-                return false;
-            }
-            final List<SpellAbility> abilities = directCard.getAllPossibleAbilities(playerControllerHuman.getPlayer(), true);
-            if (abilities.size() == 1) {
-                return passPriorityInput.selectAbility(abilities.get(0));
-            }
-            return activateAbility(passPriorityInput, directCard, abilityDescription)
-                    || playerControllerHuman.selectCard(directCard.getView(), null, null) && passPriorityInput.getChosenSa() != null;
+            return directCard != null && playAtPriority(passPriorityInput, directCard, abilityDescription);
         }
         if (directCard != null && playerControllerHuman.selectCard(directCard.getView(), null, null)) {
             return true;
         }
 
         return false;
+    }
+
+    /** Plays the recorded ability; a card with several and no match asks the player, as the click would have. */
+    private boolean playAtPriority(final InputPassPriority input, final Card card, final String abilityDescription) {
+        final List<SpellAbility> abilities = card.getAllPossibleAbilities(playerControllerHuman.getPlayer(), true);
+        if (abilities.isEmpty()) {
+            return false;
+        }
+        if (abilities.size() == 1) {
+            return input.selectAbility(abilities.get(0));
+        }
+        if (activateAbility(input, card, abilityDescription)) {
+            return true;
+        }
+        final SpellAbility ability = playerControllerHuman.getAbilityToPlay(card, abilities, null);
+        return ability != null && input.selectAbility(ability);
     }
 
     private Card findListChoice(final CardView recordedChoice, final InputSelectEntitiesFromList<?> selectInput) {
