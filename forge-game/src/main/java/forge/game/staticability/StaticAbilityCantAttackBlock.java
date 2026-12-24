@@ -240,6 +240,11 @@ public class StaticAbilityCantAttackBlock {
      */
     public static boolean applyCantBlockByAbility(final StaticAbility stAb, final Card attacker, final Card blocker) {
         final Card host = stAb.getHostCard();
+        // Evasion keywords like flying belong to the attacker, not every creature in play.
+        if (!attacker.equals(host) && "Creature.Self".equals(stAb.getParam("ValidAttacker"))
+                && !stAb.hasParam("InvertValidAttacker")) {
+            return false;
+        }
         if (!stAb.matchesValidParam("ValidAttacker", attacker)) {
             return false;
         }
