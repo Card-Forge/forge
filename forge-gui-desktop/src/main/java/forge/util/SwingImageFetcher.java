@@ -1,14 +1,12 @@
 package forge.util;
 
 import forge.gui.GuiBase;
+import forge.gui.download.GuiDownloadService;
 import forge.localinstance.properties.ForgeConstants;
 
-import javax.imageio.ImageIO;
 import javax.swing.*;
-import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
-import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLConnection;
@@ -32,7 +30,7 @@ public class SwingImageFetcher extends ImageFetcher {
         }
 
         private boolean doFetch(String urlToDownload) throws IOException {
-            if (disableHostedDownload && urlToDownload.startsWith(ForgeConstants.URL_CARDFORGE)) {
+            if (isHostedDownloadDisabled(urlToDownload)) {
                 // Don't try to download card images from cardforge servers
                 return false;
             }
@@ -50,12 +48,18 @@ public class SwingImageFetcher extends ImageFetcher {
             URL url = new URL(urlToDownload);
             System.out.println("Attempting to fetch: " + url);
             ScryfallRateLimiter.acquire(urlToDownload);
+            if (ScryfallRateLimiter.shouldSkip(urlToDownload)) {
+                return false; // a 429 came in while this download waited for its turn
+            }
 
             // Read through a connection rather than ImageIO.read(URL), which discards the response
             // code - without it a 429 is indistinguishable from any other failure and we keep asking.
             final URLConnection connection = url.openConnection();
             connection.setRequestProperty("Accept", "*/*");
             connection.setRequestProperty("User-Agent", GuiBase.getInterface().getUserAgent());
+            // don't let a stalled connection hang the download thread forever
+            connection.setConnectTimeout(10000);
+            connection.setReadTimeout(30000);
             if (connection instanceof HttpURLConnection httpConnection) {
                 final int responseCode = httpConnection.getResponseCode();
                 if (responseCode != HttpURLConnection.HTTP_OK) {
@@ -67,41 +71,17 @@ public class SwingImageFetcher extends ImageFetcher {
                 }
             }
 
-            BufferedImage image;
-            try (InputStream is = connection.getInputStream()) {
-                image = ImageIO.read(is);
-            }
-            // First, save to a temporary file so that nothing tries to read
-            // a partial download.
-            File destFile = new File(newdespath + ".tmp");
+            // Saved through a temporary file so that nothing tries to read a partial download, and only if it is a
+            // whole image: ImageIO decodes a cut-off JPEG into a card with a grey bottom, and cannot read an error page.
+            File destFile = new File(newdespath);
             // need to check directory folder for mkdir
             destFile.getParentFile().mkdirs();
-            if (ImageIO.write(image, "jpg", destFile)) {
-                // Now, rename it to the correct name.
-                if (destFile.renameTo(new File(newdespath))) {
-                    System.out.println("Saved image to " + newdespath);
-                    SwingUtilities.invokeLater(notifyObservers);
-                } else {
-                    System.err.println("Failed to rename image to " + newdespath);
-                    return false;
-                }
-            } else {
-                System.err.println("Failed to save image from " + url + " as jpeg");
-                // try to save image as png instead
-                if (ImageIO.write(image, "png", destFile)) {
-                    String newPath = newdespath.replace(".jpg", ".png");
-                    if (destFile.renameTo(new File(newPath))) {
-                        System.out.println("Saved image to " + newPath);
-                        SwingUtilities.invokeLater(notifyObservers);
-                    } else {
-                        System.err.println("Failed to rename image to " + newPath);
-                    }
-                } else {
-                    System.err.println("Failed to save image from " + url + " as png");
-                }
+            if (!GuiDownloadService.saveWholeDownload(connection, destFile)) {
+                System.err.println("Not a whole image from " + url + ", skipping");
                 return false;
             }
-
+            System.out.println("Saved image to " + newdespath);
+            SwingUtilities.invokeLater(notifyObservers);
             return true;
         }
 
