@@ -123,8 +123,7 @@ public final class CardFacePredicates {
         }
 
         static protected boolean hasCMC(ICardFace input, final int value) {
-            ManaCost cost = input.getManaCost();
-            return cost != null && cost.getCMC() == value;
+            return input.getManaValue() == value;
         }
 
     }
