@@ -2,9 +2,14 @@ package forge.gamemodes.net.client;
 
 import forge.game.GameLogEntry;
 import forge.game.GameLogEntryType;
+import forge.game.GameType;
 import forge.game.GameView;
+import forge.game.card.Card;
 import forge.game.card.CardView;
+import forge.game.event.GameEvent;
 import forge.game.event.GameEventAddLog;
+import forge.game.event.GameEventCardTapped;
+import forge.game.event.GameEventGameStarted;
 import forge.game.event.GameEventSnapshotRestored;
 import forge.game.player.PlayerView;
 import forge.game.zone.ZoneType;
@@ -12,8 +17,10 @@ import forge.gamemodes.net.CompatibleObjectDecoder;
 import forge.gamemodes.net.CompatibleObjectEncoder;
 import forge.gamemodes.net.DeltaPacket;
 import forge.gamemodes.net.IRemote;
+import forge.gamemodes.net.NetworkGuiGame;
 import forge.gamemodes.net.ProtocolGuiGame;
 import forge.gamemodes.net.ProtocolMethod;
+import forge.gamemodes.net.TrackableSerializer;
 import forge.gamemodes.net.event.GuiGameEvent;
 import forge.gamemodes.net.event.IdentifiableNetEvent;
 import forge.gamemodes.net.event.NetEvent;
@@ -175,6 +182,65 @@ public class TrackerLifecycleShould {
                 .containsExactlyElementsOf(g.game.getGameLog().getAllEntries().stream().map(GameLogEntry::message).toList());
     }
 
+    // Fails if delta sync stops registering the copy of a card it sends, or the client stops keeping the copy a move
+    // replaces, because an event about the card before its move then reaches the client without the card's state
+    @Test
+    public void giveAnEventTheClientsCopyOfACardFromBeforeItMoved() throws Exception {
+        final HumanControlledGame g = new HumanControlledGame();
+        final Card bears = g.card(g.human, "Grizzly Bears", "Types:Creature Bear", "PT:2/2");
+        g.human.getZone(ZoneType.Battlefield).add(bears);
+        final GameView view = g.game.getView();
+        final List<GuiGameEvent> sent = new ArrayList<>();
+        final ProtocolGuiGame host = new ProtocolGuiGame(new IRemote() {
+            @Override
+            public void send(final NetEvent event) {
+                sent.add((GuiGameEvent) event);
+            }
+
+            @Override
+            public Object sendAndWait(final IdentifiableNetEvent event) {
+                throw new AssertionError("no prompt expected: " + event);
+            }
+        }) {
+            @Override
+            protected List<Object> encodeEvents(final List<GameEvent> events, final Tracker tracker, final int consumerId) {
+                return TrackableSerializer.wrapEvents(events, tracker, consumerId);
+            }
+        };
+        final NetworkGuiGame gui = Mockito.mock(NetworkGuiGame.class, Mockito.withSettings().useConstructor().defaultAnswer(Mockito.CALLS_REAL_METHODS));
+        final List<GameEvent> received = new ArrayList<>();
+        Mockito.doAnswer(inv -> received.addAll(inv.getArgument(0))).when(gui).handleGameEvents(any());
+        final EmbeddedChannel channel = new EmbeddedChannel();
+        channel.pipeline().addLast(
+                new CompatibleObjectEncoder(null),
+                new CompatibleObjectDecoder(9766 * 1024, ClassResolvers.cacheDisabled(null)),
+                new GameClientHandler(new FGameClient("Alice", gui, "localhost", 0)));
+        final CompatibleObjectEncoder encoder = new CompatibleObjectEncoder(null);
+        try {
+            host.setGameView(view);
+            host.openView(seat(view));
+            // Once the game has started, the host sends each batch of events with the state changes behind them
+            host.handleGameEvents(List.of(new GameEventGameStarted(GameType.Constructed, g.human, g.game.getPlayers())));
+            for (final GuiGameEvent event : sent) {
+                receive(channel, encoder, g.game.getTracker(), event);
+            }
+            final CardView beforeTheMove = gui.getGameView().getTracker().getObj(TrackableTypes.CardViewType, bears.getId());
+            sent.clear();
+            received.clear();
+
+            final Card inGraveyard = g.game.getAction().moveToGraveyard(bears, null);
+            assertThat(inGraveyard).as("the move gives the card a new object").isNotSameAs(bears);
+            host.handleGameEvents(List.of(new GameEventCardTapped(bears.getView(), false)));
+            for (final GuiGameEvent event : sent) {
+                receive(channel, encoder, g.game.getTracker(), event);
+            }
+
+            assertThat(received).singleElement().extracting(e -> ((GameEventCardTapped) e).card()).isSameAs(beforeTheMove);
+            assertThat(beforeTheMove.getCurrentState().isCreature()).isTrue();
+        } finally {
+            channel.finishAndReleaseAll();
+        }
+    }
 
     private static void receive(final EmbeddedChannel channel, final CompatibleObjectEncoder host,
                                 final Tracker hostTracker, final GuiGameEvent event) throws Exception {

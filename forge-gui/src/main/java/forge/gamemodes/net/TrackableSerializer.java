@@ -1,6 +1,6 @@
 package forge.gamemodes.net;
 
-import forge.card.CardTypeView;
+import forge.card.CardStateName;
 import forge.game.card.CardView;
 import forge.game.card.CardView.CardStateView;
 import forge.game.event.GameEvent;
@@ -20,6 +20,8 @@ import net.jpountz.lz4.LZ4BlockOutputStream;
 import java.io.*;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
 /**
  * Handles serialization of {@link TrackableObject} references across the network.
@@ -42,8 +44,11 @@ public final class TrackableSerializer implements IHasForgeLog {
         @Serial private static final long serialVersionUID = 1L;
     }
 
-    /** CardView ref inside a wrapped event. {@code preserveSnapshot=true} forces fallback even if the tracker has the id. */
-    record EventCardRef(int id, String name, String imageKey, CardTypeView type, boolean preserveSnapshot) implements Serializable {
+    /**
+     * CardView ref inside a wrapped event. {@code preserveSnapshot=true} means the client does not hold this instance of the card,
+     * so it resolves to the copy it replaced in the same packet, or to the card it holds, if that shows the same face.
+     */
+    record EventCardRef(int id, String name, String imageKey, boolean preserveSnapshot) implements Serializable {
         @Serial private static final long serialVersionUID = 1L;
     }
 
@@ -100,19 +105,11 @@ public final class TrackableSerializer implements IHasForgeLog {
                 return obj;
             }
 
-            boolean preserveSnapshot = false;
-            if (tracker != null) {
-                Object tracked = tracker.getObj(trackableTypeFor(tag), trackable.getId());
-                if (tracked != null && tracked != trackable) {
-                    preserveSnapshot = true;
-                }
-            }
             CardView cv = (CardView) trackable;
-            CardStateView state = cv.getCurrentState();
-            String imgKey = state != null ? state.getImageKey() : null;
-            // Only a replaced card's snapshot is read for its type. Otherwise the client's tracker has the card
-            CardTypeView type = preserveSnapshot && state != null ? state.getType() : null;
-            return new EventCardRef(trackable.getId(), cv.getName(), imgKey, type, preserveSnapshot);
+            String imgKey = faceImageKey(cv);
+            // Delta sync registers each instance it sends, so any other is an older or last-known copy of the card
+            boolean preserveSnapshot = !trackable.hasConsumer(consumerId);
+            return new EventCardRef(trackable.getId(), cv.getName(), imgKey, preserveSnapshot);
         }
         return obj;
     }
@@ -121,11 +118,15 @@ public final class TrackableSerializer implements IHasForgeLog {
      * Resolves {@link IdRef} and {@link EventCardRef} markers back to
      * TrackableObjects from the given Tracker.
      */
-    static Object resolve(Object obj, Tracker tracker) {
+    static Object resolve(Object obj, Tracker tracker, Map<Integer, CardView> replacedCards) {
         if (obj instanceof EventCardRef ref) {
+            CardView fromTracker = tracker.getObj(TrackableTypes.CardViewType, ref.id());
             if (!ref.preserveSnapshot()) {
-                CardView fromTracker = tracker.getObj(TrackableTypes.CardViewType, ref.id());
                 if (fromTracker != null) return fromTracker;
+            } else {
+                CardView replaced = replacedCards != null ? replacedCards.get(ref.id()) : null;
+                if (showsSameFace(replaced, ref)) return replaced;
+                if (showsSameFace(fromTracker, ref)) return fromTracker;
             }
             CardView detached = new CardView(ref.id(), tracker);
             if (ref.name() != null) {
@@ -134,9 +135,6 @@ public final class TrackableSerializer implements IHasForgeLog {
             }
             if (ref.imageKey() != null) {
                 detached.getCurrentState().set(TrackableProperty.ImageKey, ref.imageKey());
-            }
-            if (ref.type() != null) {
-                detached.getCurrentState().set(TrackableProperty.Type, ref.type());
             }
             return detached;
         }
@@ -179,16 +177,29 @@ public final class TrackableSerializer implements IHasForgeLog {
         private static final long serialVersionUID = 1L;
     }
 
+    /** False for a copy showing another face or picture, such as a transformed card or a clone that copied something else. */
+    private static boolean showsSameFace(CardView card, EventCardRef ref) {
+        return card != null && Objects.equals(card.getName(), ref.name())
+                && Objects.equals(faceImageKey(card), ref.imageKey());
+    }
+
+    /** Leaves out the clone image preference, which each machine reads from its own settings, so host and client agree on the key. */
+    private static String faceImageKey(CardView card) {
+        CardStateView state = card.getCurrentState();
+        if (state == null) return null;
+        return state.getState() == CardStateName.FaceDown ? card.getFacedownImageKey() : state.getTrackableImageKey();
+    }
+
     /**
      * Wraps GameEvents by serializing each with IdRef replacement.
      * Events that fail to serialize are dropped (logged).
      */
-    public static List<Object> wrapEvents(List<GameEvent> events, Tracker tracker) {
+    public static List<Object> wrapEvents(List<GameEvent> events, Tracker tracker, int consumerId) {
         List<Object> wrapped = new ArrayList<>(events.size());
         for (GameEvent event : events) {
             try {
                 ByteArrayOutputStream baos = new ByteArrayOutputStream(256);
-                try (CObjectOutputStream out = new CObjectOutputStream(baos, true, tracker, -1, true)) {
+                try (CObjectOutputStream out = new CObjectOutputStream(baos, true, tracker, consumerId, true)) {
                     out.writeObject(event);
                 }
                 wrapped.add(new WrappedEvent(baos.toByteArray()));
@@ -204,13 +215,13 @@ public final class TrackableSerializer implements IHasForgeLog {
      * Called after delta state is applied so new objects are resolvable.
      * Events that fail to unwrap are dropped (logged).
      */
-    public static List<GameEvent> unwrapEvents(List<Object> items, Tracker tracker) {
+    public static List<GameEvent> unwrapEvents(List<Object> items, Tracker tracker, Map<Integer, CardView> replacedCards) {
         List<GameEvent> events = new ArrayList<>(items.size());
         for (Object item : items) {
             if (item instanceof WrappedEvent we) {
                 try {
                     ByteArrayInputStream bais = new ByteArrayInputStream(we.data);
-                    try (CObjectInputStream in = new CObjectInputStream(bais, INNER_CLASS_RESOLVER, tracker)) {
+                    try (CObjectInputStream in = new CObjectInputStream(bais, INNER_CLASS_RESOLVER, tracker, replacedCards)) {
                         Object obj = in.readObject();
                         if (obj instanceof GameEvent e) events.add(e);
                     }
