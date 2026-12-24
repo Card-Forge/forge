@@ -5,6 +5,7 @@ import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import forge.ai.ComputerUtilAbility;
 import forge.ai.ComputerUtilMana;
 import forge.game.card.CardLists;
 
@@ -43,7 +44,7 @@ public final class LegalityGuard {
         }
         try {
             sa.setActivatingPlayer(ai);
-            if (!sa.checkRestrictions(ai)) {
+            if (!ComputerUtilAbility.checkRestrictions(sa, ai)) {
                 return "cast-restricted";
             }
             final Card host = sa.getHostCard();
