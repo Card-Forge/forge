@@ -2,6 +2,7 @@ package forge.gamemodes.planarconquest;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 import forge.model.FModel;
 import forge.util.XmlReader;
@@ -118,5 +119,10 @@ public class ConquestLocation implements IXmlWritable {
                     loc.row == row && loc.col == col;
         }
         catch (Exception e) { return false; }
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(plane, regionIndex, row, col);
     }
 }

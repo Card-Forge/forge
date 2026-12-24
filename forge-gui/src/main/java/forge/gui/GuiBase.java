@@ -51,6 +51,7 @@ public class GuiBase {
         StringBuilder sb = new StringBuilder();
         sb.append("##########################################");
         sb.append("\nAPP: Forge v.").append(getInterface().getCurrentVersion());
+        sb.append("\nGUI: ").append(getInterface().getGuiName());
         if (hwInfo != null) {
             sb.append("\nDEV: ").append(hwInfo.device().getName());
             sb.append(hwInfo.getChipset()

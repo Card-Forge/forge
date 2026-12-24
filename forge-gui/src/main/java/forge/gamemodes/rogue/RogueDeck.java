@@ -4,7 +4,9 @@ import forge.StaticData;
 import forge.deck.CardPool;
 import forge.deck.Deck;
 import forge.item.PaperCard;
+import forge.util.MyRandom;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.function.Predicate;
 import org.apache.commons.lang3.StringUtils;
@@ -85,7 +87,7 @@ public class RogueDeck {
 
         // Shuffle and take first 'count' cards
         List<PaperCard> result = new ArrayList<>(allCards);
-        java.util.Collections.shuffle(result);
+        Collections.shuffle(result, MyRandom.getRandom());
         return new ArrayList<>(result.subList(0, Math.min(count, result.size())));
     }
 

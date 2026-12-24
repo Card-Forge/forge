@@ -332,6 +332,11 @@ public class AiCostDecision extends CostDecisionMakerBase {
     }
 
     @Override
+    public PaymentDecision visit(CostRemoveStoredRoll cost) {
+        return null;
+    }
+
+    @Override
     public PaymentDecision visit(CostGainControl cost) {
         if (cost.payCostFromSource()) {
             return PaymentDecision.card(source);

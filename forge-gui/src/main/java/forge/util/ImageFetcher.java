@@ -86,7 +86,7 @@ public abstract class ImageFetcher {
 
         if (!specVariant && !StringUtils.isBlank(setCode)) {
             String size = useArtCrop ? "art_crop" : "normal";
-            String cdnUrl = CdnUuidCache.getCdnUrlIfCached(setCode, card.getCollectorNumber(), langCode, face, size);
+            String cdnUrl = CdnUuidCache.getCdnUrlIfCached(card, setCode, langCode, face, size);
             if (cdnUrl != null && !downloadUrls.contains(cdnUrl)) downloadUrls.add(cdnUrl);
         }
 

@@ -934,6 +934,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     public boolean wasTurnedFaceUpThisTurn() {
         return turnedFaceUpThisTurn;
     }
+    public void setTurnedFaceUpThisTurn(final boolean value) {
+        turnedFaceUpThisTurn = value;
+    }
 
     public boolean canTransform(SpellAbility cause) {
         if (isFaceDown()) {
@@ -1598,11 +1601,12 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         storedRolls.sort(null);
         view.updateStoredRolls(this);
     }
-    public final void replaceStoredRoll(final Map<Integer, Integer> replaceMap) {
-        for (Integer oldValue : replaceMap.keySet()) {
-            storedRolls.remove(oldValue);
-            storedRolls.add(replaceMap.get(oldValue));
+    public final void replaceStoredRoll(final List<Integer> replacement) {
+        if (storedRolls == null) {
+            storedRolls = Lists.newArrayList();
         }
+        storedRolls.clear();
+        storedRolls.addAll(replacement);
         storedRolls.sort(null);
         view.updateStoredRolls(this);
     }
@@ -2962,7 +2966,7 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
             boolean hasMeldEffect = hasSVar("Meld")
                     || state.getNonManaAbilities().anyMatch(SpellAbilityPredicates.isApi(ApiType.Meld));
             String meld = this.getRules().getMeldWith();
-            if (meld != "" && !hasMeldEffect) {
+            if (!"".equals(meld) && !hasMeldEffect) {
                 sb.append("\r\n");
                 sb.append("(Melds with ").append(meld).append(".)");
                 sb.append("\r\n");
@@ -7473,7 +7477,8 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
 
     public void setSplitStateToPlayAbility(final SpellAbility sa) {
-        if (isInPlay()) {
+        // abilities of a face-down card must not reveal its face
+        if (isInPlay() || (isFaceDown() && !sa.isSpell() && !sa.isLandAbility())) {
             return;
         }
         if (sa.isBestow()) {

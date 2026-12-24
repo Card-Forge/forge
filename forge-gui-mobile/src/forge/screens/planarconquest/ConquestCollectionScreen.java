@@ -55,11 +55,7 @@ public class ConquestCollectionScreen extends TabPageScreen<ConquestCollectionSc
 
             FThreads.invokeInBackgroundThread(() -> {
                 if (getSelectedPage() == tabPages.get(0)) {
-                    int value = 0;
-                    for (PaperCard card : cards) {
-                        value += ConquestUtil.getShardValue(card, CQPref.AETHER_BASE_EXILE_VALUE);
-                    }
-                    if (FModel.getConquest().getModel().exileCards(cards, value)) {
+                    if (FModel.getConquest().getModel().exileCards(cards)) {
                         FThreads.invokeInEdtLater(() -> {
                             updateShards();
                             getCollectionTab().list.removeItemsFlat(cards);
@@ -69,11 +65,7 @@ public class ConquestCollectionScreen extends TabPageScreen<ConquestCollectionSc
                     }
                 }
                 else {
-                    int cost = 0;
-                    for (PaperCard card : cards) {
-                        cost += ConquestUtil.getShardValue(card, CQPref.AETHER_BASE_RETRIEVE_COST);
-                    }
-                    if (FModel.getConquest().getModel().retrieveCardsFromExile(cards, cost)) {
+                    if (FModel.getConquest().getModel().retrieveCardsFromExile(cards)) {
                         FThreads.invokeInEdtLater(() -> {
                             updateShards();
                             getCollectionTab().list.addItemsFlat(cards);
@@ -223,7 +215,7 @@ public class ConquestCollectionScreen extends TabPageScreen<ConquestCollectionSc
                         if (model.isInExile(card)) {
                             final int cost = ConquestUtil.getShardValue(card, CQPref.AETHER_BASE_RETRIEVE_COST);
                             item = new FMenuItem(Forge.getLocalizer().getMessage("lblRetrieveForNAE", String.valueOf(cost), "{AE}"), Forge.hdbuttons ? FSkinImage.HDPLUS : FSkinImage.PLUS, e -> FThreads.invokeInBackgroundThread(() -> {
-                                if (model.retrieveCardsFromExile(ImmutableList.of(card), cost)) {
+                                if (model.retrieveCardsFromExile(ImmutableList.of(card))) {
                                     FThreads.invokeInEdtLater(() -> {
                                         parentScreen.updateShards();
                                         parentScreen.getCollectionTab().list.addItem(card, 1);
@@ -236,7 +228,7 @@ public class ConquestCollectionScreen extends TabPageScreen<ConquestCollectionSc
                         else {
                             final int value = ConquestUtil.getShardValue(card, CQPref.AETHER_BASE_EXILE_VALUE);
                             item = new FMenuItem(Forge.getLocalizer().getMessage("lblExileForNAE", String.valueOf(value), "{AE}"), FSkinImage.EXILE, e -> FThreads.invokeInBackgroundThread(() -> {
-                                if (model.exileCards(ImmutableList.of(card), value)) {
+                                if (model.exileCards(ImmutableList.of(card))) {
                                     FThreads.invokeInEdtLater(() -> {
                                         parentScreen.updateShards();
                                         parentScreen.getCollectionTab().list.removeItem(card, 1);

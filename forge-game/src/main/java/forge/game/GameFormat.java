@@ -23,6 +23,7 @@ import forge.card.CardDb;
 import forge.card.CardEdition;
 import forge.card.CardEdition.EditionEntry;
 import forge.card.CardRarity;
+import forge.card.CardTypeView;
 import forge.deck.CardPool;
 import forge.deck.Deck;
 import forge.deck.DeckFormat;
@@ -45,6 +46,7 @@ import java.util.Map.Entry;
 import java.util.function.Predicate;
 
 public class GameFormat implements Comparable<GameFormat> {
+
     private final String name;
     public enum FormatType {
         SANCTIONED,
@@ -120,7 +122,6 @@ public class GameFormat implements Comparable<GameFormat> {
         this(fName, effectiveDate, sets, bannedCards, restrictedCards, restrictedLegendary, additionalCards, rarities,
                 compareIdx, formatType, formatSubType, DeckRules.NONE);
     }
-
     public GameFormat(final String fName, final Date effectiveDate, final Iterable<String> sets, final List<String> bannedCards,
                       final List<String> restrictedCards, Boolean restrictedLegendary, final List<String> additionalCards,
                       final List<CardRarity> rarities, int compareIdx, FormatType formatType, FormatSubType formatSubType,
@@ -163,13 +164,8 @@ public class GameFormat implements Comparable<GameFormat> {
     }
 
     protected Predicate<PaperCard> buildFilter(boolean printed) {
-        Predicate<PaperCard> p = PaperCardPredicates.names(this.getBannedCardNames()).negate();
-
-        if (FormatSubType.ARENA.equals(this.getFormatSubType())) {
-            p = p.and(PaperCardPredicates.IS_UNREBALANCED.negate());
-        } else {
-            p = p.and(PaperCardPredicates.IS_REBALANCED.negate());
-        }
+        Predicate<PaperCard> p = FormatSubType.ARENA.equals(this.getFormatSubType()) ?
+                PaperCardPredicates.IS_UNREBALANCED.negate() : PaperCardPredicates.IS_REBALANCED.negate();
 
         if (!this.getAllowedSetCodes().isEmpty()) {
             p = p.and(printed ?
@@ -186,7 +182,8 @@ public class GameFormat implements Comparable<GameFormat> {
         if (!this.getAdditionalCards().isEmpty()) {
             p = p.or(PaperCardPredicates.names(this.getAdditionalCards()));
         }
-        return p;
+        // A ban outranks the additional list
+        return PaperCardPredicates.names(this.getBannedCardNames()).negate().and(p);
     }
 
     private Predicate<PaperCard> buildFilterPrinted() {
@@ -266,6 +263,25 @@ public class GameFormat implements Comparable<GameFormat> {
         return total;
     }
 
+    public boolean isSingleton() {
+        return deckRules.singleton();
+    }
+
+    public int getMinMainDeckSize() {
+        return deckRules.minMainDeckSize();
+    }
+
+    private boolean isRestricted(final PaperCard card) {
+        final CardTypeView type = card.getRules().getType();
+        return getRestrictedCards().contains(card.getName())
+                || isRestrictedLegendary() && type.isLegendary() && !type.isPlaneswalker();
+    }
+
+    /** True if the format restricts the card to one copy or gives it points. */
+    public boolean isLimited(final PaperCard card) {
+        return isRestricted(card) || getDeckPoints(Map.of(card, 1).entrySet()) > 0;
+    }
+
     public List<CardRarity> getAllowedRarities() {
         return allowedRarities;
     }
@@ -332,13 +348,10 @@ public class GameFormat implements Comparable<GameFormat> {
             }
         }
         // Check number of restricted and legendary-restricted cards
-        if(!getRestrictedCards().isEmpty() || isRestrictedLegendary() ) {
+        if (!getRestrictedCards().isEmpty() || isRestrictedLegendary()) {
             final List<PaperCard> erroneousRestricted = new ArrayList<>();
             for (Entry<PaperCard, Integer> poolEntry : allCards) {
-                boolean isRestricted = getRestrictedCards().contains(poolEntry.getKey().getName());
-                boolean isLegendaryNonPlaneswalker = poolEntry.getKey().getRules().getType().isLegendary()
-                        && !poolEntry.getKey().getRules().getType().isPlaneswalker() && isRestrictedLegendary();
-                if( poolEntry.getValue() > 1 && (isRestricted || isLegendaryNonPlaneswalker)) {
+                if (poolEntry.getValue() > 1 && isRestricted(poolEntry.getKey())) {
                     erroneousRestricted.add(poolEntry.getKey());
                 }
             }
@@ -811,17 +824,16 @@ public class GameFormat implements Comparable<GameFormat> {
         public Set<GameFormat> getAllFormatsOfDeck(Deck deck) {
             return getAllFormatsOfDeck(deck, false);
         }
-
         public Set<GameFormat> getAllFormatsOfDeck(Deck deck, Boolean exhaustive) {
             SortedSet<GameFormat> result = new TreeSet<>();
             Set<FormatSubType> coveredTypes = new HashSet<>();
             CardPool allCards = deck.getAllCardsInASinglePool();
             for (GameFormat gf : reverseDateOrdered) {
-                if (gf.getFormatType().equals(FormatType.DIGITAL) && !exhaustive){
+                if (gf.getFormatType().equals(FormatType.DIGITAL) && !exhaustive) {
                     //exclude Digital formats from lists for now
                     continue;
                 }
-                if (gf.getFormatSubType().equals(FormatSubType.COMMANDER)){
+                if (gf.getFormatSubType().equals(FormatSubType.COMMANDER)) {
                     //exclude Commander format as other deck checks are not performed here
                     continue;
                 }

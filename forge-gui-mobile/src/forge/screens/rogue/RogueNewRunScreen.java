@@ -1,5 +1,6 @@
 package forge.screens.rogue;
 
+import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.utils.Align;
 import com.badlogic.gdx.utils.Timer;
@@ -28,6 +29,7 @@ import forge.util.MyRandom;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 
 /** Choosing the commander, Descension level and custom run for a new run. */
@@ -40,12 +42,14 @@ public class RogueNewRunScreen extends RogueScreen {
     /** How many slots the commanders still have to move left; negative moves them right. */
     private float slide;
     private ForgeAnimation slideAnimation;
+    private boolean rollingRandom;
     private int descension;
     private boolean custom;
     private final Set<CustomRunModification> modifications = EnumSet.noneOf(CustomRunModification.class);
 
     private final RogueButton previous;
     private final RogueButton next;
+    private final FDisplayObject carousel;
     private final RogueButton descensionButton;
     private final RogueButton customRun;
     private final Tabs tabs;
@@ -63,7 +67,65 @@ public class RogueNewRunScreen extends RogueScreen {
         Localizer localizer = Localizer.getInstance();
         previous = add(new RogueButton("<", null, RogueButton.State.NORMAL, () -> step(-1)));
         next = add(new RogueButton(">", null, RogueButton.State.NORMAL, () -> step(1)));
-        descensionButton = add(new RogueButton("", null, RogueButton.State.NORMAL, this::openDescensionSheet));
+        carousel = add(new FDisplayObject() {
+            private boolean dragging;
+            private boolean panned;
+
+            @Override
+            public boolean press(float x, float y) {
+                dragging = false;
+                panned = false;
+                return false;
+            }
+
+            @Override
+            public boolean pan(float x, float y, float deltaX, float deltaY, boolean moreVertical) {
+                if (moreVertical || roster.isEmpty() || generatedCommander() || RogueController.get().working()
+                    || (!dragging && slideAnimation != null)) {
+                    return false;
+                }
+                dragging = true;
+                panned = true;
+                // Keep each drag within one neighbour, as with the arrow buttons.
+                slide = Math.max(-0.99f, Math.min(0.99f, slide + deltaX / centreCard()[2]));
+                Gdx.graphics.requestRendering();
+                return true;
+            }
+
+            @Override
+            public boolean panStop(float x, float y) {
+                if (!dragging) {
+                    return false;
+                }
+                dragging = false;
+                if (generatedCommander() || RogueController.get().working()) {
+                    slide = 0;
+                    return true;
+                }
+                step(-Math.round(slide));
+                return true;
+            }
+
+            @Override
+            public boolean fling(float velocityX, float velocityY) {
+                if (Math.abs(velocityX) <= Math.abs(velocityY)) {
+                    return false;
+                }
+                if (panned) {
+                    panned = false;
+                    // panStop already snapped to the nearest card; a flick may finish the remaining step.
+                    int delta = velocityX < 0 ? (int) Math.floor(-slide) + 1 : (int) Math.ceil(-slide) - 1;
+                    return delta == 0 || (delta < 0 ? previous : next).tap(0, 0, 1);
+                }
+                return (velocityX < 0 ? next : previous).tap(0, 0, 1);
+            }
+
+            @Override
+            public void draw(Graphics g) {
+                // The cards are painted in the screen background; this child only handles swipes.
+            }
+        });
+        descensionButton = add(new RogueButton("", null, RogueButton.State.NORMAL, () -> openDescensionSheet(null)));
         customRun = add(new RogueButton(localizer.getMessage("lblRogueCustomRun"), null, RogueButton.State.NORMAL,
             () -> Forge.openScreen(new RogueCustomRunScreen(this))));
         details = add(new Details());
@@ -77,28 +139,14 @@ public class RogueNewRunScreen extends RogueScreen {
     }
 
     private void openDevMenu() {
-        List<RogueRunMenu.Item> items = List.of(new RogueRunMenu.Item(unlockAllText(), this::devToggleUnlockAll),
-            new RogueRunMenu.Item(Localizer.getInstance().getMessage("lblRogueDevNpcProgress"), () -> Forge.openScreen(new RogueNpcProgressScreen())),
-            new RogueRunMenu.Item(Localizer.getInstance().getMessage("lblRogueDevGeneratePlanebound"),
-                () -> RogueController.get().submit(() -> RogueController.get().flow().generatePlanebound())));
+        List<RogueRunMenu.Item> items = List.of(new RogueRunMenu.Item(Localizer.getInstance().getMessage("lblRogueDevUnlockAll"),
+            () -> new RogueSheet(new DevUnlockSheet(), 280).show()),
+            new RogueRunMenu.Item(Localizer.getInstance().getMessage("lblRogueDevGenerateContent"),
+                () -> new RogueSheet(new DevGenerateSheet(), 160).show()),
+            new RogueRunMenu.Item(Localizer.getInstance().getMessage("lblRogueDevNpcProgress"), () -> Forge.openScreen(new RogueNpcProgressScreen())));
         // Upright the menu opens under its button at the top; the run menu places itself above the y it is given
         float u = RogueLook.unit();
         RogueRunMenu.show(items, devMenu.getBottom() + (items.size() * 31 + 18) * u);
-    }
-
-    private static String unlockAllText() {
-        return Localizer.getInstance().getMessage(RogueMetaProgress.getInstance().isDevUnlockAll() ? "lblRogueDevLockCommanders" : "lblRogueDevUnlockAll");
-    }
-
-    private void devToggleUnlockAll() {
-        RogueController.get().submit(() -> {
-            RogueMetaProgress progress = RogueMetaProgress.getInstance();
-            progress.setDevUnlockAll(!progress.isDevUnlockAll());
-            FThreads.invokeInEdtLater(() -> {
-                reloadRoster();
-                update();
-            });
-        });
     }
 
     @Override
@@ -113,9 +161,17 @@ public class RogueNewRunScreen extends RogueScreen {
     void reloadRoster() {
         RogueDeck current = roster.isEmpty() ? null : deck();
         roster = RogueStart.roster(custom && modifications.contains(CustomRunModification.EXPERIMENT));
-        index = Math.max(0, current == null ? 0 : roster.indexOf(current));
-        if (index >= roster.size()) {
-            index = 0;
+        index = 0;
+        if (current != null) {
+            for (int i = 0; i < roster.size(); i++) {
+                RogueDeck candidate = roster.get(i);
+                if (candidate.isExperimental() == current.isExperimental()
+                    && Objects.equals(candidate.getCommanderCardName(), current.getCommanderCardName())
+                    && Objects.equals(candidate.getName(), current.getName())) {
+                    index = i;
+                    break;
+                }
+            }
         }
     }
 
@@ -133,6 +189,9 @@ public class RogueNewRunScreen extends RogueScreen {
 
     void setCustom(boolean custom) {
         this.custom = custom;
+        if (!custom) {
+            modifications.clear();
+        }
         reloadRoster();
         clampDescension();
         update();
@@ -169,8 +228,12 @@ public class RogueNewRunScreen extends RogueScreen {
         }
     }
 
+    private boolean generatedCommander() {
+        return custom && modifications.stream().anyMatch(CustomRunModification::isGeneratedCommander);
+    }
+
     private void step(int delta) {
-        if (roster.isEmpty()) {
+        if (roster.isEmpty() || generatedCommander()) {
             return;
         }
         index = (index + delta + roster.size()) % roster.size();
@@ -201,6 +264,9 @@ public class RogueNewRunScreen extends RogueScreen {
 
     /** Spins through at least eight commanders and stops on an unlocked one. */
     private void rollRandom() {
+        if (generatedCommander() || rollingRandom) {
+            return;
+        }
         List<Integer> unlocked = new ArrayList<>();
         for (int i = 0; i < roster.size(); i++) {
             if (roster.get(i).isUnlocked()) {
@@ -216,6 +282,7 @@ public class RogueNewRunScreen extends RogueScreen {
             distance += roster.size();
         }
         int steps = distance;
+        rollingRandom = true;
         random.setState(RogueButton.State.DISABLED);
         Timer.schedule(new Timer.Task() {
             private int done;
@@ -223,22 +290,23 @@ public class RogueNewRunScreen extends RogueScreen {
             @Override
             public void run() {
                 step(1);
-                if (++done == steps) {
+                if (++done == steps || generatedCommander()) {
                     cancel();
-                    random.setState(RogueButton.State.NORMAL);
+                    rollingRandom = false;
+                    update();
                 }
             }
         }, 0, 0.06f, steps - 1);
     }
 
-    void openDescensionSheet() {
-        new RogueSheet(new DescensionSheet(), 330).show();
+    void openDescensionSheet(Runnable onChange) {
+        new RogueSheet(new DescensionSheet(onChange), 330).show();
     }
 
     void begin() {
         RogueStart selection = selection();
         if (selection.canBegin(RogueMetaProgress.getInstance())) {
-            RogueController.get().submit(() -> RogueController.get().flow().begin(selection));
+            RogueController.get().begin(selection);
         }
     }
 
@@ -247,6 +315,10 @@ public class RogueNewRunScreen extends RogueScreen {
         RogueMetaProgress progress = RogueMetaProgress.getInstance();
         RogueDeck d = deck();
         boolean unlocked = d != null && d.isUnlocked();
+        boolean generated = generatedCommander();
+        previous.setState(generated ? RogueButton.State.DISABLED : RogueButton.State.NORMAL);
+        next.setState(generated ? RogueButton.State.DISABLED : RogueButton.State.NORMAL);
+        random.setState(generated || rollingRandom ? RogueButton.State.DISABLED : RogueButton.State.NORMAL);
         descensionButton.setText(localizer.getMessage("lblRogueDescensionLevel",
             descension == 0 ? localizer.getMessage("lblOff") : String.valueOf(descension)));
         descensionButton.setState(progress.isDescensionModeUnlocked() && (unlocked || custom)
@@ -270,7 +342,7 @@ public class RogueNewRunScreen extends RogueScreen {
     protected List<List<RogueButton>> buttonRows() {
         List<List<RogueButton>> rows = new ArrayList<>();
         rows.add(List.of(descensionButton, customRun));
-        rows.add(List.of(start, back));
+        rows.add(List.of(back, start));
         return rows;
     }
 
@@ -306,6 +378,7 @@ public class RogueNewRunScreen extends RogueScreen {
             tabs.setBounds(11 * u, 272 * u, w - 22 * u, 22 * u);
             details.setBounds(15 * u, 298 * u, w - 30 * u, buttonsTop() - 308 * u);
         }
+        carousel.setBounds(0, 0, Forge.isLandscapeMode() ? 250 * u : w, previous.getTop() - 4 * u);
     }
 
     @Override
@@ -359,6 +432,7 @@ public class RogueNewRunScreen extends RogueScreen {
 
     /** Each slot is x, y and width. The middle card is drawn last, over its neighbours. */
     private void drawCarousel(Graphics g, float[] centre, float[] left, float[] right) {
+        float opacity = generatedCommander() ? 0.45f : 1;
         int n = roster.size();
         int reach = n < 5 ? n / 2 : 2;
         for (int distance = reach; distance >= 0; distance--) {
@@ -382,7 +456,7 @@ public class RogueNewRunScreen extends RogueScreen {
                     alpha = Math.max(0, 0.75f * (2 - a));
                 }
                 if (alpha > 0) {
-                    drawCommander(g, roster.get(((index + k) % n + n) % n), x, y, w, alpha);
+                    drawCommander(g, roster.get(((index + k) % n + n) % n), x, y, w, alpha * opacity);
                 }
             }
         }
@@ -544,8 +618,8 @@ public class RogueNewRunScreen extends RogueScreen {
             Localizer localizer = Localizer.getInstance();
             return switch (i) {
                 case 0 -> localizer.getMessage("lblCommander");
-                case 1 -> localizer.getMessage("lblRogueEffectsCount", startingTraits().size());
-                default -> localizer.getMessage("lblDeck");
+                case 1 -> localizer.getMessage("lblDeck");
+                default -> localizer.getMessage("lblRogueEffectsCount", startingTraits().size());
             };
         }
 
@@ -591,8 +665,8 @@ public class RogueNewRunScreen extends RogueScreen {
                         return;
                     }
                     float end = switch (tab) {
-                        case 1 -> drawTraits(g, 0, 0, getWidth());
-                        case 2 -> drawDeck(g, d, 0, 0, getWidth());
+                        case 1 -> drawDeck(g, d, 0, 0, getWidth());
+                        case 2 -> drawTraits(g, 0, 0, getWidth());
                         default -> drawText(g, d, 0, 0, getWidth(), Details.this.getHeight());
                     };
                     if (Math.abs(end - contentHeight) > 1) {
@@ -610,15 +684,185 @@ public class RogueNewRunScreen extends RogueScreen {
         }
     }
 
-    /** The Descension levels: open ones can be chosen; the next locked one says how to unlock it. */
+    private class DevGenerateSheet extends FContainer {
+        private final List<String> options;
+        private int selected = -1;
+        private final RogueButton cancel;
+        private final RogueButton generate;
+
+        DevGenerateSheet() {
+            Localizer localizer = Localizer.getInstance();
+            options = List.of(localizer.getMessage("lblRogueGeneratePlanebound"),
+                localizer.getMessage("lblRogueGenerateCommander"));
+            cancel = add(new RogueButton(localizer.getMessage("lblCancel"), null, RogueButton.State.NORMAL,
+                () -> FOverlay.getTopOverlay().hide()));
+            generate = add(new RogueButton(localizer.getMessage("lblRogueGenerate"), null,
+                RogueButton.State.DISABLED, this::generate));
+        }
+
+        private void generate() {
+            boolean planebound = selected == 0;
+            FOverlay.getTopOverlay().hide();
+            RogueController controller = RogueController.get();
+            controller.submit(() -> {
+                if (planebound) {
+                    controller.flow().generatePlanebound();
+                } else if (controller.flow().generateRogueCommander()) {
+                    FThreads.invokeInEdtLater(() -> {
+                        reloadRoster();
+                        update();
+                    });
+                }
+            });
+        }
+
+        @Override
+        protected void doLayout(float width, float height) {
+            float u = RogueLook.unit();
+            float bw = (width - 4 * u) / 2;
+            cancel.setBounds(0, height - 30 * u, bw, 30 * u);
+            generate.setBounds(bw + 4 * u, cancel.getTop(), bw, 30 * u);
+        }
+
+        @Override
+        public boolean tap(float x, float y, int count) {
+            float u = RogueLook.unit();
+            int choice = (int) ((y - 28 * u) / (31 * u));
+            if (y >= 28 * u && choice < options.size() && y < (55 + choice * 31) * u) {
+                selected = choice;
+                generate.setState(RogueButton.State.MAIN);
+            }
+            return true;
+        }
+
+        @Override
+        protected void drawBackground(Graphics g) {
+            float u = RogueLook.unit();
+            float w = getWidth();
+            RogueLook.fit(g, Localizer.getInstance().getMessage("lblRogueDevGenerateContent"), 0, 0, 1.4f,
+                RogueLook.INK, w, Align.center);
+            for (int i = 0; i < options.size(); i++) {
+                float y = (28 + i * 31) * u;
+                boolean on = selected == i;
+                RogueLook.tile(g, 0, y, w, 27 * u, on);
+                g.fillRect(RogueLook.INK, 8 * u, y + 7 * u, 13 * u, 13 * u);
+                g.fillRect(RogueLook.PALE, 9.4f * u, y + 8.4f * u, 10.2f * u, 10.2f * u);
+                if (on) {
+                    RogueLook.item(g, "OK", 7 * u, y + 4 * u, 15 * u);
+                }
+                RogueLook.fit(g, options.get(i), 28 * u, y + 7 * u, 1, RogueLook.INK, w - 36 * u, Align.left);
+            }
+        }
+    }
+
+    private class DevUnlockSheet extends FContainer {
+        private final List<UnlockOption> options = new ArrayList<>();
+        private final RogueScrollPane choices = add(new RogueScrollPane() {
+            @Override
+            protected ScrollBounds layoutAndGetScrollBounds(float visibleWidth, float visibleHeight) {
+                float u = RogueLook.unit();
+                float y = 0;
+                for (UnlockOption option : options) {
+                    option.setBounds(0, y, visibleWidth - 7 * u, 27 * u);
+                    y += 31 * u;
+                }
+                return new ScrollBounds(visibleWidth, y);
+            }
+        });
+        private final RogueButton cancel;
+        private final RogueButton save;
+
+        DevUnlockSheet() {
+            Localizer localizer = Localizer.getInstance();
+            for (String key : List.of("lblRogueDevUnlockAllCommanders", "lblRogueDevUnlockAetherCodexHistory",
+                "lblRogueDevUnlockCustomRuns", "lblRogueDevUnlockEndlessMode", "lblRogueDescensionMode",
+                "lblRogueDevUnlockAllDescensionLevels")) {
+                options.add(choices.add(new UnlockOption(localizer.getMessage(key))));
+            }
+            cancel = add(new RogueButton(localizer.getMessage("lblCancel"), null, RogueButton.State.NORMAL,
+                () -> FOverlay.getTopOverlay().hide()));
+            save = add(new RogueButton(localizer.getMessage("lblSave"), null, RogueButton.State.MAIN, this::save));
+        }
+
+        private void save() {
+            FOverlay.getTopOverlay().hide();
+            if (options.stream().noneMatch(option -> option.selected)) {
+                return;
+            }
+            boolean[] selected = new boolean[options.size()];
+            for (int i = 0; i < options.size(); i++) {
+                selected[i] = options.get(i).selected;
+            }
+            RogueController.get().submit(() -> {
+                RogueMetaProgress.getInstance().applyDevUnlocks(selected[0], selected[1], selected[2],
+                    selected[3], selected[4], selected[5]);
+                FThreads.invokeInEdtLater(() -> {
+                    reloadRoster();
+                    update();
+                });
+            });
+        }
+
+        @Override
+        protected void doLayout(float width, float height) {
+            float u = RogueLook.unit();
+            float bw = (width - 4 * u) / 2;
+            cancel.setBounds(0, height - 30 * u, bw, 30 * u);
+            save.setBounds(bw + 4 * u, cancel.getTop(), bw, 30 * u);
+            choices.setBounds(0, 28 * u, width, Math.max(0, cancel.getTop() - 32 * u));
+        }
+
+        @Override
+        protected void drawBackground(Graphics g) {
+            RogueLook.fit(g, Localizer.getInstance().getMessage("lblRogueDevUnlockAll"), 0, 0, 1.4f,
+                RogueLook.INK, getWidth(), Align.center);
+        }
+
+        private class UnlockOption extends FDisplayObject {
+            private final String label;
+            private boolean selected;
+
+            UnlockOption(String label) {
+                this.label = label;
+            }
+
+            @Override
+            public boolean tap(float x, float y, int count) {
+                selected = !selected;
+                return true;
+            }
+
+            @Override
+            public void draw(Graphics g) {
+                float u = RogueLook.unit();
+                RogueLook.tile(g, 0, 0, getWidth(), getHeight(), selected);
+                g.fillRect(RogueLook.INK, 8 * u, 7 * u, 13 * u, 13 * u);
+                g.fillRect(RogueLook.PALE, 9.4f * u, 8.4f * u, 10.2f * u, 10.2f * u);
+                if (selected) {
+                    RogueLook.item(g, "OK", 7 * u, 4 * u, 15 * u);
+                }
+                RogueLook.fit(g, label, 28 * u, 7 * u, 1, RogueLook.INK, getWidth() - 36 * u, Align.left);
+            }
+        }
+    }
+
+    /** The Descension levels, with the selected level's cumulative descriptions below. */
     private class DescensionSheet extends FContainer {
+        private final Runnable onChange;
+        private final Descriptions descriptions = add(new Descriptions());
         private final RogueButton done = add(new RogueButton(Localizer.getInstance().getMessage("lblDone"), null,
             RogueButton.State.MAIN, () -> FOverlay.getTopOverlay().hide()));
+
+        DescensionSheet(Runnable onChange) {
+            this.onChange = onChange;
+        }
 
         @Override
         protected void doLayout(float width, float height) {
             float u = RogueLook.unit();
             done.setBounds(0, height - 30 * u, width, 30 * u);
+            float top = levelsTop() + ((DescensionLevel.getMaxLevel() + columns()) / columns()) * 31 * u + 8 * u;
+            descriptions.setBounds(0, top, width, Math.max(0, done.getTop() - top - 4 * u));
         }
 
         @Override
@@ -630,6 +874,11 @@ public class RogueNewRunScreen extends RogueScreen {
             int level = (int) ((y - top) / (31 * u)) * cols + Math.min(cols - 1, (int) (x / (bw + 4 * u)));
             if (y >= top && level <= DescensionLevel.getMaxLevel() && isOpen(level)) {
                 setDescension(level);
+                descriptions.setScrollTop(0);
+                descriptions.revalidate();
+                if (onChange != null) {
+                    onChange.run();
+                }
             }
             return true;
         }
@@ -689,22 +938,44 @@ public class RogueNewRunScreen extends RogueScreen {
             }
             y += ((DescensionLevel.getMaxLevel() + cols) / cols) * 31 * u + 4 * u;
             RogueLook.line(g, 0, y, w, y, 0.8f, RogueLook.SOFT);
-            y += 4 * u;
-            g.startClip(0, 0, w, done.getTop() - 4 * u);
-            if (lock == null) {
-                for (int i = 1; i <= DescensionLevel.getMaxLevel(); i++) {
-                    String levelLock = RogueStart.descensionLockText(RogueMetaProgress.getInstance(), deck(), i, custom);
-                    if (levelLock != null) {
-                        RogueLook.skin(g, FSkinImage.LOCK, 0, y + u, 11 * u);
-                        RogueLook.wrap(g, levelLock, 15 * u, y, w - 15 * u, 1, RogueLook.SOFT, Align.left);
-                        break;
+        }
+
+        private class Descriptions extends RogueScrollPane {
+            Descriptions() {
+                add(new FDisplayObject() {
+                    @Override
+                    public void draw(Graphics g) {
+                        paint(g, getWidth());
                     }
-                    DescensionLevel level = DescensionLevel.forLevel(i);
-                    y += RogueLook.wrap(g, localizer.getMessage("lblRogueNamedLevel", i, level.name) + ": " + level.description,
-                        0, y, w, 1, RogueLook.INK, Align.left) + 3 * u;
-                }
+                });
             }
-            g.endClip();
+
+            @Override
+            protected float arrowBandInset() {
+                return 0;
+            }
+
+            @Override
+            protected ScrollBounds layoutAndGetScrollBounds(float visibleWidth, float visibleHeight) {
+                float width = Math.max(0, visibleWidth - 7 * RogueLook.unit());
+                float height = paint(null, width);
+                getChildAt(0).setBounds(0, 0, width, height);
+                return new ScrollBounds(visibleWidth, height);
+            }
+
+            private float paint(Graphics g, float width) {
+                float u = RogueLook.unit();
+                float y = 0;
+                Localizer localizer = Localizer.getInstance();
+                for (int i = 1; i <= descension; i++) {
+                    DescensionLevel level = DescensionLevel.forLevel(i);
+                    String text = localizer.getMessage("lblRogueNamedLevel", i, level.name) + ": " + level.description;
+                    float height = g == null ? RogueLook.wrappedHeight(text, width, 1)
+                        : RogueLook.wrap(g, text, 0, y, width, 1, RogueLook.INK, Align.left);
+                    y += height + 3 * u;
+                }
+                return y;
+            }
         }
     }
 }

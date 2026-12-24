@@ -21,6 +21,7 @@ import com.google.common.collect.*;
 
 import forge.ai.AiCardMemory.MemorySet;
 import forge.ai.ability.ProtectAi;
+import forge.ai.ability.SacrificeWorth;
 import forge.ai.ability.TokenAi;
 import forge.ai.simulation.ElfLoop;
 import forge.ai.simulation.OpeningHand;
@@ -791,12 +792,12 @@ public class ComputerUtil {
             typeList.remove(activate);
         }
 
-        if (typeList.size() < amount) {
-            return null;
+        if (sa.isKeyword(Keyword.STATION)) {
+            typeList = CardLists.filter(typeList, c -> c.getNetPower() > 0);
         }
 
-        if (sa.isKeyword(Keyword.STATION)) {
-            typeList.removeAll(CardLists.filter(typeList, c -> c.getNetPower() <= 0));
+        if (typeList.size() < amount) {
+            return null;
         }
 
         CardLists.sortByPowerAsc(typeList);
@@ -933,31 +934,9 @@ public class ComputerUtil {
             if (sacrificed.size() < amount) {
                 System.err.println("Warning: AILogic Lethal could not meaningfully select enough cards for the AF Sacrifice on " + source.getHostCard());
             }
-        } else if (isOptional && source.getActivatingPlayer().isOpponentOf(ai)) {
-            // Check if not sacrificing would result in lethal life loss
-            boolean wouldDieFromNotSacrificing = false;
-            if (ai.canLoseLife() && !ai.cantLoseForZeroOrLessLife()) {
-                // Look for a SubAbility that causes life loss to players who don't sacrifice
-                SpellAbility sub = source.getSubAbility();
-                while (sub != null) {
-                    if (sub.getApi() == ApiType.LoseLife) {
-                        String defined = sub.getParamOrDefault("Defined", "");
-                        // Check if this targets the AI (e.g., OppNonRememberedController, TriggeredPlayer)
-                        if (defined.contains("OppNon") || defined.contains("Opponent") || defined.contains("TriggeredPlayer")) {
-                            int lifeAmount = AbilityUtils.calculateAmount(host, sub.getParam("LifeAmount"), sub);
-                            if (lifeAmount >= ai.getLife()) {
-                                wouldDieFromNotSacrificing = true;
-                            }
-                        }
-                        break;
-                    }
-                    sub = sub.getSubAbility();
-                }
-            }
-            if (!wouldDieFromNotSacrificing) {
-                return sacrificed; // sacrifice none since we won't die from it
-            }
-            // Otherwise, continue to choose permanents to sacrifice to avoid dying
+        } else if (isOptional && source.getActivatingPlayer().isOpponentOf(ai)
+                && !SacrificeWorth.diesWithoutSacrificing(ai, source)) {
+            return sacrificed;
         }
 
         if ("Scapeshift".equals(host.getName()) && RampPlan.valakutAccessible(ai)) {
@@ -976,6 +955,19 @@ public class ComputerUtil {
 
         boolean exceptSelf = "ExceptSelf".equals(source.getParam("AILogic"));
         boolean removedSelf = false;
+        if (exceptSelf && isOptional) {
+            remaining.remove(host);
+        }
+
+        if (isOptional && !destroy && SacrificeWorth.usesMatchingSacrificePayoff(ai, source)) {
+            if (amount > 0) {
+                final Card choice = SacrificeWorth.chooseMatchingSacrifice(ai, source, remaining);
+                if (choice != null) {
+                    sacrificed.add(choice);
+                }
+            }
+            return sacrificed;
+        }
 
         if (isOptional && source.isKeyword(Keyword.DEVOUR)) {
             return chooseDevourSacrifices(source, remaining, ai, amount, considerSacThreshold);
@@ -3658,7 +3650,10 @@ public class ComputerUtil {
                 continue;
             }
             for (SpellAbility ab : c.getSpellAbilities()) {
-                if (ab.getApi() == null) {
+                if (!ab.isSpell()) {
+                    // only casting the card is on offer here, not activating its abilities
+                    continue;
+                } else if (ab.getApi() == null) {
                     // only API-based SAs are supported, other things may lead to a NPE (e.g. Ancestral Vision Suspend SA)
                     continue;
                 } else if (ab.getApi() == ApiType.Mana && "ManaRitual".equals(ab.getParam("AILogic"))) {
@@ -3670,7 +3665,9 @@ public class ComputerUtil {
                 // at this point, we're assuming that card will be castable from whichever zone it's in by the AI player.
                 abTest.setActivatingPlayer(ai);
                 abTest.getRestrictions().setZone(c.getZone().getZoneType());
-                if (AiPlayDecision.WillPlay == aic.canPlaySa(abTest) && ComputerUtilCost.canPayCost(abTest, ai, false)) {
+                // judging a spell can ask this again about the same spell (an ETB that casts cards from a graveyard)
+                if (protectRecursion(ab, () -> AiPlayDecision.WillPlay == aic.canPlaySa(abTest)
+                        && ComputerUtilCost.canPayCost(abTest, ai, false), false)) {
                     targets.add(c);
                 }
             }

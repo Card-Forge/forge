@@ -3,9 +3,6 @@ package forge.gamemodes.tournament.system;
 import java.util.ArrayList;
 import java.util.List;
 
-import com.thoughtworks.xstream.io.HierarchicalStreamWriter;
-
-import forge.LobbyPlayer;
 import forge.game.GameOutcome;
 
 public class TournamentPairing {
@@ -14,6 +11,8 @@ public class TournamentPairing {
     private final List<TournamentPlayer> pairedPlayers = new ArrayList<>();
     private final List<GameOutcome> outcomes = new ArrayList<>();
     private TournamentPlayer winner;
+    /** Games each paired player won, in the order of pairedPlayers. */
+    private int[] gamesWon;
 
     public TournamentPairing(int rnd, List<TournamentPlayer> plyrs) {
         pairedPlayers.addAll(plyrs);
@@ -37,23 +36,12 @@ public class TournamentPairing {
 
     public void setWinner(TournamentPlayer winner) { this.winner = winner; }
 
-    public void setWinnerByIndex(int index) {
-        for(TournamentPlayer pl : pairedPlayers) {
-            if (pl.getIndex() == index) {
-                this.winner = pl;
-                return;
-            }
-        }
+    public void setResult(TournamentPlayer winner, int[] gamesWon) {
+        this.winner = winner;
+        this.gamesWon = gamesWon.clone();
     }
 
-    public boolean hasPlayer(LobbyPlayer player) {
-        for(TournamentPlayer pl : this.pairedPlayers) {
-            if (pl.getPlayer().equals(player)) {
-                return true;
-            }
-        }
-        return false;
-    }
+    public int[] getGamesWon() { return gamesWon == null ? new int[pairedPlayers.size()] : gamesWon.clone(); }
 
     public String outputHeader() {
         StringBuilder sb = new StringBuilder();
@@ -70,9 +58,5 @@ public class TournamentPairing {
             sb.append("BYE");
         }
         return sb.toString();
-    }
-
-    public void exportToXML(HierarchicalStreamWriter writer) {
-
     }
 }

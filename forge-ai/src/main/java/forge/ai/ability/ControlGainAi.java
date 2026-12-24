@@ -20,6 +20,7 @@ package forge.ai.ability;
 import com.google.common.collect.Iterables;
 import com.google.common.collect.Lists;
 import forge.ai.*;
+import forge.ai.simulation.FlickerLoopPlan;
 import forge.game.Game;
 import forge.game.ability.AbilityUtils;
 import forge.game.card.Card;
@@ -169,26 +170,6 @@ public class ControlGainAi extends SpellAbilityAi {
             return new AiAbilityDecision(0, AiPlayDecision.TargetingFailed);
         }
 
-        int creatures = 0, artifacts = 0, planeswalkers = 0, lands = 0, enchantments = 0;
-
-        for (final Card c : list) {
-            if (c.isCreature()) {
-                creatures++;
-            }
-            if (c.isArtifact()) {
-                artifacts++;
-            }
-            if (c.isLand()) {
-                lands++;
-            }
-            if (c.isEnchantment()) {
-                enchantments++;
-            }
-            if (c.isPlaneswalker()) {
-                planeswalkers++;
-            }
-        }
-
         while (sa.canAddMoreTarget()) {
             Card t = null;
 
@@ -211,31 +192,25 @@ public class ControlGainAi extends SpellAbilityAi {
 
                 boolean mustTargetFiltered = StaticAbilityMustTarget.filterMustTargetCards(ai, list, sa);
 
-                if (planeswalkers > 0) {
+                // ask the list itself: earlier targets can rule out the rest of a type (Blatant Thievery, one permanent of each
+                // opponent), and a count from before that would look for a creature that is not there forever
+                if (list.anyMatch(Card::isPlaneswalker)) {
                     t = ComputerUtilCard.getBestPlaneswalkerAI(list);
-                } else if (creatures > 0) {
+                } else if (list.anyMatch(Card::isCreature)) {
                     t = ComputerUtilCard.getBestCreatureAI(list);
-                } else if (artifacts > 0) {
+                } else if (list.anyMatch(Card::isArtifact)) {
                     t = ComputerUtilCard.getBestArtifactAI(list);
-                } else if (lands > 0) {
+                } else if (list.anyMatch(Card::isLand)) {
                     t = ComputerUtilCard.getBestLandAI(list);
-                } else if (enchantments > 0) {
+                } else if (list.anyMatch(Card::isEnchantment)) {
                     t = ComputerUtilCard.getBestEnchantmentAI(list, sa, false);
-                } else {
+                }
+                if (t == null) {
                     t = ComputerUtilCard.getMostExpensivePermanentAI(list);
                 }
-
-                if (t != null) {
-                    if (t.isCreature())
-                        creatures--;
-                    if (t.isPlaneswalker())
-                        planeswalkers--;
-                    if (t.isLand())
-                        lands--;
-                    if (t.isArtifact())
-                        artifacts--;
-                    if (t.isEnchantment())
-                        enchantments--;
+                if (t == null) {
+                    list.clear(); // nothing left that can be chosen
+                    break;
                 }
 
                 // Restore original list for next loop if filtered by MustTarget requirement
@@ -265,7 +240,7 @@ public class ControlGainAi extends SpellAbilityAi {
 
     @Override
     protected AiAbilityDecision doTriggerNoCost(Player ai, SpellAbility sa, boolean mandatory) {
-        final Card bigMana = forge.ai.simulation.FlickerLoopPlan.untapTarget(ai, sa);
+        final Card bigMana = FlickerLoopPlan.untapTarget(ai, sa);
         if (bigMana != null && sa.usesTargeting() && sa.hasParam("Untap")) {
             // the flicker loop: the creature that came back (Zealous Conscripts) untaps the big mana source
             sa.resetTargets();

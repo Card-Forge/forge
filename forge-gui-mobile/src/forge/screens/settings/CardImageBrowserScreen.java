@@ -268,7 +268,7 @@ public class CardImageBrowserScreen extends FScreen {
         FThreads.invokeInEdtLater(() -> {
             CardImageBrowserScreen screen = new CardImageBrowserScreen();
             Forge.openScreen(screen);
-            screen.runBulkSync(ScryfallBulkDataSync.BULK_TYPE_DEFAULT_CARDS, null, "English", "en");
+            screen.runBulkSync("English", "en");
         });
     }
 
@@ -285,13 +285,11 @@ public class CardImageBrowserScreen extends FScreen {
         final String langLabel = cbxIndexLang.getSelectedItem();
         final String langCode = cardLangMapping.get(langLabel);
         final boolean english = langCode == null || "en".equalsIgnoreCase(langCode);
-        final String bulkDataType = english ? ScryfallBulkDataSync.BULK_TYPE_DEFAULT_CARDS : ScryfallBulkDataSync.BULK_TYPE_ALL_CARDS;
-        final Set<String> allowedLangs = english ? null : new HashSet<>(Arrays.asList("en", langCode));
         final String message = english
-                ? Forge.getLocalizer().getMessage("lblSyncBulkCardDataConfirm", ScryfallBulkDataSync.approxSizeLabel(bulkDataType))
+                ? Forge.getLocalizer().getMessage("lblSyncBulkCardDataConfirm", ScryfallBulkDataSync.approxSizeLabel(langCode))
                 : Forge.getLocalizer().getMessage("lblSyncBulkCardDataLangConfirm", langLabel,
-                        ScryfallBulkDataSync.approxSizeLabel(bulkDataType),
-                        ScryfallBulkDataSync.approxSizeLabel(ScryfallBulkDataSync.BULK_TYPE_DEFAULT_CARDS));
+                        ScryfallBulkDataSync.approxSizeLabel(langCode),
+                        ScryfallBulkDataSync.approxSizeLabel("en"));
         // SOptionPane.showConfirmDialog() blocks its caller while the dialog renders on the EDT,
         // so it must never be called directly from a tap handler (which runs on the EDT itself)
         // -- that throws immediately and the whole method aborts before any UI update happens.
@@ -299,12 +297,12 @@ public class CardImageBrowserScreen extends FScreen {
             if (!SOptionPane.showConfirmDialog(message)) {
                 return;
             }
-            runBulkSync(bulkDataType, allowedLangs, langLabel, english ? "en" : langCode);
+            runBulkSync(langLabel, english ? "en" : langCode);
         });
     }
 
     /** Runs the sync itself; always hops onto its own background thread, so it's safe to call from the EDT or not. */
-    private void runBulkSync(String bulkDataType, Set<String> allowedLangs, String langLabel, String langCode) {
+    private void runBulkSync(String langLabel, String langCode) {
         FThreads.invokeInBackgroundThread(() -> {
             FThreads.invokeInEdtLater(() -> {
                 btnDownload.setEnabled(false);
@@ -318,7 +316,7 @@ public class CardImageBrowserScreen extends FScreen {
                 bulkSyncProgress.setShowProgressTrail(true);
             });
 
-            int setCount = ScryfallBulkDataSync.sync(bulkDataType, allowedLangs,
+            int setCount = ScryfallBulkDataSync.sync(langCode,
                     (message, fraction) -> FThreads.invokeInEdtLater(() -> {
                         bulkSyncProgress.setDescription(message);
                         if (fraction >= 0) {

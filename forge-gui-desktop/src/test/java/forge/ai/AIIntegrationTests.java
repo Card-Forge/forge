@@ -288,11 +288,41 @@ public class AIIntegrationTests extends AITest {
             MyRandom.setRandom(previous);
         }
 
+        AssertJUnit.assertEquals("both modes must be chosen", 2, sa.getChosenList().size());
         Set<Player> targeted = new HashSet<>();
         for (SpellAbility mode = sa.getSubAbility(); mode != null; mode = mode.getSubAbility()) {
             for (Player target : mode.getTargets().getTargetPlayers()) {
                 AssertJUnit.assertTrue("each mode must target a different player", targeted.add(target));
             }
         }
+    }
+
+    @Test
+    public void testHavengulLichDoesNotLoopOnAnotherLich() {
+        // Havengul Lich asks whether a creature card in a graveyard is worth casting. For a second Lich that question
+        // includes the second Lich's own ability, which asks it again about the first: this used to overflow the stack.
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(1);
+        Card lich = addCard("Havengul Lich", p);
+        for (int i = 0; i < 6; i++) {
+            addCard("Swamp", p);
+        }
+        Card deadLich = addCardToZone("Havengul Lich", p, ZoneType.Graveyard);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN2, p);
+
+        SpellAbility sa = lich.getSpellAbilities().get(0);
+        sa.setActivatingPlayer(p);
+        ComputerUtil.targetPlayableSpellCard(p, List.of(deadLich), sa, false, false);
+    }
+
+    @Test
+    public void testExiledWithSourceLKIWhenNothingWasExiledThisTurn() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(1);
+        Card source = addCard("Runeclaw Bear", p);
+        // exiled on an earlier turn: the zone holds the card but its added-this-turn list is empty
+        Card exiled = addCardToZone("Runeclaw Bear", p, ZoneType.Exile);
+        p.getZone(ZoneType.Exile).resetCardsAddedThisTurn();
+        AssertJUnit.assertFalse(exiled.hasProperty("ExiledWithSourceLKI", p, source, null));
     }
 }

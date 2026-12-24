@@ -425,8 +425,8 @@ public class AdventureQuestController implements Serializable {
             for (EnemySprite enemy : enemies) {
                 if (enemy.getStage() != null && !enemy.equals(defeated)) {
                     //actor is an enemy that is present on the map. Check to see if there's a valid reason.
-                    if (enemy.defeatDialog != null) {
-                        //This enemy cannot be removed from the map by defeating it, ignore it for "cleared" purposes
+                    if (enemy.defeatDialog != null || enemy.optional) {
+                        //Defeating this enemy does not remove it, or the map does not need it, so ignore it for "cleared" purposes
                         continue;
                     }
                     allEnemiesCleared = false;

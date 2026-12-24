@@ -40,7 +40,7 @@ public class DeckSerializer {
         return null;
     }
 
-    private static List<String> serializeDeck(Deck d) {
+    public static List<String> serializeDeck(Deck d) {
         final List<String> out = new ArrayList<>();
         out.add(TextUtil.enclosedBracket("metadata"));
     
@@ -117,6 +117,8 @@ public class DeckSerializer {
         d.setComment(dh.getComment());
         d.setDeckFormat(dh.getDeckType());
         d.setSourceUrl(dh.getSourceUrl());
+        d.setReleaseSet(dh.getReleaseSet());
+        d.setReleaseDate(dh.getReleaseDate());
         d.setAiHints(dh.getAiHints());
         d.getTags().addAll(dh.getTags());
         d.setDraftNotes(dh.getDraftNotes());

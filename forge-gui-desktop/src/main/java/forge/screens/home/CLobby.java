@@ -2,10 +2,7 @@ package forge.screens.home;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Comparator;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Vector;
 import java.util.function.Consumer;
 
@@ -17,6 +14,7 @@ import com.google.common.collect.Iterables;
 import forge.Singletons;
 import forge.deck.Deck;
 import forge.deck.DeckProxy;
+import forge.game.GameType;
 import forge.gamemodes.limited.BoosterDraft;
 import forge.gamemodes.limited.LimitedPoolType;
 import forge.gamemodes.match.GameLobby;
@@ -145,7 +143,7 @@ public class CLobby implements IDraftEventHandler {
                 configuredFormat = null;
                 serverLobby.clearCurrentEvent();
             }
-            serverLobby.setLimitedMode(isLimited);
+            serverLobby.setLimitedType(isLimited ? GameType.Draft : null);
         }
         view.updateEventPanelState();
         view.setVariantsVisible(!isLimited);
@@ -266,36 +264,29 @@ public class CLobby implements IDraftEventHandler {
     }
 
     void scanAvailableEvents() {
-        Map<String, String> datesByEventId = new LinkedHashMap<>();
-        for (Deck d : FModel.getDecks().getNetworkEventDecks()) {
-            String eventId = DeckProxy.getEventTag(d, "eventId");
-            if (eventId != null) {
-                datesByEventId.putIfAbsent(eventId, DeckProxy.getEventTag(d, "eventDate"));
-            }
-        }
-        List<String> ids = new ArrayList<>(datesByEventId.keySet());
-        // eventDate is "yyyy-MM-dd HH:mm", so reverse lexical order lists newest first
-        ids.sort(Comparator.comparing(
-                (String id) -> datesByEventId.get(id) != null ? datesByEventId.get(id) : "",
-                Comparator.reverseOrder()));
-        eventIdsByDropdownIndex = ids;
+        eventIdsByDropdownIndex = NetworkEvent.pastEventIds();
     }
 
     void openEventConfigDialog() {
         if (!(view.getLobby() instanceof ServerGameLobby serverLobby)) return;
         Localizer localizer = Localizer.getInstance();
 
-        // Step 0: If past events exist, offer a choice between creating new and loading one
+        // Step 0: If past events exist, offer a choice between creating new, loading one and deleting one
         if (!eventIdsByDropdownIndex.isEmpty()) {
             String[] setupOptions = {
                     localizer.getMessage("lblNetworkSetUpEventCreate"),
-                    localizer.getMessage("lblNetworkSetUpEventLoadPast")
+                    localizer.getMessage("lblNetworkSetUpEventLoadPast"),
+                    localizer.getMessage("lblNetworkSetUpEventDeletePast")
             };
             String setupChoice = GuiChoose.oneOrNone(
                     localizer.getMessage("lblNetworkSetUpEventPrompt"), setupOptions);
             if (setupChoice == null) return;
             if (setupChoice.equals(setupOptions[1])) {
                 openLoadPastEventDialog();
+                return;
+            }
+            if (setupChoice.equals(setupOptions[2])) {
+                openDeletePastEventDialog();
                 return;
             }
         }
@@ -329,7 +320,7 @@ public class CLobby implements IDraftEventHandler {
         NetworkEvent event = serverLobby.getCurrentEvent();
         if (event == null) return;
 
-        // Step 4: Pod size, picks per pack, pick timer and disconnect grace (draft only)
+        // Step 4: Pod size; for draft also picks per pack, pick timer and disconnect grace
         int timerSeconds = event.getPickTimerSeconds();
         int graceSeconds = event.getDisconnectGraceSeconds();
         if (isDraft) {
@@ -396,6 +387,10 @@ public class CLobby implements IDraftEventHandler {
                 int parsed = Integer.parseInt(graceField.getText().trim());
                 if (parsed >= 0) graceSeconds = parsed;
             } catch (NumberFormatException ignored) { }
+        } else {
+            Integer podSize = NetworkEvent.chooseSealedPodSize(serverLobby.getNumberOfSlots());
+            if (podSize == null) return;
+            event.setSealedPodSize(podSize);
         }
 
         if (!serverLobby.configureEvent(chosen, draft, timerSeconds, graceSeconds)) {
@@ -405,14 +400,18 @@ public class CLobby implements IDraftEventHandler {
         view.updateActionButtons();
     }
 
-    void openLoadPastEventDialog() {
-        if (eventIdsByDropdownIndex.isEmpty()) return;
+    private List<NetworkEvent.EventChoice> pastEventChoices() {
         List<NetworkEvent.EventChoice> choices = new ArrayList<>(eventIdsByDropdownIndex.size());
         for (String id : eventIdsByDropdownIndex) {
             choices.add(new NetworkEvent.EventChoice(id, NetworkEvent.getEventDisplayLabel(id)));
         }
+        return choices;
+    }
+
+    void openLoadPastEventDialog() {
+        if (eventIdsByDropdownIndex.isEmpty()) return;
         NetworkEvent.EventChoice chosen = GuiChoose.oneOrNone(
-                Localizer.getInstance().getMessage("lblNetworkLoadPastEventPrompt"), choices);
+                Localizer.getInstance().getMessage("lblNetworkLoadPastEventPrompt"), pastEventChoices());
         if (chosen == null) return;
         activeEventId = chosen.id();
         activeConformance = true;
@@ -421,6 +420,21 @@ public class CLobby implements IDraftEventHandler {
         view.updateActionButtons();
         view.updateDeckListFilter();
         broadcastEventSelection();
+    }
+
+    private void openDeletePastEventDialog() {
+        NetworkEvent.EventChoice chosen = GuiChoose.oneOrNone(
+                Localizer.getInstance().getMessage("lblNetworkDeletePastEventPrompt"), pastEventChoices());
+        if (chosen == null || !NetworkEvent.confirmDeleteEvent(chosen)) return;
+        NetworkEvent.deleteEventDecks(chosen.id());
+        scanAvailableEvents();
+        if (chosen.id().equals(activeEventId)) {
+            activeEventId = null;
+            broadcastEventSelection();
+        }
+        view.updateEventPanelState();
+        view.updateActionButtons();
+        view.updateDeckListFilter();
     }
 
     void startEvent() {

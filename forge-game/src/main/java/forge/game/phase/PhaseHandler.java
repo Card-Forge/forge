@@ -1233,6 +1233,7 @@ public class PhaseHandler implements IHasForgeLog {
                 if (acted) {
                     // all opponents have to pass before stack is allowed to resolve; a team keeps priority (CR 805.5)
                     setPriority(teamLead(pPlayerPriority));
+                    updatePriorityForView();
                 }
                 // Don't copy last state if we're in the middle of rolling back a spell...
                 if (!rollback) {
@@ -1302,6 +1303,10 @@ public class PhaseHandler implements IHasForgeLog {
             return;
         }
 
+        updatePriorityForView();
+    }
+
+    private void updatePriorityForView() {
         for (final Player p : game.getPlayers()) {
             p.setHasPriority(getPriorityPlayer() == p);
         }
