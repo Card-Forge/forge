@@ -543,6 +543,20 @@ public abstract class SpellAbilityEffect implements IHasForgeParams {
     // Players
     protected final static PlayerCollection getTargetPlayers(final SpellAbility sa) {                                       return getPlayers(false, "Defined",    sa); }
     protected final static PlayerCollection getTargetPlayers(final SpellAbility sa, final String definedParam) {            return getPlayers(false, definedParam, sa); }
+    /**
+     * FromBottom$ True always uses the bottom of the zone.
+     * FromBottom$ IfDrawsFromBottom uses the card the player would draw next (River Song).
+     */
+    protected static boolean fromBottom(final SpellAbility sa, final Player p) {
+        if (!sa.hasParam("FromBottom")) {
+            return false;
+        }
+        if ("IfDrawsFromBottom".equals(sa.getParam("FromBottom"))) {
+            return p.drawsFromBottom();
+        }
+        return true;
+    }
+
     protected final static PlayerCollection getDefinedPlayersOrTargeted(final SpellAbility sa) {                            return getPlayers(true,  "Defined",    sa); }
     protected final static PlayerCollection getDefinedPlayersOrTargeted(final SpellAbility sa, final String definedParam) { return getPlayers(true,  definedParam, sa); }
 
