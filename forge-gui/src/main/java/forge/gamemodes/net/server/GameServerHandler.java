@@ -33,6 +33,11 @@ final class GameServerHandler extends GameProtocolHandler<IGameController> imple
 
     @Override
     protected void dispatch(final ChannelHandlerContext ctx, final ProtocolMethod protocolMethod, final Runnable toRun) {
+        // The client blocks until it gets a reply. Queued behind an input that is waiting on that client, neither side would move
+        if (protocolMethod.getReturnType() != Void.TYPE) {
+            super.dispatch(ctx, protocolMethod, toRun);
+            return;
+        }
         getClient(ctx).invokeInInputThread(toRun);
     }
 
