@@ -652,7 +652,53 @@ public class AiBlockController {
     }
 
     private void makeChumpBlocks(final Combat combat, List<Card> attackers) {
+        prioritizeSurvivingChump(combat, attackers);
         makeChumpBlocks(combat, attackers, true);
+    }
+
+    /** Ordinary single chump: higher raw power is not necessarily more damage (double strike).
+     * Only change the existing choice if it leaves lethal and another legal block survives. */
+    private void prioritizeSurvivingChump(final Combat combat, final List<Card> attackers) {
+        if (blockersLeft.size() != 1 || attackers.size() < 2 || ai.cantLoseForZeroOrLessLife()
+                || attackers.stream().noneMatch(Card::hasDoubleStrike)
+                || attackers.stream().anyMatch(a -> combat.getDefenderByAttacker(a) != ai
+                || a.hasSVar("MustBeBlocked") || a.hasKeyword(Keyword.TRAMPLE) || a.hasKeyword(Keyword.INFECT)
+                || a.hasKeyword(Keyword.AFFLICT) || StaticAbilityAssignCombatDamageAsUnblocked.assignCombatDamageAsUnblocked(a))
+                || !ComputerUtilCombat.getLifeThreateningCommanders(ai, combat).isEmpty()) {
+            return;
+        }
+        final Card blocker = blockersLeft.get(0);
+        if (CombatUtil.mustBlockAnAttacker(blocker, combat, null) || StaticAbilityMustBlock.blocksEachCombatIfAble(blocker)) {
+            return;
+        }
+        final int remaining = ComputerUtilCombat.lifeThatWouldRemain(ai, combat);
+        if (remaining > 0) {
+            return;
+        }
+        Card surviving = null;
+        int bestLife = 0;
+        boolean first = true;
+        for (final Card attacker : attackers) {
+            if (!CombatUtil.canAttackerBeBlockedWithAmount(attacker, 1, combat)
+                    || getPossibleBlockers(combat, attacker, blockersLeft, true).isEmpty()) {
+                continue;
+            }
+            // A nontrampling attacker that is blocked deals no combat damage to the player.
+            final int life = remaining + ComputerUtilCombat.damageIfUnblocked(attacker, ai, null, false);
+            if (first && life > 0) {
+                // The first legal block already saves us; retain its strategic order.
+                return;
+            }
+            first = false;
+            if (life > bestLife) {
+                surviving = attacker;
+                bestLife = life;
+            }
+        }
+        if (surviving != null) {
+            attackers.remove(surviving);
+            attackers.add(0, surviving);
+        }
     }
 
     // recheckDanger: lifeInDanger runs a full combat damage prediction, so only

@@ -9,6 +9,8 @@ import forge.card.CardRules;
 import forge.card.CardType;
 import forge.card.CardStateName;
 import forge.game.*;
+import forge.game.ability.ApiType;
+import forge.game.ability.SpellAbilityEffect;
 import forge.game.ability.effects.DetachedCardEffect;
 import forge.game.card.*;
 import forge.game.card.token.TokenInfo;
@@ -18,6 +20,7 @@ import forge.game.phase.PhaseHandler;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
 import forge.game.player.RegisteredPlayer;
+import forge.game.spellability.AbilitySub;
 import forge.game.spellability.SpellAbility;
 import forge.game.spellability.SpellAbilityStackInstance;
 import forge.game.staticability.StaticAbility;
@@ -374,6 +377,7 @@ public class GameCopier {
             otherCard.setLayerTimestamp(card.getLayerTimestamp());
             otherCard.setSickness(card.hasSickness());
             otherCard.setState(card.getCurrentStateName(), false);
+            otherCard.copySimpleEndOfTurnPumpsFrom(card);
             if (card.isAttachedToEntity()) {
                 final GameEntity host = card.getEntityAttachedTo();
                 // A phased-out attachment can still point to a token that ceased to exist.
@@ -414,6 +418,8 @@ public class GameCopier {
             }
         }
 
+        copySimpleBattlefieldExiles(newGame);
+
         // Planechase: the planes sit in the command zone, but which of them are face up is a field of the game
         if (origGame.getActivePlanes() != null) {
             final List<Card> planes = new ArrayList<>();
@@ -424,6 +430,66 @@ public class GameCopier {
         }
 
         copyLeftThisTurn(newGame, aiPlayer);
+    }
+
+    private void copySimpleBattlefieldExiles(final Game newGame) {
+        // The original leaves-play command captures its own game and cannot be reused.
+        // Recreate only simple battlefield-to-exile return effects from the existing link.
+        final Map<SpellAbility, List<Card>> returnExiles = new IdentityHashMap<>();
+        final List<SpellAbility> causes = new ArrayList<>();
+        IEntityMap exileMap = null;
+        for (final Card exiled : origGame.getCardsIn(ZoneType.Exile)) {
+            final Card host = exiled.getExiledWith();
+            final SpellAbility cause = exiled.getExiledSA();
+            if (host == null || !host.isInPlay() || cause == null || cause.getHostCard() != host
+                    || cause.getApi() != ApiType.ChangeZone || !host.getUntilLeavesBattlefield().contains(exiled)
+                    || !host.getExiledCards().contains(exiled) || exiled.isToken()
+                    || !"UntilHostLeavesPlay".equals(cause.getParam("Duration"))
+                    || !"Battlefield".equals(cause.getParam("Origin")) || !"Exile".equals(cause.getParam("Destination"))
+                    || cause.hasParam("ReturnAbility") || cause.hasAdditionalAbility("ReturnAbility")
+                    || cause.hasParam("ExiledWithEffectSource") || cause.isCopiedTrait() || cause.isReplacementAbility()
+                    || cause.getSubAbility() != null) {
+                continue;
+            }
+            final Card copiedHost = cardMap.get(host);
+            final Card copiedExiled = cardMap.get(exiled);
+            if (copiedHost == null || copiedExiled == null) {
+                continue;
+            }
+            if (!returnExiles.containsKey(cause)) {
+                causes.add(cause);
+                returnExiles.put(cause, new ArrayList<>());
+            }
+            returnExiles.get(cause).add(exiled);
+        }
+        for (final SpellAbility cause : causes) {
+            final Card copiedHost = cardMap.get(cause.getHostCard());
+            final SpellAbility copiedCause = cause.copy(copiedHost, playerMap.get(cause.getActivatingPlayer()), true);
+            if (copiedCause instanceof AbilitySub sub) {
+                sub.setParent(null);
+            }
+            copiedCause.resetTriggeringObjects();
+            copiedCause.resetTargets();
+            if (exileMap == null) {
+                exileMap = lenientMap(newGame);
+            }
+            for (final GameObject target : cause.getTargets()) {
+                final GameObject mapped = exileMap.map(target);
+                if (mapped != null) {
+                    copiedCause.getTargets().add(mapped);
+                }
+            }
+            final List<Card> copiedExiles = new ArrayList<>();
+            for (final Card exiled : returnExiles.get(cause)) {
+                final Card copiedExiled = cardMap.get(exiled);
+                copiedHost.addExiledCard(copiedExiled);
+                copiedExiled.setExiledWith(copiedHost);
+                copiedExiled.setExiledBy(playerMap.get(exiled.getExiledBy()));
+                copiedExiled.setExiledSA(copiedCause);
+                copiedExiles.add(copiedExiled);
+            }
+            SpellAbilityEffect.restoreSimpleBattlefieldExile(copiedExiles, copiedCause);
+        }
     }
 
     /**

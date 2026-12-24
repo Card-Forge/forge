@@ -287,6 +287,8 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     private Table<Long, Long, Pair<Integer,Integer>> newPTCharacterDefining = FSnapshotTable.createTree(); // Layer 7a
     private Table<Long, Long, Pair<Integer,Integer>> newPT = FSnapshotTable.createTree(); // Layer 7b
     private Table<Long, Long, Pair<Integer,Integer>> boostPT = FSnapshotTable.createTree(); // Layer 7c
+    // Only effects whose ordinary PumpEffect cleanup is exactly end of turn.
+    private List<Long> simpleEndOfTurnPumps = List.of();
 
     private CardDamageHistory damageHistory = new CardDamageHistory();
     private final Map<Card, Integer> assignedDamageMap = Maps.newTreeMap();
@@ -4570,6 +4572,35 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     public void addPTBoost(final int power, final int toughness, final long timestamp, final long staticId) {
         boostPT.put(timestamp, staticId, Pair.of(power, toughness));
     }
+    public final void rememberSimpleEndOfTurnPump(final long timestamp) {
+        if (!simpleEndOfTurnPumps.contains(timestamp)) {
+            final List<Long> stamps = new ArrayList<>(simpleEndOfTurnPumps);
+            stamps.add(timestamp);
+            simpleEndOfTurnPumps = List.copyOf(stamps);
+        }
+    }
+
+    public final void forgetSimpleEndOfTurnPump(final long timestamp) {
+        if (simpleEndOfTurnPumps.contains(timestamp)) {
+            final List<Long> stamps = new ArrayList<>(simpleEndOfTurnPumps);
+            stamps.remove(Long.valueOf(timestamp));
+            simpleEndOfTurnPumps = List.copyOf(stamps);
+        }
+    }
+
+    public final void copySimpleEndOfTurnPumpsFrom(final Card source) {
+        for (final long timestamp : source.simpleEndOfTurnPumps) {
+            rememberSimpleEndOfTurnPump(timestamp);
+            game.getEndOfTurn().addUntil(() -> {
+                removePTBoost(timestamp, 0);
+                removeChangedCardKeywords(timestamp, 0);
+                forgetSimpleEndOfTurnPump(timestamp);
+                updatePTforView();
+                game.fireEvent(new GameEventCardStatsChanged(this));
+            });
+        }
+    }
+
     public boolean removePTBoost(final long timestamp, final long staticId) {
         return boostPT.remove(timestamp, staticId) != null;
     }
