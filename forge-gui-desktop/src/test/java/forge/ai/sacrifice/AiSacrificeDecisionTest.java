@@ -2,6 +2,7 @@ package forge.ai.sacrifice;
 
 import forge.ai.AITest;
 import forge.ai.ComputerUtil;
+import forge.ai.ComputerUtilCost;
 import forge.ai.LobbyPlayerAi;
 import forge.ai.SpellApiToAi;
 import forge.game.Game;
@@ -13,6 +14,7 @@ import forge.game.card.Card;
 import forge.game.card.CardCollection;
 import forge.game.card.CounterEnumType;
 import forge.game.keyword.Keyword;
+import forge.game.phase.PhaseType;
 import forge.game.player.Player;
 import forge.game.replacement.ReplacementEffect;
 import forge.game.spellability.SpellAbility;
@@ -488,5 +490,30 @@ public class AiSacrificeDecisionTest extends AITest {
                 expectedCounters, host.getCounters(CounterEnumType.P1P1));
         AssertJUnit.assertEquals(lands == 0 ? 0 : lands - expectedSacrifices, ai.getLandsInPlay().size());
         AssertJUnit.assertTrue(ai.getCreaturesInPlay().contains(ineligible));
+    }
+
+    @DataProvider
+    public Object[][] fodderTokens() {
+        return new Object[][] {{"c_a_food_sac"}, {"c_a_pizza_sac"}, {"c_a_clue_draw"}};
+    }
+
+    @Test(dataProvider = "fodderTokens")
+    public void emergeGivesUpThePermanentThatLowersTheCost(final String token) {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        ((LobbyPlayerAi) ai.getLobbyPlayer()).setAiProfile("Default");
+        // emerge {5}{B}{B}: five lands are enough only with Millstone's mana value off
+        addCards("Swamp", 5, ai);
+        final Card fodder = addToken(token, ai);
+        final Card millstone = addCard("Millstone", ai);
+        final Card crab = addCardToZone("Crabomination", ai, ZoneType.Hand);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN2, ai);
+        final SpellAbility emerge = crab.getAllPossibleAbilities(ai, true).stream()
+                .filter(SpellAbility::isEmerge).findFirst().orElseThrow();
+
+        AssertJUnit.assertTrue(ComputerUtilCost.canPayCost(emerge, ai, false));
+        AssertJUnit.assertTrue(ComputerUtil.handlePlayingSpellAbility(ai, emerge, null));
+        AssertJUnit.assertFalse(millstone.isInPlay());
+        AssertJUnit.assertTrue(fodder.isInPlay());
     }
 }
