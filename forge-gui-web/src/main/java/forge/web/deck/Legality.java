@@ -23,8 +23,11 @@ final class Legality {
     private Legality() {
     }
 
-    /** Each card's problem by name, and the deck's verdict or null when it is legal. */
-    record Result(Map<String, String> flags, String verdict) {
+    /** Each card's problem by name, and the deck's verdict or null when it is legal. most holds the copy limit of each card with too many copies. */
+    record Result(Map<String, String> flags, String verdict, Map<String, Integer> most) {
+        Result(final Map<String, String> flags, final String verdict) {
+            this(flags, verdict, Map.of());
+        }
     }
 
     private static CardPool played(final Deck deck) {
@@ -48,6 +51,7 @@ final class Legality {
         final Function<PaperCard, String> problems = cardProblems(check, commanders(deck, check));
         final boolean counted = enforced();
         final Map<String, String> flags = new LinkedHashMap<>();
+        final Map<String, Integer> over = new LinkedHashMap<>();
         for (final Map.Entry<PaperCard, Integer> e : all) {
             final PaperCard card = e.getKey();
             if (flags.containsKey(card.getName())) {
@@ -57,12 +61,16 @@ final class Legality {
             final int count = DeckFormat.canHaveSpecificNumberInDeck(card) != null ? deck.getMain().countByName(card.getName())
                     : all.countByName(card.getName());
             final int most = df.getMaxCardCopies(card);
-            final String problem = counted && count > most ? Localizer.getInstance().getMessage("lblWebNOfM", count, most) : problems.apply(card);
+            final boolean tooMany = counted && count > most;
+            final String problem = tooMany ? Localizer.getInstance().getMessage("lblWebNOfM", count, most) : problems.apply(card);
+            if (tooMany) {
+                over.put(card.getName(), most);
+            }
             if (problem != null) {
                 flags.put(card.getName(), problem);
             }
         }
-        return new Result(flags, check.unrestricted() ? null : DeckFacts.problem(deck, check.format(), check.pool()));
+        return new Result(flags, check.unrestricted() ? null : DeckFacts.problem(deck, check.format(), check.pool()), over);
     }
 
     /** Why a card cannot go in this deck, or null: the card pool, the format or the commander's colours. Counts are not checked. */
