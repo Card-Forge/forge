@@ -40,7 +40,7 @@ public final class CopyEquivalence {
     public static final List<String> UNCHECKED = Collections.unmodifiableList(java.util.Arrays.asList(
             "waiting triggers", "delayed triggers", "replacement/prevention effect runtime state", "damage assignment order",
             "effects with a duration other than this turn, this combat or while their host is in play", "activation history of granted abilities",
-            "priority", "pending decisions", "temporary control that does not end with the turn or the combat",
+            "priority", "pending decisions", "temporary control with an end that the copier does not know (a static-command check, an unattached source, the end of your next turn)",
             "cleanup of command-zone effects that carry no EffectDuration (only shields, skipped phases, Amass, Reconfigure, Unearth and the marked ones end in the copy)"));
 
     private static final ZoneType[] ZONES = {
@@ -351,6 +351,7 @@ public final class CopyEquivalence {
         }
         f.put("classLevel", String.valueOf(c.getClassLevel()));
         // what the abilities read when they run, with the values that effects changed over the card's own
+        f.put("chosenMode", c.getChosenMode());
         f.put("svars", c.getEffectiveSVars().toString());
         f.put("activations", activations(c));
         return f;

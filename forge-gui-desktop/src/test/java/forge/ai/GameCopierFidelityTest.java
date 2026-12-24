@@ -12,6 +12,7 @@ import forge.ai.simulation.CopyEquivalence;
 import forge.ai.simulation.GameCopier;
 import forge.game.Game;
 import forge.game.ability.AbilityFactory;
+import forge.game.ability.AbilityKey;
 import forge.game.ability.AbilityUtils;
 import forge.game.card.Card;
 import forge.game.mana.Mana;
@@ -21,6 +22,8 @@ import forge.card.GamePieceType;
 import forge.game.spellability.AbilityManaPart;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
+import forge.game.trigger.Trigger;
+import forge.game.trigger.WrappedAbility;
 import forge.game.zone.ZoneType;
 
 // what GameCopier must carry over beyond the cards: effect cards with their abilities and the spells cast this turn
@@ -228,6 +231,125 @@ public class GameCopierFidelityTest extends AITest {
         AssertJUnit.assertSame(copier.find(avizoa), onStack.getHostCard());
         AssertJUnit.assertSame(copy.getPlayers().get(1), onStack.getActivatingPlayer());
         AssertJUnit.assertNotSame("its own object, not the card's", activatedAbility(copier.find(avizoa)), onStack);
+    }
+
+    @Test
+    public void anEffectUntilItsHostUntapsEndsWhenTheHostPhasesOutInTheCopy() {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        final Card host = addCard("Grizzly Bears", ai);
+        // the effect only starts while its host is tapped
+        host.tap(false, null, null);
+        host.setSVar("STTest", "Mode$ Continuous | EffectZone$ Command | Affected$ Creature | AddPower$ 1");
+        final SpellAbility effect = AbilityFactory.getAbility(
+                "DB$ Effect | Name$ Test | Duration$ UntilUntaps | StaticAbilities$ STTest", host);
+        effect.setActivatingPlayer(ai);
+        AbilityUtils.resolve(effect);
+        AssertJUnit.assertEquals("the effect is in the game", 1, ai.getCardsIn(ZoneType.Command).size());
+
+        final GameCopier copier = new GameCopier(game);
+        final Game copy = copier.makeCopy();
+        final Player copyAi = copy.getPlayers().get(1);
+        AssertJUnit.assertEquals("and in the copy", 1, copyAi.getCardsIn(ZoneType.Command).size());
+        AssertJUnit.assertFalse(copier.getIssues().contains("unsupported-effect-duration"));
+
+        copier.find(host).phase(false);
+        AssertJUnit.assertEquals("it ends when its host phases out", 0, copyAi.getCardsIn(ZoneType.Command).size());
+    }
+
+    @Test
+    public void anUnearthEffectEndsWhenItsCreatureLeavesPlayInTheCopy() {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        final Card zombie = addCardToZone("Dregscape Zombie", ai, ZoneType.Graveyard);
+        SpellAbility unearth = null;
+        for (final SpellAbility sa : zombie.getSpellAbilities()) {
+            if (sa.isKeyword(forge.game.keyword.Keyword.UNEARTH)) {
+                unearth = sa;
+            }
+        }
+        AssertJUnit.assertNotNull(unearth);
+        unearth.setActivatingPlayer(ai);
+        AbilityUtils.resolve(unearth);
+        final Card unearthed = ai.getCardsIn(ZoneType.Battlefield).get(0);
+        AssertJUnit.assertEquals("its effect is in the game", 1, ai.getCardsIn(ZoneType.Command).size());
+
+        final GameCopier copier = new GameCopier(game);
+        final Game copy = copier.makeCopy();
+        final Player copyAi = copy.getPlayers().get(1);
+        AssertJUnit.assertEquals("and in the copy", 1, copyAi.getCardsIn(ZoneType.Command).size());
+        AssertJUnit.assertFalse(copier.getIssues().contains("unsupported-effect-duration"));
+
+        copy.getAction().exile(copier.find(unearthed), null, null);
+        AssertJUnit.assertEquals("it goes with the creature", 0, copyAi.getCardsIn(ZoneType.Command).size());
+    }
+
+    private static WrappedAbility triggerOnTheStack(final Game game, final Card host, final Card triggerHost, final Player ai,
+            final Card entered) {
+        final Trigger trigger = triggerHost.getTriggers().get(0);
+        final SpellAbility inner = trigger.ensureAbility().copy(host, ai, false, true);
+        inner.setTrigger(trigger);
+        inner.setActivatingPlayer(ai);
+        final java.util.Map<AbilityKey, Object> objects = AbilityKey.newMap();
+        objects.put(AbilityKey.Card, entered);
+        inner.setTriggeringObjects(objects);
+        final WrappedAbility wrapped = new WrappedAbility(trigger, inner, ai);
+        wrapped.setActivatingPlayer(ai);
+        game.getStack().add(wrapped);
+        return wrapped;
+    }
+
+    @Test
+    public void aTriggeredAbilityOnTheStackIsInTheCopyWithItsObjects() {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        final Card warden = addCard("Soul Warden", ai);
+        final Card bears = addCard("Grizzly Bears", ai);
+        triggerOnTheStack(game, warden, warden, ai, bears);
+        AssertJUnit.assertEquals(1, game.getStack().size());
+
+        final GameCopier copier = new GameCopier(game).withStack(true);
+        final Game copy = copier.makeCopy();
+        AssertJUnit.assertFalse("not named as unsupported", copier.getIssues().contains("unsupported-stack-ability"));
+        AssertJUnit.assertEquals(1, copy.getStack().size());
+        final SpellAbility onStack = copy.getStack().peekAbility();
+        AssertJUnit.assertTrue(onStack instanceof WrappedAbility);
+        AssertJUnit.assertSame(copier.find(warden), onStack.getHostCard());
+        AssertJUnit.assertSame(copy.getPlayers().get(1), onStack.getActivatingPlayer());
+        AssertJUnit.assertSame("the card that entered is the copy's", copier.find(bears),
+                onStack.getTriggeringObject(AbilityKey.Card));
+        AssertJUnit.assertNotSame(bears, onStack.getTriggeringObject(AbilityKey.Card));
+    }
+
+    @Test
+    public void aTriggerThatTheCardDoesNotHaveIsReportedUnsupportedOnTheStack() {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        final Card warden = addCard("Soul Warden", ai);
+        final Card bears = addCard("Grizzly Bears", ai);
+        // the trigger of one card, as an ability of another: nothing on that card can be matched to it
+        triggerOnTheStack(game, bears, warden, ai, bears);
+
+        final GameCopier copier = new GameCopier(game).withStack(true);
+        final Game copy = copier.makeCopy();
+        AssertJUnit.assertTrue(copier.getIssues().contains("unsupported-stack-ability"));
+        AssertJUnit.assertEquals("and it is not in the copy", 0, copy.getStack().size());
+    }
+
+    @Test
+    public void theModeAPermanentChoseIsKeptInTheCopy() {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        final Card siege = addCard("Mirrodin Besieged", ai);
+        siege.setChosenMode("Mirran");
+        // the statics that key on the mode apply to the game as they do to the copy
+        game.getAction().checkStaticAbilities();
+
+        final GameCopier copier = new GameCopier(game);
+        final Game copy = copier.makeCopy();
+        AssertJUnit.assertEquals("Mirran", copier.find(siege).getChosenMode());
+        final List<String> differences = CopyEquivalence.diff(game, copy, copier);
+        AssertJUnit.assertEquals(differences.toString(), 0, differences.size());
     }
 
     // the effect cards that end with the turn, in every command zone

@@ -1,6 +1,7 @@
 package forge.game.ability.effects;
 
 import forge.game.player.PlayerController;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -152,6 +153,10 @@ public class ControlGainEffect extends SpellAbilityEffect {
 
             long tStamp = game.getNextTimestamp();
             tgtC.addTempController(newController, tStamp);
+            if (lose == null) {
+                // nothing ends it: it is for good, which a copy of the game keeps as it is
+                tgtC.setTempControllerEnd(tStamp, "Forever");
+            }
 
             if (untap && tgtC.untap()) {
                 untapped.add(tgtC);
@@ -190,6 +195,23 @@ public class ControlGainEffect extends SpellAbilityEffect {
                     game.getEndOfCombat().addUntil(loseControl);
                     tgtC.setTempControllerEnd(tStamp, "EndOfCombat");
                     tgtC.addChangedSVars(Collections.singletonMap("SacMe", "6"), tStamp, 0);
+                }
+                // the ways that the card that took it ends it, kept for a copy of the game when they are all there is
+                if (!lose.contains("EOT") && !lose.contains("EndOfCombat") && !lose.contains("StaticCommandCheck")
+                        && !lose.contains("UntilSourceUnattached") && !lose.contains("UntilTheEndOfYourNextTurn")) {
+                    final List<String> byHost = new ArrayList<>();
+                    if (lose.contains("LeavesPlay") && source != tgtC) {
+                        byHost.add("LeavesPlay");
+                    }
+                    if (lose.contains("Untap")) {
+                        byHost.add("Untap");
+                    }
+                    if (lose.contains("LoseControl")) {
+                        byHost.add("LoseControl");
+                    }
+                    if (!byHost.isEmpty()) {
+                        tgtC.setTempControllerEnd(tStamp, String.join(",", byHost));
+                    }
                 }
                 if (lose.contains("StaticCommandCheck")) {
                     String leftVar = sa.getSVar(sa.getParam("StaticCommandCheckSVar"));
