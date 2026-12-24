@@ -219,6 +219,9 @@ public class SettingsPage extends TabPage<SettingsScreen> {
             Forge.getLocalizer().getMessage("cbpAiProfiles"),
             Forge.getLocalizer().getMessage("nlpAiProfiles"),
             AiProfileUtil.getProfilesArray()), 1);
+        lstSettings.addItem(new BooleanSetting(FPref.ADV_AUTO_PLAY,
+            "Adventure Mode Auto Play",
+            "Let the AI play your turns in Adventure Mode."), 1);
         lstSettings.addItem(new BooleanSetting(FPref.UI_ANTE,
             Forge.getLocalizer().getMessage("cbAnte"),
             Forge.getLocalizer().getMessage("nlAnte")), 1);

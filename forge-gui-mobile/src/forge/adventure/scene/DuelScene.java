@@ -175,12 +175,17 @@ public class DuelScene extends ForgeScene {
 
             //Persists expended (or potentially gained) shards back to Adventure
             if (eventData == null || eventData.eventRules.allowsShards) {
-                List<PlayerControllerHuman> humans = hostedMatch.getHumanControllers();
-                {
-                    if (humans.size() == 1) {
-                        Current.player().setShards(humans.get(0).getPlayer().getNumManaShards());
+                Player adventurePlayer = null;
+                for (Player gamePlayer : hostedMatch.getGame().getPlayers()) {
+                    if (gamePlayer.getRegisteredPlayer() == humanPlayer) {
+                        adventurePlayer = gamePlayer;
+                        break;
                     }
                 }
+                if (adventurePlayer == null) {
+                    throw new IllegalStateException("Adventure player was not found in the completed game");
+                }
+                Current.player().setShards(adventurePlayer.getNumManaShards());
             }
 
             // Mostly for ante handling, but also blacker lotus
@@ -559,8 +564,11 @@ public class DuelScene extends ForgeScene {
 
         applyAdventureDeckRules(mainGameType.getDeckFormat(), allowsIllegalCommander(playerEffects));
         humanPlayer = RegisteredPlayer.forVariants(playerCount, appliedVariants, playerDeck, null, false, null, null);
-        LobbyPlayer playerObject = GamePlayerUtil.getGuiPlayer();
         FSkin.getAvatars().put(playerAvatarKey, advPlayer.avatar());
+        LobbyPlayer guiPlayer = GamePlayerUtil.getGuiPlayer();
+        LobbyPlayer playerObject = FModel.getPreferences().getPrefBoolean(ForgePreferences.FPref.ADV_AUTO_PLAY)
+                ? GamePlayerUtil.createAiPlayer(guiPlayer.getName(), playerAvatarKey, guiPlayer.getSleeveIndex())
+                : guiPlayer;
         playerObject.setAvatarIndex(playerAvatarKey);
         humanPlayer.setPlayer(playerObject);
         humanPlayer.setTeamNumber(0);

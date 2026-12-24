@@ -260,6 +260,7 @@ public class ForgePreferences extends AbstractPreferences<ForgePreferences.FPref
 
         PROMPT_FOR_AUTOSELL ("true"),
         ADV_COMMANDER_AUTOSELL_VARIANT("true"),
+        ADV_AUTO_PLAY("false"),
 
         PHASE_AI_UPKEEP ("false"),
         PHASE_AI_DRAW ("false"),
