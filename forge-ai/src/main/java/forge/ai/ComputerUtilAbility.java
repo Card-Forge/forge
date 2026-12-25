@@ -128,7 +128,7 @@ public class ComputerUtilAbility {
             if (activator.getController().isAI()) {
                 possible.replaceAll(sa -> sa.isHarmonize() && sa.canPlay()
                         && !ComputerUtilCost.canPayCost(sa, activator, false)
-                        ? GameActionUtil.addExtraKeywordCost(sa) : sa);
+                        ? HarmonizeAiPayment.prepare(sa, activator) : sa);
             }
             spellAbilities.addAll(possible);
         }

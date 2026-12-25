@@ -1,8 +1,8 @@
 package forge.ai.simulation;
 
+import forge.ai.HarmonizeAiPayment;
 import forge.game.GameActionUtil;
 import forge.game.GameObject;
-import forge.game.cost.Cost;
 import forge.game.keyword.KeywordInterface;
 import forge.game.player.Player;
 import forge.game.spellability.AbilitySub;
@@ -30,11 +30,8 @@ final class SpellAbilityChoiceCopier {
         }
 
         copyKeywordChoices(source, destination);
-        // The fresh alternative ability needs the optional tap cost as well as the reduction.
-        if (source.isHarmonize() && destination.isHarmonize() && source.hasOptionalKeywordAmount(source.getKeyword())) {
-            final int power = source.getOptionalKeywordAmount(source.getKeyword());
-            destination.getPayCosts().add(new Cost("tapXType<1/Creature.powerEQ" + power + "/creature for Harmonize>", false));
-            destination.setOptionalKeywordAmount(destination.getKeyword(), power);
+        if (!HarmonizeAiPayment.copySelectedPayment(source, destination)) {
+            return null;
         }
         destination.setCastFromPlayEffect(source.isCastFromPlayEffect());
         destination.setXManaCostPaid(source.getXManaCostPaid());
