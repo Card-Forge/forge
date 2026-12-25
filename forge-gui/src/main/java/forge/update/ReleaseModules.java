@@ -16,10 +16,10 @@ public final class ReleaseModules {
 
     public static final List<AssetManifest.Module> ALL = List.of(
             new AssetManifest.Module(RES, "Resources", true, false, null),
-            new AssetManifest.Module(DESKTOP, "Desktop client", false, true, null),
-            new AssetManifest.Module(MOBILE, "Mobile client / Adventure mode", false, true, null),
-            new AssetManifest.Module(WEB, "Web client", false, true, null),
-            new AssetManifest.Module(EDITOR, "Adventure editor", false, false, MOBILE));
+            new AssetManifest.Module(DESKTOP, "Forge Desktop", false, true, null),
+            new AssetManifest.Module(MOBILE, "Forge Adventure", false, true, null),
+            new AssetManifest.Module(WEB, "Forge Web", false, true, null),
+            new AssetManifest.Module(EDITOR, "Adventure Mode Editor", false, false, MOBILE));
 
     // The jars, launchers and docs a desktop install adds to the resources in assets.zip; Android skips it.
     public static final String CLIENTS_ARCHIVE = "forge-clients.zip";

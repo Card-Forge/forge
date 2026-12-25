@@ -150,7 +150,7 @@ If you have a directory full of deck files, you can use the Import Data dialog t
 We know some people are colorblind and may not be able to differentiate between colors of the default theme. Forge does have access to other [Skins](Skins.md), which use other color palettes that might be more suitable for you.
 
 # Play Adventure Mode on Desktop
-* In the Forge Launcher, click Play beside Forge Adventure. If it is not listed, add "Mobile client / Adventure mode" in the Installer tab.
+* In the Forge Launcher, click Play beside Forge Adventure. If it is not listed, add Forge Adventure in the Installer tab.
 * Without the launcher, run the Adventure Mode EXE or Script in the Folder you extracted.
 * The game will start with an option for Adventure or Classic Mobile UI.
 * Android/Mobile builds are built as the Adventure Mode or Mobile UI and nothing special is needed.
