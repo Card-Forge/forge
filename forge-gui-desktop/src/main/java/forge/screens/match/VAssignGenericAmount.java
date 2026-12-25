@@ -195,7 +195,16 @@ public class VAssignGenericAmount {
         dlg.setSize(new Dimension(wDlg, hDlg));
         dlg.setLocation((overlay.getWidth() - wDlg) / 2, (overlay.getHeight() - hDlg) / 2);
         dlg.setModalityType(ModalityType.APPLICATION_MODAL);
+        // runs once the dialog is showing, in case everything was assigned up front
+        SwingUtilities.invokeLater(this::focusOkIfEnabled);
         dlg.setVisible(true);
+    }
+
+    /** Moves focus to OK once it can be pressed, so Space confirms instead of pressing Reset. */
+    private void focusOkIfEnabled() {
+        if (btnOK.isEnabled()) {
+            btnOK.requestFocusInWindow();
+        }
     }
 
     private void addPanelForTarget(final JPanel pnlTargets, final AssignTarget at) {
@@ -307,6 +316,7 @@ public class VAssignGenericAmount {
 
         lblTotalAmount.setText(TextUtil.concatNoSpace(localizer.getMessage("lblAvailableAmount", lblAmount), ": " , String.valueOf(amountLeft), " (of ", String.valueOf(totalAmountToAssign), ")"));
         btnOK.setEnabled(amountLeft == 0);
+        focusOkIfEnabled();
     }
 
     private void finish() {
