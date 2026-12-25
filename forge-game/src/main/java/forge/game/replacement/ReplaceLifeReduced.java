@@ -46,11 +46,13 @@ public class ReplaceLifeReduced extends ReplacementEffect {
         }
 
         if (hasParam("Result")) {
-            final int n = affected.getLife() - amount;
+            // the exact amount is only there when it doesn't fit an int, and then the normalized one can't be compared
+            final long lost = runParams.get(AbilityKey.AmountExact) instanceof Long exact ? exact : amount;
+            final long n = (long) affected.getLife() - lost;
             String comparator = getParam("Result");
             final String operator = comparator.substring(0, 2);
             final int operandValue = Integer.parseInt(comparator.substring(2));
-            if (!Expressions.compare(n, operator, operandValue)) {
+            if (!Expressions.compare(n, operator, (long) operandValue)) {
                 return false;
             }
         }

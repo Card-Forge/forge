@@ -13,6 +13,7 @@ import forge.game.card.Card;
 import forge.game.player.Player;
 import forge.game.replacement.ReplacementResult;
 import forge.game.spellability.SpellAbility;
+import forge.util.SaturatingMath;
 
 public class ReplaceEffect extends SpellAbilityEffect {
 
@@ -56,7 +57,22 @@ public class ReplaceEffect extends SpellAbilityEffect {
                 cards.add(list.get(0));
             }
         } else if (varName != null) {
-            params.put(varName, AbilityUtils.calculateAmount(card, varValue, sa));
+            // an amount that did not fit an int has its exact value next to it (see Player.gainLife / loseLife)
+            final AbilityKey exactKey = varName == AbilityKey.LifeGained ? AbilityKey.LifeGainedExact
+                    : varName == AbilityKey.Amount ? AbilityKey.AmountExact : null;
+            final Object exact = exactKey == null ? null : params.get(exactKey);
+            final Long exactResult = exact instanceof Long l
+                    ? AbilityUtils.calculateExactReplacedAmount(card, varValue, sa, varName, l) : null;
+            if (exactResult != null) {
+                params.put(varName, SaturatingMath.toInt(exactResult));
+                params.put(exactKey, exactResult);
+            } else {
+                params.put(varName, AbilityUtils.calculateAmount(card, varValue, sa));
+                // a script that can only work on the int amount decides the result on its own
+                if (exact != null) {
+                    params.remove(exactKey);
+                }
+            }
         }
 
         params.put(AbilityKey.ReplacementResult, ReplacementResult.Updated);

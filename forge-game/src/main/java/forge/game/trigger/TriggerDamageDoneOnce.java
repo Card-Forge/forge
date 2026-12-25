@@ -9,6 +9,7 @@ import forge.game.card.CardCopyService;
 import forge.game.spellability.SpellAbility;
 import forge.util.Expressions;
 import forge.util.Localizer;
+import forge.util.SaturatingMath;
 
 public class TriggerDamageDoneOnce extends Trigger {
 
@@ -82,13 +83,13 @@ public class TriggerDamageDoneOnce extends Trigger {
     }
 
     public int getDamageAmount(Map<Card, Integer> damageMap) {
-        int result = 0;
+        long result = 0;
         for (Map.Entry<Card, Integer> e : damageMap.entrySet()) {
             if (matchesValidParam("ValidSource", e.getKey())) {
                 result += e.getValue();
             }
         }
-        return result;
+        return SaturatingMath.toInt(result);
     }
 
     public CardCollection getDamageSources(Map<Card, Integer> damageMap) {

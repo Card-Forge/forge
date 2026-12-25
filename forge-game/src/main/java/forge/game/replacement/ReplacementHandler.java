@@ -51,6 +51,7 @@ import forge.util.Localizer;
 import forge.util.TextUtil;
 import forge.util.collect.FCollectionView;
 import forge.util.Visitor;
+import forge.util.SaturatingMath;
 
 public class ReplacementHandler {
     private final Game game;
@@ -808,7 +809,7 @@ public class ReplacementHandler {
                 for (Map<AbilityKey, Object> runParams : runParamList) {
                     GameEntity target = (GameEntity) runParams.get(AbilityKey.Affected);
                     Integer damage = (Integer) runParams.get(AbilityKey.DamageAmount);
-                    affected.merge(target, damage, Integer::sum);
+                    affected.merge(target, damage, SaturatingMath::add);
                 }
                 shieldMap = decider.getController().divideShield(chosenRE.getHostCard(), affected, shieldAmount);
             }

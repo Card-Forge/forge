@@ -20,6 +20,7 @@ import forge.game.spellability.AbilityStatic;
 import forge.game.spellability.SpellAbility;
 import forge.game.trigger.TriggerType;
 import forge.game.zone.ZoneType;
+import forge.util.SaturatingMath;
 
 public class GameEntityCounterTable extends ForwardingTable<Optional<Player>, GameEntity, Multiset<CounterType>> {
 
@@ -49,7 +50,13 @@ public class GameEntityCounterTable extends ForwardingTable<Optional<Player>, Ga
             put(o, object, map);
         }
         if (value > 0) {
-            return map.add(type, value);
+            // Multiset.add throws once a count would pass Integer.MAX_VALUE (e.g. after repeated counter doubling),
+            // so cap the amount instead; the entity itself can't hold more than "infinity" anyway
+            final int room = SaturatingMath.INFINITY - map.count(type);
+            if (room <= 0) {
+                return map.count(type);
+            }
+            return map.add(type, Math.min(value, room));
         }
         return map.remove(type, -value);
     }
@@ -64,7 +71,7 @@ public class GameEntityCounterTable extends ForwardingTable<Optional<Player>, Ga
     }
 
     public int totalValues() {
-        return values().stream().collect(Collectors.summingInt(Multiset::size));
+        return SaturatingMath.toInt(values().stream().collect(Collectors.summingLong(Multiset::size)));
     }
 
     /*
@@ -78,14 +85,15 @@ public class GameEntityCounterTable extends ForwardingTable<Optional<Player>, Ga
         return HashMultiset.create(Multisets.difference(ge.getCounters(), alreadyRemoved));
     }
 
-    public Map<GameEntity, Integer> filterTable(CounterType type, String valid, String validSource, Card host, CardTraitBase sa) {
-        Map<GameEntity, Integer> result = columnMap().entrySet().stream().filter(gm -> gm.getKey().isValid(valid, host.getController(), host, sa))
+    /** Per-entity totals as long: several large amounts must not wrap before the trigger reads them. */
+    public Map<GameEntity, Long> filterTable(CounterType type, String valid, String validSource, Card host, CardTraitBase sa) {
+        Map<GameEntity, Long> result = columnMap().entrySet().stream().filter(gm -> gm.getKey().isValid(valid, host.getController(), host, sa))
             .collect(Collectors.groupingBy(gm -> gm.getKey(),
-                            Collectors.summingInt(gm -> gm.getValue().entrySet().stream().
+                            Collectors.summingLong(gm -> gm.getValue().entrySet().stream().
                                     filter(e -> validSource == null || (e.getKey().isPresent() && e.getKey().get().isValid(validSource, host.getController(), host, sa))).
-                                    mapToInt(e -> type == null ? e.getValue().size() : e.getValue().count(type)).sum())));
+                                    mapToLong(e -> type == null ? e.getValue().size() : e.getValue().count(type)).sum())));
         // entities that only received counters of other types must not count as matches
-        result.values().removeIf(v -> v == 0);
+        result.values().removeIf(v -> v == 0L);
         return result;
     }
 
