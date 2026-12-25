@@ -695,26 +695,30 @@ public class CombatUtil {
             if (!blocker.getMustBlockCards().isEmpty()) {
                 final CardCollectionView blockedSoFar = combat.getAttackersBlockedBy(blocker);
                 for (Card cardToBeBlocked : blocker.getMustBlockCards()) {
+                    if (!combat.isAttacking(cardToBeBlocked) || blockedSoFar.contains(cardToBeBlocked)
+                            || !canBeBlocked(cardToBeBlocked, combat, defending)
+                            || !canBlock(cardToBeBlocked, blocker)
+                            || (!canBlockMoreCreatures(blocker, blockedSoFar) && !freeBlockers.contains(blocker))) {
+                        continue;
+                    }
                     // If a creature can't block unless a player pays a cost, that player is not required to pay that cost
                     if (getBlockCost(blocker.getGame(), blocker, cardToBeBlocked) != null) {
                         continue;
                     }
 
-                    int additionalBlockers = getMinNumBlockersForAttacker(cardToBeBlocked, defending) -1;
+                    int additionalBlockers = getMinNumBlockersForAttacker(cardToBeBlocked, defending) - 1;
                     int potentialBlockers = 0;
                     // if the attacker can only be blocked with multiple creatures check if that's possible
                     for (int i = 0; i < additionalBlockers; i++) {
-                        for (Card freeBlocker: new CardCollection(freeBlockers)) {
+                        for (Card freeBlocker : new CardCollection(freeBlockers)) {
                             if (freeBlocker != blocker && canBlock(cardToBeBlocked, freeBlocker)) {
                                 freeBlockers.remove(freeBlocker);
                                 potentialBlockers++;
                             }
                         }
                     }
-                    if (potentialBlockers >= additionalBlockers && !blockedSoFar.contains(cardToBeBlocked)
-                            && (canBlockMoreCreatures(blocker, blockedSoFar) || freeBlockers.contains(blocker))
-                            && combat.isAttacking(cardToBeBlocked) && canBlock(cardToBeBlocked, blocker)) {
-                        return TextUtil.concatWithSpace(blocker.toString(), "must still block", TextUtil.addSuffix(cardToBeBlocked.toString(),"."));
+                    if (potentialBlockers >= additionalBlockers) {
+                        return TextUtil.concatWithSpace(blocker.toString(), "must still block", TextUtil.addSuffix(cardToBeBlocked.toString(), "."));
                     }
                 }
             }
