@@ -938,6 +938,30 @@ public class AbilityManaPart implements java.io.Serializable {
                 }
             }
         }
+        return triggeredManaProducesColor(am, neededColor);
+    }
+
+    // mana added when the source is tapped for mana, e.g. Utopia Sprawl
+    private boolean triggeredManaProducesColor(final SpellAbility am, final byte neededColor) {
+        final SpellAbility root = am.getRootAbility();
+        if (!root.isManaAbility() || root.getPayCosts() == null || !root.getPayCosts().hasTapCost()) {
+            return false;
+        }
+        final Map<AbilityKey, Object> runParams = AbilityKey.mapFromCard(getSourceCard());
+        runParams.put(AbilityKey.Produced, mana(am));
+        runParams.put(AbilityKey.AbilityMana, root);
+        runParams.put(AbilityKey.Activator, root.getActivatingPlayer());
+        for (final Trigger tr : getSourceCard().getGame().getTriggerHandler().getActiveTrigger(TriggerType.TapsForMana, runParams)) {
+            final SpellAbility trSA = tr.ensureAbility();
+            if (trSA == null || trSA.getApi() != ApiType.Mana || trSA.getManaPart() == null) {
+                continue;
+            }
+            for (final byte color : MagicColor.WUBRG) {
+                if (0 != (neededColor & color) && trSA.getManaPart().canProduce(MagicColor.toShortString(color), trSA)) {
+                    return true;
+                }
+            }
+        }
         return false;
     }
 
