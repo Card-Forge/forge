@@ -318,13 +318,14 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
         // could just as easily be the blocker.
         final Map<Card, Integer> map = Maps.newHashMap();
 
+        // The defender gets a share only from a trampler, or from a divide-damage creature with overrideOrder
+        final boolean toDefender = defender != null && (attacker.hasKeyword(Keyword.TRAMPLE) || (attacker.hasDivideCombatDamage() && overrideOrder));
         if ((attacker.hasKeyword(Keyword.TRAMPLE) && defender != null) || (blockers.size() > 1)
-                || ((attacker.hasKeyword("You may assign CARDNAME's combat damage divided as you choose among " +
-                "defending player and/or any number of creatures they control.")) && overrideOrder &&
-                blockers.size() > 0) || (attacker.hasKeyword("Trample:Planeswalker") && defender instanceof Card)) {
+                || (attacker.hasDivideCombatDamage() && overrideOrder && blockers.size() > 0)
+                || (attacker.hasKeyword("Trample:Planeswalker") && defender instanceof Card)) {
             GameEntityViewMap<Card, CardView> gameCacheBlockers = GameEntityView.getMap(blockers);
             final CardView vAttacker = CardView.get(attacker);
-            final GameEntityView vDefender = GameEntityView.get(defender);
+            final GameEntityView vDefender = toDefender ? GameEntityView.get(defender) : null;
             boolean maySkip = false;
             if (remaining != null && remaining.size() > 1 && attacker.isAttacking()) {
                 maySkip = true;
@@ -337,7 +338,7 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
             for (final Entry<CardView, Integer> e : result.entrySet()) {
                 if (gameCacheBlockers.containsKey(e.getKey())) {
                     map.put(gameCacheBlockers.get(e.getKey()), e.getValue());
-                } else if (e.getKey() == null || e.getKey().getId() == -1) {
+                } else if (toDefender && (e.getKey() == null || e.getKey().getId() == -1)) {
                     // null key or key with -1 means defender
                     map.put(null, e.getValue());
                 }

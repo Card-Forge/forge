@@ -1709,6 +1709,10 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     public final boolean hasDoubleStrike() {
         return hasKeyword(Keyword.DOUBLE_STRIKE);
     }
+    public final boolean hasDivideCombatDamage() {
+        return hasKeyword("You may assign CARDNAME's combat damage divided as you choose among " +
+                "defending player and/or any number of creatures they control.");
+    }
     public final boolean hasSecondStrike() {
         return hasDoubleStrike() || !hasFirstStrike();
     }

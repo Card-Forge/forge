@@ -1678,8 +1678,7 @@ public class CardView extends GameEntityView {
             //update Trackable Mana Color for BG Colors
             updateManaColorBG(state);
 
-            set(TrackableProperty.HasDivideDamage, c.hasKeyword("You may assign CARDNAME's combat damage divided as " +
-                    "you choose among defending player and/or any number of creatures they control."));
+            set(TrackableProperty.HasDivideDamage, c.hasDivideCombatDamage());
         }
         void updateManaColorBG(CardState state) {
             final ManaScan scan = new ManaScan();
