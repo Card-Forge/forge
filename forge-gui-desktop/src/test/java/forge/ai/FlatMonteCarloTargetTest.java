@@ -11,6 +11,7 @@ import forge.ai.simulation.FlatMonteCarloStats;
 import forge.game.Game;
 import forge.game.GameObject;
 import forge.game.card.Card;
+import forge.game.card.CounterEnumType;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
@@ -19,7 +20,7 @@ import forge.game.zone.ZoneType;
 /**
  * Tests for "other targets as candidates": for a play with a single target, the Monte Carlo AI also samples aiming it
  * somewhere else than where the heuristics aimed it (the face instead of a creature, the next best creature), on the
- * same side only, so that a burn spell is never tried on the AI's own creature.
+ * usually on the same side, so that a burn spell is never tried on the AI's own creature.
  */
 public class FlatMonteCarloTargetTest extends AITest {
     private static final int LONG_TIMEOUT_MS = 180_000;
@@ -42,6 +43,93 @@ public class FlatMonteCarloTargetTest extends AITest {
     }
 
     // ------------------------------------------------------------------ which targets are offered
+
+    @Test(timeOut = LONG_TIMEOUT_MS)
+    public void millCantripOffersBothPlayerTargetsWhenSafe() {
+        final Game game = newGame();
+        final Player ai = game.getPlayers().get(1);
+        final Player opp = game.getPlayers().get(0);
+        fillLibrary(ai, 40);
+        fillLibrary(opp, 40);
+        final SpellAbility scour = spellOf(addCardToZone("Thought Scour", ai, ZoneType.Hand));
+        scour.setActivatingPlayer(ai);
+        AssertJUnit.assertTrue(FlatMonteCarloPicker.applyTarget(scour, opp));
+        AssertJUnit.assertTrue(FlatMonteCarloPicker.alternativeTargets(ai, scour, 4).contains(ai));
+        AssertJUnit.assertTrue(FlatMonteCarloPicker.applyTarget(scour, ai));
+        AssertJUnit.assertTrue(FlatMonteCarloPicker.alternativeTargets(ai, scour, 4).contains(opp));
+        while (ai.getCardsIn(ZoneType.Library).size() > 12) {
+            ai.getZone(ZoneType.Library).remove(ai.getCardsIn(ZoneType.Library).get(0));
+        }
+        AssertJUnit.assertTrue(FlatMonteCarloPicker.applyTarget(scour, opp));
+        AssertJUnit.assertFalse(FlatMonteCarloPicker.alternativeTargets(ai, scour, 4).contains(ai));
+        fillLibrary(ai, 28);
+        while (opp.getCardsIn(ZoneType.Library).size() > 2) {
+            opp.getZone(ZoneType.Library).remove(opp.getCardsIn(ZoneType.Library).get(0));
+        }
+        AssertJUnit.assertFalse(FlatMonteCarloPicker.alternativeTargets(ai, scour, 4).contains(ai));
+    }
+
+    @Test(timeOut = LONG_TIMEOUT_MS)
+    public void millCantripDoesNotOfferSelfWhenGraveyardIsExiled() {
+        final Game game = newGame();
+        final Player ai = game.getPlayers().get(1);
+        final Player opp = game.getPlayers().get(0);
+        fillLibrary(ai, 40);
+        fillLibrary(opp, 40);
+        final SpellAbility scour = spellOf(addCardToZone("Thought Scour", ai, ZoneType.Hand));
+        scour.setActivatingPlayer(ai);
+        AssertJUnit.assertTrue(FlatMonteCarloPicker.applyTarget(scour, opp));
+        final Card rest = addCard("Rest in Peace", opp);
+        AssertJUnit.assertFalse(FlatMonteCarloPicker.alternativeTargets(ai, scour, 4).contains(ai));
+        opp.getZone(ZoneType.Battlefield).remove(rest);
+        final Card leyline = addCard("Leyline of the Void", opp);
+        AssertJUnit.assertFalse(FlatMonteCarloPicker.alternativeTargets(ai, scour, 4).contains(ai));
+        final Card escape = addCardToZone("Sleep of the Dead", opp, ZoneType.Graveyard);
+        AssertJUnit.assertTrue(FlatMonteCarloPicker.alternativeTargets(ai, scour, 4).contains(ai));
+        final Card restForBoth = addCard("Rest in Peace", opp);
+        AssertJUnit.assertFalse(FlatMonteCarloPicker.alternativeTargets(ai, scour, 4).contains(ai));
+        opp.getZone(ZoneType.Battlefield).remove(restForBoth);
+        opp.getZone(ZoneType.Graveyard).remove(escape);
+        opp.getZone(ZoneType.Battlefield).remove(leyline);
+        addCard("Leyline of the Void", ai);
+        AssertJUnit.assertTrue(FlatMonteCarloPicker.alternativeTargets(ai, scour, 4).contains(ai));
+    }
+
+    @Test
+    public void millCantripDoesNotOfferSelfIntoLethalLifeLoss() {
+        final Game game = newGame();
+        final Player ai = game.getPlayers().get(1);
+        final Player opp = game.getPlayers().get(0);
+        fillLibrary(ai, 40);
+        fillLibrary(opp, 40);
+        final SpellAbility scour = spellOf(addCardToZone("Thought Scour", ai, ZoneType.Hand));
+        scour.setActivatingPlayer(ai);
+        AssertJUnit.assertTrue(FlatMonteCarloPicker.applyTarget(scour, opp));
+        final Card ascension = addCard("Bloodchief Ascension", opp);
+        ai.setLife(4, null);
+        AssertJUnit.assertTrue(FlatMonteCarloPicker.alternativeTargets(ai, scour, 4).contains(ai));
+        ascension.setCounters(CounterEnumType.QUEST, 3);
+        AssertJUnit.assertFalse(FlatMonteCarloPicker.alternativeTargets(ai, scour, 4).contains(ai));
+        ai.setLife(10, null);
+        AssertJUnit.assertTrue(FlatMonteCarloPicker.alternativeTargets(ai, scour, 4).contains(ai));
+    }
+
+    @Test
+    public void millCantripDoesNotOfferSelfIntoLethalDamage() {
+        final Game game = newGame();
+        final Player ai = game.getPlayers().get(1);
+        final Player opp = game.getPlayers().get(0);
+        fillLibrary(ai, 40);
+        fillLibrary(opp, 40);
+        final SpellAbility scour = spellOf(addCardToZone("Thought Scour", ai, ZoneType.Hand));
+        scour.setActivatingPlayer(ai);
+        AssertJUnit.assertTrue(FlatMonteCarloPicker.applyTarget(scour, opp));
+        addCard("Syr Konrad, the Grim", opp);
+        ai.setLife(3, null);
+        AssertJUnit.assertTrue(FlatMonteCarloPicker.alternativeTargets(ai, scour, 4).contains(ai));
+        ai.setLife(2, null);
+        AssertJUnit.assertFalse(FlatMonteCarloPicker.alternativeTargets(ai, scour, 4).contains(ai));
+    }
 
     @Test(timeOut = LONG_TIMEOUT_MS)
     public void testAlternativesStayOnTheSideTheHeuristicsAimedAt() {
@@ -142,6 +230,88 @@ public class FlatMonteCarloTargetTest extends AITest {
     }
 
     // ------------------------------------------------------------------ what rollouts make of them
+
+    private void checkMillRollout(final boolean ownPayoff, final boolean opponentPayoff, final PlayerChoice expected) {
+        final Game game = newGame();
+        final Player ai = game.getPlayers().get(1);
+        final Player opp = game.getPlayers().get(0);
+        addCard("Island", ai);
+        for (int i = 0; i < 40; i++) {
+            addCardToZone(ownPayoff ? "Counterspell" : "Island", ai, ZoneType.Library);
+            addCardToZone("Island", opp, ZoneType.Library);
+        }
+        if (ownPayoff) {
+            addCardToZone("Tolarian Terror", ai, ZoneType.Hand);
+        }
+        if (opponentPayoff) {
+            addCardToZone("Sleep of the Dead", opp, ZoneType.Graveyard);
+            addCardToZone("Island", opp, ZoneType.Graveyard);
+            addCardToZone("Island", opp, ZoneType.Graveyard);
+        }
+        final SpellAbility scour = spellOf(addCardToZone("Thought Scour", ai, ZoneType.Hand));
+        scour.setActivatingPlayer(ai);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN2, ai);
+        game.getAction().checkStateEffects(true);
+        final FlatMonteCarloPicker.Config cfg = FlatMonteCarloPicker.Config.fromProfile(brainOf(ai), ai);
+        cfg.considerHolding = false;
+        cfg.targetVariants = 2;
+        cfg.budgetNanos = java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
+        cfg.turnBudgetNanos = java.util.concurrent.TimeUnit.SECONDS.toNanos(10);
+        cfg.scaleToDevice = false;
+        final FlatMonteCarloPicker.Result result = FlatMonteCarloPicker.choose(ai, List.of(scour), cfg,
+                p -> SpellApiToAi.Converter.get(p).canPlayWithSubs(ai, p).willingToPlay());
+        AssertJUnit.assertTrue(result.toString(), result.decidedByRollouts && result.rollouts >= 2);
+        AssertJUnit.assertSame(result.toString(), scour, result.choice);
+        AssertJUnit.assertTrue(SpellApiToAi.Converter.get(scour).canPlayWithSubs(ai, scour).willingToPlay());
+        final GameObject actual = result.target == null ? scour.getTargets().getFirstTargetedPlayer() : result.target;
+        AssertJUnit.assertSame(result.toString(), expected == PlayerChoice.SELF ? ai : opp, actual);
+    }
+
+    private enum PlayerChoice { SELF, OPPONENT }
+
+    @Test(timeOut = LONG_TIMEOUT_MS)
+    public void rolloutsPreferSelfMillForTolarianTerror() {
+        checkMillRollout(true, false, PlayerChoice.SELF);
+    }
+
+    @Test(timeOut = LONG_TIMEOUT_MS)
+    public void rolloutsKeepAvoidingVisibleOpponentEscapeFuel() {
+        checkMillRollout(false, true, PlayerChoice.SELF);
+    }
+
+    @Test(timeOut = LONG_TIMEOUT_MS)
+    public void rolloutsMillOpponentWithoutGraveyardPayoffs() {
+        checkMillRollout(false, false, PlayerChoice.OPPONENT);
+    }
+
+    @Test(timeOut = LONG_TIMEOUT_MS)
+    public void rolloutsValueSelfReturningGraveyardCards() {
+        final Game game = newGame();
+        final Player ai = game.getPlayers().get(1);
+        final Player opp = game.getPlayers().get(0);
+        addCard("Island", ai);
+        for (int i = 0; i < 40; i++) {
+            addCardToZone("Arclight Phoenix", ai, ZoneType.Library);
+            addCardToZone("Island", opp, ZoneType.Library);
+        }
+        addCardToZone("Lightning Bolt", ai, ZoneType.Hand);
+        addCardToZone("Shock", ai, ZoneType.Hand);
+        final SpellAbility scour = spellOf(addCardToZone("Thought Scour", ai, ZoneType.Hand));
+        scour.setActivatingPlayer(ai);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN2, ai);
+        game.getAction().checkStateEffects(true);
+        final FlatMonteCarloPicker.Config cfg = FlatMonteCarloPicker.Config.fromProfile(brainOf(ai), ai);
+        cfg.considerHolding = false;
+        cfg.targetVariants = 2;
+        cfg.heuristicBonus = 0;
+        cfg.budgetNanos = java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
+        cfg.turnBudgetNanos = java.util.concurrent.TimeUnit.SECONDS.toNanos(10);
+        cfg.scaleToDevice = false;
+        final FlatMonteCarloPicker.Result result = FlatMonteCarloPicker.choose(ai, List.of(scour), cfg,
+                p -> FlatMonteCarloPicker.applyTarget(p, opp));
+        AssertJUnit.assertTrue(result.toString(), result.decidedByRollouts && result.rollouts >= 2);
+        AssertJUnit.assertSame(result.toString(), ai, result.target);
+    }
 
     /** Opponent at 3 life with a creature on the table: the heuristics' creature target is wrong, the face wins. */
     @Test(timeOut = LONG_TIMEOUT_MS)

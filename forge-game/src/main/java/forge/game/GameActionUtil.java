@@ -453,21 +453,11 @@ public final class GameActionUtil {
         costSources.addAll(game.getCardsIn(ZoneType.STATIC_ABILITIES_SOURCE_ZONES));
         for (final Card ca : costSources) {
             for (final StaticAbility stAb : ca.getStaticAbilities()) {
-                if (!stAb.checkConditions(StaticAbilityMode.OptionalCost)) {
+                final Cost cost = getOptionalStaticCost(stAb, source, sa);
+                if (cost == null) {
                     continue;
                 }
 
-                if (!stAb.matchesValidParam("ValidCard", source)) {
-                    continue;
-                }
-                if (!stAb.matchesValidParam("ValidSA", sa)) {
-                    continue;
-                }
-                if (!stAb.matchesValidParam("Activator", sa.getActivatingPlayer())) {
-                    continue;
-                }
-
-                final Cost cost = new Cost(stAb.getParam("Cost"), false);
                 if (stAb.hasParam("ReduceColor")) {
                     if (stAb.getParam("ReduceColor").equals("W")) {
                         costs.add(new OptionalCostValue(OptionalCost.ReduceW, cost));
@@ -544,6 +534,17 @@ public final class GameActionUtil {
         }
 
         return costs;
+    }
+
+    /** Parse an applicable optional static cost without changing the spell or game state. */
+    public static Cost getOptionalStaticCost(final StaticAbility ability, final Card source, final SpellAbility sa) {
+        if (!ability.checkConditions(StaticAbilityMode.OptionalCost)
+                || !ability.matchesValidParam("ValidCard", source)
+                || !ability.matchesValidParam("ValidSA", sa)
+                || !ability.matchesValidParam("Activator", sa.getActivatingPlayer())) {
+            return null;
+        }
+        return new Cost(ability.getParam("Cost"), false);
     }
 
     public static SpellAbility addOptionalCosts(final SpellAbility sa, List<OptionalCostValue> list) {

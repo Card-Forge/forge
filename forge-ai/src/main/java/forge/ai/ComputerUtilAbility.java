@@ -31,6 +31,7 @@ import forge.game.keyword.Keyword;
 import forge.game.mana.ManaCostBeingPaid;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
+import forge.game.replacement.ReplacementEffect;
 import forge.game.spellability.OptionalCost;
 import forge.game.spellability.OptionalCostValue;
 import forge.game.spellability.SpellAbility;
@@ -46,6 +47,56 @@ import forge.util.ComparatorUtil;
 import forge.util.IterableUtil;
 
 public class ComputerUtilAbility {
+    /** Keywords that let a card be used from the graveyard. */
+    public static boolean hasGraveyardReuseKeyword(final Card card) {
+        return card.hasKeyword(Keyword.DREDGE) || card.hasKeyword(Keyword.FLASHBACK)
+                || card.hasKeyword(Keyword.UNEARTH) || card.hasKeyword(Keyword.ESCAPE)
+                || card.hasKeyword(Keyword.JUMP_START) || card.hasKeyword(Keyword.RETRACE)
+                || card.hasKeyword(Keyword.AFTERMATH) || card.hasKeyword(Keyword.ENCORE)
+                || card.hasKeyword(Keyword.EMBALM) || card.hasKeyword(Keyword.ETERNALIZE)
+                || card.hasKeyword(Keyword.DISTURB);
+    }
+
+    /** Broad classification; callers must separately determine whether an ability is useful. */
+    public static boolean worksFromGraveyard(final Card card) {
+        if (card == null || card.isLand()) {
+            return false;
+        }
+        if (hasGraveyardReuseKeyword(card)) {
+            return true;
+        }
+        for (Trigger trigger : card.getTriggers()) {
+            if (trigger.getActiveZone() != null && trigger.getActiveZone().contains(ZoneType.Graveyard)) {
+                return true;
+            }
+        }
+        for (ReplacementEffect effect : card.getReplacementEffects()) {
+            if (effect.getActiveZone() != null && effect.getActiveZone().contains(ZoneType.Graveyard)) {
+                return true;
+            }
+        }
+        for (StaticAbility ability : card.getStaticAbilities()) {
+            if (ability.getActiveZone() != null && ability.getActiveZone().contains(ZoneType.Graveyard)) {
+                return true;
+            }
+        }
+        for (SpellAbility ability : card.getSpellAbilities()) {
+            if (ability.isActivatedAbility() && ability.getRestrictions() != null
+                    && ability.getRestrictions().getZone() == ZoneType.Graveyard) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Whether this ability moves cards between the specified zones. */
+    public static boolean isZoneChange(final SpellAbility ability, final ZoneType origin, final ZoneType destination) {
+        return ability.getApi() == ApiType.ChangeZone && ability.hasParam("Origin")
+                && !"All".equals(ability.getParam("Origin"))
+                && ZoneType.listValueOf(ability.getParam("Origin")).contains(origin)
+                && destination.name().equals(ability.getParam("Destination"));
+    }
+
     public static CardCollection getAvailableLandsToPlay(final Game game, final Player player) {
         if (!game.getStack().isEmpty() || !game.getPhaseHandler().getPhase().isMain()) {
             return null;
