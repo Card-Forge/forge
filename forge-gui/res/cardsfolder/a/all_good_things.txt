@@ -1,4 +1,4 @@
-Name:All Good Things . . .
+Name:All Good Things...
 ManaCost:3 G U
 Types:Enchantment Saga
 K:Chapter:4:DBDraw,DBDraw,DBDraw,DBGainLife
