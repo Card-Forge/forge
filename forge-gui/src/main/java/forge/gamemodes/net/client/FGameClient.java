@@ -307,8 +307,6 @@ public class FGameClient implements IToServer, IHasForgeLog {
     }
 
     void setGameControllers(final Iterable<PlayerView> myPlayers) {
-        // A client that takes back a parked seat gets its match without a lobby update
-        seated = true;
         for (final PlayerView p : myPlayers) {
             NetGameController controller = new NetGameController(this);
             clientGui.setOriginalGameController(p, controller);
@@ -329,7 +327,7 @@ public class FGameClient implements IToServer, IHasForgeLog {
      * True when {@code c} is the channel currently considered live by this
      * client. Used by handlers to filter out late callbacks arriving on a
      * channel that's been closed and replaced during reconnect — without this
-     * gate, a buffered {@code setGameView} on the dying channel would flip
+     * gate, a buffered lobby update on the dying channel would flip
      * state to {@code CONNECTED} even though no real reconnect has happened.
      */
     boolean isActiveChannel(final Channel c) {
@@ -523,14 +521,12 @@ public class FGameClient implements IToServer, IHasForgeLog {
                 return;
             }
             if (msg instanceof LobbyUpdateEvent event) {
-                // Suppress lobby UI updates while reconnecting so the lobby screen doesn't flash
-                // back over the in-game UI; the resume payload (setGameView) is what tells us
-                // we're back in the match. Seat-lost is signaled explicitly via SeatLostEvent.
-                if (isActiveChannel(ctx.channel()) && getReconnectState() == ReconnectState.RECONNECTING) {
-                    return;
-                }
                 if (event.getSlot() >= 0) {
                     seated = true;
+                    // The server sends lobby updates only to seated clients, so the reconnect has succeeded
+                    if (isActiveChannel(ctx.channel())) {
+                        onResumeResponseReceived();
+                    }
                 }
                 for (final ILobbyListener listener : lobbyListeners) {
                     listener.update(event.getState(), event.getSlot());
