@@ -123,11 +123,11 @@ public abstract class GameProtocolHandler<T> extends ChannelInboundHandlerAdapte
                 }
             };
 
-            dispatch(protocolMethod, toRun);
+            dispatch(ctx, protocolMethod, toRun);
         }
     }
 
-    protected void dispatch(final ProtocolMethod protocolMethod, final Runnable toRun) {
+    protected void dispatch(final ChannelHandlerContext ctx, final ProtocolMethod protocolMethod, final Runnable toRun) {
         if (shouldDispatchToGuiThread(protocolMethod)) {
             FThreads.invokeInEdtNowOrLater(toRun);
         } else {
