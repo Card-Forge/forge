@@ -31,7 +31,7 @@ Replace=.20F Land:fromSheet("BLB fullart")+
 Base=Common:fromSheet("BLB cards")
 # I don't know about these numbers, so i'm just copying them from MH3
 Replace=.417F Uncommon:fromSheet("BLB cards")
-Replace=.012F RareMythic:fromSheet("BLB cards")
+Replace=0.12F RareMythic:fromSheet("BLB cards")
 
 [cards]
 1 C Banishing Light @Zoltan Boros
