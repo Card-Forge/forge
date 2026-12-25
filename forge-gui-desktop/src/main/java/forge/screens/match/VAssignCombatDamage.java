@@ -74,7 +74,6 @@ public class VAssignCombatDamage {
 
     private boolean attackerHasDeathtouch = false;
     private boolean attackerHasDivideDamage = false; // Creatures with this can assign to defender
-    private boolean attackerHasTrample = false;
     private boolean attackerHasInfect = false;
     private boolean overrideCombatantOrder = false;
     private boolean skip = false;
@@ -162,7 +161,6 @@ public class VAssignCombatDamage {
         defender = defender0;
         attackerHasDeathtouch = attacker.getCurrentState().hasDeathtouch();
         attackerHasInfect = attacker.getCurrentState().hasInfect();
-        attackerHasTrample = defender != null && attacker.getCurrentState().hasTrample();
         attackerHasDivideDamage = attacker.getCurrentState().hasDivideDamage();
         overrideCombatantOrder = overrideOrder;
 
@@ -185,7 +183,7 @@ public class VAssignCombatDamage {
         // Defenders area
         final JPanel pnlDefenders = new JPanel();
         pnlDefenders.setOpaque(false);
-        int cols = attackerHasTrample || (attackerHasDivideDamage && overrideCombatantOrder) ? blockers.size() + 1 : blockers.size();
+        int cols = defender != null ? blockers.size() + 1 : blockers.size();
         final String wrap = "wrap " + cols;
         pnlDefenders.setLayout(new MigLayout("insets 0, gap 0, ax center, " + wrap));
 
@@ -199,7 +197,7 @@ public class VAssignCombatDamage {
             addPanelForDefender(pnlDefenders, c);
         }
 
-        if (attackerHasTrample || (attackerHasDivideDamage && overrideCombatantOrder)) {
+        if (defender != null) {
             final DamageTarget dt = new DamageTarget(null, new FLabel.Builder().text("0").fontSize(18).fontAlign(SwingConstants.CENTER).build());
             damage.put(null, dt);
             defenders.add(dt);
