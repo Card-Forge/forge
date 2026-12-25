@@ -170,6 +170,9 @@ public final class CMatchUI
 
     private FCollectionView<PlayerView> sortedPlayers;
     private final Map<String, String> avatarImages = new HashMap<>();
+    // Hand views are rebuilt whenever the match screen is shown again, so the dragged order lives here
+    private final Map<PlayerView, List<CardView>> handOrders = new HashMap<>();
+    private int handOrdersGameId = -1;
     private boolean allHands;
     private boolean showOverlay = true;
     private JPopupMenu openAbilityMenu;
@@ -232,6 +235,11 @@ public final class CMatchUI
         super.setGameView(gameView0);
         gameView0 = getGameView(); //ensure updated game view used for below logic
         if (gameView0 == null) { return; }
+        // Card ids restart with each game
+        if (gameView0.getId() != handOrdersGameId) {
+            handOrders.clear();
+            handOrdersGameId = gameView0.getId();
+        }
 
         cDetailPicture.setGameView(gameView0);
         screen.setTabCaption(gameView0.getTitle());
@@ -454,6 +462,10 @@ public final class CMatchUI
         registerDocs();
 
         screen.setCloseButtonTooltip(getConcedeCaption() + " Game");
+    }
+
+    public List<CardView> getHandOrder(final PlayerView player) {
+        return handOrders.computeIfAbsent(player, p -> new ArrayList<>());
     }
 
     private void initHandViews() {
