@@ -21,10 +21,13 @@ import forge.game.player.RegisteredPlayer;
 import forge.game.spellability.SpellAbility;
 import forge.game.spellability.SpellAbilityStackInstance;
 import forge.game.staticability.StaticAbility;
+import forge.game.trigger.Trigger;
 import forge.game.trigger.TriggerType;
 import forge.game.zone.PlayerZoneBattlefield;
+import forge.game.zone.Zone;
 import forge.game.zone.ZoneType;
 import forge.item.PaperCard;
+import org.tinylog.Logger;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -127,6 +130,9 @@ public class GameCopier {
             newPlayer.setCommitedCrimeThisTurn(origPlayer.getCommittedCrimeThisTurn());
             newPlayer.setDilemmasFacedThisTurn(origPlayer.getDilemmasFacedThisTurn());
             newPlayer.setLifeStartedThisTurnWith(origPlayer.getLifeStartedThisTurnWith());
+            // setLife above counts as a life gain when the life is over the starting total
+            newPlayer.setLifeGainedTimesThisTurn(origPlayer.getLifeGainedTimesThisTurn());
+            newPlayer.setNumDrawnThisTurn(origPlayer.getNumDrawnThisTurn());
             newPlayer.setDamageReceivedThisTurn(origPlayer.getDamageReceivedThisTurn());
             newPlayer.setLandsPlayedThisTurn(origPlayer.getLandsPlayedThisTurn());
             newPlayer.setCounters(HashMultiset.create(origPlayer.getCounters()));
@@ -143,7 +149,6 @@ public class GameCopier {
             newPlayer.setMaxHandSize(origPlayer.getMaxHandSize());
             newPlayer.setUnlimitedHandSize(origPlayer.isUnlimitedHandSize());
             newPlayer.setCrankCounter(origPlayer.getCrankCounter());
-            // TODO creatureAttackedThisTurn
             for (Mana m : origPlayer.getManaPool()) {
                 newPlayer.getManaPool().addManaNoEvent(m);
             }
@@ -424,6 +429,104 @@ public class GameCopier {
         }
 
         copyLeftThisTurn(newGame, aiPlayer);
+        copyThisTurn(newGame, aiPlayer);
+    }
+
+    /**
+     * What else this turn keeps: the creatures that attacked (raid) and the cards put into each zone and from where
+     * (morbid reads the graveyard's from the battlefield). Their last known information is rebuilt from the copy.
+     */
+    private void copyThisTurn(Game newGame, Player aiPlayer) {
+        for (Player origPlayer : origGame.getPlayers()) {
+            final Player newPlayer = playerMap.get(origPlayer);
+            if (newPlayer == null) {
+                continue;
+            }
+            for (GameEntity defender : origPlayer.getDefendersAttackedThisTurn()) {
+                // a planeswalker or battle that has since left the battlefield: its last known information
+                final GameEntity newDefender = defender instanceof Player p ? playerMap.get(p)
+                        : cardMap.containsKey((Card) defender) ? cardMap.get((Card) defender) : lkiCopy(newGame, (Card) defender, aiPlayer);
+                for (Card lki : origPlayer.getCreaturesAttackedThisTurn(defender)) {
+                    final Card copy = lkiCopy(newGame, lki, aiPlayer);
+                    if (copy != null && newDefender != null) {
+                        newPlayer.copyCreatureAttackedThisTurn(copy, newDefender);
+                    }
+                }
+            }
+            for (ZoneType zone : ZONES) {
+                if (zone == ZoneType.Stack) {
+                    continue;
+                }
+                copyAddedThisTurn(newGame, origPlayer.getZone(zone), newPlayer.getZone(zone), aiPlayer);
+            }
+        }
+        copyAddedThisTurn(newGame, origGame.getStackZone(), newGame.getStackZone(), aiPlayer);
+    }
+
+    private void copyAddedThisTurn(Game newGame, Zone from, Zone to, Player aiPlayer) {
+        if (from == null || to == null) {
+            return;
+        }
+        for (ZoneType origin : ZoneType.values()) {
+            for (Card lki : from.getCardsAddedThisTurn(origin)) {
+                final Card copy = lkiCopy(newGame, lki, aiPlayer);
+                if (copy != null) {
+                    to.addCardAddedThisTurn(origin, copy);
+                }
+            }
+        }
+    }
+
+    /**
+     * {@code lki} in the copy: the card as it was then, not as the card is now. An animated land that died was a
+     * creature (morbid), and a creature that left and came back was another object, with another timestamp (raid
+     * counts it twice). Built in the copy from the card's script, a token's included, then given what {@code lki}
+     * had; like a copied permanent, it shares the original's tables of changed characteristics. Null: none.
+     */
+    private Card lkiCopy(Game newGame, Card lki, Player aiPlayer) {
+        try {
+            final Player owner = playerMap.get(lki.getOwner());
+            if (owner == null) {
+                return null;
+            }
+            final Card copy = CardCopyService.getLKICopy(createCardCopy(newGame, owner, lki, aiPlayer));
+            // the face it showed, a copy effect or face down included
+            copy.getCurrentState().copyFrom(lki.getCurrentState(), true);
+            copy.copyFrom(lki); // changed types, colors, keywords, names and traits
+            copy.updateKeywordsCache();
+            copy.setBasePower(lki.getCurrentPower());
+            copy.setBaseToughness(lki.getCurrentToughness());
+            copy.setLKICMC(lki.getCMC());
+            copy.setCounters(HashMultiset.create(lki.getCounters()));
+            copy.setTapped(lki.isTapped());
+            copy.setGameTimestamp(lki.getGameTimestamp());
+            copy.setLayerTimestamp(lki.getLayerTimestamp());
+            copy.setTurnInZone(lki.getTurnInZone());
+            copy.setLastKnownZone(copyZone(newGame, lki.getLastKnownZone()));
+            // a stolen creature is recorded under who controlled it, not its owner (morbid with YouCtrl)
+            final Player controller = lki.getController() == null ? null : playerMap.get(lki.getController());
+            if (controller != null && !controller.equals(copy.getController())) {
+                copy.setController(controller, copy.getGameTimestamp());
+            }
+            return copy;
+        } catch (final RuntimeException e) {
+            // history is a refinement: a card that cannot be rebuilt is left out, but say so
+            Logger.debug(e, "GameCopier: no last known information for {} ({}), left out of this turn's history",
+                    lki, lki.getId());
+            return null;
+        }
+    }
+
+    /** The copy's zone for a zone of the original game. Null: none. */
+    private Zone copyZone(Game newGame, Zone zone) {
+        if (zone == null) {
+            return null;
+        }
+        if (zone.getZoneType() == ZoneType.Stack) {
+            return newGame.getStackZone();
+        }
+        final Player player = zone.getPlayer() == null ? null : playerMap.get(zone.getPlayer());
+        return player == null ? null : player.getZone(zone.getZoneType());
     }
 
     /**
@@ -434,29 +537,14 @@ public class GameCopier {
         for (int pass = 0; pass < 2; pass++) {
             final List<Card> origList = pass == 0 ? origGame.getLeftBattlefieldThisTurn() : origGame.getLeftGraveyardThisTurn();
             for (Card lki : new ArrayList<>(origList)) {
-                try {
-                    final Card now = origGame.findById(lki.getId());
-                    Card base = now == null ? null : cardMap.get(now);
-                    if (base == null) {
-                        // a token (it ceased to exist): rebuild it from the last known information
-                        final Player owner = playerMap.get(lki.getOwner());
-                        if (owner == null) {
-                            continue;
-                        }
-                        base = createCardCopy(newGame, owner, lki, aiPlayer);
-                    }
-                    final Card copy = CardCopyService.getLKICopy(base);
-                    final Player controller = lki.getController() == null ? null : playerMap.get(lki.getController());
-                    if (controller != null && !controller.equals(copy.getController())) {
-                        copy.setController(controller, copy.getGameTimestamp());
-                    }
-                    if (pass == 0) {
-                        newGame.addLeftBattlefieldThisTurn(copy);
-                    } else {
-                        newGame.addLeftGraveyardThisTurn(copy);
-                    }
-                } catch (final RuntimeException e) {
-                    // history is a refinement: a card that cannot be rebuilt is left out
+                final Card copy = lkiCopy(newGame, lki, aiPlayer);
+                if (copy == null) {
+                    continue;
+                }
+                if (pass == 0) {
+                    newGame.addLeftBattlefieldThisTurn(copy);
+                } else {
+                    newGame.addLeftGraveyardThisTurn(copy);
                 }
             }
         }
@@ -587,17 +675,28 @@ public class GameCopier {
             if (c.isSuspected()) {
                 newCard.setSuspected(true);
             }
-            if (c.isPlaneswalker()) {
-                for (SpellAbility sa : c.getAllSpellAbilities()) {
-                    int active = sa.getActivationsThisTurn();
-                    if (sa.isPwAbility() && active > 0) {
-                        SpellAbility newSa = findSAInCard(sa, newCard);
-                        if (newSa != null) {
-                            for (int i = 0; i < active; i++) {
-                                newCard.addAbilityActivated(newSa);
-                            }
-                        }
-                    }
+            // activations this turn and this game: "activate only once each turn", "only once" (GameActivationLimit)
+            for (SpellAbility sa : c.getAllSpellAbilities()) {
+                final int thisTurn = sa.getActivationsThisTurn();
+                final int thisGame = sa.getActivationsThisGame();
+                if (thisTurn > 0 || thisGame > 0) {
+                    copyActivations(newCard, findSAInCard(sa, newCard), thisTurn, thisGame);
+                }
+            }
+            // A trigger's count ("This ability triggers only once") is kept under its own ability, which is not among
+            // the card's spell abilities. The copy is built from the same script, so its trigger in the same place is
+            // the same one.
+            final List<Trigger> triggers = Lists.newArrayList(c.getTriggers());
+            final List<Trigger> newTriggers = Lists.newArrayList(newCard.getTriggers());
+            for (int i = 0; i < triggers.size() && i < newTriggers.size(); i++) {
+                final Trigger t = triggers.get(i);
+                if (t.getOverridingAbility() == null || !t.getMapParams().equals(newTriggers.get(i).getMapParams())) {
+                    continue;
+                }
+                final int thisTurn = t.getActivationsThisTurn();
+                final int thisGame = t.getActivationsThisGame();
+                if (thisTurn > 0 || thisGame > 0) {
+                    copyActivations(newCard, newTriggers.get(i).ensureAbility(), thisTurn, thisGame);
                 }
             }
 
@@ -650,10 +749,34 @@ public class GameCopier {
         } else {
             zoneOwner.getZone(zone).add(newCard);
         }
+        // the zone set it to this turn
+        newCard.setTurnInZone(c.getTurnInZone());
+    }
+
+    private static void copyActivations(Card newCard, SpellAbility newSa, int thisTurn, int thisGame) {
+        if (newSa == null) {
+            return;
+        }
+        for (int i = 0; i < thisTurn; i++) {
+            newCard.addAbilityActivated(newSa);
+        }
+        for (int i = thisTurn; i < thisGame; i++) {
+            newCard.getAbilityActivatedThisGame().add(newSa);
+        }
     }
 
     private static SpellAbility findSAInCard(SpellAbility sa, Card c) {
-        String saDesc = sa.getDescription();
+        final String saDesc = sa.getDescription();
+        // two abilities of a card can share a description, cost included (Skyblade's Boon): the copy is built from the
+        // same script, so the ability in the same place is the same one
+        final Card host = sa.getHostCard();
+        if (host != null) {
+            final int index = host.getAllSpellAbilities().indexOf(sa);
+            final List<SpellAbility> all = Lists.newArrayList(c.getAllSpellAbilities());
+            if (index >= 0 && index < all.size() && saDesc.equals(all.get(index).getDescription())) {
+                return all.get(index);
+            }
+        }
         for (SpellAbility cardSa : c.getAllSpellAbilities()) {
             if (saDesc.equals(cardSa.getDescription())) {
                 return cardSa;
