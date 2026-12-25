@@ -219,6 +219,23 @@ public class TwoHeadedGiantTest extends AITest {
         assertTrue(a1.hasLost() && a2.hasLost(), "the team survived 21 commander damage");
     }
 
+    /** Fails if the AI does not block a commander about to deal lethal commander damage to its teammate (CR 805.10d). */
+    @Test
+    public void theAiBlocksALethalCommanderForItsTeammate() {
+        Game game = teamGame(true, GameType.Commander);
+        Player a1 = game.getPlayers().get(0), b1 = game.getPlayers().get(2), b2 = game.getPlayers().get(3);
+        Card commander = addCard("Craw Wurm", a1);
+        commander.setCommander(true);
+        b2.addDamageAfterPrevention(15, commander, null, true, new GameEntityCounterTable());
+        Card blocker = addCard("Grizzly Bears", b1);
+
+        Combat combat = new Combat(a1);
+        combat.addAttacker(commander, b2);
+        ((PlayerControllerAi) b1.getController()).getAi().declareBlockersFor(b1, combat);
+
+        assertTrue(combat.getBlockers(commander).contains(blocker), "the team was left to die to commander damage");
+    }
+
     /** Fails if a teammate's Platinum Angel keeps the team in the game after one player concedes (CR 810.8b). */
     @Test
     public void aConcessionTakesTheTeamOut() {
