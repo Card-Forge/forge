@@ -26,6 +26,7 @@ import forge.card.mana.IParserManaCost;
 import forge.card.mana.ManaAtom;
 import forge.card.mana.ManaCost;
 import forge.card.mana.ManaCostShard;
+import forge.game.spellability.AbilityManaPart;
 import forge.util.IterableUtil;
 import org.apache.commons.lang3.StringUtils;
 
@@ -445,6 +446,11 @@ public class ManaCostBeingPaid {
      * @return a boolean.
      */
     public final boolean ai_payMana(final String mana, final ManaPool pool) {
+        return ai_payMana(mana, pool, null);
+    }
+
+    /** The same with mana that {@code source} makes: some can't pay generic costs (Jegantha, the Wellspring). */
+    public final boolean ai_payMana(final String mana, final ManaPool pool, final AbilityManaPart source) {
         final byte colorMask = ManaAtom.fromName(mana);
         if (!this.isAnyPartPayableWith(colorMask, pool)) {
             //System.out.println("ManaCost : addMana() error, mana not needed - " + mana);
@@ -455,6 +461,9 @@ public class ManaCostBeingPaid {
         Predicate<ManaCostShard> predCanBePaid = ms -> {
             // Check Colored X and see if the color is already used
             if (ms == ManaCostShard.COLORED_X && !canColoredXShardBePaidByColor(MagicColor.toShortString(colorMask), xManaCostPaidByColor)) {
+                return false;
+            }
+            if (source != null && !source.meetsManaShardRestrictions(ms, colorMask)) {
                 return false;
             }
             return pool.canPayForShardWithColor(ms, colorMask);
