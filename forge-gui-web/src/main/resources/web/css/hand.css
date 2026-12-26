@@ -32,9 +32,13 @@
   background: var(--owner-tint); color: #0b0e14; font-size: calc(var(--hand-w) * 0.09); font-weight: 800; text-align: center;
   line-height: 1.15; overflow-wrap: anywhere; box-shadow: 0 1px 4px #000a; }
 #hand .card.foreign .owned-by small { display: block; font-size: .78em; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; opacity: .8; }
-#hand .card { flex: none; transform: translateY(var(--drop, 0px)) rotate(var(--tilt, 0deg)); transform-origin: 50% 100%; transition: transform .2s cubic-bezier(.2, .8, .2, 1), filter .3s ease; }
+#hand .card { flex: none; transform: translateY(var(--drop, 0px)) rotate(var(--tilt, 0deg)); transform-origin: 50% 100%;
+  transition: transform .2s cubic-bezier(.2, .8, .2, 1), translate .2s cubic-bezier(.2, .8, .2, 1), filter .3s ease; }
 /* Flat cards with a gap between them cast no shadow onto the card before */
 #hand.apart .card + .card { --lift: 0 3px 12px #0009; }
+/* A card dragged to be played follows the pointer at once. It lights up once letting go would play it (hand.ts) */
+#match #hand .card.dragged { z-index: 5; transition: filter .3s ease; --lift: 0 18px 30px #000c; }
+#match #hand .card.dragged.releasing { filter: brightness(1.12); --lift: 0 0 0 2px var(--playable, #66ccff), 0 0 22px var(--playable, #66ccff), 0 18px 30px #000c; }
 /* The cog that opens the hand's settings. It shows while the pointer is anywhere in the hand's row, which includes the cog's place */
 #hand-cog { position: fixed; z-index: 31; display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border-radius: 50%;
   background: color-mix(in srgb, var(--surface-2) 25%, transparent); color: color-mix(in srgb, var(--text) 25%, transparent); box-shadow: 0 2px 8px #0008;
@@ -44,7 +48,7 @@
 #hand-cog:is(:hover, [aria-expanded="true"]) { background: var(--surface-3); color: #fff; border-color: var(--line-bright); }
 /* Without a mouse there is no hover to show it */
 @media (hover: none) { #hand-cog { visibility: visible; opacity: 1; } }
-#match.opening #hand-cog { display: none; }
+:is(#match.opening, body.dragging-card) #hand-cog { display: none; }
 /* The opening hand is laid out large and flat over the middle of the board, in the opening panel's middle row (opening.ts, board.css) */
 #match { --open-w: min(120px, calc((100vw - var(--side-w) - 160px) / 8)); }
 #match.opening #hand { position: fixed; z-index: 69; left: 0; right: calc(var(--side-w) + 16px); top: 50%; translate: 0 -50%; height: auto; margin: 0; padding: 0; gap: 12px;

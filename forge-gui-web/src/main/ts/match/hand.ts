@@ -3,6 +3,8 @@
 import { commandKind } from './command';
 import { reconcile } from './reconcile';
 import { createCard, updateCard, type CardClick } from './cards';
+import { DRAG_PX, trackDrag } from '../press';
+import { hoverCard } from '../preview';
 import { ICONS, iconSvg } from '../icons';
 import { deref, derefAll, game, isLocal, players, stateOf, zone, type Model } from '../model';
 import { isPortrait } from '../form';
@@ -162,7 +164,13 @@ export function renderHand(model: Model, player: PlayerView | undefined, select:
   // The hand's list can be behind its cards. A card being cast is already on the stack and hidden while the list still holds it
   const held = zone(model, player, 'Hand').filter(c => !c.Zone || c.Zone === 'Hand');
   const cards = [...handOrder(model, others), ...handOrder(model, held)];
-  reconcile(root, cards, c => c.$key, () => createCard(select), (el, c) => {
+  reconcile(root, cards, c => c.$key, () => {
+    const el = createCard(select);
+    el.addEventListener('pointerdown', e => dragToPlay(e, el, root, select));
+    return el;
+  }, (el, c) => {
+    // A card let go to be played stays where it was dropped until the next board moves it to the stack or puts it back
+    if (!el.classList.contains('dragged')) el.style.translate = '';
     updateCard(el, model, c);
     const source = elsewhere.get(c.$key);
     el.classList.toggle('elsewhere', source !== undefined);
@@ -230,6 +238,39 @@ function placeCog(root: HTMLElement): void {
   const left = hand.left + card.offsetLeft - root.offsetLeft - lean - cog.offsetWidth - 18;
   cog.style.left = `${left}px`;
   cog.style.top = `${top}px`;
+}
+
+/** A card the player may cast can be dragged up out of the hand. Let go above the hand, it is played as a click would play it. */
+function dragToPlay(e: PointerEvent, el: HTMLElement, root: HTMLElement, select: CardClick): void {
+  // A finger's press is a tap or a long press. A pen's drag can be taken by the browser as a pan, which cancels it
+  if (e.button !== 0 || e.pointerType !== 'mouse' || isPortrait() || byId('match').classList.contains('opening')) return;
+  const x0 = e.clientX;
+  const y0 = e.clientY;
+  // The card is played once the pointer is half a card above the top of the hand
+  const line = root.getBoundingClientRect().top - el.offsetHeight / 2;
+  trackDrag(e, DRAG_PX, {
+    start: () => {
+      if (!el.classList.contains('playable') && !el.classList.contains('auto-tap')) return false;
+      hoverCard(null);
+      el.classList.add('dragged');
+      document.body.classList.add('dragging-card');
+      return true;
+    },
+    move: ev => {
+      el.style.translate = `${ev.clientX - x0}px ${ev.clientY - y0}px`;
+      el.classList.toggle('releasing', ev.clientY < line);
+    },
+    end: (ev, dragged) => {
+      if (!dragged) return;
+      el.classList.remove('dragged', 'releasing');
+      document.body.classList.remove('dragging-card');
+      if (ev.type !== 'pointercancel' && ev.clientY < line) {
+        select(el, false, ev);
+      } else {
+        el.style.translate = '';
+      }
+    },
+  });
 }
 
 /** Lays a hand's cards out to fit the element's width, as a fan or flat side by side. */
