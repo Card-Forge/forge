@@ -13,6 +13,7 @@ import forge.card.mana.ManaCost;
 import forge.card.mana.ManaCostShard;
 import forge.game.*;
 import forge.game.ability.AbilityFactory.AbilityRecordType;
+import forge.game.ability.effects.CharmEffect;
 import forge.game.card.*;
 import forge.game.card.sticker.AppliedSticker;
 import forge.game.card.sticker.Sticker;
@@ -1795,12 +1796,7 @@ public class AbilityUtils implements IHasForgeParams {
                 }
                 // Count$NumTimesChoseMode
                 if (sq[0].startsWith("NumTimesChoseMode")) {
-                    int amount = 0;
-                    SpellAbility tail = sa.getTailAbility();
-                    if (tail.hasSVar("CharmOrder")) {
-                        amount = tail.getSVarInt("CharmOrder");
-                    }
-                    return doXMath(amount, expr, c, ctb);
+                    return doXMath(CharmEffect.countChosenModes(sa), expr, c, ctb);
                 }
                 // Count$ManaColorsPaid
                 if (sq[0].equals("ManaColorsPaid")) {
