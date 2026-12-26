@@ -715,6 +715,11 @@ public class AbilityUtils implements IHasForgeParams {
                 }
                 else {
                     list = getPaidCards(sa, calcX[0]);
+                    if (list == null) {
+                        // nothing was paid with: a count of 0, what the card adds to it still counts
+                        // (Devouring Rage without a Spirit: Sacrificed$Amount/Plus.1)
+                        list = new CardCollection();
+                    }
                 }
                 if (list != null) {
                     // there could be null inside!
