@@ -81,6 +81,57 @@ public class CostExile extends CostPartWithList {
         this.zoneRestriction = zoneMode;
     }
 
+    private static final String TYPES_AMONG = "+withTypesGE";
+
+    /** How many card types the exiled cards have among them at least (Nethergoyf's escape), 0 if the cost doesn't ask. */
+    public final int getTypesAmong() {
+        return getType().contains(TYPES_AMONG) ? Integer.parseInt(getType().split("withTypesGE")[1]) : 0;
+    }
+
+    /** What each exiled card is, without what they are together ({@link #getTypesAmong}). */
+    public final String getTypeOfEach() {
+        final int i = getType().indexOf(TYPES_AMONG);
+        return i < 0 ? getType() : getType().substring(0, i);
+    }
+
+    /**
+     * {@code amount} of the cards with {@code types} card types among them: as few as have them, the first such in the
+     * order given, then the first others. Null if there are none.
+     */
+    public static CardCollection withTypesAmong(final CardCollectionView list, final int amount, final int types) {
+        if (list.size() < amount) {
+            return null;
+        }
+        for (int n = 0; n <= Math.min(amount, types); n++) {
+            final CardCollection chosen = withTypesAmong(list, 0, n, types, new CardCollection());
+            if (chosen != null) {
+                for (final Card c : list) {
+                    if (chosen.size() < amount) {
+                        chosen.add(c); // (each card once)
+                    }
+                }
+                return chosen;
+            }
+        }
+        return null;
+    }
+
+    private static CardCollection withTypesAmong(final CardCollectionView list, final int from, final int n, final int types,
+            final CardCollection chosen) {
+        if (n == 0) {
+            return AbilityUtils.countCardTypesFromList(chosen, false) >= types ? chosen : null;
+        }
+        for (int i = from; i <= list.size() - n; i++) {
+            final CardCollection more = new CardCollection(chosen);
+            more.add(list.get(i));
+            final CardCollection found = withTypesAmong(list, i + 1, n - 1, types, more);
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
+    }
+
     @Override
     public Integer getMaxAmountX(SpellAbility ability, Player payer, final boolean effect) {
         final Card source = ability.getHostCard();
@@ -93,7 +144,7 @@ public class CostExile extends CostPartWithList {
             typeList = payer.getCardsIn(this.from);
         }
 
-        typeList = CardLists.getValidCards(typeList, getType().split(";"), payer, source, ability);
+        typeList = CardLists.getValidCards(typeList, getTypeOfEach().split(";"), payer, source, ability);
 
         return typeList.size();
     }
@@ -212,19 +263,20 @@ public class CostExile extends CostPartWithList {
             type = TextUtil.fastReplace(type, "+withSharedCardType", "");
         }
 
-        int nTypes = -1;
-        if (type.contains("+withTypesGE")) {
-            String num = type.split("withTypesGE")[1];
-            type = TextUtil.fastReplace(type, TextUtil.concatNoSpace("+withTypesGE", num), "");
-            nTypes = Integer.parseInt(num);
+        final int nTypes = getTypesAmong();
+        if (nTypes > 0) {
+            type = getTypeOfEach();
         }
 
         if (!type.contains("X") || ability.getXManaCostPaid() != null) {
             list = CardLists.getValidCards(list, type.split(";"), payer, source, ability);
         }
 
-        if (nTypes > -1 && AbilityUtils.countCardTypesFromList(list, false) < nTypes) {
-            return false;
+        if (nTypes > 0) {
+            // (X not announced yet: some X may do; else X cards must have the types among them)
+            return "X".equals(getAmount()) && ability.getXManaCostPaid() == null
+                    ? AbilityUtils.countCardTypesFromList(list, false) >= nTypes
+                    : withTypesAmong(list, getAbilityAmount(ability), nTypes) != null;
         }
 
         if (totalCMC || totalCMCgreater) {
