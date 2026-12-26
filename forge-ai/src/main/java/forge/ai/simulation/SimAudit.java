@@ -107,6 +107,23 @@ public final class SimAudit {
         }
     }
 
+    /** The first few places of Forge code that an exception passed through, with the cause's own when there is one. */
+    private static String placeOf(final Throwable e) {
+        final StringBuilder where = new StringBuilder();
+        Throwable t = e;
+        while (t.getCause() != null && t.getCause() != t) {
+            t = t.getCause();
+        }
+        int frames = 0;
+        for (final StackTraceElement frame : t.getStackTrace()) {
+            if (frame.getClassName().startsWith("forge.") && frames++ < 6) {
+                where.append(frames == 1 ? " at " : " < ").append(frame.getClassName().substring(frame.getClassName().lastIndexOf('.') + 1))
+                        .append('.').append(frame.getMethodName()).append(':').append(frame.getLineNumber());
+            }
+        }
+        return where.toString();
+    }
+
     /** Called with the play the AI chose (in the real game): predicts its result in a copy. */
     public static void afterChoice(final Game game, final Player ai, final List<SpellAbility> chosen) {
         PENDING.remove(key(game, ai));
@@ -130,7 +147,7 @@ public final class SimAudit {
             count("play-predicted");
         } catch (final RuntimeException e) {
             count("play-error: " + e.getClass().getSimpleName());
-            example("play-error: " + e.getClass().getSimpleName(), play + " " + e);
+            example("play-error: " + e.getClass().getSimpleName(), play + " " + e + placeOf(e));
         }
     }
 

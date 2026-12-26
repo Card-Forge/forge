@@ -231,6 +231,8 @@ public class GameCopier {
         for (Map.Entry<Card, Card> entry : cardMap.entrySet()) {
             Card origCard = entry.getKey();
             Card c = entry.getValue();
+            // what the card has dealt and attacked: "hexproof as long as it has not dealt damage" is read from it
+            c.getDamageHistory().copyFrom(origCard.getDamageHistory(), lenient::map);
             if (origCard.hasRemembered()) {
                 for (Object o : origCard.getRemembered()) {
                     if (o instanceof GameObject) {
@@ -1479,6 +1481,14 @@ public class GameCopier {
         @Override
         public GameObject map(GameObject o) {
             return find(o);
+        }
+
+        @Override
+        public GameEntity mapIfPresent(final GameEntity e) {
+            if (e instanceof Card && !cardMap.isEmpty() && !cardMap.containsKey(e)) {
+                return null;
+            }
+            return map(e);
         }
     }
 

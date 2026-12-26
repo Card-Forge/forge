@@ -252,6 +252,24 @@ public class GameCopierFidelityTest extends AITest {
     }
 
     @Test
+    public void aCreatureThatHasDealtDamageKeepsThatInTheCopy() {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        final Player opp = game.getPlayers().get(0);
+        // "has hexproof if it hasn't dealt damage to any player"
+        final Card palladia = addCard("Palladia-Mors, the Ruiner", ai);
+        palladia.getDamageHistory().registerDamage(3, true, palladia, opp, new java.util.HashMap<>());
+        game.getAction().checkStaticAbilities();
+        AssertJUnit.assertFalse("setup: no hexproof once it has dealt damage", palladia.hasKeyword("Hexproof"));
+
+        final GameCopier copier = new GameCopier(game);
+        final Game copy = copier.makeCopy();
+        AssertJUnit.assertFalse("and none in the copy", copier.find(palladia).hasKeyword("Hexproof"));
+        final List<String> differences = CopyEquivalence.diff(game, copy, copier);
+        AssertJUnit.assertEquals(differences.toString(), 0, differences.size());
+    }
+
+    @Test
     public void anActivatedAbilityOnTheStackIsInTheCopy() {
         final Game game = initAndCreateGame();
         final Player ai = game.getPlayers().get(1);

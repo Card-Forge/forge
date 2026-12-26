@@ -352,6 +352,8 @@ public final class CopyEquivalence {
         f.put("classLevel", String.valueOf(c.getClassLevel()));
         // what the abilities read when they run, with the values that effects changed over the card's own
         f.put("chosenMode", c.getChosenMode());
+        f.put("damageHistory", c.getDamageHistory().getHasdealtDamagetoAny() + "/" + c.getDamageHistory().getHasdealtCombatDamagetoAny()
+                + "/" + c.getDamageHistory().getAttacksThisGame());
         f.put("svars", c.getEffectiveSVars().toString());
         f.put("activations", activations(c));
         return f;
