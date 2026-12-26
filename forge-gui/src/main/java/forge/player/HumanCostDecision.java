@@ -88,8 +88,8 @@ public class HumanCostDecision extends CostDecisionMakerBase {
             if (!mandatory && !controller.confirmPayment(cost, Localizer.getInstance().getMessage("lblDoYouWantDiscardYourHand"), ability)) {
                 return null;
             }
-            if (hand.size() > 1 && ability.getActivatingPlayer() != null) {
-                hand = ability.getActivatingPlayer().getController().orderMoveToZoneList(hand, ZoneType.Graveyard, ability);
+            if (hand.size() > 1) {
+                hand = player.getController().orderMoveToZoneList(hand, ZoneType.Graveyard, ability);
             }
             return PaymentDecision.card(hand);
         }
@@ -103,8 +103,8 @@ public class HumanCostDecision extends CostDecisionMakerBase {
 
         if (discardType.equals("Random")) {
             CardCollectionView randomSubset = new CardCollection(Aggregates.random(hand, c));
-            if (randomSubset.size() > 1 && ability.getActivatingPlayer() != null) {
-                randomSubset = ability.getActivatingPlayer().getController().orderMoveToZoneList(randomSubset, ZoneType.Graveyard, ability);
+            if (randomSubset.size() > 1) {
+                randomSubset = player.getController().orderMoveToZoneList(randomSubset, ZoneType.Graveyard, ability);
             }
             return PaymentDecision.card(randomSubset);
         }
