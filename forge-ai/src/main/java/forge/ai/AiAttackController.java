@@ -89,6 +89,10 @@ public class AiAttackController {
 
     private final Player ai;
     private Player defendingOpponent;
+    // set when only one given creature is being judged, so a change of defender doesn't add the others
+    private Card onlyAttacker;
+    // blockers a caller took out with removeBlocker, which must stay out when the defender changes
+    private final List<Card> removedBlockers = new ArrayList<>();
 
     private int aiAggression = 0; // how aggressive the ai is attack will be depending on circumstances
     private final boolean nextTurn; // include creature that can only attack/block next turn
@@ -135,6 +139,7 @@ public class AiAttackController {
         this.oppList = getOpponentCreatures(defendingOpponent);
         myList = ai.getCreaturesInPlay();
         this.nextTurn = false;
+        this.onlyAttacker = attacker;
         this.attackers = new ArrayList<>();
         if (CombatUtil.canAttack(attacker, defendingOpponent) && !isPointlessAttackOnProtectedPlayer(attacker, defendingOpponent)) {
             attackers.add(attacker);
@@ -148,8 +153,12 @@ public class AiAttackController {
         } else {
             this.oppList = getOpponentCreatures(defendingOpponent);
         }
+        this.oppList.removeAll(removedBlockers);
         this.attackers = new ArrayList<>();
         for (Card c : myList) {
+            if (onlyAttacker != null && c != onlyAttacker) {
+                continue;
+            }
             if (canAttackWrapper(c, defender) && !isPointlessAttackOnProtectedPlayer(c, defender)) {
                 attackers.add(c);
             }
@@ -453,6 +462,7 @@ public class AiAttackController {
     }
 
     public void removeBlocker(Card blocker) {
+        removedBlockers.add(blocker);
         this.oppList.remove(blocker);
         this.blockers.remove(blocker);
     }
@@ -1319,6 +1329,7 @@ public class AiAttackController {
      * @return a {@link forge.game.combat.Combat} object.
      */
     public final int declareAttackers(final Combat combat) {
+        switchToKillableOpponent();
         final int aggression = declareAttackersOn(combat);
         final PlayerCollection others = ai.getOpponents();
         others.remove(defendingOpponent);
@@ -1336,6 +1347,42 @@ public class AiAttackController {
             free = pass.left;
         }
         return aggression;
+    }
+
+    /**
+     * The preferred opponent is picked by threat before anyone checks for lethal, so the AI could send a huge attacker at a
+     * defended player while another opponent with no blockers and little life could be killed. Switch to an opponent the
+     * attackers can kill, if the preferred one can't be; among several, the most threatening.
+     */
+    private void switchToKillableOpponent() {
+        if (defendingOpponent == null || doAssault()) {
+            return;
+        }
+        final Player preferred = defendingOpponent;
+        final List<Card> savedAttackers = attackers;
+        final List<Card> savedBlockers = blockers;
+        final List<Card> savedOppList = oppList;
+        final PlayerCollection killable = new PlayerCollection();
+        for (final Player p : ai.getOpponents()) {
+            if (p == preferred) {
+                continue;
+            }
+            defendingOpponent = p;
+            refreshCombatants(p);
+            if (!attackers.isEmpty() && doAssault()) {
+                killable.add(p);
+            }
+        }
+        if (!killable.isEmpty()) {
+            defendingOpponent = killable.size() == 1 ? killable.getFirst() : choosePreferredDefenderPlayer(ai, true, killable);
+            refreshCombatants(defendingOpponent);
+            return;
+        }
+        // nobody can be killed: put back exactly what the caller set up
+        defendingOpponent = preferred;
+        attackers = savedAttackers;
+        blockers = savedBlockers;
+        oppList = savedOppList;
     }
 
     private int declareAttackersOn(final Combat combat) {
