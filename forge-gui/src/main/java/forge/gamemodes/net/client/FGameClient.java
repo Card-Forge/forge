@@ -427,7 +427,7 @@ public class FGameClient implements IToServer, IHasForgeLog {
         notifyReconnectState(ReconnectState.FAILED, -1, 0);
     }
 
-    void onResumeResponseReceived() {
+    void onSeatConfirmed() {
         synchronized (reconnectLock) {
             if (shuttingDown || reconnectState != ReconnectState.RECONNECTING) return;
             reconnectState = ReconnectState.CONNECTED;
@@ -525,7 +525,7 @@ public class FGameClient implements IToServer, IHasForgeLog {
                     seated = true;
                     // The server sends lobby updates only to seated clients, so the reconnect has succeeded
                     if (isActiveChannel(ctx.channel())) {
-                        onResumeResponseReceived();
+                        onSeatConfirmed();
                     }
                 }
                 for (final ILobbyListener listener : lobbyListeners) {
