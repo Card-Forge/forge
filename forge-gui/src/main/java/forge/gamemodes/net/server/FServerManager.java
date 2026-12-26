@@ -1088,6 +1088,8 @@ public final class FServerManager implements IHasForgeLog, HostingServer.Server 
                     netLog.info("[Reconnect] Channel swapped for {} (slot {})", username, disconnected.getIndex());
 
                     resumeAndResync(disconnected);
+                    // Tells the client it has its seat back, which ends its reconnect
+                    broadcastTo(new LobbyUpdateEvent(localLobby.getData()), disconnected);
 
                     // Draft-side resync: re-send the current pack and clear grace state.
                     // The draft host broadcasts its own reconnect message, so suppress
