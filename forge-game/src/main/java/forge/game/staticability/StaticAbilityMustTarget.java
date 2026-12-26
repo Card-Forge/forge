@@ -22,6 +22,10 @@ public class StaticAbilityMustTarget {
         }
 
         List<Pair<String, ZoneType>> restrictions = getAllRestrictions(spellAbility);
+        // one of them is enough for the whole spell
+        for (SpellAbility part = spellAbility.getParent(); part != null; part = part.getParent()) {
+            removeTargeted(restrictions, part);
+        }
         return applyMustTargetCardAbility(restrictions, targets, spellAbility);
     }
 
@@ -35,23 +39,44 @@ public class StaticAbilityMustTarget {
 
         if (restrictions.isEmpty()) return true;
 
+        // the requirement is on the spell as a whole: one of its parts has to target such a card if any of them can
+        final List<Pair<String, ZoneType>> able = new ArrayList<>();
         SpellAbility currentAbility = spellAbility;
-        boolean usesTargeting = false;
         do {
-            if (currentAbility.usesTargeting() && !currentAbility.hasParam("TargetingPlayer")) {
-                usesTargeting = true;
+            // (not a part that needs no target and got none: not kicked, "up to one", CR 601.2c)
+            if (currentAbility.usesTargeting() && !currentAbility.hasParam("TargetingPlayer")
+                    && (currentAbility.getMinTargets() > 0 || !currentAbility.getTargets().isEmpty())) {
                 // Check if currentAbility can target any MustTarget cards
                 TargetRestrictions tgt = currentAbility.getTargetRestrictions();
                 List<ZoneType> zone = tgt.getZone();
                 List<Card> validCards = CardLists.getValidCards(game.getCardsIn(zone), tgt.getValidTgts(), currentAbility.getActivatingPlayer(), currentAbility.getHostCard(), currentAbility);
                 List<Card> choices = CardLists.getTargetableCards(validCards, currentAbility);
 
-                isRestrictionsMet(restrictions, choices, currentAbility);
+                removeTargeted(restrictions, currentAbility);
+                for (final Pair<String, ZoneType> restriction : restrictions) {
+                    if (satisfies(choices, restriction)) {
+                        able.add(restriction);
+                    }
+                }
             }
             currentAbility = currentAbility.getSubAbility();
         } while (currentAbility != null);
 
-        return !usesTargeting || restrictions.isEmpty();
+        able.retainAll(restrictions);
+        return able.isEmpty();
+    }
+
+    private static void removeTargeted(final List<Pair<String, ZoneType>> restrictions, final SpellAbility spellAbility) {
+        restrictions.removeIf(restriction -> satisfies(spellAbility.getTargets().getTargetCards(), restriction));
+    }
+
+    private static boolean satisfies(final Iterable<Card> cards, final Pair<String, ZoneType> restriction) {
+        for (final Card card : cards) {
+            if (card.getType().hasStringType(restriction.getLeft()) && card.isInZone(restriction.getRight())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static List<Pair<String, ZoneType>> getAllRestrictions(final SpellAbility spellAbility) {
