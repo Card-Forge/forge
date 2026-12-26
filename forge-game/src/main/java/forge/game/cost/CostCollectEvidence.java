@@ -44,7 +44,12 @@ public class CostCollectEvidence extends CostPartWithList {
 
         // This may need to be updated if we get a card like "Cards in graveyards can't be exiled to pay for costs"
 
-        return CardLists.getTotalCMC(CardLists.filter(payer.getCardsIn(ZoneType.Graveyard), CardPredicates.canExiledBy(ability, effect))) >= amount;
+        CardCollection evidence = CardLists.filter(payer.getCardsIn(ZoneType.Graveyard), CardPredicates.canExiledBy(ability, effect));
+        if (ability.isSpell()) {
+            // cast from there, it is on the stack as its cost is paid (CR 601.2a): Detective's Phoenix
+            evidence.remove(ability.getHostCard());
+        }
+        return CardLists.getTotalCMC(evidence) >= amount;
     }
 
     @Override
