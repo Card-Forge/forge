@@ -45,6 +45,7 @@ import forge.game.staticability.StaticAbilityManaConvert;
 import forge.game.staticability.StaticAbilityMode;
 import forge.game.trigger.Trigger;
 import forge.game.trigger.TriggerType;
+import forge.game.trigger.TriggerWaiting;
 import forge.game.zone.Zone;
 import forge.game.zone.ZoneType;
 import forge.util.MyRandom;
@@ -937,6 +938,9 @@ public class ComputerUtilMana {
 
         int testEnergyPool = ai.getCounters(CounterEnumType.ENERGY);
         int testLifeSpent = reservedLife;
+        int lifePaid = 0; // for Phyrexian mana, by a real payment
+        final List<ManaCostShard> paidWithLife = new ArrayList<>();
+        final List<TriggerWaiting> lifeTriggers = new ArrayList<>();
         ManaCostShard toPay = null;
         List<SpellAbility> saExcludeList = new ArrayList<>();
         // the lands that cost life to tap (Manabarbs and its kin): none in nearly every game
@@ -1031,7 +1035,7 @@ public class ComputerUtilMana {
             if (saPayment == null) {
                 boolean lifeInsteadOfBlack = toPay.isBlack() && ai.hasKeyword("PayLifeInsteadOf:B");
                 if ((!toPay.isPhyrexian() && !lifeInsteadOfBlack)
-                        || !canPayLifeForManaShard(ai, sa, phyLifeToPay)) {
+                        || !canPayLifeForManaShard(ai, sa, phyLifeToPay + testLifeSpent)) {
                     // cannot pay
                     break;
                 }
@@ -1051,21 +1055,28 @@ public class ComputerUtilMana {
                 }
 
                 if (toPay.isPhyrexian()) {
-                    cost.payPhyrexian();
+                    cost.decreaseShard(toPay, 1);
+                    paidWithLife.add(toPay);
                     if (!test) {
                         sa.setSpendPhyrexianMana(true);
                     }
                 } else if (lifeInsteadOfBlack) {
                     cost.decreaseShard(ManaCostShard.BLACK, 1);
+                    paidWithLife.add(ManaCostShard.BLACK);
                 }
 
                 if (!test) {
+                    final int lifeBefore = ai.getLife();
+                    final int mark = ai.getGame().getTriggerHandler().getWaitingTriggerCount();
                     ai.payLife(2, sa, false);
+                    lifePaid += lifeBefore - ai.getLife();
+                    lifeTriggers.addAll(ai.getGame().getTriggerHandler().getWaitingTriggersFrom(mark));
                 }
                 continue;
             }
 
-            if (test && saPayment != null && !canPayTestLifeCost(ai, saPayment, testLifeSpent)) {
+            // beside the life that Phyrexian mana takes (CR 119.4)
+            if (test && saPayment != null && !canPayTestLifeCost(ai, saPayment, testLifeSpent + phyLifeToPay - 2)) {
                 saExcludeList.add(saPayment);
                 continue;
             }
@@ -1178,6 +1189,14 @@ public class ComputerUtilMana {
                     unpaid.add(cost);
                 }
             } else {
+                if (lifePaid > 0) {
+                    // CR 734.1: the payment is reversed, with the life paid for mana; nothing triggers on it
+                    ai.takeBackPaidLife(lifePaid);
+                    paidWithLife.forEach(s -> cost.increaseShard(s, 1)); // the Auto button goes on with this cost
+                    ai.getGame().getTriggerHandler().clearWaitingTriggers(lifeTriggers);
+                    sa.setPaidLife(0);
+                    sa.setSpendPhyrexianMana(false);
+                }
                 System.out.println("ComputerUtilMana: payManaCost() cost was not paid for " + sa + " (" +  sa.getHostCard().getName() + "). Didn't find what to pay for " + toPay);
                 if (VetoLog.isEnabled()) {
                     // what the payer could use, for the report: the estimate said yes and the payer did not find it
