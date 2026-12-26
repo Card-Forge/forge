@@ -49,6 +49,11 @@ public class PhasesEffect extends SpellAbilityEffect {
         final boolean phaseInOrOut = sa.hasParam("PhaseInOrOut");
         final boolean wontPhaseInNormal = sa.hasParam("WontPhaseInNormal");
 
+        // CR 610.4c if the event of "phases out until" already happened, nothing phases out
+        if (!checkValidDuration(sa.getParam("Duration"), sa)) {
+            return;
+        }
+
         if (sa.hasParam("AllValid")) {
             if (phaseInOrOut) {
                 tgtCards = game.getCardsIncludePhasingIn(ZoneType.Battlefield);
@@ -128,5 +133,41 @@ public class PhasesEffect extends SpellAbilityEffect {
             runParams.put(AbilityKey.Cards, phasedOut);
             game.getTriggerHandler().runTrigger(TriggerType.PhaseOutAll, runParams, false);
         }
+        if (!phaseInOrOut && !phasedOut.isEmpty() && sa.hasParam("Duration")) {
+            addPhaseInCommand(sa, phasedOut);
+        }
+    }
+
+    /**
+     * CR 610.4 "phases out until ...": when that happens, the cards phase in again. A card that phased in some other
+     * way in between stays out of this, even if it phased out again (CR 610.4a).
+     */
+    private static void addPhaseInCommand(final SpellAbility sa, final CardCollection phasedOut) {
+        final Game game = sa.getHostCard().getGame();
+        final CardCollection waiting = new CardCollection(phasedOut);
+        for (final Card c : phasedOut) {
+            c.addPhaseInCommand(() -> waiting.remove(c));
+        }
+        addUntilCommand(sa, () -> {
+            final CardCollection toPhaseIn = new CardCollection();
+            for (final Card c : waiting) {
+                final Card gameCard = game.getCardState(c, null);
+                if (gameCard == null || !c.equalsWithGameTimestamp(gameCard) || !gameCard.isPhasedOut()) {
+                    continue;
+                }
+                // it waits for this event no longer: if it can't phase in now, it does so in a later untap step
+                gameCard.setWontPhaseInNormal(false);
+                if (!StaticAbilityCantPhase.cantPhaseIn(gameCard)) {
+                    toPhaseIn.add(gameCard);
+                }
+            }
+            for (final Card c : toPhaseIn) {
+                c.phase(false);
+                // won't trigger tap triggers when phase in
+                if (!c.isPhasedOut() && sa.hasParam("Tapped")) {
+                    c.setTapped(true);
+                }
+            }
+        });
     }
 }
