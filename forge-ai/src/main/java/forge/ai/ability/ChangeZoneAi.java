@@ -1213,6 +1213,7 @@ public class ChangeZoneAi extends SpellAbilityAi {
             ComputerUtilCost.setMaxXValue(sa, ai, sa.isTrigger());
         }
         CardCollection list = CardLists.getTargetableCards(game.getCardsIn(origin), sa);
+        targetSpellsOnStack(list, sa);
 
         list = ComputerUtil.filterAITgts(sa, ai, list, true);
 
@@ -1584,12 +1585,35 @@ public class ChangeZoneAi extends SpellAbilityAi {
             }
 
             list.remove(choice);
-            if (sa.canTarget(choice)) {
-                sa.getTargets().add(choice);
+            final GameObject target = spellOrCard(choice);
+            if (sa.canTarget(target)) {
+                sa.getTargets().add(target);
             }
         }
 
         return true;
+    }
+
+    /**
+     * On the stack the target is the spell, as for a human, not its card: a creature card there is not a "Spell" by itself.
+     * The list keeps the cards whose spell can be targeted, and {@link #spellOrCard} gives the target for the one chosen.
+     */
+    private static void targetSpellsOnStack(final CardCollection list, final SpellAbility sa) {
+        if (!sa.getTargetRestrictions().getZone().contains(ZoneType.Stack)) {
+            return;
+        }
+        list.removeIf(c -> c.isInZone(ZoneType.Stack));
+        for (final Card c : sa.getActivatingPlayer().getGame().getCardsIn(ZoneType.Stack)) {
+            final GameObject target = spellOrCard(c);
+            if (target != c && sa.canTarget(target)) {
+                list.add(c);
+            }
+        }
+    }
+
+    private static GameObject spellOrCard(final Card c) {
+        final SpellAbility spell = c.isInZone(ZoneType.Stack) ? c.getGame().getStack().getSpellMatchingHost(c) : null;
+        return spell == null ? c : spell;
     }
 
     /**
@@ -1972,6 +1996,7 @@ public class ChangeZoneAi extends SpellAbilityAi {
         final TargetRestrictions tgt = sa.getTargetRestrictions();
 
         CardCollection list = CardUtil.getValidCardsToTarget(sa);
+        targetSpellsOnStack(list, sa);
 
         if (list.isEmpty()) {
             return false;
@@ -2032,7 +2057,7 @@ public class ChangeZoneAi extends SpellAbilityAi {
             }
 
             list.remove(choice);
-            sa.getTargets().add(choice);
+            sa.getTargets().add(spellOrCard(choice));
         }
 
         return true;

@@ -1,6 +1,6 @@
 Name:Reprieve
 ManaCost:1 W
 Types:Instant
-A:SP$ ChangeZone | ValidTgts$ Card.inZoneStack | TgtZone$ Stack | Origin$ Stack | Destination$ Hand | SubAbility$ DBDraw | SpellDescription$ Return target spell to its owner's hand.
+A:SP$ ChangeZone | ValidTgts$ Card.inZoneStack | TargetType$ Spell | TgtZone$ Stack | Origin$ Stack | Destination$ Hand | SubAbility$ DBDraw | SpellDescription$ Return target spell to its owner's hand.
 SVar:DBDraw:DB$ Draw
 Oracle:Return target spell to its owner's hand.\nDraw a card.
