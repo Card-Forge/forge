@@ -218,7 +218,8 @@ public class RogueIO {
         }
     }
 
-    static void savePacked(final XStream xStream, final Object value, final File target) throws IOException {
+    /** Replaces the target only once the new file is complete. */
+    public static void savePacked(final XStream xStream, final Object value, final File target) throws IOException {
         final Path file = target.toPath();
         Files.createDirectories(file.getParent());
         final Path temp = Files.createTempFile(file.getParent(), "save", ".tmp");
