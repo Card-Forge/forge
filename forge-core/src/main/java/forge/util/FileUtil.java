@@ -129,6 +129,24 @@ public final class FileUtil {
         FileUtil.writeFile(new File(filename), text);
     }
 
+    /** Writes a file whole or not at all, so a write that is cut short leaves the old one. */
+    public static void replaceFile(final File file, final String text) {
+        try {
+            final Path temp = Files.createTempFile(file.toPath().getParent(), "save", ".tmp");
+            try {
+                // Interrupting a thread that writes through a Files stream closes it, which a FileOutputStream does not do
+                try (FileOutputStream out = new FileOutputStream(temp.toFile())) {
+                    out.write(text.getBytes(StandardCharsets.UTF_8));
+                }
+                moveOver(temp, file.toPath());
+            } finally {
+                Files.deleteIfExists(temp);
+            }
+        } catch (final IOException ex) {
+            throw new UncheckedIOException(ex);
+        }
+    }
+
     /** Windows does not replace a file that another program has open; the old file then stays. */
     public static void moveOver(final Path source, final Path target) throws IOException {
         for (int attempt = 1; ; attempt++) {

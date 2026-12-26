@@ -86,6 +86,10 @@ public final class Tournament {
             List<LogLine> results) implements Serializable {
         @Serial
         private static final long serialVersionUID = 1L;
+
+        public Saved named(final String newName) {
+            return new Saved(newName, settings, seed, entrants, humans, seating, results);
+        }
     }
 
     /** The share of weighted results the stronger side wins, as in Quest's draft tournaments. */
@@ -234,6 +238,10 @@ public final class Tournament {
     public synchronized Saved save() {
         final List<LogLine> results = log.stream().filter(l -> l.kind() == LogKind.RESULT && l.decided() != Decided.BYE).collect(Collectors.toList());
         return new Saved(name, settings, seed, seatNames, humans, seating, results);
+    }
+
+    public synchronized void rename(final String newName) {
+        name = newName;
     }
 
     public Settings settings() {
