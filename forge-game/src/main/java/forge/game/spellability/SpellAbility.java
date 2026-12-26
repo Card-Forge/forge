@@ -2519,11 +2519,12 @@ public abstract class SpellAbility extends CardTraitBase implements ISpellAbilit
                 && "You".equals(sa.getParamOrDefault("Defined", ""));
     }
 
+    // (the tables a text shares among its own instructions: a card spliced onto the spell has its own, CR 608.2c)
     public CardDamageTable getDamageMap() {
         if (damageMap != null) {
             return damageMap;
-        } else if (getParent() != null) {
-            return getParent().getDamageMap();
+        } else if (getTextParent() != null) {
+            return getTextParent().getDamageMap();
         }
         return null;
     }
@@ -2531,8 +2532,8 @@ public abstract class SpellAbility extends CardTraitBase implements ISpellAbilit
     public CardDamageTable getPreventMap() {
         if (preventMap != null) {
             return preventMap;
-        } else if (getParent() != null) {
-            return getParent().getPreventMap();
+        } else if (getTextParent() != null) {
+            return getTextParent().getPreventMap();
         }
         return null;
     }
@@ -2540,8 +2541,8 @@ public abstract class SpellAbility extends CardTraitBase implements ISpellAbilit
     public GameEntityCounterTable getCounterTable() {
         if (counterTable != null) {
             return counterTable;
-        } else if (getParent() != null) {
-            return getParent().getCounterTable();
+        } else if (getTextParent() != null) {
+            return getTextParent().getCounterTable();
         }
         return null;
     }
@@ -2549,8 +2550,8 @@ public abstract class SpellAbility extends CardTraitBase implements ISpellAbilit
     public CardZoneTable getChangeZoneTable() {
         if (changeZoneTable != null) {
             return changeZoneTable;
-        } else if (getParent() != null) {
-            return getParent().getChangeZoneTable();
+        } else if (getTextParent() != null) {
+            return getTextParent().getChangeZoneTable();
         }
         return null;
     }
@@ -2558,8 +2559,8 @@ public abstract class SpellAbility extends CardTraitBase implements ISpellAbilit
     public Map<Player, Integer> getLoseLifeMap() {
         if (loseLifeMap != null) {
             return loseLifeMap;
-        } else if (getParent() != null) {
-            return getParent().getLoseLifeMap();
+        } else if (getTextParent() != null) {
+            return getTextParent().getLoseLifeMap();
         }
         return null;
     }
