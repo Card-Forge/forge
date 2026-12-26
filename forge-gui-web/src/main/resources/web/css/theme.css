@@ -126,6 +126,7 @@ button.primary:active:not(:disabled) { box-shadow: none; transform: translateY(1
 .forge-links a { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; color: var(--muted); font-size: 13px; text-decoration: none; }
 .forge-links a:hover { color: var(--text); background: var(--surface-2); }
 .forge-links svg { flex: none; width: 16px; height: 16px; fill: currentColor; }
+.forge-links svg.line { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .forge-links .leaves { margin-left: auto; width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; opacity: .6; }
 /* On the start pages, the two links are shown side by side along the bottom edge */
 .forge-links.foot { position: fixed; left: 0; right: 0; bottom: 16px; z-index: 1; grid-auto-flow: column; justify-content: center; }

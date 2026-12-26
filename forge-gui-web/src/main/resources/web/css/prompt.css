@@ -200,7 +200,8 @@ input.level:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 
 /* The links to Forge's project and players are small, so they do not compete with the settings */
 #options footer .forge-links { grid-auto-flow: column; gap: 2px; margin-left: -8px; }
 #options footer .forge-links a { gap: 6px; padding: 4px 8px; font-size: 12px; }
-#options footer .forge-links svg { width: 14px; height: 14px; fill: currentColor; stroke: none; }
+#options footer .forge-links svg { width: 14px; height: 14px; }
+#options footer .forge-links svg:not(.line) { fill: currentColor; stroke: none; }
 #options footer .forge-links .leaves { display: none; }
 /* Gold marks a choice. The search box has focus whenever the dialog opens, so its focus is shown in grey */
 #options .search:focus { outline: none; border-color: var(--line-bright); }
