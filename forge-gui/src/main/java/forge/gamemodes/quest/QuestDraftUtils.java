@@ -19,9 +19,8 @@ import forge.player.GamePlayerUtil;
 import forge.util.storage.IStorage;
 
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 
 public class QuestDraftUtils {
     public static boolean matchInProgress = false;
@@ -83,17 +82,12 @@ public class QuestDraftUtils {
         final List<Deck> decks = new ArrayList<>();
         decks.add(group.getHumanDeck());
         decks.addAll(group.getAiDecks());
-        return new TournamentDecks(decks);
+        return new TournamentDecks(currentTournament(), GameType.QuestDraft, Set.of(), decks);
     }
 
-    /** The players of a match, with the human first if they are in it. */
     private static List<RegisteredPlayer> players(final TournamentPairing pairing) {
         final QuestEventDraft draft = FModel.getQuest().getAchievements().getCurrentDraft();
-        final List<Integer> entrants = Tournament.entrants(pairing);
-        if (entrants.get(1) == 0) {
-            Collections.reverse(entrants);
-        }
-        return decks().players(draft.getTournament(), entrants, EnumSet.noneOf(GameType.class), entrant -> entrant == 0 ? GamePlayerUtil.getGuiPlayer()
+        return decks().players(pairing, entrant -> entrant == 0 ? GamePlayerUtil.getGuiPlayer()
                 : GamePlayerUtil.createAiPlayer(draft.getAINames()[entrant - 1], draft.getAIIcons()[entrant - 1]));
     }
 
@@ -141,7 +135,7 @@ public class QuestDraftUtils {
 
         final HostedMatch newMatch = GuiBase.getInterface().hostMatch();
         final List<RegisteredPlayer> players = players(nextMatch);
-        newMatch.startMatch(rules, null, players, hasHuman ? players.get(0) : null, GuiBase.getInterface().getNewGuiGame());
+        newMatch.startMatch(rules, null, players, hasHuman ? players.get(Tournament.entrants(nextMatch).indexOf(0)) : null, GuiBase.getInterface().getNewGuiGame());
     }
 
     public static void continueMatches(final IGuiGame gui) {
@@ -177,7 +171,7 @@ public class QuestDraftUtils {
             return false;
         }
 
-        tournament.reportWeighted(next, decks().strengths(tournament));
+        tournament.reportWeighted(next, decks()::strength);
 
         FModel.getQuest().save();
 
