@@ -2082,7 +2082,7 @@ public abstract class SpellAbility extends CardTraitBase implements ISpellAbilit
                 return false;
             }
         } else if (!topSA.isSpell()) {
-            // "target spell or permanent": an ability on the stack is neither, even if its source is a permanent that matches
+            // "target spell": an ability on the stack is not one, even if its source is a spell that matches (a storm trigger)
             return false;
         }
         if (hasParam("TargetsWithControllerProperty")) {

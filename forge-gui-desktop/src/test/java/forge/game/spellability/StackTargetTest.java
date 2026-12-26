@@ -1,5 +1,6 @@
 package forge.game.spellability;
 
+import static org.testng.Assert.assertEquals;
 import static org.testng.Assert.assertFalse;
 import static org.testng.Assert.assertTrue;
 
@@ -7,34 +8,40 @@ import org.testng.annotations.Test;
 
 import forge.ai.AITest;
 import forge.game.Game;
-import forge.game.card.Card;
 import forge.game.player.Player;
 import forge.game.zone.ZoneType;
 
 public class StackTargetTest extends AITest {
+    /** The storm trigger of a spell still on the stack is not a spell: only the spell can be copied or returned. */
     @Test
-    public void aSpellOrPermanentIsNoAbility() {
+    public void aStormTriggerIsNoSpell() {
         final Game game = initAndCreateGame();
         final Player me = game.getPlayers().get(1);
         final Player other = game.getPlayers().get(0);
-        final SpellAbility gust = addCardToZone("Aether Gust", me, ZoneType.Hand).getFirstSpellAbility();
-        final SpellAbility stifle = addCardToZone("Stifle", me, ZoneType.Hand).getFirstSpellAbility();
-        gust.setActivatingPlayer(me);
-        stifle.setActivatingPlayer(me);
+        final SpellAbility rootha = findSAWithPrefix(addCard("Rootha, Mercurial Artist", me), "{2}, Return");
+        final SpellAbility reprieve = addCardToZone("Reprieve", other, ZoneType.Hand).getFirstSpellAbility();
+        final SpellAbility stifle = addCardToZone("Stifle", other, ZoneType.Hand).getFirstSpellAbility();
+        rootha.setActivatingPlayer(me);
+        reprieve.setActivatingPlayer(other);
+        stifle.setActivatingPlayer(other);
 
-        final Card forest = addCard("Forest", other);
-        final SpellAbility untap = findSAWithPrefix(addCard("Arbor Elf", other), "{T}: Untap target Forest");
-        untap.setActivatingPlayer(other);
-        untap.getTargets().add(forest);
-        game.getStack().add(untap);
-        final SpellAbility ability = game.getStack().peekAbility();
-        assertFalse(gust.canTargetSpellAbility(ability), "the ability of a green permanent");
-        assertTrue(stifle.canTargetSpellAbility(ability), "an ability, for a card that says so");
+        final SpellAbility grapeshot = addCardToZone("Grapeshot", me, ZoneType.Hand).getFirstSpellAbility();
+        grapeshot.setActivatingPlayer(me);
+        grapeshot.setHostCard(game.getAction().moveToStack(grapeshot.getHostCard(), grapeshot));
+        grapeshot.getTargets().add(other);
+        game.getTriggerHandler().resetActiveTriggers();
+        game.getStack().add(grapeshot);
+        game.getTriggerHandler().runWaitingTriggers();
+        final SpellAbility spell = game.getStack().peekAbility();
+        game.getStack().addAllTriggeredAbilitiesToStack();
+        final SpellAbility storm = game.getStack().peekAbility();
+        assertEquals(game.getStack().size(), 2);
+        assertTrue(storm.isTrigger());
 
-        final SpellAbility bears = addCardToZone("Grizzly Bears", other, ZoneType.Hand).getFirstSpellAbility();
-        bears.setActivatingPlayer(other);
-        bears.setHostCard(game.getAction().moveToStack(bears.getHostCard(), bears));
-        game.getStack().add(bears);
-        assertTrue(gust.canTargetSpellAbility(game.getStack().peekAbility()), "a green spell");
+        assertTrue(rootha.canTargetSpellAbility(spell));
+        assertTrue(reprieve.canTargetSpellAbility(spell));
+        assertFalse(rootha.canTargetSpellAbility(storm), "copy target instant or sorcery spell");
+        assertFalse(reprieve.canTargetSpellAbility(storm), "return target spell");
+        assertTrue(stifle.canTargetSpellAbility(storm));
     }
 }
