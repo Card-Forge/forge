@@ -9,6 +9,7 @@ import org.testng.AssertJUnit;
 import org.testng.annotations.Test;
 
 import forge.ai.simulation.CopyEquivalence;
+import forge.ai.simulation.FlatMonteCarloPicker;
 import forge.ai.simulation.GameCopier;
 import forge.game.Game;
 import forge.game.ability.AbilityFactory;
@@ -211,6 +212,24 @@ public class GameCopierFidelityTest extends AITest {
         final GameCopier copier = new GameCopier(game).withStack(true);
         copier.makeCopy();
         AssertJUnit.assertTrue(copier.getIssues().contains("unsupported-stack-ability"));
+    }
+
+    @Test
+    public void aCopyThatTheCopierCannotMakeWholeIsDeclinedForSimulation() {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        final Card bear = addCard("Grizzly Bears", ai);
+
+        final GameCopier clean = new GameCopier(game);
+        clean.makeCopy();
+        AssertJUnit.assertNull("nothing to decline", FlatMonteCarloPicker.unsoundCopy(clean));
+
+        game.getStack().add(new SpellAbility.EmptySa(forge.game.ability.ApiType.Draw, bear, ai));
+        final GameCopier unsound = new GameCopier(game).withStack(true);
+        unsound.makeCopy();
+        final String problem = FlatMonteCarloPicker.unsoundCopy(unsound);
+        AssertJUnit.assertNotNull("declined", problem);
+        AssertJUnit.assertTrue(problem, problem.contains("unsupported-stack-ability"));
     }
 
     @Test

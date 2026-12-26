@@ -365,6 +365,12 @@ public class GameCopier {
                 if (origSa.getAlternativeCost() != null) {
                     newSa.setAlternativeCost(origSa.getAlternativeCost());
                 }
+                // kicker, buyback, entwine and the like that were paid when it was cast
+                for (final forge.game.spellability.OptionalCost paid : origSa.getOptionalCosts()) {
+                    if (!newSa.isOptionalCostPaid(paid)) {
+                        newSa.addOptionalCost(paid);
+                    }
+                }
                 newSa.setActivatingPlayer(map.map(origSa.getActivatingPlayer()));
                 if (origSa.getXManaCostPaid() != null) {
                     newSa.setXManaCostPaid(origSa.getXManaCostPaid());
