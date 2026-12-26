@@ -397,6 +397,11 @@ public class TriggerHandler {
         }
     }
 
+    /** Clears what waits for {@code card} becoming tapped: CR 734.1, nothing triggers on an action that was reversed. */
+    public void clearWaitingTaps(final Card card) {
+        waitingTriggers.removeIf(wt -> wt.getMode() == TriggerType.Taps && card.equals(wt.getParams().get(AbilityKey.Card)));
+    }
+
     public void clearWaitingTriggers() {
         waitingTriggers.clear();
     }
