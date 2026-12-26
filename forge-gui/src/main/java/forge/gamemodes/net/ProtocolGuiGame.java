@@ -350,16 +350,6 @@ public class ProtocolGuiGame extends NetworkGuiGame implements IHasForgeLog {
     }
 
     @Override
-    public void enableOverlay() {
-        send(ProtocolMethod.enableOverlay);
-    }
-
-    @Override
-    public void disableOverlay() {
-        send(ProtocolMethod.disableOverlay);
-    }
-
-    @Override
     public void finishGame() {
         syncAndSend(ProtocolMethod.finishGame);
     }

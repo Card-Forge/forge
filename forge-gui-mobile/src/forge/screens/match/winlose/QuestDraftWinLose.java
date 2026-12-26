@@ -17,12 +17,9 @@
 package forge.screens.match.winlose;
 
 import forge.game.GameView;
-import forge.game.player.PlayerView;
 import forge.gamemodes.match.NextGameDecision;
-import forge.gamemodes.quest.QuestController;
-import forge.gamemodes.quest.QuestDraftUtils;
-import forge.model.FModel;
 import forge.screens.match.MatchController;
+import forge.toolbox.FOptionPane;
 
 /**
  * <p>
@@ -35,7 +32,6 @@ import forge.screens.match.MatchController;
  */
 public class QuestDraftWinLose extends ControlWinLose {
     private final transient ViewWinLose view;
-    private final ControlWinLose controller;
 
     /**
      * Instantiates a new quest win lose handler.
@@ -43,30 +39,17 @@ public class QuestDraftWinLose extends ControlWinLose {
     public QuestDraftWinLose(final ViewWinLose view0, final GameView game0) {
         super(view0, game0);
         this.view = view0;
-        controller = new ControlWinLose(view0, game0);
     }
 
     @Override
     public final void actionOnQuit() {
-        controller.actionOnQuit();
+        MatchController.instance.getGameController().nextGameDecision(NextGameDecision.QUIT);
         super.actionOnQuit();
     }
 
     @Override
-    public final void showRewards(){
-        final QuestController quest = FModel.getQuest();
-        final boolean gameHadHumanPlayer = MatchController.instance.hasLocalPlayers();
-
-        if (lastGame.isMatchOver()) {
-            final String winner = lastGame.getWinningPlayerName();
-            quest.getAchievements().getCurrentDraft().setWinner(winner);
-            quest.save();
-            // TODO: update needed here?
-        }
-
-        QuestDraftUtils.update(MatchController.instance);
-        QuestDraftUtils.matchInProgress = false;
-        if (!gameHadHumanPlayer) {
+    public final void showRewards() {
+        if (!MatchController.instance.hasLocalPlayers()) {
             return;
         }
 
@@ -74,48 +57,20 @@ public class QuestDraftWinLose extends ControlWinLose {
         view.getBtnRestart().setVisible(false);
 
         final boolean isMatchOver = lastGame.isMatchOver();
-        final String quitString, warningString, warningCaption;
-        if (isMatchOver) {
-            quitString = "Continue Tournament";
-            warningString = null;
-            warningCaption = null;
-        } else {
-            quitString = "Forfeit Tournament";
-            warningString = "Quitting the match now will forfeit the tournament!\n\nReally quit?";
-            warningCaption = "Really Quit Tournament?";
-        }
         view.getBtnQuit().setEnabled(true);
         view.getBtnContinue().setEnabled(!isMatchOver);
-        view.getBtnQuit().setText(quitString);
+        view.getBtnQuit().setText(isMatchOver ? "Continue Tournament" : "Forfeit Tournament");
 
         view.getBtnQuit().setCommand(e -> {
-            if (warningString == null /*||
-                    FOptionPane.showOptionDialog(warningString, warningCaption, FSkin.getImages().get(FSkinProp.ICO_WARNING), ImmutableList.of("Yes", "No"), 1) == 0*/) {
-                if (warningString != null) {
-                    PlayerView humanPlayer = null;
-                    for (PlayerView playerView : MatchController.instance.getLocalPlayers()) {
-                        humanPlayer = playerView;
-                    }
-                    for (PlayerView playerView : lastGame.getPlayers()) {
-                        if (humanPlayer == null) {
-                            throw new IllegalStateException("Forfeit tournament button was pressed in a match without human players.");
-                        }
-                        if (playerView != humanPlayer) {
-                            quest.getAchievements().getCurrentDraft().setWinner(playerView.getName());
-                            quest.save();
-                            // TODO: update needed here?
-                        }
-                    }
-                    //The player is probably not interested in watching more AI matches.
-                    QuestDraftUtils.cancelFurtherMatches();
-                } else {
-                    MatchController.instance.getGameController().nextGameDecision(NextGameDecision.QUIT);
-                    controller.actionOnQuit();
-                    QuestDraftUtils.matchInProgress = false;
-                    QuestDraftUtils.continueMatches(MatchController.instance);
-                }
+            if (isMatchOver) {
+                actionOnQuit();
+                return;
             }
+            FOptionPane.showConfirmDialog("Quitting the match now will forfeit the tournament!\n\nReally quit?", "Really Quit Tournament?", false, quit -> {
+                if (quit) {
+                    actionOnQuit();
+                }
+            });
         });
     }
 }
-
