@@ -437,16 +437,6 @@ public class Main extends IOSApplication.Delegate {
             return path.endsWith(".mp3") || path.endsWith(".m4a") || path.endsWith(".aac")
                     || path.endsWith(".wav") || path.endsWith(".caf") || path.endsWith(".aiff");
         }
-
-        @Override
-        public boolean needFileAccess() {
-            return false;
-        }
-
-        @Override
-        public void requestFileAcces() {
-
-        }
     }
 
     private static String getVersionString() {

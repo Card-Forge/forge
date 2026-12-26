@@ -185,16 +185,6 @@ public class Main {
         }
 
         @Override
-        public boolean needFileAccess() {
-            return false;
-        }
-
-        @Override
-        public void requestFileAcces() {
-
-        }
-
-        @Override
         public void setMouseConfined(boolean confined) {
             if (!(Gdx.graphics instanceof Lwjgl3Graphics)) {
                 return;

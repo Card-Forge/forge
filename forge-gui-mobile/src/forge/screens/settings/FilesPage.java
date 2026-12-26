@@ -56,10 +56,6 @@ public class FilesPage extends TabPage<SettingsScreen> {
         lstItems.addItem(new Extra(Forge.getLocalizer().getMessage("lblBackupRestore"), Forge.getLocalizer().getMessage("lblBackupRestoreDescription")) {
             @Override
             public void select() {
-                if (Forge.getDeviceAdapter().needFileAccess()) {
-                    Forge.getDeviceAdapter().requestFileAcces();
-                    return;
-                }
                 FOptionPane.showOptionDialog(Forge.getLocalizer().getMessage("lblPlsSelectActions"), "", FOptionPane.QUESTION_ICON, ImmutableList.of(Forge.getLocalizer().getMessage("lblBackup"), Forge.getLocalizer().getMessage("lblRestore"), Forge.getLocalizer().getMessage("lblCancel")), 2, result -> {
                 switch (result) {
                     case 0:
@@ -67,24 +63,24 @@ public class FilesPage extends TabPage<SettingsScreen> {
                             File source = new FileHandle(ForgeProfileProperties.getUserDir()).file();
                             File target = new FileHandle(Forge.getDeviceAdapter().getDownloadsDir()).file();
                             try {
-                                ZipUtil.zip(source, target, ZipUtil.backupClsFile);
-                                FOptionPane.showMessageDialog(Forge.getLocalizer().getMessage("lblSuccess") + "\n" + target.getAbsolutePath() + File.separator + ZipUtil.backupClsFile, Forge.getLocalizer().getMessage("lblBackup"), FOptionPane.INFORMATION_ICON);
+                                String name = ZipUtil.backupClsFile;
+                                try {
+                                    ZipUtil.zip(source, target, name);
+                                } catch (IOException e) {
+                                    if (!Forge.getDeviceAdapter().useSystemFilePicker())
+                                        throw e;
+                                    //scoped storage won't overwrite a backup left by another install
+                                    name = ZipUtil.newClsBackupName();
+                                    ZipUtil.zip(source, target, name, true);
+                                }
+                                FOptionPane.showMessageDialog(Forge.getLocalizer().getMessage("lblSuccess") + "\n" + target.getAbsolutePath() + File.separator + name, Forge.getLocalizer().getMessage("lblBackup"), FOptionPane.INFORMATION_ICON);
                             } catch (IOException e) {
                                 FOptionPane.showMessageDialog(e.toString(), Forge.getLocalizer().getMessage("lblError"), FOptionPane.ERROR_ICON);
                              }
                         }));
                         break;
                     case 1:
-                        FThreads.invokeInEdtLater(() -> LoadingOverlay.show(Forge.getLocalizer().getMessage("lblRestoreMsg"), true, () -> {
-                            File source = new FileHandle(Forge.getDeviceAdapter().getDownloadsDir() + ZipUtil.backupClsFile).file();
-                            File target = new FileHandle(ForgeProfileProperties.getUserDir()).file().getParentFile();
-                            try {
-                                String msg = ZipUtil.unzip(source, target);
-                                FOptionPane.showMessageDialog(Forge.getLocalizer().getMessage("lblSuccess") + "\n" + msg, Forge.getLocalizer().getMessage("lblRestore"), FOptionPane.INFORMATION_ICON);
-                            } catch (IOException e) {
-                                FOptionPane.showMessageDialog(e.toString(), Forge.getLocalizer().getMessage("lblError"), FOptionPane.ERROR_ICON);
-                            }
-                        }));
+                        restoreClassicBackup();
                         break;
                     default:
                         break;
@@ -249,11 +245,33 @@ public class FilesPage extends TabPage<SettingsScreen> {
         lstItems.setBounds(0, 0, width, height);
     }
 
-    private void exportLogs() {
-        if (Forge.getDeviceAdapter().needFileAccess()) {
-            Forge.getDeviceAdapter().requestFileAcces();
+    private void restoreClassicBackup() {
+        if (!Forge.getDeviceAdapter().useSystemFilePicker()) {
+            unzipClassicBackup(new FileHandle(Forge.getDeviceAdapter().getDownloadsDir() + ZipUtil.backupClsFile).file());
             return;
         }
+        Forge.getDeviceAdapter().pickFile(ZipUtil.backupClsFile, source -> {
+            if (ZipUtil.isBackupOf(source, new File(ForgeProfileProperties.getUserDir()).getName())) {
+                unzipClassicBackup(source);
+            } else {
+                FOptionPane.showMessageDialog(Forge.getLocalizer().getMessageorUseDefault("lblCorruptedBackupError", "Corrupted Backup!"), Forge.getLocalizer().getMessage("lblError"), FOptionPane.ERROR_ICON);
+            }
+        });
+    }
+
+    private void unzipClassicBackup(File source) {
+        FThreads.invokeInEdtLater(() -> LoadingOverlay.show(Forge.getLocalizer().getMessage("lblRestoreMsg"), true, () -> {
+            File target = new FileHandle(ForgeProfileProperties.getUserDir()).file().getParentFile();
+            try {
+                String msg = ZipUtil.unzip(source, target);
+                FOptionPane.showMessageDialog(Forge.getLocalizer().getMessage("lblSuccess") + "\n" + msg, Forge.getLocalizer().getMessage("lblRestore"), FOptionPane.INFORMATION_ICON);
+            } catch (IOException e) {
+                FOptionPane.showMessageDialog(e.toString(), Forge.getLocalizer().getMessage("lblError"), FOptionPane.ERROR_ICON);
+            }
+        }));
+    }
+
+    private void exportLogs() {
         final String dialogTitle = Forge.getLocalizer().getMessage("lblExportLogs");
         FThreads.invokeInEdtLater(() -> LoadingOverlay.show(Forge.getLocalizer().getMessage("lblExporting"), true, () -> {
             try {
