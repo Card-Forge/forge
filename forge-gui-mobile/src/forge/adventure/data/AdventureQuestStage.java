@@ -424,6 +424,8 @@ public class AdventureQuestStage implements Serializable {
             case HaveReputation:
             case HaveReputationInCurrentLocation:
                 return atTarget && TileMapScene.instance().getPointOfInterestChanges().getMapReputation() >= count3;
+            case Clear:
+                return atTarget && MapStage.getInstance().getRemainingEnemyCount() == 0;
             default:
                 return false;
         }
