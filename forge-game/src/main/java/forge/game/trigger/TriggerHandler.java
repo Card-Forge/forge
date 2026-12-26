@@ -382,6 +382,21 @@ public class TriggerHandler {
         }
     }
 
+    /**
+     * Clears what started waiting after {@code mark} for a permanent becoming tapped that is untapped again: CR 734.1,
+     * nothing triggers because of a reversed action. The rest stays (a sacrificed Treasure isn't given back).
+     */
+    public void clearReversedTapsFrom(final int mark) {
+        if (mark < waitingTriggers.size()) {
+            waitingTriggers.subList(mark, waitingTriggers.size()).removeIf(wt -> {
+                if (wt.getMode() == TriggerType.TapAll) {
+                    return !((CardCollectionView) wt.getParams().get(AbilityKey.Cards)).anyMatch(Card::isTapped);
+                }
+                return wt.getMode() == TriggerType.Taps && !((Card) wt.getParams().get(AbilityKey.Card)).isTapped();
+            });
+        }
+    }
+
     public void clearWaitingTriggers() {
         waitingTriggers.clear();
     }
