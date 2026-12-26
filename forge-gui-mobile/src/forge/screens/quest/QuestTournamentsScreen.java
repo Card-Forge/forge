@@ -353,13 +353,14 @@ public class QuestTournamentsScreen extends QuestLaunchScreen implements IQuestT
             lblStandings.setBounds(x, y, w, lblStandings.getAutoSizeBounds().height);
             y += lblStandings.getHeight() + PADDING;
 
+            String[] standings = qd.getStandings();
             boolean tournamentComplete = !qd.playerHasMatchesLeft();
 
             btnEditDeckInTourn.setVisible(mode == Mode.TOURNAMENT_ACTIVE);
             btnLeaveTournamentInTourn.setVisible(mode == Mode.TOURNAMENT_ACTIVE);
 
             if (tournamentComplete) {
-                String sid = qd.getStandings()[qd.getStandings().length - 1];
+                String sid = standings[standings.length - 1];
                 String winnersName = sid.equals(QuestEventDraft.HUMAN) ? FModel.getPreferences().getPref(FPref.PLAYER_NAME) : 
                         sid.equals(QuestEventDraft.UNDETERMINED) ? "---" : qd.getAINames()[Integer.parseInt(sid) - 1];
                 FLabel lblWinner = add(new FLabel.Builder().text(Forge.getLocalizer().getMessage("lblWinner") + ": " + winnersName).align(Align.center).font(FSkinFont.get(20)).build());
@@ -370,17 +371,17 @@ public class QuestTournamentsScreen extends QuestLaunchScreen implements IQuestT
                 getBtnLeaveTournamentInTourn().setText(Forge.getLocalizer().getMessage("btnLeaveTournament"));
 
                 String sid1, sid2, pairedPlayer1 = "NONE", pairedPlayer2 = "NONE";
-                int pos = Arrays.asList(qd.getStandings()).indexOf(QuestEventDraft.UNDETERMINED);
+                int pos = Arrays.asList(standings).indexOf(QuestEventDraft.UNDETERMINED);
                 if (pos != -1) {
                     int offset = (pos - 8) * 2;
-                    sid1 = qd.getStandings()[offset];
-                    sid2 = qd.getStandings()[offset + 1];
+                    sid1 = standings[offset];
+                    sid2 = standings[offset + 1];
                     pairedPlayer1 = sid1.equals(QuestEventDraft.HUMAN) ? FModel.getPreferences().getPref(FPref.PLAYER_NAME) : qd.getAINames()[Integer.parseInt(sid1) - 1];
                     pairedPlayer2 = sid2.equals(QuestEventDraft.HUMAN) ? FModel.getPreferences().getPref(FPref.PLAYER_NAME) : qd.getAINames()[Integer.parseInt(sid2) - 1];
                 }
 
                 for (int i = 0; i < 15; i++) {
-                    String playerID = qd.getStandings()[i];
+                    String playerID = standings[i];
 
                     switch (playerID) {
                         case QuestEventDraft.HUMAN:

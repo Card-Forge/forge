@@ -19,6 +19,7 @@ package forge.gamemodes.quest;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Date;
 import java.util.HashSet;
@@ -26,6 +27,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import forge.StaticData;
 import forge.card.CardEdition;
@@ -38,9 +40,16 @@ import forge.gamemodes.limited.BoosterDraft;
 import forge.gamemodes.limited.LimitedPoolType;
 import forge.gamemodes.quest.data.QuestPreferences.QPref;
 import forge.gamemodes.quest.io.ReadPriceList;
-import forge.gamemodes.tournament.system.TournamentBracket;
+import forge.gamemodes.tournament.Tournament;
+import forge.gamemodes.tournament.Tournament.AiMatches;
+import forge.gamemodes.tournament.Tournament.BetweenRounds;
+import forge.gamemodes.tournament.Tournament.Decided;
+import forge.gamemodes.tournament.Tournament.MatchShape;
+import forge.gamemodes.tournament.Tournament.Structure;
+import forge.gamemodes.tournament.TournamentView.LogKind;
+import forge.gamemodes.tournament.TournamentView.LogLine;
+import forge.gamemodes.tournament.TournamentView.Match;
 import forge.gamemodes.tournament.system.TournamentPairing;
-import forge.gamemodes.tournament.system.TournamentPlayer;
 import forge.gui.GuiBase;
 import forge.item.BoosterPack;
 import forge.item.PaperCard;
@@ -90,8 +99,8 @@ public class QuestEventDraft implements IQuestEvent {
     public static final String UNDETERMINED = "quest_draft_undetermined_place";
     public static final String HUMAN = "quest_draft_human_place";
     public static final String DECK_NAME = "Tournament Deck";
-    public static final int TOTAL_ROUNDS = 3;
-    public static final int PLAYERS_IN_PAIRING = 2;
+    private static final Tournament.Settings TOURNAMENT_SETTINGS = new Tournament.Settings(Structure.SINGLE_ELIMINATION, 0, 3,
+            AiMatches.WEIGHTED, BetweenRounds.SIDEBOARD, MatchShape.ONE_V_ONE);
 
     private static transient final ReadPriceList PRICE_LIST_READER = new ReadPriceList();
     private static transient final Map<String, Integer> MAP_PRICES = PRICE_LIST_READER.getPriceList();
@@ -102,8 +111,8 @@ public class QuestEventDraft implements IQuestEvent {
 
     private int entryFee = 0;
 
-    private String[] standings = new String[15];
-    private TournamentBracket bracket;
+    /** The player is entrant 0, and each AI is the entrant of its number, which counts from 1. */
+    private Tournament tournament;
 
     private String[] aiNames = new String[7];
 
@@ -148,12 +157,62 @@ public class QuestEventDraft implements IQuestEvent {
         this.title = title0;
     }
 
+    /** Starts the tournament from standings as {@link #getStandings} gives them. The AI names must be set first. */
     public void setStandings(final String[] standings) {
-        this.standings = standings;
+        final List<Integer> places = Arrays.stream(standings)
+                .map(s -> s.equals(UNDETERMINED) ? -1 : s.equals(HUMAN) ? 0 : Integer.parseInt(s)).collect(Collectors.toList());
+        final List<LogLine> results = new ArrayList<>();
+        for (int place = 8; place < 15; place++) {
+            final int round = place < 12 ? 1 : place < 14 ? 2 : 3;
+            final List<Integer> previousRound = round == 1 ? places.subList(0, 8) : round == 2 ? places.subList(8, 12) : places.subList(12, 14);
+            final List<Integer> players = places.subList((place - 8) * 2, (place - 8) * 2 + 2);
+            final int winner = players.indexOf(places.get(place));
+            if (winner < 0 || previousRound.contains(-1)) {
+                // Not played yet, or a result that does not fit the bracket, which would stop the whole quest from loading
+                places.set(place, -1);
+            } else {
+                // The standings hold no scores
+                results.add(new LogLine(LogKind.RESULT, round, players, List.of(0, 0), winner, Decided.PLAYED));
+            }
+        }
+        tournament = Tournament.fromSaved(new Tournament.Saved(title, TOURNAMENT_SETTINGS, MyRandom.getRandom().nextLong(), entrantNames(), 1,
+                new ArrayList<>(places.subList(0, 8)), results));
     }
 
+    /**
+     * Who is in each place of the bracket: an AI's number, HUMAN or UNDETERMINED. Places 0-7 are the first round's seats, 8-11 the
+     * second round's, 12-13 the final's, and 14 the winner's. The winner of the match at places p and p + 1 moves to place 8 + p / 2.
+     */
     public String[] getStandings() {
+        final String[] standings = new String[15];
+        Arrays.fill(standings, UNDETERMINED);
+        int match = 0;
+        for (final List<Match> round : tournament.view().schedule()) {
+            for (final Match m : round) {
+                standings[match * 2] = standing(m.players().get(0));
+                standings[match * 2 + 1] = standing(m.players().get(1));
+                if (m.winner() >= 0) {
+                    standings[8 + match] = standing(m.players().get(m.winner()));
+                }
+                match++;
+            }
+        }
         return standings;
+    }
+
+    private static String standing(final int entrant) {
+        return entrant == 0 ? HUMAN : String.valueOf(entrant);
+    }
+
+    private List<String> entrantNames() {
+        final List<String> names = new ArrayList<>();
+        names.add(GamePlayerUtil.getGuiPlayer().getName());
+        names.addAll(Arrays.asList(aiNames));
+        return names;
+    }
+
+    public Tournament getTournament() {
+        return tournament;
     }
 
     public String[] getAINames() {
@@ -183,10 +242,6 @@ public class QuestEventDraft implements IQuestEvent {
     public void addWin() {
         age--;
     }
-
-    public TournamentBracket getBracket() { return bracket; }
-
-    public void setBracket(TournamentBracket brckt) { bracket = brckt; }
 
     public void saveToRegularDraft() {
         final String tournamentName = FModel.getQuest().getName() + " Tournament Deck " + new SimpleDateFormat("EEE d MMM yyyy HH-mm-ss").format(new Date());
@@ -231,57 +286,13 @@ public class QuestEventDraft implements IQuestEvent {
         return new Deck(deck, deckName);
     }
 
+    /** Records the winner of the match they are in. A name that is not an AI's is the player's. */
     public void setWinner(final String playerName) {
-        if (QuestDraftUtils.TOURNAMENT_TOGGLE) {
-            TournamentPairing pairing = bracket.getNextPairing();
-            for(TournamentPlayer player : pairing.getPairedPlayers()) {
-                if (player.getPlayer().getName().equals(playerName)) {
-                    pairing.setWinner(player);
-                    bracket.reportMatchCompletion(pairing);
-                    break;
-                }
-            }
-            // Since this updates the brackets that we're still pseudo-using let it fall through
+        final int entrant = Arrays.asList(aiNames).indexOf(playerName) + 1;
+        final TournamentPairing pairing = tournament.pairingOf(entrant);
+        if (pairing != null) {
+            tournament.report(pairing, Tournament.entrants(pairing).indexOf(entrant), new int[] {0, 0}, Decided.PLAYED);
         }
-
-        boolean isHumanPlayer = true;
-
-        for (final String name : aiNames) {
-            if (playerName.equals(name)) {
-                isHumanPlayer = false;
-                break;
-            }
-        }
-
-        int playerIndex = -1;
-
-        if (isHumanPlayer) {
-            for (int i = standings.length - 1; i >= 0; i--) {
-                if (standings[i].equals(HUMAN)) {
-                    playerIndex = i;
-                    break;
-                }
-            }
-        } else {
-            String aiIndex = "";
-
-            for (int i = aiNames.length - 1; i >= 0; i--) {
-                if (aiNames[i].equals(playerName)) {
-                    aiIndex = "" + (i + 1);
-                    break;
-                }
-            }
-
-            for (int i = standings.length - 1; i >= 0; i--) {
-                if (standings[i].equals(aiIndex)) {
-                    playerIndex = i;
-                    break;
-                }
-            }
-
-        }
-
-        standings[playerIndex/2+8] = standings[playerIndex];
     }
 
     /**
@@ -515,58 +526,7 @@ public class QuestEventDraft implements IQuestEvent {
     }
 
     public boolean playerHasMatchesLeft() {
-        if (QuestDraftUtils.TOURNAMENT_TOGGLE) {
-            return !bracket.isTournamentOver() && bracket.isPlayerRemaining(-1);
-        }
-
-        int playerIndex = -1;
-        for (int i = standings.length - 1; i >= 0; i--) {
-            if (standings[i].equals(HUMAN)) {
-                playerIndex = i;
-                break;
-            }
-        }
-
-        int nextMatchIndex;
-
-        switch (playerIndex) {
-
-        case 0:
-        case 1:
-            nextMatchIndex = 8;
-            break;
-        case 2:
-        case 3:
-            nextMatchIndex = 9;
-            break;
-        case 4:
-        case 5:
-            nextMatchIndex = 10;
-            break;
-        case 6:
-        case 7:
-            nextMatchIndex = 11;
-            break;
-        case 8:
-        case 9:
-            nextMatchIndex = 12;
-            break;
-        case 10:
-        case 11:
-            nextMatchIndex = 13;
-            break;
-        case 12:
-        case 13:
-            nextMatchIndex = 14;
-            break;
-        case 14:
-        default:
-            nextMatchIndex = -1;
-            break;
-
-        }
-
-        return nextMatchIndex != -1 && standings[nextMatchIndex].equals(UNDETERMINED);
+        return !tournament.isOver() && !tournament.isOut(0);
     }
 
     public int getPlayerPlacement() {
@@ -574,35 +534,7 @@ public class QuestEventDraft implements IQuestEvent {
         // "3rd Place" is the two remaining players who won in the first round
         // "4th Place" is anyone who lost in the first round
 
-        if (QuestDraftUtils.TOURNAMENT_TOGGLE) {
-            return 5 - bracket.getFurthestRound(-1);
-        }
-
-        int playerIndex = -1;
-        for (int i = standings.length - 1; i >= 0; i--) {
-            if (standings[i].equals(HUMAN)) {
-                playerIndex = i;
-                break;
-            }
-        }
-
-        if (playerIndex <= 7) {
-            return 4;
-        }
-
-        if (playerIndex <= 11) {
-            return 3;
-        }
-
-        if (playerIndex <= 13) {
-            return 2;
-        }
-
-        if (playerIndex == 14) {
-            return 1;
-        }
-
-        return -1;
+        return 4 - tournament.wins(0);
     }
 
     public String getPlacementString() {
@@ -858,27 +790,6 @@ public class QuestEventDraft implements IQuestEvent {
         event.block = format.getName();
         event.entryFee = calculateEntryFee(event.boosterConfiguration.split("/"));
 
-        final List<String> players = new ArrayList<>();
-        players.add(HUMAN);
-        players.add("1");
-        players.add("2");
-        players.add("3");
-        players.add("4");
-        players.add("5");
-        players.add("6");
-        players.add("7");
-
-        Collections.shuffle(players);
-
-        // Initialize tournament
-        for (int i = 0; i < players.size(); i++) {
-            event.standings[i] = players.get(i);
-        }
-
-        for (int i = 8; i < event.standings.length; i++) {
-            event.standings[i] = UNDETERMINED;
-        }
-
         final List<String> usedNames = new ArrayList<>();
         usedNames.add(GamePlayerUtil.getGuiPlayer().getName());
 
@@ -904,7 +815,7 @@ public class QuestEventDraft implements IQuestEvent {
             usedIcons.add(icon);
         }
 
-        event.bracket = createBracketFromStandings(event.standings, event.aiNames, event.aiIcons);
+        event.tournament = new Tournament(event.title, TOURNAMENT_SETTINGS, event.entrantNames(), 1);
 
         return event;
     }
@@ -1004,52 +915,6 @@ public class QuestEventDraft implements IQuestEvent {
         }
 
         return possibleCombinations;
-    }
-
-    public static TournamentBracket createBracketFromStandings(String[] standings, String[] aiNames, int[] aiIcons) {
-        TournamentBracket bracket = new TournamentBracket(TOTAL_ROUNDS, PLAYERS_IN_PAIRING);
-        bracket.setContinualPairing(false);
-
-        int roundParticipants = (int)(Math.pow(PLAYERS_IN_PAIRING, TOTAL_ROUNDS));
-        int i;
-
-        // Initialize Players
-        for(i = 0; i < roundParticipants; i++) {
-            if (standings[i].equals(HUMAN)) {
-                bracket.addTournamentPlayer(GamePlayerUtil.getGuiPlayer());
-            } else {
-                int idx = Integer.parseInt(standings[i]) - 1;
-                bracket.addTournamentPlayer(GamePlayerUtil.createAiPlayer(aiNames[idx], aiIcons[idx]), idx);
-            }
-        }
-
-        bracket.setInitialized(true);
-        bracket.generateActivePairings();
-        while(i < 14) {
-            TournamentPairing pairing = bracket.getNextPairing();
-            if (pairing == null) {
-                // No pairings available. Generate next round and continue
-                bracket.generateActivePairings();
-                pairing = bracket.getNextPairing();
-                // Pairing really shouldn't be null at this point
-            }
-            if (standings[i].equals(UNDETERMINED)) {
-                // Bracket now up to date!
-                break;
-            } else {
-                int idx = standings[i].equals(HUMAN) ? -1 : Integer.parseInt(standings[i]) - 1;
-                pairing.setWinnerByIndex(idx);
-                bracket.reportMatchCompletion(pairing);
-            }
-            i += 1;
-        }
-
-        if (i == 14) {
-            // Tournament has ended! Do I have to do anything?
-            System.out.println("Tournament done...");
-        }
-
-        return bracket;
     }
 
     @Override

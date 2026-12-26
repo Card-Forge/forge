@@ -414,7 +414,7 @@ public class ComputerUtilCombat {
     }
 
     /** The attackers whose damage reaches this player's life total: those attacking them, and in Two-Headed Giant those attacking a teammate (CR 810.4). */
-    private static List<Card> attackersOfTeam(final Player ai, final Combat combat) {
+    static CardCollection attackersOfTeam(final Player ai, final Combat combat) {
         final CardCollection attackers = new CardCollection();
         for (final Player p : ai.getSharedTeam()) {
             attackers.addAll(combat.getAttackersOf(p));

@@ -29,6 +29,7 @@ Please also try to check back a bit after your PR gets merged in case it causes 
 | - | - | - | - |
 | Desktop | | | - performance profiling |
 | Mobile | | DrDev, kevlahnota | - test new libGDX versions |
+| Web | MostCromulent | | |
 | Localization | | Alumi | - update card translation files<br>- update engine text (native speaker not required) |
 | Sound effects | | | |
 

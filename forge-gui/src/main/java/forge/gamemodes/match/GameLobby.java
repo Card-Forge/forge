@@ -811,6 +811,17 @@ public abstract class GameLobby implements IHasGameType {
         onGameStarted();
     }
 
+    /**
+     * Starts a match that a game mode built itself, with the human player in the given seat of this lobby.
+     * It does not read the seats' decks or the lobby's variants.
+     */
+    public void startPrepared(final PreparedMatch match, final int humanSeat) {
+        final RegisteredPlayer human = match.human();
+        final HostedMatch started = GuiBase.getInterface().hostMatch();
+        started.startMatch(match.rules(), match.variants(), match.players(), Map.of(human, getGui(humanSeat)), null);
+        adopt(started, Map.of(human, getSlot(humanSeat)));
+    }
+
     protected void onMatchOver() {
         hostedMatch = null;
         gameControllers.clear();

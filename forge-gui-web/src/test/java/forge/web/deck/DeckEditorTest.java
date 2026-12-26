@@ -1,6 +1,7 @@
 package forge.web.deck;
 
 import forge.StaticData;
+import forge.deck.CardPool;
 import forge.deck.Deck;
 import forge.deck.DeckSection;
 import forge.deck.io.DeckStorage;
@@ -55,7 +56,7 @@ public class DeckEditorTest {
 
     private DeckEditor editor(final Deck deck, final GameType format) {
         return new DeckEditor(deck, false, false, new DeckEditor.Stored(storages.of(format)), LegalityScope.of(format, null), storages,
-                false, (id, text, f) -> { });
+                false, (id, text, f) -> { }, null);
     }
 
     private static PaperCard card(final String name) {
@@ -68,7 +69,7 @@ public class DeckEditorTest {
         final Deck precon = new Deck("Precon");
         precon.getMain().add(card("Forest"), 10);
         final DeckEditor e = new DeckEditor(precon, true, false, new DeckEditor.Stored(storages.of(GameType.Constructed)),
-                LegalityScope.of(GameType.Constructed, null), storages, false, (id, text, f) -> { });
+                LegalityScope.of(GameType.Constructed, null), storages, false, (id, text, f) -> { }, null);
         Assert.assertEquals(e.copyOf(), "Precon");
         Assert.assertNull(e.add("Llanowar Elves", DeckSection.Main, 1));
         Assert.assertEquals(precon.getMain().countByName("Llanowar Elves"), 0);
@@ -142,12 +143,26 @@ public class DeckEditorTest {
         host.getMain().add(card("Forest"), 10);
         final List<String> sent = new ArrayList<>();
         final DeckEditor e = new DeckEditor(host, true, false, new DeckEditor.Stored(storages.of(GameType.Constructed)),
-                LegalityScope.of(GameType.Constructed, null), storages, true, (id, text, f) -> sent.add(text));
+                LegalityScope.of(GameType.Constructed, null), storages, true, (id, text, f) -> sent.add(text), null);
         Assert.assertNull(e.add("Llanowar Elves", DeckSection.Main, 1));
         Assert.assertTrue(e.target() instanceof DeckEditor.Device);
         Assert.assertEquals(sent.size(), 1);
         Assert.assertTrue(sent.get(0).contains("Llanowar Elves"));
         Assert.assertFalse(storages.of(GameType.Constructed).contains("Host deck (copy)"));
+    }
+
+    // Fails if a deck built from a collection takes a card that is not owned, or changes outside its main deck
+    @Test
+    public void aCollectionsDeckTakesOnlyOwnedCardsInItsMainDeck() {
+        final CardPool owned = new CardPool();
+        owned.add(StaticData.instance().getCommonCards().getCard("Shock", "M19"));
+        final DeckEditor e = new DeckEditor(new Deck("Owned deck"), false, false, new DeckEditor.Stored(storages.of(GameType.PlanarConquest)),
+                LegalityScope.of(GameType.PlanarConquest, null), storages, false, (id, text, f) -> { },
+                new DeckEditor.Collection("Test", () -> owned, c -> false, () -> { }, d -> List.of(), () -> { }));
+        Assert.assertNotNull(e.add("Lightning Bolt", DeckSection.Main, 1), "a card that is not owned was taken");
+        Assert.assertNotNull(e.add("Shock", DeckSection.Sideboard, 1), "the sideboard changed");
+        Assert.assertNull(e.add("Shock", DeckSection.Main, 1));
+        Assert.assertEquals(e.deck().getMain().countByName("Shock"), 1);
     }
 
     // Fails if a basic land outside the commander's colours is offered, or Wastes, which has no colour identity, is not

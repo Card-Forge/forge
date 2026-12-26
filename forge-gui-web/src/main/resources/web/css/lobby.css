@@ -331,12 +331,12 @@ button.team-tab:hover, button.team-tab[aria-expanded="true"] { border-color: var
 .menu-list button[aria-checked="true"] { background: var(--accent-soft); color: var(--accent-2); }
 
 
-.random-deck { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border-color: var(--accent-2); background: var(--accent-soft); color: var(--accent-2); }
+.random-deck { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; }
 .dice { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; flex: none; }
 .dice circle { fill: currentColor; stroke: none; }
 .deck-line { display: flex; gap: 6px; align-items: center; }
 .deck-line .deck-row { flex: 1; min-width: 0; }
-.random-row { justify-content: center; gap: 8px; color: var(--accent-2); border-color: var(--accent-2); background: var(--accent-soft); font-weight: 600; }
+.random-row { justify-content: center; gap: 8px; }
 .deck-row { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; }
 /* A long deck name wraps instead of being cut off, so the full name can be read in the seat */
 .deck-row .deck-name { flex: 1; min-width: 0; white-space: normal; overflow-wrap: anywhere; line-height: 1.3; }
@@ -418,7 +418,7 @@ html:not([data-form="portrait"]) .finder:has(.rail) :is(.dk-chosen, .finder-foot
 .net-empty h3 { margin: 0; color: var(--text); font-size: 16px; }
 .net-empty p { margin: 0; max-width: 380px; }
 .find { background: var(--surface-2); border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; color: var(--text); font: inherit; }
-.random { display: flex; align-items: center; gap: 7px; border-color: var(--accent-2); background: var(--accent-soft); color: var(--accent-2); font-weight: 600; white-space: nowrap; }
+.random { display: flex; align-items: center; gap: 7px; white-space: nowrap; }
 .random svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; }
 .random svg circle { fill: currentColor; stroke: none; }
 .dk-hits { overflow: auto; display: grid; align-content: start; }
@@ -460,6 +460,19 @@ html:not([data-form="portrait"]) .finder:has(.rail) :is(.dk-chosen, .finder-foot
 .dk-chosen-title h3 { margin: 0; min-width: 0; }
 .dk-chosen-title .seg { flex: none; }
 .dk-chosen-title .seg button { padding: 2px 9px; font-size: 11.5px; }
+.dk-banner { display: flex; align-items: center; gap: 18px; }
+.dk-banner-text { flex: 1; min-width: 0; }
+/* A deck box drawn in CSS (deckfinder.tsx). The cover card's art covers the front, and the deck's tint colours the side and lid */
+.dk-box { position: relative; flex: none; width: 80px; height: 110px; margin: 10px 14px 4px 0; }
+.dk-box i { position: absolute; display: block; }
+.dk-box .front { inset: 0; border-radius: 3px; background: var(--art) center / cover no-repeat, var(--surface-3); box-shadow: inset 0 0 0 1px #ffffff30, 0 6px 14px #0009; }
+.dk-box .front::before { content: ''; position: absolute; inset: 0; border-radius: 3px; background: linear-gradient(115deg, #ffffff26 0%, transparent 30%, transparent 64%, #00000059 100%); }
+.dk-box .front::after { content: ''; position: absolute; left: 0; right: 0; top: 24%; height: 1px; background: #0000008c; box-shadow: 0 1px 0 #ffffff2a; }
+.dk-box .side { top: 0; bottom: 0; left: 100%; width: 15px; transform: skewY(-28deg); transform-origin: left top; border-radius: 0 2px 2px 0; box-shadow: inset 0 0 0 1px #ffffff14;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--tint-b, var(--line-bright)) 60%, #0c0e12), color-mix(in srgb, var(--tint-a, var(--line)) 40%, #050608)); }
+.dk-box .side::after { content: ''; position: absolute; left: 0; right: 0; top: 24%; height: 1px; background: #00000080; }
+.dk-box .lid { left: 0; right: 0; top: -8px; height: 8px; transform: skewX(-62deg); transform-origin: left bottom;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--tint-a, var(--line-bright)) 60%, #1a1d24), color-mix(in srgb, var(--tint-b, var(--line)) 50%, #14171d)); }
 .verdict { margin: 0; font-size: 13px; }
 .verdict.yes { color: var(--muted); }
 
@@ -900,11 +913,11 @@ html[data-motion="reduced"] .dock-new { animation: none; }
 .plate.leaving { opacity: .38; border-style: dashed; }
 
 .popup-anchor { position: relative; }
-.popup.wide { width: min(560px, calc(100vw - 32px)); }
+.popup.wide { width: min(600px, calc(100vw - 32px)); }
 .popup { position: absolute; z-index: 30; top: calc(100% + 10px); left: -14px; padding: 12px; background: var(--surface); border: 1px solid var(--line-bright);
   border-radius: 10px; box-shadow: 0 12px 32px #000a; min-width: 240px; }
 .page-head .popup { left: auto; right: 0; }
-.game-menu-list { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 16px; min-height: 300px; }
+.game-menu-list { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 16px; min-height: 300px; }
 .game-choices { display: grid; gap: 10px; align-content: start; max-height: min(70vh, 620px); overflow-y: auto; padding-right: 12px; }
 .game-group { display: grid; gap: 2px; }
 .game-group-name { font-size: 10px; letter-spacing: .09em; text-transform: uppercase; color: var(--faint); margin-bottom: 2px; }
@@ -915,6 +928,11 @@ html[data-motion="reduced"] .dock-new { animation: none; }
 .game-name { flex: 1; }
 .game-size { font-size: 11.5px; color: var(--faint); font-weight: 400; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .game-choice[aria-pressed="true"] .game-size { color: color-mix(in srgb, var(--accent-2) 70%, var(--muted)); }
+/* How the open deck fares in each format. A mark goes with the colour, so the colour is never the only sign. */
+.game-status { font-size: 11.5px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.game-status.ok { color: var(--muted); }
+.game-status.no { color: var(--danger); }
+.game-card .format-status { margin: 0; border-top: 1px solid var(--line); padding-top: 10px; font-size: 12.5px; line-height: 1.45; color: var(--danger); }
 .game-choice:hover:not(:disabled), .game-choice:focus-visible { background: var(--surface-2); }
 .game-choice[aria-pressed="true"] { color: var(--accent-2); font-weight: 700; }
 .game-card { display: grid; gap: 10px; align-content: start; border-left: 1px solid var(--line); padding: 4px 0 4px 16px; }

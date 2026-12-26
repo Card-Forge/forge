@@ -414,7 +414,7 @@ function renderTeammateHand(seat: HTMLElement, model: Model, cards: CardView[]):
   row.hidden = !cards.length;
   reconcile(row, cards, c => c.$key, () => createCard(() => {}), (el, c) => updateCard(el, model, c));
   row.style.paddingLeft = `${q(seat, '.player').offsetWidth + 32}px`;
-  fanOut(row);
+  fanOut(row, false);
 }
 
 /** The arc and chip on the portrait show the most damage any one commander has dealt this player, not the total. */

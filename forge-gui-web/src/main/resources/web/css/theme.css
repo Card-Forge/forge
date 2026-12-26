@@ -1,7 +1,7 @@
 /* Z-index layers, lowest first. Below 0: the board's backdrops. 1-10: layers inside the table. 20-35: the match's panels and bars, menus inside a page, the editor panel and the dock.
    38: notices. 40-45: cards in flight (motion.ts, leaving.ts, stack.ts), open zones and the stack next to them, and the out-of-game banner. 50-61: scrims and what is drawn on them.
-   This includes dialogs, sheets, reveals, the game-end screen and a card flying between lists (flight.ts). 65: the turn banner. 70: the card preview, the stack menu, the coin toss,
-   the who-goes-first reveal and the importer. 80: the host's questions, the concede question and the hit flash. 90: tips, dragged items and the press ring.
+   This includes dialogs, sheets, reveals, the game-end screen, a limited event's opening (packintro.ts) and a card flying between lists (flight.ts). 62: planeswalking in a campaign. 65: the turn banner. 70: the card preview, the stack menu, the coin toss,
+   the who-goes-first reveal and the importer. 80: the host's questions, the concede question, the hit flash and the amounts flying to a campaign's bar. 90: tips, dragged items and the press ring.
    95-100: the phone's leave question, the warning to turn the phone, and the connection banner. A max-width rule below 900px also applies to a phone held upright (form.ts). */
 /* One width for every card preview */
 @property --preview-w { syntax: '<length>'; inherits: true; initial-value: 280px; }
@@ -23,7 +23,7 @@
   --muted: #8b96a5;
   --faint: #6b7686;
   /* The log, the stack and the prompt float over the playmat. They share one fill that lets a little of it through */
-  --panel: color-mix(in srgb, var(--surface) 90%, transparent);
+  --panel: color-mix(in srgb, var(--surface) 80%, transparent);
   /* The log and the stack have a light edge with a dark ring outside it, which shows on a light playmat and on a dark one */
   --panel-edge: color-mix(in srgb, var(--line-bright) 92%, #fff);
   /* The dark gold (--accent) is used only for text and marks on brass, never as a fill. A fill of a gold this dark looks dull brown. */
@@ -126,6 +126,7 @@ button.primary:active:not(:disabled) { box-shadow: none; transform: translateY(1
 .forge-links a { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; color: var(--muted); font-size: 13px; text-decoration: none; }
 .forge-links a:hover { color: var(--text); background: var(--surface-2); }
 .forge-links svg { flex: none; width: 16px; height: 16px; fill: currentColor; }
+.forge-links svg.line { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .forge-links .leaves { margin-left: auto; width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; opacity: .6; }
 /* On the start pages, the two links are shown side by side along the bottom edge */
 .forge-links.foot { position: fixed; left: 0; right: 0; bottom: 16px; z-index: 1; grid-auto-flow: column; justify-content: center; }

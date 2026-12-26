@@ -96,7 +96,6 @@ public enum ProtocolMethod implements IHasForgeLog {
     concede                   (Mode.CLIENT, Void.TYPE),
     drawOfferAction           (Mode.CLIENT, Void.TYPE, DrawOfferMessage.Action.class),
     alphaStrike               (Mode.CLIENT, Void.TYPE),
-    reorderHand               (Mode.CLIENT, Void.TYPE, CardView.class, Integer.TYPE),
     requestResync             (Mode.CLIENT, Void.TYPE),
     sendYieldUpdate           (Mode.CLIENT, Void.TYPE, YieldUpdate.class),
     repeatRememberedActions   (Mode.MACRO, Void.TYPE);

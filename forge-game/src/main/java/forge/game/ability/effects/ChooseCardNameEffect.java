@@ -117,7 +117,7 @@ public class ChooseCardNameEffect extends SpellAbilityEffect {
                         newValid.add(v);
                     }
                     valid = String.join(",", newValid);
-                    cpp = IterableUtil.or(newValid.stream().map(v -> CardFacePredicates.valid(v)).collect(Collectors.toList()));
+                    cpp = IterableUtil.or(newValid.stream().map(CardFacePredicates::valid).collect(Collectors.toList()));
                     if (sa.hasParam("ExcludeChosen")) {
                         final Predicate<ICardFace> innerCpp = cpp;
                         cpp = face -> innerCpp.test(face) && !host.getNamedCards().contains(face.getName());

@@ -28,7 +28,6 @@ import javax.swing.JLayeredPane;
 import javax.swing.SwingUtilities;
 
 import com.google.common.collect.ImmutableList;
-import com.google.common.collect.Lists;
 
 import forge.Singletons;
 import forge.game.card.CardView;
@@ -52,7 +51,7 @@ public class CHand implements ICDoc {
     private final CMatchUI matchUI;
     private final PlayerView player;
     private final VHand view;
-    private final List<CardView> ordering = Lists.newArrayList();
+    private final List<CardView> ordering;
 
     /**
      * Controls Swing components of a player's hand instance.
@@ -61,6 +60,7 @@ public class CHand implements ICDoc {
         this.matchUI = matchUI;
         this.player = p0;
         this.view = v0;
+        this.ordering = matchUI.getHandOrder(p0);
         v0.getHandArea().addCardPanelMouseListener(new CardPanelMouseAdapter() {
             @Override
             public void mouseDragEnd(final CardPanel dragPanel, final MouseEvent evt) {
@@ -68,7 +68,6 @@ public class CHand implements ICDoc {
                 synchronized (ordering) {
                     ordering.remove(dragPanel.getCard());
                     ordering.add(index, dragPanel.getCard());
-                    matchUI.getGameController(p0).reorderHand(dragPanel.getCard(), index);
                 }
             }
         });
@@ -98,8 +97,14 @@ public class CHand implements ICDoc {
         }
 
         synchronized (ordering) {
+            // Keep the player's dragged order. New cards go at the end, in the order the game gives them
+            final List<CardView> previous = new ArrayList<>(ordering);
             ordering.clear();
             ordering.addAll(cards);
+            ordering.sort(Comparator.comparingInt(cv -> {
+                final int i = previous.indexOf(cv);
+                return i < 0 ? Integer.MAX_VALUE : i;
+            }));
 
             // Sort hand by CMC/color at the UI layer. This duplicates the game-layer sort in
             // PlayerZone.onChanged(), but is necessary because network clients only have CardViews

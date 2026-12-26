@@ -35,6 +35,11 @@ export function textLanguage(): string {
   return language;
 }
 
+/** Formats a number for Forge's language, the same way t() formats its arguments. */
+export function formatNumber(n: number): string {
+  return numbers.format(n);
+}
+
 /** A short date in Forge's language, such as "15 Oct". iso is yyyy-mm-dd, as the server sends a save's date. Without it, today is used. */
 export function shortDay(iso?: string): string {
   const [y, m, d] = iso ? iso.split('-').map(Number) : [];

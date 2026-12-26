@@ -59,6 +59,7 @@ public abstract class NetworkGuiGame extends AbstractGuiGame implements IHasForg
 
         List<Map.Entry<TrackableObject, Map<TrackableProperty, Object>>> pendingPropertyApplications = new ArrayList<>();
         Map<Integer, CardStateView> csvRegistry = new HashMap<>();
+        replacedCards.clear();
         Map<Integer, Map<TrackableProperty, Object>> newObjects = packet.getNewObjects();
         if (!newObjects.isEmpty()) {
             // Sort by delta key so CardViews (type 0) are created before CSVs (type 4)
@@ -154,7 +155,7 @@ public abstract class NetworkGuiGame extends AbstractGuiGame implements IHasForg
 
         // Unwrap and dispatch events now that new objects are in the tracker.
         if (hasEvents) {
-            List<GameEvent> resolvedEvents = TrackableSerializer.unwrapEvents(packet.getEvents(), tracker);
+            List<GameEvent> resolvedEvents = TrackableSerializer.unwrapEvents(packet.getEvents(), tracker, replacedCards);
             if (!resolvedEvents.isEmpty()) {
                 handleGameEvents(resolvedEvents);
             }
@@ -410,6 +411,9 @@ public abstract class NetworkGuiGame extends AbstractGuiGame implements IHasForg
         return combat;
     }
 
+    /** The card instances this packet replaced, so its events can show a card as it was before the move. */
+    private final Map<Integer, CardView> replacedCards = new HashMap<>();
+
     private TrackableObject createObjectOnly(int objectType, int objectId, Tracker tracker) {
         String typeName = getObjectTypeName(objectType);
 
@@ -422,6 +426,7 @@ public abstract class NetworkGuiGame extends AbstractGuiGame implements IHasForg
                 // object is created while the old one persists for existing references
                 // (e.g., StackItemView.SourceCard still shows the card's state from
                 // when the ability went on the stack).
+                replacedCards.put(objectId, (CardView) existing);
                 CardView replacement = new CardView(objectId, tracker);
                 tracker.putObj(TrackableTypes.CardViewType, objectId, replacement);
                 return replacement;

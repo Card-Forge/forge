@@ -22,7 +22,6 @@ import forge.game.card.CardView;
 import forge.game.player.Player;
 import forge.game.player.PlayerView;
 import forge.game.spellability.SpellAbility;
-import forge.gui.FThreads;
 import forge.player.PlayerControllerHuman;
 import forge.util.ITriggerEvent;
 
@@ -70,7 +69,7 @@ public class InputProxy implements Observer {
             //System.out.printf("\t%s > showMessage @ %s/%s during %s%n", FThreads.debugGetCurrThreadId(), nextInput.getClass().getSimpleName(), current.getClass().getSimpleName(), game.getPhaseHandler().debugPrintState());
             current.showMessageInitial();
         };
-        FThreads.invokeInEdtLater(showMessage);
+        controller.getGui().invokeInInputThread(showMessage);
     }
     /**
      * <p>

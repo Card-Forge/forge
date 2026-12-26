@@ -25,6 +25,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -48,6 +49,15 @@ public final class DeckImport {
     }
 
     public static Read read(final String text, final LegalityScope check) {
+        return read(text, check, null);
+    }
+
+    /** With a collection, a card that is not owned is a problem, and only the main deck is imported, because a collection's deck changes nowhere else. */
+    public static Read read(final String text, final LegalityScope check, final DeckEditor.Collection collection) {
+        final Set<String> owned = new HashSet<>();
+        if (collection != null) {
+            collection.cards().get().forEach(e -> owned.add(e.getKey().getName()));
+        }
         final String[] raw = text.split("\r?\n", -1);
         // Lines that the recognizer misses only because of a set code and collector number are read by card name
         final String[] lines = DeckUrlLoader.getRecognizableImportLines(new DeckRecognizer(), String.join("\n", raw));
@@ -137,7 +147,21 @@ public final class DeckImport {
                     }
                 }
             }
+            if (collection != null && to != DeckSection.Main) {
+                kinds[i] = ImportLineKind.ignored;
+                continue;
+            }
             final PaperCard first = listed.toFlatList().get(0);
+            // The listed printing only identifies the card name. The editor uses the owned printings when the deck is made
+            final boolean taken = collection == null || owned.contains(first.getName()) || DeckEditor.BASICS.containsKey(first.getName());
+            if (!taken) {
+                kinds[i] = ImportLineKind.problem;
+                notImported++;
+                problems.add(new ImportProblem(i, Localizer.getInstance().getMessage("lblWebImportLineCard", i + 1, first.getName()),
+                        Localizer.getInstance().getMessage(DeckEditor.NOT_OWNED),
+                        List.of(new ImportFix(ImportFixKind.leaveOut, null))));
+                continue;
+            }
             kinds[i] = ImportLineKind.read;
             deck.getOrCreate(to).addAll(listed);
             lineOf.putIfAbsent(first.getName(), i);

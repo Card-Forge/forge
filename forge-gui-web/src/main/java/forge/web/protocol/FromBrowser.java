@@ -183,7 +183,7 @@ public final class FromBrowser {
     public record EditorOpen(@Nullable String key, @Nullable GameType newFormat, @Nullable Integer seat, boolean copy) {
     }
 
-    public enum EditOp { add, remove, move, commander, partner, printings, lands, landSet, suggestLands, foil, randomPlanes }
+    public enum EditOp { add, remove, move, commander, partner, printings, lands, landSet, suggestLands, foil, randomPlanes, fix }
 
     /** A name and a count. The name is a card printing's image key in a printings change, or a basic land's name in a lands change. */
     public record CountedName(String name, int count) {
@@ -222,7 +222,7 @@ public final class FromBrowser {
     /** A page of the catalogue. request is sent back with the answer, so a late answer to an old query is dropped. */
     @Command("catalogue")
     public record CatalogueQuery(int request, String text, String colours, String type, String filters, String sort, int offset,
-            boolean showAll,
+            boolean showAll, @Nullable String identity, @Nullable String source, @Nullable String group,
             @Nullable List<String> sets, @Nullable String format, @Nullable DeckSection section) {
     }
 
@@ -340,9 +340,9 @@ public final class FromBrowser {
     public record AutoDecisionCommand(AutoDecisionAction action, @Nullable String key, boolean on) {
     }
 
-    /** Opens the Limited pages for a kind of event. With resume, it opens the pool saved last directly. */
+    /** Opens the Limited pages for a kind of event. */
     @Command("limitedOpen")
-    public record LimitedOpen(EventFormat kind, boolean resume) {
+    public record LimitedOpen(EventFormat kind) {
     }
 
     /** Opens a sealed pool. The fields that product does not need are null. */

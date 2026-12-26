@@ -18,7 +18,7 @@ export function showPrintings(rows: readonly { name: string; image: string }[]):
 }
 
 /** Whether this deck can use any printing of any card. A limited pool's deck or a collection deck cannot. */
-export const choosesPrintings = (state: EditorState): boolean => !state.limited;
+export const choosesPrintings = (state: EditorState): boolean => !state.limited && !state.collection;
 
 /** The image key of the printing preferred for a card, or undefined when none was chosen. */
 export const preferredPrinting = (name: string): string | undefined => all()[name];

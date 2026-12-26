@@ -2,6 +2,7 @@ package forge.web;
 
 import forge.error.ExceptionHandler;
 import forge.gui.GuiBase;
+import forge.gui.error.BugReporter;
 import forge.localinstance.properties.ForgeConstants;
 import forge.localinstance.properties.ForgeNetPreferences.FNetPref;
 import forge.localinstance.properties.ForgePreferences.FPref;
@@ -29,6 +30,7 @@ public final class WebMain implements IHasForgeLog {
     private WebMain() {}
 
     public static void main(final String[] args) throws Exception {
+        BugReporter.initSentry();
         final WebGuiBase ui = new WebGuiBase();
         GuiBase.setInterface(ui);
         ExceptionHandler.registerErrorHandling();
