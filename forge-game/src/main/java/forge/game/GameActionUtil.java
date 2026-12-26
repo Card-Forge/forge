@@ -647,6 +647,9 @@ public final class GameActionUtil {
                 if (host.wasCast() && n.equals("X")) {
                     CardCollectionView creatures = activator.getCreaturesInPlay();
                     int max = Aggregates.max(creatures, Card::getNetPower);
+                    if (max < 0) {
+                        continue; // no creature to sacrifice, whatever X is
+                    }
                     n = Integer.toString(pc.chooseNumber(sa, "Choose X for Casualty", 0, max));
                 }
                 final String casualtyCost = "Sac<1/Creature.powerGE" + n + "/creature with power " + n +
