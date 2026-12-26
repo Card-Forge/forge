@@ -35,6 +35,7 @@ import java.time.LocalDate;
 import java.util.*;
 import java.util.Map.Entry;
 import java.util.stream.Collectors;
+import java.util.Locale;
 
 /**
  * <p>
@@ -813,7 +814,7 @@ public class Deck extends DeckBase implements Iterable<Entry<DeckSection, CardPo
 
     public String getAiHint(String name) {
         for (String aiHint : aiHints) {
-            if (aiHint.toLowerCase().startsWith(name.toLowerCase() + "$")) {
+            if (aiHint.toLowerCase(Locale.ROOT).startsWith(name.toLowerCase(Locale.ROOT) + "$")) {
                 return aiHint.substring(aiHint.indexOf("$") + 1).trim();
             }
         }
@@ -826,7 +827,7 @@ public class Deck extends DeckBase implements Iterable<Entry<DeckSection, CardPo
         }
 
         // Remove existing hint of the same type, if any
-        aiHints.removeIf(hint -> hint.toLowerCase().startsWith(hintType.toLowerCase() + "$"));
+        aiHints.removeIf(hint -> hint.toLowerCase(Locale.ROOT).startsWith(hintType.toLowerCase(Locale.ROOT) + "$"));
 
         // Add new hint if it's not empty
         aiHints.add(hintType + "$" + hintValue.trim());
