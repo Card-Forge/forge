@@ -36,6 +36,16 @@ public class RemoteClientGuiGame extends ProtocolGuiGame {
         client.setGui(this);
     }
 
+    @Override
+    public void invokeInInputThread(final Runnable proc) {
+        client.invokeInInputThread(proc);
+    }
+
+    @Override
+    public void invokeInInputThreadNowOrLater(final Runnable proc) {
+        client.invokeInInputThreadNowOrLater(proc);
+    }
+
     public RemoteClient getClient() {
         return client;
     }

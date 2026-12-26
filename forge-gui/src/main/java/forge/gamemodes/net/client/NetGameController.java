@@ -135,11 +135,6 @@ public class NetGameController implements IGameController {
     }
 
     @Override
-    public void reorderHand(final CardView card, final int index) {
-        send(ProtocolMethod.reorderHand, card, index);
-    }
-
-    @Override
     public void requestResync() {
         send(ProtocolMethod.requestResync);
     }

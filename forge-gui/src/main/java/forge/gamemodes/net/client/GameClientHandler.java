@@ -90,10 +90,10 @@ final class GameClientHandler extends GameProtocolHandler<IGuiGame> implements I
     }
 
     @Override
-    protected void dispatch(final ProtocolMethod protocolMethod, final Runnable toRun) {
+    protected void dispatch(final ChannelHandlerContext ctx, final ProtocolMethod protocolMethod, final Runnable toRun) {
         final Executor executor = client.getDispatchExecutor();
         if (executor == null) {
-            super.dispatch(protocolMethod, toRun);
+            super.dispatch(ctx, protocolMethod, toRun);
             return;
         }
         // The server blocks the GUI thread while it waits for this client's reply, so a client in the same process must not run there
