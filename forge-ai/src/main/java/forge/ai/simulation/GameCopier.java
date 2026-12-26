@@ -222,6 +222,12 @@ public class GameCopier {
         }
         newGame.getTriggerHandler().clearSuppression(TriggerType.ChangesZone);
 
+        // a delayed trigger ("exile it at the beginning of the next end step") waits in the game's trigger handler and is
+        // not copied: the copy would never run it
+        for (final Trigger delayed : origGame.getTriggerHandler().getPendingDelayedTriggers()) {
+            issue("unsupported-delayed-trigger", delayed.getHostCard() + ": " + delayed.getParam("TriggerDescription"));
+        }
+
         for (Map.Entry<Card, Card> entry : cardMap.entrySet()) {
             Card origCard = entry.getKey();
             Card c = entry.getValue();

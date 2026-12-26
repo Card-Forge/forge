@@ -56,6 +56,13 @@ public class TriggerHandler {
         game = gameState;
     }
 
+    /** The delayed triggers that are waiting for their event, including those a player has yet to receive. */
+    public final List<Trigger> getPendingDelayedTriggers() {
+        final List<Trigger> all = new ArrayList<>(delayedTriggers);
+        all.addAll(playerDefinedDelayedTriggers.values());
+        return all;
+    }
+
     public final void registerDelayedTrigger(final Trigger trig) {
         delayedTriggers.add(trig);
     }

@@ -233,6 +233,25 @@ public class GameCopierFidelityTest extends AITest {
     }
 
     @Test
+    public void aDelayedTriggerThatIsWaitingIsReportedBecauseTheCopyDoesNotHaveIt() {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        final Card bear = addCard("Grizzly Bears", ai);
+
+        final GameCopier clean = new GameCopier(game);
+        clean.makeCopy();
+        AssertJUnit.assertFalse(clean.getIssues().contains("unsupported-delayed-trigger"));
+
+        final Trigger delayed = forge.game.trigger.TriggerHandler.parseTrigger(
+                "Mode$ Phase | Phase$ End Of Turn | TriggerDescription$ Test", bear, true);
+        game.getTriggerHandler().registerDelayedTrigger(delayed);
+        final GameCopier copier = new GameCopier(game);
+        copier.makeCopy();
+        AssertJUnit.assertTrue(copier.getIssues().contains("unsupported-delayed-trigger"));
+        AssertJUnit.assertNotNull(FlatMonteCarloPicker.unsoundCopy(copier));
+    }
+
+    @Test
     public void anActivatedAbilityOnTheStackIsInTheCopy() {
         final Game game = initAndCreateGame();
         final Player ai = game.getPlayers().get(1);

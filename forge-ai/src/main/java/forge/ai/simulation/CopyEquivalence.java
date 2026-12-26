@@ -38,7 +38,7 @@ import java.util.function.Function;
 public final class CopyEquivalence {
     // facts this check cannot read yet
     public static final List<String> UNCHECKED = Collections.unmodifiableList(java.util.Arrays.asList(
-            "waiting triggers", "delayed triggers", "replacement/prevention effect runtime state", "damage assignment order",
+            "waiting triggers", "delayed triggers (the copier names them, and a rollout declines)", "replacement/prevention effect runtime state", "damage assignment order",
             "effects with a duration other than this turn, this combat or while their host is in play", "activation history of granted abilities",
             "priority", "pending decisions", "temporary control with an end that the copier does not know (a static-command check, an unattached source, the end of your next turn)",
             "cleanup of command-zone effects that carry no EffectDuration (only shields, skipped phases, Amass, Reconfigure, Unearth and the marked ones end in the copy)"));
