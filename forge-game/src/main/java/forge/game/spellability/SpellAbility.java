@@ -2077,12 +2077,7 @@ public abstract class SpellAbility extends CardTraitBase implements ISpellAbilit
             return false;
         }
 
-        if (hasParam("TargetType")) {
-            if (!topSA.isValid(getParam("TargetType").split(","), getActivatingPlayer(), getHostCard(), this)) {
-                return false;
-            }
-        } else if (!topSA.isSpell()) {
-            // "target spell": an ability on the stack is not one, even if its source is a spell that matches (a storm trigger)
+        if (hasParam("TargetType") && !topSA.isValid(getParam("TargetType").split(","), getActivatingPlayer(), getHostCard(), this)) {
             return false;
         }
         if (hasParam("TargetsWithControllerProperty")) {
