@@ -1,0 +1,9 @@
+Name:Buried Ogre
+ManaCost:1 B B B
+Types:Creature Zombie Ogre
+PT:6/4
+K:MayEffectFromOpeningDeck:StartGrave
+SVar:StartGrave:DB$ ChangeZone | Defined$ Self | Optional$ True | Origin$ Library | RememberChanged$ True | Destination$ Graveyard | SubAbility$ DBLoseLife | OptionalPrompt$ Put Buried Ogre from your library to your graveyard? If you do, you lose 1 life. | SpellDescription$ You may begin the game with CARDNAME in your graveyard. If you do, you lose 1 life.
+SVar:DBLoseLife:DB$ LoseLife | Defined$ You | LifeAmount$ 1 | ConditionDefined$ Remembered | ConditionPresent$ Card | SubAbility$ DBCleanup
+SVar:DBCleanup:DB$ Cleanup | ClearRemembered$ True
+Oracle:You may begin the game with Buried Ogre in your graveyard. If you do, you lose 1 life.
