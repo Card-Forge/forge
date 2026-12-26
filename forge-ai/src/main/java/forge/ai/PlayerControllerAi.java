@@ -52,6 +52,7 @@ import java.util.*;
 import forge.game.undo.UndoManager;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
+import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 
 
@@ -1976,6 +1977,12 @@ public class PlayerControllerAi extends PlayerController {
 
     @Override
     public String chooseCardName(SpellAbility sa, Predicate<ICardFace> cpp, String valid, String message) {
+        final Predicate<String> allowed = name -> {
+            final ICardFace face = StaticData.instance().getCommonCards().getFaceByName(name);
+            return face != null && cpp.test(face);
+        };
+        // only one half of a split card can be named
+        final UnaryOperator<String> allowedHalf = name -> Arrays.stream(name.split(" // ")).filter(allowed).findFirst().orElse("");
         if (sa.hasParam("AILogic")) {
             CardCollectionView aiLibrary = player.getCardsIn(ZoneType.Library);
             CardCollectionView oppLibrary = player.getStrongestOpponent().getCardsIn(ZoneType.Library);
@@ -2037,11 +2044,15 @@ public class PlayerControllerAi extends PlayerController {
                 return outside; // Demonic Consultation with Thassa's Oracle: a card that is not in the library
             }
             CardCollectionView list = CardLists.filterControlledBy(getGame().getCardsInGame(), player.getOpponents());
-            list = CardLists.filter(list, CardPredicates.NON_LANDS);
+            list = CardLists.filter(list, c -> !allowedHalf.apply(c.getName()).isEmpty());
+            final CardCollectionView nonLands = CardLists.filter(list, CardPredicates.NON_LANDS);
+            if (!nonLands.isEmpty()) {
+                list = nonLands;
+            }
             if (!list.isEmpty()) {
                 // Meddling Mage: not the name another copy already holds, and a key card of the opponent's deck first (#12801)
                 final Set<String> taken = SpecialCardAi.namesTakenByOtherCopies(player, sa);
-                CardCollectionView pool = CardLists.filter(list, c -> !taken.contains(c.getName()));
+                CardCollectionView pool = CardLists.filter(list, c -> !taken.contains(allowedHalf.apply(c.getName())));
                 if (pool.isEmpty()) {
                     pool = list;
                 }
@@ -2053,11 +2064,11 @@ public class PlayerControllerAi extends PlayerController {
                     }
                     final CardCollectionView inPlay = opp.getCardsIn(ZoneType.Battlefield);
                     for (final String key : opp.getRegisteredPlayer().getDeck().getKeyCards()) {
-                        if (taken.contains(key) || CardLists.count(inPlay, c -> c.getName().equals(key)) > 0) {
+                        if (taken.contains(allowedHalf.apply(key)) || CardLists.count(inPlay, c -> c.getName().equals(key)) > 0) {
                             continue;
                         }
                         if (CardLists.count(pool, c -> c.getName().equals(key)) > 0) {
-                            return key;
+                            return allowedHalf.apply(key);
                         }
                     }
                 }
@@ -2069,10 +2080,15 @@ public class PlayerControllerAi extends PlayerController {
                         keyCards.addAll(CardLists.filter(pool, c -> keys.contains(c.getName())));
                     }
                 }
-                return ComputerUtilCard.getBestAI(keyCards.isEmpty() ? pool : keyCards).getName();
+                return allowedHalf.apply(ComputerUtilCard.getBestAI(keyCards.isEmpty() ? pool : keyCards).getName());
             }
         }
-        return "Morphling";
+        if (allowed.test("Morphling")) {
+            return "Morphling";
+        }
+        StaticData.instance().ensureAllCardsLoaded();
+        return StaticData.instance().getCommonCards().streamAllFaces()
+                .filter(cpp).collect(StreamUtil.random()).map(ICardFace::getName).orElse("");
     }
 
     @Override
