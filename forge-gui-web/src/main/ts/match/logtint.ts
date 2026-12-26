@@ -1,6 +1,3 @@
-// Splits log text at whole-word occurrences of player names so the log can tint them.
-// Matching is purely textual, so a tinted word is not necessarily a reference to a player.
-
 /** A run of log text, either plain prose or one whole player name. */
 export interface NameRun {
   text: string;
@@ -8,29 +5,20 @@ export interface NameRun {
   name: string | null;
 }
 
-// Unicode letters, numbers and combining marks, plus underscore, make up a word for boundary checks
-const WORD = '[\\p{L}\\p{N}\\p{M}_]';
+// A word character for boundary checks: a Unicode letter, number, combining mark or underscore. Chinese, Japanese and Korean characters don't count
+const WORD = '(?![\\p{scx=Han}\\p{scx=Hira}\\p{scx=Kana}\\p{scx=Hang}])[\\p{L}\\p{N}\\p{M}_]';
 
 /**
- * Builds a reusable splitter for one player list.
- * Splits text into plain runs and runs that exactly match one of the player names.
- * Joining every run's text gives back the input. Empty text gives no runs, and empty names are ignored.
+ * Returns a reusable function that splits log text into plain runs and player-name runs.
+ * The runs join back into the original text. Empty names are ignored.
  *
- * Matching rules:
- * - case-sensitive, because the log writes names as the players chose them;
- * - a match must not touch a Unicode letter, number, combining mark or underscore on either side. Anything else,
- *   including spaces, punctuation, brackets, apostrophes and hyphens, separates words ("X's turn", "[X]");
- * - names may contain spaces, punctuation or regex characters;
- * - the text is scanned left to right and matches never overlap. Where several names match at the same position,
- *   the longest wins ("Forge AI 2" over "Forge AI"). Where they overlap from different positions, the earlier one
- *   wins, even if it is shorter ("Big Al" over "Al Smith" in "Big Al Smith").
+ * Matching is case-sensitive, left to right and non-overlapping; at the same position, the longest name wins.
+ * A name must not touch a letter, number, combining mark or underscore. Chinese, Japanese and Korean
+ * characters are exempt.
  *
  * Limitations:
- * - a name that is also an ordinary word, a card name or part of a longer name is still tinted: "Will" in
- *   "Will you ...?", "Fog" in "casts Fog", "Al" in "Al Smithson" or "Al-Rashid";
- * - a name written in a different case is missed ("N" for a player named "n");
- * - a name with letters attached directly to it is missed. This matters for Chinese and Japanese, written without
- *   spaces between words, and for Korean, where particles attach to names.
+ * - ordinary words, card names and parts of longer names can match ("Will", "Fog", "Al" in "Al-Rashid");
+ * - in Chinese, Japanese or Korean text, a name can also match inside a longer word.
  */
 export function createNameSplitter(names: readonly string[]): (text: string) => NameRun[] {
   const unique = [...new Set(names.filter(name => name.length > 0))].sort((a, b) => b.length - a.length);
