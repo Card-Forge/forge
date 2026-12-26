@@ -4,7 +4,7 @@ import { cardMenu, cardPrompt, oldestRequest, stackPick, type Model } from './mo
 import type { UiState } from './ui';
 
 export type KeyCommand =
-  | 'closeOptions' | 'closeConcede' | 'closeGameMenu' | 'closeVolume' | 'closeStackMenu' | 'closeStops' | 'closeZones' | 'closePicker' | 'declineHostChoice'
+  | 'closeOptions' | 'closeConcede' | 'closeGameMenu' | 'closeVolume' | 'closeHandSettings' | 'closeStackMenu' | 'closeStops' | 'closeZones' | 'closePicker' | 'declineHostChoice'
   | 'ok' | 'cancel' | 'nextFace' | 'cardText' | 'startMatch'
   | 'closeCardMenu' | `pickCardMenu${Digit}` | 'castWithoutCost' | 'castWithCost' | 'closeReveal' | 'confirmRequest' | 'foldRequest' | 'unfoldRequest' | 'editorUndo' | 'closeImporter' | 'closeBrowse' | 'back'
   | ShortcutCommand;
@@ -166,6 +166,9 @@ export function keyCommand(press: KeyPress, model: Model, ui: UiState, keys: Key
   }
   if (ui.volumeOpen) {
     return escape ? 'closeVolume' : null;
+  }
+  if (ui.handSettingsOpen) {
+    return escape ? 'closeHandSettings' : null;
   }
   if (ui.stackMenuAt) {
     return escape ? 'closeStackMenu' : null;

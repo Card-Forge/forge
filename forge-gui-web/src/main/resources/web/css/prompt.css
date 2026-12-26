@@ -160,8 +160,8 @@ html:not([data-form="portrait"]) #prompt.strike .cancel::before {
 #options .switch[aria-checked="true"]::after { left: 18px; background: var(--on-brass); }
 #options .select:has(.pick) { justify-self: end; }
 #options .pick { min-width: 150px; height: 30px; font-size: 12.5px; }
-#options .slider { display: grid; grid-template-columns: minmax(0, 1fr) 38px; align-items: center; gap: 8px; width: 220px; height: 28px; }
-#options .slider input { width: 100%; margin: 0; }
+#options .slider, #hand-settings .slider { display: grid; grid-template-columns: minmax(0, 1fr) 38px; align-items: center; gap: 8px; width: 220px; height: 28px; }
+#options .slider input, #hand-settings .slider input { width: 100%; margin: 0; }
 /* The slider is drawn here, not by the browser. The browser colours the bar up to the middle of the handle, even at zero.
    Here the bar fills to the middle of the handle. At the lowest value the bar is empty and the handle is a hollow ring at the far left. */
 input.level { --knob: 14px; -webkit-appearance: none; appearance: none; height: 16px; margin: 0; padding: 0; border: 0; background: none; cursor: pointer; }
@@ -176,7 +176,7 @@ input.level.off::-webkit-slider-thumb { background: var(--surface); border-color
 input.level.off::-moz-range-progress { background: none; }
 input.level.off::-moz-range-thumb { background: var(--surface); border-color: var(--muted); }
 input.level:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 3px; border-radius: 4px; }
-#options .slider span { color: var(--muted); font-size: 11.5px; text-align: right; font-variant-numeric: tabular-nums; }
+#options .slider span, #hand-settings .slider span { color: var(--muted); font-size: 11.5px; text-align: right; font-variant-numeric: tabular-nums; }
 #options .setting .key-bind, #options .setting .edit { justify-self: end; height: 30px; padding: 0 14px; background: linear-gradient(180deg, var(--surface-3), var(--surface-2)); border: 1px solid var(--line-bright); border-radius: 6px; color: var(--text); font-size: 12px; box-shadow: 0 1px 2px #0009, inset 0 1px 0 #ffffff12; }
 #options .setting .key-bind:hover, #options .setting .edit:hover { border-color: var(--accent-2); }
 #options .backup { display: flex; gap: 8px; justify-self: end; }
@@ -200,7 +200,8 @@ input.level:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 
 /* The links to Forge's project and players are small, so they do not compete with the settings */
 #options footer .forge-links { grid-auto-flow: column; gap: 2px; margin-left: -8px; }
 #options footer .forge-links a { gap: 6px; padding: 4px 8px; font-size: 12px; }
-#options footer .forge-links svg { width: 14px; height: 14px; fill: currentColor; stroke: none; }
+#options footer .forge-links svg { width: 14px; height: 14px; }
+#options footer .forge-links svg:not(.line) { fill: currentColor; stroke: none; }
 #options footer .forge-links .leaves { display: none; }
 /* Gold marks a choice. The search box has focus whenever the dialog opens, so its focus is shown in grey */
 #options .search:focus { outline: none; border-color: var(--line-bright); }
@@ -208,6 +209,26 @@ input.level:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 
 #volume .volume-panel { position: fixed; display: grid; gap: 8px; padding: 10px 12px; min-width: 240px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 12px 34px #000a; }
 #volume .volume-row { display: grid; grid-template-columns: 48px 1fr 34px; align-items: center; gap: 8px; font-size: 12.5px; }
 #volume .volume-row .value { color: var(--muted); font-size: 11.5px; text-align: right; }
+/* The hand's settings over the cog beside the hand (handsettings.tsx), with a title row and a point down to the cog */
+#hand-settings .hand-panel { position: fixed; left: var(--cog-x); bottom: calc(100vh - var(--cog-y) + 8px);
+  display: grid; width: 296px; background: linear-gradient(180deg, var(--surface-2), var(--surface) 46px);
+  border: 1px solid var(--line-bright); border-radius: 12px; box-shadow: 0 16px 40px #000c, inset 0 1px 0 #ffffff10; }
+#hand-settings .hand-panel::after { content: ''; position: absolute; left: 10px; bottom: -6px; width: 10px; height: 10px; rotate: 45deg;
+  background: var(--surface); border-right: 1px solid var(--line-bright); border-bottom: 1px solid var(--line-bright); }
+#hand-settings .hand-head { display: flex; align-items: center; gap: 8px; padding: 11px 14px 10px; border-bottom: 1px solid var(--line); font-size: 13px; font-weight: 700; }
+#hand-settings .hand-head svg { width: 15px; height: 15px; fill: none; stroke: var(--accent-2); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#hand-settings .hand-row { display: grid; gap: 7px; padding: 11px 14px; font-size: 12.5px; }
+#hand-settings .hand-row + .hand-row { border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent); }
+#hand-settings .hand-row > span:first-child { font-size: 12px; font-weight: 600; }
+#hand-settings .slider { width: auto; height: 22px; grid-template-columns: minmax(0, 1fr) 40px; }
+#hand-settings .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; border-color: var(--line-bright); border-radius: 8px; }
+#hand-settings .seg button { padding: 7px 8px; white-space: nowrap; font-size: 12.5px; color: var(--text); background: var(--surface-3); }
+#hand-settings .seg button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-2); box-shadow: inset 0 0 0 1px var(--accent-2); }
+/* The layout choice is two buttons, each with a drawing of the hand */
+#hand-settings .seg.pictured { gap: 8px; border: 0; overflow: visible; }
+#hand-settings .seg.pictured button { display: grid; justify-items: center; gap: 4px; padding: 8px 6px 7px; border: 1px solid var(--line-bright); border-radius: 9px; }
+#hand-settings .seg.pictured svg { width: 64px; height: 30px; fill: var(--surface); stroke: var(--muted); stroke-width: 1.2; }
+#hand-settings .seg.pictured button[aria-pressed="true"] svg { stroke: var(--accent-2); }
 /* Buttons for players a prompt lets you pick, when their seat is not on the board to click (prompt.ts) */
 #prompt .choose-players { display: flex; flex-wrap: wrap; gap: 6px; }
 #prompt .choose-player { display: flex; align-items: center; gap: 7px; padding: 3px 10px 3px 3px; border-radius: 999px; font-size: 12.5px; font-weight: 600; }

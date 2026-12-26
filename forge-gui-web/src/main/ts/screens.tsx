@@ -15,6 +15,7 @@ import { Options } from './options';
 import { AutoDecisionsDialog, AutoPassStops, ConcedeQuestion, DrawOfferQuestion, GameMenu } from './match/gamemenu';
 import { DevSetupDialog } from './match/devmenu';
 import { Volume } from './volume';
+import { HandSettings } from './match/handsettings';
 import { Notices } from './notices';
 import { Dock } from './dock';
 import { MenuSheet } from './match/menusheet';
@@ -73,6 +74,7 @@ export function renderScreens(model: Model, actions: Actions): void {
     {page === 'match' && <StackMenu model={model} actions={actions} />}
     {/* A phone has no speaker among the tools. Its volume is opened from the game menu, so it opens by that menu's button */}
     {page === 'match' && ui.volumeOpen && <Volume anchor={isPortrait() ? '#match .tools .more' : '#match .tools .volume'} close={() => changeUi(u => { u.volumeOpen = false; })} />}
+    {page === 'match' && ui.handSettingsOpen && <HandSettings close={() => changeUi(u => { u.handSettingsOpen = false; })} />}
     {page !== 'match' && ui.volumeOpen && <Volume anchor=":is(.page-head, .camp-purse) .volume, .ph-more" close={() => changeUi(u => { u.volumeOpen = false; })} />}
     {page !== 'name' && ui.optionsOpen && <Options close={() => changeUi(u => { u.optionsOpen = false; })} />}
     {page === 'match' && (ui.gameMenu === 'menu' || ui.gameMenu === 'dev') && (

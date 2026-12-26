@@ -248,7 +248,7 @@ export function OnOff({ on, label, change }: { on: boolean; label: string; chang
   return <button class="switch" role="switch" aria-checked={on} aria-label={label} onClick={() => change(!on)} />;
 }
 
-function Control({ def, onChange }: { def: SettingDef; onChange?: () => void }) {
+export function Control({ def, onChange }: { def: SettingDef; onChange?: () => void }) {
   const value = def.type === 'shortcut' ? shortcutKeys()[def.key] ?? '' : setting(def.key);
   const change = (next: string | number | boolean) => {
     set(def.key, next);

@@ -36,6 +36,8 @@ interface SettingBase {
   server?: boolean;
   /** Also set from the volume control beside the options button. */
   volume?: boolean;
+  /** Also set from the panel opened by the cog beside the hand. */
+  hand?: boolean;
   /** Only the host has it. A guest's browser leaves it out of the options. */
   hostOnly?: boolean;
   /** Also set in a dialog opened from the game menu. */
@@ -124,9 +126,13 @@ export const SETTINGS: SettingDef[] = [
     section: t('lblCards'), key: 'previewDelay', label: t('lblWebOptionsPreviewDelay'), hint: t('lblWebOptionsPreviewDelayHint'),
     type: 'slider', min: 0, max: 1500, step: 100, unit: 'seconds', def: 300,
   },
-  { section: t('lblCards'), key: 'handSize', label: t('lblHandSize'), type: 'slider', min: 70, max: 130, def: 100 },
   {
-    section: t('lblCards'), key: 'handSort', label: t('lblWebOptionsHandSort'), type: 'choice',
+    section: t('lblCards'), key: 'handLayout', label: t('lblWebOptionsHandLayout'), type: 'choice', hand: true,
+    options: [['fan', t('lblWebOptionsHandFanned')], ['flat', t('lblWebOptionsHandFlat')]], def: 'fan',
+  },
+  { section: t('lblCards'), key: 'handSize', label: t('lblHandSize'), type: 'slider', hand: true, min: 70, max: 130, def: 100 },
+  {
+    section: t('lblCards'), key: 'handSort', label: t('lblWebOptionsHandSort'), type: 'choice', hand: true,
     options: [['mana', t('lblCMC')], ['color', t('lblColor')], ['draw', t('lblWebOptionsDrawn')]], def: 'mana',
   },
   {

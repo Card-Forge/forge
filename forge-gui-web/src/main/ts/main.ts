@@ -203,6 +203,7 @@ function runKey(command: KeyCommand): void {
       break;
     }
     case 'closeVolume': changeUi(u => { u.volumeOpen = false; }); break;
+    case 'closeHandSettings': changeUi(u => { u.handSettingsOpen = false; }); break;
     case 'closeStackMenu': changeUi(u => { u.stackMenuAt = null; }); break;
     case 'alwaysYes': actions.autoYieldTop(true); break;
     case 'alwaysNo': actions.autoYieldTop(false); break;

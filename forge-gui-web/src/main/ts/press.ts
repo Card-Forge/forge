@@ -82,6 +82,9 @@ export function longPress(e: PointerEvent, open: (x: number, y: number) => void)
   document.addEventListener('pointercancel', cancel);
 }
 
+/** How far the pointer moves before a press is a drag rather than a click. */
+export const DRAG_PX = 8;
+
 /**
  * Tracks a press that becomes a drag once the pointer has moved threshold pixels. start is called then, and can return
  * false to wait for the next move. move is called on each later move, and end when the press lifts or is cancelled. The click

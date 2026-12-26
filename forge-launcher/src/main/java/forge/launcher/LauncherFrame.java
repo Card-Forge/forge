@@ -107,13 +107,15 @@ final class LauncherFrame extends JFrame {
     private static final int ICON_SIZE = 64;
 
     /** @param icon a path in the install folder, or null for the icon bundled in this jar */
-    private record Client(String module, String title, String startScript, String icon) { }
+    private record Client(String module, String title, String description, String startScript, String icon) { }
 
     private static final List<Client> CLIENTS = List.of(
-            new Client(ReleaseModules.DESKTOP, "Forge", "forge", "res/skins/default/hd_logo.png"),
-            new Client(ReleaseModules.MOBILE, "Forge Adventure", "forge-adventure", "res/skins/default/adv_logo.png"),
-            new Client(ReleaseModules.WEB, "Forge Web", "forge-web", null),
-            new Client(ReleaseModules.EDITOR, "Adventure editor", "adventure-editor", null));
+            new Client(ReleaseModules.DESKTOP, "Forge Desktop", "Classic desktop user interface", "forge",
+                    "res/skins/default/hd_logo.png"),
+            new Client(ReleaseModules.MOBILE, "Forge Adventure", "Forge mobile app including Adventure Mode", "forge-adventure",
+                    "res/skins/default/adv_logo.png"),
+            new Client(ReleaseModules.WEB, "Forge Web", "Modern user interface in your web browser", "forge-web", null),
+            new Client(ReleaseModules.EDITOR, "Adventure Mode Editor", "Edit Adventure maps, enemies, items and quests", "adventure-editor", null));
     private static final String USER_DIR_HOLDS = "decks, preferences and saves";
     private static final String CONTENT_DIR_HOLDS = "downloaded card images";
     private static final String NO_RELEASE = "No release can be installed by the launcher yet, so Snapshot is chosen.";
@@ -391,13 +393,10 @@ final class LauncherFrame extends JFrame {
         // stretched, since a bold label's measured width can be a pixel short of what it draws
         title.setMaximumSize(new Dimension(Integer.MAX_VALUE, title.getPreferredSize().height));
         text.add(title);
-        String moduleName = ReleaseModules.ALL.stream().filter(m -> m.id().equals(client.module()))
-                .map(AssetManifest.Module::name).findFirst().orElse(client.title());
-        if (!moduleName.equals(client.title())) {
-            JLabel subtitle = formLabel(moduleName);
-            subtitle.setMaximumSize(new Dimension(Integer.MAX_VALUE, subtitle.getPreferredSize().height));
-            text.add(subtitle);
-        }
+        JLabel subtitle = formLabel(client.description());
+        subtitle.setMaximumSize(new Dimension(Integer.MAX_VALUE, subtitle.getPreferredSize().height));
+        text.add(Box.createVerticalStrut(3));
+        text.add(subtitle);
         String options = describe(JavaOptions.read(installDir, client.startScript()));
         if (options != null) {
             JLabel custom = new JLabel(options);
@@ -484,7 +483,42 @@ final class LauncherFrame extends JFrame {
         if (image == null && bundled != null) {
             image = new ImageIcon(bundled).getImage();
         }
-        return image == null ? blankIcon(size) : new ScaledIcon(image, size);
+        return image == null ? blankIcon(size) : new ScaledIcon(trimmed(image), size);
+    }
+
+    /** Cuts the image's transparent margins, which differ between icons, and centres what is left on a square. */
+    private static Image trimmed(Image image) {
+        int w = image.getWidth(null);
+        int h = image.getHeight(null);
+        if (w <= 0 || h <= 0) {
+            return image;
+        }
+        BufferedImage source = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = source.createGraphics();
+        g.drawImage(image, 0, 0, null);
+        g.dispose();
+        int left = w, top = h, right = -1, bottom = -1;
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                if ((source.getRGB(x, y) >>> 24) > 8) {
+                    left = Math.min(left, x);
+                    right = Math.max(right, x);
+                    top = Math.min(top, y);
+                    bottom = Math.max(bottom, y);
+                }
+            }
+        }
+        if (right < 0) {
+            return image;
+        }
+        int cw = right - left + 1;
+        int ch = bottom - top + 1;
+        int side = Math.max(cw, ch);
+        BufferedImage square = new BufferedImage(side, side, BufferedImage.TYPE_INT_ARGB);
+        g = square.createGraphics();
+        g.drawImage(source.getSubimage(left, top, cw, ch), (side - cw) / 2, (side - ch) / 2, null);
+        g.dispose();
+        return square;
     }
 
     private static Icon blankIcon(int size) {
@@ -1344,8 +1378,9 @@ final class LauncherFrame extends JFrame {
             // filled, since a bold label measures a pixel short of what it draws
             c.fill = GridBagConstraints.HORIZONTAL;
             text.add(name, c);
-            if (!m.name().equals(title)) {
-                text.add(formLabel(m.name()), c);
+            if (client != null) {
+                c.insets = new Insets(3, 0, 0, 0);
+                text.add(formLabel(client.description()), c);
             }
             row.add(text, BorderLayout.CENTER);
             JLabel size = new JLabel(megabytes(moduleSizes.getOrDefault(m.id(), 0L)));
