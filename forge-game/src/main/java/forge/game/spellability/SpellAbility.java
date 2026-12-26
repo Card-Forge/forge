@@ -119,6 +119,7 @@ public abstract class SpellAbility extends CardTraitBase implements ISpellAbilit
     private StaticAbility grantorStatic;
 
     private CardCollection splicedCards = null;
+    private boolean ownText = false;
 
     private boolean basicSpell = true;
     private Trigger triggerObj;
@@ -1669,6 +1670,40 @@ public abstract class SpellAbility extends CardTraitBase implements ISpellAbilit
         sacrificedAsOffering = null;
     }
 
+    /** Whether a text of its own begins here: that of a card spliced onto the spell (CR 702.47) or the right half of a fused one (CR 702.102). */
+    public boolean startsOwnText() {
+        return ownText;
+    }
+    public void setOwnText(final boolean b) {
+        ownText = b;
+    }
+
+    /** The parent within the same card's text: none where a text of its own begins. */
+    protected final SpellAbility getTextParent() {
+        return ownText ? null : getParent();
+    }
+
+    /**
+     * The targets chosen for the text this ability is part of (CR 702.47, 702.102): a spell's own without those of the cards spliced
+     * onto it, and a spliced card's without the others'. {@link #getAllTargetChoices} has those of the whole spell.
+     */
+    public final List<TargetChoices> getTextTargetChoices() {
+        SpellAbility first = this;
+        while (!first.ownText && first.getParent() != null) {
+            first = first.getParent();
+        }
+        if (!first.ownText) {
+            first = getRootAbility();
+        }
+        final List<TargetChoices> res = Lists.newArrayList();
+        for (SpellAbility sa = first; sa != null && (sa == first || !sa.ownText); sa = sa.getSubAbility()) {
+            if (sa.usesTargeting()) {
+                res.add(sa.getTargets());
+            }
+        }
+        return res;
+    }
+
     public CardCollection getSplicedCards() {
         return splicedCards;
     }
@@ -2016,12 +2051,12 @@ public abstract class SpellAbility extends CardTraitBase implements ISpellAbilit
     }
 
     public SpellAbility getParentTargetingCard() {
-        SpellAbility parent = getParent();
+        SpellAbility parent = getTextParent();
         while (parent != null) {
             if (parent.getTargets().isTargetingAnyCard()) {
                 return parent;
             }
-            parent = parent.getParent();
+            parent = parent.getTextParent();
         }
         return null;
     }
@@ -2031,11 +2066,11 @@ public abstract class SpellAbility extends CardTraitBase implements ISpellAbilit
     }
 
     public SpellAbility getParentTargetingSA() {
-        SpellAbility parent = getParent();
+        SpellAbility parent = getTextParent();
         while (parent != null) {
             if (parent.getTargets().isTargetingAnySpell())
                 return parent;
-            parent = parent.getParent();
+            parent = parent.getTextParent();
         }
         return null;
     }
@@ -2045,23 +2080,23 @@ public abstract class SpellAbility extends CardTraitBase implements ISpellAbilit
     }
 
     public SpellAbility getParentTargetingPlayer() {
-        SpellAbility parent = getParent();
+        SpellAbility parent = getTextParent();
         while (parent != null) {
             if (parent.getTargets().isTargetingAnyPlayer())
                 return parent;
-            parent = parent.getParent();
+            parent = parent.getTextParent();
         }
         return null;
     }
 
     public final List<GameObject> getUniqueTargets() {
         final List<GameObject> targets = Lists.newArrayList();
-        SpellAbility child = getParent();
+        SpellAbility child = getTextParent();
         while (child != null) {
             if (child.usesTargeting()) {
                 targets.addAll(child.getTargets());
             }
-            child = child.getParent();
+            child = child.getTextParent();
         }
         return targets;
     }

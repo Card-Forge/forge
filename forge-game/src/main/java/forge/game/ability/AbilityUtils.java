@@ -151,13 +151,13 @@ public class AbilityUtils implements IHasForgeParams {
                 return cards;
             }
         } else if ((defined.equals("Targeted") || defined.equals("TargetedCard")) && sa instanceof SpellAbility) {
-            for (TargetChoices tc : ((SpellAbility)sa).getAllTargetChoices()) {
+            for (TargetChoices tc : ((SpellAbility)sa).getTextTargetChoices()) {
                 for (Card tgt : tc.getTargetCards()) {
                     cards.add(game.getChangeZoneLKIInfo(tgt));
                 }
             }
         } else if (defined.equals("TargetedSource") && sa instanceof SpellAbility) {
-            for (TargetChoices tc : ((SpellAbility)sa).getAllTargetChoices()) {
+            for (TargetChoices tc : ((SpellAbility)sa).getTextTargetChoices()) {
                 for (SpellAbility s : tc.getTargetSpells()) {
                     cards.add(s.getHostCard());
                 }
@@ -937,7 +937,7 @@ public class AbilityUtils implements IHasForgeParams {
             players.addAll(getDefinedPlayers(card, "Targeted", sa));
             players.addAll(getDefinedPlayers(card, "TargetedController", sa));
         } else if ((defined.equals("Targeted") || defined.equals("TargetedPlayer")) && sa instanceof SpellAbility) {
-            for (TargetChoices tc : ((SpellAbility)sa).getAllTargetChoices()) {
+            for (TargetChoices tc : ((SpellAbility)sa).getTextTargetChoices()) {
                 players.addAll(tc.getTargetPlayers());
             }
         } else if (defined.startsWith("PlayerUID_")) {
@@ -1271,7 +1271,7 @@ public class AbilityUtils implements IHasForgeParams {
                 s = (SpellAbility) o;
             }
         } else if (defined.endsWith("Targeted") && sa instanceof SpellAbility) {
-            final List<TargetChoices> targets = defined.startsWith("This") ? Arrays.asList(((SpellAbility)sa).getTargets()) : ((SpellAbility)sa).getAllTargetChoices();
+            final List<TargetChoices> targets = defined.startsWith("This") ? Arrays.asList(((SpellAbility)sa).getTargets()) : ((SpellAbility)sa).getTextTargetChoices();
             for (TargetChoices tc : targets) {
                 for (SpellAbility targetSpell : tc.getTargetSpells()) {
                     SpellAbilityStackInstance stackInstance = game.getStack().getInstanceMatchingSpellAbilityID(targetSpell);
@@ -3269,6 +3269,7 @@ public class AbilityUtils implements IHasForgeParams {
 
         subAbility.setActivatingPlayer(sa.getActivatingPlayer());
         subAbility.setHostCard(sa.getHostCard());
+        subAbility.setOwnText(true);
 
         //add the spliced ability to the end of the chain
         sa.appendSubAbility(subAbility);
