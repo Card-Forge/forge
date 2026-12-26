@@ -467,7 +467,13 @@ public class CostAdjustment {
 
         int value;
         if ("AffectedX".equals(amount)) {
-            value = AbilityUtils.calculateAmount(card, amount, staticAbility);
+            // Harmonize is chosen before Card.castSA is populated.
+            if (sa.isHarmonize() && staticAbility.getKeyword() != null
+                    && staticAbility.getKeyword().getKeyword() == Keyword.HARMONIZE) {
+                value = sa.getOptionalKeywordAmount(Keyword.HARMONIZE);
+            } else {
+                value = AbilityUtils.calculateAmount(card, amount, staticAbility);
+            }
         } else if ("Undaunted".equals(amount)) {
             value = card.getController().getOpponents().size();
         } else if (staticAbility.hasParam("Relative")) {
