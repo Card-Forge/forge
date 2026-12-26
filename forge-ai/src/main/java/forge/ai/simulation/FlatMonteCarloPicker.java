@@ -1894,6 +1894,10 @@ public final class FlatMonteCarloPicker {
             final Game simGame = sim.getSimulatedGameState();
             final Player simAi = sim.getSimulatedAiPlayer();
             simGame.AI_TIMEOUT = Math.min(simGame.AI_TIMEOUT, ROLLOUT_AI_TIMEOUT_SECONDS);
+            // before the hidden cards are re-dealt: after that a different hand or library is intended
+            if (SimAudit.ENABLED) {
+                SimAudit.recordCopyDifferences(CopyEquivalence.diff(player.getGame(), simGame, sim.getGameCopier()));
+            }
             HiddenInfoShuffler.shuffle(simGame, sim.getGameCopier(), player, new Random(seed ^ HIDDEN_INFO_SALT));
 
             final Long value;

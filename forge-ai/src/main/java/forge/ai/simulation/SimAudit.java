@@ -56,6 +56,13 @@ public final class SimAudit {
 
     private static final Map<Long, Pending> PENDING = new java.util.concurrent.ConcurrentHashMap<>();
 
+    static {
+        if (ENABLED) {
+            // nothing else prints the report, so print it when the JVM ends
+            Runtime.getRuntime().addShutdownHook(new Thread(() -> System.err.println(summary())));
+        }
+    }
+
     private SimAudit() { }
 
     private static long key(final Game game, final Player p) {
@@ -75,12 +82,28 @@ public final class SimAudit {
                     count("play-unverifiable");
                 }
             }
-            if (game.getStack().isEmpty()) {
-                final GameSimulator sim = new GameSimulator(game, ai);
-                compare("copy", "", actual, signature(sim.getSimulatedGameState()));
-            }
+            // a decision with a spell on the stack is simulated in a copy that has the stack too
+            final GameSimulator sim = new GameSimulator(game, ai, !game.getStack().isEmpty());
+            recordCopyDifferences(CopyEquivalence.diff(game, sim.getSimulatedGameState(), sim.getGameCopier()));
         } catch (final RuntimeException e) {
-            count("audit-error: " + e);
+            // where it happened, so that thousands of them are not one line without a cause
+            // the first few places of Forge code that it passed through, with the cause's own when there is one
+            final StringBuilder where = new StringBuilder();
+            Throwable t = e;
+            while (t.getCause() != null && t.getCause() != t) {
+                t = t.getCause();
+            }
+            int frames = 0;
+            for (final StackTraceElement frame : t.getStackTrace()) {
+                if (frame.getClassName().startsWith("forge.") && frames++ < 4) {
+                    where.append(frames == 1 ? " at " : " < ").append(frame.getClassName().substring(frame.getClassName().lastIndexOf('.') + 1))
+                            .append('.').append(frame.getMethodName()).append(':').append(frame.getLineNumber());
+                }
+            }
+            if (t != e) {
+                where.append(" (cause: ").append(t).append(')');
+            }
+            count("audit-error: " + e + where);
         }
     }
 
@@ -108,6 +131,20 @@ public final class SimAudit {
         } catch (final RuntimeException e) {
             count("play-error: " + e.getClass().getSimpleName());
             example("play-error: " + e.getClass().getSimpleName(), play + " " + e);
+        }
+    }
+
+    // counts one game-vs-copy comparison and every difference by kind, with the first examples of each kind
+    static void recordCopyDifferences(final List<String> differences) {
+        count("copy-compared");
+        if (differences.isEmpty()) {
+            return;
+        }
+        count("copy-compared-differing");
+        for (final String line : differences) {
+            final String name = "copy-differs:" + CopyEquivalence.kindOf(line);
+            count(name);
+            example(name, line);
         }
     }
 
@@ -207,6 +244,8 @@ public final class SimAudit {
                     sb.append("\nSIMAUDIT-EXAMPLE ").append(e.getKey()).append(": ").append(text);
                 }
             }
+            // a clean report is not a proof of equivalence: this is what was not compared
+            sb.append("\nSIMAUDIT-UNVERIFIED ").append(CopyEquivalence.UNCHECKED);
             return sb.toString();
         }
     }
