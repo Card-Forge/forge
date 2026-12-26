@@ -2473,6 +2473,20 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         int i = 0;
         for (KeywordInterface inst : keywords) {
             String keyword = inst.getOriginal();
+            if (inst instanceof CustomKeyword) {
+                if (!inst.listKeyword()) {
+                    continue;
+                }
+                if (sbLong.length() != 0) {
+                    sbLong.append("\r\n");
+                }
+                sbLong.append(inst.getTitle());
+                if (!printedKW.contains(keyword) && !inst.getReminderText().isEmpty()) {
+                    sbLong.append(" (").append(inst.getReminderText()).append(")");
+                    printedKW.add(keyword);
+                }
+                continue;
+            }
             try {
                 if (keyword.startsWith("etbCounter")) {
                     final String[] p = keyword.split(":");
@@ -3187,7 +3201,17 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
 
         for (final KeywordInterface inst : getKeywords(state)) {
             final String keyword = inst.getOriginal();
-
+            if (inst instanceof CustomKeyword) {
+                if (!inst.listKeyword()) {
+                    continue;
+                }
+                sbAfter.append(inst.getTitle());
+                if (!inst.getReminderText().isEmpty()) {
+                    sbAfter.append(" (").append(inst.getReminderText()).append(")");
+                }
+                sbAfter.append("\r\n");
+                continue;
+            }
             try {
                 if (keyword.equals("Ascend")  || keyword.equals("Changeling")
                         || keyword.equals("Aftermath") || keyword.equals("Wither")
@@ -5574,7 +5598,7 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
                     trait.changeText();
                 }
             } else {
-                final String newtxt = AbilityUtils.applyKeywordTextChangeEffects(oldtxt, getChangedTextColorWords(), getChangedTextTypeWords());
+                final String newtxt = AbilityUtils.applyKeywordTextChangeEffects(oldtxt, getChangedTextColorWords(), getChangedTextTypeWords(), kw);
                 if (!newtxt.equals(oldtxt)) {
                     KeywordInterface newKw = Keyword.getInstance(newtxt);
                     newKw.createTraits(this, true);
@@ -7757,6 +7781,15 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
             final String kw = inst.getOriginal();
             if ((startOf && kw.startsWith(keyword)) || kw.equals(keyword)) {
                 result.setTrue();
+            }
+            if (inst.isVariant()) {
+                Keyword v = inst.getVariantOf();
+                int idx = kw.indexOf(':');
+                String buildVariant = idx > 0 ? v.toString() + kw.substring(idx) : v.toString();
+                if ((startOf && buildVariant.startsWith(keyword)) || buildVariant.equals(keyword)) {
+                    result.setTrue();
+                }
+
             }
             return result.isFalse();
         }

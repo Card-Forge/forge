@@ -128,8 +128,12 @@ public final class GameActionUtil {
             // These Keywords depend on the Mana Cost of for Split Cards
             if (sa.isBasicSpell()) {
                 for (final KeywordInterface inst : source.getKeywords()) {
-                    final String keyword = inst.getOriginal();
-
+                    String keyword = inst.getOriginal();
+                    if (inst.isVariant()) {
+                        Keyword v = inst.getVariantOf();
+                        int idx = keyword.indexOf(':');
+                        keyword = idx > 0 ? v.toString() + keyword.substring(idx) : v.toString();
+                    }
                     if (keyword.startsWith("Mayhem")) {
                         if (!source.isInZone(ZoneType.Graveyard) || !source.wasDiscarded() || !source.enteredThisTurn()) {
                             continue;
@@ -487,7 +491,12 @@ public final class GameActionUtil {
         }
 
         for (KeywordInterface inst : source.getKeywords()) {
-            final String keyword = inst.getOriginal();
+            String keyword = inst.getOriginal();
+            if (inst.isVariant()) {
+                Keyword v = inst.getVariantOf();
+                int idx = keyword.indexOf(':');
+                keyword = idx > 0 ? v.toString() + keyword.substring(idx) : v.toString();
+            }
             if (keyword.equals("Bargain")) {
                 final Cost cost = new Cost("Sac<1/Artifact;Enchantment;Card.token/artifact, enchantment or token>", false);
                 costs.add(new OptionalCostValue(OptionalCost.Bargain, cost));
@@ -641,7 +650,12 @@ public final class GameActionUtil {
         boolean reset = false;
 
         for (KeywordInterface ki : host.getKeywords()) {
-            final String o = ki.getOriginal();
+            String o = ki.getOriginal();
+            if (ki.isVariant()) {
+                Keyword v = ki.getVariantOf();
+                int idx = o.indexOf(':');
+                o = idx > 0 ? v.toString() + o.substring(idx) : v.toString();
+            }
             if (o.startsWith("Casualty")) {
                 String n = o.split(":")[1];
                 if (host.wasCast() && n.equals("X")) {

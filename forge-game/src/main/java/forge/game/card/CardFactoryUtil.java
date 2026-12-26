@@ -417,6 +417,7 @@ public class CardFactoryUtil {
         final Set<String> hexproofkw = Sets.newHashSet();
         final Set<String> tramplekw = Sets.newHashSet();
         final Set<String> allkw = Sets.newHashSet();
+        final KeywordCollection variants = new KeywordCollection();
         for (Card c : cards) {
             for (KeywordInterface inst : c.getKeywords()) {
                 final String k = inst.getOriginal();
@@ -436,6 +437,8 @@ public class CardFactoryUtil {
                     // "Hexproof from each color" isn't split into parts there
                 } else if (inst.getKeyword().equals(Keyword.TRAMPLE)) {
                     tramplekw.add(k);
+                } else if (inst.isVariant()) {
+                    variants.insert(inst);
                 } else {
                     allkw.add(k.toLowerCase());
                 }
@@ -453,8 +456,12 @@ public class CardFactoryUtil {
                 filteredkw.addAll(hexproofkw);
             } else if (keyword.equals("Trample")) {
                 filteredkw.addAll(tramplekw);
-            } else if (allkw.contains(keyword.toLowerCase())) {
-                filteredkw.add(keyword);
+            } else {
+                if (allkw.contains(keyword.toLowerCase())) {
+                    filteredkw.add(keyword);
+                }
+                Keyword k = Keyword.smartValueOf(keyword);
+                filteredkw.addAll(variants.getValues(k).stream().map(KeywordInterface::getOriginal).collect(Collectors.toList()));
             }
         }
         return filteredkw;

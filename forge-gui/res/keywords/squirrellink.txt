@@ -1,0 +1,8 @@
+Name:Squirrellink
+Type:SimpleKeyword
+IsMultipleRedundant:True
+VariantOf:Lifelink
+T:Mode$ DamageDone | ValidSource$ Card.Self | Execute$ TrigToken | TriggerZones$ Battlefield | Static$ True | Secondary$ True
+SVar:TrigToken:DB$ Token | TokenAmount$ X | TokenScript$ g_1_1_squirrel | TokenOwner$ You
+SVar:X:TriggerCount$DamageAmount
+ReminderText:Damage dealt by this creature also causes you to create that many 1/1 green Squirrel creature tokens.

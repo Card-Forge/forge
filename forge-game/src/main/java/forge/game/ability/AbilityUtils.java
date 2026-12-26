@@ -3094,8 +3094,8 @@ public class AbilityUtils implements IHasForgeParams {
         return applyTextChangeEffects(def, ability.getHostCard(), false);
     }
 
-    public static final String applyKeywordTextChangeEffects(final String kw, Map<String,String> colorMap, Map<String,String> typeMap) {
-        if (!CardUtil.isKeywordModifiable(kw)) {
+    public static final String applyKeywordTextChangeEffects(final String kw, Map<String,String> colorMap, Map<String,String> typeMap, KeywordInterface inst) {
+        if (!CardUtil.isKeywordModifiable(kw) && !inst.isModifiable()) {
             return kw;
         }
         return applyTextChangeEffects(kw, false, colorMap, typeMap);

@@ -1,0 +1,6 @@
+Name:Token
+ManaCost:no cost
+Colors:green
+Types:Creature
+PT:1/1
+Oracle:

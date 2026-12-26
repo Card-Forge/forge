@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import forge.game.keyword.CustomKeyword;
 import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.StringUtils;
 
@@ -164,7 +165,7 @@ public abstract class CardTraitBase implements GameObject, IHasCardView, IHasSVa
     }
 
     public boolean isKeyword(Keyword kw) {
-        return this.keyword != null && this.keyword.getKeyword() == kw;
+        return this.keyword != null && (this.keyword.getKeyword() == kw || this.keyword.isVariantOf(kw));
     }
     public KeywordInterface getKeyword() {
         return this.keyword;
@@ -552,6 +553,9 @@ public abstract class CardTraitBase implements GameObject, IHasCardView, IHasSVa
                 // TODO try to add the keyword instead if possible?
                 result.add(this.getKeyword().getStatic());
             }
+        }
+        if (this.getKeyword() != null && this.getKeyword() instanceof CustomKeyword) {
+            result.add(this.getKeyword());
         }
         if (getCardState() != null)
             result.add(getCardState());
