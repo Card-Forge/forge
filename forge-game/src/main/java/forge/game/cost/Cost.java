@@ -1035,7 +1035,7 @@ public class Cost implements Serializable {
                     (part instanceof CostDiscard || part instanceof CostDraw ||
                     part instanceof CostAddMana || part instanceof CostPayLife ||
                     part instanceof CostSacrifice || part instanceof CostTapType ||
-                    part instanceof CostExile))) {
+                    part instanceof CostExile || part instanceof CostReturn))) {
                 boolean alreadyAdded = false;
                 for (final CostPart other : costParts) {
                     Integer otherAmount = other.convertAmount();
@@ -1064,6 +1064,8 @@ public class Cost implements Serializable {
                             }
                         } else if (part instanceof CostSacrifice) {
                             costParts.add(new CostSacrifice(amount, part.getType(), part.getTypeDescription()));
+                        } else if (part instanceof CostReturn) {
+                            costParts.add(new CostReturn(amount, part.getType(), part.getTypeDescription()));
                         } else if (part instanceof CostDiscard) {
                             costParts.add(new CostDiscard(amount, part.getType(), part.getTypeDescription()));
                         } else if (part instanceof CostDraw) {
