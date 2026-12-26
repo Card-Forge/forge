@@ -10,7 +10,10 @@
 - [User data migration](#user-data-migration)
   - [Import Data](#import-data)
 - [Accessibility](#accessibility)
-- [Play Adventure Mode on Desktop](#play-adventure-mode-on-desktop)
+- [Starting Forge](#starting-forge)
+  - [Forge Desktop](#forge-desktop)
+  - [Forge Adventure](#forge-adventure)
+  - [Forge Web](#forge-web)
 - [Gameplay](#gameplay)
   - [Targeting Arrows](#targeting-arrows)
   - [Card Zoomer](#card-zoomer)
@@ -79,6 +82,7 @@ If you plan to eventually download all card images make sure you have several gi
 The Forge Launcher installs, updates and starts Forge on Windows, Linux and macOS.
 
 * Run/Double click `forge-launcher.jar` and follow the steps to choose what to install and where. If double clicking doesn't work, run `java -jar forge-launcher.jar` in a terminal/command line.
+* Choose any of Forge Desktop, Forge Adventure and Forge Web to install. Only one is required.
 * Once Forge is installed, use the launcher to play, update, repair or uninstall it, or to add and remove parts such as Adventure Mode. To update an existing installation, run it from your Forge folder.
 * Custom skins, your own Adventure planes and `forge.profile.properties` are kept on updates, but other Forge files you have changed are replaced.
 * To save card images before you play, use the Card Images tab. Download the image index first, then choose which cards to save images for.
@@ -93,7 +97,7 @@ The Forge Launcher installs, updates and starts Forge on Windows, Linux and macO
 
 ![image](installer.png)
 
-* After the installation finishes, close the installer. Run the executable forge|forge-adventure (.exe/.sh/.cmd)
+* After the installation finishes, close the installer. Run the executable forge|forge-adventure|forge-web (.exe/.sh/.cmd)
 
 ### What if double-clicking doesn’t work?
 Sometimes double-clicking will open the jar file in a different program.
@@ -149,7 +153,14 @@ If you have a directory full of deck files, you can use the Import Data dialog t
 # Accessibility
 We know some people are colorblind and may not be able to differentiate between colors of the default theme. Forge does have access to other [Skins](Skins.md), which use other color palettes that might be more suitable for you.
 
-# Play Adventure Mode on Desktop
+# Starting Forge
+Forge comes with three user interfaces. Install the ones you want with the [Forge Launcher](#forge-launcher).
+
+## Forge Desktop
+* In the Forge Launcher, click Play beside Forge Desktop.
+* Without the launcher, run the Forge EXE or Script in the Folder you extracted.
+
+## Forge Adventure
 * In the Forge Launcher, click Play beside Forge Adventure. If it is not listed, add Forge Adventure in the Installer tab.
 * Without the launcher, run the Adventure Mode EXE or Script in the Folder you extracted.
 * The game will start with an option for Adventure or Classic Mobile UI.
@@ -157,6 +168,14 @@ We know some people are colorblind and may not be able to differentiate between 
   * If adventure mode option does not show up;
     * check you're up to date with your version.
     * check in the settings that the "Selector Mode" is set to `Default`
+
+## Forge Web
+* In the Forge Launcher, click Play beside Forge Web.
+* Without the launcher, run the forge-web EXE or Script in the Folder you extracted.
+* The game opens in your browser and a server window opens beside it. Closing that window quits Forge.
+* To play with friends, click **Copy link** in the server window and send them the link. They join from their own browser with nothing to install. See [Network Play](Network-Play.md) to play over the Internet.
+* Forge also quits when all players have left, unless you untick **Close Forge when all players leave server** in the server window.
+* Forge Web can host a game but cannot yet join one hosted on Forge Desktop or Forge Adventure. To play with someone using either of those, host the game in Forge Web.
 
 # Gameplay
 

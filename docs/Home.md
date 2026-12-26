@@ -15,12 +15,19 @@ Forge also features a wide variety of puzzles. For more details and features see
 
 Currently, Forge functions best in Human vs. AI matches. Playing against another human player over the Internet with [Online Multiplayer mode](Network-Play.md) is functional, but may still result in game play errors.
 
+# User Interfaces
+Forge comes with three user interfaces. Install any of them with the [Forge Launcher](User-Guide.md#forge-launcher).
+
+* **Forge Desktop** - the classic desktop user interface.
+* **Forge Adventure** - the Forge mobile app, including Adventure Mode. It runs on Android and iOS, and on desktop computers.
+* **Forge Web** - a modern user interface in your web browser.
+
 # Adventure Mode
 Forge now includes a Graphical Map Based game mode, along with the Classic deck building and match game modes with AI.
 
 Adventure is a work-in-progress mode where you explore the ever-changing landscape of Shandalar, duel creatures to gain gold and new cards ~~to become the best and collect them all!~~ to battle the bosses in the castles for each color. You can visit towns to buy equipment and cards, crawl through dungeons to find artifacts and loot to help you on your journey. Adventure is an awesome reimagining of the original "Shandalar" late 90's PC Game in Forge, even though the scope is much broader and we don't constrain ourselves to the lore of the plane of Shandalar.
 
-Adventure is baked into the Android/Mobile release of Forge, and as a separate executable already provided in the Desktop release package.
+Adventure is baked into Forge Adventure, the Android/Mobile release of Forge, which is also provided as a separate executable in the Desktop release package.
  
 # Download and Install
 * Most users please see the [User Guide](User-Guide.md).
