@@ -570,8 +570,13 @@ public class TargetRestrictions implements IHasForgeParams {
                 }
             }
         }
-        // TODO this may count some SA twice
-        return num + getAllCandidates(sa).size();
+        for (final GameEntity e : getAllCandidates(sa)) {
+            // a spell on the stack is counted above, where its own targets are looked at ("target spell that targets you")
+            if (!(e instanceof Card c) || !c.isInZone(ZoneType.Stack)) {
+                num++;
+            }
+        }
+        return num;
     }
 
     public final List<GameEntity> getAllCandidates(final SpellAbility sa) {
