@@ -772,8 +772,7 @@ public class Combat {
                 Player assigningPlayer = blocker.getController();
 
                 Player defender = null;
-                boolean divideCombatDamageAsChoose = blocker.hasKeyword("You may assign CARDNAME's combat damage divided as you choose among " +
-                        "defending player and/or any number of creatures they control.")
+                boolean divideCombatDamageAsChoose = blocker.hasDivideCombatDamage()
                         && blocker.getController().getController().confirmStaticApplication(blocker, PlayerActionConfirmMode.AlternativeDamageAssignment,
                         Localizer.getInstance().getMessage("lblAssignCombatDamageAsChoose",
                                 blocker.getTranslatedName()), null);
@@ -862,8 +861,7 @@ public class Combat {
             boolean trampler = attacker.hasKeyword(Keyword.TRAMPLE);
             if (!assignToPlayer) {
                 divideCombatDamageAsChoose = getDefendersCreatures().size() > 0 &&
-                        attacker.hasKeyword("You may assign CARDNAME's combat damage divided as you choose among " +
-                                "defending player and/or any number of creatures they control.")
+                        attacker.hasDivideCombatDamage()
                         && assigningPlayer.getController().confirmStaticApplication(attacker, PlayerActionConfirmMode.AlternativeDamageAssignment,
                         Localizer.getInstance().getMessage("lblAssignCombatDamageAsChoose",
                                 attacker.getTranslatedName()), null);
