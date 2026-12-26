@@ -1,0 +1,8 @@
+Name:Bala, Hammer of Halsia
+ManaCost:5 G W U
+Types:Legendary Creature Leviathan
+PT:9/9
+T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ TrigPutCounters | TriggerDescription$ When NICKNAME enters, put two +1/+1 counters on each other creature you control.
+SVar:TrigPutCounters:DB$ PutCounterAll | ValidCards$ Creature.YouCtrl+StrictlyOther | CounterType$ P1P1 | CounterNum$ 2
+S:Mode$ Continuous | Affected$ Creature.Other+!token+YouCtrl | AddKeyword$ Schooling | Description$ Each other nontoken creature you control has schooling. (Whenever you cast a spell, you may remove a +1/+1 counter from this creature to create a 1/1 blue Fish creature token.)
+Oracle:When Bala enters, put two +1/+1 counters on each other creature you control.\nEach other nontoken creature you control has schooling. (Whenever you cast a spell, you may remove a +1/+1 counter from this creature to create a 1/1 blue Fish creature token.)

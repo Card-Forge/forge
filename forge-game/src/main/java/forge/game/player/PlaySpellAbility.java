@@ -96,7 +96,9 @@ public class PlaySpellAbility {
         boolean castFaceDown = sa.isCastFaceDown();
         boolean flippedToCast = sa.isSpell() && source.isFaceDown();
 
-        sa = chooseOptionalAdditionalCosts(p, sa);
+        if (!sa.isTrigger()) {
+            sa = chooseOptionalAdditionalCosts(p, sa);
+        }
         if (sa == null) {
             return false;
         }
