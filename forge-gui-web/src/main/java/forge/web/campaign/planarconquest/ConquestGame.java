@@ -150,7 +150,7 @@ public final class ConquestGame implements Campaign {
         return new DeckEditor.Collection(data.getName(), ConquestUtil::getAvailablePool, data::isNewCard, () -> {
             data.resetNewCards();
             data.saveData();
-        }, ConquestUtil::getBasicLandSets, commander::reloadDeck);
+        }, ConquestUtil::getBasicLandSets, commander::reloadDeck, null);
     }
 
     /** A plane has no picture of its own, so it uses its first region's picture. */
@@ -303,12 +303,12 @@ public final class ConquestGame implements Campaign {
         }
         final String event = battle.getEventName();
         result = new CampaignResult(won, over,
-                !won || chaos ? null : first ? event + " \u00b7 " + text.getMessage("lblWebConquestFirstConquest") : event, buttons);
+                !won || chaos ? null : first ? event + " \u00b7 " + text.getMessage("lblWebConquestFirstConquest") : event, null, buttons);
         return result;
     }
 
     @Override
-    public void left() {
+    public void left(final String choice) {
         FModel.getConquest().finishBattle();
         result = null;
     }
@@ -456,7 +456,7 @@ public final class ConquestGame implements Campaign {
         final Function<PaperCard, String> problem = exile ? c -> null : c -> data.getExileProblem(List.of(c));
         final CataloguePage page = CardCatalog.of(cards).query(q.request(), new CardCatalog.Query(q.text(), q.colours(), q.type(), q.filters(), q.sort(),
                 q.offset(), true, null), problem, null, name -> 0, c -> new CardCatalog.Extra(data.isNewCard(c) ? Boolean.TRUE : null,
-                exile ? data.getRetrieveCost(List.of(c)) : data.getExileValue(List.of(c))));
+                exile ? data.getRetrieveCost(List.of(c)) : data.getExileValue(List.of(c)), null));
         return page.from(exile ? "exile" : "collection");
     }
 

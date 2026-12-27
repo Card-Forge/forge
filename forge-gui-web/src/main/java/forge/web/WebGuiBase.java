@@ -22,6 +22,7 @@ import forge.util.FSerializableFunction;
 import forge.util.IHasForgeLog;
 import forge.util.ImageFetcher;
 import forge.web.images.Foil;
+import forge.web.images.SkinSprites;
 import forge.web.images.WebDownloads;
 import forge.web.images.WebImageFetcher;
 import forge.web.protocol.ToBrowser.HostChoiceKind;
@@ -66,9 +67,19 @@ public final class WebGuiBase implements IGuiBase, IHasForgeLog {
     private final String assetsDir = resolveAssetsDir();
     private final ImageFetcher imageFetcher = new WebImageFetcher();
     private volatile Consumer<JsonObject> noticeSink = notice -> { };
+    private volatile Announcer announcer = (image, message, title) -> { };
     private final HostQuestions hostQuestions = new HostQuestions();
     /** Set while a core game mode, such as the limited gauntlet, starts a match for the host's browser. */
     private volatile SoloTable soloTable;
+
+    /** What Forge announces with a picture, such as an unlocked commander. Nothing shows it unless a mode sets this. It is called on any thread. */
+    public interface Announcer {
+        void announce(ISkinImage image, String message, String title);
+    }
+
+    public void setAnnouncer(final Announcer announcer) {
+        this.announcer = announcer;
+    }
 
     public void setNoticeSink(final Consumer<JsonObject> sink) {
         noticeSink = sink;
@@ -268,10 +279,12 @@ public final class WebGuiBase implements IGuiBase, IHasForgeLog {
     @Override public ISkinImage getSkinIcon(final FSkinProp skinProp) { return SKIN_IMAGE; }
     @Override public ISkinImage getUnskinnedIcon(final String path) { return SKIN_IMAGE; }
     @Override public ISkinImage getCardArt(final PaperCard card, final boolean backFace) { return null; }
-    @Override public ISkinImage createLayeredImage(final PaperCard card, final FSkinProp background, final String overlayFilename, final float opacity) { return null; }
+    @Override public ISkinImage createLayeredImage(final PaperCard card, final FSkinProp background, final String overlayFilename, final float opacity) {
+        return card == null ? null : new CardImage(card);
+    }
     @Override public void clearImageCache() { }
     @Override public String encodeSymbols(final String str, final boolean formatReminderText) { return str; }
-    @Override public int getAvatarCount() { return 0; }
+    @Override public int getAvatarCount() { return SkinSprites.avatarCount(); }
     @Override public int getSleevesCount() { return 0; }
     @Override public float getScreenScale() { return 1f; }
     @Override public void preventSystemSleep(final boolean preventSleep) { }
@@ -282,7 +295,7 @@ public final class WebGuiBase implements IGuiBase, IHasForgeLog {
     @Override public void showCardList(final String title, final String message, final List<PaperCard> list) { }
     @Override public boolean showBoxedProduct(final String title, final String message, final List<PaperCard> list) { return false; }
     @Override public void showBugReportDialog(final String title, final String text, final boolean showExitAppBtn) { netLog.error("{}: {}", title, text); }
-    @Override public void showImageDialog(final ISkinImage image, final String message, final String title) { }
+    @Override public void showImageDialog(final ISkinImage image, final String message, final String title) { announcer.announce(image, message, title); }
     @Override public String showFileDialog(final String title, final String defaultDir) { return null; }
     @Override public File getSaveFile(final File defaultFile) { return null; }
     // The browser plays the audio, so this client supports the formats that the browser understands
@@ -324,5 +337,9 @@ public final class WebGuiBase implements IGuiBase, IHasForgeLog {
             table.start().start(this, rules, players, guis.keySet().iterator().next(),
                     () -> super.startMatch(rules, variants, players, guis, playlist));
         }
+    }
+
+    /** The picture of an announcement, which the browser draws from the card. */
+    public record CardImage(PaperCard card) implements ISkinImage {
     }
 }

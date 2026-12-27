@@ -158,7 +158,7 @@ public class DeckEditorTest {
         owned.add(StaticData.instance().getCommonCards().getCard("Shock", "M19"));
         final DeckEditor e = new DeckEditor(new Deck("Owned deck"), false, false, new DeckEditor.Stored(storages.of(GameType.PlanarConquest)),
                 LegalityScope.of(GameType.PlanarConquest, null), storages, false, (id, text, f) -> { },
-                new DeckEditor.Collection("Test", () -> owned, c -> false, () -> { }, d -> List.of(), () -> { }));
+                new DeckEditor.Collection("Test", () -> owned, c -> false, () -> { }, d -> List.of(), () -> { }, null));
         Assert.assertNotNull(e.add("Lightning Bolt", DeckSection.Main, 1), "a card that is not owned was taken");
         Assert.assertNotNull(e.add("Shock", DeckSection.Sideboard, 1), "the sideboard changed");
         Assert.assertNull(e.add("Shock", DeckSection.Main, 1));

@@ -54,8 +54,14 @@ public final class CampaignProtocol {
     public record Trade(String source, List<String> keys) {
     }
 
-    /** One of a campaign's currencies: its skin icon's name, the amount the player has, and a text name for a reader who cannot see the icon. */
-    public record Balance(String icon, int amount, String label) {
+    /**
+     * One of a campaign's currencies: its skin icon's name, the amount the player has, and a text name for a reader who cannot see the icon.
+     * text is drawn in place of the amount, and glyph, an icon of the mode's own, in place of the skin's. term is the text of its tooltip.
+     */
+    public record Balance(String icon, int amount, String label, @Nullable String text, @Nullable String glyph, @Nullable String term) {
+        public Balance(final String icon, final int amount, final String label) {
+            this(icon, amount, label, null, null, null);
+        }
     }
 
     /** What the bar above every campaign page shows: the save's name, a line under it, and its balances. fresh names the new items on each tab, by tab. */
@@ -63,17 +69,26 @@ public final class CampaignProtocol {
     public record CampaignBar(String name, String line, List<Balance> balances, Map<String, List<String>> fresh) {
     }
 
-    /** A button of the result screen. action is nextGame, leave, restart or quit. quit leaves a match that is not over. */
-    public record ResultButton(String label, String action, boolean primary) {
+    /**
+     * A button of the result screen. action is nextGame, leave, restart, quit or the mode's own. quit leaves a match that is not over.
+     * One of the mode's own leaves the match with that action as the choice. disabled is why the button cannot be pressed.
+     */
+    public record ResultButton(String label, String action, boolean primary, @Nullable String disabled) {
+        public ResultButton(final String label, final String action, final boolean primary) {
+            this(label, action, primary, null);
+        }
     }
 
-    /** A game of a campaign's match ended. line is the text under the result screen's heading, if the mode has any. */
+    /** A game of a campaign's match ended. line is the text under the result screen's heading, and detail a second line under it, if the mode has any. */
     @Message("campaignResult")
-    public record CampaignResult(boolean won, boolean matchOver, @Nullable String line, List<ResultButton> buttons) {
+    public record CampaignResult(boolean won, boolean matchOver, @Nullable String line, @Nullable String detail, List<ResultButton> buttons) {
     }
 
-    /** A statistics figure: its amount, and the total it is out of when it is a share. */
-    public record Figure(String label, int amount, @Nullable Integer of) {
+    /** A statistics figure: its amount, and the total it is out of when it is a share. text is drawn in place of the amount and of a share's percentage. */
+    public record Figure(String label, int amount, @Nullable Integer of, @Nullable String text) {
+        public Figure(final String label, final int amount, final Integer of) {
+            this(label, amount, of, null);
+        }
     }
 
     /** scopes lists what the figures can be narrowed to. scope is the one they are for, or null for all. allScopes is the label for all. */

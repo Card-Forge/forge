@@ -51,8 +51,6 @@ const STORED = ['campaignBar', 'campaignResult', 'reward', 'trading', 'campaignS
 
 /** The campaign modes still to come to this client. Each is shown after the ones it has, and cannot be opened. */
 const SOON = [
-  { id: 'rogue', name: 'lblRogueCommander', blurb: 'lblWebRogueBlurb', art: 'c:Path of Ancestry|C17|1',
-    icon: <><circle cx="12" cy="37" r="4" /><circle cx="36" cy="11" r="4" /><path d="M16 37h10a7 7 0 0 0 0-14h-4a7 7 0 0 1 0-12h10" /></> },
   { id: 'quest', name: 'lblQuestMode', blurb: 'lblWebQuestBlurb', art: "c:Explorer's Scope|CMM|1",
     icon: <><path d="M13 42V7" /><path d="M13 9h22l-6 7 6 7H13" /></> },
 ] as const;
@@ -70,6 +68,7 @@ registerCampaigns({
   },
 
   message: (model, msg) => {
+    if (modes().some(m => m.message?.(model, msg))) return true;
     if (!STORED.includes(msg.t) && !modes().some(m => m.stored.includes(msg.t))) return false;
     (model as unknown as Record<string, unknown>)[msg.t] = msg;
     return true;
@@ -126,7 +125,7 @@ registerCampaigns({
     if (!model.campaignSave) return null;
     // The campaign's result sets which buttons the ending offers, so the panel waits for it
     const result = model.campaignResult;
-    if (!result) return { key: null, line: null, buttons: () => {} };
+    if (!result) return { key: null, line: null, detail: null, buttons: () => {} };
     const does: Record<string, () => void> = {
       nextGame: () => actions.nextGame(), leave: () => actions.leave(), restart: () => actions.restartGame(),
       quit: () => { actions.quitMatch(); actions.leave(); },
@@ -134,8 +133,10 @@ registerCampaigns({
     return {
       key: `${result.won}:${result.matchOver}`,
       line: result.line ?? null,
+      detail: result.detail ?? null,
       buttons: panel => result.buttons.forEach((b, i) => {
-        panel.add(b.label, b.primary, does[b.action]);
+        // An action of the mode's own leaves the match with it as the choice
+        panel.add(b.label, b.primary, does[b.action] ?? (() => actions.leave(b.action)), b.disabled);
         if (i === 0) panel.add(t('lblReconnectViewBattlefield'), false, panel.view);
       }),
     };

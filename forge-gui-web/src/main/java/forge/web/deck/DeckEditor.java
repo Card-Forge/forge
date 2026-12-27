@@ -23,6 +23,7 @@ import forge.util.Localizer;
 import forge.util.storage.IStorage;
 import forge.web.protocol.ToBrowser.Edition;
 import forge.web.protocol.ToBrowser.EditorLand;
+import forge.web.protocol.ToBrowser.EditorRemovals;
 import forge.web.protocol.ToBrowser.EditorSection;
 import forge.web.protocol.ToBrowser.EditorState;
 import forge.web.protocol.ToBrowser.FormatCheck;
@@ -34,7 +35,9 @@ import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -57,6 +60,8 @@ public final class DeckEditor {
     private final DeviceSink sink;
     /** The cards the deck is built from, or null when it is built from every card. */
     private final Collection collection;
+    /** The collection's rules, or null when it has none. */
+    private final Rules rules;
     private final Deque<Snapshot> undo = new ArrayDeque<>();
     private Deck deck;
     private Target target;
@@ -90,6 +95,7 @@ public final class DeckEditor {
         this.guest = guest;
         this.sink = sink;
         this.collection = collection;
+        this.rules = collection == null ? null : collection.rules();
         this.copyOf = readOnly ? deck.getName() : null;
         this.saved = saved && !readOnly;
         this.owned = this.saved && target instanceof Stored ? deck.getName() : null;
@@ -189,7 +195,7 @@ public final class DeckEditor {
         if (fixedSection(to)) {
             return Localizer.getInstance().getMessage(MAIN_ONLY);
         }
-        final PaperCard card = collection == null || BASICS.containsKey(name) ? printingFor(name) : ownedByName().get(name);
+        final PaperCard card = collection == null || freeBasic(name) ? printingFor(name) : ownedByName().get(name);
         if (card == null || wrongKind(card, to)) {
             return Localizer.getInstance().getMessage(collection == null ? "lblWebEditorNoSuchCard" : NOT_OWNED, String.valueOf(name));
         }
@@ -269,6 +275,20 @@ public final class DeckEditor {
             return Localizer.getInstance().getMessage("lblWebEditorNoneToRemove", String.valueOf(name));
         }
         return change(name, () -> take(pool, name, Math.min(count, have)));
+    }
+
+    /** Takes several cards out of the main deck as one change, so the collection's rules judge and charge it once and one undo puts it all back. */
+    String removeCards(final Map<String, Integer> countsByName) {
+        if (countsByName.isEmpty()) {
+            return null;
+        }
+        final CardPool main = deck.getMain();
+        for (final String name : countsByName.keySet()) {
+            if (main.countByName(name) == 0) {
+                return Localizer.getInstance().getMessage("lblWebEditorNoneToRemove", String.valueOf(name));
+            }
+        }
+        return change(null, () -> countsByName.forEach((name, count) -> take(main, name, Math.min(Math.max(1, count), main.countByName(name)))));
     }
 
     String move(final String name, final DeckSection from, final DeckSection to, final int count) {
@@ -368,7 +388,7 @@ public final class DeckEditor {
             wanted.merge(printing, e.getValue(), Integer::sum);
         }
         // With a collection, each printing may be used only as many times as it is owned and not used elsewhere in the deck
-        if (collection != null && !BASICS.containsKey(name)) {
+        if (collection != null && !freeBasic(name)) {
             for (final Map.Entry<PaperCard, Integer> e : wanted.entrySet()) {
                 final int here = pool == null ? 0 : pool.count(e.getKey());
                 if (e.getValue() > spare(e.getKey()) + here) {
@@ -465,10 +485,15 @@ public final class DeckEditor {
     }
 
     String undo() {
-        final Snapshot previous = undo.poll();
+        final Snapshot previous = undo.peek();
         if (previous == null) {
             return Localizer.getInstance().getMessage("lblWebEditorNothingToUndo");
         }
+        final String refused = obey(deck.getMain(), previous.deck().getMain(), true);
+        if (refused != null) {
+            return refused;
+        }
+        undo.pop();
         landed = null;
         moveTo(previous.check());
         if (!previous.deck().getName().equals(deck.getName())) {
@@ -573,7 +598,7 @@ public final class DeckEditor {
         final DeckFormat df = check.deckFormat();
         // A collection's deck has a commander that its format does not know about. The catalogue starts filtered to that commander's colours
         final List<PaperCard> leaders = collection != null ? deck.getCommanders() : Legality.commanders(deck, check);
-        final Legality.Result legality = Legality.check(deck, check);
+        final Legality.Result legality = rules != null ? new Legality.Result(Map.of(), null) : Legality.check(deck, check);
         final boolean wanted = df.hasCommander() && (leaders.isEmpty() || (df.hasSignatureSpell() && deck.getSignatureSpell() == null));
         // Real partners already pair through makeCommander, so the partner action is only needed when legality is off
         final boolean anyPartner = !Legality.enforced() && df.hasCommander() && !df.hasSignatureSpell() && !deck.getCommanders().isEmpty();
@@ -588,7 +613,7 @@ public final class DeckEditor {
                 DeckFacts.stats(deck), legality.verdict(), !undo.isEmpty(), landed,
                 limited(), landSet, limited() || collection == null ? LandSets.ALL
                         : collection.landSets().apply(deck).stream().map(e -> new Edition(e.getCode(), e.getName())).toList(),
-                collection == null ? null : collection.owner(), sections(legality), formats());
+                collection == null ? null : collection.owner(), sections(legality), removals(), formats());
     }
 
     /** The deck checked against each entry of the format menu. A pool, a collection or a planar deck keeps to its own rules, so it gets none. */
@@ -637,6 +662,14 @@ public final class DeckEditor {
         });
     }
 
+    private EditorRemovals removals() {
+        if (rules == null) {
+            return null;
+        }
+        final List<String> free = deck.getMain().toFlatList().stream().filter(rules::free).map(PaperCard::getName).distinct().toList();
+        return new EditorRemovals(rules.credits(), free);
+    }
+
     /** Every section beyond the main deck that a constructed deck can have, as desktop's editor offers them. A pool, a collection or a planar deck has none. */
     private List<EditorSection> sections(final Legality.Result legality) {
         if (limited() || collection != null || planar()) {
@@ -652,6 +685,11 @@ public final class DeckEditor {
     private String change(final String cardName, final Runnable op) {
         final Snapshot before = new Snapshot(new Deck(deck, deck.getName()), check);
         op.run();
+        final String refused = obey(before.deck().getMain(), deck.getMain(), false);
+        if (refused != null) {
+            replaceCards(before.deck(), List.of(DeckSection.values()));
+            return refused;
+        }
         undo.push(before);
         if (undo.size() > MOST_UNDO) {
             undo.removeLast();
@@ -661,6 +699,20 @@ public final class DeckEditor {
             becomeCopy();
         }
         return save();
+    }
+
+    /** Asks the collection's rules whether the main deck may change so, and tells them when it does. Returns why they refused it, or null. */
+    private String obey(final CardPool before, final CardPool after, final boolean undoing) {
+        if (rules == null) {
+            return null;
+        }
+        final CardPool removed = new CardPool(before);
+        removed.removeAll(after);
+        final String refused = removed.isEmpty() ? null : rules.refuse(removed);
+        if (refused == null) {
+            rules.changed(removed, undoing);
+        }
+        return refused;
     }
 
     /** The first change to a deck that cannot be changed in place. From now on the editor works on its own copy. */
@@ -690,6 +742,12 @@ public final class DeckEditor {
                     g.storage().add(group);
                 }
                 saved = true;
+                return null;
+            }
+            if (target instanceof Run r) {
+                r.save().accept(new Deck(deck, deck.getName()));
+                saved = true;
+                collection.saved().run();
                 return null;
             }
             final IStorage<Deck> storage = ((Stored) target).storage();
@@ -907,7 +965,7 @@ public final class DeckEditor {
                 : deck.getAllCardsInASinglePool(check.deckFormat().hasCommander(), false);
         final int byLimit = most == Integer.MAX_VALUE ? Integer.MAX_VALUE : most - held.countByName(card.getName());
         // A basic land is unlimited. Any other card is limited to the number owned, however many the rules allow
-        if (collection == null || BASICS.containsKey(card.getName())) {
+        if (collection == null || freeBasic(card.getName())) {
             return byLimit;
         }
         // Copies in the Commander section are owned copies too
@@ -923,7 +981,7 @@ public final class DeckEditor {
 
     /** Adds copies of a card. Without a collection, or for a basic land, the card is added as given. Otherwise the owned printings are used, the requested one first. */
     private void addOwned(final CardPool to, final PaperCard card, final int count) {
-        if (collection == null || BASICS.containsKey(card.getName())) {
+        if (collection == null || freeBasic(card.getName())) {
             to.add(card, count);
             return;
         }
@@ -948,6 +1006,11 @@ public final class DeckEditor {
     /** Whether a collection's deck keeps this section unchanged. Only its main deck changes. */
     private boolean fixedSection(final DeckSection section) {
         return collection != null && section != DeckSection.Main;
+    }
+
+    /** Whether this is a basic land that a collection's deck takes without owning it. */
+    private boolean freeBasic(final String name) {
+        return BASICS.containsKey(name) && (rules == null || rules.basics().contains(name));
     }
 
     /** The collection's cards by name, one printing each. */
@@ -977,6 +1040,9 @@ public final class DeckEditor {
     }
 
     private boolean landAllowed(final String land) {
+        if (!freeBasic(land)) {
+            return false;
+        }
         final List<PaperCard> leaders = Legality.commanders(deck, check);
         if (leaders.isEmpty()) {
             return true;
@@ -990,7 +1056,7 @@ public final class DeckEditor {
                 newLand(name).getImageKey(false))).toList();
     }
 
-    public sealed interface Target permits Stored, Device, Group {
+    public sealed interface Target permits Stored, Device, Group, Run {
     }
 
     /** A folder of the host's decks: a format's own, or a subfolder of it. */
@@ -1005,12 +1071,35 @@ public final class DeckEditor {
     record Group(IStorage<DeckGroup> storage) implements Target {
     }
 
+    /** A collection's mode that keeps the deck in its own state. save is given a copy of the deck after each change. */
+    public record Run(Consumer<Deck> save) implements Target {
+    }
+
     /**
      * A game mode's own cards, which a deck of that mode is built from. cards is read at each use, and saved runs after each save.
      * seen runs when the editor closes, because the player has now seen the new cards. Only the deck's main section changes.
+     * rules, or null, limits what may be taken out. Such a deck is not checked against its format.
      */
     public record Collection(String owner, Supplier<CardPool> cards, Predicate<PaperCard> isNew, Runnable seen,
-            Function<Deck, List<CardEdition>> landSets, Runnable saved) {
+            Function<Deck, List<CardEdition>> landSets, Runnable saved, Rules rules) {
+    }
+
+    /** A collection's rules for taking cards out of the main deck. */
+    public interface Rules {
+        /** Why these cards cannot be taken out, or null. */
+        String refuse(CardPool removed);
+
+        /** The main deck changed, by undo or not, and lost these cards. It runs before the deck is saved. */
+        void changed(CardPool removed, boolean undo);
+
+        /** How many cards that are not free may be taken out. */
+        int credits();
+
+        /** Whether taking this card out costs nothing. */
+        boolean free(PaperCard card);
+
+        /** The names of the basic lands that may be added. */
+        Set<String> basics();
     }
 
     /** Tells a guest's browser that its deck changed. text is the deck as .dck text, or null when it was deleted. */

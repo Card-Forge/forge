@@ -247,11 +247,18 @@ public final class ToBrowser {
             List<EditorGroup> main, List<EditorCard> sideboard, List<EditorLand> lands, DeckStats stats,
             @Nullable String verdict, boolean canUndo, @Nullable String landed,
             boolean limited, @Nullable String landSet, List<Edition> landSets, @Nullable String collection,
-            List<EditorSection> sections, List<FormatCheck> formats) {
+            List<EditorSection> sections, @Nullable EditorRemovals removals, List<FormatCheck> formats) {
     }
 
     /** The deck checked against one entry of the format menu: its problem count and the verdict. noCommander marks a commander format's deck that has none. */
     public record FormatCheck(String id, int problems, @Nullable String verdict, boolean noCommander) {
+    }
+
+    /**
+     * What taking cards out of a collection's main deck costs: the credits left, and the cards in it that cost none.
+     * Such a deck adds only basic lands, from the lands bar.
+     */
+    public record EditorRemovals(int credits, List<String> free) {
     }
 
     /** A section a deck may have beyond the main deck, sideboard and commander, such as planes or schemes. */
@@ -315,7 +322,7 @@ public final class ToBrowser {
      * It is Integer.MAX_VALUE for a card a deck may hold any number of.
      */
     public record CatalogueRow(String name, String image, String cost, int mv, String colors, String type, @Nullable String pt,
-            String heading, int inDeck, @Nullable String problem, @Nullable Boolean isNew, @Nullable Integer value, @Nullable Integer ownLimit) {
+            String heading, int inDeck, @Nullable String problem, @Nullable Boolean isNew, @Nullable Integer value, @Nullable String key, @Nullable Integer ownLimit) {
     }
 
     @Message("cardSearch")
