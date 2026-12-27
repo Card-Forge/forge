@@ -36,6 +36,12 @@
             <url>https://maven.google.com/</url>
         </repository>
     </repositories>
+    <pluginRepositories>
+        <pluginRepository>
+            <id>jitpack.io</id>
+            <url>https://jitpack.io</url>
+        </pluginRepository>
+    </pluginRepositories>
 
     <build>
         <sourceDirectory>src</sourceDirectory>
@@ -267,7 +273,7 @@
             <build>
                 <plugins>
                     <plugin>
-                        <groupId>com.simpligility.maven.plugins</groupId>
+                        <groupId>com.github.Card-Forge</groupId>
                         <artifactId>android-maven-plugin</artifactId>
                         <dependencies>
                             <dependency>
@@ -288,7 +294,7 @@
                                 <systemPath>${pom.basedir}/libs/sun-misc.jar</systemPath>
                             </dependency>
                         </dependencies>
-                        <version>4.6.2</version>
+                        <version>4.6.5</version>
                         <extensions>true</extensions>
                         <configuration>
                             <sign>
@@ -312,6 +318,9 @@
                             <dexCompiler>d8</dexCompiler>
                             <d8>
                                 <minApi>26</minApi>
+                                <coreLibraryDesugaring>
+                                    <enabled>true</enabled>
+                                </coreLibraryDesugaring>
                                 <jvmArguments>
                                     <argument>${build.min.memory}</argument>
                                     <argument>${build.max.memory}</argument>
@@ -397,7 +406,7 @@
                         </configuration>
                     </plugin>
                     <plugin>
-                        <groupId>com.simpligility.maven.plugins</groupId>
+                        <groupId>com.github.Card-Forge</groupId>
                         <artifactId>android-maven-plugin</artifactId>
                         <dependencies>
                             <dependency>
@@ -418,7 +427,7 @@
                                 <systemPath>${pom.basedir}/libs/sun-misc.jar</systemPath>
                             </dependency>
                         </dependencies>
-                        <version>4.6.2</version>
+                        <version>4.6.5</version>
                         <extensions>true</extensions>
                         <configuration>
                             <sign>
@@ -445,6 +454,9 @@
                             <dexCompiler>d8</dexCompiler>
                             <d8>
                                 <minApi>26</minApi>
+                                <coreLibraryDesugaring>
+                                    <enabled>true</enabled>
+                                </coreLibraryDesugaring>
                                 <jvmArguments>
                                     <argument>${build.min.memory}</argument>
                                     <argument>${build.max.memory}</argument>
@@ -622,7 +634,7 @@
                         </configuration>
                     </plugin>
                     <plugin>
-                        <groupId>com.simpligility.maven.plugins</groupId>
+                        <groupId>com.github.Card-Forge</groupId>
                         <artifactId>android-maven-plugin</artifactId>
                         <dependencies>
                             <dependency>
@@ -643,7 +655,7 @@
                                 <systemPath>${pom.basedir}/libs/sun-misc.jar</systemPath>
                             </dependency>
                         </dependencies>
-                        <version>4.6.2</version>
+                        <version>4.6.5</version>
                         <extensions>true</extensions>
                         <configuration>
                             <sign>
@@ -670,6 +682,9 @@
                             <dexCompiler>d8</dexCompiler>
                             <d8>
                                 <minApi>26</minApi>
+                                <coreLibraryDesugaring>
+                                    <enabled>true</enabled>
+                                </coreLibraryDesugaring>
                                 <jvmArguments>
                                     <argument>${build.min.memory}</argument>
                                     <argument>${build.max.memory}</argument>
@@ -754,7 +769,7 @@
                         </configuration>
                     </plugin>
                     <plugin>
-                        <groupId>com.simpligility.maven.plugins</groupId>
+                        <groupId>com.github.Card-Forge</groupId>
                         <artifactId>android-maven-plugin</artifactId>
                         <dependencies>
                             <dependency>
@@ -775,7 +790,7 @@
                                 <systemPath>${pom.basedir}/libs/sun-misc.jar</systemPath>
                             </dependency>
                         </dependencies>
-                        <version>4.6.2</version>
+                        <version>4.6.5</version>
                         <extensions>true</extensions>
                         <configuration>
                             <sign>
@@ -803,6 +818,9 @@
                             <dexCompiler>d8</dexCompiler>
                             <d8>
                                 <minApi>26</minApi>
+                                <coreLibraryDesugaring>
+                                    <enabled>true</enabled>
+                                </coreLibraryDesugaring>
                                 <jvmArguments>
                                     <argument>${build.min.memory}</argument>
                                     <argument>${build.max.memory}</argument>

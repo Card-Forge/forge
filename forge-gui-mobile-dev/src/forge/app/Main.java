@@ -2,6 +2,7 @@ package forge.app;
 
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3Graphics;
+import forge.gui.error.BugReporter;
 import forge.interfaces.IDeviceAdapter;
 import forge.localinstance.properties.ForgePreferences.FPref;
 import forge.model.FModel;
@@ -39,6 +40,7 @@ import java.util.function.BiFunction;
 public class Main {
     private static final String versionString = BuildInfo.getVersionString();
     public static void main(String[] args) {
+        BugReporter.initSentry();
         if (!OperatingSystem.isWindows()) {
             /* Prevents crash on non Windows OS before creating the LWJGL3 window.
                It seems it defeats the purpose of having a splash image since
@@ -208,16 +210,6 @@ public class Main {
         public UpnpServiceConfiguration getUpnpPlatformService() {
             // shouldn't be reached
             return null;
-        }
-
-        @Override
-        public boolean needFileAccess() {
-            return false;
-        }
-
-        @Override
-        public void requestFileAcces() {
-
         }
 
         @Override

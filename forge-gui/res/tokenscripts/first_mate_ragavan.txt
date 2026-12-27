@@ -1,6 +1,6 @@
 Name:First Mate Ragavan
 ManaCost:no cost
 Colors:red
-Types:Legendary Creature Monkey
+Types:Legendary Creature Monkey Pirate
 PT:2/1
 Oracle:

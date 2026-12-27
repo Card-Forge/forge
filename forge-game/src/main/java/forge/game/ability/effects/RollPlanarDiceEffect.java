@@ -26,6 +26,6 @@ public class RollPlanarDiceEffect extends SpellAbilityEffect {
         if (sa.hasParam("SpecialAction")) {
             game.getPhaseHandler().incPlanarDiceSpecialActionThisTurn();
         }
-        PlanarDice.roll(activator, null);
+        PlanarDice.roll(activator, null, sa);
     }
 }

@@ -23,8 +23,15 @@ public class ZipUtil {
     public static String newAdvBackupName() {
         return backupAdvFile.replace(".adv", "_" + new SimpleDateFormat("yyMMdd_HHmmss").format(new Date()) + ".adv");
     }
+    public static String newClsBackupName() {
+        return backupClsFile.replace(".cls", "_" + new SimpleDateFormat("yyMMdd_HHmmss").format(new Date()) + ".cls");
+    }
     public static void zip(File source, File dest, String name) throws IOException {
-        isClassic = backupClsFile.equalsIgnoreCase(name);
+        zip(source, dest, name, backupClsFile.equalsIgnoreCase(name));
+    }
+    // classic applies the classic-mode backup exclusions, whatever the file is called
+    public static void zip(File source, File dest, String name, boolean classic) throws IOException {
+        isClassic = classic;
         try(
         FileOutputStream fos = new FileOutputStream(dest.getAbsolutePath() + File.separator + name);
         ZipOutputStream zipOut = new ZipOutputStream(fos)) {
@@ -142,6 +149,22 @@ public class ZipUtil {
         }
 
         return destFile;
+    }
+
+    // true if file is a readable zip whose entries all stay under the directory rootName
+    public static boolean isBackupOf(File file, String rootName) {
+        try (ZipFile zipFile = new ZipFile(file)) {
+            var entries = zipFile.entries();
+            while (entries.hasMoreElements()) {
+                String name = entries.nextElement().getName();
+                if (!name.startsWith(rootName + "/") || name.contains("/../")) {
+                    return false;
+                }
+            }
+            return zipFile.size() > 0;
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     public static boolean isValidZip(File file) {

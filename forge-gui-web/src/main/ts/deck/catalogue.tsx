@@ -1,6 +1,6 @@
 // The editor's left half. Cards the deck can't use are hidden until a filter shows them
 
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { imageUrl, hideBroken, smallImage } from '../images';
 import { lift, liftFromLine } from '../flight';
 import { ColourToggles, SymbolText, toggled } from '../symbols';
@@ -17,8 +17,9 @@ import { CARD_TYPES } from './decklist';
 import { t, type TextKey } from '../text';
 import { groupsOf, isCardPool } from '../formatmenu';
 import { Select } from '../select';
+import { playPackIntro, takeSealedIntro } from '../limited/packintro';
 
-const TYPES: [string, TextKey][] = [['any', 'lblWebCatalogueAnyType'], ...CARD_TYPES.map(([type, , heading]): [string, TextKey] => [type.toLowerCase(), heading])];
+export const TYPES: [string, TextKey][] = [['any', 'lblWebCatalogueAnyType'], ...CARD_TYPES.map(([type, , heading]): [string, TextKey] => [type.toLowerCase(), heading])];
 const SORTS: [string, TextKey][] = [['name', 'lblName'], ['mv', 'lblCMC'], ['colour', 'lblColor'],
   ['type', 'lblType']];
 const VIEW_KEY = 'forge.catalogueView';
@@ -40,7 +41,7 @@ const SEARCH_TIPS: [string, TextKey][] = [
 const BASICS = new Set(['Plains', 'Island', 'Swamp', 'Mountain', 'Forest', 'Wastes']);
 
 /** Loads the catalogue in pages. It asks for the first page whenever deps change, and the next page when the list scrolls near its end. Returns the list's scroll handler. */
-function useCataloguePages(actions: Actions, query: Omit<CatalogueQuery, 't' | 'request' | 'offset'>, page: CataloguePage | null,
+export function useCataloguePages(actions: Actions, query: Omit<CatalogueQuery, 't' | 'request' | 'offset'>, page: CataloguePage | null,
   deps: unknown[]): (e: Event) => void {
   const asked = useRef(0);
   useEffect(() => {
@@ -66,9 +67,10 @@ export function countsInDeck(state: EditorState): Map<string, number> {
   return counts;
 }
 
-/** The most copies of a card the deck may hold. A card's own rules replace the format's limit. */
+/** The most copies of a card the deck may hold. A card's own rules replace the format's limit. A collection's deck holds one of each card. */
 export function copyLimit(state: EditorState, name: string, ownLimit?: number | null): number {
   if (BASICS.has(name)) return Infinity;
+  if (state.collection) return 1;
   // The server sends Java's largest int for a card a deck may hold any number of
   return (ownLimit === 2 ** 31 - 1 ? Infinity : ownLimit) ?? state.copyLimit ?? Infinity;
 }
@@ -87,22 +89,26 @@ export function Catalogue({ model, actions, state, handlers, adding, stopAdding 
   const [colours, setColours] = useState<Set<string>>(() => new Set());
   const [type, setType] = useState('any');
   const [sort, setSort] = useState('name');
-  const [filter, setFilter] = useState<CatalogueFilter>(NO_FILTER);
+  // A collection's deck may use any owned card. The list opens filtered to the deck's colour identity, or to colourless cards when it has none
+  const owned = !!state.collection;
+  const opening: CatalogueFilter = owned ? { ...NO_FILTER, identity: state.identity || 'C' } : NO_FILTER;
+  const [filter, setFilter] = useState<CatalogueFilter>(opening);
   const [view, setView] = useState<'cards' | 'table'>(() => storedView());
-  // Only the colours the deck's colour identity allows can be picked
-  const within = state.commanders.length ? state.identity : null;
+  // Only the colours the deck's colour identity allows can be picked. A collection's deck follows its identity filter instead
+  const within = owned ? filter.identity : state.commanders.length ? state.identity : null;
   const pickable = within != null ? `${within}C` : undefined;
   const query = { text, colours: [...colours].filter(c => !pickable || pickable.includes(c)).join(''), type, filters: asSyntax(filter), sort, showAll: filter.showAll,
-    sets: filter.sets, format: filter.format ?? undefined,
+    identity: owned ? filter.identity ?? undefined : undefined, sets: filter.sets, format: filter.format ?? undefined,
     section: adding ?? undefined };
   // A section other than the main deck lists only its own kind of card, with no copy limit. No commander is chosen from it
   const extra = adding ? state.sections.find(s => s.section === adding) : undefined;
   const wanted = state.commanderWanted && !extra;
   const planar = isPlanar(state);
 
-  const page = model.catalogue;
+  // A page with a source is left over from a collection's own list. It is not this deck's catalogue
+  const page = model.catalogue && !model.catalogue.source ? model.catalogue : null;
   // The deck's rules decide which cards are shown. A change of commander or check asks for the first page again
-  const more = useCataloguePages(actions, query, page, [text, query.colours, type, query.filters, sort, filter.showAll,
+  const more = useCataloguePages(actions, query, page, [text, query.colours, type, query.filters, sort, filter.showAll, query.identity,
     filter.sets.join(), filter.format, state.check, state.identity, state.commanderWanted, adding]);
   // Each card is shown in the printing this browser prefers. This applies to the tile, the table, the preview and the drag.
   // A filter on printings, such as a set or a rarity, shows the printing the server chose to match it instead
@@ -112,6 +118,19 @@ export function Catalogue({ model, actions, state, handlers, adding, stopAdding 
     return key ? { ...row, image: key } : row;
   });
   showPrintings(filtered ? rows : []);
+  // A sealed pool that has just been opened is dealt onto its first page of cards
+  const grid = useRef<HTMLDivElement>(null);
+  const endIntro = useRef<() => void>(() => { });
+  useLayoutEffect(() => {
+    const el = grid.current;
+    if (!el || !rows.length || view !== 'cards') return;
+    const intro = takeSealedIntro();
+    if (!intro) return;
+    const bottom = el.getBoundingClientRect().bottom;
+    const tiles = [...el.querySelectorAll<HTMLElement>('.slot')].filter(s => s.getBoundingClientRect().bottom <= bottom + 1);
+    endIntro.current = playPackIntro(intro, el, tiles, (page?.total ?? rows.length) - tiles.length, null);
+  }, [rows.length > 0]);
+  useEffect(() => () => endIntro.current(), []);
   const counts = extra ? new Map(extra.cards.map(c => [c.name, c.count])) : countsInDeck(state);
   const room = (row: CatalogueRow, count: number) => (extra ? Infinity : roomFor(state, row, count));
   const canAdd = (row: CatalogueRow) => !row.problem && room(row, counts.get(row.name) ?? 0) > 0;
@@ -133,7 +152,7 @@ export function Catalogue({ model, actions, state, handlers, adding, stopAdding 
     setTyped('');
     setColours(new Set());
     setType('any');
-    setFilter(NO_FILTER);
+    setFilter(opening);
   };
   return (
     <section class="catalogue" data-zone="catalogue" data-sideways={adding === 'Planes' ? '' : undefined}>
@@ -168,13 +187,13 @@ export function Catalogue({ model, actions, state, handlers, adding, stopAdding 
           <button aria-pressed={view === 'table'} onClick={() => { setView('table'); store(VIEW_KEY, 'table'); }}>{t('lblWebDraftList')}</button>
         </span>
       </div>
-      <div class={view === 'cards' ? 'cat-grid' : 'cat-table'} data-list onScroll={more}>
+      <div class={view === 'cards' ? 'cat-grid' : 'cat-table'} data-list onScroll={more} ref={grid}>
         {page && page.total === 0 && <Empty text={searched} identity={state.identity} hidden={page.hiddenBySwitch}
           showThem={() => setFilter(f => ({ ...f, showAll: true }))} />}
         {view === 'cards'
           ? rows.map(row => <Tile key={row.name} row={row} count={counts.get(row.name) ?? 0} top={row === top}
               limit={extra ? Infinity : copyLimit(state, row.name, row.ownLimit)} room={room(row, counts.get(row.name) ?? 0)} limited={state.limited}
-              commanderWanted={wanted} mainOnly={!!adding} add={add} remove={remove}
+              commanderWanted={wanted} mainOnly={!!adding || owned} add={add} remove={remove}
               makeCommander={makeCommander} handlers={handlers} />)
           : <Table rows={rows} counts={counts} room={room} add={add} remove={remove} handlers={handlers} />}
       </div>
@@ -195,10 +214,13 @@ interface CatalogueFilter {
   toughness: Range;
   colourCount: Range;
   showAll: boolean;
+  /** On a collection's deck, limits cards to these colours, given as letters. */
+  identity: string | null;
 }
 
 const NO_FILTER: CatalogueFilter = {
   mv: null, rarity: [], sets: [], format: null, rules: null, subtype: null, power: null, toughness: null, colourCount: null, showAll: false,
+  identity: null,
 };
 const RARITIES: [string, TextKey][] = [['common', 'lblCommon'], ['uncommon', 'lblUncommon'], ['rare', 'lblRare'], ['mythic', 'lblMythic']];
 
@@ -271,13 +293,24 @@ function catalogueKinds(state: EditorState, model: Model, actions: Actions): Fil
       ),
     },
     {
-      // The commander's colours are a deck rule, so the chip is fixed
+      // The commander's colours are a deck rule, so the chip is fixed. A collection's deck has no such rule, so its chip can change
       id: 'identity', group: deck, label: t('lblColorIdentity'),
-      chip: () => state.identity.split('').join(' '),
+      chip: f => (state.collection ? f.identity?.split('').join(' ') ?? null : state.identity.split('').join(' ')),
       from: () => t('lblCommander'),
+      fixed: () => !state.collection,
+      clear: f => ({ ...f, identity: null }),
+      panel: (f, set, done) => (state.collection
+        ? <OneOf options={[['within', (state.identity || 'C').split('').join(' ')], ['any', t('lblWebCollectionAnyColours')]] as const}
+            value={f.identity ? 'within' : 'any'} pick={v => { set({ ...f, identity: v === 'within' ? state.identity || 'C' : null }); done(); }} />
+        : <p class="fnote">{t('lblWebFilterSetByCommander')}</p>),
+    },
+    {
+      id: 'source', group: deck, label: t('lblCollection'),
+      chip: () => (state.collection ? '' : null),
+      from: () => '',
       fixed: () => true,
       clear: f => f,
-      panel: () => <p class="fnote">{t('lblWebFilterSetByCommander')}</p>,
+      panel: () => <p class="fnote">{t('lblWebCollectionOwnedNote')}</p>,
     },
     {
       id: 'unusable', group: deck, label: t('lblWebFilterUnusable'),
@@ -288,8 +321,8 @@ function catalogueKinds(state: EditorState, model: Model, actions: Actions): Fil
     },
   ];
   // A limited deck's catalogue is its pool, so nothing in it is unusable. Only a chosen commander sets an identity
-  return kinds.filter(k => (k.id !== 'unusable' || !state.limited)
-    && (k.id !== 'identity' || (!!state.identity && !state.commanderWanted)));
+  return kinds.filter(k => (k.id !== 'unusable' || !(state.limited || state.collection)) && (k.id !== 'source' || !!state.collection)
+    && (k.id !== 'identity' || !!state.collection || (!!state.identity && !state.commanderWanted)));
 }
 
 /** Lists every set, searchable by name or code. A ticked set stays listed whatever is typed. Apply applies the ticked sets. */
@@ -351,6 +384,7 @@ function Tile({ row, count, top, limit, room, limited, commanderWanted, mainOnly
         {...handlers(row.name, 'catalogue', row.image, 1, limit)} onClick={click}>
         <span class="tile-name">{row.name}</span>
         <img loading="lazy" alt="" draggable={false} src={smallImage(imageUrl(row.image))} onError={hideBroken} />
+        {row.isNew && <span class="new-card">{t('lblNew')}</span>}
       </button>
       {row.problem && <span class="flag">! {row.problem}</span>}
       {commanderWanted

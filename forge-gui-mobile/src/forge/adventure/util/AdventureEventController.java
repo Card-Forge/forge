@@ -153,12 +153,11 @@ public class AdventureEventController implements Serializable {
         e.sourceID = pointID;
         e.eventOrigin = eventOrigin;
 
-        AdventureEventData.PairingStyle pairingStyle;
-        if (e.style == EventStyle.RoundRobin) {
-            pairingStyle = AdventureEventData.PairingStyle.RoundRobin;
-        } else {
-            pairingStyle = AdventureEventData.PairingStyle.SingleElimination;
-        }
+        AdventureEventData.PairingStyle pairingStyle = switch (e.style) {
+            case RoundRobin -> AdventureEventData.PairingStyle.RoundRobin;
+            case Swiss -> AdventureEventData.PairingStyle.Swiss;
+            case Bracket -> AdventureEventData.PairingStyle.SingleElimination;
+        };
 
         e.eventRules = new AdventureEventData.AdventureEventRules(e.format, pairingStyle, changes == null ? 1f : changes.getTownPriceModifier());
 

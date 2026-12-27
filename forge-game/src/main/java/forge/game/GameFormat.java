@@ -164,13 +164,8 @@ public class GameFormat implements Comparable<GameFormat> {
     }
 
     protected Predicate<PaperCard> buildFilter(boolean printed) {
-        Predicate<PaperCard> p = PaperCardPredicates.names(this.getBannedCardNames()).negate();
-
-        if (FormatSubType.ARENA.equals(this.getFormatSubType())) {
-            p = p.and(PaperCardPredicates.IS_UNREBALANCED.negate());
-        } else {
-            p = p.and(PaperCardPredicates.IS_REBALANCED.negate());
-        }
+        Predicate<PaperCard> p = FormatSubType.ARENA.equals(this.getFormatSubType()) ?
+                PaperCardPredicates.IS_UNREBALANCED.negate() : PaperCardPredicates.IS_REBALANCED.negate();
 
         if (!this.getAllowedSetCodes().isEmpty()) {
             p = p.and(printed ?
@@ -187,7 +182,8 @@ public class GameFormat implements Comparable<GameFormat> {
         if (!this.getAdditionalCards().isEmpty()) {
             p = p.or(PaperCardPredicates.names(this.getAdditionalCards()));
         }
-        return p;
+        // A ban outranks the additional list
+        return PaperCardPredicates.names(this.getBannedCardNames()).negate().and(p);
     }
 
     private Predicate<PaperCard> buildFilterPrinted() {

@@ -1167,6 +1167,11 @@ public final class ActivationGuard {
             }
             return Verdict.IDLE_TARGETS;
         }
+        if (api == ApiType.Untap && "PreventCombatDamage".equals(node.getParam("AILogic"))) {
+            // Maze of Ith: it untaps an opponent's attacker, which this check calls idle, but the untap is not the point:
+            // the damage that the next part of the ability prevents is
+            return null;
+        }
         if (api == ApiType.Tap || api == ApiType.Untap) {
             // tapping what is tapped already, or untapping what is untapped (and never an opponent's permanent: untapping it helps him)
             final boolean tap = api == ApiType.Tap;

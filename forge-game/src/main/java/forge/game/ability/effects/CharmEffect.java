@@ -231,6 +231,10 @@ public class CharmEffect extends SpellAbilityEffect {
 
         // Entwine does use all Choices
         if (sa.isEntwine()) {
+            // CR 601.2c each of them needs its targets
+            if (choices.size() < sa.getAdditionalAbilityList("Choices").size()) {
+                return false;
+            }
             chainAbilities(sa, choices);
             return true;
         }
@@ -298,6 +302,17 @@ public class CharmEffect extends SpellAbilityEffect {
 
         // for spells and activated abilities it is possible to chose zero if minCharmNum allows it
         return true;
+    }
+
+    /** How many modes were chosen for the spell or ability. The text of a card spliced onto it comes after them and is no mode (CR 702.47). */
+    public static int countChosenModes(final SpellAbility sa) {
+        int modes = 0;
+        for (SpellAbility sub = sa; sub != null; sub = sub.getSubAbility()) {
+            if (sub.hasSVar("CharmOrder")) {
+                modes = Math.max(modes, sub.getSVarInt("CharmOrder"));
+            }
+        }
+        return modes;
     }
 
     public static void chainAbilities(SpellAbility sa, List<AbilitySub> chosen) {

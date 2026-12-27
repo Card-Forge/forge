@@ -9,6 +9,7 @@ import { openedDeck } from './route';
 /** The seat fields its owner can change. */
 type SeatChange = Omit<SetSeat, 't' | 'index'>;
 
+/** The actions of the shared pages. campaign/register.tsx and each mode's register.tsx add the campaign actions to Actions. */
 export interface PageActions {
   /** A click on a card. menu means a right-click, which asks for all the card's options. x and y position that menu. */
   selectCard(key: number, menu: boolean, x: number, y: number): void;
@@ -32,8 +33,8 @@ export interface PageActions {
   dev(action: DevAction, text?: string): void;
   nextGame(): void;
   quitMatch(): void;
-  /** Leaves a finished match for the start page. */
-  leave(): void;
+  /** Leaves the match. choice is the campaign result's button that was pressed, when it has an action of its own. */
+  leave(choice?: string): void;
   answer(requestId: number, value: unknown): void;
   toggleStop(phase: PhaseType, mine: boolean): void;
   /** Sets all the stops of one row at once. Phases not listed are turned off. With no phases, the row gets Forge's default stops. */
@@ -59,7 +60,7 @@ export interface PageActions {
   /** Tries again to take a seat after a join found no free seat. */
   join(): void;
 
-  limitedOpen(kind: EventFormat, resume: boolean): void;
+  limitedOpen(kind: EventFormat): void;
   draftStart(d: Omit<DraftStart, 't'>): void;
   /** Picks the card at index from the pack shown in draft state step. */
   draftPick(step: number, index: number, sideboard: boolean): void;
@@ -77,6 +78,9 @@ export interface PageActions {
   poolPlay(name: string, mode: PoolPlayMode, opponent: number, count: number, games: number): void;
   gauntletNext(): void;
   gauntletRestart(): void;
+
+  /** Starts a finished match again from its first game. */
+  restartGame(): void;
 
   /** Opens a table others can join by link, then makes it a draft or sealed table. */
   openLimitedTable(kind: EventFormat): void;
@@ -175,7 +179,7 @@ export function createActions(send: Send): PageActions {
     dev: (action, text) => send({ t: 'dev', action, text }),
     nextGame: () => send({ t: 'nextGame', decision: 'CONTINUE' }),
     quitMatch: () => send({ t: 'nextGame', decision: 'QUIT' }),
-    leave: () => send({ t: 'leave' }),
+    leave: choice => send({ t: 'leave', choice }),
     answer: (id, value) => send({ t: 'reply', id, value }),
     toggleStop: (phase, mine) => send({ t: 'toggleStop', phase, mine }),
     setStops: (mine, phases) => send({ t: 'setStops', mine, phases }),
@@ -204,7 +208,7 @@ export function createActions(send: Send): PageActions {
     eventDecksOnly: on => send({ t: 'eventDecksOnly', on }),
     sitOut: (index, sittingOut) => send({ t: 'sitOut', index, sittingOut }),
     ready: on => send({ t: 'ready', ready: on }),
-    limitedOpen: (kind, resume) => send({ t: 'limitedOpen', kind, resume }),
+    limitedOpen: kind => send({ t: 'limitedOpen', kind }),
     draftStart: d => send({ t: 'draftStart', ...d }),
     draftPick: (step, index, sideboard) => send({ t: 'draftPick', step, index, sideboard }),
     draftMove: (index, sideboard) => send({ t: 'draftMove', index, sideboard }),
@@ -219,6 +223,7 @@ export function createActions(send: Send): PageActions {
     poolPlay: (name, mode, opponent, count, games) => send({ t: 'poolPlay', name, mode, opponent, count, games }),
     gauntletNext: () => send({ t: 'gauntletNext' }),
     gauntletRestart: () => send({ t: 'gauntletRestart' }),
+    restartGame: () => send({ t: 'nextGame', decision: 'NEW' }),
     setFormat: format => send({ t: 'setFormat', format }),
     setVariant: (variant, on) => send({ t: 'setVariant', variant, on }),
     setArchenemy: index => send({ t: 'setArchenemy', index }),

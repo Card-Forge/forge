@@ -3959,7 +3959,7 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
 
             System.out.println("Rigging planar dice roll: " + res.toString());
 
-            invokeThenSend(() -> PlanarDice.roll(player, res));
+            invokeThenSend(() -> PlanarDice.roll(player, res, null));
         }
 
         /*
@@ -3991,7 +3991,7 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
 
             invokeThenSend(() -> {
                 getGame().getAction().changeZone(null, p.getZone(ZoneType.PlanarDeck), forgeCard, 0, null);
-                PlanarDice.roll(p, PlanarDice.Planeswalk);
+                PlanarDice.roll(p, PlanarDice.Planeswalk, null);
             });
         }
 
@@ -4057,13 +4057,6 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
     @Override
     public String getActivateDescription(final CardView card) {
         return getInputProxy().getActivateAction(card);
-    }
-
-    @Override
-    public void reorderHand(final CardView card, final int index) {
-        final PlayerZone hand = player.getZone(ZoneType.Hand);
-        hand.reorder(getCard(card), index);
-        player.updateZoneForView(hand);
     }
 
     @Override

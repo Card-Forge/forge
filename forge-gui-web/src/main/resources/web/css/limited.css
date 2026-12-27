@@ -2,23 +2,25 @@
 
 .chooser { max-width: 920px; margin: 0 auto; display: grid; gap: 14px; }
 .chooser-kinds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.chooser-more { display: flex; align-items: center; gap: 12px; margin: 6px 0 0; font-size: 12.5px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--accent-2); }
+.chooser-more::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+.chooser-kinds + .chooser-more { margin-top: 24px; }
 .kind-main:disabled { opacity: .45; cursor: default; }
-/* A chooser card is a plaque, as on the start page, holding two buttons because a button cannot contain another. The main button fills the card.
+/* A chooser card is a plaque, as on the start page. Its button fills the card.
    It keeps the art at its own zoom, and its fade starts lower so more of the art shows. */
 .kind-card.plaque { --plaque-h: 236px; --plaque-pad: 0; --plaque-zoom: 1;
   --plaque-fade: linear-gradient(180deg, transparent 50%, #0b0e1499 74%, #0b0e14e0 100%);
   --ground: radial-gradient(80% 90% at 82% 18%, #3b3420 0%, transparent 62%), linear-gradient(160deg, #182030, #0c1119); }
 .kind-main { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: flex-end; padding: 18px 20px; background: none; border: 0; border-radius: 0;
   color: inherit; font: inherit; text-align: left; }
-.kind-card.has-resume .kind-main { padding-bottom: 10px; }
 .kind-card .mode-text { text-shadow: 0 1px 3px #000; }
-.kind-resume { align-self: flex-start; margin: 0 20px 18px; display: flex; align-items: center; gap: 7px; padding: 6px 11px; border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--accent-2) 55%, transparent); background: #0b0e14b3; color: var(--accent-2);
-  font-family: inherit; font-size: 12px; font-weight: 600; line-height: 1.2; text-align: left; }
-.kind-resume svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.kind-resume path:last-child { fill: currentColor; stroke: none; }
-.kind-resume:hover { background: color-mix(in srgb, var(--accent-2) 16%, #0b0e14); color: var(--text); }
-.kind-main:focus-visible, .kind-resume:focus-visible { outline: 2px solid var(--accent-2); outline-offset: -2px; }
+/* A kind not playable yet has grey art under a ribbon across its corner. Its text stays readable, and it takes no hover */
+.kind-card.soon { pointer-events: none; }
+.kind-card.soon::before { filter: grayscale(1) brightness(.6); }
+.kind-card.soon .kind-main:disabled { opacity: 1; }
+.kind-soon { position: absolute; z-index: 2; top: 26px; right: -48px; width: 190px; transform: rotate(45deg); padding: 7px 0; background: var(--accent-2); color: #2a1d08;
+  text-align: center; font-size: 11.5px; font-weight: 800; line-height: 1; letter-spacing: .14em; text-transform: uppercase; box-shadow: 0 2px 10px #000a; }
+.kind-main:focus-visible { outline: 2px solid var(--accent-2); outline-offset: -2px; }
 @media (max-width: 700px) { .chooser-kinds { grid-template-columns: 1fr; } }
 
 #limited { min-height: 100%; display: grid; }
@@ -142,3 +144,27 @@ button.outline:hover { background: var(--accent-soft); }
 .shelf-rename { display: flex; gap: 6px; }
 .shelf-rename input { flex: 1; min-width: 0; background: var(--surface-2); border: 1px solid var(--line-bright); border-radius: 6px; padding: 6px 9px; color: var(--text); font: inherit; font-weight: 650; }
 .shelf-rename button { padding: 6px 10px; font-size: 12.5px; }
+
+/* The opening of a draft or sealed event (packintro.ts). It covers the screen until its cards land on the real ones, then lifts */
+.pack-intro { position: fixed; inset: 0; z-index: 58; overflow: hidden; cursor: pointer; }
+.pi-scrim { position: absolute; inset: 0; background: var(--bg-deep); opacity: 0; }
+.pi-wait { cursor: default; }
+.pi-wait .pi-scrim { opacity: .9; }
+.pi-title { position: absolute; left: 0; right: 0; top: 13vh; padding: 0 16px; text-align: center; opacity: 0; pointer-events: none; }
+.pi-set { font-size: clamp(28px, 3.1vw, 46px); font-weight: 700; color: var(--text); text-shadow: 0 4px 22px #000; text-wrap: balance; }
+.pi-line { margin-top: 8px; font-size: 15px; font-weight: 600; letter-spacing: .2em; text-transform: uppercase; color: var(--accent-2); }
+.pi-skip { position: absolute; right: calc(28px + env(safe-area-inset-right, 0px)); bottom: calc(22px + env(safe-area-inset-bottom, 0px)); font-size: 14px; color: var(--muted); opacity: 0; }
+.pi-pack { position: absolute; left: 0; top: 0; filter: drop-shadow(0 18px 30px #000c); will-change: transform, opacity; }
+.pi-pack-in { position: relative; }
+.pi-body { display: block; width: 100%; }
+.pi-top { position: absolute; left: 0; right: 0; top: 0; transform-origin: 100% 50%; }
+.pi-slice { position: absolute; top: 0; height: 100%; background-repeat: no-repeat; will-change: transform; }
+.pi-zip { position: absolute; left: 0; width: 12px; height: 12px; margin: -6px 0 0 -6px; z-index: 6; border-radius: 50%; background: #fff; box-shadow: 0 0 16px 7px #ffe2a0; opacity: 0; }
+.pi-mouth { position: absolute; left: 0; right: 0; height: 6px; border-radius: 50%; background: #fff3d2; box-shadow: 0 0 34px 18px #ffdf9ccc; opacity: 0; }
+/* Flecks of foil from a tearing pack, here and in a campaign's reveal (packopen.ts) */
+.pk-fleck { position: absolute; width: 6px; height: 3px; margin: -1px 0 0 -3px; background: linear-gradient(90deg, #fff, #f0c05a); opacity: 0; pointer-events: none; z-index: 7; }
+.pi-card { position: absolute; perspective: 900px; will-change: transform, opacity; }
+.pi-card-y, .pi-card-turn { position: absolute; inset: 0; transform-style: preserve-3d; will-change: transform; }
+.pi-face, .pi-back { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 4.75% / 3.4%; backface-visibility: hidden; box-shadow: 0 3px 10px #0007; }
+.pi-face { object-fit: cover; }
+.pi-back { transform: rotateY(180deg); background: center / 100% 100% no-repeat; }

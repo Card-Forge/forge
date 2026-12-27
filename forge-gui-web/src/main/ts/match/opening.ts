@@ -9,7 +9,7 @@ import { keyName } from '../keys';
 import { boundKeys } from '../settings';
 import { t } from '../text';
 import { starterShowing } from './firstplayer';
-import { fanOut } from './hand';
+import { layOutHand } from './hand';
 import type { Actions } from '../actions';
 import type { GameEvent, Prompt, PromptButton } from '../protocol';
 
@@ -65,8 +65,8 @@ export function renderOpening(model: Model, actions: Actions, events: readonly G
   if (show !== open) {
     const move = () => {
       byId('match').classList.toggle('opening', show);
-      // The fan was laid out for the old place this frame (renderHand)
-      fanOut(byId('hand'));
+      // The hand was laid out for the old place this frame (renderHand)
+      layOutHand();
     };
     if (wasHidden) move();
     else slideHand(move);

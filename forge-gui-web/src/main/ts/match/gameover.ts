@@ -6,6 +6,7 @@ import { canShatter, shatter } from './shatter';
 import { byId, make, q } from '../dom';
 import { t } from '../text';
 import type { Actions } from '../actions';
+import { campaigns } from '../campaigns';
 import type { GameView, PlayerView } from '../protocol';
 
 /** Players whose portrait has broken this game, so each breaks once. Null until the table is first drawn. */
@@ -133,7 +134,10 @@ export function renderGameOver(model: Model, g: GameView, actions: Actions): voi
   }
   // A gauntlet's result and the match's score arrive after the game's end. So a panel drawn before they arrive is drawn again
   const limited = model.limitedResult;
-  const drawnFor = `${!!limited}/${model.matchScore.map(s => `${s.player.ref}:${s.won}`).join(',')}`;
+  // A campaign's mode decides how its match ends. The panel waits until the mode has answered
+  const ending = campaigns()?.ending(model, actions) ?? null;
+  if (ending && ending.key === null) return;
+  const drawnFor = `${!!limited}/${ending?.key ?? ''}/${model.matchScore.map(s => `${s.player.ref}:${s.won}`).join(',')}`;
   if (!root.hidden && root.dataset.drawnFor === drawnFor) return;
   root.dataset.drawnFor = drawnFor;
   root.hidden = false;
@@ -197,15 +201,29 @@ export function renderGameOver(model: Model, g: GameView, actions: Actions): voi
   q(root, '.word').textContent = word;
   q(root, '.sub').textContent = limited
     ? t('lblWebBoardGauntletResult', sub, limited.round, limited.rounds, limited.wins, limited.losses)
-    : sub;
+    : ending?.line ?? sub;
+  if (ending?.detail) {
+    const detail = make('p', 'stage');
+    detail.textContent = ending.detail;
+    q(root, '.sub').after(detail);
+  }
   const buttons = q(root, '.actions');
-  const add = (label: string, primary: boolean, onClick: () => void) => {
+  const add = (label: string, primary: boolean, onClick: () => void, disabled?: string) => {
     const b = document.createElement('button');
     b.textContent = label;
     if (primary) b.className = 'primary';
     b.onclick = onClick;
+    if (disabled) {
+      b.disabled = true;
+      b.title = disabled;
+    }
     buttons.append(b);
   };
+  // The player can view the battlefield whatever buttons the campaign offers
+  if (ending) {
+    ending.buttons({ add, view: () => view(true) });
+    return;
+  }
   if (limited?.nextRound) add(t('lblWebBoardNextRound', limited.round + 1, limited.rounds), true, () => actions.gauntletNext());
   if (!matchOver) add(t('btnNextGame'), true, () => actions.nextGame());
   add(t('lblReconnectViewBattlefield'), false, () => view(true));
