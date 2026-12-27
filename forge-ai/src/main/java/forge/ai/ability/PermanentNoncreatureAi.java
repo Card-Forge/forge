@@ -8,9 +8,12 @@ import forge.game.ability.AbilityFactory;
 import forge.game.card.Card;
 import forge.game.card.CardCollection;
 import forge.game.card.CardLists;
+import forge.game.card.CardPredicates;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
 import forge.game.staticability.StaticAbility;
+import forge.game.trigger.Trigger;
+import forge.game.trigger.TriggerType;
 import forge.game.zone.ZoneType;
 
 /** 
@@ -38,6 +41,10 @@ public class PermanentNoncreatureAi extends PermanentAi {
             return new AiAbilityDecision(0, AiPlayDecision.DoesntImpactGame); // Stony Silence against no artifact ability (#6105)
         }
 
+        if (sa.isWarp() && !warpIsWorthIt(ai, host)) {
+            return new AiAbilityDecision(0, AiPlayDecision.DoesntImpactGame);
+        }
+
         // Check for valid targets before casting
         if (host.hasSVar("OblivionRing")) {
             // TODO: only the "may" case wouldn't fail checkETBEffects - replace with NeedsToPlay SVar?
@@ -55,6 +62,23 @@ public class PermanentNoncreatureAi extends PermanentAi {
             }
         }
         return decision;
+    }
+
+    // gone at the next end step: worth it for an enters trigger, or a landfall trigger with a land drop still to make
+    private static boolean warpIsWorthIt(final Player ai, final Card host) {
+        final boolean landDrop = ai.getGame().getPhaseHandler().isPlayerTurn(ai)
+                && (ai.getMaxLandPlaysInfinite() || ai.getLandsPlayedThisTurn() < ai.getMaxLandPlays())
+                && !CardLists.filter(ai.getCardsIn(ZoneType.Hand), CardPredicates.LANDS).isEmpty();
+        for (final Trigger t : host.getTriggers()) {
+            if (t.getMode() != TriggerType.ChangesZone || !"Battlefield".equals(t.getParam("Destination"))) {
+                continue;
+            }
+            final String valid = t.getParamOrDefault("ValidCard", "");
+            if (valid.contains("Self") || landDrop && valid.startsWith("Land.YouCtrl")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

@@ -27,10 +27,7 @@ import org.apache.commons.lang3.StringUtils;
  */
 public class PermanentCreatureAi extends PermanentAi {
 
-    /**
-     * A warped creature is gone at the end of the turn: it is worth casting for what it does as it enters, or for one attack
-     * (it needs haste) that gets through and deals more damage than the life its cost takes.
-     */
+    // gone at the end of the turn: worth it for an enters trigger, or a haste attack dealing more than the life paid
     private static boolean warpIsWorthIt(final Player ai, final SpellAbility sa, final Card card, final PhaseHandler ph) {
         for (final Trigger t : card.getTriggers()) {
             if (t.getMode() == TriggerType.ChangesZone && "Battlefield".equals(t.getParam("Destination"))
@@ -38,7 +35,8 @@ public class PermanentCreatureAi extends PermanentAi {
                 return true;
             }
         }
-        if (!card.hasKeyword(Keyword.HASTE) || !ph.isPlayerTurn(ai) || !ph.getPhase().isBefore(PhaseType.COMBAT_DECLARE_ATTACKERS)) {
+        if (!card.hasKeyword(Keyword.HASTE) || !ph.isPlayerTurn(ai) || !ph.getPhase().isBefore(PhaseType.COMBAT_DECLARE_ATTACKERS)
+                || ai.getGame().getReplacementHandler().wouldPhaseBeSkipped(ai, PhaseType.COMBAT_BEGIN)) {
             return false;
         }
         final CostPayLife life = sa.getPayCosts() == null ? null : sa.getPayCosts().getCostPartByType(CostPayLife.class);

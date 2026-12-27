@@ -7,10 +7,14 @@ import forge.game.ability.ApiType;
 import forge.game.card.*;
 import forge.game.combat.Combat;
 import forge.game.keyword.Keyword;
+import forge.game.phase.PhaseHandler;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
 import forge.game.player.PlayerPredicates;
 import forge.game.spellability.SpellAbility;
+import forge.game.trigger.Trigger;
+import forge.game.trigger.TriggerType;
+import forge.game.zone.MagicStack;
 import forge.game.zone.ZoneType;
 import forge.util.Aggregates;
 import forge.util.IterableUtil;
@@ -52,14 +56,9 @@ public class ChooseCardAi extends SpellAbilityAi {
 
             sa.getTargets().add(oppList.get(0));
         }
-        if (unattachesToProtect(sa)) {
-            // Akiri, Fearless Voyager: the equipment comes off and the creature is tapped to make it indestructible, which is
-            // only worth {W} for an equipped creature that is about to be destroyed (not for every priority with spare mana)
-            for (final Card c : ai.getCreaturesInPlay()) {
-                if (c.isEquipped() && ComputerUtil.predictThreatenedObjects(ai, null, true).contains(c)) {
-                    return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
-                }
-            }
+        // Akiri, Fearless Voyager: only worth {W} to save an equipped creature, and not again while one is still on the stack
+        if (unattachesToProtect(sa) && (isOwnAbilityOnTop(ai, sa.getHostCard())
+                || !IterableUtil.any(ai.getCreaturesInPlay(), c -> canBeSavedByUnattaching(ai, sa, c)))) {
             return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
         }
         final String perCard = perCardProblem(ai, sa);
@@ -69,10 +68,7 @@ public class ChooseCardAi extends SpellAbilityAi {
         return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
     }
 
-    /**
-     * Cards whose ability is a choice with no AI logic of its own, which the default above would play at every priority
-     * (or at a moment that hurts the AI): the one reason to hold it back, or null.
-     */
+    // cards whose choice has no AI logic of its own and would be played at every priority: why to hold back, or null
     private static String perCardProblem(final Player ai, final SpellAbility sa) {
         final Card host = sa.getHostCard();
         if (host == null) {
@@ -80,39 +76,26 @@ public class ChooseCardAi extends SpellAbilityAi {
         }
         final Game game = ai.getGame();
         if ("Koh, the Face Stealer".equals(host.getName())) {
-            // 1 life for each choice: one is enough to take the abilities of a creature that has some, and none is needed
-            // while the creatures it exiled have nothing to take
-            if (host.hasChosenCard() || ai.getLife() <= 10) {
+            // 1 life for each choice: hold while the current one is useful, or while no exiled creature would be
+            if (ai.getLife() <= 10 || IterableUtil.any(host.getChosenCards(), ChooseCardAi::givesKohAbilities)) {
                 return "koh-already-chosen";
             }
-            for (final Card c : CardLists.getValidCards(game.getCardsIn(ZoneType.Exile), "Creature.ExiledWithSource", ai, host, sa)) {
-                for (final SpellAbility ab : c.getSpellAbilities()) {
-                    if (ab.isActivatedAbility() && !ab.isManaAbility()) {
-                        return null;
-                    }
-                }
-                if (!c.getTriggers().isEmpty()) {
-                    return null;
-                }
-            }
-            return "koh-nothing-to-take";
+            final CardCollection exiled = CardLists.getValidCards(game.getCardsIn(ZoneType.Exile), "Creature.ExiledWithSource", ai, host, sa);
+            return IterableUtil.any(exiled, ChooseCardAi::givesKohAbilities) ? null : "koh-nothing-to-take";
         }
         if ("Urza's Sylex".equals(host.getName())) {
-            // everything but six lands each goes: only when the opponents lose clearly more than the AI does
-            final CardCollection mine = new CardCollection();
-            final CardCollection theirs = new CardCollection();
-            for (final Card c : game.getCardsIn(ZoneType.Battlefield)) {
-                if (c.isLand() || c.equals(host)) {
-                    continue;
-                }
-                if (c.getController().equals(ai)) {
-                    mine.add(c);
-                } else if (c.getController().isOpponentOf(ai)) {
-                    theirs.add(c);
+            // everything but six lands each goes: only when the opponents lose clearly more than the AI and its allies do
+            int ourLoss = 0;
+            int theirLoss = 0;
+            for (final Player p : game.getPlayers()) {
+                final int loss = sylexLoss(p, host);
+                if (p.isOpponentOf(ai)) {
+                    theirLoss += loss;
+                } else {
+                    ourLoss += loss;
                 }
             }
-            return ComputerUtilCard.evaluatePermanentList(theirs) > ComputerUtilCard.evaluatePermanentList(mine) * 3 / 2 + 100
-                    ? null : "sylex-loses-more";
+            return theirLoss > ourLoss * 3 / 2 + 5 ? null : "sylex-loses-more";
         }
         if (sa.hasParam("AtRandom") && sa.getParamOrDefault("Choices", "").contains("attackedThisTurn") && destroysTheChosen(sa)) {
             // Metzali, Tower of Triumph: the creature that is destroyed is chosen at random, so every creature that attacked
@@ -130,6 +113,63 @@ public class ChooseCardAi extends SpellAbilityAi {
         return null;
     }
 
+    // what Urza's Sylex takes from this player: nonland permanents, and the lands beyond the six they keep
+    private static int sylexLoss(final Player p, final Card sylex) {
+        final CardCollection destroyed = CardLists.filter(p.getCardsIn(ZoneType.Battlefield),
+                c -> !c.equals(sylex) && !c.hasKeyword(Keyword.INDESTRUCTIBLE));
+        final int excessLands = Math.min(CardLists.count(destroyed, CardPredicates.LANDS), p.getLandsInPlay().size() - 6);
+        return ComputerUtilCard.evaluatePermanentList(CardLists.filter(destroyed, c -> !c.isLand()))
+                + 2 * Math.max(0, excessLands);
+    }
+
+    // whether Koh would get an activated or triggered ability it can use from this card
+    private static boolean givesKohAbilities(final Card card) {
+        for (final SpellAbility ab : card.getSpellAbilities()) {
+            if (ab.isActivatedAbility() && !ab.isManaAbility() && ab.getRestrictions().getZone() == ZoneType.Battlefield) {
+                return true;
+            }
+        }
+        for (final Trigger t : card.getTriggers()) {
+            // entering or being cast has already happened to Koh
+            final boolean self = "Card.Self".equals(t.getParam("ValidCard"));
+            final boolean spent = self && (t.getMode() == TriggerType.SpellCast
+                    || t.getMode() == TriggerType.ChangesZone && "Battlefield".equals(t.getParam("Destination")));
+            if (!spent && t.getParamOrDefault("TriggerZones", "Battlefield").contains("Battlefield")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // whether indestructible saves this equipped creature from a threat on the stack or in combat
+    private static boolean canBeSavedByUnattaching(final Player ai, final SpellAbility sa, final Card c) {
+        if (!c.isEquipped() || c.hasKeyword(Keyword.INDESTRUCTIBLE)) {
+            return false;
+        }
+        // a 0/0 with nothing but its equipment (a living weapon Germ) dies as soon as it comes off
+        if (c.getCurrentToughness() <= 0 && c.getCounters(CounterEnumType.P1P1) == 0) {
+            return false;
+        }
+        // blocks are not known earlier, and combat damage has been dealt later
+        final PhaseHandler ph = ai.getGame().getPhaseHandler();
+        final boolean beforeDamage = ph.is(PhaseType.COMBAT_DECLARE_BLOCKERS) || ph.is(PhaseType.COMBAT_FIRST_STRIKE_DAMAGE);
+        // threat prediction only counts destroy effects for a saviour that is itself the pump
+        SpellAbility pump = sa;
+        while (pump.getApi() != ApiType.Pump) {
+            pump = pump.getSubAbility();
+        }
+        return ComputerUtil.predictCreatureWillDieThisTurn(ai, c, pump, !beforeDamage);
+    }
+
+    private static boolean isOwnAbilityOnTop(final Player ai, final Card host) {
+        final MagicStack stack = ai.getGame().getStack();
+        if (stack.isEmpty() || stack.isResolving()) {
+            return false;
+        }
+        final SpellAbility top = stack.peekAbility();
+        return host.equals(top.getHostCard()) && ai.equals(top.getActivatingPlayer()) && top.isActivatedAbility();
+    }
+
     private static boolean destroysTheChosen(final SpellAbility sa) {
         for (SpellAbility node = sa; node != null; node = node.getSubAbility()) {
             if (node.getApi() == ApiType.Destroy) {
@@ -139,7 +179,7 @@ public class ChooseCardAi extends SpellAbilityAi {
         return false;
     }
 
-    /** An ability that takes an equipment off a creature and gives it indestructible (Akiri, Fearless Voyager). */
+    // takes an Equipment off a creature and gives it indestructible (Akiri, Fearless Voyager)
     private static boolean unattachesToProtect(final SpellAbility sa) {
         boolean unattach = false;
         boolean indestructible = false;
@@ -270,7 +310,13 @@ public class ChooseCardAi extends SpellAbilityAi {
             logic = logic.replace("NotSelf", "");
         }
         Card choice = null;
-        if (logic.isEmpty()) {
+        if (unattachesToProtect(sa) && IterableUtil.all(options, CardPredicates.CREATURES)) {
+            // the creature (not the Equipment): only one in danger, or none at all if the threat is gone
+            choice = ComputerUtilCard.getBestCreatureAI(CardLists.filter(options, c -> canBeSavedByUnattaching(ai, sa, c)));
+        } else if ("Koh, the Face Stealer".equals(host.getName())) {
+            final CardCollection useful = CardLists.filter(options, ChooseCardAi::givesKohAbilities);
+            choice = ComputerUtilCard.getBestAI(useful.isEmpty() ? options : useful);
+        } else if (logic.isEmpty()) {
             // Base Logic is choose "best"
             choice = ComputerUtilCard.getBestAI(options);
         } else if ("WorstCard".equals(logic)) {
