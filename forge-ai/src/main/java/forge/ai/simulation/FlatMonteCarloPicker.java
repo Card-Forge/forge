@@ -2467,7 +2467,7 @@ public final class FlatMonteCarloPicker {
                 if (sa.usesTargeting() && !applyTarget(sa, subject)) {
                     continue;
                 }
-                if (sa.checkRestrictions(player) && sa.canPlay() && ComputerUtilCost.canPayCost(sa, player, false)) {
+                if (ComputerUtilAbility.checkRestrictions(sa, player) && sa.canPlay() && ComputerUtilCost.canPayCost(sa, player, false)) {
                     return sa;
                 }
                 if (sa.usesTargeting()) {
@@ -2496,7 +2496,7 @@ public final class FlatMonteCarloPicker {
                 if (sa.usesTargeting() && !applyTarget(sa, subject)) {
                     continue;
                 }
-                if (sa.checkRestrictions(player) && sa.canPlay() && ComputerUtilCost.canPayCost(sa, player, false)) {
+                if (ComputerUtilAbility.checkRestrictions(sa, player) && sa.canPlay() && ComputerUtilCost.canPayCost(sa, player, false)) {
                     return sa;
                 }
                 if (sa.usesTargeting()) {

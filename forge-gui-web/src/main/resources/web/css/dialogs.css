@@ -23,7 +23,7 @@
 .backdrop.on-board { animation-duration: .25s; }
 .backdrop.on-board.closing, .backdrop.on-board.closing > * { animation-duration: .2s; }
 /* A screen rises in when it opens, as a box does (index.html holds a root for each screen) */
-:is(#menu, #lobby, #editor, #limited, #drafting) > * { animation: box-in .18s ease-out; }
+:is(#menu, #lobby, #editor, #limited, #drafting, #campaign) > * { animation: box-in .18s ease-out; }
 /* A page that starts a match dims and blurs under the rising coin. The board then fades in over it when its seats are drawn (match/matchentry.ts).
    The page is fixed where it was scrolled to, so the board can be drawn while it dims. The board comes later in the page, so it is drawn on top */
 .to-match { position: fixed; inset: var(--scrolled, 0) 0 auto; pointer-events: none; animation: to-match .3s ease-out forwards; }
@@ -33,10 +33,10 @@ html:has(.to-match) { overflow: hidden; }
 #match.arriving { animation: match-arrive .35s ease-out both; }
 @keyframes match-arrive { from { opacity: 0; } }
 /* Going back to an earlier screen shows it at once (screens.tsx) */
-html[data-back] :is(#menu, #lobby, #editor, #limited, #drafting) > *, html[data-back] :is(.modes .mode, .kind-card).plaque { animation: none; }
-/* A move to another page (main.ts render), or through an ordered set such as a step of the start menu (ui.ts eased), slides in the direction of the order, deeper pages to the left. The header has its own name, so it stays in place while the page under it slides */
-:is(#menu, #lobby, #limited, #drafting) { view-transition-name: screen; }
-:is(#menu, #lobby, #limited, #drafting) :is(.page-head, .ph) { view-transition-name: head; }
+html[data-back] :is(#menu, #lobby, #editor, #limited, #drafting, #campaign) > *, html[data-back] :is(.modes .mode, .kind-card).plaque { animation: none; }
+/* A move to another page (main.ts render), or through an ordered set such as a campaign's tabs or a step of the start menu (ui.ts eased), slides in the direction of the order, deeper pages to the left. The header has its own name, so it stays in place while the page under it slides */
+:is(#menu, #lobby, #limited, #drafting, #campaign) { view-transition-name: screen; }
+:is(#menu, #lobby, #limited, #drafting, #campaign) :is(.page-head, .ph) { view-transition-name: head; }
 /* The links fixed at the foot of the start menu stay in place too, so they do not slide with the page */
 html:not([data-form="portrait"]) .forge-links.foot { view-transition-name: forge-links; }
 /* The name makes the header a stacking context, so it is raised for its popups to stay above the page */
@@ -51,7 +51,7 @@ html[data-way="back"]::view-transition-old(page), html[data-screen="back"]::view
 html[data-way="back"]::view-transition-new(page), html[data-screen="back"]::view-transition-new(screen), html[data-screen="back"]::view-transition-new(page) { animation-name: page-in-back; }
 html[data-screen]::view-transition-group(head) { animation-duration: .3s; }
 /* The slide replaces the rise. A zero duration, not none, so the rise does not play when the attribute is removed */
-html[data-screen] :is(#menu, #lobby, #limited, #drafting) > *, html[data-screen] :is(.modes .mode, .kind-card).plaque { animation-duration: 0s; animation-delay: 0s; }
+html[data-screen] :is(#menu, #lobby, #limited, #drafting, #campaign) > *, html[data-screen] :is(.modes .mode, .kind-card).plaque { animation-duration: 0s; animation-delay: 0s; }
 @keyframes page-out { to { opacity: 0; translate: -40px 0; } }
 @keyframes page-in { from { opacity: 0; translate: 40px 0; } }
 @keyframes page-out-back { to { opacity: 0; translate: 40px 0; } }
@@ -66,7 +66,7 @@ html[data-rail="back"]::view-transition-new(rail-page) { animation-name: rail-in
 @keyframes rail-out-back { to { opacity: 0; translate: 0 16px; } }
 @keyframes rail-in-back { from { opacity: 0; translate: 0 -16px; } }
 html[data-motion="reduced"] :is(.backdrop, .backdrop > *, .dialog, .card-menu, .deck-menu, .land-set-menu, .host-choice, .zone-panel, .zone-bar,
-  #menu > *, #lobby > *, #editor > *, #limited > *, #drafting > *) { animation: none; }
+  #menu > *, #lobby > *, #editor > *, #limited > *, #drafting > *, #campaign > *) { animation: none; }
 .backdrop[hidden] { display: none; }
 .backdrop { position: fixed; inset: 0; background: #0009; display: flex; align-items: center; justify-content: center; overflow: auto; padding: 16px; z-index: 50; }
 .dialog { margin: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px 20px; max-width: min(90vw, 900px); max-height: calc(100vh - 32px); overflow: auto; display: grid; gap: 10px; }

@@ -302,18 +302,21 @@ public final class WebServer implements AutoCloseable, IHasForgeLog {
         public void channelRead(final ChannelHandlerContext ctx, final Object msg) {
             if (msg instanceof FullHttpRequest req) {
                 final QueryStringDecoder q = new QueryStringDecoder(req.uri());
-                final boolean socket = "/ws".equals(q.path());
-                final boolean netplay = WebSocketTunnel.PATH.equals(q.path());
-                // A netplay client is not a page and sends no origin to check, so only its link's token lets it in, never a cookie
-                final boolean admitted = netplay ? admits(param(q, "token")) : admitted(req, q);
+                final boolean socket = upgrades(q.path(), "/ws");
+                final boolean netplay = upgrades(q.path(), WebSocketTunnel.PATH);
+                // Browsers always send an origin, so a socket without one comes from a program, never from another site's page
+                final boolean program = socket && !req.headers().contains(HttpHeaderNames.ORIGIN);
+                // A netplay client or a program is not a page and sends no origin to check, so only its link's token lets it in, never a cookie
+                final boolean admitted = netplay || program ? admits(param(q, "token")) : admitted(req, q);
                 // The token keeps other pages out. The origin check stops them from opening a socket with a stolen cookie
-                if (!admitted || (socket && !sameOrigin(req)) || (netplay && !HostingServer.isHosting())) {
+                if (!admitted || (socket && !program && !sameOrigin(req)) || (netplay && !HostingServer.isHosting())) {
                     req.release();
                     final boolean page = !admitted && ("/".equals(q.path()) || q.path().startsWith(DECKS));
                     respond(ctx, HttpResponseStatus.FORBIDDEN, page ? noTokenPage() : new byte[0], page ? "text/html; charset=utf-8" : "text/plain");
                     return;
                 }
-                ctx.channel().attr(LOCAL).set(fromThisMachine(ctx, req));
+                // A program's socket never gets the host's rights, wherever it runs
+                ctx.channel().attr(LOCAL).set(!program && fromThisMachine(ctx, req));
                 ctx.channel().attr(KEEP_ALIVE).set(HttpUtil.isKeepAlive(req));
                 if (!routed) {
                     routed = true;
@@ -321,6 +324,11 @@ public final class WebServer implements AutoCloseable, IHasForgeLog {
                 }
             }
             ctx.fireChannelRead(msg);
+        }
+
+        /** Netty's handshake, which checks only the start of the path, upgrades the path itself and any path under it. */
+        private static boolean upgrades(final String path, final String socketPath) {
+            return path.equals(socketPath) || path.startsWith(socketPath + "/");
         }
 
         private void route(final ChannelHandlerContext ctx, final boolean netplay) {
@@ -404,6 +412,11 @@ public final class WebServer implements AutoCloseable, IHasForgeLog {
             if ("/ability".equals(path)) {
                 final String icon = param(q, "k");
                 respondOrNotFound(ctx, icon == null ? null : SkinSprites.abilityPng(icon), "image/png", ifNoneMatch);
+                return;
+            }
+            if ("/skinicon".equals(path)) {
+                final String icon = param(q, "k");
+                respondOrNotFound(ctx, icon == null ? null : SkinSprites.iconPng(icon), "image/png", ifNoneMatch);
                 return;
             }
             if ("/coin".equals(path)) {

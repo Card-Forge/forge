@@ -23,7 +23,6 @@ import forge.game.card.CardView;
 import forge.game.card.CardView.CardStateView;
 import forge.game.event.GameEvent;
 import forge.game.event.GameEventGameOutcome;
-import forge.game.event.GameEventZone;
 import forge.game.phase.PhaseType;
 import forge.game.player.DelayedReveal;
 import forge.game.player.IHasIcon;
@@ -462,7 +461,7 @@ public class WebGuiGame extends NetworkGuiGame {
             }
         }
         final GameView gv = getGameView();
-        final Record forwarded = BrowserEvents.forwarded(event, gv == null ? null : gv.getTracker());
+        final Record forwarded = BrowserEvents.forwarded(event);
         if (forwarded != null) {
             events.add(forwarded);
         }
@@ -476,20 +475,11 @@ public class WebGuiGame extends NetworkGuiGame {
             send(entries);
         }
         if (settings.getBoolean(FPref.UI_ENABLE_SOUNDS) && settings.getInt(FPref.UI_VOL_SOUNDS) > 0) {
-            final Sound sound = sounds.soundFor(withKnownCard(event, gv));
+            final Sound sound = sounds.soundFor(event);
             if (sound != null) {
                 send(sound);
             }
         }
-    }
-
-    /** The event for a moved card holds only its name and picture, so the sound is chosen from this client's copy of the card. */
-    private static GameEvent withKnownCard(final GameEvent event, final GameView gv) {
-        if (!(event instanceof GameEventZone zone) || zone.card() == null) {
-            return event;
-        }
-        final CardView known = gv.getTracker().getObj(TrackableTypes.CardViewType, zone.card().getId());
-        return known == null ? event : new GameEventZone(zone.zoneType(), zone.player(), zone.mode(), known, zone.sa());
     }
 
     /**

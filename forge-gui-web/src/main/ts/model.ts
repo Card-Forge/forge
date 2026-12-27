@@ -1,6 +1,7 @@
 // The browser's copy of the game. Server messages update it here, and everything on the page is drawn from it
 
 import type { EventFormat, Screen, Format, DeckGenOptions, Edition, DeckMatches, DevState, MatchScore, Address, CataloguePage, EditorState, ImportResult, CardStateView, AutoDecisions, ChoicesRequest, CardView, Controls, DeckDetails, DrawOffer, DeckSummary, Detail, GameEvent, GameView, HostChoice, LobbyTable, Notice, Person, PlayerDetail, Playable, PlayerView, PlayerZone, Printing, Prompt, Ref, Refs, Request, SavedSleeveArt, ShownZone, StackMenu, StateMessage, TrackedObject, ZoneType, ExtraChoices, LimitedOptions, LimitedPools, DraftState, LimitedResult } from './protocol';
+import { campaigns } from './campaigns';
 
 /** How many avatars and sleeves the skin's sprite sheets hold. */
 interface Looks {
@@ -86,9 +87,6 @@ export interface Model {
   nameTaken: string | null;
   /** On the Limited pages, the pool whose opponents screen is shown. */
   eventPool: string | null;
-  /** How many sealed pools are saved, for the menu. */
-  sealedPools: number;
-  draftPools: number;
   /** Which Limited pages are open: 'SEALED' or 'BOOSTER_DRAFT'. */
   eventKind: EventFormat | null;
   /** Whether a draft is running. draft holds its latest state. */
@@ -102,6 +100,9 @@ export interface Model {
   /** Every edition, newest first. They are requested the first time the catalogue's set filter opens. */
   cardSets: Edition[] | null;
   limitedPools: LimitedPools | null;
+  /** The campaign mode whose pages are shown, and the save open in it. Its matches also name this save. */
+  campaign: string | null;
+  campaignSave: string | null;
 }
 
 export function createModel(): Model {
@@ -154,8 +155,6 @@ export function createModel(): Model {
     importResult: null,
     nameTaken: null,
     eventPool: null,
-    sealedPools: 0,
-    draftPools: 0,
     eventKind: null,
     drafting: false,
     draft: null,
@@ -164,6 +163,9 @@ export function createModel(): Model {
     formats: [],
     cardSets: null,
     limitedPools: null,
+    campaign: null,
+    campaignSave: null,
+    ...campaigns()?.fields(),
   } as Model;
 }
 

@@ -1,0 +1,114 @@
+package forge.web.campaign;
+
+import forge.game.GameView;
+import forge.gamemodes.match.PreparedMatch;
+import forge.web.deck.DeckWorkspace;
+import forge.web.protocol.BrowserChannel;
+import forge.web.protocol.CampaignProtocol.*;
+import forge.web.protocol.FromBrowser.CatalogueQuery;
+import forge.web.protocol.ToBrowser.CataloguePage;
+
+import java.util.List;
+import java.util.function.Supplier;
+
+/**
+ * A campaign mode as a session sees it, over Forge's single model of that mode.
+ * Only the host's session opens a campaign. It makes every call on its campaign thread ({@code CampaignSession.run}),
+ * so nothing here takes a lock. {@link #handles}, {@link #anywhere} and {@link #result} may be called from any thread.
+ */
+public interface Campaign {
+    /** What a mode's own pages need from the session. */
+    interface Host {
+        boolean hosting();
+
+        DeckWorkspace decks();
+
+        /** The campaign made a save and opened it, so the session moves to that save. */
+        void opened(String save);
+
+        /**
+         * Starts a match the campaign built, if the browser is still at that mode and save. failed undoes what preparing it did.
+         * It runs once, on this thread or the host UI thread, whenever the match does not start.
+         */
+        void startMatch(String mode, String save, Supplier<PreparedMatch> prepare, Runnable failed);
+    }
+
+    /** Whether a command is one of the mode's own. */
+    boolean handles(Record command);
+
+    /**
+     * Whether a command of the mode's own is taken wherever the browser is, and not only on the mode's pages. It is given no save.
+     * It runs on the campaign thread, and the mode checks for itself that the host sent it.
+     */
+    default boolean anywhere(final Record command) {
+        return false;
+    }
+
+    /** The saved games, shown while no save is open, as the mode's own message. Reading them is slow. */
+    Record saves();
+
+    /** Makes a save the one Forge has open, and returns its name. Returns null when no save has that name or it cannot be read. */
+    String open(String save);
+
+    /** Renames a save. Returns why it cannot be renamed, or null when it is done. */
+    default String rename(final String name, final String to) {
+        return null;
+    }
+
+    default void delete(final String name) {
+    }
+
+    /** The data an open campaign's pages are drawn from. It is sent whenever it may have changed. */
+    List<Record> page();
+
+    /** What the last match gave that has not been shown yet, or null. */
+    default Reward reward() {
+        return null;
+    }
+
+    /** Called when the reward has been shown. The campaign then goes on to whatever comes next. */
+    default void claim(final Host host) {
+    }
+
+    /** A game of the campaign's match ended. It is recorded and rewarded here. hostGame is the host's own view, the only view that knows the match. */
+    CampaignResult gameOver(GameView hostGame);
+
+    /** The result of the game just ended, while its match is still open, or null. */
+    default CampaignResult result() {
+        return null;
+    }
+
+    /** The match was left. Its result is dropped with it. */
+    void left();
+
+    default CataloguePage cards(final CatalogueQuery q) {
+        return null;
+    }
+
+    /** The lists whose cards are traded, by size. */
+    default Trading trading() {
+        return null;
+    }
+
+    /** Trades the cards with these image keys out of the list of that source. Returns why it cannot, or null when it is done. */
+    default String trade(final String source, final List<String> keys) {
+        return null;
+    }
+
+    default CampaignStats stats(final String scope) {
+        return null;
+    }
+
+    /** The mode's preferences. problem is why the last change was refused, if it was. */
+    default CampaignPrefs prefs(final String problem) {
+        return null;
+    }
+
+    /** Sets a preference and saves. Returns why it cannot, or null when it is set. */
+    default String setPref(final String key, final String value) {
+        return null;
+    }
+
+    /** A command of the mode's own. save is null when none is open. */
+    void handle(BrowserChannel channel, Record command, String save, Host host);
+}

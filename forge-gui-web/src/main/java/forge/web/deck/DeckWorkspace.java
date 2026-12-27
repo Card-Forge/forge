@@ -1,5 +1,6 @@
 package forge.web.deck;
 
+import forge.card.ColorSet;
 import forge.deck.CardPool;
 import forge.deck.Deck;
 import forge.deck.DeckFormat;
@@ -48,16 +49,17 @@ public final class DeckWorkspace implements IHasForgeLog {
             .on(BrowseFormat.class, (d, ch, b) -> {
                 if (d.host.getAsBoolean() && !d.atTable.getAsBoolean()) {
                     d.lobby.setBrowseFormat(b.format());
-                    d.lobby.sendDecks(ch);
+                    d.lobby.queueDecks(ch, d::inTurn);
                 }
             })
             .on(DeviceDecks.class, (d, ch, dd) -> {
                 if (!d.host.getAsBoolean()) {
                     d.keepDeviceDecks(dd.decks());
+                    // A guest's command already runs on the deck thread. A host's may run on a campaign's thread, so the host's lists are queued
                     d.lobby.sendDecks(ch);
                 }
             })
-            .on(CatalogueQuery.class, (d, ch, q) -> ch.send(d.catalogue(q)))
+            .on(CatalogueQuery.class, (d, ch, q) -> d.inCollectionTurn(() -> ch.send(d.catalogue(q))))
             .on(ImportRead.class, DeckWorkspace::read)
             // Fetching waits for a web site
             .on(ImportFetch.class, (d, ch, f) -> d.ui.runBackgroundTask("Import", () -> ch.send(d.fetched(f))))
@@ -68,7 +70,7 @@ public final class DeckWorkspace implements IHasForgeLog {
             .on(DeckFavourite.class, (d, ch, star) -> {
                 if (d.host.getAsBoolean()) {
                     d.lobby.catalog().setFavourite(star.key(), star.on());
-                    d.lobby.sendDecks(ch);
+                    d.lobby.queueDecks(ch, d::inTurn);
                 }
             })
             .on(EditorOpen.class, DeckWorkspace::openFromBrowser)
@@ -167,9 +169,14 @@ public final class DeckWorkspace implements IHasForgeLog {
     }
 
     private void read(final BrowserChannel channel, final ImportRead read) {
-        final LegalityScope check = check(read.format(), read.cardPool(), read.unrestricted());
-        final DeckImport.Read parsed = DeckImport.read(read.text(), check);
-        channel.send(DeckImport.result(read.request(), parsed, parsed.name(), check, null));
+        final DeckEditor onCollection = collectionEditor();
+        final DeckEditor.Collection collection = onCollection == null ? null : onCollection.collection();
+        // A collection's deck has one format, whatever the importer's format control says
+        final LegalityScope check = onCollection != null ? onCollection.check() : check(read.format(), read.cardPool(), read.unrestricted());
+        inCollectionTurn(() -> {
+            final DeckImport.Read parsed = DeckImport.read(read.text(), check, collection);
+            channel.send(DeckImport.result(read.request(), parsed, parsed.name(), check, null));
+        });
     }
 
     /** Opens the editor. checkedAgainst is the check to open with. Null means the table's check, or the finder's when there is no table. */
@@ -206,7 +213,7 @@ public final class DeckWorkspace implements IHasForgeLog {
         if (o.seat() != null || editor == null || !editor.planar()) {
             editorSeat = o.seat();
         }
-        editor = new DeckEditor(deck, readOnly, o.key() != null, target, check, storages, guest, this::sendDeviceDeck);
+        editor = new DeckEditor(deck, readOnly, o.key() != null, target, check, storages, guest, this::sendDeviceDeck, null);
         if (o.newFormat() != null) {
             editor.unnamed();
         }
@@ -245,7 +252,7 @@ public final class DeckWorkspace implements IHasForgeLog {
     public synchronized void openPool(final Deck human, final IStorage<DeckGroup> storage, final GameType type,
             final BrowserChannel channel) {
         editor = new DeckEditor(human, false, true, new DeckEditor.Group(storage), LegalityScope.of(type, null), storages,
-                !host.getAsBoolean(), this::sendDeviceDeck);
+                !host.getAsBoolean(), this::sendDeviceDeck, null);
         editorSeat = null;
         editorPath = "";
         if (channel != null) {
@@ -264,7 +271,7 @@ public final class DeckWorkspace implements IHasForgeLog {
         } else {
             target = new DeckEditor.Stored(eventDecks);
         }
-        editor = new DeckEditor(pool, false, true, target, LegalityScope.of(type, null), storages, eventDecks == null, this::sendDeviceDeck);
+        editor = new DeckEditor(pool, false, true, target, LegalityScope.of(type, null), storages, eventDecks == null, this::sendDeviceDeck, null);
         eventPool = true;
         editorSeat = lobby.mySeat();
         editorTable = lobby.table();
@@ -274,12 +281,47 @@ public final class DeckWorkspace implements IHasForgeLog {
         }
     }
 
+    /** Opens a game mode's own deck, built from that mode's collection and saved where the mode keeps it. */
+    public synchronized void openCollectionDeck(final Deck deck, final DeckEditor.Target target, final GameType type,
+            final DeckEditor.Collection collection, final boolean exists, final BrowserChannel channel) {
+        editor = new DeckEditor(deck, false, exists, target, LegalityScope.of(type, null), storages, false,
+                this::sendDeviceDeck, collection);
+        eventPool = false;
+        editorSeat = null;
+        editorPath = "";
+        channel.send(new EditorMessage(editor.state()));
+    }
+
     /**
      * Runs a deck list, search or catalogue request on this browser's deck thread, in the order requested. The socket threads
      * also serve every picture, so a list that takes a second to build would block them.
      */
     public void inTurn(final Runnable job) {
         work.execute(job);
+    }
+
+    /** Like inTurn, but for a campaign's collection. Only the campaign thread, which this runs on, may read that collection. */
+    private void inCollectionTurn(final Runnable job) {
+        if (collectionEditor() != null) {
+            job.run();
+        } else {
+            inTurn(job);
+        }
+    }
+
+    private synchronized DeckEditor collectionEditor() {
+        return editor != null && editor.collection() != null ? editor : null;
+    }
+
+    /** Closes an editor that is open on a collection whose owner is being left. Its undo history is lost. channel may be null. */
+    public synchronized void closeCollectionDeck(final BrowserChannel channel) {
+        if (editor == null || editor.collection() == null) {
+            return;
+        }
+        editor = null;
+        if (channel != null) {
+            channel.send(new EditorMessage(null));
+        }
     }
 
     public synchronized String openPoolName() {
@@ -303,6 +345,7 @@ public final class DeckWorkspace implements IHasForgeLog {
             case landSet -> editor.setLandSet(e.name());
             case suggestLands -> editor.suggestLands();
             case randomPlanes -> editor.fillWithRandomPlanes();
+            case fix -> editor.fix(e.name());
         };
     }
 
@@ -311,6 +354,9 @@ public final class DeckWorkspace implements IHasForgeLog {
         final DeckEditor done = editor;
         final Integer seat = editorSeat;
         editor = null;
+        if (done.collection() != null) {
+            done.collection().seen().run();
+        }
         channel.send(new EditorMessage(null));
         lobby.sendDecks(channel);
         // A deck that was never saved has nothing to put on the seat. Examples are an untouched new deck, or a precon that was only viewed
@@ -375,7 +421,7 @@ public final class DeckWorkspace implements IHasForgeLog {
             // A section's own cards follow no format, so none is hidden as unusable
             final CardPool held = deck.get(section);
             return CardCatalog.of(section).query(q.request(), new CardCatalog.Query(q.text(), q.colours(), q.type(), q.filters(), q.sort(),
-                    q.offset(), q.showAll(), printedIn(q.sets(), q.format())), c -> null, null, name -> held == null ? 0 : held.countByName(name));
+                    q.offset(), q.showAll(), printedIn(q.sets(), q.format())), c -> null, null, name -> held == null ? 0 : held.countByName(name), null);
         }
         final List<PaperCard> commanders = Legality.commanders(deck, check);
         final DeckFormat df = check.deckFormat();
@@ -383,10 +429,15 @@ public final class DeckWorkspace implements IHasForgeLog {
         final Predicate<PaperCard> commanderOnly = df.hasCommander() && commanders.isEmpty()
                 ? c -> df.isAllowedCommander(c.getRules(), Legality.enforced()) && !c.getRules().getType().hasSubtype("Background")
                 : null;
+        final ColorSet within = q.identity() == null ? null : ColorSet.fromNames(q.identity().toCharArray());
+        final Predicate<PaperCard> only = within == null ? commanderOnly
+                : c -> c.getRules().getColorIdentity().hasNoColorsExcept(within) && (commanderOnly == null || commanderOnly.test(c));
         final CardPool inDeck = deck.getAllCardsInASinglePool(true, false);
         final Function<PaperCard, String> problems = Legality.cardProblems(check, commanders);
+        final DeckEditor.Collection collection = e == null ? null : e.collection();
         return (e == null ? CardCatalog.get() : e.catalogue()).query(q.request(), new CardCatalog.Query(q.text(), q.colours(), q.type(), q.filters(), q.sort(),
-                q.offset(), q.showAll(), printedIn(q.sets(), q.format())), problems, commanderOnly, inDeck::countByName);
+                q.offset(), q.showAll(), printedIn(q.sets(), q.format())), problems, only, inDeck::countByName,
+                collection == null ? null : c -> new CardCatalog.Extra(collection.isNew().test(c) ? Boolean.TRUE : null, null));
     }
 
     /** A printing from one of these sets that this format allows, or null when neither filter is set. Each printing is tested on its own. */
@@ -414,8 +465,13 @@ public final class DeckWorkspace implements IHasForgeLog {
 
     /** Saves an imported deck, then does what the player asked: puts it on a seat, opens it, or adds it to the open deck. */
     private synchronized void commit(final BrowserChannel channel, final ImportCommit c) {
-        final LegalityScope check = check(c.format(), c.cardPool(), c.unrestricted());
-        final Deck deck = DeckImport.read(c.text(), check).deck();
+        final DeckEditor.Collection collection = editor == null ? null : editor.collection();
+        final LegalityScope check = collection != null ? editor.check() : check(c.format(), c.cardPool(), c.unrestricted());
+        final Deck deck = DeckImport.read(c.text(), check, collection).deck();
+        // A list read against a collection is for the deck open on that collection. It does not make a deck of its own
+        if (collection != null && c.action() != FromBrowser.ImportAction.add && c.action() != FromBrowser.ImportAction.replace) {
+            return;
+        }
         if (c.action() == FromBrowser.ImportAction.add || c.action() == FromBrowser.ImportAction.replace) {
             if (editor != null) {
                 final String refused = c.action() == FromBrowser.ImportAction.add ? editor.addAll(deck) : editor.replaceAll(deck);

@@ -14,9 +14,9 @@ import { changeUi, ui } from '../ui';
 import { HeadControls, PageHeader } from '../header';
 import type { Actions } from '../actions';
 import type { Model } from '../model';
-import type { DeckSection, EditorState, GameType } from '../protocol';
+import type { DeckSection, EditorState, Format, GameType } from '../protocol';
 import { t } from '../text';
-import { deckFormats, FormatMenu, gameOf, groupsOf, isCardPool } from '../formatmenu';
+import { deckFormats, FormatMenu, gameOf, groupsOf, isCardPool, type FormatStatus } from '../formatmenu';
 import { Backdrop, Dropdown } from '../dialog';
 import { ICONS, Icon } from '../icons';
 import { showNotice } from '../notices';
@@ -93,8 +93,8 @@ export function Editor({ model, actions }: { model: Model; actions: Actions }) {
     if (navigator.clipboard) navigator.clipboard.writeText(deckText(state)).then(copied, () => setDialog('text'));
     else setDialog('text');
   };
-  // A draft or sealed pool cannot be created, opened, renamed or deleted here
-  const ownDeck = !state.limited;
+  // A draft or sealed pool, or a deck built from a campaign's cards, cannot be created, opened, renamed or deleted here
+  const ownDeck = !state.limited && !state.collection;
   /** A row of the deck's menu. Choosing it closes the menu unless it opens another menu. */
   const item = (icon: string, label: string, act: () => void, stays = false, cls?: string) => (
     <button role="menuitem" class={cls} onClick={() => {
@@ -105,10 +105,12 @@ export function Editor({ model, actions }: { model: Model; actions: Actions }) {
   // Shown in the header, and on a phone in the deck summary, next to the verdict it explains
   const check = planar ? null : state.limited
     ? <span class="check-fixed">{state.format === 'CommanderDraft' ? state.check : t('lblWebEditorLimitedFixed')}</span>
+    : state.collection ? <span class="check-fixed">{state.check}</span>
     : <CheckControl model={model} state={state} actions={actions} />;
   return (
     <div class="editor-page">
       <PageHeader class="editor-head">
+        {state.collection && <span class="deck-owner">{state.collection} &rsaquo;</span>}
         <div class="deck-title">
           {ownDeck ? <NameField name={state.name} rename={actions.renameDeck} /> : <span class="deck-name-text">{state.name}</span>}
           <div ref={nameMenu} class="menu-anchor name-menu">
@@ -209,7 +211,7 @@ function NameField({ name, rename }: { name: string; rename: (name: string) => v
 function CheckControl({ model, state, actions }: { model: Model; state: EditorState; actions: Actions }) {
   return (
     <CheckSelect model={model} value={{ format: state.format, cardPool: state.cardPool ?? null, unrestricted: state.unrestricted }}
-      change={c => actions.setCheck(c.format, c.cardPool, c.unrestricted)} />
+      change={c => actions.setCheck(c.format, c.cardPool, c.unrestricted)} status={f => formatStatus(state, f)} />
   );
 }
 
@@ -221,7 +223,18 @@ export interface Check {
   unrestricted: boolean;
 }
 
-export function CheckSelect({ model, value, change }: { model: Model; value: Check; change: (check: Check) => void }) {
+/** How the open deck fares in a format of the menu: legal, its problem count, or no commander yet. The verdict says what the problems are. */
+function formatStatus(state: EditorState, f: Format): FormatStatus | undefined {
+  const fares = state.formats.find(x => x.id === f.id);
+  if (!fares) return undefined;
+  if (!fares.problems) return { legal: true, text: t('lblWebFinderLegal') };
+  const text = fares.noCommander ? t('lblWebImportNoCommander') : String(fares.problems);
+  return { legal: false, text, note: fares.verdict ?? undefined };
+}
+
+export function CheckSelect({ model, value, change, status }: {
+  model: Model; value: Check; change: (check: Check) => void; status?: (f: Format) => FormatStatus | undefined;
+}) {
   const offered = model.formats.filter(f => isCardPool(f) || deckFormats(model.formats).includes(f));
   const chosen = value.unrestricted ? undefined
     : offered.find(f => (value.cardPool ? isCardPool(f) && f.id === value.cardPool : !isCardPool(f) && f.id === value.format));
@@ -233,7 +246,7 @@ export function CheckSelect({ model, value, change }: { model: Model; value: Che
       )}>
         {close => (
           <div class="popup wide" role="dialog">
-            <FormatMenu groups={groupsOf(offered)} chosen={chosen} explain
+            <FormatMenu groups={groupsOf(offered)} chosen={chosen} explain status={status}
               pick={f => { close(); change({ format: gameOf(f), cardPool: isCardPool(f) ? f.id : null, unrestricted: false }); }}
               none={{ label: t('lblWebEditorNoRestriction'), on: value.unrestricted, pick: () => { close(); change({ format: 'Constructed', cardPool: null, unrestricted: true }); } }} />
           </div>

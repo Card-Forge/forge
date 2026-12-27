@@ -135,7 +135,7 @@ public class AiBlockController {
 
         // If I don't have any planeswalkers then sorting doesn't really matter
         if (defenders.size() == 1 || !attackingCmd.isEmpty()) {
-            final CardCollection attackers = combat.getAttackersOf(defenders.get(0));
+            final CardCollection attackers = ComputerUtilCombat.attackersOfTeam(ai, combat);
             // Begin with the attackers that pose the biggest threat
             ComputerUtilCard.sortByEvaluateCreature(attackers);
             CardLists.sortByPowerDesc(attackers);

@@ -117,12 +117,36 @@ button.step { width: 20px; height: 20px; display: grid; place-items: center; pad
 }
 
 /* The main deck takes the row that stretches. The basic lands are the last row of the panel. */
-.deck-half { border-left: 1px solid var(--line); background: var(--surface); display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto auto; min-height: 0; }
-.deck-half > .main-zone { grid-row: 2; }
-.deck-half > .side-zone { grid-row: 3; }
-.deck-half > .extras { grid-row: 4; border-bottom: 1px solid var(--line); }
+.deck-half { border-left: 1px solid var(--line); background: var(--surface); display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto auto auto; min-height: 0; }
+.deck-half > .problems { grid-row: 2; }
+.deck-half > .main-zone { grid-row: 3; }
+.deck-half > .side-zone { grid-row: 4; }
+.deck-half > .extras { grid-row: 5; border-bottom: 1px solid var(--line); }
 .extras .extra-zones { max-height: 240px; overflow: auto; }
-.deck-half > .land-row { grid-row: 5; }
+.deck-half > .land-row { grid-row: 6; }
+/* The strip names the flagged cards on one line. Its sheet opens downwards over the deck, so the deck does not move when it opens. */
+.problems { position: relative; margin: 10px 14px 0; }
+.problems-bar { width: 100%; display: flex; align-items: center; gap: 10px; padding: 8px 12px; border: 1px solid color-mix(in srgb, var(--danger) 45%, var(--line)); border-radius: 8px;
+  background: color-mix(in srgb, var(--danger) 8%, var(--surface-2)); color: var(--text); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+p.problems-bar { margin: 0; cursor: default; }
+.problems-bar b { color: var(--danger); font-weight: 600; white-space: nowrap; }
+.problems-warn { width: 14px; height: 14px; flex: none; }
+.problems-warn path:first-child { fill: var(--danger); }
+.problems-warn path:last-child { fill: none; stroke: var(--surface-2); stroke-width: 1.8; stroke-linecap: round; }
+.problems-names { flex: 1; min-width: 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.problems-toggle { font-weight: 600; white-space: nowrap; }
+/* The open list takes the bar's tint, so the two read as one panel. The deck below it is dimmed, so the panel's edge stays clear over card art. */
+.problems-sheet { position: absolute; left: 0; right: 0; top: calc(100% - 1px); z-index: 20; max-height: 50vh; overflow-y: auto; padding: 6px 12px 10px;
+  background: color-mix(in srgb, var(--danger) 6%, var(--surface)); border: 1px solid color-mix(in srgb, var(--danger) 45%, var(--line)); border-top: 0; border-radius: 0 0 8px 8px;
+  box-shadow: 0 18px 40px #000c, 0 0 0 100vmax #0006; clip-path: inset(0 -100vmax -100vmax -100vmax); }
+.problems.open .problems-bar { border-radius: 8px 8px 0 0; border-bottom-color: color-mix(in srgb, var(--danger) 20%, var(--line)); }
+.problem { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; grid-template-areas: "pic name fix" "pic why fix"; column-gap: 10px; align-items: center; padding: 8px 0;
+  border-top: 1px solid color-mix(in srgb, var(--danger) 15%, var(--line)); font-size: 13px; }
+.problem:first-child { border-top: 0; }
+.problem img { grid-area: pic; width: 34px; aspect-ratio: 63 / 88; object-fit: cover; border-radius: 3px; box-shadow: 0 2px 6px #0008; }
+.problem-name { grid-area: name; align-self: end; font-weight: 600; }
+.problem-why { grid-area: why; align-self: start; color: var(--muted); font-size: 12px; }
+.problem .small { grid-area: fix; white-space: nowrap; background: transparent; border-color: color-mix(in srgb, var(--danger) 55%, var(--line)); color: var(--danger); }
 .extras .extra-zone { border-bottom: 1px solid var(--line); }
 .extras .extra-zone > h4 .small { margin-left: auto; text-transform: none; letter-spacing: 0; }
 .extras .extra-zone.adding > h4 .zn { color: var(--accent-2); }
@@ -301,6 +325,8 @@ button.land-set[aria-expanded="true"] { border-color: var(--accent-2); box-shado
 .set-tile .meta span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .set-tile .meta small { flex: none; color: var(--muted); font-size: 10.5px; }
 /* A deck built from a game mode's own cards shows its owner before its name. Cards not yet played with are marked as new. */
+.editor-head .deck-owner { color: var(--muted); font-size: 14px; }
+.new-card { position: absolute; left: -4px; top: 10px; padding: 2px 7px; border-radius: 999px; background: var(--accent-2); color: #1a1405; font-size: 10px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; box-shadow: 0 2px 6px #000a; }
 
 /* A planar deck: its cards are sideways and large enough to read, and the deck needs less room than the cards */
 .editor-shell.planar { grid-template-columns: minmax(0, 1fr) minmax(300px, 372px); }
@@ -322,3 +348,8 @@ button.land-set[aria-expanded="true"] { border-color: var(--accent-2); box-shado
 .planar-line b { font-size: 13.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .planar-line button { width: 28px; height: 28px; padding: 0; border-radius: 7px; font-size: 16px; line-height: 1; }
 .planar-foot { padding: 11px 14px; border-top: 1px solid var(--line); display: grid; }
+/* A sample hand's draws sit at the left, apart from Close at the right */
+.sample-hand .actions { justify-content: flex-start; }
+.sample-hand .actions > .primary { margin-left: auto; }
+/* A group split across several piles names itself over the first one only */
+.deck-cols .group.more h4 { visibility: hidden; }

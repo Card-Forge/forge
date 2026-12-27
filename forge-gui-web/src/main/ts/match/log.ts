@@ -9,6 +9,8 @@ const MAX_ENTRIES = 400;
 
 // Whether the log stays scrolled to the newest entry. It is false while the player has scrolled back
 let stick = true;
+// True after a game's empty replay, so the last game's entries stay until the new game's first one
+let stale = false;
 
 export function initLog(): void {
   const log = byId('log');
@@ -61,12 +63,22 @@ export function logTints(players: readonly { name: string; local: boolean }[]): 
   return players.filter(p => p.name).map(p => ({ name: p.name, colour: p.local ? 'var(--accent-2)' : PLAYER_TINTS[next++ % PLAYER_TINTS.length] }));
 }
 
+/** Empties the log for a match the page has just opened, so the last match's entries never show in it. */
+export function clearLog(): void {
+  byId('log').replaceChildren();
+  stale = false;
+  stick = true;
+}
+
 // The server replays the whole log on connect (full) and sends new entries after that
 export function appendLog(msg: LogMessage, tints: readonly { name: string; colour: string }[] = []): void {
   const root = byId('log');
-  if (msg.full) {
-    root.replaceChildren();
-    stick = true;
+  if (msg.full && !msg.entries.length) {
+    stale = true;
+    return;
+  }
+  if (msg.full || stale) {
+    clearLog();
   }
   for (const { entry, imageKey } of msg.entries) {
     // The type's class is prefixed because a bare class (mana, turn) would match the board's CSS rule of the same name

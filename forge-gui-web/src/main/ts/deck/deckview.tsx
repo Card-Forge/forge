@@ -1,4 +1,4 @@
-// Deck views that the editor, the deck finder and the importer share: the mana curve and the cards by heading
+// Deck views that the editor, the deck finder, the importer and the campaigns share: the mana curve and the cards by heading
 
 import { useState } from 'preact/hooks';
 import { isPortrait } from '../form';

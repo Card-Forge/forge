@@ -20,8 +20,8 @@ final class RecordingGuiGame extends ProtocolGuiGame {
     }
 
     @Override
-    protected List<Object> encodeEvents(final List<GameEvent> events, final Tracker tracker) {
-        return TrackableSerializer.wrapEvents(events, tracker);
+    protected List<Object> encodeEvents(final List<GameEvent> events, final Tracker tracker, final int consumerId) {
+        return TrackableSerializer.wrapEvents(events, tracker, consumerId);
     }
 
     @Override

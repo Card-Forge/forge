@@ -79,7 +79,7 @@ public class ProtocolGuiGame extends NetworkGuiGame implements IHasForgeLog {
      * Converts a batch of game events into the list carried by {@link DeltaPacket#getEvents()}.
      * The default keeps the events as they are, which suits a peer in the same process.
      */
-    protected List<Object> encodeEvents(final List<GameEvent> events, final Tracker tracker) {
+    protected List<Object> encodeEvents(final List<GameEvent> events, final Tracker tracker, final int consumerId) {
         return new ArrayList<>(events);
     }
 
@@ -582,7 +582,7 @@ public class ProtocolGuiGame extends NetworkGuiGame implements IHasForgeLog {
             GameView gameView = getGameView();
             if (gameView != null) {
                 DeltaPacket delta = syncManager.collectDeltas(gameView);
-                delta.setEvents(encodeEvents(events, gameView.getTracker()));
+                delta.setEvents(encodeEvents(events, gameView.getTracker(), syncManager.getConsumerId()));
                 sender.send(ProtocolMethod.applyDelta, delta);
                 onDeltaSent(delta, events, gameView);
             }
@@ -621,7 +621,7 @@ public class ProtocolGuiGame extends NetworkGuiGame implements IHasForgeLog {
         if (paused) { return; }
         final GameView gameView = getGameView();
         final Tracker tracker = gameView != null ? gameView.getTracker() : null;
-        sender.send(ProtocolMethod.applyDelta, DeltaPacket.eventsOnly(encodeEvents(events, tracker)));
+        sender.send(ProtocolMethod.applyDelta, DeltaPacket.eventsOnly(encodeEvents(events, tracker, syncManager.getConsumerId())));
     }
 
     @Override
