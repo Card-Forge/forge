@@ -35,7 +35,7 @@ import forge.util.MyRandom;
 
 /**
  * A tournament over a field of entrants: its settings, its pairing engine, and how each result was decided. It holds no decks,
- * so each GUI keeps them in its own way, such as in {@link TournamentDecks}.
+ * so each GUI keeps them in its own way, such as in {@link TournamentField}.
  * The human entrants come first, and the rest are played by the AI.
  * Methods that use its results are synchronized, because the host's threads share it.
  */
@@ -251,6 +251,10 @@ public final class Tournament {
 
     public synchronized boolean isOver() {
         return engine.isTournamentOver();
+    }
+
+    int seatCount() {
+        return seatNames.size();
     }
 
     public String seatName(final int seat) {

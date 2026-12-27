@@ -37,6 +37,7 @@ import forge.gamemodes.tournament.TournamentView.MatchState;
 import forge.gamemodes.tournament.TournamentView.Standing;
 import forge.gamemodes.tournament.system.TournamentPairing;
 import forge.item.PaperCard;
+import forge.player.PlayerIdentity;
 import forge.util.Localizer;
 import forge.util.MyRandom;
 
@@ -143,22 +144,27 @@ public class TournamentTest {
         entered.getMain().add(bear);
         entered.getOrCreate(DeckSection.Sideboard).add(elf);
         // The test tournament's setting between rounds is Sideboard only
-        TournamentDecks decks = new TournamentDecks(tournament(Structure.SINGLE_ELIMINATION, 2), GameType.Draft, Set.of(), List.of(entered, new Deck()));
+        Tournament t = tournament(Structure.SINGLE_ELIMINATION, 2);
+        TournamentField field = new TournamentField(t, players(t), GameType.Draft, Set.of(), List.of(entered, new Deck()));
 
         Deck swapped = new Deck("Mine");
         swapped.getMain().add(elf);
         swapped.getMain().add(card("Forest", "Basic Land Forest"), 3);
         swapped.getOrCreate(DeckSection.Sideboard).add(bear);
-        assertTrue(decks.change(0, swapped));
+        assertTrue(field.change(0, swapped));
 
         Deck added = new Deck("Mine");
         added.getMain().add(bear);
         added.getMain().add(card("Giant", "Creature Giant"));
         added.getOrCreate(DeckSection.Sideboard).add(elf);
-        assertFalse(decks.change(0, added), "a card from outside the pool is refused");
+        assertFalse(field.change(0, added), "a card from outside the pool is refused");
         added.getMain().remove(card("Giant", "Creature Giant"));
         added.getOrCreate(DeckSection.Conspiracy).add(card("Plot", "Conspiracy"));
-        assertFalse(decks.change(0, added), "so is a conspiracy");
+        assertFalse(field.change(0, added), "so is a conspiracy");
+    }
+
+    private static List<PlayerIdentity> players(Tournament t) {
+        return t.save().entrants().stream().map(name -> new PlayerIdentity(name, 0, 0, "")).toList();
     }
 
     /** A runner whose simulations never play, so a test ends each with endMatch. */
@@ -168,7 +174,7 @@ public class TournamentTest {
 
     private static TournamentRunner runner(Tournament t, ThreadFactory simulations) {
         List<Deck> decks = t.save().entrants().stream().map(Deck::new).toList();
-        return new TournamentRunner(new TournamentDecks(t, GameType.Draft, Set.of(), decks), new TournamentRunner.Host() {
+        return new TournamentRunner(new TournamentField(t, players(t), GameType.Draft, Set.of(), decks), new TournamentRunner.Host() {
             @Override
             public void open(TournamentPairing pairing) { }
             @Override

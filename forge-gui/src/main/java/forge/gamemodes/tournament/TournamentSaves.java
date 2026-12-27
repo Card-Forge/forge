@@ -23,13 +23,13 @@ public final class TournamentSaves implements IHasForgeLog {
     }
 
     /** A kept tournament. source finds the player's deck again: a pool's name, or the key of a constructed deck. savedOn is the day it was last saved. */
-    public record SaveFile(Tournament.Saved tournament, TournamentDecks.Saved decks, String source, String savedOn) {
-        public SaveFile(final Tournament.Saved tournament, final TournamentDecks.Saved decks, final String source) {
-            this(tournament, decks, source, LocalDate.now().toString());
+    public record SaveFile(Tournament.Saved tournament, TournamentField.Saved field, String source, String savedOn) {
+        public SaveFile(final Tournament.Saved tournament, final TournamentField.Saved field, final String source) {
+            this(tournament, field, source, LocalDate.now().toString());
         }
 
         public SaveFile named(final String name) {
-            return new SaveFile(tournament.named(name), decks, source, savedOn);
+            return new SaveFile(tournament.named(name), field, source, savedOn);
         }
     }
 
@@ -65,7 +65,7 @@ public final class TournamentSaves implements IHasForgeLog {
         try {
             final SaveFile file = GSON.fromJson(FileUtil.readFileToString(f), SaveFile.class);
             // Gson leaves out what a file lacks instead of refusing it
-            if (file != null && file.tournament() != null && file.decks() != null) {
+            if (file != null && file.tournament() != null && file.field() != null) {
                 return file;
             }
             guiLog.warn("Saved tournament {} is incomplete", id);
