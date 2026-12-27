@@ -45,6 +45,7 @@ import forge.localinstance.properties.ForgeConstants;
 import forge.localinstance.properties.ForgePreferences;
 import forge.localinstance.properties.ForgePreferences.FPref;
 import forge.model.FModel;
+import forge.menu.FDropDown;
 import forge.screens.ClosingScreen;
 import forge.screens.FScreen;
 import forge.screens.SplashScreen;
@@ -1068,14 +1069,53 @@ public class Forge implements ApplicationListener {
         }));
     }
 
+    //menus are positioned when opened, so they need a second pass after the screen is laid out again
+    private void refitOpenMenus(int width, int height) {
+        List<FContainer> containers = new ArrayList<>();
+        if (currentScreen != null)
+            containers.add(currentScreen);
+        for (FOverlay overlay : FOverlay.getOverlays()) {
+            overlay.setSize(width, height);
+            containers.add(overlay);
+        }
+        for (FContainer container : containers) {
+            List<FDropDown> menus = new ArrayList<>();
+            for (FDisplayObject child : container.getChildren()) {
+                if (child instanceof FDropDown menu && menu.isVisible())
+                    menus.add(menu);
+            }
+            menus.forEach(FDropDown::refitToScreen);
+        }
+    }
+
     @Override
     public void resize(int width, int height) {
         try {
+            if (width <= 0 || height <= 0)
+                return; //minimized
+            //fold, unfold, split screen or a new desktop video mode
+            boolean sizeChanged = width != screenWidth || height != screenHeight;
+            if (sizeChanged) {
+                screenWidth = width;
+                screenHeight = height;
+                camera.viewportWidth = width;
+                camera.viewportHeight = height;
+                camera.position.set(width / 2f, height / 2f, 0);
+                camera.update();
+                if (currentScreen != null && isLandscapeMode() && currentScreen.getLandscapeBackdropScreen() != null)
+                    currentScreen.getLandscapeBackdropScreen().setSize(width, height);
+                if (transitionScreen != null)
+                    transitionScreen.setSize(width, height);
+                if (closingScreen != null)
+                    closingScreen.setSize(width, height);
+            }
             if (currentScreen != null) {
                 currentScreen.setSize(width, height);
             } else if (splashScreen != null) {
                 splashScreen.setSize(width, height);
             }
+            if (sizeChanged)
+                refitOpenMenus(width, height);
             if (currentScene != null)
                 currentScene.resize(width, height);
         } catch (Exception ex) {

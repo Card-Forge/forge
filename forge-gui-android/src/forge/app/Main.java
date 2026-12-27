@@ -20,6 +20,7 @@ import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
+import android.graphics.Insets;
 import android.graphics.Point;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -43,6 +44,7 @@ import android.view.Display;
 import android.view.Gravity;
 import android.view.InputDevice;
 import android.view.View;
+import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.webkit.MimeTypeMap;
 import android.widget.Button;
@@ -207,6 +209,7 @@ public class Main extends AndroidApplication {
             versionString = "0.0";
         }
         setContentView(resId("layout", "main"));
+        applyWindowInsets();
         mShortAnimationDuration = getResources().getInteger(android.R.integer.config_shortAnimTime);
         sharedPreferences = getPreferences(Context.MODE_PRIVATE);
         progressBar = findViewById(resId("id", "pBar"));
@@ -266,6 +269,20 @@ public class Main extends AndroidApplication {
         os.setRawDescription(getAndroidOSName());
 
         initForge(Gadapter, new HWInfo(device, os, getChipset), permissiongranted, isTabletDevice(getContext()));
+    }
+
+    // Android 15+ draws edge-to-edge, so keep every screen clear of the system bars and display cutout
+    private void applyWindowInsets() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM)
+            return;
+        View content = findViewById(android.R.id.content);
+        content.setBackgroundColor(Color.rgb(0x13, 0x13, 0x13));
+        // listen on the decor view because the keyboard height provider replaces the content view's listener
+        getWindow().getDecorView().setOnApplyWindowInsetsListener((decor, insets) -> {
+            Insets safe = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+            content.setPadding(safe.left, safe.top, safe.right, safe.bottom);
+            return decor.onApplyWindowInsets(insets);
+        });
     }
 
     private void crossfade(View contentView, View previousView) {

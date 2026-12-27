@@ -21,6 +21,7 @@ import com.badlogic.gdx.math.Vector3;
 import com.badlogic.gdx.scenes.scene2d.utils.ScissorStack;
 import com.badlogic.gdx.utils.Disposable;
 import forge.adventure.util.Config;
+import forge.adventure.util.WindowMode;
 import forge.assets.FImage;
 import forge.assets.FSkinColor;
 import forge.assets.FSkinFont;
@@ -2537,5 +2538,6 @@ public class Graphics implements Disposable {
                 break;
         }
         Config.instance().saveSettings();
+        WindowMode.applyToWindow();
     }
 }

@@ -16,8 +16,8 @@
         <cardforge.user>user</cardforge.user>
         <cardforge.pass>pass</cardforge.pass>
         <cardforge.server>ftp.cardforge.org</cardforge.server>
-        <androidBuildTools>35.0.0</androidBuildTools>
-        <androidPlatform>35</androidPlatform>
+        <androidBuildTools>36.0.0</androidBuildTools>
+        <androidPlatform>36</androidPlatform>
     </properties>
 
     <parent>
@@ -108,8 +108,7 @@
         <dependency>
             <groupId>org.robolectric</groupId>
             <artifactId>android-all</artifactId>
-            <!-- update version: 16-robolectric-13921718 but needs to fix Android 16 Edge to edge enforcement -->
-            <version>15-robolectric-13954326</version>
+            <version>16-robolectric-13921718</version>
             <scope>provided</scope>
         </dependency>
         <dependency>
