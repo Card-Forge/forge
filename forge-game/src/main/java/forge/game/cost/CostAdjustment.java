@@ -10,6 +10,7 @@ import forge.game.Game;
 import forge.game.GameObject;
 import forge.game.ability.AbilityKey;
 import forge.game.ability.AbilityUtils;
+import forge.game.ability.effects.CharmEffect;
 import forge.game.card.*;
 import forge.game.keyword.Emerge;
 import forge.game.keyword.Keyword;
@@ -132,10 +133,7 @@ public class CostAdjustment {
         } else if (st.hasParam("Amount")) {
             String amount = st.getParam("Amount");
             if ("Escalate".equals(amount)) {
-                SpellAbility tail = sa.getTailAbility();
-                if (tail.hasSVar("CharmOrder")) {
-                    count = tail.getSVarInt("CharmOrder") - 1;
-                }
+                count = Math.max(0, CharmEffect.countChosenModes(sa) - 1);
             } else if ("Strive".equals(amount)) {
                 for (TargetChoices tc : sa.getAllTargetChoices()) {
                     count += tc.size();

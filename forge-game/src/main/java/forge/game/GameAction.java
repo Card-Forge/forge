@@ -2839,6 +2839,10 @@ public class GameAction {
             if (sum > 0 && sourceLKI.hasKeyword(Keyword.LIFELINK)) {
                 sourceLKI.getController().gainLife(sum, sourceLKI, cause);
             }
+
+            if (sum > 0 && isCombat && sourceLKI.isDiving() && sourceLKI.isAttacking()) {
+                et.getKey().resetDiving();
+            }
         }
 
         // for Zangief do this before runWaitingTriggers DamageDone

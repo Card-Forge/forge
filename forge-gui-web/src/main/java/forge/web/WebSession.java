@@ -18,6 +18,7 @@ import forge.util.storage.IStorage;
 import forge.web.campaign.Campaign;
 import forge.web.campaign.CampaignSession;
 import forge.web.campaign.planarconquest.ConquestGame;
+import forge.web.campaign.rogue.RogueGame;
 import forge.web.deck.CardCatalog;
 import forge.web.deck.DeckCatalog;
 import forge.web.deck.DeckWorkspace;
@@ -89,7 +90,7 @@ public final class WebSession implements IHasForgeLog {
                     a.cardPool() == null ? null : FModel.getFormats().getFormat(a.cardPool()))))))
             // Starting a match can ask host questions, so it runs on the host UI thread and never blocks a socket thread
             .on(Start.class, (s, ch, st) -> s.ui.invokeInEdtLater(() -> s.start(ch, st)))
-            .on(Plain.leave, (s, ch, c) -> s.ui.invokeInEdtLater(s::leave))
+            .on(Leave.class, (s, ch, l) -> s.ui.invokeInEdtLater(() -> s.leave(l.choice())))
             .on(LimitedOpen.class, WebSession::openLimited)
             .on(Plain.limitedLeave, (s, ch, c) -> s.atPool(e -> new Menu()))
             .on(Plain.poolClose, (s, ch, c) -> s.atPool(e -> new Event(e.kind(), null)))
@@ -213,12 +214,14 @@ public final class WebSession implements IHasForgeLog {
         this.eventSeat = new EventSeat(this, ui, lobby, decks, local, sessions::hostLobby, sessions::seatsChanged);
         this.table = new TableCommands(this, lobby, decks, limited, ui, sessions);
         modes.put("planarconquest", new ConquestGame());
+        modes.put(RogueGame.MODE, RogueGame.shared());
         this.campaigns = new CampaignSession(new CampaignHost(), modes);
     }
 
     /** Puts mode in the table in place of any mode of that name, so a test can open a mode it scripts. Returns the session the modes run on. */
-    void addCampaign(final String name, final Campaign mode) {
+    CampaignSession addCampaign(final String name, final Campaign mode) {
         modes.put(name, mode);
+        return campaigns;
     }
 
     /** Takes the host's seat. Host dialogs go to whoever holds the seat, so they are sent to this session. */
@@ -416,6 +419,7 @@ public final class WebSession implements IHasForgeLog {
         if (stage instanceof Playing p) {
             p.gui().detach(channel);
         }
+        campaigns.disconnected(stage);
     }
 
     private static <T extends Record> Handler<WebSession, T> host(final Handler<WebSession, T> handler) {
@@ -860,7 +864,7 @@ public final class WebSession implements IHasForgeLog {
     }
 
     /** Leaves the match: to the pool or campaign it came from, to a new table of the same kind for the host, or to the menu for a guest. */
-    private void leave() {
+    private void leave(final String choice) {
         final Stage from = stage;
         if (!(from instanceof Playing playing)) {
             return;
@@ -868,9 +872,12 @@ public final class WebSession implements IHasForgeLog {
         final BrowserChannel b = browser;
         if (playing.back() != null) {
             limited.stopGauntlet();
+            if (playing.back() instanceof InCampaign c) {
+                campaigns.leavingMatch(c);
+            }
             local.endMatch();
             if (playing.back() instanceof InCampaign c) {
-                campaigns.left(playing, c);
+                campaigns.left(playing, c, choice);
             } else if (move(from, playing.back()) && b != null) {
                 limited.sendLimited(b);
             }
@@ -950,6 +957,11 @@ public final class WebSession implements IHasForgeLog {
         @Override
         public DeckWorkspace decks() {
             return decks;
+        }
+
+        @Override
+        public WebGuiBase ui() {
+            return ui;
         }
 
         @Override

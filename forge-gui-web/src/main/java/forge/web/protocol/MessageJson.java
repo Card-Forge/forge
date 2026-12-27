@@ -33,7 +33,7 @@ import java.util.stream.Stream;
 public final class MessageJson {
     /** The classes whose nested records make up the protocol. Each campaign mode has its own class. */
     private static final List<Class<?>> HOLDERS = List.of(FromBrowser.class, ToBrowser.class, CampaignProtocol.class,
-            ConquestProtocol.class);
+            ConquestProtocol.class, RogueProtocol.class);
     private static final Gson GSON = new Gson();
     /** Writes every message to the browser. Nulls are kept, because a property sent as null has gone back to its default. */
     public static final Gson WRITER = new GsonBuilder().serializeNulls().create();

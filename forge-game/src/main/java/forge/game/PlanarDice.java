@@ -8,6 +8,7 @@ import forge.game.ability.effects.RollDiceEffect;
 import forge.game.event.GameEventRollDie;
 import forge.game.player.Player;
 import forge.game.replacement.ReplacementType;
+import forge.game.spellability.SpellAbility;
 import forge.game.staticability.StaticAbility;
 import forge.game.staticability.StaticAbilityMode;
 import forge.game.staticability.StaticAbilityRollDiceMod;
@@ -28,7 +29,7 @@ public enum PlanarDice {
     Chaos,
     Blank;
 
-    public static PlanarDice roll(Player roller, PlanarDice riggedResult) {
+    public static PlanarDice roll(Player roller, PlanarDice riggedResult, SpellAbility sa) {
         final Game game = roller.getGame();
         int rolls = 1;
         Map<Player, Integer> ignoreChosenMap = Maps.newHashMap();
@@ -78,7 +79,7 @@ public enum PlanarDice {
         Player newRoller = dieResult.get(0).getPlayer();
 
         String message = Localizer.getInstance().getMessage("lblPlanarDiceResult", res.toString());
-        game.getAction().notifyOfValue(null, roller, message, null);
+        game.getAction().notifyOfValue(sa, roller, message, null);
 
         final Map<AbilityKey, Object> resRepParams = AbilityKey.mapFromAffected(newRoller);
         resRepParams.put(AbilityKey.Result, res);

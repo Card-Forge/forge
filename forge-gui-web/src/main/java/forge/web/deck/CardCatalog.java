@@ -58,8 +58,8 @@ public final class CardCatalog {
     public record Query(String text, String colours, String type, String filters, String sort, int offset, boolean showAll, Predicate<PaperCard> printed) {
     }
 
-    /** What a collection adds to a card's row. */
-    public record Extra(Boolean isNew, Integer value) {
+    /** What a collection adds to a card's row. key names the card when its name and picture are not enough. */
+    public record Extra(Boolean isNew, Integer value, String key) {
     }
 
     private record Row(PaperCard card, String normalised, String colours, String cost, int mv, String heading) {
@@ -272,7 +272,7 @@ public final class CardCatalog {
         final CardRules rules = row.card().getRules();
         return new CatalogueRow(row.card().getName(), Foil.key(shown), row.cost(), row.mv(),
                 row.colours(), rules.getType().toString(), pt(rules), row.heading(), inDeck, problem,
-                extra == null ? null : extra.isNew(), extra == null ? null : extra.value(), ownLimit(row.card()));
+                extra == null ? null : extra.isNew(), extra == null ? null : extra.value(), extra == null ? null : extra.key(), ownLimit(row.card()));
     }
 
     /** The copy limit a card sets for itself, as DeckFormat reads it. A basic land is left out, because the page knows those have none. */

@@ -1,6 +1,5 @@
 package forge.game.ability.effects;
 
-import java.util.Collections;
 import java.util.Map;
 
 import com.google.common.collect.Maps;
@@ -36,12 +35,7 @@ public class ControlGainVariantEffect extends SpellAbilityEffect {
         long tStamp = game.getNextTimestamp();
         final String controller = sa.getParam("ChangeController");
         final Map<Player, CardCollection> gainControl = Maps.newHashMap(); // {newController, CardCollection}
-        final PlayerCollection players = game.getPlayers();
-
-        int aidx = players.indexOf(sa.getActivatingPlayer());
-        if (aidx != -1) {
-            Collections.rotate(players, -aidx);
-        }
+        final PlayerCollection players = game.getPlayersInTurnOrder(sa.getActivatingPlayer());
 
         CardCollection tgtCards = CardLists.getValidCards(game.getCardsIn(ZoneType.Battlefield),
                 sa.getParam("AllValid"), source.getController(), source, sa);

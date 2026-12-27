@@ -308,6 +308,11 @@ public class QuestController {
         return preconDeals.get(deck);
     }
 
+    /** The quest that is loaded, or null. */
+    public QuestData getLoadedQuest() {
+        return model;
+    }
+
     /**
      * TODO: Write javadoc for this method.
      *

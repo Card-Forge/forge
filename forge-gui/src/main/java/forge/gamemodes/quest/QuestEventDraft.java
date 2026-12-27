@@ -49,7 +49,6 @@ import forge.gamemodes.tournament.Tournament.Structure;
 import forge.gamemodes.tournament.TournamentView.LogKind;
 import forge.gamemodes.tournament.TournamentView.LogLine;
 import forge.gamemodes.tournament.TournamentView.Match;
-import forge.gamemodes.tournament.system.TournamentPairing;
 import forge.gui.GuiBase;
 import forge.item.BoosterPack;
 import forge.item.PaperCard;
@@ -100,7 +99,7 @@ public class QuestEventDraft implements IQuestEvent {
     public static final String HUMAN = "quest_draft_human_place";
     public static final String DECK_NAME = "Tournament Deck";
     private static final Tournament.Settings TOURNAMENT_SETTINGS = new Tournament.Settings(Structure.SINGLE_ELIMINATION, 0, 3,
-            AiMatches.WEIGHTED, BetweenRounds.SIDEBOARD, MatchShape.ONE_V_ONE);
+            AiMatches.WEIGHTED, BetweenRounds.FREE, MatchShape.ONE_V_ONE);
 
     private static transient final ReadPriceList PRICE_LIST_READER = new ReadPriceList();
     private static transient final Map<String, Integer> MAP_PRICES = PRICE_LIST_READER.getPriceList();
@@ -284,15 +283,6 @@ public class QuestEventDraft implements IQuestEvent {
 
     private static Deck copyDeck(final Deck deck, final String deckName) {
         return new Deck(deck, deckName);
-    }
-
-    /** Records the winner of the match they are in. A name that is not an AI's is the player's. */
-    public void setWinner(final String playerName) {
-        final int entrant = Arrays.asList(aiNames).indexOf(playerName) + 1;
-        final TournamentPairing pairing = tournament.pairingOf(entrant);
-        if (pairing != null) {
-            tournament.report(pairing, Tournament.entrants(pairing).indexOf(entrant), new int[] {0, 0}, Decided.PLAYED);
-        }
     }
 
     /**
