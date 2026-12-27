@@ -204,7 +204,7 @@ public class SimulateMatch {
 
         if (matchSize != 0) {
             int iGame = 0;
-            while (!mc.isMatchOver()) {
+            while (!mc.isMatchOver() && iGame < maxGames(mc)) {
                 // play games until the match ends
                 simulateSingleMatch(mc, iGame, outputGamelog);
                 iGame++;
@@ -219,6 +219,21 @@ public class SimulateMatch {
             System.out.println(FlatMonteCarloStats.summary());
         }
         System.out.flush();
+    }
+
+    /** Drawn games don't count towards the match, so one that keeps drawing has to stop. Without draws a match always ends sooner. */
+    private static int maxGames(final Match match) {
+        return match.getPlayers().size() * match.getRules().getGamesPerMatch();
+    }
+
+    /** The match's winner, or if it stopped early the player with the most wins, drawn at random between equals. */
+    private static RegisteredPlayer winnerOrLeader(final Match match) {
+        if (match.isMatchOver()) {
+            return match.getWinner();
+        }
+        final List<RegisteredPlayer> players = new ArrayList<>(match.getPlayers());
+        Collections.shuffle(players, MyRandom.getRandom());
+        return Collections.max(players, Comparator.comparingInt(p -> match.getGamesWonByTeam(p.getTeamNumber())));
     }
 
     private static void argumentHelp() {
@@ -378,7 +393,7 @@ public class SimulateMatch {
 
                 int exceptions = 0;
                 int iGame = 0;
-                while (!mc.isMatchOver()) {
+                while (!mc.isMatchOver() && iGame < maxGames(mc)) {
                     // play games until the match ends
                     try {
                         simulateSingleMatch(mc, iGame, outputGamelog);
@@ -395,7 +410,7 @@ public class SimulateMatch {
                     }
 
                 }
-                LobbyPlayer winner = mc.getWinner().getPlayer();
+                LobbyPlayer winner = winnerOrLeader(mc).getPlayer();
                 for (TournamentPlayer tp : pairing.getPairedPlayers()) {
                     if (winner.equals(tp.getPlayer())) {
                         pairing.setWinner(tp);
