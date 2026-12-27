@@ -1102,6 +1102,8 @@ public class Forge implements ApplicationListener {
                 camera.viewportHeight = height;
                 camera.position.set(width / 2f, height / 2f, 0);
                 camera.update();
+                if (ScreenUtil.instance != null)
+                    ScreenUtil.instance.resize(width, height);
                 if (currentScreen != null && isLandscapeMode() && currentScreen.getLandscapeBackdropScreen() != null)
                     currentScreen.getLandscapeBackdropScreen().setSize(width, height);
                 if (transitionScreen != null)
