@@ -108,7 +108,8 @@
         <dependency>
             <groupId>org.robolectric</groupId>
             <artifactId>android-all</artifactId>
-            <version>16-robolectric-13921718</version>
+            <!-- android-all 16 is Java 21 bytecode; stay on 15 while CI builds with Java 17 -->
+            <version>15-robolectric-13954326</version>
             <scope>provided</scope>
         </dependency>
         <dependency>
