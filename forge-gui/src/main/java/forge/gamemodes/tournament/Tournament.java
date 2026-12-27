@@ -3,6 +3,7 @@ package forge.gamemodes.tournament;
 import java.io.Serial;
 import java.io.Serializable;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.IdentityHashMap;
@@ -229,7 +230,7 @@ public final class Tournament {
             final TournamentPairing pairing = t.engine.getActivePairings().stream()
                     .filter(p -> p.getRound() == result.round() && entrants(p).equals(result.players())).findFirst()
                     .orElseThrow(() -> new IllegalStateException("No match in round " + result.round() + " between " + result.players()));
-            t.report(pairing, result.winner(), result.games().stream().mapToInt(Integer::intValue).toArray(), result.decided());
+            t.report(pairing, result.winner(), result.games(), result.decided());
         }
         return t;
     }
@@ -314,7 +315,7 @@ public final class Tournament {
     }
 
     /** A result for a weighted match: the side with the higher strength wins most of the time, by a match-shaped score. strength is each entrant's. */
-    private int[] weighted(final TournamentPairing pairing, final IntToDoubleFunction strength) {
+    private List<Integer> weighted(final TournamentPairing pairing, final IntToDoubleFunction strength) {
         final List<Integer> who = entrants(pairing);
         final double first = strength.applyAsDouble(who.get(0));
         final double second = strength.applyAsDouble(who.get(1));
@@ -323,27 +324,27 @@ public final class Tournament {
                 : (first > second) == (random.nextInt(100) < STRONGER_WINS_PERCENT);
         final int needed = gamesToWin();
         final int loser = random.nextInt(needed);
-        return firstWins ? new int[] {needed, loser} : new int[] {loser, needed};
+        return firstWins ? Arrays.asList(needed, loser) : Arrays.asList(loser, needed);
     }
 
     /** Records a match. winner is a position in the pairing. Byes that the next round brings are resolved at once. */
-    public synchronized void report(final TournamentPairing pairing, final int winner, final int[] games, final Decided how) {
+    public synchronized void report(final TournamentPairing pairing, final int winner, final List<Integer> games, final Decided how) {
         pairing.setResult(pairing.getPairedPlayers().get(winner), games);
         decided.put(pairing, how);
-        log.add(new LogLine(LogKind.RESULT, pairing.getRound(), entrants(pairing), toList(games), winner, how));
+        log.add(new LogLine(LogKind.RESULT, pairing.getRound(), entrants(pairing), games, winner, how));
         engine.reportMatchCompletion(pairing);
         afterPairing();
     }
 
     public synchronized void reportWeighted(final TournamentPairing pairing, final IntToDoubleFunction strength) {
-        final int[] games = weighted(pairing, strength);
-        report(pairing, games[0] > games[1] ? 0 : 1, games, Decided.WEIGHTED);
+        final List<Integer> games = weighted(pairing, strength);
+        report(pairing, games.get(0) > games.get(1) ? 0 : 1, games, Decided.WEIGHTED);
     }
 
     /** Records a match that one side left. loser is that side's position in the pairing. The other side is given the games it still needed. */
-    public synchronized void forfeit(final TournamentPairing pairing, final int loser, final int[] games) {
-        final int[] result = games.clone();
-        result[1 - loser] = gamesToWin();
+    public synchronized void forfeit(final TournamentPairing pairing, final int loser, final List<Integer> games) {
+        final List<Integer> result = new ArrayList<>(games);
+        result.set(1 - loser, gamesToWin());
         report(pairing, 1 - loser, result, Decided.FORFEIT);
     }
 
@@ -351,15 +352,15 @@ public final class Tournament {
         engine.getActivePairings().forEach(p -> made.putIfAbsent(p, made.size()));
         TournamentPairing bye;
         while ((bye = engine.getActivePairings().stream().filter(TournamentPairing::isBye).findFirst().orElse(null)) != null) {
-            bye.setResult(bye.getPairedPlayers().get(0), new int[] {0});
+            bye.setResult(bye.getPairedPlayers().get(0), Arrays.asList(0));
             decided.put(bye, Decided.BYE);
-            log.add(new LogLine(LogKind.RESULT, bye.getRound(), entrants(bye), List.of(0), 0, Decided.BYE));
+            log.add(new LogLine(LogKind.RESULT, bye.getRound(), entrants(bye), bye.getGamesWon(), 0, Decided.BYE));
             engine.reportMatchCompletion(bye);
             engine.getActivePairings().forEach(p -> made.putIfAbsent(p, made.size()));
         }
         final int round = engine.getActiveRound();
         if (!engine.isTournamentOver() && log.stream().noneMatch(l -> l.kind() == LogKind.PAIRED && l.round() == round)) {
-            log.add(new LogLine(LogKind.PAIRED, round, List.of(), List.of(), -1, null));
+            log.add(new LogLine(LogKind.PAIRED, round, Collections.emptyList(), Collections.emptyList(), -1, null));
         }
     }
 
@@ -374,7 +375,7 @@ public final class Tournament {
     }
 
     static Match undecidedMatch(final TournamentPairing p, final MatchState state, final int place) {
-        return new Match(p.getRound(), entrants(p), toList(p.getGamesWon()), -1, state, null, 0, 0, place);
+        return new Match(p.getRound(), entrants(p), p.getGamesWon(), -1, state, null, 0, 0, place);
     }
 
     /** undecided gives the row of a match with no result. */
@@ -409,7 +410,7 @@ public final class Tournament {
     }
 
     private Match decidedMatch(final TournamentPairing p) {
-        return new Match(p.getRound(), entrants(p), toList(p.getGamesWon()), p.getPairedPlayers().indexOf(p.getWinner()), MatchState.DONE,
+        return new Match(p.getRound(), entrants(p), p.getGamesWon(), p.getPairedPlayers().indexOf(p.getWinner()), MatchState.DONE,
                 decided.get(p), 0, 0, 0);
     }
 
@@ -426,12 +427,12 @@ public final class Tournament {
             if (p.isBye()) {
                 continue;
             }
-            final int[] games = p.getGamesWon();
+            final List<Integer> games = p.getGamesWon();
             for (int k = 0; k < 2; k++) {
                 final int i = p.getPairedPlayers().get(k).getIndex();
                 opponents.get(i).add(p.getPairedPlayers().get(1 - k));
-                gamesWon[i] += games[k];
-                gamesPlayed[i] += games[0] + games[1];
+                gamesWon[i] += games.get(k);
+                gamesPlayed[i] += games.get(0) + games.get(1);
             }
         }
         final List<Standing> standings = new ArrayList<>();
@@ -471,13 +472,5 @@ public final class Tournament {
             case GAUNTLET -> players.get(0).isActive() ? 0 : -1;
             default -> standings.isEmpty() ? -1 : standings.get(0).entrant();
         };
-    }
-
-    static List<Integer> toList(final int[] values) {
-        final List<Integer> list = new ArrayList<>(values.length);
-        for (final int v : values) {
-            list.add(v);
-        }
-        return list;
     }
 }

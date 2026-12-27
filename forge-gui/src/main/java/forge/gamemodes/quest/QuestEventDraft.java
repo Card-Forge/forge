@@ -171,7 +171,7 @@ public class QuestEventDraft implements IQuestEvent {
                 places.set(place, -1);
             } else {
                 // The standings hold no scores
-                results.add(new LogLine(LogKind.RESULT, round, players, List.of(0, 0), winner, Decided.PLAYED));
+                results.add(new LogLine(LogKind.RESULT, round, players, Arrays.asList(0, 0), winner, Decided.PLAYED));
             }
         }
         tournament = Tournament.fromSaved(new Tournament.Saved(title, TOURNAMENT_SETTINGS, MyRandom.getRandom().nextLong(), entrantNames(), 1,

@@ -613,7 +613,7 @@ public class AdventureEventData implements Serializable {
                 if (pairing == null || !Tournament.entrants(pairing).contains(loser)) {
                     throw new IllegalStateException("No match in round " + round + " between " + winner + " and " + loser);
                 }
-                t.report(pairing, Tournament.entrants(pairing).indexOf(winner), new int[] {0, 0}, Tournament.Decided.PLAYED);
+                t.report(pairing, Tournament.entrants(pairing).indexOf(winner), Arrays.asList(0, 0), Tournament.Decided.PLAYED);
             }
         }
         if (eventStatus == AdventureEventController.EventStatus.Completed) {

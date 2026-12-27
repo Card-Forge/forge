@@ -72,7 +72,7 @@ public class TournamentTest {
     /** Plays every match of the current round, the first-listed player winning 2–0, except the given entrant's match, won 2–1. */
     private static void playRound(Tournament t, int closeWinner) {
         for (TournamentPairing p : t.undecided()) {
-            t.report(p, 0, Tournament.entrants(p).get(0) == closeWinner ? new int[] {2, 1} : new int[] {2, 0}, Decided.PLAYED);
+            t.report(p, 0, Tournament.entrants(p).get(0) == closeWinner ? List.of(2, 1) : List.of(2, 0), Decided.PLAYED);
         }
     }
 
@@ -125,8 +125,8 @@ public class TournamentTest {
             Tournament t = Tournament.fromSaved(new Tournament.Saved(saved.name(), saved.settings(), seed, saved.entrants(), 1, null, List.of()));
             List<List<Integer>> before = t.view().schedule().get(0).stream().map(Match::players).toList();
             TournamentPairing mine = t.pairingOf(0);
-            t.undecided().stream().filter(p -> p != mine).forEach(p -> t.report(p, 0, new int[] {2, 0}, Decided.PLAYED));
-            t.report(mine, 0, new int[] {2, 0}, Decided.PLAYED);
+            t.undecided().stream().filter(p -> p != mine).forEach(p -> t.report(p, 0, List.of(2, 0), Decided.PLAYED));
+            t.report(mine, 0, List.of(2, 0), Decided.PLAYED);
             List<List<Match>> schedule = t.view().schedule();
             assertEquals(schedule.get(0).stream().map(Match::players).toList(), before, "seed " + seed);
             for (int k = 0; k < 2; k++) {
@@ -246,7 +246,7 @@ public class TournamentTest {
     @Test
     public void skippingSimulationsDecidesOnlyTheCurrentRound() {
         Tournament t = tournament(Structure.SWISS, 4);
-        t.report(t.pairingOf(0), 0, new int[] {2, 0}, Decided.PLAYED);
+        t.report(t.pairingOf(0), 0, List.of(2, 0), Decided.PLAYED);
         TournamentRunner r = runner(t);
         r.queueRound(false);
         r.finishWeighted();
@@ -278,7 +278,7 @@ public class TournamentTest {
                 TournamentPairing p = t.undecided().get(0);
                 // 0 beats 1, 1 beats 2 and 2 beats 0, so all three finish level
                 int winner = (Tournament.entrants(p).get(0) + 1) % 3 == Tournament.entrants(p).get(1) ? 0 : 1;
-                t.report(p, winner, winner == 0 ? new int[] {2, 0} : new int[] {0, 2}, Decided.PLAYED);
+                t.report(p, winner, winner == 0 ? List.of(2, 0) : List.of(0, 2), Decided.PLAYED);
             }
             champions.add(t.view().champion());
             assertEquals(Tournament.fromSaved(t.save()).view().champion(), t.view().champion(), "seed " + seed);
@@ -309,9 +309,7 @@ public class TournamentTest {
         TournamentPairing mine = t.pairingOf(0);
         // The player won the first game and left the match in the second
         int place = Tournament.entrants(mine).indexOf(0);
-        int[] games = new int[2];
-        games[place] = 1;
-        t.forfeit(mine, place, games);
+        t.forfeit(mine, place, place == 0 ? List.of(1, 0) : List.of(0, 1));
         Standing human = t.view().standings().stream().filter(s -> s.entrant() == 0).findFirst().orElseThrow();
         assertEquals(human.losses(), 1);
         assertEquals(human.gw(), 33);

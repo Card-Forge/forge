@@ -1,6 +1,7 @@
 package forge.gamemodes.tournament;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -43,7 +44,7 @@ public final class TournamentRunner implements IHasForgeLog {
         private boolean yielding;
         private int game = 1;
         private int turn;
-        private int[] score = new int[2];
+        private List<Integer> score = Arrays.asList(0, 0);
 
         private Running(final TournamentPairing pairing, final boolean onScreen) {
             this.pairing = pairing;
@@ -181,7 +182,7 @@ public final class TournamentRunner implements IHasForgeLog {
             current.game = match.getOutcomes().size() + 1;
             current.turn = 0;
             // TournamentDecks.players numbers the teams in the pairing's order
-            current.score = new int[] {match.getGamesWonByTeam(0), match.getGamesWonByTeam(1)};
+            current.score = Arrays.asList(match.getGamesWonByTeam(0), match.getGamesWonByTeam(1));
             if (over) {
                 reportLeader(tournament.hasHuman(pairing) ? Decided.PLAYED : Decided.SIMULATED);
             }
@@ -239,7 +240,7 @@ public final class TournamentRunner implements IHasForgeLog {
 
     private TournamentView.Match row(final TournamentPairing p, final List<TournamentPairing> line) {
         if (running(p)) {
-            return new TournamentView.Match(p.getRound(), Tournament.entrants(p), Tournament.toList(current.score), -1,
+            return new TournamentView.Match(p.getRound(), Tournament.entrants(p), current.score, -1,
                     simulating() ? MatchState.SIMULATING : MatchState.PLAYING, null, current.game, current.turn, 0);
         }
         final int place = line.indexOf(p) + 1;
@@ -283,7 +284,7 @@ public final class TournamentRunner implements IHasForgeLog {
 
     /** Gives the running match to the side with more wins. */
     private void reportLeader(final Decided how) {
-        tournament.report(current.pairing, current.score[0] > current.score[1] ? 0 : 1, current.score, how);
+        tournament.report(current.pairing, current.score.get(0) > current.score.get(1) ? 0 : 1, current.score, how);
     }
 
     /** The next match to run: a human's once they are ready, otherwise the first in line. */
@@ -353,7 +354,7 @@ public final class TournamentRunner implements IHasForgeLog {
         final boolean undecided;
         synchronized (this) {
             undecided = !Thread.currentThread().isInterrupted() && live(pairing);
-            if (undecided && current.score[0] != current.score[1]) {
+            if (undecided && !current.score.get(0).equals(current.score.get(1))) {
                 reportLeader(Decided.SIMULATED);
             } else if (undecided) {
                 tournament.reportWeighted(pairing, decks::strength);
