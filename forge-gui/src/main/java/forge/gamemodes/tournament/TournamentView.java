@@ -33,11 +33,11 @@ public record TournamentView(String name, Settings settings, List<Entrant> entra
      * decided. game is the game being played while the match is live. While a simulated game runs, turn is its turn, and 0
      * otherwise. place is a queued match's place in line, from 1.
      */
-    public record Match(int round, List<Integer> players, List<Integer> games, int winner, MatchState state, Decided decided, int game,
+    public record Match(int round, List<Integer> players, int[] games, int winner, MatchState state, Decided decided, int game,
             int turn, int place) { }
 
     /** An event-log line, newest last. A RESULT line has players[winner] winning, with games in the order of players; a PAIRED line has no decided. */
-    public record LogLine(LogKind kind, int round, List<Integer> players, List<Integer> games, int winner, Decided decided) implements Serializable {
+    public record LogLine(LogKind kind, int round, List<Integer> players, int[] games, int winner, Decided decided) implements Serializable {
         @Serial
         private static final long serialVersionUID = 1L;
     }

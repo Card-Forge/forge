@@ -229,7 +229,7 @@ public final class Tournament {
             final TournamentPairing pairing = t.engine.getActivePairings().stream()
                     .filter(p -> p.getRound() == result.round() && entrants(p).equals(result.players())).findFirst()
                     .orElseThrow(() -> new IllegalStateException("No match in round " + result.round() + " between " + result.players()));
-            t.report(pairing, result.winner(), result.games().stream().mapToInt(Integer::intValue).toArray(), result.decided());
+            t.report(pairing, result.winner(), result.games(), result.decided());
         }
         return t;
     }
@@ -330,7 +330,7 @@ public final class Tournament {
     public synchronized void report(final TournamentPairing pairing, final int winner, final int[] games, final Decided how) {
         pairing.setResult(pairing.getPairedPlayers().get(winner), games);
         decided.put(pairing, how);
-        log.add(new LogLine(LogKind.RESULT, pairing.getRound(), entrants(pairing), toList(games), winner, how));
+        log.add(new LogLine(LogKind.RESULT, pairing.getRound(), entrants(pairing), games, winner, how));
         engine.reportMatchCompletion(pairing);
         afterPairing();
     }
@@ -353,13 +353,13 @@ public final class Tournament {
         while ((bye = engine.getActivePairings().stream().filter(TournamentPairing::isBye).findFirst().orElse(null)) != null) {
             bye.setResult(bye.getPairedPlayers().get(0), new int[] {0});
             decided.put(bye, Decided.BYE);
-            log.add(new LogLine(LogKind.RESULT, bye.getRound(), entrants(bye), List.of(0), 0, Decided.BYE));
+            log.add(new LogLine(LogKind.RESULT, bye.getRound(), entrants(bye), new int[] {1}, 0, Decided.BYE));
             engine.reportMatchCompletion(bye);
             engine.getActivePairings().forEach(p -> made.putIfAbsent(p, made.size()));
         }
         final int round = engine.getActiveRound();
         if (!engine.isTournamentOver() && log.stream().noneMatch(l -> l.kind() == LogKind.PAIRED && l.round() == round)) {
-            log.add(new LogLine(LogKind.PAIRED, round, List.of(), List.of(), -1, null));
+            log.add(new LogLine(LogKind.PAIRED, round, List.of(), new int[0], -1, null));
         }
     }
 
@@ -374,7 +374,7 @@ public final class Tournament {
     }
 
     static Match undecidedMatch(final TournamentPairing p, final MatchState state, final int place) {
-        return new Match(p.getRound(), entrants(p), toList(p.getGamesWon()), -1, state, null, 0, 0, place);
+        return new Match(p.getRound(), entrants(p), p.getGamesWon(), -1, state, null, 0, 0, place);
     }
 
     /** undecided gives the row of a match with no result. */
@@ -409,7 +409,7 @@ public final class Tournament {
     }
 
     private Match decidedMatch(final TournamentPairing p) {
-        return new Match(p.getRound(), entrants(p), toList(p.getGamesWon()), p.getPairedPlayers().indexOf(p.getWinner()), MatchState.DONE,
+        return new Match(p.getRound(), entrants(p), p.getGamesWon(), p.getPairedPlayers().indexOf(p.getWinner()), MatchState.DONE,
                 decided.get(p), 0, 0, 0);
     }
 
@@ -473,11 +473,4 @@ public final class Tournament {
         };
     }
 
-    static List<Integer> toList(final int[] values) {
-        final List<Integer> list = new ArrayList<>(values.length);
-        for (final int v : values) {
-            list.add(v);
-        }
-        return list;
-    }
 }

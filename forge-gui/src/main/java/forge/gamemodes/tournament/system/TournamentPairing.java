@@ -46,7 +46,7 @@ public class TournamentPairing {
     public String outputHeader() {
         StringBuilder sb = new StringBuilder();
         boolean first = true;
-        for(TournamentPlayer tp : getPairedPlayers()) {
+        for (TournamentPlayer tp : getPairedPlayers()) {
             // Post Record
             if (!first) {
                 sb.append("vs ");

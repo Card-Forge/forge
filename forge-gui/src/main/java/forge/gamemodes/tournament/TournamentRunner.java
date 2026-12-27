@@ -239,7 +239,7 @@ public final class TournamentRunner implements IHasForgeLog {
 
     private TournamentView.Match row(final TournamentPairing p, final List<TournamentPairing> line) {
         if (running(p)) {
-            return new TournamentView.Match(p.getRound(), Tournament.entrants(p), Tournament.toList(current.score), -1,
+            return new TournamentView.Match(p.getRound(), Tournament.entrants(p), current.score, -1,
                     simulating() ? MatchState.SIMULATING : MatchState.PLAYING, null, current.game, current.turn, 0);
         }
         final int place = line.indexOf(p) + 1;
