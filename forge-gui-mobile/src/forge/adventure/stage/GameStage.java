@@ -516,6 +516,11 @@ public abstract class GameStage extends Stage {
         getViewport().setWorldSize(width, height);
     }
 
+    // not Viewport.update, which would widen the camera to the whole map set by setBounds
+    public void resizeScreen(int width, int height) {
+        getViewport().setScreenBounds(0, 0, width, height);
+    }
+
     public PlayerSprite getPlayerSprite() {
         if (player == null) {
             player = new PlayerSprite(this);
