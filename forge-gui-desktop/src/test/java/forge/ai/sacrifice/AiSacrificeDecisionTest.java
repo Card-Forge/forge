@@ -494,7 +494,7 @@ public class AiSacrificeDecisionTest extends AITest {
 
     @DataProvider
     public Object[][] fodderTokens() {
-        return new Object[][] {{"c_a_food_sac"}, {"c_a_pizza_sac"}, {"c_a_clue_draw"}};
+        return new Object[][] {{"c_a_food_sac"}, {"c_a_pizza_sac"}, {"c_a_treasure_sac"}, {"c_a_clue_draw"}};
     }
 
     @Test(dataProvider = "fodderTokens")
