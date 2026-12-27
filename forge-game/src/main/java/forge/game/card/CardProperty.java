@@ -1850,7 +1850,7 @@ public class CardProperty {
                 return false;
             }
         } else if (property.equals("IsDiving")) {
-            if (!card.isSaddled()) {
+            if (!card.isDiving()) {
                 return false;
             }
         } else if (property.equals("SaddledThisTurn")) {
