@@ -1751,9 +1751,6 @@ public abstract class SpellAbility extends CardTraitBase implements ISpellAbilit
     public boolean undo() {
         if (isUndoable() && getActivatingPlayer().getManaPool().accountFor(getManaPart())) {
             payCosts.refundPaidCost(hostCard);
-            if (payCosts.hasTapCost()) {
-                hostCard.getGame().getTriggerHandler().clearWaitingTaps(hostCard);
-            }
             return true;
         }
         return false;
