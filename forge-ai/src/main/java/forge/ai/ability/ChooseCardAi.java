@@ -3,6 +3,7 @@ package forge.ai.ability;
 import com.google.common.collect.Lists;
 import forge.ai.*;
 import forge.game.Game;
+import forge.game.ability.ApiType;
 import forge.game.card.*;
 import forge.game.combat.Combat;
 import forge.game.keyword.Keyword;
@@ -51,7 +52,102 @@ public class ChooseCardAi extends SpellAbilityAi {
 
             sa.getTargets().add(oppList.get(0));
         }
+        if (unattachesToProtect(sa)) {
+            // Akiri, Fearless Voyager: the equipment comes off and the creature is tapped to make it indestructible, which is
+            // only worth {W} for an equipped creature that is about to be destroyed (not for every priority with spare mana)
+            for (final Card c : ai.getCreaturesInPlay()) {
+                if (c.isEquipped() && ComputerUtil.predictThreatenedObjects(ai, null, true).contains(c)) {
+                    return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+                }
+            }
+            return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
+        }
+        final String perCard = perCardProblem(ai, sa);
+        if (perCard != null) {
+            return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
+        }
         return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+    }
+
+    /**
+     * Cards whose ability is a choice with no AI logic of its own, which the default above would play at every priority
+     * (or at a moment that hurts the AI): the one reason to hold it back, or null.
+     */
+    private static String perCardProblem(final Player ai, final SpellAbility sa) {
+        final Card host = sa.getHostCard();
+        if (host == null) {
+            return null;
+        }
+        final Game game = ai.getGame();
+        if ("Koh, the Face Stealer".equals(host.getName())) {
+            // 1 life for each choice: one is enough to take the abilities of a creature that has some, and none is needed
+            // while the creatures it exiled have nothing to take
+            if (host.hasChosenCard() || ai.getLife() <= 10) {
+                return "koh-already-chosen";
+            }
+            for (final Card c : CardLists.getValidCards(game.getCardsIn(ZoneType.Exile), "Creature.ExiledWithSource", ai, host, sa)) {
+                for (final SpellAbility ab : c.getSpellAbilities()) {
+                    if (ab.isActivatedAbility() && !ab.isManaAbility()) {
+                        return null;
+                    }
+                }
+                if (!c.getTriggers().isEmpty()) {
+                    return null;
+                }
+            }
+            return "koh-nothing-to-take";
+        }
+        if ("Urza's Sylex".equals(host.getName())) {
+            // everything but six lands each goes: only when the opponents lose clearly more than the AI does
+            final CardCollection mine = new CardCollection();
+            final CardCollection theirs = new CardCollection();
+            for (final Card c : game.getCardsIn(ZoneType.Battlefield)) {
+                if (c.isLand() || c.equals(host)) {
+                    continue;
+                }
+                if (c.getController().equals(ai)) {
+                    mine.add(c);
+                } else if (c.getController().isOpponentOf(ai)) {
+                    theirs.add(c);
+                }
+            }
+            return ComputerUtilCard.evaluatePermanentList(theirs) > ComputerUtilCard.evaluatePermanentList(mine) * 3 / 2 + 100
+                    ? null : "sylex-loses-more";
+        }
+        if (sa.hasParam("AtRandom") && sa.getParamOrDefault("Choices", "").contains("attackedThisTurn") && destroysTheChosen(sa)) {
+            // Metzali, Tower of Triumph: the creature that is destroyed is chosen at random, so every creature that attacked
+            // this turn must be one the AI is glad to lose, that is an opponent's
+            final CardCollection choices = CardLists.getValidCards(game.getCardsIn(ZoneType.Battlefield), sa.getParam("Choices"), ai, host, sa);
+            if (choices.isEmpty()) {
+                return "nothing-attacked";
+            }
+            for (final Card c : choices) {
+                if (!c.getController().isOpponentOf(ai)) {
+                    return "could-destroy-its-own";
+                }
+            }
+        }
+        return null;
+    }
+
+    private static boolean destroysTheChosen(final SpellAbility sa) {
+        for (SpellAbility node = sa; node != null; node = node.getSubAbility()) {
+            if (node.getApi() == ApiType.Destroy) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** An ability that takes an equipment off a creature and gives it indestructible (Akiri, Fearless Voyager). */
+    private static boolean unattachesToProtect(final SpellAbility sa) {
+        boolean unattach = false;
+        boolean indestructible = false;
+        for (SpellAbility node = sa; node != null; node = node.getSubAbility()) {
+            unattach |= node.getApi() == ApiType.Unattach;
+            indestructible |= node.getApi() == ApiType.Pump && node.getParamOrDefault("KW", "").contains("Indestructible");
+        }
+        return unattach && indestructible;
     }
 
     /**

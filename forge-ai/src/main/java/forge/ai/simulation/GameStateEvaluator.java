@@ -304,6 +304,11 @@ public class GameStateEvaluator {
     public int evalCard(Game game, Player aiPlayer, Card c) {
         // TODO: These should be based on other considerations - e.g. in relation to opponents state.
         if (c.isCreature()) {
+            // a creature that leaves at the end of the turn (dashed, blitzed or warped) is worth what it does before then,
+            // and that shows in the life totals: counting the body as well made a Timeline Culler cast for 2 life look like a gain
+            if (c.hasSVar("EndOfTurnLeavePlay")) {
+                return 0;
+            }
             return eval.evaluateCreature(c);
         }
         if (c.isLand()) {
