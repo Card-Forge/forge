@@ -7334,7 +7334,6 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         resetExertedThisTurn();
         resetCrewed();
         resetSaddled();
-        resetDiving();
 
         visitedThisTurn = false;
         resetMayPlayTurn();
