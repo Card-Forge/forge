@@ -99,23 +99,13 @@ public class StaticAbilityMustTarget {
     }
 
     private static boolean isRestrictionsMet(List<Pair<String, ZoneType>> restrictions, List<Card> targets, final SpellAbility spellAbility) {
+        // First, check satisfied restrictions already targeted by spellAbility
+        removeTargeted(restrictions, spellAbility);
+
+        // Second check if any targetable cards exist
         for (int i = restrictions.size() - 1; i >= 0; i--) {
             Pair<String, ZoneType> restriction = restrictions.get(i);
-            // First, check satisfied restrictions that is already targeted by spellAbility
             boolean found = false;
-            for (final Card card : spellAbility.getTargets().getTargetCards()) {
-                if (card.getType().hasStringType(restriction.getLeft()) && card.isInZone(restriction.getRight())) {
-                    found = true;
-                    break;
-                }
-            }
-            if (found) {
-                restrictions.remove(i);
-                continue;
-            }
-
-            // Second check if their are any targetable card with type in zone
-            found = false;
             for (final Card card : targets) {
                 if (card.getType().hasStringType(restriction.getLeft()) && card.isInZone(restriction.getRight())) {
                     found = true;

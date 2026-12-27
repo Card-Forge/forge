@@ -181,7 +181,7 @@ public class ChangeTargetsEffect extends SpellAbilityEffect {
                             Predicate<GameObject> filter = sa.hasParam("TargetRestriction") ? GameObjectPredicates.restriction(sa.getParam("TargetRestriction").split(","), activator, source, sa) : null;
                             TargetChoices oldTarget = changingTgtSA.getTargets();
                             final TargetRestrictions tgt = changingTgtSA.getTargetRestrictions();
-                            final boolean mandatory = tgt.getMandatory();
+                            final boolean mandatory = tgt.isMandatory();
                             if (sa.hasParam("Different")) {
                                 // CR 115.7a: "change the target" takes another legal target, if there is one
                                 final Card host = changingTgtSA.getHostCard();

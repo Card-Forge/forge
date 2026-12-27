@@ -3452,7 +3452,7 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
             if (sa.isLandAbility()) {
                 continue;
             }
-            if (sa.isBasicSpell() && sa.getPayCosts().isOnlyManaCost()) {
+            if (sa.isSpell() && sa.isBasicSpell() && sa.getPayCosts().isOnlyManaCost()) {
                 continue;
             }
             return false;
