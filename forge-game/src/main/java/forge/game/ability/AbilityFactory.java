@@ -421,7 +421,6 @@ public final class AbilityFactory implements IHasForgeParams {
         left.setCardState(card.getState(CardStateName.Original));
         final AbilitySub right = (AbilitySub) getAbility(AbilityRecordType.SubAbility, rightApi, rightMap, null, rightState, rightState);
         right.setOriginalAbility(rightAbility);
-        right.setOwnText(true);
         left.appendSubAbility(right);
         return left;
     }

@@ -22,8 +22,8 @@ import forge.game.spellability.SpellAbility;
 import forge.game.zone.ZoneType;
 
 /**
- * CR 702.47: a spliced card's text is added to the spell and has targets of its own. "That creature's controller" in
- * First Volley is the controller of First Volley's target, and "that creature" of a spliced card is that card's target.
+ * CR 702.47: a spliced card's text is added to the spell and has targets of its own. "Its controller" in
+ * Feast of Worms is the controller of Feast of Worms' target, not of the spliced card's.
  */
 public class SpliceOwnTargetsTest extends AITest {
     private Game game;
@@ -73,18 +73,18 @@ public class SpliceOwnTargetsTest extends AITest {
         game.getAction().checkStateEffects(true);
     }
 
-    /** First Volley on their Giant, with Kodama's Might spliced onto it for my Bear: only they are dealt damage. */
+    /** Feast of Worms on their Shizo, with Kodama's Might spliced onto it for my Bear: only they sacrifice another land. */
     @Test
-    public void firstVolleyDealsDamageToItsOwnTargetsController() {
-        start("Mountain", "Mountain", "Forest");
-        final Card theirs = addCard("Hill Giant", foe);
+    public void feastOfWormsAsksOnlyItsOwnTargetsController() {
+        start("Swamp", "Forest", "Forest", "Forest", "Forest", "Forest");
+        final Card theirs = addCard("Shizo, Death's Storehouse", foe);
+        addCard("Swamp", foe);
         final Card mine = addCard("Grizzly Bears", me);
         final Card might = addCardToZone("Kodama's Might", me, ZoneType.Hand);
-        cast(addCardToZone("First Volley", me, ZoneType.Hand), List.of(might), theirs, mine);
-        assertEquals("damage on the Giant", 1, theirs.getDamage());
+        cast(addCardToZone("Feast of Worms", me, ZoneType.Hand), List.of(might), theirs, mine);
         assertEquals("my Bear gets +2/+2", 4, mine.getNetPower());
-        assertEquals("the Giant's controller is dealt 1", 19, foe.getLife());
-        assertEquals("I control no creature that First Volley targets: my life", 20, me.getLife());
+        assertEquals("the legendary land is destroyed and another one sacrificed", 0, foe.getLandsInPlay().size());
+        assertEquals("I sacrifice nothing", 6, me.getLandsInPlay().size());
     }
 
     /**

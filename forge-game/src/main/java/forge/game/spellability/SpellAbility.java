@@ -119,7 +119,6 @@ public abstract class SpellAbility extends CardTraitBase implements ISpellAbilit
     private StaticAbility grantorStatic;
 
     private CardCollection splicedCards = null;
-    private boolean ownText = false;
 
     private boolean basicSpell = true;
     private Trigger triggerObj;
@@ -1670,40 +1669,6 @@ public abstract class SpellAbility extends CardTraitBase implements ISpellAbilit
         sacrificedAsOffering = null;
     }
 
-    /** Whether a text of its own begins here: that of a card spliced onto the spell (CR 702.47) or the right half of a fused one (CR 702.102). */
-    public boolean startsOwnText() {
-        return ownText;
-    }
-    public void setOwnText(final boolean b) {
-        ownText = b;
-    }
-
-    /** The parent within the same card's text: none where a text of its own begins. */
-    protected final SpellAbility getTextParent() {
-        return ownText ? null : getParent();
-    }
-
-    /**
-     * The targets chosen for the text this ability is part of (CR 702.47, 702.102): a spell's own without those of the cards spliced
-     * onto it, and a spliced card's without the others'. {@link #getAllTargetChoices} has those of the whole spell.
-     */
-    public final List<TargetChoices> getTextTargetChoices() {
-        SpellAbility first = this;
-        while (!first.ownText && first.getParent() != null) {
-            first = first.getParent();
-        }
-        if (!first.ownText) {
-            first = getRootAbility();
-        }
-        final List<TargetChoices> res = Lists.newArrayList();
-        for (SpellAbility sa = first; sa != null && (sa == first || !sa.ownText); sa = sa.getSubAbility()) {
-            if (sa.usesTargeting()) {
-                res.add(sa.getTargets());
-            }
-        }
-        return res;
-    }
-
     public CardCollection getSplicedCards() {
         return splicedCards;
     }
@@ -2051,12 +2016,12 @@ public abstract class SpellAbility extends CardTraitBase implements ISpellAbilit
     }
 
     public SpellAbility getParentTargetingCard() {
-        SpellAbility parent = getTextParent();
+        SpellAbility parent = getParent();
         while (parent != null) {
             if (parent.getTargets().isTargetingAnyCard()) {
                 return parent;
             }
-            parent = parent.getTextParent();
+            parent = parent.getParent();
         }
         return null;
     }
@@ -2066,11 +2031,11 @@ public abstract class SpellAbility extends CardTraitBase implements ISpellAbilit
     }
 
     public SpellAbility getParentTargetingSA() {
-        SpellAbility parent = getTextParent();
+        SpellAbility parent = getParent();
         while (parent != null) {
             if (parent.getTargets().isTargetingAnySpell())
                 return parent;
-            parent = parent.getTextParent();
+            parent = parent.getParent();
         }
         return null;
     }
@@ -2080,23 +2045,23 @@ public abstract class SpellAbility extends CardTraitBase implements ISpellAbilit
     }
 
     public SpellAbility getParentTargetingPlayer() {
-        SpellAbility parent = getTextParent();
+        SpellAbility parent = getParent();
         while (parent != null) {
             if (parent.getTargets().isTargetingAnyPlayer())
                 return parent;
-            parent = parent.getTextParent();
+            parent = parent.getParent();
         }
         return null;
     }
 
     public final List<GameObject> getUniqueTargets() {
         final List<GameObject> targets = Lists.newArrayList();
-        SpellAbility child = getTextParent();
+        SpellAbility child = getParent();
         while (child != null) {
             if (child.usesTargeting()) {
                 targets.addAll(child.getTargets());
             }
-            child = child.getTextParent();
+            child = child.getParent();
         }
         return targets;
     }
@@ -2519,12 +2484,11 @@ public abstract class SpellAbility extends CardTraitBase implements ISpellAbilit
                 && "You".equals(sa.getParamOrDefault("Defined", ""));
     }
 
-    // (the tables a text shares among its own instructions: a card spliced onto the spell has its own, CR 608.2c)
     public CardDamageTable getDamageMap() {
         if (damageMap != null) {
             return damageMap;
-        } else if (getTextParent() != null) {
-            return getTextParent().getDamageMap();
+        } else if (getParent() != null) {
+            return getParent().getDamageMap();
         }
         return null;
     }
@@ -2532,8 +2496,8 @@ public abstract class SpellAbility extends CardTraitBase implements ISpellAbilit
     public CardDamageTable getPreventMap() {
         if (preventMap != null) {
             return preventMap;
-        } else if (getTextParent() != null) {
-            return getTextParent().getPreventMap();
+        } else if (getParent() != null) {
+            return getParent().getPreventMap();
         }
         return null;
     }
@@ -2541,8 +2505,8 @@ public abstract class SpellAbility extends CardTraitBase implements ISpellAbilit
     public GameEntityCounterTable getCounterTable() {
         if (counterTable != null) {
             return counterTable;
-        } else if (getTextParent() != null) {
-            return getTextParent().getCounterTable();
+        } else if (getParent() != null) {
+            return getParent().getCounterTable();
         }
         return null;
     }
@@ -2550,8 +2514,8 @@ public abstract class SpellAbility extends CardTraitBase implements ISpellAbilit
     public CardZoneTable getChangeZoneTable() {
         if (changeZoneTable != null) {
             return changeZoneTable;
-        } else if (getTextParent() != null) {
-            return getTextParent().getChangeZoneTable();
+        } else if (getParent() != null) {
+            return getParent().getChangeZoneTable();
         }
         return null;
     }
@@ -2559,8 +2523,8 @@ public abstract class SpellAbility extends CardTraitBase implements ISpellAbilit
     public Map<Player, Integer> getLoseLifeMap() {
         if (loseLifeMap != null) {
             return loseLifeMap;
-        } else if (getTextParent() != null) {
-            return getTextParent().getLoseLifeMap();
+        } else if (getParent() != null) {
+            return getParent().getLoseLifeMap();
         }
         return null;
     }
