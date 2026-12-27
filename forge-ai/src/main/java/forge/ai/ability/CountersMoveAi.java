@@ -11,11 +11,13 @@ import forge.game.phase.PhaseType;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
 import forge.game.zone.ZoneType;
+import forge.util.Aggregates;
 import forge.util.MyRandom;
 import forge.util.collect.FCollection;
 
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 public class CountersMoveAi extends SpellAbilityAi {
     @Override
@@ -122,15 +124,15 @@ public class CountersMoveAi extends SpellAbilityAi {
                 return new AiAbilityDecision(0, AiPlayDecision.TargetingFailed);
             }
 
-            if (!sa.isTargetNumberValid() && mandatory) {
+            while (!sa.isTargetNumberValid() && mandatory) {
                 final Game game = ai.getGame();
                 List<Card> tgtCards = CardLists.getTargetableCards(game.getCardsIn(ZoneType.Battlefield), sa);
-
-                if (tgtCards.isEmpty()) {
-                    return new AiAbilityDecision(0, AiPlayDecision.TargetingFailed);
-                }
+                tgtCards.removeAll(sa.getTargets().getTargetCards());
 
                 final Card card = ComputerUtilCard.getWorstAI(tgtCards);
+                if (card == null) {
+                    return new AiAbilityDecision(0, AiPlayDecision.TargetingFailed);
+                }
                 sa.getTargets().add(card);
             }
             return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
@@ -233,6 +235,29 @@ public class CountersMoveAi extends SpellAbilityAi {
             amount = AbilityUtils.calculateAmount(host, amountStr, sa);
         }
         return amount;
+    }
+
+    private static int amountToMove(final SpellAbility sa, final Card src, final CounterType cType) {
+        final int count = src.getCounters(cType);
+        return "Any".equals(sa.getParam("CounterNum")) ? count : Math.min(count, calcAmount(sa, cType));
+    }
+
+    // positive if the AI is better off with the changed number of counters
+    private static int evaluateCounterChange(final Player ai, final Card card, final CounterType cType, final int change) {
+        if (card.hasSVar("EndOfTurnLeavePlay")) {
+            return 0;
+        }
+        // the copy doesn't keep everything that counts for the value, so it is evaluated both times
+        final Card copy = CardCopyService.getLKICopy(card);
+        final int oldEval = ComputerUtilCard.evaluateCreature(copy);
+        copy.setCounters(cType, card.getCounters(cType) + change);
+        final int newEval = copy.getNetToughness() <= card.getDamage() ? 0 : ComputerUtilCard.evaluateCreature(copy);
+        return card.getController().isOpponentOf(ai) ? oldEval - newEval : newEval - oldEval;
+    }
+
+    private static int evaluateMove(final Player ai, final SpellAbility sa, final Card src, final Card dest, final CounterType cType) {
+        final int amount = amountToMove(sa, src, cType);
+        return evaluateCounterChange(ai, src, cType, -amount) + evaluateCounterChange(ai, dest, cType, amount);
     }
 
     private AiAbilityDecision moveTgtAI(final Player ai, final SpellAbility sa) {
@@ -344,7 +369,35 @@ public class CountersMoveAi extends SpellAbilityAi {
 
             return new AiAbilityDecision(0, AiPlayDecision.TargetingFailed);
         } else if (sa.getMaxTargets() == 2) {
-            // TODO
+            // first target is the source, second one gets the counters
+            final boolean sameController = sa.getTargetRestrictions().isSameController();
+            final List<Card> creatures = CardLists.filter(tgtCards,
+                    c -> c.isCreature() && (!sameController || c.getController().equals(ai)));
+            final List<CounterType> types = creatures.stream().flatMap(c -> c.getCounters().elementSet().stream())
+                    .filter(t -> "Any".equals(type) || t.equals(cType)).distinct().collect(Collectors.toList());
+
+            int bestGain = 0;
+            for (final CounterType t : types) {
+                final Card src = Aggregates.itemWithMax(
+                        CardLists.filter(creatures, c -> c.getCounters(t) > 0 && c.canRemoveCounters(t)),
+                        c -> evaluateCounterChange(ai, c, t, -amountToMove(sa, c, t)));
+                if (src == null) {
+                    continue;
+                }
+                final Card dest = Aggregates.itemWithMax(
+                        CardLists.filter(creatures, c -> !c.equals(src) && c.canReceiveCounters(t)),
+                        c -> evaluateCounterChange(ai, c, t, amountToMove(sa, src, t)));
+                final int gain = dest == null ? 0 : evaluateMove(ai, sa, src, dest, t);
+                if (gain > bestGain) {
+                    bestGain = gain;
+                    sa.resetTargets();
+                    sa.getTargets().add(src);
+                    sa.getTargets().add(dest);
+                }
+            }
+            if (bestGain > 0) {
+                return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+            }
             return new AiAbilityDecision(0, AiPlayDecision.TargetingFailed);
         } else {
             // SA uses target for Defined
@@ -490,7 +543,8 @@ public class CountersMoveAi extends SpellAbilityAi {
 
     @Override
     public CounterType chooseCounterType(List<CounterType> options, SpellAbility sa, Map<String, Object> params) {
-        // TODO
-        return super.chooseCounterType(options, sa, params);
+        final Card src = (Card) params.get("Source");
+        final Card dest = (Card) params.get("Target");
+        return Aggregates.itemWithMax(options, t -> evaluateMove(sa.getActivatingPlayer(), sa, src, dest, t));
     }
 }
