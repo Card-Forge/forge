@@ -477,14 +477,8 @@ public class AbilityManaPart implements java.io.Serializable {
         }
         for (String restriction : this.manaRestrictions.split(",")) {
             if (restriction.equals("CantPayGenericCosts")) {
-                if (shard.isGeneric()) {
-                    if (shard.isOr2Generic() && shard.isColor(color)) {
-                        continue;
-                    } else {
-                        return false;
-                    }
-                } else {
-                    continue;
+                if (shard.isGeneric() && (!shard.isOr2Generic() || !shard.isColor(color))) {
+                    return false;
                 }
             }
         }

@@ -15,9 +15,9 @@ html:not([data-form="portrait"]) #editor :is(.catalogue, .deck-half) { border: 1
 .deck-name-field { width: 260px; padding: 5px 12px; border-radius: 8px; font-size: 16px; font-weight: 650; }
 .deck-name-field:hover, .deck-name-field:focus { border-color: var(--accent-2); outline: none; }
 .deck-name-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; font-weight: 650; }
-.editor-head .deck-menu-button { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0; border-radius: 8px; }
-.editor-head .deck-menu-button svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.editor-head .deck-menu-button:hover, .editor-head .deck-menu-button[aria-expanded="true"] { border-color: var(--accent-2); }
+.deck-menu-button { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0; border-radius: 8px; }
+.deck-menu-button svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.deck-menu-button:hover, .deck-menu-button[aria-expanded="true"] { border-color: var(--accent-2); }
 .name-menu .deck-menu { left: 0; right: auto; transform-origin: 0 0; }
 .menu-scrim { display: none; }
 .save-state { color: var(--muted); font-size: 12px; }
@@ -348,6 +348,8 @@ button.land-set[aria-expanded="true"] { border-color: var(--accent-2); box-shado
 .planar-line b { font-size: 13.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .planar-line button { width: 28px; height: 28px; padding: 0; border-radius: 7px; font-size: 16px; line-height: 1; }
 .planar-foot { padding: 11px 14px; border-top: 1px solid var(--line); display: grid; }
+/* A deck with nothing to find, such as a Rogue run's, which adds only basic lands: the deck takes the whole width */
+.editor-shell.alone { grid-template-columns: minmax(0, 1fr); }
 /* A sample hand's draws sit at the left, apart from Close at the right */
 .sample-hand .actions { justify-content: flex-start; }
 .sample-hand .actions > .primary { margin-left: auto; }

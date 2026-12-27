@@ -21,7 +21,7 @@ public final class FromBrowser {
     }
 
     /** Messages that are only a name. */
-    public enum Plain { decks, join, lobby, leaveLobby, addresses, cardSets, netDecks, leave, limitedLeave, poolClose, draftDiscard, gauntletNext, gauntletRestart, eventStart, eventNew,
+    public enum Plain { decks, join, lobby, leaveLobby, addresses, cardSets, netDecks, limitedLeave, poolClose, draftDiscard, gauntletNext, gauntletRestart, eventStart, eventNew,
         ok, cancel, endTurn, stopYield, autoPass, undo, concede, macroRepeat,
         editorClose, editorUndo }
 
@@ -183,15 +183,15 @@ public final class FromBrowser {
     public record EditorOpen(@Nullable String key, @Nullable GameType newFormat, @Nullable Integer seat, boolean copy) {
     }
 
-    public enum EditOp { add, remove, move, commander, partner, printings, lands, landSet, suggestLands, foil, randomPlanes, fix }
+    public enum EditOp { add, remove, removeCards, move, commander, partner, printings, lands, landSet, suggestLands, foil, randomPlanes, fix }
 
-    /** A name and a count. The name is a card printing's image key in a printings change, or a basic land's name in a lands change. */
+    /** A name and a count. The name is a card printing's image key in a printings change, a basic land's name in a lands change, or a card's name in a removeCards change. */
     public record CountedName(String name, int count) {
     }
 
     @Command("editorEdit")
     public record EditorEdit(EditOp op, @Nullable String name, @Nullable DeckSection from, @Nullable DeckSection to, int count,
-            @Nullable List<CountedName> printings, @Nullable List<CountedName> lands) {
+            @Nullable List<CountedName> printings, @Nullable List<CountedName> lands, @Nullable List<CountedName> cards) {
     }
 
     @Command("editorRename")
@@ -322,6 +322,11 @@ public final class FromBrowser {
     /** A cheat for the host's own seat. text is the game state to set up, for setupGameState. */
     @Command("dev")
     public record Dev(DevAction action, @Nullable String text) {
+    }
+
+    /** Leaves the match. choice is the action of the campaign result's button that was pressed, when the button has an action of its own. */
+    @Command("leave")
+    public record Leave(@Nullable String choice) {
     }
 
     @Command("nextGame")

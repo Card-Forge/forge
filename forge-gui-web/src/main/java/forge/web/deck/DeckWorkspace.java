@@ -336,6 +336,7 @@ public final class DeckWorkspace implements IHasForgeLog {
             case add -> e.printings() == null || e.printings().isEmpty() ? editor.add(e.name(), to, Math.max(1, e.count()))
                     : editor.addPrinting(e.name(), to, e.printings().get(0).name());
             case remove -> editor.remove(e.name(), from, Math.max(1, e.count()));
+            case removeCards -> editor.removeCards(counts(e.cards()));
             case move -> editor.move(e.name(), from, to, Math.max(1, e.count()));
             case commander -> editor.makeCommander(e.name(), e.from());
             case partner -> editor.makePartner(e.name(), e.from());
@@ -437,7 +438,7 @@ public final class DeckWorkspace implements IHasForgeLog {
         final DeckEditor.Collection collection = e == null ? null : e.collection();
         return (e == null ? CardCatalog.get() : e.catalogue()).query(q.request(), new CardCatalog.Query(q.text(), q.colours(), q.type(), q.filters(), q.sort(),
                 q.offset(), q.showAll(), printedIn(q.sets(), q.format())), problems, only, inDeck::countByName,
-                collection == null ? null : c -> new CardCatalog.Extra(collection.isNew().test(c) ? Boolean.TRUE : null, null));
+                collection == null ? null : c -> new CardCatalog.Extra(collection.isNew().test(c) ? Boolean.TRUE : null, null, null));
     }
 
     /** A printing from one of these sets that this format allows, or null when neither filter is set. Each printing is tested on its own. */

@@ -58,11 +58,11 @@ public class CampaignMatchTest extends WebHubTest {
 
         @Override
         public CampaignResult gameOver(final GameView hostGame) {
-            return new CampaignResult(false, true, null, List.of());
+            return new CampaignResult(false, true, null, null, List.of());
         }
 
         @Override
-        public void left() {
+        public void left(final String choice) {
         }
 
         @Override

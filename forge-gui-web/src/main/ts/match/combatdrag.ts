@@ -6,10 +6,8 @@ import { setDragArrow } from './overlay';
 import type { Actions } from '../actions';
 import type { CardView, Ref } from '../protocol';
 import { t } from '../text';
-import { trackDrag } from '../press';
+import { DRAG_PX, trackDrag } from '../press';
 
-/** How far the pointer moves before a press on a creature is a drag rather than a click. */
-const DRAG_PX = 8;
 /** How long the drag waits for a click to show on the board before it gives up. */
 const STEP_MS = 2000;
 

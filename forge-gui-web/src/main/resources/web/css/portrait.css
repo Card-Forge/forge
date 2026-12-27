@@ -579,7 +579,7 @@ html[data-form="portrait"] {
   #editor .editor-head .wordmark-block, #editor .editor-head .icon-button, #editor .editor-head > .legality, #editor .editor-head > .check-fixed, #editor .editor-head .word { display: none; }
   #editor .editor-head .head-right { display: contents; }
   #editor .editor-head .deck-name-field { width: 100%; min-width: 0; min-height: 40px; box-sizing: border-box; padding: 5px 10px; }
-  #editor .editor-head .deck-menu-button { width: 40px; height: 40px; }
+  #editor .deck-menu-button { width: 40px; height: 40px; }
   /* The deck's menu is a sheet along the bottom, with rows a thumb can hit. Its head is raised over the dock while it is open */
   #editor .editor-head:has(.menu-scrim) { z-index: 40; }
   #editor .name-menu .menu-scrim { display: block; position: fixed; inset: 0; z-index: 29; background: var(--scrim-deep); }
