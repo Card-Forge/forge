@@ -89,6 +89,8 @@ public enum WindowMode {
         WindowMode mode = getCurrent();
         Forge.setBorderlessFullscreen(mode == BORDERLESS);
         DisplayMode display = Gdx.graphics.getDisplayMode();
+        // Linux borderless is really fullscreen, so as in the launcher it must not minimize on focus loss
+        Forge.getDeviceAdapter().setAutoIconify(!(mode == BORDERLESS && OperatingSystem.isUnix()));
         if (mode == FULLSCREEN || (mode == BORDERLESS && OperatingSystem.isUnix())) {
             Gdx.graphics.setFullscreenMode(display);
         } else if (mode == BORDERLESS) {
