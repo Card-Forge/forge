@@ -32,7 +32,6 @@ public class ManaRefundService {
         }
 
         sa.getPayingMana().clear();
-        sa.untapTappedToHelpPay();
 
         List<SpellAbility> payingAbilities = sa.getPayingManaAbilities();
 

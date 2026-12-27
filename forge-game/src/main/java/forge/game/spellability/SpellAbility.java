@@ -152,7 +152,6 @@ public abstract class SpellAbility extends CardTraitBase implements ISpellAbilit
     private final Supplier<List<String>> pipsToReduce = Suppliers.memoize(ArrayList::new);
     private List<AbilitySub> chosenList = null;
     private final Supplier<CardCollection> tappedForConvoke = Suppliers.memoize(CardCollection::new);
-    private CardCollection tappedToHelpPay; // for improvise or waterbend
     private Card sacrificedAsOffering;
     private Card sacrificedAsEmerge;
     private Integer maxWaterbend;
@@ -896,7 +895,6 @@ public abstract class SpellAbility extends CardTraitBase implements ISpellAbilit
     }
     public final void clearManaPaid() {
         payingMana.clear();
-        tappedToHelpPay = null;
     }
 
     public final int getSpendPhyrexianMana() {
@@ -1641,19 +1639,6 @@ public abstract class SpellAbility extends CardTraitBase implements ISpellAbilit
     }
     public void clearTappedForConvoke() {
         tappedForConvoke.get().clear();
-    }
-
-    public void addTappedToHelpPay(final Card c) {
-        if (tappedToHelpPay == null) {
-            tappedToHelpPay = new CardCollection();
-        }
-        tappedToHelpPay.add(c);
-    }
-    public void untapTappedToHelpPay() {
-        if (tappedToHelpPay != null) {
-            tappedToHelpPay.forEach(c -> c.setTapped(false));
-            tappedToHelpPay = null;
-        }
     }
 
     public boolean isEmerge() {

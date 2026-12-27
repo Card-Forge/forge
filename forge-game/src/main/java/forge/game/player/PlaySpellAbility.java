@@ -439,11 +439,9 @@ public class PlaySpellAbility {
         final List<SpellAbility> earlierManaAbilities = new ArrayList<>(sourceAbility.getPayingManaAbilities());
         sourceAbility.getPayingManaAbilities().clear();
         sourceAbility.clearManaPaid();
-        final int waitingMark = p.getGame().getTriggerHandler().getWaitingTriggerCount();
         boolean paid = p.getController().payManaCost(cost.getCostMana(), sourceAbility, prompt, null, hcd.isEffect());
         if (!paid) {
             new ManaRefundService(sourceAbility).refundManaPaid();
-            p.getGame().getTriggerHandler().clearReversedTapsFrom(waitingMark);
         }
         sourceAbility.getPayingManaAbilities().addAll(0, earlierManaAbilities);
         return paid;
