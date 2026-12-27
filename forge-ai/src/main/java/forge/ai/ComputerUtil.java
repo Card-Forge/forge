@@ -156,11 +156,8 @@ public class ComputerUtil {
         final boolean freeEquip = RunawayLoop.isFreeEquip(ai, sa);
 
         final boolean refreeze = game.getStack().isFrozen();
-        final int waitingMark = game.getTriggerHandler().getWaitingTriggerCount();
         game.getStack().freezeStack(sa);
 
-        // it may still list the creatures chosen when the AI checked whether it can pay
-        sa.clearTappedForConvoke();
         final CostPayment pay = new CostPayment(cost, sa);
         if (pay.payComputerCosts(new AiCostDecision(ai, sa, false))) {
             RunawayLoop.noteEquip(ai, sa, freeEquip);
@@ -173,17 +170,11 @@ public class ComputerUtil {
         // Should not arrive here: the costs could not be paid after all. What was paid is given back and the card goes
         // back to where it was cast from (it used to stay in the stack zone, gone from the game).
         System.out.println("[" + sa.getActivatingPlayer() + "] AI failed to play " + sa.getHostCard() + " [" + sa.getHostCard().getZone() + "]");
-        // CR 734.1: what was tapped for it untaps, and nothing triggers because of that
-        for (final Card c : sa.getTappedForConvoke()) {
-            c.setTapped(false);
-        }
-        sa.clearTappedForConvoke();
-        sa.setSkip(true);
-        final Card back = abandonCast(game, sa, hz, movedToStack, pay);
-        game.getTriggerHandler().clearReversedTapsFrom(waitingMark);
         if (!refreeze) {
             game.getStack().unfreezeStack();
         }
+        sa.setSkip(true);
+        final Card back = abandonCast(game, sa, hz, movedToStack, pay);
         if (back != null) {
             for (SpellAbility csa : back.getSpellAbilities()) {
                 csa.setSkip(true);
