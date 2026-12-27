@@ -418,23 +418,29 @@ public class Main extends IOSApplication.Delegate {
         @Override
         public void decodeWebp(File file, BiFunction<Integer, Integer, ByteBuffer> rgba) throws IOException {
             try (NSAutoreleasePool pool = new NSAutoreleasePool()) {
-                CGImage cg;
+                UIImage image;
                 try {
-                    cg = new UIImage(file).getCGImage();
+                    image = new UIImage(file);
                 } catch (RuntimeException e) {
                     throw new IOException("Not a WebP image", e);
                 }
-                if (cg == null)
-                    throw new IOException("Not a WebP image");
-                int w = (int) cg.getWidth(), h = (int) cg.getHeight();
-                byte[] pixels = new byte[w * h * 4];
-                // CoreGraphics only draws premultiplied alpha, which leaves opaque card images unchanged
-                CGBitmapContext ctx = CGBitmapContext.create(pixels, w, h, 8, w * 4L, CGColorSpace.createDeviceRGB(),
-                        new CGBitmapInfo(CGBitmapInfo.ByteOrder32Big.value() | CGImageAlphaInfo.PremultipliedLast.value()));
-                if (ctx == null)
-                    throw new IOException("No bitmap for a " + w + "x" + h + " image");
-                ctx.drawImage(new CGRect(0, 0, w, h), cg);
-                rgba.apply(w, h).put(pixels);
+                try (CGImage cg = image.getCGImage()) {
+                    if (cg == null)
+                        throw new IOException("Not a WebP image");
+                    int w = (int) cg.getWidth(), h = (int) cg.getHeight();
+                    byte[] pixels = new byte[w * h * 4];
+                    // CoreGraphics only draws premultiplied alpha, which leaves opaque card images unchanged
+                    try (CGColorSpace rgb = CGColorSpace.createDeviceRGB();
+                         CGBitmapContext ctx = CGBitmapContext.create(pixels, w, h, 8, w * 4L, rgb,
+                                 new CGBitmapInfo(CGBitmapInfo.ByteOrder32Big.value() | CGImageAlphaInfo.PremultipliedLast.value()))) {
+                        if (ctx == null)
+                            throw new IOException("No bitmap for a " + w + "x" + h + " image");
+                        ctx.drawImage(new CGRect(0, 0, w, h), cg);
+                    }
+                    rgba.apply(w, h).put(pixels);
+                } finally {
+                    image.dispose();
+                }
             }
         }
 
