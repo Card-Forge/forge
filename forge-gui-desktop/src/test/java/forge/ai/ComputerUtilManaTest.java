@@ -188,6 +188,22 @@ public class ComputerUtilManaTest extends SimulationTest {
     }
 
     @Test
+    public void humanCannotSpendManaFromAFailedAutoPaymentAgain() {
+        final Player p = sacrificeBoard(0, "Plains");
+        final SpellAbility sa = addCardToZone("Silver Knight", p, ZoneType.Hand).getFirstSpellAbility();
+        sa.setActivatingPlayer(p);
+        final ManaCostBeingPaid cost = new ManaCostBeingPaid(sa.getPayCosts().getTotalMana());
+        sa.setManaCostBeingPaid(cost);
+
+        p.dangerouslySetController(new PlayerControllerForTests(p.getGame(), p, p.getLobbyPlayer()));
+        p.runWithController(() -> {
+            assertFalse(ComputerUtilMana.payManaCost(cost, sa, p, false), "one Plains can't pay {W}{W}");
+            assertFalse(ComputerUtilMana.payManaCost(cost, sa, p, false), "nor can it by trying twice");
+        }, new PlayerControllerAi(p.getGame(), p, p.getLobbyPlayer()));
+        assertEquals(p.getManaPool().totalMana(), 0);
+    }
+
+    @Test
     public void batteryRemovesOnlyTheCountersItNeeds() {
         final Player p = initAndCreateGame().getPlayers().get(1);
         final Card battery = addCard("Blue Mana Battery", p);
