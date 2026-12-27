@@ -65,7 +65,7 @@ public class TargetSelection {
 
     private boolean isMandatory() {
         // even if its an optionalTrigger, the targeting is still mandatory
-        return ability.isTrigger() || getTgt().getMandatory();
+        return ability.isTrigger() || getTgt().isMandatory();
     }
 
     public final boolean chooseTargets(Integer numTargets, Collection<Integer> divisionValues, Predicate<GameObject> filter, boolean optional, boolean canFilterMustTarget) {
