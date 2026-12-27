@@ -14,12 +14,18 @@ import java.util.function.Supplier;
 /**
  * A campaign mode as a session sees it, over Forge's single model of that mode.
  * Only the host's session opens a campaign. It makes every call on its campaign thread ({@code CampaignSession.run}),
- * so nothing here takes a lock. {@link #handles}, {@link #anywhere} and {@link #result} may be called from any thread.
+ * so nothing here takes a lock. {@link #handles}, {@link #anywhere}, {@link #deckCommand}, {@link #browserHere}, {@link #result}
+ * and {@link #leavingMatch} may be called from any thread.
  */
 public interface Campaign {
     /** What a mode's own pages need from the session. */
     interface Host {
         boolean hosting();
+
+        CampaignSession.Session session();
+
+        /** Sends what the campaign stage draws again. */
+        void show();
 
         DeckWorkspace decks();
 
@@ -44,8 +50,30 @@ public interface Campaign {
         return false;
     }
 
-    /** The saved games, shown while no save is open, as the mode's own message. Reading them is slow. */
+    /**
+     * Runs a deck command made on the mode's pages, for a mode whose decks belong to a thread of its own.
+     * Called on the thread the command arrives on, so it must not wait. False leaves the command to the campaign thread.
+     */
+    default boolean deckCommand(final BrowserChannel channel, final Record command, final Host host) {
+        return false;
+    }
+
+    /** The host's browser went away from this mode's pages or its match, or came back to its match. Called under the session's lock, so it must not wait. */
+    default void browserHere(final boolean here) {
+    }
+
+    /** The saved games, shown while no save is open, as the mode's own message. Null when the mode has sent its pages itself. Reading them is slow. */
     Record saves();
+
+    /** Asked before the player leaves this mode or its open save, and before this mode opens another save. */
+    default boolean mayLeave() {
+        return true;
+    }
+
+    /** A save, or with null the pages shown with no save open, is about to open. It opens when then is run, which may be later and on another thread. */
+    default void opening(final String save, final Host host, final Runnable then) {
+        then.run();
+    }
 
     /** Makes a save the one Forge has open, and returns its name. Returns null when no save has that name or it cannot be read. */
     String open(String save);
@@ -70,6 +98,11 @@ public interface Campaign {
     default void claim(final Host host) {
     }
 
+    /** Whether the human plays with the avatar and sleeve the mode gave them, not the player's own. */
+    default boolean keepsLooks() {
+        return false;
+    }
+
     /** A game of the campaign's match ended. It is recorded and rewarded here. hostGame is the host's own view, the only view that knows the match. */
     CampaignResult gameOver(GameView hostGame);
 
@@ -78,8 +111,15 @@ public interface Campaign {
         return null;
     }
 
-    /** The match was left. Its result is dropped with it. */
-    void left();
+    /** The player is leaving the match, whose table is still open. Called on the thread that closes it. */
+    default void leavingMatch() {
+    }
+
+    /**
+     * The match was left. Its result is dropped with it. choice is the action of the result's button that was pressed, if it was one of the mode's own, or null.
+     * It comes unchecked from the browser, so the mode compares it with the buttons of its own result.
+     */
+    void left(String choice);
 
     default CataloguePage cards(final CatalogueQuery q) {
         return null;

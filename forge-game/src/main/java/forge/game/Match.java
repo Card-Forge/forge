@@ -138,42 +138,29 @@ public class Match {
     }
 
     public boolean isMatchOver() {
-        int[] victories = new int[players.size()];
-        for (GameOutcome go : getOutcomes()) {
-            LobbyPlayer winner = go.getWinningLobbyPlayer();
-            int i = 0;
-            for (RegisteredPlayer p : players) {
-                if (p.getPlayer().equals(winner)) {
-                    victories[i]++;
-                    if (victories[i] >= rules.getGamesToWinMatch()) {
-                        return true;
-                    }
-                }
-                i++;
-            }
-        }
-
         // Games are first to X wins, not first to X wins or Y total games played
-        return false;
+        return players.stream().anyMatch(p -> getGamesWonByTeam(p.getTeamNumber()) >= rules.getGamesToWinMatch());
     }
 
     public int getGamesWonBy(LobbyPlayer questPlayer) {
-        int sum = 0;
-        for (GameOutcome go : getOutcomes()) {
-            if (questPlayer.equals(go.getWinningLobbyPlayer())) {
-                sum++;
-            }
-        }
-        return sum;
+        return players.stream().filter(p -> p.getPlayer().equals(questPlayer)).findFirst()
+                .map(p -> getGamesWonByTeam(p.getTeamNumber())).orElse(0);
     }
+
+    /** The games won by any player of the team. A game gives each player without a team a number of their own. */
+    public int getGamesWonByTeam(final int team) {
+        return (int) getOutcomes().stream().map(GameOutcome::getWinningPlayer)
+                .filter(winner -> winner != null && winner.getTeamNumber() == team).count();
+    }
+
+    /** Each player's own game wins, which the title lists player by player. isMatchOver counts a side's. */
     public Multiset<RegisteredPlayer> getGamesWon() {
         final Multiset<RegisteredPlayer> won = HashMultiset.create(players.size());
         for (final GameOutcome go : getOutcomes()) {
-            if (go.getWinningPlayer() == null) {
-                // Game hasn't finished yet. Exit early.
-                return won;
+            // A drawn game has no winner
+            if (go.getWinningPlayer() != null) {
+                won.add(go.getWinningPlayer());
             }
-            won.add(go.getWinningPlayer());
         }
         return won;
     }

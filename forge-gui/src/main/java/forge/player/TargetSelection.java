@@ -65,7 +65,7 @@ public class TargetSelection {
 
     private boolean isMandatory() {
         // even if its an optionalTrigger, the targeting is still mandatory
-        return ability.isTrigger() || getTgt().getMandatory();
+        return ability.isTrigger() || getTgt().isMandatory();
     }
 
     public final boolean chooseTargets(Integer numTargets, Collection<Integer> divisionValues, Predicate<GameObject> filter, boolean optional, boolean canFilterMustTarget) {
@@ -101,9 +101,9 @@ public class TargetSelection {
             // Handle everything inside function due to interaction with StackInstance
             if (controller.getGui().canPickStackTargets()) {
                 // stack items can be picked by tapping them in the stack view, like any other target
-                return chooseStackItemsInView(mandatory, numTargets);
+                return chooseStackItemsInView(mandatory, numTargets, filter);
             }
-            return chooseCardFromStack(mandatory, numTargets);
+            return chooseCardFromStack(mandatory, numTargets, filter);
         }
 
         List<GameEntity> candidates = tgt.getAllCandidates(this.ability);
@@ -160,7 +160,13 @@ public class TargetSelection {
             //note that we don't handle auto-targeting cards this way since it's possible that the result will be undesirable
             if (minTargets != 0) {
                 List<GameEntity> nonCardTargets = tgt.getAllCandidates(this.ability, true);
+                if (filter != null) {
+                    nonCardTargets.removeIf(filter.negate());
+                }
                 if (nonCardTargets.size() == 1) {
+                    if (ability.isDividedAsYouChoose()) {
+                        ability.addDividedAllocation(nonCardTargets.get(0), ability.getStillToDivide());
+                    }
                     return ability.getTargets().add(nonCardTargets.get(0));
                 }
                 if (nonCardTargets.isEmpty()) {
@@ -295,13 +301,13 @@ public class TargetSelection {
      * Targets items on the stack (spells, triggered and activated abilities) by tapping them in the stack view.
      * Items are picked by stack instance, so abilities that share a source card are told apart.
      */
-    private boolean chooseStackItemsInView(final boolean mandatory, final Integer numTargets) {
+    private boolean chooseStackItemsInView(final boolean mandatory, final Integer numTargets, final Predicate<GameObject> filter) {
         final Game game = ability.getActivatingPlayer().getGame();
         final List<SpellAbilityStackInstance> choices = new ArrayList<>();
 
         for (final SpellAbilityStackInstance si : game.getStack()) {
             final SpellAbility onStack = si.getSpellAbility();
-            if (ability.canTargetSpellAbility(onStack) && !ability.getTargets().contains(onStack)) {
+            if (ability.canTargetSpellAbility(onStack) && !ability.getTargets().contains(onStack) && (filter == null || filter.test(onStack))) {
                 choices.add(si);
             }
         }
@@ -314,7 +320,7 @@ public class TargetSelection {
 
         if (max <= 0) {
             bTargetingDone = true;
-            return ability.isMinTargetChosen(); // nothing left to pick: fine only if enough are chosen
+            return chosenSoFar >= wantMin; // nothing left to pick: fine only if enough are chosen
         }
 
         final InputSelectStackItems inp = new InputSelectStackItems(controller, min, max, choices, ability);
@@ -333,7 +339,7 @@ public class TargetSelection {
         return true;
     }
 
-    private boolean chooseCardFromStack(final boolean mandatory, final Integer numTargets) {
+    private boolean chooseCardFromStack(final boolean mandatory, final Integer numTargets, final Predicate<GameObject> filter) {
         final TargetRestrictions tgt = this.getTgt();
         final String message = TextUtil.fastReplace(tgt.getVTSelection(),
                 "CARDNAME", ability.getHostCard().toString());
@@ -344,7 +350,7 @@ public class TargetSelection {
         final Game game = ability.getActivatingPlayer().getGame();
         for (final SpellAbilityStackInstance si : game.getStack()) {
             SpellAbility abilityOnStack = si.getSpellAbility();
-            if (ability.canTargetSpellAbility(abilityOnStack)) {
+            if (ability.canTargetSpellAbility(abilityOnStack) && (filter == null || filter.test(abilityOnStack))) {
                 stackItemViewCache.put(si.getView(), si);
                 selectOptions.add(si.getView());
             }

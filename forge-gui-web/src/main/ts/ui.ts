@@ -47,6 +47,8 @@ export interface UiState {
   gameMenu: 'menu' | 'stops' | 'decisions' | 'dev' | 'devSetup' | null;
   /** The volume control beside the options button is open. */
   volumeOpen: boolean;
+  /** The panel of hand settings, opened by the cog beside the hand, is open. */
+  handSettingsOpen: boolean;
   /** The menu shows the name and avatar form, opened by the dock's edit button. */
   renaming: boolean;
   /** The play choice whose game kinds the start page shows. It is kept so that going back from a table returns there. */
@@ -103,6 +105,7 @@ export const ui: UiState = {
   concedeAsk: false,
   gameMenu: null,
   volumeOpen: false,
+  handSettingsOpen: false,
   renaming: false,
   menuChoice: null,
   picker: null,
@@ -211,6 +214,7 @@ export function resetMatchUi(): void {
   ui.concedeAsk = false;
   ui.gameMenu = null;
   ui.volumeOpen = false;
+  ui.handSettingsOpen = false;
   ui.menuSheet = null;
   ui.picker = null;
   ui.hover = null;

@@ -1125,8 +1125,8 @@ html[data-motion="reduced"] .charge::before { animation: none; }
 .slot.charging > .card.attacking:not(.playable) { outline: none; }
 /* While attackers or blockers are declared, your creatures can be dragged. So a touch on one drags it instead of scrolling. */
 #match:is(.declaring-blocks, .declaring-attacks) #me .battlefield .card { touch-action: none; }
-body.dragging-block, body.dragging-block * { cursor: grabbing !important; }
-body.dragging-block #zoom { display: none; }
+body:is(.dragging-block, .dragging-card), body:is(.dragging-block, .dragging-card) * { cursor: grabbing !important; }
+body:is(.dragging-block, .dragging-card) #zoom { display: none; }
 /* A blocking card shows a tab at its bottom edge. An outline would look like the pale blue outline of a playable card. */
 .card .block-tab { display: none; }
 .card.blocking .block-tab { display: flex; align-items: center; gap: calc(3px * var(--fit, 1)); position: absolute; left: 50%; bottom: 0; z-index: 4;

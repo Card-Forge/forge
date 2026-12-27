@@ -2700,7 +2700,7 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
                         || keyword.startsWith("Bestow") || keyword.startsWith("Surge")
                         || keyword.startsWith("Transmute") || keyword.startsWith("Suspend")
                         || keyword.startsWith("Dash") || keyword.startsWith("Disturb")
-                        || keyword.equals("Undaunted")
+                        || keyword.equals("Undaunted") || keyword.equals("Schooling")
                         || keyword.startsWith("Cycling") || keyword.startsWith("TypeCycling")
                         || keyword.startsWith("Embalm") || keyword.equals("Prowess")
                         || keyword.startsWith("Strive") || keyword.startsWith("Escalate")
@@ -3452,7 +3452,7 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
             if (sa.isLandAbility()) {
                 continue;
             }
-            if (sa.isBasicSpell() && sa.getPayCosts().isOnlyManaCost()) {
+            if (sa.isSpell() && sa.isBasicSpell() && sa.getPayCosts().isOnlyManaCost()) {
                 continue;
             }
             return false;

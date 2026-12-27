@@ -231,6 +231,10 @@ public class CharmEffect extends SpellAbilityEffect {
 
         // Entwine does use all Choices
         if (sa.isEntwine()) {
+            // CR 601.2c each of them needs its targets
+            if (choices.size() < sa.getAdditionalAbilityList("Choices").size()) {
+                return false;
+            }
             chainAbilities(sa, choices);
             return true;
         }

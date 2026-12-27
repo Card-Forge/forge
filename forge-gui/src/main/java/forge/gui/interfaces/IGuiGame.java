@@ -107,9 +107,6 @@ public interface IGuiGame {
 
     default void updatePlayerControl() {}
 
-    default void enableOverlay() {}
-    default void disableOverlay() {}
-
     void finishGame();
 
     default void showManaPool(PlayerView player) {}
