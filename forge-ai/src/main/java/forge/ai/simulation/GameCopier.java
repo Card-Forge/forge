@@ -358,6 +358,12 @@ public class GameCopier {
                     issue("failed-stack-spell", origSa.getHostCard() + " as " + origSa.getApi() + " '" + origSa.getDescription()
                             + "', the copy in " + newHost.getCurrentStateName() + " has" + have);
                 }
+                if (newSa != null && newSa.getApi() == ApiType.Charm && newSa.getSubAbility() == null && origSa.getSubAbility() != null) {
+                    // a charm whose modes were chosen is the card's charm with those modes as its sub-abilities; the card's own
+                    // charm has none, and putting that on the stack fails (and would not be the spell that was cast anyway)
+                    issue("failed-stack-spell", origSa.getHostCard() + ": the chosen modes are not in the copy");
+                    newSa = null;
+                }
             } else if (origSa.isActivatedAbility() && !origSa.isTrigger() && !origSa.isManaAbility()) {
                 newSa = copyStackActivation(origSa, map, newGame);
                 if (newSa == null) {
