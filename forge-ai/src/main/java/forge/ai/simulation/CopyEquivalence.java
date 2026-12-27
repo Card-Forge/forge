@@ -38,7 +38,7 @@ import java.util.function.Function;
 public final class CopyEquivalence {
     // facts this check cannot read yet
     public static final List<String> UNCHECKED = Collections.unmodifiableList(java.util.Arrays.asList(
-            "waiting triggers", "delayed triggers (the copier names them, and a rollout declines)", "replacement/prevention effect runtime state", "damage assignment order",
+            "waiting triggers", "delayed triggers set up by an effect that waits for a later turn (the copier cannot see them yet)", "replacement/prevention effect runtime state", "damage assignment order",
             "effects with a duration other than this turn, this combat or while their host is in play", "activation history of granted abilities",
             "priority", "pending decisions", "temporary control with an end that the copier does not know (a static-command check, an unattached source, the end of your next turn)",
             "cleanup of command-zone effects that carry no EffectDuration (only shields, skipped phases, Amass, Reconfigure, Unearth and the marked ones end in the copy)"));
@@ -120,6 +120,7 @@ public final class CopyEquivalence {
                 + labels.player(game.getPhaseHandler().getPlayerTurn()));
         sig.put("game.leftBattlefieldThisTurn", byName(labels, game.getLeftBattlefieldThisTurn()));
         sig.put("game.stack", stack(game, labels));
+        sig.put("game.delayedTriggers", delayedTriggers(game, labels));
         sig.put("game.combat", combat(game.getCombat(), labels));
 
         for (final Player p : game.getPlayers()) {
@@ -266,7 +267,12 @@ public final class CopyEquivalence {
 
     // the script parameters decide what an ability does, so those are compared, in a fixed order
     private static String fingerprint(final CardTraitBase t) {
-        final StringBuilder sb = new StringBuilder(t.getMapParams() == null ? "-" : new TreeMap<>(t.getMapParams()).toString());
+        final Map<String, String> params = t.getMapParams() == null ? null : new TreeMap<>(t.getMapParams());
+        if (params != null) {
+            // only how the ability reads: the copy has the card's own, the game may have made its own for an alternative cost
+            params.keySet().removeAll(java.util.Arrays.asList("CostDesc", "PrecostDesc", "AfterDescription"));
+        }
+        final StringBuilder sb = new StringBuilder(params == null ? "-" : params.toString());
         if (t instanceof SpellAbility) {
             // what is paid and what follows are built from the script, but can differ in the copy
             final SpellAbility sa = (SpellAbility) t;
@@ -406,6 +412,25 @@ public final class CopyEquivalence {
     }
 
     // ---------------------------------------------------------------------------------------------- stack and combat
+
+    // the delayed triggers that wait for their event, by what they are and what they remember
+    private static String delayedTriggers(final Game game, final Labels labels) {
+        final List<String> list = new ArrayList<>();
+        for (final forge.game.trigger.Trigger t : game.getTriggerHandler().getPendingDelayedTriggers()) {
+            final List<String> remembered = new ArrayList<>();
+            for (final Object o : t.getTriggerRemembered()) {
+                // by name: a card the game no longer has (a token that was sacrificed) is a detached copy, which has no original to be labelled by
+                remembered.add(o instanceof Card ? ((Card) o).getName() : o instanceof Player ? labels.player((Player) o) : String.valueOf(o));
+            }
+            Collections.sort(remembered);
+            final SpellAbility spawning = t.getSpawningAbility();
+            list.add(t.getHostCard().getName() + " " + t.getMode() + " " + t.getParam("TriggerDescription")
+                    + " remembers=" + remembered + " by " + (spawning == null ? "-" : labels.player(spawning.getActivatingPlayer()))
+                    + " thisTurn=" + t.hasParam("ThisTurn"));
+        }
+        Collections.sort(list);
+        return list.toString();
+    }
 
     private static String stack(final Game game, final Labels labels) {
         final List<String> list = new ArrayList<>();

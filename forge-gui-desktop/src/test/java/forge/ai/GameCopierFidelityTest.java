@@ -252,6 +252,46 @@ public class GameCopierFidelityTest extends AITest {
     }
 
     @Test
+    public void aDelayedTriggerThatAnEffectSetUpIsInTheCopyAndGoesOffThere() {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        final Player opp = game.getPlayers().get(0);
+        for (int i = 0; i < 5; i++) {
+            addCard("Mountain", ai);
+        }
+        final Card dinosaur = addCard("Gigantosaurus", opp);
+        // "when that creature dies this turn, exile all cards from its controller's graveyard"
+        final Card burnAway = addCardToZone("Burn Away", ai, ZoneType.Hand);
+        final SpellAbility cast = burnAway.getFirstSpellAbility();
+        cast.setActivatingPlayer(ai);
+        cast.getTargets().add(dinosaur);
+        AssertJUnit.assertTrue(ComputerUtil.playStack(cast, ai, game));
+        game.getStack().resolveStack();
+        AssertJUnit.assertEquals("setup: the delayed trigger waits", 1, game.getTriggerHandler().getPendingDelayedTriggers().size());
+        AssertJUnit.assertTrue("setup: the dinosaur survived", dinosaur.isInPlay());
+
+        final GameCopier copier = new GameCopier(game);
+        final Game copy = copier.makeCopy();
+        AssertJUnit.assertFalse(copier.getIssues().toString(), copier.getIssues().contains("unsupported-delayed-trigger"));
+        AssertJUnit.assertNull(FlatMonteCarloPicker.unsoundCopy(copier));
+        final List<String> differences = CopyEquivalence.diff(game, copy, copier);
+        AssertJUnit.assertEquals(differences.toString(), 0, differences.size());
+
+        final Card copyDinosaur = copier.find(dinosaur);
+        final Trigger waiting = copy.getTriggerHandler().getPendingDelayedTriggers().get(0);
+        AssertJUnit.assertSame("it remembers the copy's creature", copyDinosaur, waiting.getTriggerRemembered().get(0));
+
+        // it goes off in the copy: the creature dies and the graveyard of its controller is exiled
+        copy.getAction().moveToGraveyard(copyDinosaur, null);
+        copy.getTriggerHandler().runWaitingTriggers();
+        copy.getStack().addAllTriggeredAbilitiesToStack();
+        copy.getStack().resolveStack();
+        AssertJUnit.assertEquals("its controller's graveyard was exiled in the copy", 0, copy.getPlayers().get(0).getCardsIn(ZoneType.Graveyard).size());
+        AssertJUnit.assertEquals("and the trigger is used up", 0, copy.getTriggerHandler().getPendingDelayedTriggers().size());
+        AssertJUnit.assertEquals("the game itself is untouched", 1, game.getTriggerHandler().getPendingDelayedTriggers().size());
+    }
+
+    @Test
     public void aCreatureThatHasDealtDamageKeepsThatInTheCopy() {
         final Game game = initAndCreateGame();
         final Player ai = game.getPlayers().get(1);

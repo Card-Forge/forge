@@ -222,12 +222,6 @@ public class GameCopier {
         }
         newGame.getTriggerHandler().clearSuppression(TriggerType.ChangesZone);
 
-        // a delayed trigger ("exile it at the beginning of the next end step") waits in the game's trigger handler and is
-        // not copied: the copy would never run it
-        for (final Trigger delayed : origGame.getTriggerHandler().getPendingDelayedTriggers()) {
-            issue("unsupported-delayed-trigger", delayed.getHostCard() + ": " + delayed.getParam("TriggerDescription"));
-        }
-
         for (Map.Entry<Card, Card> entry : cardMap.entrySet()) {
             Card origCard = entry.getKey();
             Card c = entry.getValue();
@@ -294,6 +288,10 @@ public class GameCopier {
             newGame.getPhaseHandler().setCombat(new Combat(origPhaseHandler.getCombat(), gameObjectMap));
         }
 
+        // the cards that stack entries and delayed triggers need and the game no longer has are copied once, for both
+        stackDetached.clear();
+        copyDelayedTriggers(origGame, newGame, gameObjectMap);
+
         if (copyStack) {
             // The stack goes in before the state-based actions run: a saga on its last chapter, a battle with no defense left
             // and a dungeon in its last room are kept by an ability of their own that is on the stack, and without it on
@@ -325,8 +323,58 @@ public class GameCopier {
         return newGame;
     }
 
+    /**
+     * A delayed trigger ("exile it at the beginning of the next end step") waits in the game's trigger handler: each one is
+     * copied to the new game's, with what it remembers mapped. One that cannot be copied is named as an issue, and a rollout
+     * declines.
+     */
+    private void copyDelayedTriggers(Game origGame, Game newGame, IEntityMap map) {
+        origGame.getTriggerHandler().copyDelayedTriggersTo(newGame.getTriggerHandler(), t -> {
+            final Trigger copy = copyDelayedTrigger(t, map, newGame);
+            if (copy == null) {
+                issue("unsupported-delayed-trigger", t.getHostCard() + ": " + t.getParam("TriggerDescription") + " (" + stackFailure + ")");
+            }
+            return copy;
+        }, p -> map.map(p));
+    }
+
+    /**
+     * The copy of a delayed trigger for the new game: the trigger as the game made it ("spawned" by the ability that set it up,
+     * with the objects it remembers), its host and players mapped. Null when that cannot be done faithfully.
+     */
+    private Trigger copyDelayedTrigger(final Trigger orig, final IEntityMap map, final Game newGame) {
+        try {
+            final SpellAbility spawning = orig.getSpawningAbility();
+            if (spawning == null) {
+                return failTrigger("no spawning ability");
+            }
+            final Card newHost = mapOrDetach(orig.getHostCard(), map, newGame);
+            final Trigger copy = orig.copy(newHost, true);
+            final List<Object> remembered = new ArrayList<>();
+            for (final Object o : orig.getTriggerRemembered()) {
+                remembered.add(mapTriggeringObject(o, map, newGame));
+            }
+            copy.setTriggerRemembered(remembered);
+            final Player activator = spawning.getActivatingPlayer() == null ? null : map.map(spawning.getActivatingPlayer());
+            final SpellAbility newSpawning = spawning.copy(newHost, activator, true);
+            copy.setSpawningAbility(newSpawning);
+            final SpellAbility overriding = copy.getOverridingAbility();
+            if (overriding != null) {
+                final Player overridingActivator = orig.getOverridingAbility().getActivatingPlayer();
+                overriding.setActivatingPlayer(overridingActivator == null ? null : map.map(overridingActivator));
+            }
+            return copy;
+        } catch (final RuntimeException e) {
+            return failTrigger(String.valueOf(e));
+        }
+    }
+
+    private Trigger failTrigger(final String reason) {
+        stackFailure = reason;
+        return null;
+    }
+
     private void copyStack(Game origGame, Game newGame, IEntityMap map) {
-        stackDetached.clear();
         // The stack is listed from the top; copy it from the bottom up, because a spell that targets another spell
         // (a counterspell) can only be pointed at the copy of that spell once the copy exists.
         final List<SpellAbilityStackInstance> entries = new ArrayList<>();
@@ -988,6 +1036,13 @@ public class GameCopier {
                 newCard.setOwner(newOwner);
             } else {
                 newCard = CardFactory.getCard(c.getPaperCard(), newOwner, c.getId(), newGame);
+                // what the game stored in the card's SVars while it was in play (Desert Were-Worm's switch for its extra combat)
+                // is not in the script it was made from
+                for (final Map.Entry<String, String> e : c.getSVars().entrySet()) {
+                    if (!e.getValue().equals(newCard.getSVar(e.getKey()))) {
+                        newCard.setSVar(e.getKey(), e.getValue());
+                    }
+                }
             }
             newCard.setCommander(c.isCommander());
             return newCard;
@@ -1346,12 +1401,21 @@ public class GameCopier {
             }
             final Card newHost = mapOrDetach(origWrapped.getHostCard(), map, newGame);
             Trigger newTrigger = null;
-            for (final Trigger t : newHost.getTriggers()) {
-                if (t.getMode() == origTrigger.getMode() && t.getMapParams().equals(origTrigger.getMapParams())) {
-                    if (newTrigger != null) {
-                        return failStack("several triggers alike");
+            if (origTrigger.getSpawningAbility() != null) {
+                // a delayed trigger that went off: the card has no such trigger, it is copied as the game made it
+                newTrigger = copyDelayedTrigger(origTrigger, map, newGame);
+                if (newTrigger == null) {
+                    return failStack("delayed trigger: " + stackFailure);
+                }
+            }
+            if (newTrigger == null) {
+                for (final Trigger t : newHost.getTriggers()) {
+                    if (t.getMode() == origTrigger.getMode() && t.getMapParams().equals(origTrigger.getMapParams())) {
+                        if (newTrigger != null) {
+                            return failStack("several triggers alike");
+                        }
+                        newTrigger = t;
                     }
-                    newTrigger = t;
                 }
             }
             if (newTrigger == null) {
@@ -1360,12 +1424,6 @@ public class GameCopier {
             }
             if (newTrigger.ensureAbility() == null) {
                 return failStack("trigger without ability");
-            }
-            if (origTrigger.getSpawningAbility() != null) {
-                return failStack("spawned by an ability");
-            }
-            if (origTrigger.getTriggerRemembered() != null && !origTrigger.getTriggerRemembered().isEmpty()) {
-                return failStack("delayed trigger");
             }
             final Player activator = map.map(origInner.getActivatingPlayer());
             final SpellAbility inner = newTrigger.ensureAbility().copy(newHost, activator, false, true);
