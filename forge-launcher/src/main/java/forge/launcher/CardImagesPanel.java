@@ -96,15 +96,15 @@ public final class CardImagesPanel extends JPanel {
 
     private enum Task { NONE, LOADING, INDEX, IMAGES }
 
-    private record Choice(String name, Predicate<PaperCard> cards) {
+    private record Choice(String name, Predicate<PaperCard> cards, Predicate<CardEdition> editions) {
         @Override
         public String toString() {
             return name;
         }
     }
 
-    private static final Choice OTHER_FORMATS = new Choice("Other formats...", null);
-    private static final Choice CHOOSE_SETS = new Choice("Choose sets...", null);
+    private static final Choice OTHER_FORMATS = new Choice("Other formats...", null, null);
+    private static final Choice CHOOSE_SETS = new Choice("Choose sets...", null, null);
 
     private final Path installDir;
     private final Consumer<String> status;
@@ -141,6 +141,8 @@ public final class CardImagesPanel extends JPanel {
     private Choice picked;
     private final JTextField search = PickDialog.searchField(this::searchChanged);
     private final Timer searchPause = new Timer(200, e -> recount(Map.of(), null));
+    private final JCheckBox includeTokens = new JCheckBox("Include token images");
+    private final JCheckBox overwrite = new JCheckBox("Overwrite existing images");
     private final JProgressBar savedBar = LauncherFrame.accentBar();
     private final JLabel savedText = new JLabel(" ");
     private final JLabel detail = LauncherFrame.formLabel(" ");
@@ -168,8 +170,16 @@ public final class CardImagesPanel extends JPanel {
         choices.setEnabled(false);
         choices.setMaximumRowCount(20);
         // a fixed width, since a long set name would push the search field out of view
-        choices.setPrototypeDisplayValue(new Choice("m".repeat(16), null));
+        choices.setPrototypeDisplayValue(new Choice("m".repeat(16), null, null));
         choices.setRenderer(separatePickers(choices.getRenderer()));
+        JPanel options = LauncherFrame.clear(new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0)));
+        option(includeTokens, "Also download the token images belonging to the sets of the chosen cards.");
+        option(overwrite, "Download images that are already saved again and replace them.");
+        includeTokens.addActionListener(e -> recount(Map.of(), null));
+        overwrite.addActionListener(e -> refresh());
+        options.add(includeTokens);
+        options.add(Box.createHorizontalStrut(14));
+        options.add(overwrite);
         savedBar.setPreferredSize(new Dimension(0, 12));
         indexBar.setPreferredSize(new Dimension(0, 12));
         savedText.setFont(savedText.getFont().deriveFont(Font.BOLD));
@@ -178,7 +188,7 @@ public final class CardImagesPanel extends JPanel {
         saved.add(savedButton, BorderLayout.EAST);
         JPanel images = LauncherFrame.clear(new JPanel(new BorderLayout(0, 14)));
         images.setBorder(BorderFactory.createEmptyBorder(24, 2, 0, 2));
-        images.add(choose, BorderLayout.NORTH);
+        images.add(column(choose, options), BorderLayout.NORTH);
         images.add(savedBar, BorderLayout.CENTER);
         images.add(saved, BorderLayout.SOUTH);
 
@@ -212,10 +222,10 @@ public final class CardImagesPanel extends JPanel {
             });
             Set<PaperCard> inDecks = cardsInDecks();
             SwingUtilities.invokeLater(() -> {
-                choices.addItem(new Choice("Cards in my decks", inDecks::contains));
-                choices.addItem(new Choice("All cards", card -> true));
+                choices.addItem(new Choice("Cards in my decks", inDecks::contains, edition -> false));
+                choices.addItem(new Choice("All cards", card -> true, edition -> true));
                 for (GameFormat format : FModel.getFormats().getFilterList()) {
-                    choices.addItem(new Choice(format.getName(), format.getFilterRules()));
+                    choices.addItem(new Choice(format.getName(), format.getFilterRules(), edition -> format.isSetLegal(edition.getCode())));
                 }
                 choices.addItem(OTHER_FORMATS);
                 choices.addItem(CHOOSE_SETS);
@@ -253,6 +263,8 @@ public final class CardImagesPanel extends JPanel {
             case "preventSystemSleep":
                 OperatingSystem.preventSystemSleep((boolean) args[0]);
                 return null;
+            case "clearImageCache":
+                return null; // asked for after an overwrite run; this tab draws no card images
             default:
                 throw new UnsupportedOperationException(method.getName());
         }
@@ -277,10 +289,12 @@ public final class CardImagesPanel extends JPanel {
         }
         if (choice == OTHER_FORMATS) {
             pick("Other formats", "format", otherFormats(), GameFormat::getName,
-                    formats -> IterableUtil.or(formats.stream().map(GameFormat::getFilterRules).toList()));
+                    formats -> IterableUtil.or(formats.stream().map(GameFormat::getFilterRules).toList()),
+                    formats -> edition -> formats.stream().anyMatch(format -> format.isSetLegal(edition.getCode())));
         } else if (choice == CHOOSE_SETS) {
             pick("Choose sets", "set", sets(), CardEdition::toString,
-                    sets -> new GameFormat(null, sets.stream().map(CardEdition::getCode).toList(), null).getFilterPrinted());
+                    sets -> new GameFormat(null, sets.stream().map(CardEdition::getCode).toList(), null).getFilterPrinted(),
+                    sets -> sets::contains);
         } else {
             chosen = choice;
             recount(Map.of(), null);
@@ -288,7 +302,7 @@ public final class CardImagesPanel extends JPanel {
     }
 
     private <T> void pick(String title, String noun, Map<String, List<T>> groups, Function<T, String> name,
-                          Function<List<T>, Predicate<PaperCard>> cards) {
+                          Function<List<T>, Predicate<PaperCard>> cards, Function<List<T>, Predicate<CardEdition>> editions) {
         List<T> picks = PickDialog.show(this, title, noun, groups, name);
         if (picks.isEmpty()) {
             choices.setSelectedItem(chosen);
@@ -297,7 +311,8 @@ public final class CardImagesPanel extends JPanel {
         if (picked != null) {
             choices.removeItem(picked);
         }
-        picked = new Choice(picks.size() == 1 ? name.apply(picks.get(0)) : number(picks.size()) + " " + noun + "s", cards.apply(picks));
+        picked = new Choice(picks.size() == 1 ? name.apply(picks.get(0)) : number(picks.size()) + " " + noun + "s",
+                cards.apply(picks), editions.apply(picks));
         choices.insertItemAt(picked, choices.getItemCount() - 2);
         choices.setSelectedItem(picked);
     }
@@ -327,6 +342,11 @@ public final class CardImagesPanel extends JPanel {
         return chosen.cards().and(SFilterUtil.buildTextFilter(search.getText(), false, true, true, true, false));
     }
 
+    /** The chosen editions that have tokens but no cards. A search names cards, so it leaves these out. */
+    private Predicate<CardEdition> chosenEditions() {
+        return search.getText().isBlank() ? chosen.editions() : edition -> false;
+    }
+
     private void searchChanged() {
         // no download can start from the old count
         counting++;
@@ -352,6 +372,8 @@ public final class CardImagesPanel extends JPanel {
     private void recount(Map<String, Failure> failed, String error) {
         int current = ++counting;
         Predicate<PaperCard> cards = chosenCards();
+        Predicate<CardEdition> editions = chosenEditions();
+        boolean tokens = includeTokens.isSelected();
         failedCards = failed;
         saveError = error;
         count = null;
@@ -361,7 +383,7 @@ public final class CardImagesPanel extends JPanel {
                 return;
             }
             try {
-                Count counted = GuiDownloadFilteredCardImages.count(cards);
+                Count counted = GuiDownloadFilteredCardImages.count(cards, editions, tokens);
                 SwingUtilities.invokeLater(() -> {
                     if (current == counting) {
                         count = counted;
@@ -497,19 +519,21 @@ public final class CardImagesPanel extends JPanel {
     }
 
     private void saveImages() {
-        download = new GuiDownloadFilteredCardImages(chosenCards()) {
+        download = new GuiDownloadFilteredCardImages(chosenCards(), chosenEditions(), includeTokens.isSelected(), overwrite.isSelected()) {
             @Override
             protected void reportStatus(String message) {
                 SwingUtilities.invokeLater(() -> detail.setText(message));
             }
         };
+        // an overwrite run downloads the saved images again, so its bar starts from none
+        Count before = overwrite.isSelected() ? new Count(count.total(), 0) : count;
         failedCards = Map.of();
         begin(Task.IMAGES, "Saving card images");
         detail.setText("Finding what to download");
         worker.execute(() -> {
             String error = null;
             try {
-                download.run(new SaveProgress(count));
+                download.run(new SaveProgress(before));
             } catch (Exception | Error e) {
                 e.printStackTrace();
                 error = LauncherFrame.rootMessage(e);
@@ -525,7 +549,7 @@ public final class CardImagesPanel extends JPanel {
         });
     }
 
-    /** Continues the bar from the images that were saved before the download. */
+    /** Continues the bar from the images that count as saved when the download starts. */
     private final class SaveProgress implements IProgressBar {
         private final Count before;
         private int maximum;
@@ -579,6 +603,8 @@ public final class CardImagesPanel extends JPanel {
 
         choices.setEnabled(idle);
         search.setEnabled(idle);
+        includeTokens.setEnabled(idle);
+        overwrite.setEnabled(idle);
         failures.setRowCount(0);
         failedCards.forEach((card, failure) -> failures.addRow(new Object[]{card, reason(failure)}));
         failuresBox.setVisible(!failedCards.isEmpty());
@@ -595,7 +621,7 @@ public final class CardImagesPanel extends JPanel {
             savedButton.add(button("Download", hasIndex, false, this::saveImages));
         } else {
             showSaved(count);
-            int left = count.total() - count.saved();
+            int left = overwrite.isSelected() ? count.total() : count.total() - count.saved();
             detail.setText(saveError != null ? "Could not download the images: " + saveError
                     : left == 0 ? " " : failedCards.isEmpty() ? number(left) + " to download, about " + size(left)
                     : "Could not download " + (failedCards.size() == 1 ? "1 image" : number(failedCards.size()) + " images"));
@@ -721,6 +747,13 @@ public final class CardImagesPanel extends JPanel {
             action.run();
         });
         return button;
+    }
+
+    private static void option(JCheckBox box, String tip) {
+        box.setOpaque(false);
+        box.setBorder(BorderFactory.createEmptyBorder());
+        box.setToolTipText(tip);
+        box.setEnabled(false);
     }
 
     private static JLabel heading(String text) {
