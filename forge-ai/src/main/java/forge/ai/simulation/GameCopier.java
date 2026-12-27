@@ -294,7 +294,14 @@ public class GameCopier {
             newGame.getPhaseHandler().setCombat(new Combat(origPhaseHandler.getCombat(), gameObjectMap));
         }
 
-        newGame.getAction().checkStateEffects(true); //ensure state based effects and triggers are updated
+        if (copyStack) {
+            // The stack goes in before the state-based actions run: a saga on its last chapter, a battle with no defense left
+            // and a dungeon in its last room are kept by an ability of their own that is on the stack, and without it on
+            // the stack they are put away in the copy.
+            newGame.getAction().checkStaticAbilities();
+        } else {
+            newGame.getAction().checkStateEffects(true); //ensure state based effects and triggers are updated
+        }
         newGame.getTriggerHandler().resetActiveTriggers();
 
         // The combat was copied while continuous effects were still undone, so a card that is not a creature right now
@@ -303,8 +310,11 @@ public class GameCopier {
             newGame.getPhaseHandler().getCombat().refreshAttackConstraints();
         }
 
-        if (copyStack)
+        if (copyStack) {
             copyStack(origGame, newGame, gameObjectMap);
+            newGame.getAction().checkStateEffects(true); // ensure state based effects and triggers are updated
+            newGame.getTriggerHandler().resetActiveTriggers();
+        }
 
         copySpellsCastThisTurn(newGame);
 

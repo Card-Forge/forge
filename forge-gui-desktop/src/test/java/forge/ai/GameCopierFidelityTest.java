@@ -378,6 +378,35 @@ public class GameCopierFidelityTest extends AITest {
     }
 
     @Test
+    public void aSagaOnItsLastChapterIsKeptByItsChapterAbilityOnTheStackInTheCopy() {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        final Card saga = addCard("History of Benalia", ai);
+        saga.addCounterInternal(CounterType.getType("LORE"), 3, ai, false, null, null);
+        Trigger chapterThree = null;
+        for (final Trigger t : saga.getTriggers()) {
+            if (t.isChapter() && t.getChapter() == 3) {
+                chapterThree = t;
+            }
+        }
+        AssertJUnit.assertNotNull("setup: the third chapter", chapterThree);
+        final SpellAbility inner = chapterThree.ensureAbility().copy(saga, ai, false, true);
+        inner.setTrigger(chapterThree);
+        inner.setActivatingPlayer(ai);
+        final WrappedAbility wrapped = new WrappedAbility(chapterThree, inner, ai);
+        wrapped.setActivatingPlayer(ai);
+        game.getStack().add(wrapped);
+        game.getAction().checkStateEffects(true);
+        AssertJUnit.assertTrue("setup: the game keeps it", saga.isInZone(ZoneType.Battlefield));
+
+        final GameCopier copier = new GameCopier(game).withStack(true);
+        final Game copy = copier.makeCopy();
+        AssertJUnit.assertTrue(copier.getIssues().toString(), copier.getIssues().isEmpty());
+        AssertJUnit.assertEquals("its chapter ability is on the copy's stack", 1, copy.getStack().size());
+        AssertJUnit.assertTrue("and the saga is still in play", copier.find(saga).isInZone(ZoneType.Battlefield));
+    }
+
+    @Test
     public void aTriggerThatTheCardDoesNotHaveIsReportedUnsupportedOnTheStack() {
         final Game game = initAndCreateGame();
         final Player ai = game.getPlayers().get(1);

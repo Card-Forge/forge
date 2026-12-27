@@ -95,7 +95,7 @@ public final class SimAudit {
             }
             int frames = 0;
             for (final StackTraceElement frame : t.getStackTrace()) {
-                if (frame.getClassName().startsWith("forge.") && frames++ < 4) {
+                if (frame.getClassName().startsWith("forge.") && frames++ < 16) {
                     where.append(frames == 1 ? " at " : " < ").append(frame.getClassName().substring(frame.getClassName().lastIndexOf('.') + 1))
                             .append('.').append(frame.getMethodName()).append(':').append(frame.getLineNumber());
                 }
@@ -116,7 +116,7 @@ public final class SimAudit {
         }
         int frames = 0;
         for (final StackTraceElement frame : t.getStackTrace()) {
-            if (frame.getClassName().startsWith("forge.") && frames++ < 6) {
+            if (frame.getClassName().startsWith("forge.") && frames++ < 12) {
                 where.append(frames == 1 ? " at " : " < ").append(frame.getClassName().substring(frame.getClassName().lastIndexOf('.') + 1))
                         .append('.').append(frame.getMethodName()).append(':').append(frame.getLineNumber());
             }
