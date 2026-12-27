@@ -62,6 +62,10 @@ public class AlterAttributeEffect extends SpellAbilityEffect {
                 boolean altered = false;
 
                 switch (attr.trim()) {
+                    case "Dives":
+                    case "Diving":
+                        altered = gameCard.setDiving(activate);
+                        break;
                     case "Harnessed":
                         altered = gameCard.setHarnessed(activate);
                         break;
