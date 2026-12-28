@@ -45,6 +45,8 @@ public final class CampaignSession {
 
         DeckWorkspace decks();
 
+        WebGuiBase ui();
+
         String playerName();
 
         int avatarIndex();
@@ -77,6 +79,16 @@ public final class CampaignSession {
         }
 
         @Override
+        public Session session() {
+            return session;
+        }
+
+        @Override
+        public void show() {
+            CampaignSession.this.show();
+        }
+
+        @Override
         public DeckWorkspace decks() {
             return session.decks();
         }
@@ -104,8 +116,10 @@ public final class CampaignSession {
                 }
                 // The game names its winner by this name. The board finds the seat by the session's player name
                 prepared.human().getPlayer().setName(session.playerName());
-                prepared.human().getPlayer().setAvatarIndex(session.avatarIndex());
-                prepared.human().getPlayer().setSleeveIndex(NetplaySeat.storedIndex(FPref.UI_SLEEVES, 0));
+                if (!campaign.keepsLooks()) {
+                    prepared.human().getPlayer().setAvatarIndex(session.avatarIndex());
+                    prepared.human().getPlayer().setSleeveIndex(NetplaySeat.storedIndex(FPref.UI_SLEEVES, 0));
+                }
                 final NetplaySeat local = session.local();
                 local.openAlone(session.playerName(), gui).startPrepared(prepared, local.webSeat());
             }, failed, game -> run(() -> {
@@ -169,7 +183,7 @@ public final class CampaignSession {
                 if (now instanceof InCampaign c) {
                     if (c.save() != null) {
                         s.open(c.mode(), null);
-                    } else {
+                    } else if (s.modes.get(c.mode()).mayLeave()) {
                         s.session.move(now, new Menu());
                     }
                 }
@@ -219,6 +233,9 @@ public final class CampaignSession {
 
     /** A deck command. The campaigns take it when it is about their own cards or was made on their pages. Returns whether they took it. */
     public boolean deckCommand(final BrowserChannel channel, final Record command) {
+        if (session.stage() instanceof InCampaign c && modes.get(c.mode()).deckCommand(channel, command, host)) {
+            return true;
+        }
         if (command instanceof CatalogueQuery q && q.source() != null) {
             // A campaign's own cards, which do not need an open deck
             inOpen((s, ch, campaign, c) -> send(ch, campaign.cards(q))).run(this, channel, command);
@@ -239,19 +256,32 @@ public final class CampaignSession {
     /** The browser reconnected at stage now, so what a campaign shows there is sent to it again. */
     public void reconnected(final BrowserChannel channel, final Stage now) {
         if (now instanceof Playing p && p.back() instanceof InCampaign c) {
+            modes.get(c.mode()).browserHere(true);
             send(channel, modes.get(c.mode()).result());
         } else if (now instanceof InCampaign) {
             run(this::show);
         }
     }
 
-    /** The player left the match that was started from back. */
-    public void left(final Playing from, final InCampaign back) {
+    /** The browser went away while at stage now. */
+    public void disconnected(final Stage now) {
+        if ((now instanceof Playing p ? p.back() : now) instanceof InCampaign c) {
+            modes.get(c.mode()).browserHere(false);
+        }
+    }
+
+    /** The player is leaving the match that was started from back, and its table is still open. */
+    public void leavingMatch(final InCampaign back) {
+        modes.get(back.mode()).leavingMatch();
+    }
+
+    /** The player left the match that was started from back. choice is the result's button that was pressed, or null. */
+    public void left(final Playing from, final InCampaign back, final String choice) {
         // Queued after the last game's result, so the campaign records the game before it is told the match was left
         final Campaign campaign = modes.get(back.mode());
         run(() -> {
             if (session.stage() == from) {
-                campaign.left();
+                campaign.left(choice);
                 if (session.move(from, back) && session.browser() != null) {
                     show();
                 }
@@ -266,7 +296,10 @@ public final class CampaignSession {
         }
         final Campaign campaign = modes.get(c.mode());
         if (c.save() == null) {
-            session.tell(campaign.saves());
+            final Record saves = campaign.saves();
+            if (saves != null) {
+                session.tell(saves);
+            }
         } else {
             campaign.page().forEach(session::tell);
             final Reward pending = campaign.reward();
@@ -283,11 +316,20 @@ public final class CampaignSession {
         if (campaign == null || !(from instanceof Menu || from instanceof InCampaign)) {
             return;
         }
-        // A deck from the campaign being left can no longer be built
-        session.decks().closeCollectionDeck(session.browser());
-        if (session.move(from, new InCampaign(mode, save == null ? null : campaign.open(save)))) {
-            show();
+        if (from instanceof InCampaign c && !modes.get(c.mode()).mayLeave()) {
+            return;
         }
+        campaign.opening(save, host, () -> {
+            // The mode may have kept this until the player had gone elsewhere
+            if (session.stage() != from) {
+                return;
+            }
+            // A deck from the campaign being left can no longer be built
+            session.decks().closeCollectionDeck(session.browser());
+            if (session.move(from, new InCampaign(mode, save == null ? null : campaign.open(save)))) {
+                show();
+            }
+        });
     }
 
     /** Applies a change from the menu of a saved game in the saves list. change returns why it could not be made, or null. */
@@ -297,7 +339,7 @@ public final class CampaignSession {
         }
         final Campaign campaign = modes.get(c.mode());
         final String problem = change.apply(campaign);
-        channel.send(campaign.saves());
+        send(channel, campaign.saves());
         // The hello clears an error left by an earlier change, so the problem is sent after it
         channel.send(session.hello());
         if (problem != null) {

@@ -72,8 +72,8 @@ body:has(#zoom.over-hand.placed:not([hidden], .settling)) #hand .card:hover { op
 /* These cards come first in the hand, and a gap sets them apart from the cards in it */
 #hand .card.elsewhere + .card:not(.elsewhere) { margin-left: calc(var(--step, 0px) + 28px); }
 /* Light rising from an edge just outside the card (index.html's rise filters). The box reaches past the card, because the light stops at the box */
-#hand .card.elsewhere .halo { inset: -30px; filter: url(#rise-a); }
-#hand .card.elsewhere .halo::before { content: ''; position: absolute; inset: 28.5px; border: 1.5px solid color-mix(in srgb, var(--rise) 65%, #fff);
+.rise, #hand .card.elsewhere .halo { inset: -30px; filter: url(#rise-a); }
+.rise::before, #hand .card.elsewhere .halo::before { content: ''; position: absolute; inset: 28.5px; border: 1.5px solid color-mix(in srgb, var(--rise) 65%, #fff);
   border-radius: calc(var(--radius, 6px) + 1.5px); }
 /* Three copies of the filter start at different points in the loop, so neighbouring cards never move in step */
 #hand .card.elsewhere:nth-child(3n+2) .halo { filter: url(#rise-b); }

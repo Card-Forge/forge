@@ -5,6 +5,7 @@ import { createModel, applyState, cardMenu, concedingEndsGame, isLocal, oldestRe
 // The campaigns and their modes. A build without a mode removes its line
 import './campaign/register';
 import './planarconquest/register';
+import './rogue/register';
 import { campaigns } from './campaigns';
 import { asked, createActions, type Actions } from './actions';
 import { changeUi, initUi, resetMatchUi, transition, ui } from './ui';
@@ -33,6 +34,7 @@ import { behindItsBoard, passingFor } from './match/pauserules';
 import { createPacer } from './match/pacer';
 import { setVersion } from './links';
 import { goBack } from './header';
+import { pressScene } from './hooks';
 import { applyAudioSettings, playMusic, playSound } from './audio';
 import { rememberStops, restoreStops } from './match/stopmemory';
 import { byId, isTyping, relayout, saveText } from './dom';
@@ -185,6 +187,9 @@ document.addEventListener('keydown', e => {
   runKey(command);
 });
 
+/** Whether a dialog, menu or popup lies over the page. */
+const covered = (): boolean => !!document.querySelector('.backdrop, .rg-dialog, [role=menu], .popup');
+
 function runKey(command: KeyCommand): void {
   switch (command) {
     case 'closeOptions': changeUi(u => { u.optionsOpen = false; }); break;
@@ -221,7 +226,8 @@ function runKey(command: KeyCommand): void {
     case 'closeImporter': changeUi(u => { u.importer = null; }); break;
     case 'closeBrowse': changeUi(u => { u.browse = null; }); break;
     // An open dialog or popup hears the same press and closes itself, so the page stays where it is
-    case 'back': if (!ui.volumeOpen && !document.querySelector('.backdrop, [role=menu], .popup')) goBack(); break;
+    case 'back': if (!ui.volumeOpen && !covered()) goBack(); break;
+    case 'continueScene': if (!covered()) pressScene(null); break;
     case 'editorUndo': actions.editorUndo(); break;
     case 'declineHostChoice': if (model.hostChoice) actions.answerHostChoice(model.hostChoice.id, []); break;
     case 'ok': pressPromptButton('ok'); actions.ok(); break;
@@ -251,6 +257,7 @@ function runKey(command: KeyCommand): void {
     default: {
       const menu = cardMenu(model);
       if (menu && command.startsWith('pickCardMenu')) actions.answer(menu.id, [Number(command.slice(-1)) - 1]);
+      if (command.startsWith('pickChoice') && !covered()) pressScene(Number(command.slice(-1)) - 1);
     }
   }
 }
@@ -512,12 +519,15 @@ function draw(): void {
   const enteringMatch = under === 'match' && shownUnder !== 'match';
   shownUnder = under;
   byId('editor').hidden = page !== 'editor';
+  // A Rogue Commander run's deck is drawn in the run's Deck tab, so the run's page stays in use around it (rogue.css places it)
+  const tabbed = page === 'editor' && !!model.editor?.removals;
+  document.documentElement.toggleAttribute('data-editor-tab', tabbed);
   for (const id of ['menu', 'lobby', 'limited', 'drafting', 'campaign', 'match']) {
     const el = byId(id);
     // A phone's editor hides the page under it, and the page that started a match stays drawn until the board is on screen (match/matchentry.ts)
-    el.hidden = (id !== (under === 'name' ? 'menu' : under) || (page === 'editor' && isPortrait())) && !el.classList.contains('to-match');
+    el.hidden = (id !== (under === 'name' ? 'menu' : under) || (page === 'editor' && isPortrait() && !tabbed)) && !el.classList.contains('to-match');
     // On a desktop the page under the editor stays visible but cannot be used
-    el.inert = page === 'editor';
+    el.inert = page === 'editor' && !tabbed;
   }
   matchHistory(page === 'match');
   void keepAwake(page === 'match' && !model.gameOver);

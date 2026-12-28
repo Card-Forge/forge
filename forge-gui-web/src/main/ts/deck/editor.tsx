@@ -20,8 +20,9 @@ import { deckFormats, FormatMenu, gameOf, groupsOf, isCardPool, type FormatStatu
 import { Backdrop, Dropdown } from '../dialog';
 import { ICONS, Icon } from '../icons';
 import { showNotice } from '../notices';
+import { RemovalBar, heldMarks, settled, toggled, type Marks, type Removal } from './removals';
 
-/** A planar deck has one section, so there is nowhere to drag its cards to, and they have no menu. */
+/** A planar deck has one section, so there is nowhere to drag its cards to, and they have no menu. A run's deck loses cards only through its removal bar. */
 const noHandlers: CardHandlers = () => ({});
 
 export function Editor({ model, actions }: { model: Model; actions: Actions }) {
@@ -36,13 +37,21 @@ export function Editor({ model, actions }: { model: Model; actions: Actions }) {
   const [half, setHalf] = useState<'find' | 'deck'>('find');
   /** The non-main section the catalogue adds to, such as planes. Null means the main deck. */
   const [addingTo, setAddingTo] = useState<DeckSection | null>(null);
+  const [marks, setMarks] = useState<Marks>(new Map());
+  const [removal, setRemoval] = useState<Removal | null>(null);
+  useEffect(() => {
+    const next = settled(removal, state!);
+    if (next === removal) return;
+    if (next?.done) setMarks(new Map());
+    setRemoval(next);
+  }, [state]);
   // A list pasted outside a text field opens the importer with it, as a file dropped on the page does
   useEffect(() => {
     const pasted = (e: ClipboardEvent) => {
       const target = e.target as HTMLElement | null;
       const text = e.clipboardData?.getData('text') ?? '';
-      // The importer reads lists of cards for a main deck
-      if (target?.closest('input, textarea') || !text.trim() || (model.editor && isPlanar(model.editor))) return;
+      // The importer reads lists of cards for a main deck. A run's deck gains only basic lands, so it has no importer
+      if (target?.closest('input, textarea') || !text.trim() || (model.editor && (isPlanar(model.editor) || model.editor.removals))) return;
       e.preventDefault();
       changeUi(u => { u.importer = { from: 'editor', text }; });
     };
@@ -53,6 +62,9 @@ export function Editor({ model, actions }: { model: Model; actions: Actions }) {
     return null;
   }
   const planar = isPlanar(state);
+  // A Rogue Commander run's deck, whose removals cost the run's credits
+  const run = !!state.removals;
+  const chosen = run ? heldMarks(marks, state) : [];
   // The section chosen for the previous deck may not exist in this one
   const adding = planar ? 'Planes' : addingTo && state.sections.some(s => s.section === addingTo) ? addingTo : null;
   const dropped = (carried: Carried, v: Verdict) => {
@@ -103,45 +115,49 @@ export function Editor({ model, actions }: { model: Model; actions: Actions }) {
     }}><Icon d={icon} /><span>{label}</span></button>
   );
   // Shown in the header, and on a phone in the deck summary, next to the verdict it explains
-  const check = planar ? null : state.limited
+  const check = planar || run ? null : state.limited
     ? <span class="check-fixed">{state.format === 'CommanderDraft' ? state.check : t('lblWebEditorLimitedFixed')}</span>
     : state.collection ? <span class="check-fixed">{state.check}</span>
     : <CheckControl model={model} state={state} actions={actions} />;
+  const deckMenu = (
+    <div ref={nameMenu} class="menu-anchor name-menu">
+      <button class="deck-menu-button" aria-label={t('lblWebEditorDeckOptions')} title={t('lblWebEditorDeckOptions')}
+        aria-expanded={menu !== null} onClick={() => setMenu(menu ? null : 'menu')}><Icon d={ICONS.cog} /></button>
+      {/* On a phone the menu is a sheet over the page. A tap beside it closes it without reaching what is underneath */}
+      {menu !== null && <div class="menu-scrim" onClick={() => setMenu(null)} />}
+      {menu === 'menu' && (
+        <div class="deck-menu" role="menu">
+          {planar && item(ICONS.plus, t('lblWebLobbyNewPlanarDeck'), () => actions.openEditor({ newFormat: 'Planechase' }))}
+          {ownDeck && !planar && item(ICONS.plus, t('lblWebEditorNewDeck'), () => setMenu('new'), true)}
+          {ownDeck && (!planar || model.screen === 'setup') && item(ICONS.folder, t('lblWebEditorOpenAnother'), openAnother)}
+          {ownDeck && item(ICONS.copy, t('lblDuplicate'), () => actions.deckOp('duplicate'))}
+          {ownDeck && <hr />}
+          {!state.limited && !planar && !state.removals && item(ICONS.download, t('lblWebEditorImportList'), () => changeUi(u => { u.importer = { from: 'editor' }; }))}
+          {item(ICONS.copy, t('lblWebEditorCopyToClipboard'), copyDeck)}
+          {item(ICONS.upload, t('lblWebEditorExportDeckFile'), () => actions.deckOp('file'))}
+          {/* A deck opened as a copy, such as a precon or someone else's deck, has nothing of the player's to delete */}
+          {ownDeck && !state.copyOf && <hr />}
+          {ownDeck && !state.copyOf && item(ICONS.bin, t('lblWebEditorDeleteThisDeck'), () => setDialog('delete'), false, 'danger')}
+        </div>
+      )}
+      {menu === 'new' && (
+        <div class="deck-menu" role="menu">
+          <span class="menu-cap">{t('lblWebEditorNewDeckFor')}</span>
+          {deckFormats(model.formats).map(f => (
+            <button key={f.id} role="menuitem" onClick={() => { setMenu(null); actions.openEditor({ newFormat: gameOf(f) }); }}>{f.name}</button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
   return (
-    <div class="editor-page">
-      <PageHeader class="editor-head">
+    <div class={run ? 'editor-page rogue-deck' : 'editor-page'}>
+      {/* A run's deck is drawn in the run's Deck tab, whose bar shows its credits, so it has no header. Its menu sits by the deck's controls and Undo in its removal bar */}
+      {!run && <PageHeader class="editor-head">
         {state.collection && <span class="deck-owner">{state.collection} &rsaquo;</span>}
         <div class="deck-title">
           {ownDeck ? <NameField name={state.name} rename={actions.renameDeck} /> : <span class="deck-name-text">{state.name}</span>}
-          <div ref={nameMenu} class="menu-anchor name-menu">
-            <button class="deck-menu-button" aria-label={t('lblWebEditorDeckOptions')} title={t('lblWebEditorDeckOptions')}
-              aria-expanded={menu !== null} onClick={() => setMenu(menu ? null : 'menu')}><Icon d={ICONS.cog} /></button>
-            {/* On a phone the menu is a sheet over the page. A tap beside it closes it without reaching what is underneath */}
-            {menu !== null && <div class="menu-scrim" onClick={() => setMenu(null)} />}
-            {menu === 'menu' && (
-              <div class="deck-menu" role="menu">
-                {planar && item(ICONS.plus, t('lblWebLobbyNewPlanarDeck'), () => actions.openEditor({ newFormat: 'Planechase' }))}
-                {ownDeck && !planar && item(ICONS.plus, t('lblWebEditorNewDeck'), () => setMenu('new'), true)}
-                {ownDeck && (!planar || model.screen === 'setup') && item(ICONS.folder, t('lblWebEditorOpenAnother'), openAnother)}
-                {ownDeck && item(ICONS.copy, t('lblDuplicate'), () => actions.deckOp('duplicate'))}
-                {ownDeck && <hr />}
-                {!state.limited && !planar && item(ICONS.download, t('lblWebEditorImportList'), () => changeUi(u => { u.importer = { from: 'editor' }; }))}
-                {item(ICONS.copy, t('lblWebEditorCopyToClipboard'), copyDeck)}
-                {item(ICONS.upload, t('lblWebEditorExportDeckFile'), () => actions.deckOp('file'))}
-                {/* A deck opened as a copy, such as a precon or someone else's deck, has nothing of the player's to delete */}
-                {ownDeck && !state.copyOf && <hr />}
-                {ownDeck && !state.copyOf && item(ICONS.bin, t('lblWebEditorDeleteThisDeck'), () => setDialog('delete'), false, 'danger')}
-              </div>
-            )}
-            {menu === 'new' && (
-              <div class="deck-menu" role="menu">
-                <span class="menu-cap">{t('lblWebEditorNewDeckFor')}</span>
-                {deckFormats(model.formats).map(f => (
-                  <button key={f.id} role="menuitem" onClick={() => { setMenu(null); actions.openEditor({ newFormat: gameOf(f) }); }}>{f.name}</button>
-                ))}
-              </div>
-            )}
-          </div>
+          {deckMenu}
         </div>
         {check}
         <div class="head-right">
@@ -150,19 +166,31 @@ export function Editor({ model, actions }: { model: Model; actions: Actions }) {
           <HeadControls />
           <button class="primary" onClick={() => actions.closeEditor()}>{t('lblDone')}</button>
         </div>
-      </PageHeader>
-      <div class="editor-tabs" role="group">
+      </PageHeader>}
+      {!run && <div class="editor-tabs" role="group">
         <button aria-pressed={half === 'find'} onClick={() => setHalf('find')}>{t(planar ? 'lblWebPlanarFind' : 'lblWebEditorFindCards')}</button>
         <button aria-pressed={half === 'deck'} onClick={() => setHalf('deck')}>
           {t(planar ? 'lblPlanarDeck' : 'lblDeck')} <span class={state.verdict ? 'n no' : 'n'}>{state.verdict ? '! ' : ''}{planar ? planarCount(state) : state.stats.main}</span>
         </button>
-      </div>
-      <div class={`editor-shell${half === 'deck' ? ' deck' : ''}${planar ? ' planar' : ''}`}>
-        <Catalogue model={model} actions={actions} state={state} handlers={planar ? noHandlers : handlers} adding={adding} stopAdding={() => setAddingTo(null)} />
-        {planar ? <PlanarDeck actions={actions} state={state} /> : <DeckHalf actions={actions} state={state} handlers={handlers} check={check} adding={adding} addTo={section => {
-          setAddingTo(section);
-          if (section) setHalf('find');
-        }} />}
+      </div>}
+      <div class={`editor-shell${half === 'deck' || run ? ' deck' : ''}${planar ? ' planar' : ''}${run ? ' alone' : ''}`}>
+        {!run && <Catalogue model={model} actions={actions} state={state} handlers={planar ? noHandlers : handlers} adding={adding} stopAdding={() => setAddingTo(null)} />}
+        {planar ? <PlanarDeck actions={actions} state={state} /> : <DeckHalf actions={actions} state={state} handlers={run ? noHandlers : handlers} check={check} tools={run ? deckMenu : undefined}
+          adding={adding} marks={run ? new Map(chosen) : undefined} mark={card => {
+            setMarks(toggled(new Map(chosen), card));
+            setRemoval(null);
+          }} addTo={section => {
+            setAddingTo(section);
+            if (section) setHalf('find');
+          }} />}
+        {run && <RemovalBar state={state} chosen={chosen} removal={removal} clear={() => {
+            setMarks(new Map());
+            setRemoval(null);
+          }} undo={() => actions.editorUndo()}
+          remove={(n, cost) => {
+            setRemoval({ n, cost, at: state, done: false });
+            actions.edit({ op: 'removeCards', count: 0, cards: chosen.map(([name, count]) => ({ name, count })) });
+          }} />}
       </div>
       {dialog === 'text' && <TextDialog state={state} close={() => setDialog(null)} />}
       {dialog === 'delete' && (

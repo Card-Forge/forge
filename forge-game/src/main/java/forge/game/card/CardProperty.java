@@ -1849,6 +1849,10 @@ public class CardProperty {
             if (!card.isSaddled()) {
                 return false;
             }
+        } else if (property.equals("IsDiving")) {
+            if (!card.isDiving()) {
+                return false;
+            }
         } else if (property.equals("SaddledThisTurn")) {
             if (!hasTimestampMatch(card, source.getSaddledByThisTurn())) return false;
         } else if (property.equals("VisitedThisTurn")) {
