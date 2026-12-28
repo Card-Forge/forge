@@ -16,7 +16,7 @@ import { isArchenemy, renderOngoing, resetSchemes, revealSchemes } from './schem
 import { renderPhaseBar, stopWaiting } from './phasebar';
 import { createCard, forgetPictures, updateCard, type CardClick } from './cards';
 import { playerAvatarUrl, playerSleeveUrl, cssUrl, ROBOT_ICON } from '../avatarsleeves';
-import { animateCardMoves, noteBoard, resetMotion, showCount } from './motion';
+import { animateCardMoves, noteBoard, noteCardOrigin, resetMotion, showCount } from './motion';
 import { boardBehind } from './pauserules';
 import { byId, q, playOnce, replay, make, onPressOutside, relayout } from '../dom';
 import { setting } from '../settings';
@@ -75,6 +75,7 @@ export function renderMatch(model: Model, actions: Actions, events: readonly Gam
       if (!boardBehind()) playOnce(el, 'pressed');
     }
     notePick(key);
+    noteCardOrigin(el);
     foldStack();
     ui.cardClickedAt = e ? { x: e.clientX, y: e.clientY } : null;
     actions.selectCard(key, menu, e?.clientX ?? 0, e?.clientY ?? 0);
