@@ -412,7 +412,7 @@ export function animateCardMoves(model: Model, events: readonly GameEvent[]): vo
   for (const player of new Set(events.flatMap(e => e.kind === 'shuffled' ? [e.player.ref] : []))) riffle(player);
   // A cancelled cast that flew back from beside the stack has travelled, so it does not also fly out of its zone's tile
   const travelled = new Set([...trips.keys(), ...settleWaiting(!!model.prompt?.paying)]);
-  arriveElsewhere(travelled);
+  arriveElsewhere(model, travelled);
   shiftBoard(travelled, unmaking);
   shiftHand(travelled);
   shiftZones(travelled);
@@ -515,7 +515,7 @@ function morph(el: HTMLElement, wasTapped: boolean, oldSize: { w: number; h: num
 }
 
 /** A card playable from another zone joins the hand strip without a move event. So it flies out of that zone's tile. */
-function arriveElsewhere(travelled: Set<string>): void {
+function arriveElsewhere(model: Model, travelled: Set<string>): void {
   if (!lastSeen.size) {
     return;
   }
@@ -525,8 +525,10 @@ function arriveElsewhere(travelled: Set<string>): void {
     if (travelled.has(key) || was?.ghost?.closest('#hand')) {
       continue;
     }
+    // The card can be in another player's zone, which is always its owner's
+    const owner = (model.objects.get(Number(key)) as CardView | undefined)?.Owner?.ref;
     const tile = moveSeen.get(key)?.rect
-      ?? document.querySelector('#me .zone-tile[data-zone="' + el.dataset.from + '"]')?.getBoundingClientRect();
+      ?? document.querySelector(`.seat[data-player="${owner}"] .zone-tile[data-zone="${el.dataset.from}"]`)?.getBoundingClientRect();
     if (tile?.width) {
       fly(el, tile, FLIGHT_MS, 0);
     }

@@ -60,6 +60,15 @@ describe('a card that changed place', () => {
     expect(flights).toEqual({ Zombie: 'opponent graveyard > my hand' });
   });
 
+  // Only the top card of a graveyard is shown, so the page has to work out whose graveyard this one is in
+  it('flies out of the graveyard of its owner when it is under the top card', () => {
+    showTable({ 'opponent graveyard': ['Zombie', 'Giant'] });
+
+    const flights = changeTable({ 'opponent graveyard': ['Zombie', 'Giant'], playableFromThere: ['Zombie'] });
+
+    expect(flights).toEqual({ Zombie: 'opponent graveyard > my hand' });
+  });
+
   // The cards that stay in the hand slide to their new positions. They do not jump there
   it('closes the gap when the card beside it leaves the hand', () => {
     showTable({ 'my hand': ['Forest', 'Shock'] });
