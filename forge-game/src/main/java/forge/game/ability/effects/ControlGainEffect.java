@@ -188,29 +188,34 @@ public class ControlGainEffect extends SpellAbilityEffect {
                 }
                 if (lose.contains("EOT")) {
                     game.getEndOfTurn().addUntil(loseControl);
-                    tgtC.setTempControllerEnd(tStamp, "EOT");
                     tgtC.addChangedSVars(Collections.singletonMap("SacMe", "6"), tStamp, 0);
                 }
                 if (lose.contains("EndOfCombat")) {
                     game.getEndOfCombat().addUntil(loseControl);
-                    tgtC.setTempControllerEnd(tStamp, "EndOfCombat");
                     tgtC.addChangedSVars(Collections.singletonMap("SacMe", "6"), tStamp, 0);
                 }
-                // the ways that the card that took it ends it, kept for a copy of the game when they are all there is
-                if (!lose.contains("EOT") && !lose.contains("EndOfCombat") && !lose.contains("StaticCommandCheck")
-                        && !lose.contains("UntilSourceUnattached") && !lose.contains("UntilTheEndOfYourNextTurn")) {
-                    final List<String> byHost = new ArrayList<>();
+                // every way that ends it, kept for a copy of the game when they are all ones that it can register again
+                // (a condition that it cannot is left out, so that the copy names the control as one it cannot end)
+                if (!lose.contains("StaticCommandCheck") && !lose.contains("UntilSourceUnattached")
+                        && !lose.contains("UntilTheEndOfYourNextTurn")) {
+                    final List<String> ways = new ArrayList<>();
                     if (lose.contains("LeavesPlay") && source != tgtC) {
-                        byHost.add("LeavesPlay");
+                        ways.add("LeavesPlay");
                     }
                     if (lose.contains("Untap")) {
-                        byHost.add("Untap");
+                        ways.add("Untap");
                     }
                     if (lose.contains("LoseControl")) {
-                        byHost.add("LoseControl");
+                        ways.add("LoseControl");
                     }
-                    if (!byHost.isEmpty()) {
-                        tgtC.setTempControllerEnd(tStamp, String.join(",", byHost));
+                    if (lose.contains("EOT")) {
+                        ways.add("EOT");
+                    }
+                    if (lose.contains("EndOfCombat")) {
+                        ways.add("EndOfCombat");
+                    }
+                    if (!ways.isEmpty()) {
+                        tgtC.setTempControllerEnd(tStamp, String.join(",", ways));
                     }
                 }
                 if (lose.contains("StaticCommandCheck")) {

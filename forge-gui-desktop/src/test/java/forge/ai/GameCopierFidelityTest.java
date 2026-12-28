@@ -797,6 +797,68 @@ public class GameCopierFidelityTest extends AITest {
         AssertJUnit.assertSame("and in the copy", copy.getPlayers().get(0), copiedBears.getController());
     }
 
+    // a creature taken "until" every one of the ways in lose: the source leaves play, and the game and its copy give it back
+    private void controlEndsWhenTheSourceLeavesPlay(final String lose) {
+        final Game game = initAndCreateGame();
+        final Player human = game.getPlayers().get(0);
+        final Player ai = game.getPlayers().get(1);
+        final Card bears = addCard("Grizzly Bears", human);
+        final Card host = addCard("Hill Giant", ai);
+        final SpellAbility steal = AbilityFactory.getAbility(
+                "DB$ GainControl | Defined$ Targeted | ValidTgts$ Creature.OppCtrl | NewController$ You | LoseControl$ " + lose, host);
+        steal.setActivatingPlayer(ai);
+        steal.getTargets().add(bears);
+        AbilityUtils.resolve(steal);
+        host.getAbilityResolvedThisTurn().clear();
+        host.getAbilityActivatedThisTurn().clear();
+        host.getAbilityActivatedThisGame().clear();
+        AssertJUnit.assertSame("taken in the game", ai, bears.getController());
+
+        final GameCopier copier = new GameCopier(game);
+        final Game copy = copier.makeCopy();
+        final Card copiedBears = copier.find(bears);
+        AssertJUnit.assertSame("and in the copy", copy.getPlayers().get(1), copiedBears.getController());
+        AssertJUnit.assertFalse(copier.getIssues().contains("unsupported-temp-controller"));
+
+        // the source goes before the turn ends
+        game.getAction().exile(host, null, null);
+        copy.getAction().exile(copier.find(host), null, null);
+        AssertJUnit.assertSame("back in the game", human, bears.getController());
+        AssertJUnit.assertSame("and in the copy", copy.getPlayers().get(0), copier.find(bears).getController());
+    }
+
+    @Test
+    public void aCreatureTakenUntilTheSourceLeavesPlayOrTheEndOfTurnGoesBackWhenTheSourceLeavesInTheCopy() {
+        controlEndsWhenTheSourceLeavesPlay("LeavesPlay,EOT");
+    }
+
+    @Test
+    public void aCreatureTakenUntilTheSourceLeavesPlayOrTheEndOfCombatGoesBackWhenTheSourceLeavesInTheCopy() {
+        controlEndsWhenTheSourceLeavesPlay("LeavesPlay,EndOfCombat");
+    }
+
+    @Test
+    public void aCreatureTakenUntilTheSourceLeavesPlayOrTheEndOfTurnGoesBackAtTheEndOfTurnInTheCopy() {
+        final Game game = initAndCreateGame();
+        final Player human = game.getPlayers().get(0);
+        final Player ai = game.getPlayers().get(1);
+        final Card bears = addCard("Grizzly Bears", human);
+        final Card host = addCard("Hill Giant", ai);
+        final SpellAbility steal = AbilityFactory.getAbility(
+                "DB$ GainControl | Defined$ Targeted | ValidTgts$ Creature.OppCtrl | NewController$ You | LoseControl$ LeavesPlay,EOT", host);
+        steal.setActivatingPlayer(ai);
+        steal.getTargets().add(bears);
+        AbilityUtils.resolve(steal);
+
+        final GameCopier copier = new GameCopier(game);
+        final Game copy = copier.makeCopy();
+        AssertJUnit.assertFalse(copier.getIssues().contains("unsupported-temp-controller"));
+        game.getEndOfTurn().executeUntil();
+        copy.getEndOfTurn().executeUntil();
+        AssertJUnit.assertSame("back in the game", human, bears.getController());
+        AssertJUnit.assertSame("and in the copy", copy.getPlayers().get(0), copier.find(bears).getController());
+    }
+
     @Test
     public void aSkipPhaseEffectEndsWithTheTurnInTheCopy() {
         final Game game = initAndCreateGame();

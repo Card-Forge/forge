@@ -656,16 +656,31 @@ public class GameCopier {
                     }
                     copy.removeChangedSVars(stamp, 0);
                 };
-                if ("EOT".equals(end)) {
-                    newGame.getEndOfTurn().addUntil(back);
-                } else if ("EndOfCombat".equals(end)) {
-                    newGame.getEndOfCombat().addUntil(back);
-                } else if ("Forever".equals(end)) {
-                    // nothing ends it, so there is nothing to register
-                } else if (end != null && !takers.isEmpty() && end.matches("(LeavesPlay|Untap|LoseControl)(,(LeavesPlay|Untap|LoseControl))*")) {
-                    // as long as the card that took it stays, untapped, or in control, as the effect registered on that card
-                    for (final Card taker : takers) {
-                        for (final String way : end.split(",")) {
+                final List<String> ways = end == null ? new ArrayList<>() : new ArrayList<>(java.util.Arrays.asList(end.split(",")));
+                final boolean forever = ways.size() == 1 && ways.get(0).equals("Forever");
+                boolean known = !ways.isEmpty();
+                boolean byHost = false;
+                for (final String way : ways) {
+                    final boolean hostWay = way.equals("LeavesPlay") || way.equals("Untap") || way.equals("LoseControl");
+                    byHost |= hostWay;
+                    known &= hostWay || way.equals("EOT") || way.equals("EndOfCombat") || forever;
+                }
+                if (forever) {
+                    continue; // nothing ends it, so there is nothing to register
+                }
+                if (!known || (byHost && takers.isEmpty())) {
+                    // the control stays for good in the copy
+                    issue("unsupported-temp-controller", copy.getName() + " until " + end);
+                    continue;
+                }
+                // each way the effect registered its command in the game, the card that took it for the ones that are about it
+                for (final String way : ways) {
+                    if (way.equals("EOT")) {
+                        newGame.getEndOfTurn().addUntil(back);
+                    } else if (way.equals("EndOfCombat")) {
+                        newGame.getEndOfCombat().addUntil(back);
+                    } else {
+                        for (final Card taker : takers) {
                             if (way.equals("LeavesPlay")) {
                                 taker.addLeavesPlayCommand(back);
                             } else if (way.equals("Untap")) {
@@ -675,9 +690,6 @@ public class GameCopier {
                             }
                         }
                     }
-                } else {
-                    // the control stays for good in the copy
-                    issue("unsupported-temp-controller", copy.getName() + " until " + end);
                 }
             }
         }
@@ -1038,9 +1050,18 @@ public class GameCopier {
                 newCard = CardFactory.getCard(c.getPaperCard(), newOwner, c.getId(), newGame);
                 // what the game stored in the card's SVars while it was in play (Desert Were-Worm's switch for its extra combat)
                 // is not in the script it was made from
-                for (final Map.Entry<String, String> e : c.getSVars().entrySet()) {
-                    if (!e.getValue().equals(newCard.getSVar(e.getKey()))) {
-                        newCard.setSVar(e.getKey(), e.getValue());
+                // (face by face: the face that is up is not always the one that the new card starts with, a transformed
+                // planeswalker's other side would be written into its front)
+                for (final forge.card.CardStateName face : c.getStates()) {
+                    if (c.isCloned() || !newCard.getStates().contains(face)) {
+                        continue;
+                    }
+                    final forge.game.card.CardState origFace = c.getState(face);
+                    final forge.game.card.CardState newFace = newCard.getState(face);
+                    for (final Map.Entry<String, String> e : origFace.getSVars().entrySet()) {
+                        if (!e.getValue().equals(newFace.getSVar(e.getKey()))) {
+                            newFace.setSVar(e.getKey(), e.getValue());
+                        }
                     }
                 }
             }
