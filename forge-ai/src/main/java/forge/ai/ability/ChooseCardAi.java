@@ -3,6 +3,7 @@ package forge.ai.ability;
 import com.google.common.collect.Lists;
 import forge.ai.*;
 import forge.game.Game;
+import forge.game.GameAction;
 import forge.game.ability.ApiType;
 import forge.game.card.*;
 import forge.game.combat.Combat;
@@ -12,14 +13,12 @@ import forge.game.phase.PhaseType;
 import forge.game.player.Player;
 import forge.game.player.PlayerPredicates;
 import forge.game.spellability.SpellAbility;
-import forge.game.staticability.StaticAbility;
 import forge.game.trigger.Trigger;
 import forge.game.trigger.TriggerType;
 import forge.game.zone.MagicStack;
 import forge.game.zone.ZoneType;
 import forge.util.Aggregates;
 import forge.util.IterableUtil;
-import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.List;
 import java.util.Map;
@@ -148,10 +147,6 @@ public class ChooseCardAi extends SpellAbilityAi {
         if (!c.isEquipped() || c.hasKeyword(Keyword.INDESTRUCTIBLE)) {
             return false;
         }
-        // indestructible does not save from zero toughness: some Equipment has to be able to come off
-        if (!IterableUtil.any(c.getEquippedBy(), e -> survivesWithout(c, e))) {
-            return false;
-        }
         // blocks are not known earlier, and combat damage has been dealt later
         final PhaseHandler ph = ai.getGame().getPhaseHandler();
         final boolean beforeDamage = ph.is(PhaseType.COMBAT_DECLARE_BLOCKERS) || ph.is(PhaseType.COMBAT_FIRST_STRIKE_DAMAGE);
@@ -160,18 +155,25 @@ public class ChooseCardAi extends SpellAbilityAi {
         while (pump.getApi() != ApiType.Pump) {
             pump = pump.getSubAbility();
         }
-        return ComputerUtil.predictCreatureWillDieThisTurn(ai, c, pump, !beforeDamage);
+        // indestructible does not save from zero toughness: some Equipment has to be able to come off
+        return ComputerUtil.predictCreatureWillDieThisTurn(ai, c, pump, !beforeDamage)
+                && IterableUtil.any(c.getEquippedBy(), e -> survivesWithout(c, e));
     }
 
-    // whether the creature still has toughness once this Equipment's bonus is gone
+    // whether the creature still has toughness without this Equipment: takes it off quietly, lets the engine recalculate, puts it back
     private static boolean survivesWithout(final Card creature, final Card equipment) {
-        int bonus = 0;
-        for (final StaticAbility st : equipment.getStaticAbilities()) {
-            for (final Pair<Integer, Integer> boost : creature.getPTBoostTable().column((long) st.getId()).values()) {
-                bonus += boost.getRight();
-            }
+        final GameAction action = creature.getGame().getAction();
+        final CardCollection attached = new CardCollection(creature.getAttachedCards());
+        creature.removeAttachedCard(equipment);
+        equipment.setEntityAttachedTo(null);
+        try {
+            action.checkStaticAbilities();
+            return creature.getNetToughness() > 0;
+        } finally {
+            creature.setAttachedCards(attached);
+            equipment.setEntityAttachedTo(creature);
+            action.checkStaticAbilities();
         }
-        return creature.getNetToughness() > bonus;
     }
 
     private static boolean isOwnAbilityOnTop(final Player ai, final Card host) {

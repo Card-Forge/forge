@@ -18,6 +18,7 @@ import forge.game.spellability.SpellAbility;
 import forge.game.staticability.StaticAbility;
 import forge.game.staticability.StaticAbilityMode;
 import forge.game.trigger.Trigger;
+import forge.game.trigger.TriggerHandler;
 import forge.game.trigger.TriggerType;
 import forge.game.zone.ZoneType;
 import forge.util.IterableUtil;
@@ -537,6 +538,21 @@ public class PermanentAi extends SpellAbilityAi {
             }
             if (re.getMode() == ReplacementType.CreateToken && IterableUtil.any(followUps, c -> casts(c, ApiType.Token))) {
                 return true;
+            }
+        }
+        // an enters ability handed to creatures (Sliver Weftwinder), the warped one among them
+        for (final StaticAbility st : host.getStaticAbilities()) {
+            if (!st.checkMode(StaticAbilityMode.Continuous) || !st.hasParam("AddTrigger")) {
+                continue;
+            }
+            final String[] affected = st.getParamOrDefault("Affected", "").split(",");
+            for (final String name : st.getParam("AddTrigger").split(" & ")) {
+                final Trigger granted = TriggerHandler.parseTrigger(host.getSVar(name), host, false);
+                if (granted.getMode() == TriggerType.ChangesZone && "Battlefield".equals(granted.getParam("Destination"))
+                        && "Card.Self".equals(granted.getParam("ValidCard"))
+                        && (host.isValid(affected, ai, host, st) || IterableUtil.any(followUps, c -> c.isValid(affected, ai, host, st)))) {
+                    return true;
+                }
             }
         }
         // a bonus for the other creatures matters if one of them can still attack

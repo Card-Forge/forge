@@ -6927,6 +6927,49 @@ public class AiReportScenarioTest extends AITest {
         game.getStack().add(kill);
     }
 
+    /** With power and toughness switched, Bonesplitter is what gives a 0/3 its toughness. */
+    @Test(timeOut = 120000)
+    public void akiriHandlesSwitchedPowerAndToughness() {
+        Game game = initAndCreateGame();
+        Player ai = game.getPlayers().get(1);
+        Card akiri = addCard("Akiri, Fearless Voyager", ai);
+        addCard("Plains", ai);
+        Card wall = addCard("Wall of Wood", ai);
+        equipSplitter(wall, ai);
+        wall.addChangedCardKeywords(Collections.singletonList("CARDNAME's power and toughness are switched"), null, false,
+                game.getNextTimestamp(), null);
+        game.getAction().checkStateEffects(true);
+        AssertJUnit.assertEquals(2, wall.getNetToughness());
+        murderOnStack(game, wall);
+
+        AssertJUnit.assertNotSame(AiPlayDecision.WillPlay, choiceDecision(ai, choiceAbility(akiri, ai)));
+        // the check leaves the Equipment where it was
+        AssertJUnit.assertTrue(wall.isEquipped());
+        AssertJUnit.assertEquals(2, wall.getNetToughness());
+    }
+
+    /** Sliver Weftwinder is a Sliver, so warping it gets its own granted enters ability. */
+    @Test(timeOut = 120000)
+    public void warpCountsAGrantedTrigger() {
+        AssertJUnit.assertEquals(AiPlayDecision.WillPlay, warpDecision("Sliver Weftwinder", "Wastes", 3, null, null));
+        AssertJUnit.assertEquals(AiPlayDecision.WillPlay, warpDecision("Sliver Weftwinder", "Wastes", 5, null, "Muscle Sliver"));
+    }
+
+    /** The premise of the test above: the granted ability triggers as Weftwinder itself enters. */
+    @Test(timeOut = 120000)
+    public void sliverWeftwinderTriggersOnItsOwnEntry() {
+        Game game = initAndCreateGame();
+        Player ai = game.getPlayers().get(1);
+        Card weftwinder = addCardToZone("Sliver Weftwinder", ai, ZoneType.Hand);
+        game.getAction().checkStateEffects(true);
+
+        game.getAction().moveToPlay(weftwinder, null, AbilityKey.newMap());
+        game.getTriggerHandler().runWaitingTriggers();
+        game.getStack().addAllTriggeredAbilitiesToStack();
+
+        AssertJUnit.assertEquals(1, game.getStack().size());
+    }
+
     @AfterClass
     public void printSummary() {
         System.out.println("===== AI report scenarios (profile: " + (PROFILE.isEmpty() ? "default" : PROFILE) + ", FlatMC: " + FLAT_MC + ") =====");
