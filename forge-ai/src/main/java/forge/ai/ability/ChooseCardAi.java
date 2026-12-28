@@ -12,12 +12,14 @@ import forge.game.phase.PhaseType;
 import forge.game.player.Player;
 import forge.game.player.PlayerPredicates;
 import forge.game.spellability.SpellAbility;
+import forge.game.staticability.StaticAbility;
 import forge.game.trigger.Trigger;
 import forge.game.trigger.TriggerType;
 import forge.game.zone.MagicStack;
 import forge.game.zone.ZoneType;
 import forge.util.Aggregates;
 import forge.util.IterableUtil;
+import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.List;
 import java.util.Map;
@@ -146,8 +148,8 @@ public class ChooseCardAi extends SpellAbilityAi {
         if (!c.isEquipped() || c.hasKeyword(Keyword.INDESTRUCTIBLE)) {
             return false;
         }
-        // a 0/0 with nothing but its equipment (a living weapon Germ) dies as soon as it comes off
-        if (c.getCurrentToughness() <= 0 && c.getCounters(CounterEnumType.P1P1) == 0) {
+        // indestructible does not save from zero toughness: some Equipment has to be able to come off
+        if (!IterableUtil.any(c.getEquippedBy(), e -> survivesWithout(c, e))) {
             return false;
         }
         // blocks are not known earlier, and combat damage has been dealt later
@@ -159,6 +161,17 @@ public class ChooseCardAi extends SpellAbilityAi {
             pump = pump.getSubAbility();
         }
         return ComputerUtil.predictCreatureWillDieThisTurn(ai, c, pump, !beforeDamage);
+    }
+
+    // whether the creature still has toughness once this Equipment's bonus is gone
+    private static boolean survivesWithout(final Card creature, final Card equipment) {
+        int bonus = 0;
+        for (final StaticAbility st : equipment.getStaticAbilities()) {
+            for (final Pair<Integer, Integer> boost : creature.getPTBoostTable().column((long) st.getId()).values()) {
+                bonus += boost.getRight();
+            }
+        }
+        return creature.getNetToughness() > bonus;
     }
 
     private static boolean isOwnAbilityOnTop(final Player ai, final Card host) {
@@ -313,6 +326,8 @@ public class ChooseCardAi extends SpellAbilityAi {
         if (unattachesToProtect(sa) && IterableUtil.all(options, CardPredicates.CREATURES)) {
             // the creature (not the Equipment): only one in danger, or none at all if the threat is gone
             choice = ComputerUtilCard.getBestCreatureAI(CardLists.filter(options, c -> canBeSavedByUnattaching(ai, sa, c)));
+        } else if (unattachesToProtect(sa) && IterableUtil.all(options, Card::isEquipment)) {
+            choice = ComputerUtilCard.getBestAI(CardLists.filter(options, e -> survivesWithout(e.getEquipping(), e)));
         } else if ("Koh, the Face Stealer".equals(host.getName())) {
             final CardCollection useful = CardLists.filter(options, ChooseCardAi::givesKohAbilities);
             choice = ComputerUtilCard.getBestAI(useful.isEmpty() ? options : useful);

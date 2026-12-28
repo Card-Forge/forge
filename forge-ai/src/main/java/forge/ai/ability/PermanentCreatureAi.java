@@ -27,13 +27,16 @@ import org.apache.commons.lang3.StringUtils;
  */
 public class PermanentCreatureAi extends PermanentAi {
 
-    // gone at the end of the turn: worth it for an enters trigger, or a haste attack dealing more than the life paid
+    // gone at the end of the turn: worth it for what it does before then, or a haste attack dealing more than the life paid
     private static boolean warpIsWorthIt(final Player ai, final SpellAbility sa, final Card card, final PhaseHandler ph) {
         for (final Trigger t : card.getTriggers()) {
             if (t.getMode() == TriggerType.ChangesZone && "Battlefield".equals(t.getParam("Destination"))
                     && t.getParamOrDefault("ValidCard", "").contains("Self")) {
                 return true;
             }
+        }
+        if (warpPaysOffLater(ai, sa, card)) {
+            return true;
         }
         if (!card.hasKeyword(Keyword.HASTE) || !ph.isPlayerTurn(ai) || !ph.getPhase().isBefore(PhaseType.COMBAT_DECLARE_ATTACKERS)
                 || ai.getGame().getReplacementHandler().wouldPhaseBeSkipped(ai, PhaseType.COMBAT_BEGIN)) {

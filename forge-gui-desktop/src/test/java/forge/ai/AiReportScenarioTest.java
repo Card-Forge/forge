@@ -6834,6 +6834,99 @@ public class AiReportScenarioTest extends AITest {
         return p.getController().chooseSingleEntityForEffect(list, sa, "", true, null);
     }
 
+    /** Akiri leaves a creature alone that would have no toughness without its only Equipment. */
+    @Test(timeOut = 120000)
+    public void akiriKeepsTheEquipmentKeepingACreatureAlive() {
+        Game game = initAndCreateGame();
+        Player ai = game.getPlayers().get(1);
+        Card akiri = addCard("Akiri, Fearless Voyager", ai);
+        addCard("Plains", ai);
+        Card germ = addCard("Walking Ballista", ai);
+        addCard("Batterskull", ai).attachToEntity(germ, null);
+        game.getAction().checkStateEffects(true);
+        murderOnStack(game, germ);
+
+        AssertJUnit.assertNotSame(AiPlayDecision.WillPlay, choiceDecision(ai, choiceAbility(akiri, ai)));
+    }
+
+    /** With two Equipment Akiri takes off the one the creature survives without. */
+    @Test(timeOut = 120000)
+    public void akiriUnattachesTheSafeEquipment() {
+        Game game = initAndCreateGame();
+        Player ai = game.getPlayers().get(1);
+        Card akiri = addCard("Akiri, Fearless Voyager", ai);
+        addCard("Plains", ai);
+        Card germ = addCard("Walking Ballista", ai);
+        Card skull = addCard("Batterskull", ai);
+        skull.attachToEntity(germ, null);
+        equipSplitter(germ, ai);
+        game.getAction().checkStateEffects(true);
+        murderOnStack(game, germ);
+
+        SpellAbility save = choiceAbility(akiri, ai);
+        AssertJUnit.assertEquals(AiPlayDecision.WillPlay, choiceDecision(ai, save));
+        Card splitter = germ.getEquippedBy().stream().filter(e -> !e.equals(skull)).findFirst().get();
+        AssertJUnit.assertEquals(splitter, choiceMade(ai, save.getSubAbility(), skull, splitter));
+    }
+
+    /** Weftstalker Ardent is warped when an artifact can follow it. */
+    @Test(timeOut = 120000)
+    public void warpCountsATriggerOnLaterPermanents() {
+        AssertJUnit.assertEquals(AiPlayDecision.WillPlay, warpDecision("Weftstalker Ardent", "Mountain", 2, null, "Bonesplitter"));
+        AssertJUnit.assertNotSame(AiPlayDecision.WillPlay, warpDecision("Weftstalker Ardent", "Mountain", 2, null, null));
+        AssertJUnit.assertNotSame(AiPlayDecision.WillPlay, warpDecision("Weftstalker Ardent", "Mountain", 1, null, "Bonesplitter"));
+    }
+
+    /** Loading Zone is warped when counters are about to be put on a creature. */
+    @Test(timeOut = 120000)
+    public void warpCountsACounterDoubler() {
+        AssertJUnit.assertEquals(AiPlayDecision.WillPlay, warpDecision("Loading Zone", "Forest", 2, "Runeclaw Bear", "Battlegrowth"));
+        AssertJUnit.assertNotSame(AiPlayDecision.WillPlay, warpDecision("Loading Zone", "Forest", 2, "Runeclaw Bear", null));
+    }
+
+    /** Exalted Sunborn is warped when a token maker can follow it. */
+    @Test(timeOut = 120000)
+    public void warpCountsATokenDoubler() {
+        AssertJUnit.assertEquals(AiPlayDecision.WillPlay, warpDecision("Exalted Sunborn", "Plains", 4, null, "Raise the Alarm"));
+        AssertJUnit.assertNotSame(AiPlayDecision.WillPlay, warpDecision("Exalted Sunborn", "Plains", 4, null, null));
+    }
+
+    /** Memorial Team Leader is warped for its bonus when another creature can attack. */
+    @Test(timeOut = 120000)
+    public void warpCountsABonusForAttackers() {
+        AssertJUnit.assertEquals(AiPlayDecision.WillPlay, warpDecision("Memorial Team Leader", "Mountain", 2, "Runeclaw Bear", null));
+        AssertJUnit.assertNotSame(AiPlayDecision.WillPlay, warpDecision("Memorial Team Leader", "Mountain", 2, null, null));
+    }
+
+    /** Anticausal Vestige is warped for what it does as it leaves. */
+    @Test(timeOut = 120000)
+    public void warpCountsALeavesTrigger() {
+        AssertJUnit.assertEquals(AiPlayDecision.WillPlay, warpDecision("Anticausal Vestige", "Wastes", 4, null, null));
+    }
+
+    private AiPlayDecision warpDecision(String name, String land, int lands, String onBattlefield, String alsoInHand) {
+        Game game = initAndCreateGame();
+        Player ai = game.getPlayers().get(1);
+        addCards(land, lands, ai);
+        if (onBattlefield != null) {
+            addCard(onBattlefield, ai).setSickness(false);
+        }
+        if (alsoInHand != null) {
+            addCardToZone(alsoInHand, ai, ZoneType.Hand);
+        }
+        Card card = addCardToZone(name, ai, ZoneType.Hand);
+        game.getAction().checkStateEffects(true);
+        return choiceDecision(ai, warpCast(card, ai));
+    }
+
+    private void murderOnStack(Game game, Card target) {
+        Player opp = game.getPlayers().get(0);
+        SpellAbility kill = addCardToZone("Murder", opp, ZoneType.Hand).getFirstSpellAbility();
+        kill.setActivatingPlayer(opp);
+        kill.getTargets().add(target);
+        game.getStack().add(kill);
+    }
+
     @AfterClass
     public void printSummary() {
         System.out.println("===== AI report scenarios (profile: " + (PROFILE.isEmpty() ? "default" : PROFILE) + ", FlatMC: " + FLAT_MC + ") =====");
