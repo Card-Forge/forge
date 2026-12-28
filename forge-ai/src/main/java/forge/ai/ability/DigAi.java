@@ -6,17 +6,24 @@ import forge.ai.simulation.DeckPlan;
 import forge.game.Game;
 import forge.game.GameEntity;
 import forge.game.ability.AbilityUtils;
+import forge.game.ability.ApiType;
 import forge.game.card.Card;
 import forge.game.card.CardCollection;
+import forge.game.card.CardCollectionView;
 import forge.game.card.CardLists;
+import forge.game.card.CardPlayOption;
+import forge.game.cost.CostSacrifice;
 import forge.game.keyword.Keyword;
+import forge.game.phase.PhaseHandler;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
 import forge.game.player.PlayerActionConfirmMode;
 import forge.game.player.PlayerCollection;
 import forge.game.player.PlayerPredicates;
 import forge.game.spellability.SpellAbility;
+import forge.game.trigger.TriggerType;
 import forge.game.zone.ZoneType;
+import forge.util.Aggregates;
 import forge.util.TextUtil;
 
 import java.util.Map;
@@ -46,7 +53,7 @@ public class DigAi extends SpellAbilityAi {
             return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
         }
 
-        if (isPayingToSeeKeptCard(ai, sa)) {
+        if (isPayingToSeeKeptCard(ai, sa) || isExilingUnplayableCard(ai, sa)) {
             return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
         }
 
@@ -143,6 +150,90 @@ public class DigAi extends SpellAbilityAi {
     /** Whether the ability would only reveal the card the AI has already seen and kept on top. */
     public static boolean isPayingToSeeKeptCard(final Player ai, final SpellAbility sa) {
         return isRepeatableRevealOrBin(sa) && ai.isKnownTopCardStillOnTop();
+    }
+
+    /** An activated ability that exiles from the AI's own library what may only be played this turn, and for its cost. */
+    private static boolean isExileToPlayThisTurn(final SpellAbility sa) {
+        if (!sa.isActivatedAbility() || sa.getApi() != ApiType.Dig || !"Exile".equals(sa.getParam("DestinationZone"))
+                || sa.usesTargeting() || !"You".equals(sa.getParamOrDefault("Defined", "You"))) {
+            return false;
+        }
+        final SpellAbility effect = sa.findSubAbilityByType(ApiType.Effect);
+        if (effect == null || effect.hasParam("Duration")) {
+            return false;
+        }
+        final String mayPlay = effect.getSVar(effect.getParamOrDefault("StaticAbilities", ""));
+        return mayPlay.contains("MayPlay$ True") && !mayPlay.contains("MayPlayWithoutManaCost$ True");
+    }
+
+    /** Whether something the AI controls triggers when it sacrifices the card (Mayhem Devil, Marionette Master). */
+    private static boolean isSacrificeRewarded(final Player ai, final Card fodder) {
+        return ai.getCardsIn(ZoneType.Battlefield).anyMatch(c -> c.getTriggers().anyMatch(t ->
+                (t.getMode() == TriggerType.Sacrificed && t.matchesValidParam("ValidPlayer", ai)
+                        || t.getMode() == TriggerType.ChangesZone && "Battlefield".equals(t.getParam("Origin")))
+                && t.matchesValidParam("ValidCard", fodder)));
+    }
+
+    /** An instant or a card with flash. */
+    private static boolean isInstantSpeed(final Card c) {
+        return c.isInstant() || c.hasKeyword(Keyword.FLASH);
+    }
+
+    /** The mana value, with the tax on a commander. */
+    private static int manaToCast(final Player ai, final Card c) {
+        return c.getCMC() + 2 * ai.getCommanderCast(c);
+    }
+
+    /**
+     * Whether the ability gives something up (Professional Face-Breaker: a Treasure) for cards that would mostly be lost
+     * at the end of the turn. The land drop and the mana go first to a land in hand, the cards the AI may already play from
+     * exile and the dearest spell it holds; what is left has to cover the cost and a third of a new card on average.
+     */
+    public static boolean isExilingUnplayableCard(final Player ai, final SpellAbility sa) {
+        if (!isExileToPlayThisTurn(sa) || sa.getPayCosts().isReusuableResource() || ComputerUtil.activateForCost(sa, ai)) {
+            return false;
+        }
+        int cost = sa.getPayCosts().getTotalMana().getCMC();
+        final CostSacrifice sac = sa.getPayCosts().getCostPartByType(CostSacrifice.class);
+        if (sac != null) {
+            final CardCollection fodder = sac.payCostFromSource() ? new CardCollection(sa.getHostCard()) : CardLists.getValidCards(
+                    ai.getCardsIn(ZoneType.Battlefield), sac.getType().split(";"), ai, sa.getHostCard(), sa);
+            if (fodder.anyMatch(c -> isSacrificeRewarded(ai, c))) {
+                return false;
+            }
+            cost += Math.min(sac.getAbilityAmount(sa), CardLists.count(fodder, c -> !c.getManaAbilities().isEmpty()));
+        }
+
+        final int available = ComputerUtilMana.getAvailableManaEstimate(ai);
+        final CardCollection waiting = CardLists.filter(ai.getGame().getCardsIn(ZoneType.Exile),
+                c -> c.mayPlay(ai).stream().anyMatch(CardPlayOption::grantsZonePermissions));
+        waiting.addAll(CardLists.filter(ai.getCardsIn(ZoneType.Hand), Card::isLand));
+        // instants are held for the opponents' turns
+        final Card dearest = Aggregates.itemWithMax(CardLists.filter(ai.getCardsIn(ZoneType.Hand, ZoneType.Command),
+                c -> !c.hasPlayableLandFace() && !isInstantSpeed(c) && manaToCast(ai, c) <= available), c -> manaToCast(ai, c));
+        if (dearest != null) {
+            waiting.add(dearest);
+        }
+        CardLists.sortByCmcDesc(waiting);
+        int landDrops = ai.getMaxLandPlaysInfinite() ? Integer.MAX_VALUE : ai.getMaxLandPlays() - ai.getLandsPlayedThisTurn();
+        int mana = available;
+        for (final Card c : waiting) {
+            if (landDrops > 0 && c.hasPlayableLandFace()) {
+                landDrops--;
+            } else if (manaToCast(ai, c) <= mana) {
+                mana -= manaToCast(ai, c);
+            }
+        }
+
+        final PhaseHandler ph = ai.getGame().getPhaseHandler();
+        final boolean ownTurn = ph.isPlayerTurn(ai) && ph.getPhase().isBefore(PhaseType.END_OF_TURN);
+        final boolean landDropLeft = ownTurn && landDrops > 0;
+        final int manaLeft = mana - cost;
+        final CardCollectionView library = ai.getCardsIn(ZoneType.Library);
+        final int playable = manaLeft < 0 ? 0 : CardLists.count(library, c -> landDropLeft && c.hasPlayableLandFace()
+                || !c.isLand() && c.getCMC() <= manaLeft && (ownTurn || isInstantSpeed(c)));
+        final int exiled = Math.max(1, AbilityUtils.calculateAmount(sa.getHostCard(), sa.getParam("DigNum"), sa));
+        return 3 * playable * exiled < library.size();
     }
 
     /**

@@ -115,6 +115,9 @@ public final class ActivationGuard {
         if (forge.ai.ability.DigAi.isPayingToSeeKeptCard(ai, sa)) {
             return "nothing-to-affect"; // Nylea would only reveal the card it kept on top
         }
+        if (forge.ai.ability.DigAi.isExilingUnplayableCard(ai, sa)) {
+            return "nothing-to-affect"; // the exiled card would be lost at the end of the turn
+        }
         if (loyaltyGain(sa)) {
             return null; // a Planeswalker's plus ability is worth its loyalty whatever the effect does
         }
