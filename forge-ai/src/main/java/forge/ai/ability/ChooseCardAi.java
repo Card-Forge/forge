@@ -21,6 +21,7 @@ import forge.util.Aggregates;
 import forge.util.IterableUtil;
 import org.apache.commons.lang3.tuple.Pair;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -165,10 +166,16 @@ public class ChooseCardAi extends SpellAbilityAi {
     // whether toughness is left without this Equipment, worked out from the recorded bonuses so the game is not touched
     private static boolean survivesWithout(final Card creature, final Card equipment) {
         boolean changesWhatItIs = false;
+        final List<String> granted = new ArrayList<>();
         for (final StaticAbility st : equipment.getStaticAbilities()) {
             // base toughness from the Equipment: what is left underneath is not recorded
             if (st.hasParam("SetPower") || st.hasParam("SetToughness")) {
                 return false;
+            }
+            for (final String keyword : st.getParamOrDefault("AddKeyword", "").split(" & ")) {
+                if (!keyword.isEmpty()) {
+                    granted.add(keyword.split(":")[0].toLowerCase(Locale.ROOT));
+                }
             }
             changesWhatItIs |= st.hasParam("AddType") || st.hasParam("AddAllCreatureTypes") || st.hasParam("AddColor") || st.hasParam("SetColor");
         }
@@ -186,7 +193,7 @@ public class ChooseCardAi extends SpellAbilityAi {
                 }
                 if (source.equals(equipment)) {
                     toughness -= bonus;
-                } else if (changesWhatItIs || mayNeedEquipment(st, creature)) {
+                } else if (changesWhatItIs || mayNeedEquipment(st, creature, granted)) {
                     // assume the worst: the bonus goes too
                     toughness -= Math.max(0, bonus);
                 }
@@ -195,14 +202,18 @@ public class ChooseCardAi extends SpellAbilityAi {
         return toughness > 0;
     }
 
-    // whether a bonus could depend on the creature wearing Equipment (Kemba, Kha Enduring)
-    private static boolean mayNeedEquipment(final StaticAbility st, final Card creature) {
-        final String amounts = st.getSVar(st.getParamOrDefault("AddPower", "")) + st.getSVar(st.getParamOrDefault("AddToughness", ""));
+    // whether a bonus could depend on the Equipment being worn (Kemba) or on a keyword it grants (Favorable Winds)
+    private static boolean mayNeedEquipment(final StaticAbility st, final Card creature, final List<String> granted) {
+        final String amounts = (st.getSVar(st.getParamOrDefault("AddPower", "")) + st.getSVar(st.getParamOrDefault("AddToughness", ""))
+                + st.getSVar(st.getParamOrDefault("CheckSVar", ""))).toLowerCase(Locale.ROOT);
+        final String all = amounts + st.getMapParams().values().toString().toLowerCase(Locale.ROOT);
+        if (IterableUtil.any(granted, keyword -> all.contains("with" + keyword) || all.contains("haskeyword" + keyword))) {
+            return true;
+        }
         // another Equipment on the creature speaks of "equipped" but stays, unless its amount counts Equipment
         final boolean otherEquipment = st.getHostCard().isEquipment() && creature.equals(st.getHostCard().getEquipping());
-        final String text = otherEquipment ? amounts : amounts + st.getMapParams().values();
-        final String lower = text.toLowerCase(Locale.ROOT);
-        return lower.contains("equip") || lower.contains("attach") || lower.contains("modified");
+        final String text = otherEquipment ? amounts : all;
+        return text.contains("equip") || text.contains("attach") || text.contains("modified");
     }
 
     private static boolean isOwnAbilityOnTop(final Player ai, final Card host) {

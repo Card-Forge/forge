@@ -7012,6 +7012,39 @@ public class AiReportScenarioTest extends AITest {
         AssertJUnit.assertEquals(1, game.getStack().size());
     }
 
+    /** A bonus for flyers is lost with the Equipment that grants flying (Favorable Winds). */
+    @Test(timeOut = 120000)
+    public void akiriCountsBonusesThatNeedAGrantedKeyword() {
+        Game game = initAndCreateGame();
+        Player ai = game.getPlayers().get(1);
+        Card akiri = addCard("Akiri, Fearless Voyager", ai);
+        addCard("Plains", ai);
+        addCard("Favorable Winds", ai);
+        Card ballista = addCard("Walking Ballista", ai);
+        addCard("Fleetfeather Sandals", ai).attachToEntity(ballista, null);
+        game.getAction().checkStateEffects(true);
+        AssertJUnit.assertEquals(1, ballista.getNetToughness());
+        murderOnStack(game, ballista);
+
+        AssertJUnit.assertNotSame(AiPlayDecision.WillPlay, choiceDecision(ai, choiceAbility(akiri, ai)));
+    }
+
+    /** A creature with toughness of its own is still saved when only the flying bonus goes. */
+    @Test(timeOut = 120000)
+    public void akiriStillSavesACreatureThatOutlivesTheFlyingBonus() {
+        Game game = initAndCreateGame();
+        Player ai = game.getPlayers().get(1);
+        Card akiri = addCard("Akiri, Fearless Voyager", ai);
+        addCard("Plains", ai);
+        addCard("Favorable Winds", ai);
+        Card bear = addCard("Runeclaw Bear", ai);
+        addCard("Fleetfeather Sandals", ai).attachToEntity(bear, null);
+        game.getAction().checkStateEffects(true);
+        murderOnStack(game, bear);
+
+        AssertJUnit.assertEquals(AiPlayDecision.WillPlay, choiceDecision(ai, choiceAbility(akiri, ai)));
+    }
+
     @AfterClass
     public void printSummary() {
         System.out.println("===== AI report scenarios (profile: " + (PROFILE.isEmpty() ? "default" : PROFILE) + ", FlatMC: " + FLAT_MC + ") =====");
