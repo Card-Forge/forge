@@ -860,6 +860,28 @@ public class GameCopierFidelityTest extends AITest {
     }
 
     @Test
+    public void aCreatureThatTookTheStatsOfAnImprintedCardKeepsThemInTheCopy() {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        final Card duplicant = addCard("Duplicant", ai);
+        final Card giant = addCardToZone("Hill Giant", ai, ZoneType.Exile);
+        duplicant.addImprintedCard(giant);
+        game.getAction().checkStaticAbilities();
+        AssertJUnit.assertEquals("setup: it has the giant's power", 3, duplicant.getNetPower());
+        AssertJUnit.assertTrue("setup: and its types", duplicant.getType().hasSubtype("Giant"));
+
+        final GameCopier copier = new GameCopier(game);
+        final Game copy = copier.makeCopy();
+        final Card copied = copier.find(duplicant);
+        AssertJUnit.assertEquals("the copy has the imprinted card", 1, copied.getImprintedCards().size());
+        AssertJUnit.assertEquals("and so the power", 3, copied.getNetPower());
+        AssertJUnit.assertEquals("and the toughness", 3, copied.getNetToughness());
+        AssertJUnit.assertTrue("and the types", copied.getType().hasSubtype("Giant"));
+        final List<String> differences = CopyEquivalence.diff(game, copy, copier);
+        AssertJUnit.assertTrue("the copy differs:\n" + describe(differences), differences.isEmpty());
+    }
+
+    @Test
     public void aSkipPhaseEffectEndsWithTheTurnInTheCopy() {
         final Game game = initAndCreateGame();
         final Player ai = game.getPlayers().get(1);

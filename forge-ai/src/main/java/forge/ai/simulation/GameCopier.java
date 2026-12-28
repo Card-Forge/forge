@@ -259,6 +259,18 @@ public class GameCopier {
                     }
                 }
             }
+            // the cards that the card imprinted (Duplicant has the power, toughness and types of the creature it exiled)
+            for (final Card imprinted : origCard.getImprintedCards()) {
+                if (imprinted.getZone() == null) {
+                    continue; // a token or a card that the game no longer has: nothing to map it to
+                }
+                final Card counterpart = counterpartById(imprinted);
+                if (counterpart == null) {
+                    issue("unmapped-imprinted", String.valueOf(imprinted));
+                } else {
+                    c.addImprintedCard(counterpart);
+                }
+            }
             for (SpellAbility sa : abilitiesOfAllStates(c)) {
                 Player activatingPlayer = sa.getActivatingPlayer();
                 if (activatingPlayer != null && activatingPlayer.getGame() != newGame) {

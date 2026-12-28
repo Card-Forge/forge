@@ -356,6 +356,12 @@ public final class CopyEquivalence {
             }
         }
         f.put("classLevel", String.valueOf(c.getClassLevel()));
+        final List<String> imprinted = new ArrayList<>();
+        for (final Card i : c.getImprintedCards()) {
+            imprinted.add(i.getName());
+        }
+        Collections.sort(imprinted);
+        f.put("imprinted", imprinted.toString());
         // what the abilities read when they run, with the values that effects changed over the card's own
         f.put("chosenMode", c.getChosenMode());
         f.put("damageHistory", c.getDamageHistory().getHasdealtDamagetoAny() + "/" + c.getDamageHistory().getHasdealtCombatDamagetoAny()
