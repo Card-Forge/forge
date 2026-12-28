@@ -538,7 +538,7 @@ public class AdventureEventData implements Serializable {
 
     private Tournament.Settings settings() {
         return new Tournament.Settings(structure(), 0, eventRules.gamesPerMatch, Tournament.AiMatches.WEIGHTED,
-                Tournament.BetweenRounds.FREE, Tournament.MatchShape.ONE_V_ONE);
+                Tournament.BetweenRounds.FREE, Tournament.MatchShape.ONE_V_ONE, Tournament.GauntletLoss.ENDS);
     }
 
     private List<String> entrantNames() {

@@ -21,6 +21,7 @@ import forge.game.Match;
 import forge.game.player.Player;
 import forge.gamemodes.tournament.Tournament.AiMatches;
 import forge.gamemodes.tournament.Tournament.BetweenRounds;
+import forge.gamemodes.tournament.Tournament.GauntletLoss;
 import forge.gamemodes.tournament.Tournament.MatchShape;
 import forge.gamemodes.tournament.Tournament.Settings;
 import forge.gamemodes.tournament.Tournament.Structure;
@@ -30,7 +31,7 @@ import forge.player.PlayerIdentity;
 public class TournamentFieldTest extends AITest {
     /** Two teams of two in a best of one, with the player on the first. */
     private static Tournament tournament() {
-        return new Tournament("Test", new Settings(Structure.SINGLE_ELIMINATION, 0, 1, AiMatches.WEIGHTED, BetweenRounds.FREE, MatchShape.TWO_V_TWO),
+        return new Tournament("Test", new Settings(Structure.SINGLE_ELIMINATION, 0, 1, AiMatches.WEIGHTED, BetweenRounds.FREE, MatchShape.TWO_V_TWO, GauntletLoss.ENDS),
                 List.of("P0", "P1", "P2", "P3"), 1);
     }
 

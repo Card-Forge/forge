@@ -28,6 +28,7 @@ import forge.deck.DeckSection;
 import forge.game.GameType;
 import forge.gamemodes.tournament.Tournament.AiMatches;
 import forge.gamemodes.tournament.Tournament.BetweenRounds;
+import forge.gamemodes.tournament.Tournament.GauntletLoss;
 import forge.gamemodes.tournament.Tournament.Decided;
 import forge.gamemodes.tournament.Tournament.MatchShape;
 import forge.gamemodes.tournament.Tournament.Settings;
@@ -60,7 +61,7 @@ public class TournamentTest {
         Random before = MyRandom.getRandom();
         MyRandom.setRandom(new Random(1));
         try {
-            return new Tournament("Test", new Settings(structure, 0, 3, AiMatches.WEIGHTED, BetweenRounds.SIDEBOARD, shape), names, humans);
+            return new Tournament("Test", new Settings(structure, 0, 3, AiMatches.WEIGHTED, BetweenRounds.SIDEBOARD, shape, GauntletLoss.REPLAYS), names, humans);
         } finally {
             MyRandom.setRandom(before);
         }
@@ -250,6 +251,23 @@ public class TournamentTest {
     }
 
     @Test
+    public void lostGauntletMatchIsPlayedAgainAndStaysInTheSave() {
+        Tournament t = tournament(Structure.GAUNTLET, 3);
+        TournamentRunner r = runner(t);
+        r.ready(0);
+        r.left(r.onScreen(), 0);
+        assertNull(r.onScreen(), "the player readies again to replay it");
+        assertEquals(Tournament.entrants(t.pairingOf(0)), List.of(0, 1));
+        assertFalse(t.isOut(0));
+        assertEquals(t.wins(1), 1);
+        Tournament read = Tournament.fromSaved(t.save());
+        assertEquals(read.view(), t.view());
+        read.report(read.pairingOf(0), 0, List.of(2, 0), Decided.PLAYED);
+        read.report(read.pairingOf(0), 0, List.of(2, 0), Decided.PLAYED);
+        assertEquals(read.view().champion(), 0);
+    }
+
+    @Test
     public void skippingSimulationsDecidesOnlyTheCurrentRound() {
         Tournament t = tournament(Structure.SWISS, 4);
         t.report(t.pairingOf(0), 0, List.of(2, 0), Decided.PLAYED);
@@ -294,7 +312,7 @@ public class TournamentTest {
 
     @Test
     public void swissRoundsStopAtARoundRobinsLength() {
-        Tournament t = new Tournament("Test", new Settings(Structure.SWISS, 10, 3, AiMatches.WEIGHTED, BetweenRounds.SIDEBOARD, MatchShape.ONE_V_ONE),
+        Tournament t = new Tournament("Test", new Settings(Structure.SWISS, 10, 3, AiMatches.WEIGHTED, BetweenRounds.SIDEBOARD, MatchShape.ONE_V_ONE, GauntletLoss.ENDS),
                 List.of("P0", "P1", "P2"), 1);
         assertEquals(t.settings().rounds(), 3);
         assertEquals(Tournament.roundChoices(Structure.SWISS, 5), List.of(2, 3, 4, 5));

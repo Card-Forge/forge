@@ -133,7 +133,7 @@ public class TournamentSystemTest {
     @Test
     public void gauntletEndsOnFirstLoss() {
         List<TournamentPlayer> field = players(4);
-        TournamentGauntlet gauntlet = new TournamentGauntlet(field);
+        TournamentGauntlet gauntlet = new TournamentGauntlet(field, false);
         gauntlet.initializeTournament();
         TournamentPairing first = gauntlet.getActivePairings().get(0);
         assertEquals(first.getPairedPlayers(), List.of(field.get(0), field.get(1)));

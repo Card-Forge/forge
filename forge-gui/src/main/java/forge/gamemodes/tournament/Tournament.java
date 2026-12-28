@@ -70,10 +70,13 @@ public final class Tournament {
     }
     public enum AiMatches { WEIGHTED, SIMULATED }
     public enum BetweenRounds { SIDEBOARD, FREE, LOCKED }
+    /** What a loss does to a gauntlet's run: ends it, or has the match played again. The other structures always count a loss. */
+    public enum GauntletLoss { ENDS, REPLAYS }
     public enum Decided { PLAYED, SIMULATED, WEIGHTED, BYE, FORFEIT }
 
-    /** games is the most games in a match: 1, 3 or 5. */
-    public record Settings(Structure structure, int rounds, int games, AiMatches ai, BetweenRounds between, MatchShape shape) implements Serializable {
+    /** games is the most games in a match: 1, 3 or 5. loss is null in an older save, which then counts as ENDS. */
+    public record Settings(Structure structure, int rounds, int games, AiMatches ai, BetweenRounds between, MatchShape shape,
+            GauntletLoss loss) implements Serializable {
         @Serial
         private static final long serialVersionUID = 1L;
     }
@@ -148,12 +151,13 @@ public final class Tournament {
             case SWISS -> new TournamentSwiss(field, 2);
             case SINGLE_ELIMINATION -> new TournamentBracket(field, 2);
             case ROUND_ROBIN -> new TournamentRoundRobin(field, 2);
-            case GAUNTLET -> new TournamentGauntlet(field);
+            case GAUNTLET -> new TournamentGauntlet(field, settings.loss() == GauntletLoss.REPLAYS);
         };
         engine.setRandom(new Random(seed));
         final int rounds = rounds(settings.structure(), players.size(), settings.rounds());
         engine.setTotalRounds(rounds);
-        this.settings = new Settings(settings.structure(), rounds, settings.games(), settings.ai(), settings.between(), settings.shape());
+        this.settings = new Settings(settings.structure(), rounds, settings.games(), settings.ai(), settings.between(), settings.shape(),
+                settings.loss());
         if (seating == null) {
             engine.initializeTournament();
         } else {
