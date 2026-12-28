@@ -67,7 +67,7 @@ proto.getBoundingClientRect = function (this: HTMLElement) {
   const { x, y, width, height } = placeOf(this), [dx, dy] = shiftNow(this);
   return new DOMRect(x + dx, y + dy, width, height);
 };
-// motion.ts asks whether an animation is a CSS transition, and there are none here
+// cardmotion.ts asks whether an animation is a CSS transition, and there are none here
 vi.stubGlobal('CSSTransition', class {});
 
 /** An animation's end. It works as a promise does, but its callbacks run at once, so a test does not have to wait for them. */
