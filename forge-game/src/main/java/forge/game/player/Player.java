@@ -642,16 +642,6 @@ public class Player extends GameEntity implements Comparable<Player> {
         return true;
     }
 
-    /** CR 734.1: gives back life paid for something that is undone. No life is gained, and none was lost. */
-    public final void takeBackPaidLife(final int amount) {
-        final int oldLife = life;
-        life += amount;
-        lifeLostThisTurn -= amount;
-        view.updateLife(this);
-        shareLifeWithTeam();
-        game.fireEvent(new GameEventPlayerLivesChanged(this, oldLife, life));
-    }
-
     public final boolean canPayEnergy(final int energyPayment) {
         int cnt = getCounters(CounterEnumType.ENERGY);
         return cnt >= energyPayment;

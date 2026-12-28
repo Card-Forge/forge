@@ -375,16 +375,6 @@ public class TriggerHandler {
         return waitingTriggers.size();
     }
 
-    /** The triggers that started waiting after {@code mark} (from {@link #getWaitingTriggerCount()}). */
-    public List<TriggerWaiting> getWaitingTriggersFrom(final int mark) {
-        return new ArrayList<>(waitingTriggers.subList(Math.min(mark, waitingTriggers.size()), waitingTriggers.size()));
-    }
-
-    /** Clears {@code undone}: CR 734.1, nothing triggers on an action that was reversed. */
-    public void clearWaitingTriggers(final List<TriggerWaiting> undone) {
-        waitingTriggers.removeAll(undone);
-    }
-
     /** Clears the triggers that started waiting after {@code mark} (from {@link #getWaitingTriggerCount()}). */
     public void clearWaitingTriggersFrom(final int mark) {
         if (mark >= 0 && mark < waitingTriggers.size()) {

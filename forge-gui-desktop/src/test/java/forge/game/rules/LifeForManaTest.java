@@ -15,8 +15,8 @@ import forge.game.zone.ZoneType;
 
 /**
  * Porcelain Legionnaire costs {2}{W/P}: {W/P} is one white mana or 2 life. Nurturing Peatland is "{T}, Pay 1 life: Add {B}
- * or {G}". A player can't pay more life than they have (CR 119.4), and a cast that can't be paid is reversed with all that
- * was paid for it (CR 733.1). The automatic payment does this: the AI's, and that of a person who presses Auto.
+ * or {G}". A player can't pay more life than they have (CR 119.4), so the automatic payment counts both together: the AI's, and
+ * that of a person who presses Auto.
  */
 public class LifeForManaTest extends AITest {
     private Game game;
@@ -53,20 +53,5 @@ public class LifeForManaTest extends AITest {
         assertEquals("life after a cast that can't be paid for (cast: " + cast + ")", 3, me.getLife());
         assertEquals("still in the hand", ZoneType.Hand, legionnaire.getZone().getZoneType());
         assertEquals("untapped lands", 2, me.getLandsInPlay().stream().filter(c -> !c.isTapped()).count());
-    }
-
-    /**
-     * A payment that stops halfway: Skirge Familiar ("Discard a card: Add {B}") is planned with the Legionnaire itself, the
-     * only card in hand, which is on the stack as it is paid for. Vilis: "Whenever you lose life, draw that many cards."
-     */
-    @Test
-    public void aReversedCastGivesTheLifeBack() {
-        start(20, "Forest", "Skirge Familiar", "Vilis, Broker of Blood");
-        final boolean cast = cast();
-        assertEquals("not cast", false, cast);
-        assertEquals("life after the reversed cast", 20, me.getLife());
-        assertEquals("life lost this turn", 0, me.getLifeLostThisTurn());
-        playUntilStackClear(game);
-        assertEquals("the hand: the Legionnaire, and no card drawn", 1, me.getCardsIn(ZoneType.Hand).size());
     }
 }
