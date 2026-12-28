@@ -368,6 +368,25 @@ public class GameEventForwarderTest extends AITest {
         AssertJUnit.assertTrue("the draw is not in an earlier batch than the turn", turn <= draw);
     }
 
+    // Fails if a spell cast from an opponent's graveyard is reported as cast by that opponent, so the web page shows it as their spell
+    @Test
+    public void aSpellFromAnOpponentsGraveyardNamesItsCaster() {
+        final Game game = initAndCreateGame();
+        final Player caster = game.getPlayers().get(0);
+        final Player owner = game.getPlayers().get(1);
+        final Card bear = addCardToZone("Runeclaw Bear", owner, ZoneType.Graveyard);
+        final SpellAbility spell = bear.getFirstSpellAbility();
+        spell.setActivatingPlayer(caster);
+        final Sent sent = new Sent(game);
+
+        game.getAction().moveToStack(bear, spell);
+
+        final GameEventCardChangeZone move = sent.fired.stream().filter(GameEventCardChangeZone.class::isInstance)
+                .map(GameEventCardChangeZone.class::cast).findFirst().orElseThrow();
+        AssertJUnit.assertEquals(ZoneType.Stack, move.to().zoneType());
+        AssertJUnit.assertEquals(caster.getView(), move.caster());
+    }
+
     private static int draw(final Sent sent) {
         for (int i = 0; i < sent.batches.size(); i++) {
             if (sent.batches.get(i).events().stream().anyMatch(e -> e instanceof GameEventCardChangeZone move

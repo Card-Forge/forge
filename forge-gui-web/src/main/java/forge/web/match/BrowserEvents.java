@@ -19,8 +19,6 @@ import forge.game.event.GameEventPlayerLivesChanged;
 import forge.game.event.GameEventShuffle;
 import forge.game.event.GameEventSpellAbilityCast;
 import forge.game.event.GameEventSpellResolved;
-import forge.game.player.PlayerView;
-import forge.game.zone.ZoneType;
 import forge.game.zone.ZoneView;
 import forge.web.protocol.ToBrowser.Attack;
 import forge.web.protocol.ToBrowser.AttackersDeclared;
@@ -53,9 +51,7 @@ final class BrowserEvents {
     /** Returns null for an event the browser does not animate. The state update already shows its result. */
     static Record forwarded(final GameEvent event) {
         if (event instanceof GameEventCardChangeZone e && e.card() != null) {
-            final PlayerView caster = e.to() != null && e.to().zoneType() == ZoneType.Stack ? e.card().getController() : null;
-            return new CardMoved(e.card(), place(e.from()), place(e.to()),
-                    caster);
+            return new CardMoved(e.card(), place(e.from()), place(e.to()), e.caster());
         }
         if (event instanceof GameEventCardDamaged e && e.card() != null) {
             return new CardDamaged(e.card(), e.source(), e.amount());
