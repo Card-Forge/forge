@@ -47,6 +47,7 @@ import forge.game.keyword.KeywordInterface;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
 import forge.game.replacement.ReplacementHandler;
+import forge.game.trigger.TriggerHandler;
 import forge.game.spellability.AbilitySub;
 import forge.game.spellability.SpellAbility;
 import forge.game.zone.ZoneType;
@@ -6967,6 +6968,47 @@ public class AiReportScenarioTest extends AITest {
         game.getTriggerHandler().runWaitingTriggers();
         game.getStack().addAllTriggeredAbilitiesToStack();
 
+        AssertJUnit.assertEquals(1, game.getStack().size());
+    }
+
+    /** A bonus that only equipped creatures get is lost with the last Equipment (Kemba, Kha Enduring). */
+    @Test(timeOut = 120000)
+    public void akiriCountsBonusesThatNeedEquipment() {
+        Game game = initAndCreateGame();
+        Player ai = game.getPlayers().get(1);
+        Card akiri = addCard("Akiri, Fearless Voyager", ai);
+        addCard("Plains", ai);
+        addCard("Kemba, Kha Enduring", ai);
+        Card ballista = addCard("Walking Ballista", ai);
+        equipSplitter(ballista, ai);
+        game.getAction().checkStateEffects(true);
+        AssertJUnit.assertEquals(1, ballista.getNetToughness());
+        murderOnStack(game, ballista);
+
+        AssertJUnit.assertNotSame(AiPlayDecision.WillPlay, choiceDecision(ai, choiceAbility(akiri, ai)));
+    }
+
+    /** Deciding on Akiri does not set off state triggers. */
+    @Test(timeOut = 120000)
+    public void akiriDecisionRunsNoStateTriggers() {
+        Game game = initAndCreateGame();
+        Player ai = game.getPlayers().get(1);
+        Card akiri = addCard("Akiri, Fearless Voyager", ai);
+        addCard("Plains", ai);
+        Card bear = addCard("Runeclaw Bear", ai);
+        equipSplitter(bear, ai);
+        game.getAction().checkStateEffects(true);
+        murderOnStack(game, bear);
+        // holds only while nothing is equipped
+        Card watcher = addCard("Wastes", ai);
+        watcher.setSVar("Fired", "DB$ GainLife | LifeAmount$ 1");
+        watcher.addTrigger(TriggerHandler.parseTrigger(
+                "Mode$ Always | TriggerZones$ Battlefield | IsPresent$ Card.equipped+YouCtrl | PresentCompare$ EQ0 | Execute$ Fired",
+                watcher, true));
+        game.getTriggerHandler().resetActiveTriggers();
+
+        AssertJUnit.assertEquals(AiPlayDecision.WillPlay, choiceDecision(ai, choiceAbility(akiri, ai)));
+        game.getStack().addAllTriggeredAbilitiesToStack();
         AssertJUnit.assertEquals(1, game.getStack().size());
     }
 

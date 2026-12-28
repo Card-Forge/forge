@@ -3,7 +3,6 @@ package forge.ai.ability;
 import com.google.common.collect.Lists;
 import forge.ai.*;
 import forge.game.Game;
-import forge.game.GameAction;
 import forge.game.ability.ApiType;
 import forge.game.card.*;
 import forge.game.combat.Combat;
@@ -13,14 +12,17 @@ import forge.game.phase.PhaseType;
 import forge.game.player.Player;
 import forge.game.player.PlayerPredicates;
 import forge.game.spellability.SpellAbility;
+import forge.game.staticability.StaticAbility;
 import forge.game.trigger.Trigger;
 import forge.game.trigger.TriggerType;
 import forge.game.zone.MagicStack;
 import forge.game.zone.ZoneType;
 import forge.util.Aggregates;
 import forge.util.IterableUtil;
+import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 public class ChooseCardAi extends SpellAbilityAi {
@@ -160,20 +162,47 @@ public class ChooseCardAi extends SpellAbilityAi {
                 && IterableUtil.any(c.getEquippedBy(), e -> survivesWithout(c, e));
     }
 
-    // whether the creature still has toughness without this Equipment: takes it off quietly, lets the engine recalculate, puts it back
+    // whether toughness is left without this Equipment, worked out from the recorded bonuses so the game is not touched
     private static boolean survivesWithout(final Card creature, final Card equipment) {
-        final GameAction action = creature.getGame().getAction();
-        final CardCollection attached = new CardCollection(creature.getAttachedCards());
-        creature.removeAttachedCard(equipment);
-        equipment.setEntityAttachedTo(null);
-        try {
-            action.checkStaticAbilities();
-            return creature.getNetToughness() > 0;
-        } finally {
-            creature.setAttachedCards(attached);
-            equipment.setEntityAttachedTo(creature);
-            action.checkStaticAbilities();
+        boolean changesWhatItIs = false;
+        for (final StaticAbility st : equipment.getStaticAbilities()) {
+            // base toughness from the Equipment: what is left underneath is not recorded
+            if (st.hasParam("SetPower") || st.hasParam("SetToughness")) {
+                return false;
+            }
+            changesWhatItIs |= st.hasParam("AddType") || st.hasParam("AddAllCreatureTypes") || st.hasParam("AddColor") || st.hasParam("SetColor");
         }
+        // with power and toughness switched, it is the power bonuses that make up toughness
+        final boolean switched = creature.getAmountOfKeyword("CARDNAME's power and toughness are switched") % 2 != 0;
+        final CardCollection sources = new CardCollection(creature.getGame().getCardsIn(ZoneType.Battlefield));
+        sources.addAll(creature.getGame().getCardsIn(ZoneType.Command));
+
+        int toughness = creature.getNetToughness();
+        for (final Card source : sources) {
+            for (final StaticAbility st : source.getStaticAbilities()) {
+                int bonus = 0;
+                for (final Pair<Integer, Integer> boost : creature.getPTBoostTable().column((long) st.getId()).values()) {
+                    bonus += switched ? boost.getLeft() : boost.getRight();
+                }
+                if (source.equals(equipment)) {
+                    toughness -= bonus;
+                } else if (changesWhatItIs || mayNeedEquipment(st, creature)) {
+                    // assume the worst: the bonus goes too
+                    toughness -= Math.max(0, bonus);
+                }
+            }
+        }
+        return toughness > 0;
+    }
+
+    // whether a bonus could depend on the creature wearing Equipment (Kemba, Kha Enduring)
+    private static boolean mayNeedEquipment(final StaticAbility st, final Card creature) {
+        final String amounts = st.getSVar(st.getParamOrDefault("AddPower", "")) + st.getSVar(st.getParamOrDefault("AddToughness", ""));
+        // another Equipment on the creature speaks of "equipped" but stays, unless its amount counts Equipment
+        final boolean otherEquipment = st.getHostCard().isEquipment() && creature.equals(st.getHostCard().getEquipping());
+        final String text = otherEquipment ? amounts : amounts + st.getMapParams().values();
+        final String lower = text.toLowerCase(Locale.ROOT);
+        return lower.contains("equip") || lower.contains("attach") || lower.contains("modified");
     }
 
     private static boolean isOwnAbilityOnTop(final Player ai, final Card host) {
