@@ -670,6 +670,7 @@ public class PhaseHandler implements IHasForgeLog {
                             for (Card c : untapFromCancel) {
                                 c.setTapped(false);
                             }
+                            game.fireEvent(new GameEventCardStatsChanged(untapFromCancel));
                             // might have been sacrificed while paying
                             combat.removeAbsentCombatants();
                             combat.initConstraints();
