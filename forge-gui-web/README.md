@@ -144,3 +144,5 @@ A few tests fail on purpose when something outside this module changes, because 
 - `CardDetailTextTest` pins the English lines from `CardDetailUtil` that `match/rulestext.ts` turns into chips.
 - `BrowserSoundsTest` pins the sound names the page plays for a land and for a block.
 - `WebGuiGameTest.everyHostCallThatReturnsAValueIsImplementedHere` fails when a new `ProtocolMethod` on `IGuiGame` returns a value and `WebGuiGame` does not override it.
+
+`motion.test.ts` checks how cards move on the match board, because a change to one animation easily breaks another. A test shows a table of named cards, changes it, and checks which cards flew. `cardtable.ts` draws the tables with the real board code and explains how to write one.
