@@ -110,152 +110,203 @@ export function resetMotion(): void {
   forgetPlaces();
 }
 
+/** One card's move this frame, with where it was last drawn and where its trip starts. */
+interface Trip {
+  key: string;
+  move: Journey;
+  seen: Snapshot | undefined;
+  start: DOMRect | null;
+}
+
+/** What the moves of one frame add up to, for the steps that need them all. */
+interface Frame {
+  model: Model;
+  /** Cards drawn into a hand, which are dealt one after another. */
+  dealt: { el: HTMLElement; start: DOMRect }[];
+  leavingHand: { was: Snapshot; target: DOMRect | null; tile?: boolean; key?: string; onto?: HTMLElement | null }[];
+  /** Hand icons that already swell this frame, so several cards drawn at once swell an icon only once. */
+  swelled: Set<HTMLElement>;
+  /** The zone tiles that cards land on this frame, with the number of cards and the time the first one arrives. */
+  landings: Map<HTMLElement, { cards: number; at: number }>;
+  fromLibrary: number;
+  /** How long until the last permanent being unmade in place is gone, so its row does not close up before then. */
+  unmaking: number;
+}
+
 /** Animates what happened since the last frame. It runs after the board is drawn, so both ends of each move can be measured. */
 export function animateCardMoves(model: Model, events: readonly GameEvent[]): void {
-  const dealt: { el: HTMLElement; start: DOMRect }[] = [];
-  const leavingHand: { was: Snapshot; target: DOMRect | null; tile?: boolean; key?: string; onto?: HTMLElement | null }[] = [];
+  const frame: Frame = { model, dealt: [], leavingHand: [], swelled: new Set(), landings: new Map(), fromLibrary: 0, unmaking: 0 };
   const trips = journeys(events);
-  // A card put back into the zone it is shown in only changed place there, so it slides. An example is a looked-at card put back on the library
+  dropMovesWithinZone(trips);
+  for (const [key, move] of trips) {
+    const seen = seenFor(key, move.from);
+    animateTrip(frame, { key, move, seen, start: waiting.get(key)?.rect ?? seen?.rect ?? placeRect(move.from) });
+  }
+  hideWaitingCopies();
+  holdOpeningHand(frame);
+  animateHands(frame);
+  holdCounts(frame.landings);
+  fizzled.clear();
+  // A library shuffled twice in one update riffles once
+  for (const player of new Set(events.flatMap(e => e.kind === 'shuffled' ? [e.player.ref] : []))) riffle(player);
+  // A cancelled cast that flew back from beside the stack has travelled, so it does not also fly out of its zone's tile
+  const travelled = new Set([...trips.keys(), ...settleWaiting(!!model.prompt?.paying)]);
+  arriveElsewhere(model, travelled);
+  shiftBoard(travelled, frame.unmaking);
+  shiftHand(travelled);
+  shiftZones(travelled);
+  layOutPiles();
+}
+
+/** A card put back into the zone it is shown in only changed place there, so it slides. An example is a looked-at card put back on the library. */
+function dropMovesWithinZone(trips: Map<string, Journey>): void {
   for (const [key, move] of trips) {
     const sameZone = move.from?.zone === move.to?.zone && move.from?.player?.ref === move.to?.player?.ref && !move.via;
     if (sameZone && seenIn('zones', key)?.ghost?.closest('#zones')
       && document.querySelector(`#zones .card[data-key="${key}"]`)) trips.delete(key);
   }
-  // Hand icons that already swell this frame, so several cards drawn at once swell an icon only once
-  const swelled = new Set<HTMLElement>();
-  // The zone tiles that cards land on this frame, with the number of cards and the time the first one arrives
-  const landings = new Map<HTMLElement, { cards: number; at: number }>();
-  let fromLibrary = 0;
-  /** How long until the last permanent being unmade in place is gone, so its row does not close up before then. */
-  let unmaking = 0;
-  for (const [key, move] of trips) {
-    const seen = seenFor(key, move.from);
-    const start = waiting.get(key)?.rect ?? seen?.rect ?? placeRect(move.from);
-    // A spell on the stack with no item yet is being paid for. It flies to the slot the stack keeps for it
-    const slot = move.to?.zone === 'Stack' ? awaitingSlot(key) : null;
-    if (slot) {
-      const to = restingRect(slot);
-      const copies = waiting.get(key)?.copies ?? drawnCopies(key);
-      hideCopies(copies);
-      waiting.set(key, { rect: to, ghost: null, since: Date.now(), from: start ?? undefined, copies });
-      if (start) {
-        fly(slot, start, FLIGHT_MS, 0);
-      }
-      continue;
-    }
-    // A stack item has its source card's key. So only a card that moved to the stack is looked for there, not a card whose ability is on it
-    const el = move.to?.zone === 'Stack' ? stackItemFor(key) ?? pileTopFor(key) : cardElement(key) ?? pileTopFor(key);
-    if (move.to?.zone === 'Stack' && !el) {
-      if (start) {
-        hold(key, start, seen ?? null);
-      }
-      continue;
-    }
-    // A card that moved away and straight back (a mulligan's shuffle and redraw) makes both trips
-    if (el && move.via && seen?.ghost) {
-      const away = tileImageRect(key) ?? placeRect(move.via);
-      if (move.from?.zone === 'Hand') leavingHand.push({ was: seen, target: away });
-      else if (away) sendTo(seen, away, 0.25);
-      const back = away ?? start;
-      if (back) {
-        if (move.via.zone === 'Library' && move.to?.zone === 'Hand') dealt.push({ el, start: back });
-        // A card that leaves and returns in one update flies out first and then back
-        else fly(el, back, FLIGHT_MS, away ? FLIGHT_MS : 0);
-      }
-      continue;
-    }
-    if (el) {
-      const drawn = move.from?.zone === 'Library' && move.to?.zone === 'Hand';
-      // A card put straight down from the hand, such as a land, has a short trip, so its flight is quicker
-      const ms = move.from?.zone === 'Hand' && move.to?.zone === 'Battlefield' ? PLAY_MS : FLIGHT_MS;
-      land(key);
-      // Flying a pile's top element would move the whole pile, so a copy of the joining card flies instead
-      const pile = el.closest<HTMLElement>('.slot[data-members]');
-      if (start && pile && (pile.dataset.members ?? '').split(',').length > 1) {
-        const to = restingRect(el);
-        openPile(el);
-        sendTo({ ...(seen ?? { ghost: el, size: { w: el.offsetWidth, h: el.offsetHeight } }), rect: start }, to, 1, 0, el, ms);
-        holdCount(el, ms);
-        continue;
-      }
-      if (start) {
-        if (drawn) dealt.push({ el, start });
-        else fly(el, start, ms, 0);
-      } else if (pile && (pile.dataset.members ?? '').split(',').length > 1) {
-        // A token joins a pile of the same tokens. A copy grows onto the pile while the pile opens
-        const to = restingRect(el);
-        openPile(el);
-        const copy = place(el, to, { w: el.offsetWidth, h: el.offsetHeight });
-        pop(copy);
-        copy.getAnimations()[0]?.finished.then(() => copy.remove(), () => copy.remove());
-        holdCount(el, POP_MS);
-      } else {
-        // A token, or any other card that appears from nowhere, grows into place instead of appearing at once
-        pop(el);
-      }
-      continue;
-    }
-    // A place not drawn card by card (a library, a graveyard tile, an opponent's hand) has no element, so a copy makes the trip
-    let ghost = waiting.get(key)?.ghost ?? seen?.ghost ?? null;
-    let was = waiting.get(key)?.ghost ? { rect: waiting.get(key)!.rect, ghost, size: seen?.size } : seen;
-    // Another player's hand is only an icon. So a card drawn into it makes no trip, and the icon swells once instead
-    const intoFan = move.from?.zone === 'Library' && move.to?.zone === 'Hand' ? handFanOf(move.to) : null;
-    if (!ghost && intoFan) {
-      if (!swelled.has(intoFan)) {
-        swelled.add(intoFan);
-        intoFan.animate([{ scale: '1' }, { scale: '1.28', offset: 0.35 }, { scale: '1' }], { duration: 480, easing: EASE });
-      }
-      land(key);
-      continue;
-    }
-    // The tile the card lands on swells when the card arrives, or at once when no flight to it is shown
-    const onto = landedTile(model, key, move.to);
-    let arrives = 0;
-    if (!ghost && start && move.from?.zone === 'Library') {
-      // The library shows no card to copy, so a card back in the owner's sleeve flies instead. Several cards start staggered
-      const target = tileImageRect(key) ?? placeRect(move.to);
-      if (target) {
-        arrives = FLIGHT_MS + fromLibrary * STAGGER_MS;
-        if (tileImageRect(key)) holdTile(key, fromLibrary * STAGGER_MS);
-        sendTo({ rect: start, ghost: cardBack(model, key) }, target, 1, fromLibrary++ * STAGGER_MS);
-      }
-    }
-    if (fizzled.has(key)) {
-      // A spell that failed breaks apart on the stack (stack.ts), so nothing flies. Its tile waits and then shows it
-      if (tileImageRect(key)) holdTile(key, FIZZLE_MS - FLIGHT_MS);
-      arrives = FIZZLE_MS;
-    } else if (!ghost && start && move.from?.zone !== 'Library' && (tileImageRect(key) ?? placeRect(move.to))) {
-      // A spell on the stack, a tile's top card and a card in a hand drawn as an icon have no element to copy, so one is made
-      ghost = standIn(model, key);
-      const h = start.height, w = Math.min(start.width, h * CARD_ASPECT);
-      was = { rect: start, ghost, size: { w, h } };
-    }
-    if (ghost && start && was) {
-      const tile = tileImageRect(key);
-      const target = tile ?? placeRect(move.to);
-      if (move.from?.zone === 'Hand') {
-        leavingHand.push({ was: { ...was, rect: start }, target, tile: !!tile, key, onto });
-        land(key);
-        continue;
-      } else {
-        // A destroyed or exiled permanent is unmade in place. The tile's picture of it stays hidden until it is gone
-        const leaving = move.from?.zone === 'Battlefield' && (move.to?.zone === 'Graveyard' || move.to?.zone === 'Exile')
-          ? unmake(ghost, start, was.size, !!was.tapped, move.to.zone) : 0;
-        // A card landing on a zone tile ends on the tile's picture, which stays hidden until the card arrives
-        if (tile) holdTile(key, leaving ? leaving - FLIGHT_MS : 0);
-        unmaking = Math.max(unmaking, leaving);
-        if (!leaving) sendTo({ ...was, rect: start }, target ?? start, tile ? 1 : target ? 0.25 : 0);
-        arrives = leaving || FLIGHT_MS;
-      }
-    }
-    swell(onto, arrives, landings);
-    land(key);
+}
+
+/** Chooses how one card makes its trip, from what the page draws at the end of it. */
+function animateTrip(frame: Frame, trip: Trip): void {
+  const { key, move, seen, start } = trip;
+  const toStack = move.to?.zone === 'Stack';
+  const slot = toStack ? awaitingSlot(key) : null;
+  if (slot) {
+    flyToSlot(slot, trip);
+    return;
   }
-  hideWaitingCopies();
+  // A stack item has its source card's key. So only a card that moved to the stack is looked for there, not a card whose ability is on it
+  const el = toStack ? stackItemFor(key) ?? pileTopFor(key) : cardElement(key) ?? pileTopFor(key);
+  if (toStack && !el) {
+    if (start) hold(key, start, seen ?? null);
+  } else if (el && move.via && seen?.ghost) {
+    flyAwayAndBack(frame, trip, el, seen, move.via);
+  } else if (el) {
+    flyToCard(frame, trip, el);
+  } else {
+    flyCopy(frame, trip);
+  }
+}
+
+/** A spell on the stack with no item yet is being paid for. It flies to the slot the stack keeps for it. */
+function flyToSlot(slot: HTMLElement, { key, start }: Trip): void {
+  const to = restingRect(slot);
+  const copies = waiting.get(key)?.copies ?? drawnCopies(key);
+  hideCopies(copies);
+  waiting.set(key, { rect: to, ghost: null, since: Date.now(), from: start ?? undefined, copies });
+  if (start) {
+    fly(slot, start, FLIGHT_MS, 0);
+  }
+}
+
+/** A card that moved away and straight back (a mulligan's shuffle and redraw) makes both trips. */
+function flyAwayAndBack(frame: Frame, { key, move, start }: Trip, el: HTMLElement, seen: Snapshot, via: Place): void {
+  const away = tileImageRect(key) ?? placeRect(via);
+  if (move.from?.zone === 'Hand') frame.leavingHand.push({ was: seen, target: away });
+  else if (away) sendTo(seen, away, 0.25);
+  const back = away ?? start;
+  if (back) {
+    if (via.zone === 'Library' && move.to?.zone === 'Hand') frame.dealt.push({ el, start: back });
+    // A card that leaves and returns in one update flies out first and then back
+    else fly(el, back, FLIGHT_MS, away ? FLIGHT_MS : 0);
+  }
+}
+
+/** Moves a card to the element drawn for it, which is a pile's top card if the card joined a pile. */
+function flyToCard(frame: Frame, { key, move, seen, start }: Trip, el: HTMLElement): void {
+  const drawn = move.from?.zone === 'Library' && move.to?.zone === 'Hand';
+  // A card put straight down from the hand, such as a land, has a short trip, so its flight is quicker
+  const ms = move.from?.zone === 'Hand' && move.to?.zone === 'Battlefield' ? PLAY_MS : FLIGHT_MS;
+  land(key);
+  const inPile = (el.closest<HTMLElement>('.slot[data-members]')?.dataset.members ?? '').split(',').length > 1;
+  if (start && inPile) {
+    // Flying a pile's top element would move the whole pile, so a copy of the joining card flies instead
+    const to = restingRect(el);
+    openPile(el);
+    sendTo({ ...(seen ?? { ghost: el, size: { w: el.offsetWidth, h: el.offsetHeight } }), rect: start }, to, 1, 0, el, ms);
+    holdCount(el, ms);
+  } else if (start) {
+    if (drawn) frame.dealt.push({ el, start });
+    else fly(el, start, ms, 0);
+  } else if (inPile) {
+    // A token joins a pile of the same tokens. A copy grows onto the pile while the pile opens
+    const to = restingRect(el);
+    openPile(el);
+    const copy = place(el, to, { w: el.offsetWidth, h: el.offsetHeight });
+    pop(copy);
+    copy.getAnimations()[0]?.finished.then(() => copy.remove(), () => copy.remove());
+    holdCount(el, POP_MS);
+  } else {
+    // A token, or any other card that appears from nowhere, grows into place instead of appearing at once
+    pop(el);
+  }
+}
+
+/** A place not drawn card by card (a library, a graveyard tile, an opponent's hand) has no element, so a copy makes the trip. */
+function flyCopy(frame: Frame, { key, move, seen, start }: Trip): void {
+  let ghost = waiting.get(key)?.ghost ?? seen?.ghost ?? null;
+  let was = waiting.get(key)?.ghost ? { rect: waiting.get(key)!.rect, ghost, size: seen?.size } : seen;
+  // Another player's hand is only an icon. So a card drawn into it makes no trip, and the icon swells once instead
+  const intoFan = move.from?.zone === 'Library' && move.to?.zone === 'Hand' ? handFanOf(move.to) : null;
+  if (!ghost && intoFan) {
+    if (!frame.swelled.has(intoFan)) {
+      frame.swelled.add(intoFan);
+      intoFan.animate([{ scale: '1' }, { scale: '1.28', offset: 0.35 }, { scale: '1' }], { duration: 480, easing: EASE });
+    }
+    land(key);
+    return;
+  }
+  // The tile the card lands on swells when the card arrives, or at once when no flight to it is shown
+  const onto = landedTile(frame.model, key, move.to);
+  let arrives = 0;
+  if (!ghost && start && move.from?.zone === 'Library') {
+    // The library shows no card to copy, so a card back in the owner's sleeve flies instead. Several cards start staggered
+    const target = tileImageRect(key) ?? placeRect(move.to);
+    if (target) {
+      arrives = FLIGHT_MS + frame.fromLibrary * STAGGER_MS;
+      if (tileImageRect(key)) holdTile(key, frame.fromLibrary * STAGGER_MS);
+      sendTo({ rect: start, ghost: cardBack(frame.model, key) }, target, 1, frame.fromLibrary++ * STAGGER_MS);
+    }
+  }
+  if (fizzled.has(key)) {
+    // A spell that failed breaks apart on the stack (stack.ts), so nothing flies. Its tile waits and then shows it
+    if (tileImageRect(key)) holdTile(key, FIZZLE_MS - FLIGHT_MS);
+    arrives = FIZZLE_MS;
+  } else if (!ghost && start && move.from?.zone !== 'Library' && (tileImageRect(key) ?? placeRect(move.to))) {
+    // A spell on the stack, a tile's top card and a card in a hand drawn as an icon have no element to copy, so one is made
+    ghost = standIn(frame.model, key);
+    const h = start.height, w = Math.min(start.width, h * CARD_ASPECT);
+    was = { rect: start, ghost, size: { w, h } };
+  }
+  if (ghost && start && was) {
+    const tile = tileImageRect(key);
+    const target = tile ?? placeRect(move.to);
+    if (move.from?.zone === 'Hand') {
+      frame.leavingHand.push({ was: { ...was, rect: start }, target, tile: !!tile, key, onto });
+      land(key);
+      return;
+    } else {
+      // A destroyed or exiled permanent is unmade in place. The tile's picture of it stays hidden until it is gone
+      const leaving = move.from?.zone === 'Battlefield' && (move.to?.zone === 'Graveyard' || move.to?.zone === 'Exile')
+        ? unmake(ghost, start, was.size, !!was.tapped, move.to.zone) : 0;
+      // A card landing on a zone tile ends on the tile's picture, which stays hidden until the card arrives
+      if (tile) holdTile(key, leaving ? leaving - FLIGHT_MS : 0);
+      frame.unmaking = Math.max(frame.unmaking, leaving);
+      if (!leaving) sendTo({ ...was, rect: start }, target ?? start, tile ? 1 : target ? 0.25 : 0);
+      arrives = leaving || FLIGHT_MS;
+    }
+  }
+  swell(onto, arrives, frame.landings);
+  land(key);
+}
+
+/** The opening hand is drawn while who goes first is shown, so its cards wait hidden (board.css) and are dealt after that. */
+function holdOpeningHand({ dealt }: Frame): void {
   if (document.getElementById('match')?.classList.contains('starting')) {
-    // The opening hand is drawn while who goes first is shown, so its cards wait hidden (board.css). Their art is decoded meanwhile
     for (const { el, start } of dealt.splice(0)) {
       heldDeal.push({ key: el.dataset.key ?? '', start });
+      // Their art is decoded while they wait
       el.querySelector<HTMLImageElement>(':scope > img')?.decode().catch(() => { });
     }
   } else {
@@ -264,6 +315,10 @@ export function animateCardMoves(model: Model, events: readonly GameEvent[]): vo
       if (el?.closest('#hand, .mate-hand')) dealt.push({ el, start });
     }
   }
+}
+
+/** Deals the cards drawn this frame and sends off the ones that left a hand, each one after another. */
+function animateHands({ dealt, leavingHand, landings }: Frame): void {
   // In a mulligan the old hand leaves before the first new card starts. Both hands move faster
   const swap = dealt.length > 0 && leavingHand.length > 0;
   const ms = swap ? SWAP_MS : FLIGHT_MS;
@@ -280,17 +335,6 @@ export function animateCardMoves(model: Model, events: readonly GameEvent[]): vo
     if (tile) holdTile(key, i * apart);
     sendTo(was, target ?? was.rect, tile ? 1 : target ? 0.25 : 0, i * apart, undefined, ms);
   });
-  holdCounts(landings);
-  fizzled.clear();
-  // A library shuffled twice in one update riffles once
-  for (const player of new Set(events.flatMap(e => e.kind === 'shuffled' ? [e.player.ref] : []))) riffle(player);
-  // A cancelled cast that flew back from beside the stack has travelled, so it does not also fly out of its zone's tile
-  const travelled = new Set([...trips.keys(), ...settleWaiting(!!model.prompt?.paying)]);
-  arriveElsewhere(model, travelled);
-  shiftBoard(travelled, unmaking);
-  shiftHand(travelled);
-  shiftZones(travelled);
-  layOutPiles();
 }
 
 /** Slides cards that changed place on the battlefield without a game event. It waits until any card being unmade there is gone. */
