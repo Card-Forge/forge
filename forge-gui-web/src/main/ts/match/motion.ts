@@ -34,6 +34,8 @@ interface Waiting {
   from?: DOMRect;
   /** Copies already drawn when the cast began, so they are hidden while it waits and are not mistaken for the arrived spell. */
   copies: Set<HTMLElement>;
+  /** The copy drawn after the cast began, so a cancelled cast flies only this one back. */
+  redrawn?: HTMLElement;
 }
 
 /**
@@ -60,7 +62,7 @@ function regionOf(el: HTMLElement): string {
   const seat = el.closest<HTMLElement>('.seat');
   if (seat) {
     const owner = seat.dataset.player ?? seat.id;
-    return el.closest('.battlefield') ? `board:${owner}` : `seat:${owner}`;
+    return el.closest('.battlefield') ? 'board' : `seat:${owner}`;
   }
   return '';
 }
@@ -112,6 +114,11 @@ function hideWaitingCopies(): void {
   for (const [key, held] of waiting) {
     for (const el of document.querySelectorAll<HTMLElement>(
       `#me .card[data-key="${key}"], #opponent .card[data-key="${key}"], #hand .card[data-key="${key}"], #zones .card[data-key="${key}"]`)) {
+      if (!held.copies.has(el)) {
+        if (!held.redrawn?.isConnected || el.closest('#hand')) {
+          held.redrawn = el;
+        }
+      }
       held.copies.add(el);
       el.classList.add('casting');
     }
@@ -138,7 +145,7 @@ function seenFor(key: string, from: Place | undefined): Snapshot | undefined {
     }
   }
   if (from?.zone === 'Battlefield') {
-    return seenIn(`board:${from.player?.ref ?? ''}`, key) ?? moveSeen.get(key);
+    return seenIn('board', key) ?? moveSeen.get(key);
   }
   if (from?.zone === 'Hand') {
     return seenIn('hand', key) ?? moveSeen.get(key);
@@ -518,7 +525,7 @@ function arriveElsewhere(travelled: Set<string>): void {
     if (travelled.has(key) || was?.ghost?.closest('#hand')) {
       continue;
     }
-    const tile = was?.rect
+    const tile = moveSeen.get(key)?.rect
       ?? document.querySelector('#me .zone-tile[data-zone="' + el.dataset.from + '"]')?.getBoundingClientRect();
     if (tile?.width) {
       fly(el, tile, FLIGHT_MS, 0);
@@ -578,7 +585,12 @@ function settleWaiting(paying: boolean): string[] {
       flown.push(key);
     } else if (!awaitingSlot(key) && !paying && [...held.copies].some(el => el.isConnected)) {
       // The cast was cancelled and the card is drawn in its old place again, so its copies reappear
+      const from = whereNow(held);
       land(key);
+      if (held.redrawn?.isConnected) {
+        fly(held.redrawn, from, FLIGHT_MS, 0);
+        flown.push(key);
+      }
     } else if (!awaitingSlot(key) && !paying && Date.now() - held.since > SETTLE_MS) {
       land(key);
     }
