@@ -16,6 +16,7 @@ import forge.game.Match;
 import forge.gamemodes.tournament.Tournament.Decided;
 import forge.gamemodes.tournament.TournamentView.MatchState;
 import forge.gamemodes.tournament.system.TournamentPairing;
+import forge.player.GamePlayerUtil;
 import forge.util.IHasForgeLog;
 
 /**
@@ -338,7 +339,7 @@ public final class TournamentRunner implements IHasForgeLog {
     private void simulate(final TournamentPairing pairing) {
         try {
             final Match match = new Match(field.rules(), field.players(pairing,
-                    seat -> field.player(seat).createAi()), "Tournament simulation");
+                    seat -> GamePlayerUtil.createAiPlayer(field.player(seat), null)), "Tournament simulation");
             TournamentSimulation.play(match, () -> gameEnded(pairing, match), turn -> {
                 synchronized (this) {
                     current.turn = turn;

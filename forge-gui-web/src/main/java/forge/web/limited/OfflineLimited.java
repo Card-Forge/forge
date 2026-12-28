@@ -12,6 +12,7 @@ import forge.gamemodes.net.server.FServerManager;
 import forge.gamemodes.net.server.ServerGameLobby;
 import forge.localinstance.properties.ForgePreferences.FPref;
 import forge.model.FModel;
+import forge.player.LobbyPlayerHuman;
 import forge.util.IHasForgeLog;
 import forge.util.Localizer;
 import forge.util.storage.IStorage;
@@ -320,7 +321,7 @@ public final class OfflineLimited implements IHasForgeLog {
 
     /** Gives the player their name and looks on this browser. */
     private void dress(final RegisteredPlayer me) {
-        final LobbyPlayer dressed = session.identity().createHuman();
+        final LobbyPlayer dressed = new LobbyPlayerHuman(session.identity());
         dressed.setSleeveArtKey(me.getDeck().getSleeveArtKey());
         dressed.setSleeveArtOffset(me.getDeck().getSleeveArtOffset());
         me.setPlayer(dressed);

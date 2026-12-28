@@ -21,6 +21,7 @@ import java.util.concurrent.ThreadFactory;
 import org.testng.annotations.BeforeClass;
 import org.testng.annotations.Test;
 
+import forge.PlayerIdentity;
 import forge.card.CardRarity;
 import forge.card.CardRules;
 import forge.deck.Deck;
@@ -38,7 +39,6 @@ import forge.gamemodes.tournament.TournamentView.MatchState;
 import forge.gamemodes.tournament.TournamentView.Standing;
 import forge.gamemodes.tournament.system.TournamentPairing;
 import forge.item.PaperCard;
-import forge.player.PlayerIdentity;
 import forge.util.Localizer;
 import forge.util.MyRandom;
 

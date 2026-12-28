@@ -20,6 +20,8 @@ import forge.gamemodes.tournament.TournamentSaves.SaveFile;
 import forge.gamemodes.tournament.TournamentView;
 import forge.gamemodes.tournament.TournamentView.Standing;
 import forge.gamemodes.tournament.system.TournamentPairing;
+import forge.player.GamePlayerUtil;
+import forge.player.LobbyPlayerHuman;
 import forge.util.IHasForgeLog;
 import forge.util.Localizer;
 import forge.web.WebGuiBase;
@@ -198,8 +200,8 @@ public final class TournamentSession implements IHasForgeLog {
             final int screen = watching ? t.seats(Tournament.entrants(pairing).get(0)).get(0) : PLAYER;
             playing = session.playAlone(page, watching, gui -> {
                 final TournamentField field = runner.field();
-                final LobbyPlayer mine = field.player(screen).createHuman();
-                final List<RegisteredPlayer> players = field.players(pairing, seat -> seat == screen ? mine : field.player(seat).createAi());
+                final LobbyPlayer mine = new LobbyPlayerHuman(field.player(screen));
+                final List<RegisteredPlayer> players = field.players(pairing, seat -> seat == screen ? mine : GamePlayerUtil.createAiPlayer(field.player(seat), null));
                 final RegisteredPlayer me = players.stream().filter(p -> p.getPlayer() == mine).findFirst().orElseThrow();
                 final ServerGameLobby table = local.openAlone(session.playerName(), gui);
                 if (back instanceof Event) {

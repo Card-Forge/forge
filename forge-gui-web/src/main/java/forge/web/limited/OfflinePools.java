@@ -1,5 +1,6 @@
 package forge.web.limited;
 
+import forge.PlayerIdentity;
 import forge.StaticData;
 import forge.card.CardEdition;
 import forge.card.ColorSet;
@@ -22,7 +23,7 @@ import forge.item.PaperCard;
 import forge.localinstance.properties.ForgePreferences.FPref;
 import forge.model.CardBlock;
 import forge.model.FModel;
-import forge.player.PlayerIdentity;
+import forge.player.GamePlayerUtil;
 import forge.util.Localizer;
 import forge.util.storage.IStorage;
 import forge.web.deck.CardCatalog;
@@ -124,7 +125,7 @@ public final class OfflinePools {
                 final Deck human = group.getHumanDeck();
                 final int size = human == null ? 0 : human.getMain().countAll();
                 final List<Opponent> opponents = new ArrayList<>();
-                final List<PlayerIdentity> identities = PlayerIdentity.ofPool(group.getName(), group.getAiDecks().size());
+                final List<PlayerIdentity> identities = GamePlayerUtil.poolOpponents(group.getName(), group.getAiDecks().size());
                 for (int i = 0; i < identities.size(); i++) {
                     opponents.add(new Opponent(identities.get(i).name(), colours(group.getAiDecks().get(i))));
                 }

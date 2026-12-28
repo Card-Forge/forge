@@ -6,6 +6,7 @@ import com.google.common.primitives.Ints;
 import org.apache.commons.lang3.StringUtils;
 
 import forge.LobbyPlayer;
+import forge.PlayerIdentity;
 import forge.ai.AIOption;
 import forge.deck.CardPool;
 import forge.deck.Deck;
@@ -34,7 +35,6 @@ import forge.item.PaperCard;
 import forge.localinstance.properties.ForgePreferences.FPref;
 import forge.model.FModel;
 import forge.player.GamePlayerUtil;
-import forge.player.PlayerIdentity;
 import forge.util.Localizer;
 import forge.util.NameGenerator;
 

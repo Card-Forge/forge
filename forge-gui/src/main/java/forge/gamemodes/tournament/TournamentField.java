@@ -14,6 +14,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import forge.LobbyPlayer;
+import forge.PlayerIdentity;
 import forge.deck.Deck;
 import forge.deck.DeckGroup;
 import forge.deck.DeckSection;
@@ -30,7 +31,7 @@ import forge.gamemodes.tournament.Tournament.MatchShape;
 import forge.gamemodes.tournament.Tournament.Settings;
 import forge.gamemodes.tournament.system.TournamentPairing;
 import forge.model.FModel;
-import forge.player.PlayerIdentity;
+import forge.player.GamePlayerUtil;
 import forge.util.FileSection;
 
 /**
@@ -94,7 +95,7 @@ public final class TournamentField {
         final GameType type = LimitedMatch.resolveGameType(mode, pool.getHumanDeck());
         final List<PlayerIdentity> players = new ArrayList<>();
         players.add(human);
-        players.addAll(PlayerIdentity.ofPool(pool.getName(), pool.getAiDecks().size()));
+        players.addAll(GamePlayerUtil.poolOpponents(pool.getName(), pool.getAiDecks().size()));
         final List<Deck> decks = new ArrayList<>();
         decks.add(pool.getHumanDeck());
         decks.addAll(pool.getAiDecks());

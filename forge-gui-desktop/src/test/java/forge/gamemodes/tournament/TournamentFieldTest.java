@@ -10,6 +10,7 @@ import org.testng.annotations.Test;
 
 import com.google.gson.Gson;
 
+import forge.PlayerIdentity;
 import forge.ai.AITest;
 import forge.ai.LobbyPlayerAi;
 import forge.deck.Deck;
@@ -26,7 +27,6 @@ import forge.gamemodes.tournament.Tournament.MatchShape;
 import forge.gamemodes.tournament.Tournament.Settings;
 import forge.gamemodes.tournament.Tournament.Structure;
 import forge.gamemodes.tournament.system.TournamentPairing;
-import forge.player.PlayerIdentity;
 
 public class TournamentFieldTest extends AITest {
     /** Two teams of two in a best of one, with the player on the first. */

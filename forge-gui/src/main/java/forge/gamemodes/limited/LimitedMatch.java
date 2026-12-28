@@ -24,6 +24,7 @@ import java.util.List;
 
 import com.google.common.collect.Iterables;
 
+import forge.PlayerIdentity;
 import forge.deck.Deck;
 import forge.deck.DeckGroup;
 import forge.game.GameType;
@@ -34,7 +35,6 @@ import forge.gui.GuiBase;
 import forge.localinstance.properties.ForgePreferences.FPref;
 import forge.model.FModel;
 import forge.player.GamePlayerUtil;
-import forge.player.PlayerIdentity;
 import forge.util.Aggregates;
 
 /**
@@ -152,9 +152,9 @@ public class LimitedMatch {
         final List<RegisteredPlayer> players = new ArrayList<>();
         final RegisteredPlayer human = register(humanDeck).setPlayer(GamePlayerUtil.getGuiPlayer());
         players.add(human);
-        final List<PlayerIdentity> identities = PlayerIdentity.ofPool(humanDeck.getName(), aiDecks.size());
+        final List<PlayerIdentity> identities = GamePlayerUtil.poolOpponents(humanDeck.getName(), aiDecks.size());
         for (final Deck aiDeck : opponents) {
-            players.add(register(aiDeck).setPlayer(identities.get(Iterables.indexOf(aiDecks, d -> d == aiDeck)).createAi()));
+            players.add(register(aiDeck).setPlayer(GamePlayerUtil.createAiPlayer(identities.get(Iterables.indexOf(aiDecks, d -> d == aiDeck)), null)));
         }
 
         hostedMatch = GuiBase.getInterface().hostMatch();

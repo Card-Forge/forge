@@ -1,6 +1,7 @@
 package forge.web;
 
 import com.google.gson.JsonObject;
+import forge.PlayerIdentity;
 import forge.deck.DeckGroup;
 import forge.game.GameType;
 import forge.game.GameView;
@@ -12,7 +13,6 @@ import forge.gamemodes.tournament.Tournament;
 import forge.gamemodes.net.server.ServerGameLobby;
 import forge.localinstance.properties.ForgePreferences.FPref;
 import forge.model.FModel;
-import forge.player.PlayerIdentity;
 import forge.util.IHasForgeLog;
 import forge.util.Localizer;
 import forge.util.LogSafe;
