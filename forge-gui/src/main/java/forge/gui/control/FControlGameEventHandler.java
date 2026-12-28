@@ -447,22 +447,6 @@ public class FControlGameEventHandler extends IGameEventVisitor.Base<Void> {
     }
 
     @Override
-    public Void visit(final GameEventCombatUpdate event) {
-        if (!GuiBase.isNetPlay(matchController))
-            return null; //not needed if single player only...
-
-        final List<CardView> cards = new ArrayList<>();
-        cards.addAll(event.attackers());
-        cards.addAll(event.blockers());
-
-        needCombatUpdate = true;
-        refreshFieldUpdate = true;
-
-        processCards(cards, cardsRefreshDetails);
-        return processCards(cards, cardsUpdate);
-    }
-
-    @Override
     public Void visit(final GameEventCardChangeZone event) {
         if (matchController.isLibgdxPort()) {
             if (event.from() != null) {
