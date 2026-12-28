@@ -40,6 +40,7 @@ import java.util.UUID;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
@@ -279,6 +280,15 @@ public final class DeckWorkspace implements IHasForgeLog {
         if (channel != null) {
             channel.send(new EditorMessage(editor.state()));
         }
+    }
+
+    /** Opens a tournament's own copy of the player's deck between rounds. save is given the deck after each edit. */
+    public synchronized void openTournamentDeck(final Deck deck, final Consumer<Deck> save, final LegalityScope check, final BrowserChannel channel) {
+        editor = new DeckEditor(deck, false, true, new DeckEditor.Run(save), check, storages, false, this::sendDeviceDeck, null);
+        eventPool = false;
+        editorSeat = null;
+        editorPath = "";
+        channel.send(new EditorMessage(editor.state()));
     }
 
     /** Opens a game mode's own deck, built from that mode's collection and saved where the mode keeps it. */

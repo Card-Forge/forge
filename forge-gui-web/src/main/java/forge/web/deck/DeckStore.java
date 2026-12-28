@@ -11,7 +11,7 @@ import java.util.Collection;
 
 /** Where the host stores each format's decks, and the rules a deck name must follow to be saved there. */
 public final class DeckStore {
-    static final int MAX_NAME = 60;
+    public static final int MAX_NAME = 60;
     private static final String FORBIDDEN = "\\/:*?\"<>|";
 
     private DeckStore() {

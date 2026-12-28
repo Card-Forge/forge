@@ -1,11 +1,20 @@
 package forge.web;
 
+import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 import forge.deck.Deck;
 import forge.deck.DeckGroup;
+import forge.gamemodes.net.EventFormat;
+import forge.gamemodes.tournament.Tournament.AiMatches;
+import forge.gamemodes.tournament.Tournament.BetweenRounds;
+import forge.gamemodes.tournament.Tournament.GauntletLoss;
+import forge.gamemodes.tournament.Tournament.MatchShape;
+import forge.gamemodes.tournament.Tournament.Settings;
+import forge.gamemodes.tournament.Tournament.Structure;
 import forge.gui.GuiBase;
 import forge.model.FModel;
 import forge.util.storage.IStorage;
+import forge.web.limited.OfflinePools;
 import org.testng.Assert;
 import org.testng.annotations.Test;
 
@@ -57,7 +66,7 @@ public class OfflineSealedTest extends WebHubTest {
     }
 
     private static JsonObject full(final String name, final boolean replace) {
-        return message("sealedCreate", "product", "Full", "packs", 6, "name", name, "replace", replace);
+        return message("sealedCreate", "product", "Full", "packs", 6, "name", name, "replace", replace, "players", 2);
     }
 
     // Fails if a pool is overwritten without the player confirming. Desktop asks before replacing a pool
@@ -76,6 +85,27 @@ public class OfflineSealedTest extends WebHubTest {
         Assert.assertNotNull(editorOn(host, name));
         Assert.assertNotSame(FModel.getDecks().getSealed().get(name).getHumanDeck(), first, "a confirmed replace did not replace");
     }
+
+    // Fails if a pool loses the player count or the tournament chosen for it, or a pool that replaces it keeps its tournament
+    @Test(timeOut = 120_000)
+    public void aPoolKeepsItsPlayersAndTournament() throws Exception {
+        final TestBrowser host = host("SEALED");
+        final String name = name();
+        final JsonObject create = full(name, false);
+        create.addProperty("players", 3);
+        final Settings chosen = new Settings(Structure.ROUND_ROBIN, 3, 1, AiMatches.WEIGHTED, BetweenRounds.LOCKED, MatchShape.ONE_V_ONE, GauntletLoss.ENDS);
+        create.add("tourney", new Gson().toJsonTree(chosen));
+        sessions.onMessage(host, create);
+        Assert.assertNotNull(editorOn(host, name));
+        final DeckGroup pool = FModel.getDecks().getSealed().get(name);
+        Assert.assertEquals(pool.getAiDecks().size(), 2);
+        Assert.assertEquals(OfflinePools.planned(EventFormat.SEALED, pool), chosen);
+        host.got.clear();
+        sessions.onMessage(host, full(name, true));
+        Assert.assertNotNull(editorOn(host, name));
+        Assert.assertNull(OfflinePools.planned(EventFormat.SEALED, FModel.getDecks().getSealed().get(name)));
+    }
+
     // Fails if a free-for-all from a draft pool seats no more than three opponents
     @Test(timeOut = 120_000)
     public void aDraftFreeForAllSeatsEveryOpponent() throws Exception {

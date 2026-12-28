@@ -967,15 +967,16 @@ html[data-motion="reduced"] #zoom.flipping > * { animation: none; }
    The panel is its own stacking context, so the light is behind everything in the panel and in front of the board. */
 #game-over .panel { isolation: isolate; }
 #game-over .face-wrap { position: relative; }
-#game-over .win-rays { position: absolute; left: 50%; top: 50%; z-index: -1; width: min(620px, 150vw); aspect-ratio: 1; translate: -50% -50%; border-radius: 50%; pointer-events: none;
+.win-rays { position: absolute; left: 50%; top: 50%; width: min(620px, 150vw); aspect-ratio: 1; translate: -50% -50%; border-radius: 50%; pointer-events: none;
   background: repeating-conic-gradient(from 0deg, rgba(242,195,68,.19) 0 7deg, transparent 7deg 20deg);
   mask: radial-gradient(circle, #000 0, transparent 68%); animation: win-rays-in 1.2s .25s ease-out both, win-rays-turn 60s .25s linear infinite; }
+#game-over .win-rays { z-index: -1; }
 @keyframes win-rays-in { from { opacity: 0; } 60% { opacity: 1; } to { opacity: .55; } }
 @keyframes win-rays-turn { to { rotate: 360deg; } }
 #game-over .win-mote { position: absolute; left: calc(50% + var(--at)); top: calc(50% + 60px); z-index: -1; width: 3px; height: 3px; border-radius: 50%; background: #ffe9b0; box-shadow: 0 0 6px var(--accent-2);
   pointer-events: none; animation: win-mote 2.8s var(--wait) ease-out both; }
 @keyframes win-mote { from { opacity: 0; translate: 0 0; } 20% { opacity: 1; } to { opacity: 0; translate: var(--drift) -190px; } }
-html[data-motion="reduced"] #game-over .win-rays { animation: none; opacity: .55; }
+html[data-motion="reduced"] .win-rays { animation: none; opacity: .55; }
 html[data-motion="reduced"] #game-over .win-mote { display: none; }
 html[data-motion="reduced"] #match.ending > :not(#game-over) { transition: none; }
 html[data-motion="reduced"] #game-over .panel > * { animation-duration: 1ms; }
