@@ -33,7 +33,6 @@ import forge.game.player.Player;
 import forge.game.staticability.StaticAbilityMustAttack;
 import forge.game.zone.ZoneType;
 import forge.gamemodes.match.Selection;
-import forge.gui.events.UiEventAttackerDeclared;
 import forge.gui.util.SOptionPane;
 import forge.player.PlayerControllerHuman;
 import forge.trackable.TrackableObject;
@@ -150,7 +149,6 @@ public class InputAttack extends InputSyncronizedBase {
                 for (final GameEntity defender : mustAttack) {
                     if (combat.getDefenders().contains(defender) && CombatUtil.canAttack(c, defender)) {
                         combat.addAttacker(c, defender);
-                        fireAttackerDeclared(c, defender);
                         break;
                     }
                 }
@@ -161,14 +159,12 @@ public class InputAttack extends InputSyncronizedBase {
 
             if (currentDefender != null && CombatUtil.canAttack(c, currentDefender)) {
                 combat.addAttacker(c, currentDefender);
-                fireAttackerDeclared(c, currentDefender);
                 continue;
             }
 
             for (final Player defender : defenders) {
                 if (CombatUtil.canAttack(c, defender)) {
                     combat.addAttacker(c, defender);
-                    fireAttackerDeclared(c, defender);
                     break;
                 }
             }
@@ -305,19 +301,12 @@ public class InputAttack extends InputSyncronizedBase {
     private void declareAttacker(final Card card) {
         combat.removeFromCombat(card);
         combat.addAttacker(card, currentDefender, activeBand);
-        fireAttackerDeclared(card, currentDefender);
-    }
-
-    private static void fireAttackerDeclared(final Card card, final GameEntity defender) {
-        card.getGame().getMatch().fireEvent(new UiEventAttackerDeclared(CardView.get(card), GameEntityView.get(defender)));
     }
 
     private boolean undeclareAttacker(final Card card) {
         combat.removeFromCombat(card);
         // When removing an attacker clear the attacking band
         activeBand = null;
-
-        card.getGame().getMatch().fireEvent(new UiEventAttackerDeclared(CardView.get(card), null));
         return true;
     }
 

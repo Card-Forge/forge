@@ -1,9 +1,7 @@
 package forge.sound;
 
-import com.google.common.eventbus.Subscribe;
 import forge.game.event.GameEvent;
 import forge.gui.GuiBase;
-import forge.gui.events.UiEvent;
 import forge.localinstance.properties.ForgeConstants;
 import forge.localinstance.properties.ForgePreferences.FPref;
 import forge.model.FModel;
@@ -140,7 +138,6 @@ public class SoundSystem {
         }
     }
 
-    @Subscribe
     public void receiveEvent(final GameEvent evt) {
         final SoundEffectType effect = evt.visit(visualizer);
         if (null == effect) {
@@ -152,14 +149,6 @@ public class SoundSystem {
                 play(resourceName, false);
             }
         } else {
-            play(effect, effect.isSynced());
-        }
-    }
-
-    @Subscribe
-    public void receiveEvent(final UiEvent evt) {
-        final SoundEffectType effect = evt.visit(visualizer);
-        if (null != effect) {
             play(effect, effect.isSynced());
         }
     }

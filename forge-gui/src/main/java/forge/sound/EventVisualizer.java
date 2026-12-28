@@ -6,10 +6,6 @@ import forge.game.card.CardView;
 import forge.game.card.CardView.CardStateView;
 import forge.game.event.*;
 import forge.game.zone.ZoneType;
-import forge.gui.events.IUiEventVisitor;
-import forge.gui.events.UiEventAttackerDeclared;
-import forge.gui.events.UiEventBlockerAssigned;
-import forge.gui.events.UiEventNextGameDecision;
 import forge.util.TextUtil;
 
 import java.util.Objects;
@@ -18,7 +14,7 @@ import java.util.Objects;
  * This class is in charge of converting any forge.game.event.Event to a SoundEffectType.
  *
  */
-public class EventVisualizer extends IGameEventVisitor.Base<SoundEffectType> implements IUiEventVisitor<SoundEffectType> {
+public class EventVisualizer extends IGameEventVisitor.Base<SoundEffectType> {
 
     final LobbyPlayer player;
     public EventVisualizer(final LobbyPlayer lobbyPlayer) {
@@ -93,13 +89,10 @@ public class EventVisualizer extends IGameEventVisitor.Base<SoundEffectType> imp
     }
     @Override
     public SoundEffectType visit(final GameEventBlockersDeclared event) {
-        final boolean isLocalHuman = event.defendingPlayer().isLobbyPlayer(player);
-        if (isLocalHuman) {
-            return null; // already played sounds in interactive mode
-        }
-
+        // The local player already heard a sound for each of their own blockers
         if (event.blockers().values().stream().anyMatch(
-                e -> e.entries().stream().anyMatch(block -> !block.getKey().equals(block.getValue()))
+                e -> e.entries().stream().anyMatch(block -> !block.getKey().equals(block.getValue())
+                        && !block.getValue().getController().isLobbyPlayer(player))
         )) {
             // hasAnyBlocker = true;
             return SoundEffectType.Block;
@@ -295,16 +288,8 @@ public class EventVisualizer extends IGameEventVisitor.Base<SoundEffectType> imp
 
 
     @Override
-    public SoundEffectType visit(final UiEventBlockerAssigned event) {
-        return event.attackerBeingBlocked() == null ? null : SoundEffectType.Block;
-    }
-    @Override
-    public SoundEffectType visit(final UiEventAttackerDeclared event) {
-        return null;
-    }
-    @Override
-    public SoundEffectType visit(final UiEventNextGameDecision event) {
-        return null;
+    public SoundEffectType visit(final GameEventCombatChanged event) {
+        return event.blockingPlayer() != null && event.blockingPlayer().isLobbyPlayer(player) ? SoundEffectType.Block : null;
     }
     @Override
     public SoundEffectType visit(final GameEventCardPhased event) {
