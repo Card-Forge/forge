@@ -7,6 +7,7 @@ import forge.ai.simulation.ActivationGuard;
 import forge.game.Game;
 import forge.game.ability.ApiType;
 import forge.game.card.Card;
+import forge.game.card.CounterEnumType;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
@@ -32,6 +33,9 @@ public class DigAiTest extends AITest {
             treasure.setSVar("SacMe", "1"); // the AI gives them up for a cost
         }
         final Card card = JUNK.equals(source) ? addToken(source, ai) : addCard(source, ai);
+        if (card.isPlaneswalker()) {
+            card.setCounters(CounterEnumType.LOYALTY, 8);
+        }
         game.getPhaseHandler().devModeSet(PhaseType.MAIN1, ai);
         game.getAction().checkStateEffects(true);
         final SpellAbility exile = card.getSpellAbilities().stream().filter(sa -> sa.getApi() == ApiType.Dig).findFirst().orElseThrow();
@@ -61,6 +65,8 @@ public class DigAiTest extends AITest {
                 // the sacrifice itself is worth something
                 {JUNK, 0, "Raging Goblin", null, null, false},
                 {JUNK, 0, "Raging Goblin", null, "Mayhem Devil", true},
+                // loyalty
+                {"Jaya, Fiery Negotiator", 0, "Craw Wurm", null, null, false},
         };
     }
 
@@ -75,6 +81,24 @@ public class DigAiTest extends AITest {
             addCard(inPlay, ai);
         }
         assertEquals(wants(sa), expected);
+    }
+
+    @DataProvider
+    public Object[][] ultimates() {
+        return new Object[][] {
+                // her trigger deals 7 damage
+                {"Chandra, Fire Artisan"},
+                // an emblem
+                {"Chandra, Dressed to Kill"},
+        };
+    }
+
+    @Test(dataProvider = "ultimates")
+    public void anUltimateDoesMoreThanExile(final String planeswalker) {
+        final Card chandra = startWith(planeswalker, 0, "Craw Wurm").getHostCard();
+        final SpellAbility ultimate = chandra.getSpellAbilities().stream().filter(sa -> sa.hasParam("Ultimate")).findFirst().orElseThrow();
+        ultimate.setActivatingPlayer(ai);
+        assertTrue(wants(ultimate));
     }
 
     @Test

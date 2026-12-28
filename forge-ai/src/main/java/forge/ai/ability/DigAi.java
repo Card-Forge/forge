@@ -152,10 +152,13 @@ public class DigAi extends SpellAbilityAi {
         return isRepeatableRevealOrBin(sa) && ai.isKnownTopCardStillOnTop();
     }
 
-    /** An activated ability that exiles from the AI's own library what may only be played this turn, and for its cost. */
+    /**
+     * An activated ability that exiles from the AI's own library what may only be played this turn, and for its cost.
+     * Ultimates do more than that (Chandra, Fire Artisan: 7 damage).
+     */
     private static boolean isExileToPlayThisTurn(final SpellAbility sa) {
         if (!sa.isActivatedAbility() || sa.getApi() != ApiType.Dig || !"Exile".equals(sa.getParam("DestinationZone"))
-                || sa.usesTargeting() || !"You".equals(sa.getParamOrDefault("Defined", "You"))) {
+                || sa.usesTargeting() || !"You".equals(sa.getParamOrDefault("Defined", "You")) || sa.hasParam("Ultimate")) {
             return false;
         }
         final SpellAbility effect = sa.findSubAbilityByType(ApiType.Effect);
