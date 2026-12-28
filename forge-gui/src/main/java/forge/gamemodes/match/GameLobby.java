@@ -22,7 +22,9 @@ import forge.gamemodes.net.NetworkEventView;
 import forge.gamemodes.net.event.UpdateLobbyPlayerEvent;
 import forge.gamemodes.tournament.Tournament;
 import forge.gamemodes.tournament.Tournament.MatchShape;
+import forge.gamemodes.tournament.Tournament.Settings;
 import forge.gamemodes.tournament.Tournament.Structure;
+import forge.gamemodes.tournament.TournamentField;
 import forge.gui.GuiBase;
 import forge.gui.interfaces.IGuiGame;
 import forge.gui.util.SOptionPane;
@@ -32,6 +34,7 @@ import forge.item.PaperCard;
 import forge.localinstance.properties.ForgePreferences.FPref;
 import forge.model.FModel;
 import forge.player.GamePlayerUtil;
+import forge.player.PlayerIdentity;
 import forge.util.Localizer;
 import forge.util.NameGenerator;
 
@@ -534,7 +537,7 @@ public abstract class GameLobby implements IHasGameType {
     }
 
     /** Lists every illegal deck in one warning and offers to ignore it. Returns true if the user chose to continue anyway. */
-    private static boolean confirmIgnoreDeckLegality(final List<String> problems) {
+    public static boolean confirmIgnoreDeckLegality(final List<String> problems) {
         final Localizer localizer = Localizer.getInstance();
         final StringBuilder message = new StringBuilder(localizer.getMessage("lblDecksNotLegal"));
         message.append('\n');
@@ -619,7 +622,7 @@ public abstract class GameLobby implements IHasGameType {
     }
 
     /** The seats in the order a tournament takes them: the player's first, then the player's team, then each other team's together. */
-    public List<Integer> tournamentSeats(final int you) {
+    private List<Integer> tournamentSeats(final int you) {
         final int yours = getSlot(you).getTeam();
         return IntStream.range(0, getNumberOfSlots()).boxed().sorted(Comparator.comparing((Integer i) -> i != you)
                 .thenComparing(i -> getSlot(i).getTeam() != yours).thenComparingInt(i -> getSlot(i).getTeam())).collect(Collectors.toList());
@@ -645,6 +648,21 @@ public abstract class GameLobby implements IHasGameType {
             teamOf.add(getSlot(i).getTeam());
         }
         return Tournament.problem(structure, shape, teamOf);
+    }
+
+    /**
+     * Enters the seats in a new tournament. {@link #tournamentProblem} has checked that they can play it. you is the player's seat,
+     * and deckOf is as for startProblems.
+     */
+    public TournamentField enterTournament(final int you, final String name, final Settings settings, final IntFunction<Deck> deckOf) {
+        final List<PlayerIdentity> players = new ArrayList<>();
+        final List<Deck> decks = new ArrayList<>();
+        for (final int seat : tournamentSeats(you)) {
+            final LobbySlot slot = getSlot(seat);
+            players.add(new PlayerIdentity(slot.getName(), slot.getAvatarIndex(), slot.getSleeveIndex(), StringUtils.defaultString(slot.getAiProfile())));
+            decks.add(deckOf.apply(seat));
+        }
+        return TournamentField.enter(name, settings, players, GameType.Constructed, data.appliedVariants, getFormat(), decks);
     }
 
     /**

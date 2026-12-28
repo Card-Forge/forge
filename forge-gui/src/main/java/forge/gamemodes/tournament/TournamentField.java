@@ -7,21 +7,29 @@ import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.IntFunction;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import forge.LobbyPlayer;
 import forge.deck.Deck;
+import forge.deck.DeckGroup;
 import forge.deck.DeckSection;
+import forge.deck.FormatChoices;
 import forge.deck.io.DeckSerializer;
+import forge.game.GameFormat;
 import forge.game.GameRules;
 import forge.game.GameType;
 import forge.game.player.RegisteredPlayer;
 import forge.gamemodes.limited.LimitedDeckEvaluator;
+import forge.gamemodes.limited.LimitedMatch;
 import forge.gamemodes.match.HostedMatch;
 import forge.gamemodes.tournament.Tournament.MatchShape;
+import forge.gamemodes.tournament.Tournament.Settings;
 import forge.gamemodes.tournament.system.TournamentPairing;
+import forge.model.FModel;
 import forge.player.PlayerIdentity;
 import forge.util.FileSection;
 
@@ -31,25 +39,31 @@ import forge.util.FileSection;
  */
 public final class TournamentField {
     /** The players and decks as kept between sessions, in the deck file's lines. changed holds each changed deck by its seat. */
-    public record Saved(List<PlayerIdentity> players, GameType type, List<GameType> variants, List<List<String>> entered,
-            Map<Integer, List<String>> changed) { }
+    public record Saved(List<PlayerIdentity> players, GameType type, List<GameType> variants, String cardPool, List<List<String>> entered,
+            Map<Integer, List<String>> changed) {
+        boolean isComplete() {
+            return Stream.of(players, type, variants, entered, changed).noneMatch(Objects::isNull);
+        }
+    }
 
     private final Tournament tournament;
     private final List<PlayerIdentity> players = new ArrayList<>();
     private final GameType type;
     /** The format's own variants, such as Commander. */
     private final Set<GameType> variants;
+    /** The name of the card pool that constructed decks are limited to, or null for no limit. */
+    private final String cardPool;
     private final List<Deck> entered;
     private final Map<Integer, Deck> changed;
 
     /** players and entered hold one entry a seat. */
     public TournamentField(final Tournament tournament, final List<PlayerIdentity> players, final GameType type, final Set<GameType> variants,
             final List<Deck> entered) {
-        this(tournament, players, type, variants, entered.stream().map(Deck::new).collect(Collectors.toList()), new HashMap<>());
+        this(tournament, players, type, variants, null, entered.stream().map(Deck::new).collect(Collectors.toList()), new HashMap<>());
     }
 
     private TournamentField(final Tournament tournament, final List<PlayerIdentity> players, final GameType type,
-            final Collection<GameType> variants, final List<Deck> entered, final Map<Integer, Deck> changed) {
+            final Collection<GameType> variants, final String cardPool, final List<Deck> entered, final Map<Integer, Deck> changed) {
         this.tournament = tournament;
         final int seats = tournament.seatCount();
         if (players.size() != seats || entered.size() != seats) {
@@ -62,19 +76,40 @@ public final class TournamentField {
         this.type = type;
         this.variants = EnumSet.noneOf(GameType.class);
         this.variants.addAll(variants);
+        this.cardPool = cardPool;
         this.entered = entered;
         this.changed = changed;
+    }
+
+    /** A new tournament for one human, who is the first of players. */
+    public static TournamentField enter(final String name, final Settings settings, final List<PlayerIdentity> players, final GameType type,
+            final Set<GameType> variants, final GameFormat cardPool, final List<Deck> entered) {
+        final List<String> names = players.stream().map(PlayerIdentity::name).collect(Collectors.toList());
+        return new TournamentField(new Tournament(name, settings, names, 1), players, type, variants, cardPool == null ? null : cardPool.getName(),
+                entered.stream().map(Deck::new).collect(Collectors.toList()), new HashMap<>());
+    }
+
+    /** A new tournament between a pool's human deck and its AI decks. mode is Draft or Sealed. */
+    public static TournamentField enterPool(final DeckGroup pool, final GameType mode, final PlayerIdentity human, final Settings settings) {
+        final GameType type = LimitedMatch.resolveGameType(mode, pool.getHumanDeck());
+        final List<PlayerIdentity> players = new ArrayList<>();
+        players.add(human);
+        players.addAll(PlayerIdentity.ofPool(pool.getName(), pool.getAiDecks().size()));
+        final List<Deck> decks = new ArrayList<>();
+        decks.add(pool.getHumanDeck());
+        decks.addAll(pool.getAiDecks());
+        return enter(pool.getName(), settings, players, type, type == GameType.CommanderDraft ? Set.of(GameType.Commander) : Set.of(), null, decks);
     }
 
     public static TournamentField fromSaved(final Tournament tournament, final Saved saved) {
         final Map<Integer, Deck> changed = new HashMap<>();
         saved.changed().forEach((seat, lines) -> changed.put(seat, fromLines(lines)));
-        return new TournamentField(tournament, saved.players(), saved.type(), saved.variants(),
+        return new TournamentField(tournament, saved.players(), saved.type(), saved.variants(), saved.cardPool(),
                 saved.entered().stream().map(TournamentField::fromLines).collect(Collectors.toList()), changed);
     }
 
     public synchronized Saved save() {
-        return new Saved(players, type, new ArrayList<>(variants), entered.stream().map(TournamentField::lines).collect(Collectors.toList()),
+        return new Saved(players, type, new ArrayList<>(variants), cardPool, entered.stream().map(TournamentField::lines).collect(Collectors.toList()),
                 changed.entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, e -> lines(e.getValue()))));
     }
 
@@ -130,6 +165,17 @@ public final class TournamentField {
     /** An entrant's strength for a weighted result: the summed draft value of its seats' entered decks. */
     public double strength(final int entrant) {
         return tournament.seats(entrant).stream().mapToDouble(seat -> LimitedDeckEvaluator.getDeckDraftValue(entered.get(seat))).sum();
+    }
+
+    /** What the decks are checked against. A constructed format's variant, such as Commander, has its own rules. */
+    public GameType format() {
+        return type != GameType.Constructed ? type
+                : FormatChoices.FORMAT_GAME_TYPES.stream().filter(variants::contains).findFirst().orElse(type);
+    }
+
+    /** The card pool that constructed decks are limited to, or null for no limit. */
+    public GameFormat cardPool() {
+        return cardPool == null ? null : FModel.getFormats().getFormat(cardPool);
     }
 
     /** The rules of the tournament's matches. */

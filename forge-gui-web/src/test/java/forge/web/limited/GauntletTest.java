@@ -5,6 +5,7 @@ import forge.deck.DeckGroup;
 import forge.game.GameRules;
 import forge.game.GameType;
 import forge.game.player.RegisteredPlayer;
+import forge.gamemodes.limited.BoosterDraft;
 import forge.gamemodes.limited.LimitedMatch;
 import forge.gamemodes.limited.SealedCardPoolGenerator;
 import forge.gui.GuiBase;
@@ -50,7 +51,7 @@ public class GauntletTest {
     public void eachRoundIsPlayedAtTheBrowsersTable() {
         pool = "Gauntlet test " + UUID.randomUUID().toString().substring(0, 8);
         final SealedCardPoolGenerator gen = SealedCardPoolGenerator.createFull(6);
-        final DeckGroup group = gen.buildDeckGroup(pool, gen.getCardPool(false), false);
+        final DeckGroup group = gen.buildDeckGroup(pool, gen.getCardPool(false), BoosterDraft.N_PLAYERS - 1, false);
         FModel.getDecks().getSealed().add(group);
 
         final List<Started> started = new ArrayList<>();

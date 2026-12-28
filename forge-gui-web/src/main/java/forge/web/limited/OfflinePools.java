@@ -111,7 +111,7 @@ public final class OfflinePools {
             throw new IllegalArgumentException(Localizer.getInstance().getMessage("lblWebEventsNoPacks"));
         }
         final CardPool pool = gen.getCardPool(true);
-        return pool == null ? null : gen.buildDeckGroup(name, pool, false);
+        return pool == null ? null : gen.buildDeckGroup(name, pool, BoosterDraft.N_PLAYERS - 1, false);
     }
 
     /** Returns the code that builds the draft the form describes. It runs later on the draft's own thread, because importing a cube waits for a web site. */

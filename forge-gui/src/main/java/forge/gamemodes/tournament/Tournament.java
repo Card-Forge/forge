@@ -79,6 +79,14 @@ public final class Tournament {
             GauntletLoss loss) implements Serializable {
         @Serial
         private static final long serialVersionUID = 1L;
+        /** What a new tournament starts with. */
+        public static final Settings DEFAULT = new Settings(Structure.GAUNTLET, 0, 3, AiMatches.SIMULATED, BetweenRounds.SIDEBOARD,
+                MatchShape.ONE_V_ONE, GauntletLoss.ENDS);
+
+        /** Whether every choice is made. Gson leaves out what its text lacks instead of refusing it. */
+        public boolean isComplete() {
+            return structure != null && ai != null && between != null && shape != null && loss != null;
+        }
     }
 
     /**

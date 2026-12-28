@@ -169,7 +169,8 @@ public class LimitedMatch {
         return player;
     }
 
-    private static GameType resolveGameType(final GameType mode, final Deck deck) {
+    /** The game type a pool is played as. A draft pool is a Commander Draft when its deck is one. */
+    public static GameType resolveGameType(final GameType mode, final Deck deck) {
         return mode == GameType.Draft && CommanderDraftUtil.isCommanderDraftDeck(deck) ? GameType.CommanderDraft : mode;
     }
 
