@@ -16,7 +16,8 @@ import { isArchenemy, renderOngoing, resetSchemes, revealSchemes } from './schem
 import { renderPhaseBar, stopWaiting } from './phasebar';
 import { createCard, forgetPictures, updateCard, type CardClick } from './cards';
 import { playerAvatarUrl, playerSleeveUrl, cssUrl, ROBOT_ICON } from '../avatarsleeves';
-import { animateCardMoves, noteBoard, noteCardOrigin, resetMotion, showCount } from './cardmotion';
+import { animateCardMoves, resetMotion, showCount } from './cardmotion';
+import { noteBoard, noteCardOrigin } from './cardplaces';
 import { boardBehind } from './pauserules';
 import { byId, q, playOnce, replay, make, onPressOutside, relayout } from '../dom';
 import { setting } from '../settings';
