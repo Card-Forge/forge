@@ -1036,6 +1036,8 @@ html[data-motion="reduced"] .battlefield .card.flying:not(.tapped) { animation: 
 .card.ghost > img { opacity: .55; filter: grayscale(.6); }
 /* Otherwise the fallback text face would show through the dimmed image */
 .card.ghost:not(.noimg) .frame { visibility: hidden; }
+/* Copies of a spell being cast wait hidden while its cost is paid */
+.card.casting { visibility: hidden; }
 .card .pt { display: none; position: absolute; right: 4px; bottom: 4px; background: #000c; border-radius: 4px; padding: 0 4px; font-size: 12px; font-weight: 700; }
 .card .pt.on { display: block; }
 .card .pt i { font-style: normal; }
