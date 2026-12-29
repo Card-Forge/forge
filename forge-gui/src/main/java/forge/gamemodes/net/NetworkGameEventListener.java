@@ -12,6 +12,7 @@ import forge.game.event.GameEventSpellResolved;
 import forge.game.event.GameEventTurnBegan;
 import forge.game.event.GameEventTurnPhase;
 import forge.util.IHasForgeLog;
+import forge.util.Lang;
 
 /**
  * Listener for game events during network play.
@@ -83,8 +84,8 @@ public class NetworkGameEventListener implements IHasForgeLog {
 
     @Subscribe
     public void handleGameOutcome(GameEventGameOutcome event) {
-        if (event.winningPlayerName() != null) {
-            netLog.info("{} Game outcome: winner = {}", LOG_PREFIX, event.winningPlayerName());
+        if (!event.winners().isEmpty()) {
+            netLog.info("{} Game outcome: winner = {}", LOG_PREFIX, Lang.joinHomogenous(event.winners()));
         } else {
             netLog.info("{} Game outcome: draw or no winner", LOG_PREFIX);
         }

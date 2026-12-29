@@ -26,7 +26,7 @@ public class BrowserSoundsTest {
         try {
             for (final boolean on : new boolean[] { true, false }) {
                 FModel.getPreferences().setPref(FPref.UI_ENABLE_SOUNDS, on);
-                Assert.assertEquals(new BrowserSounds(() -> null).soundFor(played).name(), "green_land");
+                Assert.assertEquals(new BrowserSounds(p -> false).soundFor(played).name(), "green_land");
             }
         } finally {
             FModel.getPreferences().setPref(FPref.UI_ENABLE_SOUNDS, hostSounds);

@@ -25,7 +25,6 @@ import forge.game.event.GameEventCombatChanged;
 import forge.game.player.Player;
 import forge.game.zone.ZoneType;
 import forge.gamemodes.match.Selection;
-import forge.gui.events.UiEventBlockerAssigned;
 import forge.player.PlayerControllerHuman;
 import forge.util.ITriggerEvent;
 import forge.util.Localizer;
@@ -111,14 +110,13 @@ public class InputBlock extends InputSyncronizedBase {
     @Override
     public final boolean onCardSelected(final Card card, final List<Card> otherCardsToSelect, final ITriggerEvent triggerEvent) {
         boolean isCorrectAction = false;
+        boolean blockerAssigned = false;
         if (triggerEvent != null && triggerEvent.getButton() == 3 && card.getController() == defender) {
             combat.removeFromCombat(card);
-            card.getGame().getMatch().fireEvent(new UiEventBlockerAssigned(CardView.get(card), null));
             if (otherCardsToSelect != null) {
                 for (Card c : otherCardsToSelect) {
                     if (c.getController() == defender) {
                         combat.removeFromCombat(c);
-                        c.getGame().getMatch().fireEvent(new UiEventBlockerAssigned(CardView.get(c), null));
                     }
                 }
             }
@@ -131,12 +129,10 @@ public class InputBlock extends InputSyncronizedBase {
             if (combat.isBlocking(card, currentAttacker)) {
                 //if creature already blocking current attacker, remove blocker from combat
                 combat.removeBlockAssignment(currentAttacker, card);
-                card.getGame().getMatch().fireEvent(new UiEventBlockerAssigned(CardView.get(card), null));
                 if (otherCardsToSelect != null) {
                     for (Card c : otherCardsToSelect) {
                         if (combat.isBlocking(c, currentAttacker)) {
                             combat.removeBlockAssignment(currentAttacker, c);
-                            c.getGame().getMatch().fireEvent(new UiEventBlockerAssigned(CardView.get(c), null));
                         }
                     }
                 }
@@ -145,14 +141,11 @@ public class InputBlock extends InputSyncronizedBase {
                 isCorrectAction = CombatUtil.canBlock(currentAttacker, card, combat);
                 if (isCorrectAction) {
                     combat.addBlocker(currentAttacker, card);
-                    card.getGame().getMatch().fireEvent(new UiEventBlockerAssigned(
-                            CardView.get(card), CardView.get(currentAttacker)));
+                    blockerAssigned = true;
                     if (otherCardsToSelect != null) {
                         for (Card c : otherCardsToSelect) {
                             if (CombatUtil.canBlock(currentAttacker, c, combat)) {
                                 combat.addBlocker(currentAttacker, c);
-                                c.getGame().getMatch().fireEvent(new UiEventBlockerAssigned(
-                                        CardView.get(c), CardView.get(currentAttacker)));
                             }
                         }
                     }
@@ -161,7 +154,7 @@ public class InputBlock extends InputSyncronizedBase {
         }
 
         if (isCorrectAction) {
-            card.getGame().fireEvent(new GameEventCombatChanged());
+            card.getGame().fireEvent(new GameEventCombatChanged(blockerAssigned ? getOwner() : null));
         }
 
         showSelection();

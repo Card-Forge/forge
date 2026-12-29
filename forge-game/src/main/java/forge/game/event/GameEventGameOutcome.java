@@ -8,23 +8,19 @@ import java.util.Map.Entry;
 import java.util.stream.Collectors;
 
 import forge.game.GameOutcome;
+import forge.game.player.Player;
+import forge.game.player.PlayerView;
 import forge.game.player.RegisteredPlayer;
-import forge.LobbyPlayer;
 
 import com.google.common.collect.Iterables;
 
-public record GameEventGameOutcome(int lastTurnNumber, List<String> outcomeStrings, String winningPlayerName, String matchSummary) implements GameEvent {
+public record GameEventGameOutcome(int lastTurnNumber, List<String> outcomeStrings, Collection<PlayerView> winners, String matchSummary) implements GameEvent {
 
-    public GameEventGameOutcome(GameOutcome result, Collection<GameOutcome> history) {
+    public GameEventGameOutcome(GameOutcome result, Collection<GameOutcome> history, Iterable<Player> winners) {
         this(result.getLastTurnNumber(),
              result.getOutcomeStrings(),
-             computeWinningPlayerName(result),
+             PlayerView.getCollection(winners),
              computeMatchSummary(history));
-    }
-
-    private static String computeWinningPlayerName(GameOutcome result) {
-        LobbyPlayer winner = result.getWinningLobbyPlayer();
-        return winner != null ? winner.getName() : null;
     }
 
     private static String computeMatchSummary(Collection<GameOutcome> history) {
