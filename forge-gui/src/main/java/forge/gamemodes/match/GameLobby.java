@@ -12,17 +12,17 @@ import forge.deck.Deck;
 import forge.deck.DeckFormat;
 import forge.deck.DeckSection;
 import forge.deck.FormatChoices;
+import forge.game.Game;
 import forge.game.GameFormat;
 import forge.game.GameType;
-import forge.game.GameView;
 import forge.game.IHasGameType;
-import forge.game.player.Player;
 import forge.game.player.RegisteredPlayer;
 import forge.gamemodes.net.NetworkEventView;
 import forge.gamemodes.net.event.UpdateLobbyPlayerEvent;
 import forge.gamemodes.tournament.Tournament;
 import forge.gamemodes.tournament.Tournament.MatchShape;
 import forge.gamemodes.tournament.Tournament.Structure;
+import forge.gui.FThreads;
 import forge.gui.GuiBase;
 import forge.gui.interfaces.IGuiGame;
 import forge.gui.util.SOptionPane;
@@ -40,6 +40,8 @@ import java.io.UnsupportedEncodingException;
 import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.util.*;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.IntFunction;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -56,19 +58,38 @@ public abstract class GameLobby implements IHasGameType {
 
     private IUpdateable listener;
 
-    private HostedMatch hostedMatch;
-    private final HashMap<LobbySlot, IGameController> gameControllers = Maps.newHashMap();
+    // In the order they started
+    private final List<HostedMatch> matches = new CopyOnWriteArrayList<>();
+    private final Set<Integer> startingSeats = new HashSet<>();
 
     public boolean isAllowNetworking() {
         return true;
     }
 
     public final boolean isMatchActive() {
-        return hostedMatch != null && hostedMatch.isMatchOver() == false;
+        return matches.stream().anyMatch(match -> !match.isMatchOver());
     }
 
+    /** The match that started last, or null. */
     public HostedMatch getHostedMatch() {
-        return hostedMatch;
+        return matches.stream().reduce((earlier, later) -> later).orElse(null);
+    }
+
+    /** The seat's match, which may already be over, or null. */
+    public HostedMatch getHostedMatch(final int index) {
+        final LobbySlot seat = getSlot(index);
+        return matches.stream().filter(match -> match.getSeats().contains(seat)).findFirst().orElse(null);
+    }
+
+    public boolean isPlaying(final int index) {
+        final HostedMatch match = getHostedMatch(index);
+        // A match that is only starting has no game yet
+        return match != null && match.getGame() != null && !match.isMatchOver();
+    }
+
+    /** Whether the game belongs to a match of this lobby. The host can play another game beside them. */
+    public boolean isHosting(final Game game) {
+        return matches.stream().anyMatch(match -> match.getGame() == game);
     }
 
     public void setListener(final IUpdateable listener) {
@@ -260,10 +281,8 @@ public abstract class GameLobby implements IHasGameType {
     }
 
     public IGameController getController(final int index) {
-        return gameControllers.get(getSlot(index));
-    }
-    public GameView getGameView() {
-        return hostedMatch.getGameView();
+        final HostedMatch match = getHostedMatch(index);
+        return match == null ? null : match.getController(getSlot(index));
     }
 
     public abstract boolean hasControl();
@@ -602,6 +621,10 @@ public abstract class GameLobby implements IHasGameType {
             if (!slot.isReady()) {
                 problems.add(localizer.getMessage("lblPlayerIsNotReady", slot.getName()));
             }
+            // A second match would take the seat, and the server would lose track of the first
+            if (isAllowNetworking() && isPlaying(i)) {
+                problems.add(localizer.getMessage("lblPlayerIsStillPlaying", slot.getName()));
+            }
             if (deckOf.apply(i) == null && !dealt) {
                 problems.add(localizer.getMessage("lblPleaseSpecifyPlayerDeck", slot.getName()));
             }
@@ -823,42 +846,91 @@ public abstract class GameLobby implements IHasGameType {
         //if above checks succeed, return runnable that can be used to finish starting game
         return () -> {
             final HostedMatch match = GuiBase.getInterface().hostMatch();
-            match.startMatch(baseGameType, variantTypes, players, guis);
-            adopt(match, playerToSlot);
+            startAdopted(match, playerToSlot, () -> match.startMatch(baseGameType, variantTypes, players, guis));
         };
     }
 
-    /** Makes a started match this lobby's, so the server finds each seat's controller and the running match through the lobby. */
+    /**
+     * Makes a match this lobby's, so the server finds each seat's controller and match through the lobby.
+     * A seat belongs to the match it joined last, so an earlier match that shares one is no longer this lobby's.
+     */
     public void adopt(final HostedMatch match, final Map<RegisteredPlayer, LobbySlot> seats) {
-        hostedMatch = match;
-        hostedMatch.setOnMatchOver(this::onMatchOver);
-
-        for (final Player p : hostedMatch.getGame().getPlayers()) {
-            final LobbySlot slot = seats.get(p.getRegisteredPlayer());
-            if (slot != null && p.getController() instanceof IGameController controller) {
-                gameControllers.put(slot, controller);
+        match.setSeats(seats);
+        match.setOnMatchOver(() -> {
+            if (matches.remove(match)) {
+                onMatchOver(match);
             }
+        });
+        matches.removeIf(earlier -> !Collections.disjoint(earlier.getSeats(), seats.values()));
+        matches.add(match);
+    }
+
+    /** Adopts the match before it starts, so a player who drops during the start keeps the seat for a reconnect. */
+    private void startAdopted(final HostedMatch match, final Map<RegisteredPlayer, LobbySlot> seats, final Runnable start) {
+        adopt(match, seats);
+        try {
+            start.run();
+        } catch (final RuntimeException | Error e) {
+            matches.remove(match);
+            throw e;
         }
-
-        hostedMatch.gameControllers = gameControllers;
-
         onGameStarted();
     }
 
     /**
-     * Starts a match that a game mode built itself, with the human player in the given seat of this lobby.
-     * It does not read the seats' decks or the lobby's variants.
+     * Starts a match that a game mode built itself beside the ones already running, with each player in the given seat of
+     * this lobby. An AI needs no seat. It does not read the seats' decks or the lobby's variants.
+     * It throws if a seat is still playing, or if another thread is starting a match with it.
      */
-    public void startPrepared(final PreparedMatch match, final int humanSeat) {
-        final RegisteredPlayer human = match.human();
-        final HostedMatch started = GuiBase.getInterface().hostMatch();
-        started.startMatch(match.rules(), match.variants(), match.players(), Map.of(human, getGui(humanSeat)), null);
-        adopt(started, Map.of(human, getSlot(humanSeat)));
+    public HostedMatch startPrepared(final PreparedMatch match, final Map<RegisteredPlayer, Integer> seats) {
+        // The start waits for the EDT, so it reserves its seats instead of holding a lock
+        synchronized (startingSeats) {
+            for (final int seat : seats.values()) {
+                if (startingSeats.contains(seat) || isPlaying(seat)) {
+                    throw new IllegalStateException("Seat " + seat + " is still playing");
+                }
+            }
+            startingSeats.addAll(seats.values());
+        }
+        try {
+            return startInSeats(match, seats);
+        } finally {
+            synchronized (startingSeats) {
+                startingSeats.removeAll(seats.values());
+            }
+        }
     }
 
-    protected void onMatchOver() {
-        hostedMatch = null;
-        gameControllers.clear();
+    private HostedMatch startInSeats(final PreparedMatch match, final Map<RegisteredPlayer, Integer> seats) {
+        final AtomicBoolean rematchBegan = new AtomicBoolean();
+        // A match that is over can still begin a rematch, which also happens on the EDT
+        FThreads.invokeInEdtAndWait(() -> {
+            if (seats.values().stream().anyMatch(this::isPlaying)) {
+                rematchBegan.set(true);
+                return;
+            }
+            seats.values().stream().map(this::getHostedMatch).filter(Objects::nonNull).forEach(HostedMatch::quit);
+        });
+        if (rematchBegan.get()) {
+            throw new IllegalStateException("A seat has begun a rematch");
+        }
+        final Map<RegisteredPlayer, IGuiGame> guis = new HashMap<>();
+        final Map<RegisteredPlayer, LobbySlot> slots = new HashMap<>();
+        for (final Map.Entry<RegisteredPlayer, Integer> e : seats.entrySet()) {
+            final LobbySlot slot = getSlot(e.getValue());
+            slots.put(e.getKey(), slot);
+            if (slot.getType() != LobbySlotType.AI) {
+                guis.put(e.getKey(), Objects.requireNonNull(getGui(e.getValue()), "The seat's player has left"));
+            }
+        }
+        // hostMatch() replaces this machine's current match, so only a match played or watched here uses it
+        final boolean playedHere = guis.isEmpty() || slots.values().stream().anyMatch(slot -> slot.getType() == LobbySlotType.LOCAL);
+        final HostedMatch started = playedHere ? GuiBase.getInterface().hostMatch() : new HostedMatch();
+        startAdopted(started, slots, () -> started.startMatch(match.rules(), match.variants(), match.players(), guis, null));
+        return started;
+    }
+
+    protected void onMatchOver(final HostedMatch match) {
         updateView(true);
     }
 

@@ -36,6 +36,7 @@ import org.testng.annotations.Test;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 
@@ -60,7 +61,7 @@ public class ConquestSessionTest extends WebHubTest {
             final ConquestBattle battle = loc.getEvent().createBattle(loc, 0);
             onUi(() -> {
                 final PreparedMatch p = FModel.getConquest().prepareBattle(battle, null);
-                local.openAlone("Web Player", gui).startPrepared(p, local.webSeat());
+                local.openAlone("Web Player", gui).startPrepared(p, Map.of(p.human(), local.webSeat()));
             });
             body.accept(local.hostedMatch());
         } finally {

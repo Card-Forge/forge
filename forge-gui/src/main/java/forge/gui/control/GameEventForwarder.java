@@ -43,21 +43,28 @@ public class GameEventForwarder implements Observer {
         if (ev instanceof GameEventTurnEnded && somethingHappened) {
             flush();
         }
-        pendingEvents.add(ev);
-        if (!(ev instanceof GameEventPlayerPriority)) {
-            somethingHappened |= !ev.isRedrawHint();
-        } else if (somethingHappened) {
+        synchronized (pendingEvents) {
+            pendingEvents.add(ev);
+            if (!(ev instanceof GameEventPlayerPriority)) {
+                somethingHappened |= !ev.isRedrawHint();
+                return;
+            }
+        }
+        if (somethingHappened) {
             flush();
         }
     }
 
     public void flush() {
-        if (pendingEvents.isEmpty()) {
-            return;
+        List<GameEvent> batch;
+        synchronized (pendingEvents) {
+            if (pendingEvents.isEmpty()) {
+                return;
+            }
+            batch = new ArrayList<>(pendingEvents);
+            pendingEvents.clear();
+            somethingHappened = false;
         }
-        List<GameEvent> batch = new ArrayList<>(pendingEvents);
-        pendingEvents.clear();
-        somethingHappened = false;
         gui.handleGameEvents(batch);
     }
 

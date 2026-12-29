@@ -121,7 +121,7 @@ public final class CampaignSession {
                     prepared.human().getPlayer().setSleeveIndex(NetplaySeat.storedIndex(FPref.UI_SLEEVES, 0));
                 }
                 final NetplaySeat local = session.local();
-                local.openAlone(session.playerName(), gui).startPrepared(prepared, local.webSeat());
+                local.openAlone(session.playerName(), gui).startPrepared(prepared, Map.of(prepared.human(), local.webSeat()));
             }, failed, game -> run(() -> {
                 final Record result = campaign.gameOver(game);
                 if (result != null) {

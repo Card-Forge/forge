@@ -6,7 +6,6 @@ import com.google.common.collect.Maps;
 import com.google.common.collect.Multimap;
 import com.google.common.collect.MultimapBuilder;
 import com.google.common.eventbus.Subscribe;
-import forge.LobbyPlayer;
 import forge.StaticData;
 import forge.card.CardDb;
 import forge.deck.Deck;
@@ -32,7 +31,6 @@ import forge.gui.GuiBase;
 import forge.gui.control.*;
 import forge.gui.events.*;
 import forge.gui.interfaces.IGuiGame;
-import forge.interfaces.IGameController;
 import forge.localinstance.properties.ForgePreferences;
 import forge.localinstance.properties.ForgePreferences.FPref;
 import forge.model.FModel;
@@ -50,6 +48,7 @@ import org.apache.commons.lang3.StringUtils;
 
 import java.util.*;
 import java.util.Map.Entry;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Collectors;
 
 public class HostedMatch {
@@ -57,17 +56,18 @@ public class HostedMatch {
     private Game game;
     private String title;
     private MusicPlaylist matchPlaylist = null;
-    public HashMap<LobbySlot, IGameController> gameControllers = null;
+    private volatile Map<RegisteredPlayer, LobbySlot> seats = Map.of();
     private Runnable startGameHook = null;
     private Runnable endGameHook = null;
-    private Runnable onMatchOver = null;
-    private final List<PlayerControllerHuman> humanControllers = Lists.newArrayList();
+    private volatile Runnable onMatchOver = null;
+    private final List<PlayerControllerHuman> humanControllers = new CopyOnWriteArrayList<>();
     private Map<RegisteredPlayer, IGuiGame> guis;
     private int humanCount;
     private FControlGamePlayback playbackControl = null;
     private final MatchUiEventVisitor visitor = new MatchUiEventVisitor();
     private final Map<PlayerControllerHuman, NextGameDecision> nextGameDecisions = Maps.newHashMap();
-    private boolean isMatchOver = false;
+    private volatile boolean isMatchOver = false;
+    private volatile boolean hasQuit = false;
     public int subGameCount = 0;
 
     public HostedMatch() {}
@@ -77,6 +77,22 @@ public class HostedMatch {
     }
     public void setEndGameHook(Runnable hook) { endGameHook = hook; }
     public void setOnMatchOver(Runnable callback) { onMatchOver = callback; }
+
+    /** The lobby seats of the players in this match. A player the lobby has no seat for is left out. */
+    void setSeats(final Map<RegisteredPlayer, LobbySlot> seats) {
+        this.seats = new HashMap<>(seats);
+    }
+    public Collection<LobbySlot> getSeats() {
+        return seats.values();
+    }
+    public PlayerControllerHuman getController(final LobbySlot seat) {
+        for (final PlayerControllerHuman controller : humanControllers) {
+            if (controller.getPlayer() != null && seats.get(controller.getPlayer().getRegisteredPlayer()) == seat) {
+                return controller;
+            }
+        }
+        return null;
+    }
 
     public static GameRules getDefaultRules(final GameType gameType) {
         final GameRules gameRules = new GameRules(gameType);
@@ -119,6 +135,7 @@ public class HostedMatch {
             throw new IllegalArgumentException();
         }
 
+        isMatchOver = false;
         this.guis = guis == null ? ImmutableMap.of() : guis;
         final boolean useRandomFoil = FModel.getPreferences().getPrefBoolean(FPref.UI_RANDOM_FOIL);
         for (final RegisteredPlayer rp : players) {
@@ -145,7 +162,9 @@ public class HostedMatch {
             title = TextUtil.concatNoSpace("Multiplayer Game (", String.valueOf(sortedPlayers.size()), " players)");
         }
         this.match = new Match(gameRules, sortedPlayers, title);
-        this.match.subscribeToEvents(SoundSystem.instance);
+        if (isPlayedHere()) {
+            this.match.subscribeToEvents(SoundSystem.instance);
+        }
         this.match.subscribeToEvents(HapticEngine.instance);
         this.match.subscribeToEvents(visitor);
         this.matchPlaylist = playlist;
@@ -155,8 +174,17 @@ public class HostedMatch {
     // authored opponent decks keep cards the player excluded, so this says so once per deck each session
     private static final Set<String> warnedDecks = Collections.synchronizedSet(new HashSet<>());
 
+    private List<IGuiGame> localGuis() {
+        return guis.values().stream().filter(gui -> !(gui instanceof ProtocolGuiGame)).collect(Collectors.toList());
+    }
+
+    /** Whether someone plays this match on this machine, or watches one that only the AI plays. */
+    private boolean isPlayedHere() {
+        return guis.isEmpty() || !localGuis().isEmpty();
+    }
+
     private void warnOfExcludedCards() {
-        List<IGuiGame> localGuis = guis.values().stream().filter(gui -> !(gui instanceof ProtocolGuiGame)).collect(Collectors.toList());
+        List<IGuiGame> localGuis = localGuis();
         if (localGuis.isEmpty() || CardDb.areExclusionsLifted()) {
             return;
         }
@@ -183,18 +211,22 @@ public class HostedMatch {
     }
 
     public void continueMatch() {
+        if (hasQuit) { return; }
         endCurrentGame();
         startGame();
     }
 
     public void restartMatch() {
+        if (hasQuit) { return; }
         endCurrentGame();
         startMatch(match.getRules(), null, match.getPlayers(), this.guis, this.matchPlaylist);
     }
 
     public void startGame() {
         nextGameDecisions.clear();
-        SoundSystem.instance.setBackgroundMusic(this.matchPlaylist == null ? MusicPlaylist.MATCH : this.matchPlaylist);
+        if (isPlayedHere()) {
+            SoundSystem.instance.setBackgroundMusic(this.matchPlaylist == null ? MusicPlaylist.MATCH : this.matchPlaylist);
+        }
 
         game = match.createGame();
         //game.EXPERIMENTAL_RESTORE_SNAPSHOT = FModel.getPreferences().getPrefBoolean(FPref.MATCH_EXPERIMENTAL_RESTORE);
@@ -272,11 +304,6 @@ public class HostedMatch {
                 game.subscribeToEvents(humanController.getYieldController());
                 playersPerGui.put(gui, p.getView());
 
-                if (gameControllers != null) {
-                    LobbySlot lobbySlot = getLobbySlot(p.getLobbyPlayer());
-                    gameControllers.put(lobbySlot, humanController);
-                }
-
                 humanControllers.add(humanController);
                 humanCount++;
             }
@@ -343,6 +370,8 @@ public class HostedMatch {
                 }
                 throw ex;
             }
+            // Set before the clients hear that the game is over, because their answer can quit or restart the match
+            isMatchOver = match.isMatchOver();
             // this function waits?
             if (endGameHook != null) {
                 endGameHook.run();
@@ -364,7 +393,7 @@ public class HostedMatch {
             }
 
             // After game is over...
-            isMatchOver = match.isMatchOver();
+            quitIfAbandoned();
             if (humanCount == 0) {
                 // ... if no human players, let AI decide next game
                 if (currentGame.getRules().getGameType() == GameType.Constructed) {
@@ -383,18 +412,6 @@ public class HostedMatch {
                 }
             }
         });
-    }
-
-    private LobbySlot getLobbySlot(LobbyPlayer lobbyPlayer) {
-        for (LobbySlot key: gameControllers.keySet()) {
-            IGameController value = gameControllers.get(key);
-            if (value instanceof PlayerControllerHuman pch) {
-                if (lobbyPlayer == pch.getLobbyPlayer()) {
-                    return key;
-                }
-            }
-        }
-        return null;
     }
 
     public void registerSpectator(final IGuiGame gui) {
@@ -617,18 +634,41 @@ public class HostedMatch {
 
     private synchronized void addNextGameDecision(final PlayerControllerHuman controller, final NextGameDecision decision) {
         if (decision == NextGameDecision.QUIT) {
-            FThreads.invokeInEdtNowOrLater(() -> {
-                endCurrentGame();
-                isMatchOver = true;
-                if (onMatchOver != null) {
-                    onMatchOver.run();
-                }
-            });
+            quit();
             return; // if any player chooses quit, quit the match
         }
 
         nextGameDecisions.put(controller, decision);
         tallyNextGameDecisions();
+    }
+
+    public void quit() {
+        FThreads.invokeInEdtNowOrLater(() -> {
+            if (hasQuit) { return; }
+            hasQuit = true;
+            try {
+                endCurrentGame();
+            } finally {
+                // The lobby frees the match's seats here, and nothing quits a match twice
+                isMatchOver = true;
+                if (onMatchOver != null) {
+                    onMatchOver.run();
+                }
+            }
+        });
+    }
+
+    /**
+     * Quits between games once the AI has every seat for good, because nobody is left to start the next game.
+     * A player who only lent the AI their seat still holds its slot, and can still continue the match.
+     */
+    public void quitIfAbandoned() {
+        final Game lastGame = game;
+        if (lastGame != null && lastGame.isGameOver() && !seats.isEmpty()
+                && humanControllers.stream().noneMatch(HostedMatch::stillPlaying)
+                && seats.values().stream().allMatch(seat -> seat.getType() == LobbySlotType.AI || seat.getType() == LobbySlotType.OPEN)) {
+            quit();
+        }
     }
 
     /** Starts the next game once every human still playing has chosen. A seat the AI took over is not waited for. */
