@@ -313,7 +313,7 @@ function SavedTourneys({ saves, actions }: { saves: TourneySave[]; actions: Acti
         </>}
         foot={s => <button class={s.over ? '' : 'primary'} onClick={() => actions.tourneyLoad(s.id)}>{t(s.over ? 'lblOpen' : 'lblContinue')}</button>}
         rename={{ field: t('lblRename'), go: (s, to) => actions.tourneyRename(s.id, to) }}
-        remove={{ item: t('lblWebTourneyDelete'), ask: () => t('lblWebTourneyDeleteAsk'), keep: t('lblKeep'), go: s => actions.tourneyDelete(s.id) }} />
+        remove={{ item: t('lblDelete'), ask: () => t('lblWebTourneyDeleteAsk'), keep: t('lblKeep'), go: s => actions.tourneyDelete(s.id) }} />
     </section>
   );
   return (
