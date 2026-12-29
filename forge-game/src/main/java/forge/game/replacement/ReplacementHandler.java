@@ -19,6 +19,7 @@ package forge.game.replacement;
 
 import java.util.*;
 
+import com.google.common.collect.Maps;
 import forge.game.card.*;
 import forge.game.phase.PhaseType;
 
@@ -107,6 +108,7 @@ public class ReplacementHandler {
             // the lookahead (and the reset below) is a full static check: skip both when it provably changes nothing
             lookedAhead = game.getAction().canStaticLookaheadChangeAnything(ZoneType.Battlefield, affectedLKI, affectedCard);
             if (lookedAhead) {
+                game.getStaticEffects().clearStaticEffectsOfLKI(preList, Maps.newHashMap());
                 game.getAction().checkStaticAbilities(false, Sets.newHashSet(), preList, entering);
             }
 

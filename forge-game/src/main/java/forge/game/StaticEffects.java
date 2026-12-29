@@ -17,6 +17,7 @@
  */
 package forge.game;
 
+import java.util.Collections;
 import java.util.Map;
 import java.util.Set;
 
@@ -47,6 +48,13 @@ public class StaticEffects {
             se.remove(affectedPerLayer).forEach(affectedCards::add);
         }
         this.staticEffects.clear();
+        updateCaches(affectedPerLayer);
+    }
+
+    public final void clearStaticEffectsOfLKI(final CardCollection affectedCards, Map<StaticAbilityLayer, Set<Card>> affectedPerLayer) {
+        for (final StaticEffect se : staticEffects.values()) {
+            se.remove(affectedPerLayer, StaticAbilityLayer.CONTINUOUS_LAYERS, affectedCards, Collections.emptyList()).forEach(affectedCards::add);
+        }
         updateCaches(affectedPerLayer);
     }
 

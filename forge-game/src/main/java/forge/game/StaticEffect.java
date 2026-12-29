@@ -63,7 +63,7 @@ public class StaticEffect {
         StaticEffect copy = new StaticEffect(map.map(this.source));
         copy.ability = this.ability;
         copy.affectedCards = map.mapCollection(this.affectedCards);
-        copy.affectedPlayers  = map.mapList(this.affectedPlayers);
+        copy.affectedPlayers = map.mapList(this.affectedPlayers);
         copy.timestamp = this.timestamp;
         copy.mapParams = this.mapParams;
         return copy;
@@ -177,9 +177,10 @@ public class StaticEffect {
         return remove(affectedPerLayer, StaticAbilityLayer.CONTINUOUS_LAYERS);
     }
     final CardCollectionView remove(Map<StaticAbilityLayer, Set<Card>> affectedPerLayer, List<StaticAbilityLayer> layers) {
-        final CardCollectionView affectedCards = getAffectedCards();
-        final List<Player> affectedPlayers = getAffectedPlayers();
-
+        return remove(affectedPerLayer, layers, getAffectedCards(), getAffectedPlayers());
+    }
+    final CardCollectionView remove(Map<StaticAbilityLayer, Set<Card>> affectedPerLayer, List<StaticAbilityLayer> layers,
+                                    CardCollectionView affectedCards, List<Player> affectedPlayers) {
         if (layers.contains(StaticAbilityLayer.RULES)) {
             if (hasParam("IgnoreEffectCost")) {
                 getSource().removeChangedCardTraits(getTimestamp(), ability.getId());
