@@ -278,7 +278,7 @@ public class CardTranslation {
             translatednames = new HashMap<>();
             translatedtypes = new HashMap<>();
             translatedoracles = new HashMap<>();
-            oracleMappings = new HashMap<>();
+            oracleMappings = new ConcurrentHashMap<>();
             // read from the game thread and the EDT both, and computeIfAbsent on a plain
             // HashMap is not safe under that
             translatedCaches = new ConcurrentHashMap<>();
