@@ -139,8 +139,8 @@ export function keyCommand(press: KeyPress, model: Model, ui: UiState, keys: Key
   if (ui.concedeAsk) {
     return escape ? 'closeConcede' : null;
   }
-  // The options can open on any page, and the yield dialog opened from them is drawn on top
-  if (ui.gameMenu === 'stops' || (model.screen === 'playing' && ui.gameMenu)) {
+  // The options can open on any page, and the yield and Excluded Sets dialogs opened from them are drawn on top
+  if (ui.gameMenu === 'stops' || ui.gameMenu === 'excludedSets' || (model.screen === 'playing' && ui.gameMenu)) {
     return escape ? 'closeGameMenu' : null;
   }
   if (ui.optionsOpen) {

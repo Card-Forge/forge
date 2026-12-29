@@ -27,7 +27,7 @@ public final class FromBrowser {
     }
 
     /** Messages that are only a name. */
-    public enum Plain { decks, join, lobby, leaveLobby, addresses, cardSets, netDecks, limitedLeave, poolClose, draftDiscard,
+    public enum Plain { decks, join, lobby, leaveLobby, addresses, cardSets, excludedSets, netDecks, limitedLeave, poolClose, draftDiscard,
         tourneyReady, tourneyNext, tourneyEdit, tourneyWeighted, tourneySimulateAll, tourneyEnd, tourneySaves, eventStart, eventNew,
         ok, cancel, endTurn, stopYield, autoPass, undo, concede, macroRepeat,
         editorClose, editorUndo }
@@ -326,6 +326,11 @@ public final class FromBrowser {
 
     @Command("setSetting")
     public record SetSetting(String key, String value) {
+    }
+
+    /** The marks in the Excluded Sets picker: the sets ticked whole, the sets marked as partly excluded, and the ticked categories. */
+    @Command("setExcludedSets")
+    public record SetExcludedSets(List<String> ticked, List<String> partly, List<String> tags) {
     }
 
     /** Forge's developer cheats, by their names in IDevModeCheats. state only asks for the current values of the two switches. */

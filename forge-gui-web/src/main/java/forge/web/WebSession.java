@@ -88,6 +88,9 @@ public final class WebSession implements IHasForgeLog {
             // Finding the external address is a web request, so it cannot run on the socket thread
             .on(Plain.addresses, host((s, ch, c) -> s.ui.runBackgroundTask("Addresses", () -> ch.send(new Addresses(s.sessions.inviteUrls())))))
             .on(Plain.cardSets, (s, ch, c) -> ch.send(CardCatalog.sets()))
+            // The list is the host's preference and changes the card database, so only the host reads or sets it, on the host UI thread
+            .on(Plain.excludedSets, host((s, ch, c) -> s.ui.invokeInEdtLater(() -> ch.send(Options.exclusions()))))
+            .on(SetExcludedSets.class, host((s, ch, x) -> s.ui.invokeInEdtLater(() -> Options.setExclusions(x.ticked(), x.partly(), x.tags()))))
             .on(SearchCards.class, (s, ch, q) -> s.decks.inTurn(() -> ch.send(new CardSearch(CardCatalog.searchCardNames(q.query(), CARD_SEARCH_LIMIT)))))
             .on(AskPrintings.class, (s, ch, a) -> s.decks.inTurn(() -> ch.send(new Printings(a.name(), CardCatalog.printings(a.name(),
                     a.cardPool() == null ? null : FModel.getFormats().getFormat(a.cardPool()))))))
