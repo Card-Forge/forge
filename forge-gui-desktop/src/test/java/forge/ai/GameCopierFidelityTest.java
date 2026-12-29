@@ -882,6 +882,42 @@ public class GameCopierFidelityTest extends AITest {
     }
 
     @Test
+    public void aDashedCreatureStillHasHasteInTheCopy() {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        addCard("Mountain", ai);
+        addCard("Mountain", ai);
+        final Card ragavan = addCardToZone("Ragavan, Nimble Pilferer", ai, ZoneType.Hand);
+        game.getPhaseHandler().devModeSet(forge.game.phase.PhaseType.MAIN1, ai, false);
+        SpellAbility dash = null;
+        for (final SpellAbility sa : ragavan.getAllPossibleAbilities(ai, true)) {
+            if (sa.isDash()) {
+                dash = sa;
+            }
+        }
+        AssertJUnit.assertNotNull("setup: the dash cast is offered", dash);
+        dash.setActivatingPlayer(ai);
+        AssertJUnit.assertTrue(ComputerUtil.playStack(dash, ai, game));
+        forge.ai.simulation.GameSimulator.resolveStack(game, game.getPlayers().get(0));
+        Card dashed = null;
+        for (final Card c : game.getCardsIn(ZoneType.Battlefield)) {
+            if ("Ragavan, Nimble Pilferer".equals(c.getName())) {
+                dashed = c;
+            }
+        }
+        AssertJUnit.assertNotNull("setup: it is on the battlefield", dashed);
+        AssertJUnit.assertTrue("setup: dashed, it has haste", dashed.hasKeyword("Haste"));
+
+        final GameCopier copier = new GameCopier(game);
+        final Game copy = copier.makeCopy();
+        final Card copied = copier.find(dashed);
+        AssertJUnit.assertTrue("and so has the copy", copied.hasKeyword("Haste"));
+        AssertJUnit.assertTrue("it was cast in the copy as well", copied.wasCast());
+        final List<String> differences = CopyEquivalence.diff(game, copy, copier);
+        AssertJUnit.assertTrue("the copy differs:\n" + describe(differences), differences.isEmpty());
+    }
+
+    @Test
     public void aSkipPhaseEffectEndsWithTheTurnInTheCopy() {
         final Game game = initAndCreateGame();
         final Player ai = game.getPlayers().get(1);

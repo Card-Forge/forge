@@ -183,6 +183,21 @@ public final class CopyEquivalence {
             return (((Card) o).isImmutable() ? "~" : "c") + ((Card) o).getId();
         }
 
+        /**
+         * A card that something refers to: by its counterpart when it is in a zone, and by what it was when it is not (a token
+         * that was sacrificed, a card the game no longer has: the copy made it anew, so it has no original to be labelled by).
+         */
+        String ref(final Card c) {
+            if (c == null) {
+                return "-";
+            }
+            // a stale object of a card that moved on (the spell that became the permanent) is still that card
+            if (c.getZone() == null && (c.getGame() == null || c.getGame().findById(c.getId()) == null)) {
+                return "last-known " + c.getName() + "/" + (c.getOwner() == null ? "-" : player(c.getOwner()));
+            }
+            return card(c);
+        }
+
         String player(final Player p) {
             if (p == null) {
                 return "-";
@@ -356,9 +371,14 @@ public final class CopyEquivalence {
             }
         }
         f.put("classLevel", String.valueOf(c.getClassLevel()));
+        // how it was cast, which "dashed", "escaped" and "kicked" read
+        final SpellAbility cast = c.getCastSA();
+        f.put("cast", (c.getCastFrom() == null ? "-" : c.getCastFrom().getZoneType().toString())
+                + (cast == null ? "" : " dash=" + cast.isDash() + " blitz=" + cast.isBlitz() + " warp=" + cast.isWarp()
+                + " optional=" + cast.getOptionalCosts()));
         final List<String> imprinted = new ArrayList<>();
         for (final Card i : c.getImprintedCards()) {
-            imprinted.add(i.getName());
+            imprinted.add(labels.ref(i));
         }
         Collections.sort(imprinted);
         f.put("imprinted", imprinted.toString());
@@ -425,14 +445,15 @@ public final class CopyEquivalence {
         for (final forge.game.trigger.Trigger t : game.getTriggerHandler().getPendingDelayedTriggers()) {
             final List<String> remembered = new ArrayList<>();
             for (final Object o : t.getTriggerRemembered()) {
-                // by name: a card the game no longer has (a token that was sacrificed) is a detached copy, which has no original to be labelled by
-                remembered.add(o instanceof Card ? ((Card) o).getName() : o instanceof Player ? labels.player((Player) o) : String.valueOf(o));
+                remembered.add(o instanceof Card ? labels.ref((Card) o) : o instanceof Player ? labels.player((Player) o) : String.valueOf(o));
             }
             Collections.sort(remembered);
             final SpellAbility spawning = t.getSpawningAbility();
-            list.add(t.getHostCard().getName() + " " + t.getMode() + " " + t.getParam("TriggerDescription")
-                    + " remembers=" + remembered + " by " + (spawning == null ? "-" : labels.player(spawning.getActivatingPlayer()))
-                    + " thisTurn=" + t.hasParam("ThisTurn"));
+            final SpellAbility executed = t.getOverridingAbility();
+            list.add("host=" + labels.ref(t.getHostCard()) + " " + t.getMode() + " " + fingerprint(t)
+                    + " remembers=" + remembered
+                    + " spawnedBy=" + (spawning == null ? "-" : labels.player(spawning.getActivatingPlayer()) + " " + fingerprint(spawning))
+                    + " runs=" + (executed == null ? "-" : labels.player(executed.getActivatingPlayer()) + " " + fingerprint(executed)));
         }
         Collections.sort(list);
         return list.toString();

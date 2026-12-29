@@ -259,6 +259,7 @@ public class GameCopier {
                     }
                 }
             }
+            copyCast(origCard, c);
             // the cards that the card imprinted (Duplicant has the power, toughness and types of the creature it exiled)
             for (final Card imprinted : origCard.getImprintedCards()) {
                 if (imprinted.getZone() == null) {
@@ -1171,6 +1172,36 @@ public class GameCopier {
         }
         for (ReplacementEffect re : from.getOwnReplacementEffects()) {
             to.addReplacementEffect(re.copy(host, true));
+        }
+    }
+
+    /**
+     * How a permanent was cast, which what it has reads: a dashed creature has haste, an escaped one is exiled when it would
+     * leave, a kicked one counts its kicker. The copy of the ability keeps the way (the alternative or optional costs), not
+     * what was paid or chosen for it.
+     */
+    private void copyCast(final Card orig, final Card copy) {
+        if (!orig.isInPlay() || orig.getCastSA() == null) {
+            return;
+        }
+        try {
+            final forge.game.zone.Zone from = orig.getCastFrom();
+            if (from != null && from.getPlayer() != null && playerMap.get(from.getPlayer()) != null) {
+                copy.setCastFrom(playerMap.get(from.getPlayer()).getZone(from.getZoneType()));
+            }
+            final SpellAbility origSa = orig.getCastSA();
+            final Player activator = origSa.getActivatingPlayer() == null ? null : playerMap.get(origSa.getActivatingPlayer());
+            final SpellAbility castSa = activator == null ? origSa.copy(copy, true) : origSa.copy(copy, activator, true);
+            castSa.resetPaidHash();
+            castSa.resetTargets();
+            for (final forge.game.spellability.OptionalCost paid : origSa.getOptionalCosts()) {
+                if (!castSa.isOptionalCostPaid(paid)) {
+                    castSa.addOptionalCost(paid);
+                }
+            }
+            copy.setCastSA(castSa);
+        } catch (final RuntimeException e) {
+            issue("failed-cast-sa", orig + ": " + e);
         }
     }
 
