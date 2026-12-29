@@ -114,20 +114,6 @@ public class ComputerUtil {
         source.setSplitStateToPlayAbility(sa);
 
         if (sa.isSpell() && !source.isCopiedSpell()) {
-            if (sa.getApi() != ApiType.Charm) { // the modes are chosen before (CR 601.2b), below
-                sa = AbilityUtils.addSpliceEffects(sa);
-            }
-            if (sa.getSplicedCards() != null && !sa.getSplicedCards().isEmpty() && ai.getController().isAI()) {
-                // we need to reconsider and retarget the SA after additional SAs have been added onto it via splice,
-                // otherwise the AI will fail to add the card to stack and that'll knock it out of the game
-                sa.resetTargets();
-                if (((PlayerControllerAi) ai.getController()).getAi().canPlaySa(sa) != AiPlayDecision.WillPlay) {
-                    // for whatever reason the AI doesn't want to play the thing with the spliced subs anymore,
-                    // proceeding past this point may result in an illegal play
-                    return false;
-                }
-            }
-
             sa.setHostCard(game.getAction().moveToStack(source, sa));
             movedToStack = true;
         }
@@ -144,8 +130,8 @@ public class ComputerUtil {
             abandonCast(game, sa, hz, movedToStack, new CostPayment(sa.getPayCosts(), sa));
             return false;
         }
-        if (sa.getApi() == ApiType.Charm && movedToStack) {
-            sa = spliceOntoModes(sa, ai);
+        if (movedToStack) {
+            sa = addSplicedCards(sa, ai); // (601.2b: once the modes are chosen)
         }
         if (chooseTargets != null) {
             chooseTargets.accept(sa);
@@ -188,15 +174,15 @@ public class ComputerUtil {
         return false;
     }
 
-    /** The modal spell with the cards the AI splices onto it, or without them if one has no target or all can't be paid for. */
-    private static SpellAbility spliceOntoModes(final SpellAbility sa, final Player ai) {
+    /** The spell with the cards the AI splices onto it, or without them if one has no target or all can't be paid for. */
+    private static SpellAbility addSplicedCards(final SpellAbility sa, final Player ai) {
         final SpellAbility spliced = AbilityUtils.addSpliceEffects(sa);
         if (spliced == sa) {
             return sa;
         }
         SpellAbility added = spliced;
         for (SpellAbility s = sa; s != null; s = s.getSubAbility()) {
-            added = added.getSubAbility(); // (past the chosen modes)
+            added = added.getSubAbility(); // (past the spell's own text)
         }
         for (; added != null; added = added.getSubAbility()) {
             if (added.usesTargeting() && !ai.getController().chooseTargetsFor(added)) {
