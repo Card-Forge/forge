@@ -918,6 +918,50 @@ public class GameCopierFidelityTest extends AITest {
     }
 
     @Test
+    public void theCardsThatConvokedAreTheCopysOwnAndTheOriginalKeepsItsOwn() {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        final Card bears = addCard("Grizzly Bears", ai);
+        final Card wurm = addCard("Siege Wurm", ai);
+        final SpellAbility cast = wurm.getFirstSpellAbility().copy(wurm, ai, true);
+        cast.addTappedForConvoke(bears);
+        wurm.setCastSA(cast);
+
+        final GameCopier copier = new GameCopier(game);
+        final Game copy = copier.makeCopy();
+        final Card copiedWurm = copier.find(wurm);
+        final Card copiedBears = copier.find(bears);
+        final SpellAbility copiedCast = copiedWurm.getCastSA();
+        AssertJUnit.assertEquals("the copy has the creature that convoked", 1, copiedCast.getTappedForConvoke().size());
+        AssertJUnit.assertSame("and it is the copy's creature", copiedBears, copiedCast.getTappedForConvoke().get(0));
+        copiedCast.clearTappedForConvoke();
+        AssertJUnit.assertEquals("emptying the copy's list leaves the original's", 1, cast.getTappedForConvoke().size());
+        copiedCast.addTappedForConvoke(copiedBears);
+        final List<String> differences = CopyEquivalence.diff(game, copy, copier);
+        AssertJUnit.assertTrue("the copy differs:\n" + describe(differences), differences.isEmpty());
+    }
+
+    @Test
+    public void theCreatureSacrificedToEmergeIsTheCopysOwn() {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        final Card fiend = addCard("Elder Deep-Fiend", ai);
+        final Card fodder = addCardToZone("Grizzly Bears", ai, ZoneType.Graveyard);
+        final SpellAbility cast = fiend.getFirstSpellAbility().copy(fiend, ai, true);
+        cast.setAlternativeCost(forge.game.spellability.AlternativeCost.Emerge);
+        cast.setSacrificedAsEmerge(fodder);
+        fiend.setCastSA(cast);
+
+        final GameCopier copier = new GameCopier(game);
+        final Game copy = copier.makeCopy();
+        final SpellAbility copiedCast = copier.find(fiend).getCastSA();
+        AssertJUnit.assertTrue("it was emerged in the copy", copiedCast.isEmerge());
+        AssertJUnit.assertSame("with the copy's creature", copier.find(fodder), copiedCast.getSacrificedAsEmerge());
+        final List<String> differences = CopyEquivalence.diff(game, copy, copier);
+        AssertJUnit.assertTrue("the copy differs:\n" + describe(differences), differences.isEmpty());
+    }
+
+    @Test
     public void aSkipPhaseEffectEndsWithTheTurnInTheCopy() {
         final Game game = initAndCreateGame();
         final Player ai = game.getPlayers().get(1);

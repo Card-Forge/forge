@@ -373,9 +373,7 @@ public final class CopyEquivalence {
         f.put("classLevel", String.valueOf(c.getClassLevel()));
         // how it was cast, which "dashed", "escaped" and "kicked" read
         final SpellAbility cast = c.getCastSA();
-        f.put("cast", (c.getCastFrom() == null ? "-" : c.getCastFrom().getZoneType().toString())
-                + (cast == null ? "" : " dash=" + cast.isDash() + " blitz=" + cast.isBlitz() + " warp=" + cast.isWarp()
-                + " optional=" + cast.getOptionalCosts()));
+        f.put("cast", castState(c, labels));
         final List<String> imprinted = new ArrayList<>();
         for (final Card i : c.getImprintedCards()) {
             imprinted.add(labels.ref(i));
@@ -440,6 +438,37 @@ public final class CopyEquivalence {
     // ---------------------------------------------------------------------------------------------- stack and combat
 
     // the delayed triggers that wait for their event, by what they are and what they remember
+    // how a permanent was cast: from where, at what alternative cost, with which optional ones, and the cards that paid for it
+    private static String castState(final Card c, final Labels labels) {
+        final SpellAbility cast = c.getCastSA();
+        final StringBuilder sb = new StringBuilder(c.getCastFrom() == null ? "-" : c.getCastFrom().getZoneType().toString());
+        if (cast != null) {
+            final List<String> convoked = new ArrayList<>();
+            for (final Card x : cast.getTappedForConvoke()) {
+                convoked.add(labels.ref(x));
+            }
+            Collections.sort(convoked);
+            final List<String> spliced = new ArrayList<>();
+            if (cast.getSplicedCards() != null) {
+                for (final Card x : cast.getSplicedCards()) {
+                    spliced.add(labels.ref(x));
+                }
+            }
+            Collections.sort(spliced);
+            sb.append(" alt=").append(cast.getAlternativeCost())
+                    .append(" optional=").append(cast.getOptionalCosts())
+                    .append(" dash=").append(cast.isDash()).append(" blitz=").append(cast.isBlitz())
+                    .append(" warp=").append(cast.isWarp()).append(" escape=").append(cast.isEscape())
+                    .append(" evoke=").append(cast.isEvoke()).append(" emerge=").append(cast.isEmerge())
+                    .append(" convoked=").append(convoked)
+                    .append(" emerged=").append(labels.ref(cast.getSacrificedAsEmerge()))
+                    .append(" offered=").append(labels.ref(cast.getSacrificedAsOffering()))
+                    .append(" spliced=").append(spliced)
+                    .append(" cost=").append(cast.getPayCosts());
+        }
+        return sb.toString();
+    }
+
     private static String delayedTriggers(final Game game, final Labels labels) {
         final List<String> list = new ArrayList<>();
         for (final forge.game.trigger.Trigger t : game.getTriggerHandler().getPendingDelayedTriggers()) {

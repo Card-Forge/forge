@@ -1194,6 +1194,9 @@ public class GameCopier {
             final SpellAbility castSa = activator == null ? origSa.copy(copy, true) : origSa.copy(copy, activator, true);
             castSa.resetPaidHash();
             castSa.resetTargets();
+            // the copy of an ability still holds the cards of the game it came from: the ones that convoked or were sacrificed
+            // to emerge, and the very collection of the first, which the copy would otherwise change in the original game
+            castSa.takeCastCardsFrom(origSa, this::counterpartById);
             for (final forge.game.spellability.OptionalCost paid : origSa.getOptionalCosts()) {
                 if (!castSa.isOptionalCostPaid(paid)) {
                     castSa.addOptionalCost(paid);

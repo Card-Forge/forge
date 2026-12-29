@@ -151,7 +151,7 @@ public abstract class SpellAbility extends CardTraitBase implements ISpellAbilit
     private EnumMap<AbilityKey, Object> replacingObjects = AbilityKey.newMap();
     private final Supplier<List<String>> pipsToReduce = Suppliers.memoize(ArrayList::new);
     private List<AbilitySub> chosenList = null;
-    private final Supplier<CardCollection> tappedForConvoke = Suppliers.memoize(CardCollection::new);
+    private Supplier<CardCollection> tappedForConvoke = Suppliers.memoize(CardCollection::new);
     private Card sacrificedAsOffering;
     private Card sacrificedAsEmerge;
     private Integer maxWaterbend;
@@ -1639,6 +1639,35 @@ public abstract class SpellAbility extends CardTraitBase implements ISpellAbilit
     }
     public void clearTappedForConvoke() {
         tappedForConvoke.get().clear();
+    }
+
+    /**
+     * Takes over what the cards of another ability's casting were (the creatures that convoked, the one that was sacrificed to
+     * emerge or as an offering, the spliced ones) with each card replaced by the one the mapper gives, for an ability that
+     * was copied into another game. Cards the mapper has no answer for are left out. The collections are the copy's own.
+     */
+    public void takeCastCardsFrom(final SpellAbility orig, final java.util.function.Function<Card, Card> mapper) {
+        tappedForConvoke = Suppliers.memoize(CardCollection::new);
+        for (final Card c : orig.getTappedForConvoke()) {
+            final Card m = mapper.apply(c);
+            if (m != null) {
+                tappedForConvoke.get().add(m);
+            }
+        }
+        sacrificedAsEmerge = orig.sacrificedAsEmerge == null ? null : mapper.apply(orig.sacrificedAsEmerge);
+        sacrificedAsOffering = orig.sacrificedAsOffering == null ? null : mapper.apply(orig.sacrificedAsOffering);
+        splicedCards = null;
+        if (orig.splicedCards != null) {
+            splicedCards = new CardCollection();
+            for (final Card c : orig.splicedCards) {
+                final Card m = mapper.apply(c);
+                if (m != null) {
+                    splicedCards.add(m);
+                }
+            }
+        }
+        lastStateBattlefield = null;
+        lastStateGraveyard = null;
     }
 
     public boolean isEmerge() {
