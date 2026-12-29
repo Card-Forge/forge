@@ -460,6 +460,7 @@ public class GameCopier {
                 if (origSa.getXManaCostPaid() != null) {
                     newSa.setXManaCostPaid(origSa.getXManaCostPaid());
                 }
+                copyPayingMana(origSa, newSa, newGame);
                 try {
                     SpellAbilityChoiceCopier.copyTargets(origSa, newSa, map::map);
                 } catch (final RuntimeException e) {
@@ -1196,7 +1197,10 @@ public class GameCopier {
             castSa.resetTargets();
             // the copy of an ability still holds the cards of the game it came from: the ones that convoked or were sacrificed
             // to emerge, and the very collection of the first, which the copy would otherwise change in the original game
-            castSa.takeCastCardsFrom(origSa, this::counterpartById);
+            final Game newGame = copy.getGame();
+            // a card that is no longer in the game (a token sacrificed to emerge) is stood in for by what it was
+            castSa.takeCastCardsFrom(origSa, c -> mapOrDetach(c, null, newGame));
+            copyPayingMana(origSa, castSa, newGame);
             for (final forge.game.spellability.OptionalCost paid : origSa.getOptionalCosts()) {
                 if (!castSa.isOptionalCostPaid(paid)) {
                     castSa.addOptionalCost(paid);
@@ -1205,6 +1209,35 @@ public class GameCopier {
             copy.setCastSA(castSa);
         } catch (final RuntimeException e) {
             issue("failed-cast-sa", orig + ": " + e);
+        }
+    }
+
+    /**
+     * The mana that paid for an ability, as the copy's own records: the player who spent it, the card it came from (what that
+     * was if it is gone, a Treasure that was sacrificed for it) and the mana ability that made it.
+     */
+    private void copyPayingMana(final SpellAbility orig, final SpellAbility copy, final Game newGame) {
+        try {
+            final List<Mana> spent = new ArrayList<>();
+            for (final Mana m : orig.getPayingMana()) {
+                final Card source = mapOrDetach(m.getSourceCard(), null, newGame);
+                final Player payer = m.getPlayer() == null ? null : playerMap.get(m.getPlayer());
+                AbilityManaPart ability = null;
+                final AbilityManaPart origAbility = m.getManaAbility();
+                if (origAbility != null) {
+                    final SpellAbility origSource = origAbility.getSourceSA();
+                    final SpellAbility found = origSource == null ? null : findSAInCard(origSource, source);
+                    ability = found == null ? null : found.getManaPart();
+                    if (ability == null) {
+                        issue("failed-cast-sa", orig.getHostCard() + ": the mana ability of " + m.getSourceCard() + " is not in the copy");
+                    }
+                }
+                spent.add(new Mana(m.getColor(), source, ability, payer));
+            }
+            copy.getPayingMana().clear();
+            copy.getPayingMana().addAll(spent);
+        } catch (final RuntimeException e) {
+            issue("failed-cast-sa", orig.getHostCard() + ": the mana spent: " + e);
         }
     }
 

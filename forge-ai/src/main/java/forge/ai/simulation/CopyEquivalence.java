@@ -191,8 +191,9 @@ public final class CopyEquivalence {
             if (c == null) {
                 return "-";
             }
+            // a card the game no longer has (a token that ceased to exist, whose object may still name a zone) is told by what it was;
             // a stale object of a card that moved on (the spell that became the permanent) is still that card
-            if (c.getZone() == null && (c.getGame() == null || c.getGame().findById(c.getId()) == null)) {
+            if (c.getGame() == null || c.getGame().findById(c.getId()) == null) {
                 return "last-known " + c.getName() + "/" + (c.getOwner() == null ? "-" : player(c.getOwner()));
             }
             return card(c);
@@ -455,6 +456,15 @@ public final class CopyEquivalence {
                 }
             }
             Collections.sort(spliced);
+            final List<String> mana = new ArrayList<>();
+            for (final forge.game.mana.Mana m : cast.getPayingMana()) {
+                // the card that made it is the game's record of it (what it was then), so it is named, not labelled by identity
+                final Card src = m.getSourceCard();
+                mana.add(m + "<" + (src == null ? "-" : src.getName() + "/" + (src.getOwner() == null ? "-" : labels.player(src.getOwner()))
+                        + (src.isSnow() ? " snow" : "")) + " by " + labels.player(m.getPlayer())
+                        + (m.getManaAbility() == null ? " noability" : " " + m.getManaAbility().getOrigProduced()
+                        + (m.isRestricted() ? " restricted" : "")) + ">");
+            }
             sb.append(" alt=").append(cast.getAlternativeCost())
                     .append(" optional=").append(cast.getOptionalCosts())
                     .append(" dash=").append(cast.isDash()).append(" blitz=").append(cast.isBlitz())
@@ -464,7 +474,8 @@ public final class CopyEquivalence {
                     .append(" emerged=").append(labels.ref(cast.getSacrificedAsEmerge()))
                     .append(" offered=").append(labels.ref(cast.getSacrificedAsOffering()))
                     .append(" spliced=").append(spliced)
-                    .append(" cost=").append(cast.getPayCosts());
+                    .append(" cost=").append(cast.getPayCosts())
+                    .append(" mana=").append(mana);
         }
         return sb.toString();
     }

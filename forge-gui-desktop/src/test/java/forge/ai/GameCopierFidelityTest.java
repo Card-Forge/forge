@@ -962,6 +962,59 @@ public class GameCopierFidelityTest extends AITest {
     }
 
     @Test
+    public void aSacrificedTokenIsStillWhatEmergedAndPaidInTheCopy() {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        final Card fiend = addCard("Elder Deep-Fiend", ai);
+        final Card treasure = addToken("c_a_treasure_sac", ai);
+        final SpellAbility cast = fiend.getFirstSpellAbility().copy(fiend, ai, true);
+        cast.setAlternativeCost(forge.game.spellability.AlternativeCost.Emerge);
+        cast.setSacrificedAsEmerge(treasure);
+        cast.getPayingMana().add(new forge.game.mana.Mana(forge.card.MagicColor.GREEN, treasure,
+                treasure.getManaAbilities().get(0).getManaPart(), ai));
+        fiend.setCastSA(cast);
+        game.getAction().moveToGraveyard(treasure, null);
+        game.getAction().checkStateEffects(true);
+        AssertJUnit.assertNull("setup: the token is gone from the game", game.findById(treasure.getId()));
+
+        final GameCopier copier = new GameCopier(game);
+        final Game copy = copier.makeCopy();
+        final SpellAbility copiedCast = copier.find(fiend).getCastSA();
+        AssertJUnit.assertNotNull("the copy still knows what was sacrificed", copiedCast.getSacrificedAsEmerge());
+        AssertJUnit.assertEquals("a Treasure", "Treasure Token", copiedCast.getSacrificedAsEmerge().getName());
+        AssertJUnit.assertEquals("one mana was spent", 1, copiedCast.getPayingMana().size());
+        AssertJUnit.assertEquals("from the Treasure", "Treasure Token", copiedCast.getPayingMana().get(0).getSourceCard().getName());
+        AssertJUnit.assertSame("by the copy's player", copy.getPlayers().get(1), copiedCast.getPayingMana().get(0).getPlayer());
+        final List<String> differences = CopyEquivalence.diff(game, copy, copier);
+        AssertJUnit.assertTrue("the copy differs:\n" + describe(differences), differences.isEmpty());
+    }
+
+    @Test
+    public void snowManaAndManaAnotherPlayerSpentArePaidByTheCopysCards() {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        final Player opp = game.getPlayers().get(0);
+        final Card forest = addCard("Snow-Covered Forest", ai);
+        final Card bears = addCard("Grizzly Bears", ai);
+        final SpellAbility cast = bears.getFirstSpellAbility().copy(bears, ai, true);
+        cast.getPayingMana().add(new forge.game.mana.Mana(forge.card.MagicColor.GREEN, forest,
+                forest.getManaAbilities().get(0).getManaPart(), opp));
+        bears.setCastSA(cast);
+
+        final GameCopier copier = new GameCopier(game);
+        final Game copy = copier.makeCopy();
+        final SpellAbility copiedCast = copier.find(bears).getCastSA();
+        AssertJUnit.assertEquals("one mana was spent", 1, copiedCast.getPayingMana().size());
+        final forge.game.mana.Mana spent = copiedCast.getPayingMana().get(0);
+        AssertJUnit.assertTrue("snow mana", spent.isSnow());
+        AssertJUnit.assertSame("spent by the other player, in the copy", copy.getPlayers().get(0), spent.getPlayer());
+        AssertJUnit.assertEquals("made by the copy's Forest", copier.find(forest).getId(), spent.getSourceCard().getId());
+        AssertJUnit.assertNotSame("not the original's mana ability", cast.getPayingMana().get(0).getManaAbility(), spent.getManaAbility());
+        final List<String> differences = CopyEquivalence.diff(game, copy, copier);
+        AssertJUnit.assertTrue("the copy differs:\n" + describe(differences), differences.isEmpty());
+    }
+
+    @Test
     public void aSkipPhaseEffectEndsWithTheTurnInTheCopy() {
         final Game game = initAndCreateGame();
         final Player ai = game.getPlayers().get(1);
