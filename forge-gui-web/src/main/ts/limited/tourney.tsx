@@ -427,7 +427,8 @@ function Run({ view }: { view: TournamentView }) {
 function Standings({ view }: { view: TournamentView }) {
   const strips = byStandings(view);
   const [all, setAll] = useState(false);
-  const folds = strips && isPortrait() && view.standings.length > TOP_PLACES + 1;
+  const phone = isPortrait();
+  const folds = strips && phone && view.standings.length > TOP_PLACES + 1;
   return (
     <section class="ty-card ty-standings" aria-label={t('lblWebTourneyStandings')}>
       <table>
@@ -440,15 +441,10 @@ function Standings({ view }: { view: TournamentView }) {
             <tr key={s.entrant} class={s.entrant === YOU ? 'you' : view.entrants[s.entrant]?.out ? 'out' : undefined}>
               <td>{i + 1}</td>
               <td>{nameOf(view, s.entrant)}{youTag(s.entrant)}
-                {strips && <span class="ty-strip" aria-label={t('lblWebTourneyByRound')}>
-                  {s.strip.map((c, k) => {
-                    const [cls, letter] = MARKS[c];
-                    return <i key={k} class={cls} title={stripTitle(view, s.entrant, k + 1)}>{letter && t(letter)}</i>;
-                  })}
-                </span>}
+                {strips && phone && <Strip view={view} s={s} />}
                 <span class="ty-tb muted">{t('lblWebTourneyOmw')} {s.omw}% · {t('lblWebTourneyGw')} {s.gw}%</span>
               </td>
-              <td>{s.wins}–{s.losses}</td><td>{s.points}</td><td class="tb">{s.omw}%</td><td class="tb">{s.gw}%</td>
+              <td>{s.wins}–{s.losses}{strips && !phone && <Strip view={view} s={s} />}</td><td>{s.points}</td><td class="tb">{s.omw}%</td><td class="tb">{s.gw}%</td>
             </tr>
           ))}
         </tbody>
@@ -463,6 +459,18 @@ function Standings({ view }: { view: TournamentView }) {
 const MARKS: Record<Mark, [string, TextKey | null]> = {
   NONE: ['f', null], WON: ['w', 'lblWebTourneyMarkWon'], LOST: ['l', 'lblWebTourneyMarkLost'], BYE: ['b', 'lblWebTourneyMarkBye'], PLAYING: ['p', null],
 };
+
+/** An entrant's result in each round. It is beside the record, or under the name on a phone, so the rounds line up between players. */
+function Strip({ view, s }: { view: TournamentView; s: TournamentView['standings'][number] }) {
+  return (
+    <span class="ty-strip" aria-label={t('lblWebTourneyByRound')}>
+      {s.strip.map((c, k) => {
+        const [cls, letter] = MARKS[c];
+        return <i key={k} class={cls} title={stripTitle(view, s.entrant, k + 1)}>{letter && t(letter)}</i>;
+      })}
+    </span>
+  );
+}
 
 /** The opponent an entrant met, or meets, in a round. */
 function stripTitle(view: TournamentView, entrant: number, round: number): string {
