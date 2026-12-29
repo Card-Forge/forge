@@ -7,12 +7,15 @@ import forge.game.card.Card;
 import forge.game.card.CardCopyService;
 import forge.game.card.CardLists;
 import forge.game.combat.Combat;
+import forge.game.cost.CostPayLife;
 import forge.game.keyword.Keyword;
 import forge.game.phase.PhaseHandler;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
 import forge.game.staticability.StaticAbility;
+import forge.game.trigger.Trigger;
+import forge.game.trigger.TriggerType;
 import forge.game.staticability.StaticAbilityMode;
 import forge.game.zone.ZoneType;
 import forge.util.MyRandom;
@@ -23,6 +26,31 @@ import org.apache.commons.lang3.StringUtils;
  *
  */
 public class PermanentCreatureAi extends PermanentAi {
+
+    // gone at the end of the turn: worth it for what it does before then, or a haste attack dealing more than the life paid
+    private static boolean warpIsWorthIt(final Player ai, final SpellAbility sa, final Card card, final PhaseHandler ph) {
+        for (final Trigger t : card.getTriggers()) {
+            if (t.getMode() == TriggerType.ChangesZone && "Battlefield".equals(t.getParam("Destination"))
+                    && t.getParamOrDefault("ValidCard", "").contains("Self")) {
+                return true;
+            }
+        }
+        if (warpPaysOffLater(ai, sa, card)) {
+            return true;
+        }
+        if (!card.hasKeyword(Keyword.HASTE) || !ph.isPlayerTurn(ai) || !ph.getPhase().isBefore(PhaseType.COMBAT_DECLARE_ATTACKERS)
+                || ai.getGame().getReplacementHandler().wouldPhaseBeSkipped(ai, PhaseType.COMBAT_BEGIN)) {
+            return false;
+        }
+        final CostPayLife life = sa.getPayCosts() == null ? null : sa.getPayCosts().getCostPartByType(CostPayLife.class);
+        final Integer lifeCost = life == null ? Integer.valueOf(0) : life.convertAmount();
+        if (card.getNetPower() <= (lifeCost == null ? 0 : lifeCost)) {
+            return false;
+        }
+        final Card attacker = CardCopyService.getLKICopy(card);
+        attacker.setSickness(false);
+        return ComputerUtilCard.doesSpecifiedCreatureAttackAI(ai, attacker);
+    }
 
     /**
      * Checks if the AI will play a SpellAbility based on its phase restrictions
@@ -47,6 +75,11 @@ public class PermanentCreatureAi extends PermanentAi {
             } else {
                 return false;
             }
+        }
+
+        // Warp: the creature is exiled at the next end step, so it is worth its cost only for what it does before then
+        if (sa.isWarp() && !warpIsWorthIt(ai, sa, card, ph)) {
+            return false;
         }
 
         // Blitz Keyword: avoid casting in Main2
