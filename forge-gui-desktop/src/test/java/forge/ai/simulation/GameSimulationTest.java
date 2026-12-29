@@ -17,6 +17,7 @@ import forge.game.player.Player;
 import forge.game.replacement.ReplacementEffect;
 import forge.game.spellability.SpellAbility;
 import forge.game.zone.ZoneType;
+import forge.util.MyRandom;
 import forge.util.StreamUtil;
 
 import org.testng.AssertJUnit;
@@ -28,6 +29,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -2977,6 +2980,25 @@ public class GameSimulationTest extends SimulationTest {
         c.getTriggers().forEach(t -> ids.add(t.getId()));
         c.getStaticAbilities().forEach(st -> ids.add(st.getId()));
         return ids;
+    }
+
+    @Test
+    public void testUndoCountsOnlyItsOwnGamesDraws() throws Exception {
+        Game game = initAndCreateGame();
+        Game other = initAndCreateGame();
+        long before = drawsAfter(game, () -> { });
+        drawsAfter(other, () -> MyRandom.getRandom().nextInt());
+        AssertJUnit.assertEquals(before, drawsAfter(game, () -> { }));
+        AssertJUnit.assertEquals(before + 1, drawsAfter(game, () -> MyRandom.getRandom().nextInt()));
+    }
+
+    private static long drawsAfter(Game game, Runnable action) throws Exception {
+        CompletableFuture<Long> draws = new CompletableFuture<>();
+        game.getAction().invoke(() -> {
+            action.run();
+            draws.complete(MyRandom.callCount());
+        });
+        return draws.get(10, TimeUnit.SECONDS);
     }
 
     /**

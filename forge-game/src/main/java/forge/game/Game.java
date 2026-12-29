@@ -165,6 +165,7 @@ public class Game {
     private final GameView view;
     private final Tracker tracker = new Tracker();
     private final UndoManager undoManager = new UndoManager();
+    private final Random random;
 
     /**
      * Gets the id.
@@ -223,6 +224,10 @@ public class Game {
 
     public UndoManager getUndoManager() {
         return undoManager;
+    }
+
+    public Random getRandom() {
+        return random;
     }
 
     public void stashGameState() {
@@ -350,6 +355,8 @@ public class Game {
         match = match0;
         maingame = maingame0;
         this.id = maxId.incrementAndGet();
+        // A subgame runs on its main game's thread
+        random = maingame == null ? MyRandom.newCountedStream() : maingame.getRandom();
 
         int highestTeam = -1;
         for (RegisteredPlayer psc : players0) {
