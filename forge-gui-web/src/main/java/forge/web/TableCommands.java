@@ -38,6 +38,7 @@ public final class TableCommands {
             .on(SetArchenemy.class, atSetup((t, ch, a) -> t.lobby.setArchenemy(a.index())))
             .on(SetTeams.class, atSetup((t, ch, c) -> t.lobby.setTeams(c.count())))
             .on(SetTeam.class, atSetup((t, ch, c) -> t.lobby.setTeam(c.index(), c.team())))
+            .on(SetTableTourney.class, atSetup(host((t, ch, c) -> t.lobby.tournament().set(c.tourney()))))
             .on(SetSeatExtra.class, atSetup((t, ch, e) -> t.lobby.setSeatExtra(e.index(), e.section(), e.choice())))
             .on(SetPlayerCount.class, atSetup((t, ch, p) -> t.lobby.setPlayerCount(p.count(), WebSession.invited(t.session.stage()))))
             .on(SetMatchLength.class, atSetup((t, ch, m) -> {

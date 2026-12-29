@@ -2,7 +2,7 @@
 
 import { attackTargets, combatShown, game, derefAll, players, zone, type Model, offersPicks } from '../model';
 import { byId, onRelayout, reducedMotion, easeOut } from '../dom';
-import { cardElement, pileTopFor } from './motion';
+import { cardElement, pileTopFor } from './cardmotion';
 import { ui } from '../ui';
 import { isPortrait } from '../form';
 import { tagsFor } from './portrait';

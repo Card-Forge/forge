@@ -33,7 +33,7 @@ desktop / mobile Forge ──WebSocket tunnel──▶ WebServer ─────
 
 `WebServer` serves the page, images, sounds and sockets on one port. Every request must carry the join token. `PageBundle` builds the page from its files, and `ImageReplies` and `AudioReplies` answer the requests for pictures and sounds.
 
-Each browser has one `WebSession`, which survives reloads. A session is always at one stage (the menu, a table, a match, an event), and it routes the browser's messages to the class that owns that stage. During a match the browser's seat is a `WebGuiGame`, the web's `IGuiGame`, which turns game state, events and questions into messages.
+Each browser has one `WebSession`, which survives reloads. A session is always at one stage (the menu, a table, a match, an event, a tournament), and it routes the browser's messages to the class that owns that stage. During a match the browser's seat is a `WebGuiGame`, the web's `IGuiGame`, which turns game state, events and questions into messages.
 
 The game's questions block. When the engine asks a seat something, the netplay client's call waits in `WebGuiGame` until the browser answers. A browser that reloads is sent the whole table again with every question still open, so a reload never loses a game.
 
@@ -54,6 +54,7 @@ Forge's models were written for a single UI thread, and most have no locks. The 
 - Forge's UI calls (`invokeInEdt`) run on one thread that stands in for Swing's.
 - Each part that drives an unguarded Forge model has its own single thread, such as an offline draft.
 - Browser messages arrive on the web server's threads. A handler that is slow, or that touches one of the models above, hands its work to the owning thread instead of running it there.
+- A tournament's `TournamentRunner` plays its AI matches on a thread of its own. `TournamentSession` opens, starts and leaves tournaments on the UI thread.
 - Deck lists, deck and card searches and the card catalogue run on each session's deck thread, in the order they were asked for, because the web server's threads also serve every picture.
 
 Each seat's netplay client runs its calls on a thread of its own, so a game question waiting on a browser holds only that seat's thread, never a web server thread.
@@ -68,6 +69,7 @@ A few locks remain where several threads share one thing:
 - `DeckCatalog.DECKS` guards the deck lists and stores every session reads.
 - `WebSession`'s own lock covers moving between stages and a browser arriving or leaving. `OfflineLimited` also uses it to guard its draft.
 - `DeckWorkspace`'s own lock covers the open deck editor.
+- `TournamentSession` keeps its saves in order under one lock and its messages in order under another.
 - `Lobby`'s `sentLock` keeps the deck list and table messages to one browser in order.
 - `WebGuiGame`'s `mirrorLock` keeps the server's copy of the browser's game in step with what was sent. `PromptState` and `ShownZones` each lock themselves under it, and `PromptState` takes `ShownZones` when it sends.
 
@@ -93,7 +95,7 @@ The card preview is shared by every page. Elements join it through data attribut
 
 The messages are Java records in `ToBrowser` and `FromBrowser`. Each build generates the page's TypeScript types from them, so a change to a record fails the build wherever the page uses it. A field may be null only when it is marked `@Nullable`.
 
-Each command the page sends has one owner, which handles it from its `Commands` table: the session, the table (`TableCommands`), the deck editor, the Limited pages or the match. The tests check that every `IGuiGame` method is answered and that every command has exactly one owner.
+Each command the page sends has one owner, which handles it from its `Commands` table: the session, the table (`TableCommands`), the deck editor, the Limited pages, the tournament (`TournamentSession`) or the match. The tests check that every `IGuiGame` method is answered and that every command has exactly one owner.
 
 Game state needs no protocol work. It travels as Forge's own `TrackableProperty` values, so a new property reaches the page without a change here.
 
@@ -142,3 +144,5 @@ A few tests fail on purpose when something outside this module changes, because 
 - `CardDetailTextTest` pins the English lines from `CardDetailUtil` that `match/rulestext.ts` turns into chips.
 - `BrowserSoundsTest` pins the sound names the page plays for a land and for a block.
 - `WebGuiGameTest.everyHostCallThatReturnsAValueIsImplementedHere` fails when a new `ProtocolMethod` on `IGuiGame` returns a value and `WebGuiGame` does not override it.
+
+`cardmotion.test.ts` checks how cards move on the match board, because a change to one animation easily breaks another. A test shows a table of named cards, changes it, and checks which cards flew. `cardtable.ts` draws the tables with the real board code and explains how to write one.

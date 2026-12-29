@@ -19,6 +19,7 @@ package forge.gui.download;
 
 import org.tinylog.Logger;
 
+import forge.ImageKeys;
 import forge.gui.FThreads;
 import forge.gui.GuiBase;
 import forge.gui.UiCommand;
@@ -29,6 +30,7 @@ import forge.gui.interfaces.ITextField;
 import forge.localinstance.properties.ForgeConstants;
 import forge.util.FileUtil;
 import forge.util.HttpUtil;
+import forge.util.ImageUtil;
 import forge.util.ScryfallRateLimiter;
 import forge.util.TextUtil;
 import org.apache.commons.lang3.tuple.Pair;
@@ -327,7 +329,9 @@ public abstract class GuiDownloadService implements Runnable {
                         try (InputStream inputStream = conn.getInputStream()) {
                             Files.copy(inputStream, tmp, StandardCopyOption.REPLACE_EXISTING);
                         }
-                        Files.move(tmp, fileDest.toPath(), StandardCopyOption.REPLACE_EXISTING);
+                        File saved = ImageUtil.isWebp(tmp.toFile())
+                                ? new File(ImageKeys.withExtension(fileDest.getPath(), ".webp")) : fileDest;
+                        Files.move(tmp, saved.toPath(), StandardCopyOption.REPLACE_EXISTING);
                         failure = null;
                         break;
                     case HttpURLConnection.HTTP_NOT_FOUND:

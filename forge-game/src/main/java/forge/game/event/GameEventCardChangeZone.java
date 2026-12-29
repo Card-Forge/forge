@@ -2,16 +2,20 @@ package forge.game.event;
 
 import forge.game.card.Card;
 import forge.game.card.CardView;
+import forge.game.player.Player;
+import forge.game.player.PlayerView;
 import forge.game.zone.Zone;
 import forge.game.zone.ZoneView;
 import forge.util.TextUtil;
 
-public record GameEventCardChangeZone(CardView card, ZoneView from, ZoneView to) implements GameEvent {
+/** caster is set only for a card put on the stack. The card is the object that left its old zone, so its controller is not always the caster. */
+public record GameEventCardChangeZone(CardView card, ZoneView from, ZoneView to, PlayerView caster) implements GameEvent {
 
-    public GameEventCardChangeZone(Card card, Zone zoneFrom, Zone zoneTo) {
+    public GameEventCardChangeZone(Card card, Zone zoneFrom, Zone zoneTo, Player caster) {
         this(CardView.get(card),
              zoneFrom == null ? null : zoneFrom.getView(),
-             zoneTo == null ? null : zoneTo.getView());
+             zoneTo == null ? null : zoneTo.getView(),
+             PlayerView.get(caster));
     }
 
     @Override

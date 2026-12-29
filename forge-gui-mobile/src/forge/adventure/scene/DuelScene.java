@@ -156,10 +156,10 @@ public class DuelScene extends ForgeScene {
     }
 
     /** The games each side won in the match just played: the player's, then the opponent's. */
-    int[] score() {
+    List<Integer> score() {
         Match match = hostedMatch.getGame().getMatch();
         int won = match.getGamesWonBy(humanPlayer.getPlayer());
-        return new int[] {won, (int) match.getOutcomes().stream().filter(o -> !o.isDraw()).count() - won};
+        return Arrays.asList(won, (int) match.getOutcomes().stream().filter(o -> !o.isDraw()).count() - won);
     }
 
     public void GameEnd() {

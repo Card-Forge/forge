@@ -1,6 +1,7 @@
 package forge.gamemodes.tournament;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -43,7 +44,7 @@ public final class TournamentRunner implements IHasForgeLog {
         private boolean yielding;
         private int game = 1;
         private int turn;
-        private int[] score = new int[2];
+        private List<Integer> score = Arrays.asList(0, 0);
 
         private Running(final TournamentPairing pairing, final boolean onScreen) {
             this.pairing = pairing;
@@ -52,7 +53,7 @@ public final class TournamentRunner implements IHasForgeLog {
     }
 
     private final Tournament tournament;
-    private final TournamentDecks decks;
+    private final TournamentField field;
     private final Host host;
     private final ThreadFactory threads;
     /** The match each ready human is ready for. */
@@ -64,8 +65,8 @@ public final class TournamentRunner implements IHasForgeLog {
     private Running current;
     private boolean closed;
 
-    public TournamentRunner(final TournamentDecks decks, final Host host) {
-        this(decks, host, task -> {
+    public TournamentRunner(final TournamentField field, final Host host) {
+        this(field, host, task -> {
             final Thread thread = new Thread(task, "Tournament runner");
             thread.setDaemon(true);
             return thread;
@@ -73,9 +74,9 @@ public final class TournamentRunner implements IHasForgeLog {
     }
 
     /** threads gives each simulation its thread, so a test can leave one unplayed. */
-    TournamentRunner(final TournamentDecks decks, final Host host, final ThreadFactory threads) {
-        tournament = decks.tournament();
-        this.decks = decks;
+    TournamentRunner(final TournamentField field, final Host host, final ThreadFactory threads) {
+        tournament = field.tournament();
+        this.field = field;
         this.host = host;
         this.threads = threads;
     }
@@ -106,8 +107,8 @@ public final class TournamentRunner implements IHasForgeLog {
         return tournament;
     }
 
-    public TournamentDecks decks() {
-        return decks;
+    public TournamentField field() {
+        return field;
     }
 
     /** Readies a human entrant for the match they have still to play this round, if any. It does not wait for a simulation. */
@@ -165,7 +166,7 @@ public final class TournamentRunner implements IHasForgeLog {
     public void finishWeighted() {
         synchronized (this) {
             queued.clear();
-            waitingAi().forEach(p -> tournament.reportWeighted(p, decks::strength));
+            waitingAi().forEach(p -> tournament.reportWeighted(p, field::strength));
         }
         tellHost(host::save);
         tellHost(host::changed);
@@ -180,8 +181,8 @@ public final class TournamentRunner implements IHasForgeLog {
             }
             current.game = match.getOutcomes().size() + 1;
             current.turn = 0;
-            // TournamentDecks.players numbers the teams in the pairing's order
-            current.score = new int[] {match.getGamesWonByTeam(0), match.getGamesWonByTeam(1)};
+            // TournamentField.players numbers the teams in the pairing's order
+            current.score = Arrays.asList(match.getGamesWonByTeam(0), match.getGamesWonByTeam(1));
             if (over) {
                 reportLeader(tournament.hasHuman(pairing) ? Decided.PLAYED : Decided.SIMULATED);
             }
@@ -239,7 +240,7 @@ public final class TournamentRunner implements IHasForgeLog {
 
     private TournamentView.Match row(final TournamentPairing p, final List<TournamentPairing> line) {
         if (running(p)) {
-            return new TournamentView.Match(p.getRound(), Tournament.entrants(p), Tournament.toList(current.score), -1,
+            return new TournamentView.Match(p.getRound(), Tournament.entrants(p), current.score, -1,
                     simulating() ? MatchState.SIMULATING : MatchState.PLAYING, null, current.game, current.turn, 0);
         }
         final int place = line.indexOf(p) + 1;
@@ -283,7 +284,7 @@ public final class TournamentRunner implements IHasForgeLog {
 
     /** Gives the running match to the side with more wins. */
     private void reportLeader(final Decided how) {
-        tournament.report(current.pairing, current.score[0] > current.score[1] ? 0 : 1, current.score, how);
+        tournament.report(current.pairing, current.score.get(0) > current.score.get(1) ? 0 : 1, current.score, how);
     }
 
     /** The next match to run: a human's once they are ready, otherwise the first in line. */
@@ -337,8 +338,8 @@ public final class TournamentRunner implements IHasForgeLog {
     /** Simulates a match. One that fails or runs out of games goes to the side ahead, or gets a weighted result if they are level. */
     private void simulate(final TournamentPairing pairing) {
         try {
-            final Match match = new Match(decks.rules(), decks.players(pairing,
-                    seat -> GamePlayerUtil.createAiPlayer(tournament.seatName(seat), 0, 0)), "Tournament simulation");
+            final Match match = new Match(field.rules(), field.players(pairing,
+                    seat -> GamePlayerUtil.createAiPlayer(field.player(seat), null)), "Tournament simulation");
             TournamentSimulation.play(match, () -> gameEnded(pairing, match), turn -> {
                 synchronized (this) {
                     current.turn = turn;
@@ -353,10 +354,10 @@ public final class TournamentRunner implements IHasForgeLog {
         final boolean undecided;
         synchronized (this) {
             undecided = !Thread.currentThread().isInterrupted() && live(pairing);
-            if (undecided && current.score[0] != current.score[1]) {
+            if (undecided && !current.score.get(0).equals(current.score.get(1))) {
                 reportLeader(Decided.SIMULATED);
             } else if (undecided) {
-                tournament.reportWeighted(pairing, decks::strength);
+                tournament.reportWeighted(pairing, field::strength);
             }
         }
         if (undecided) {

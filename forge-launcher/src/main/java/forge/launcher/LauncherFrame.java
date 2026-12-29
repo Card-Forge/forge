@@ -1387,6 +1387,18 @@ final class LauncherFrame extends JFrame {
             size.setEnabled(!m.required());
             row.add(size, BorderLayout.EAST);
             row.setAlignmentX(LEFT_ALIGNMENT);
+            if (box.isEnabled()) {
+                row.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+                row.addMouseListener(new MouseAdapter() {
+                    @Override
+                    public void mouseReleased(MouseEvent e) {
+                        // not mouseClicked, which is skipped if the mouse moves during the click
+                        if (SwingUtilities.isLeftMouseButton(e) && row.contains(e.getPoint())) {
+                            box.doClick(0);
+                        }
+                    }
+                });
+            }
             row.setMaximumSize(new Dimension(Integer.MAX_VALUE, row.getPreferredSize().height));
             moduleRows.add(row);
         }

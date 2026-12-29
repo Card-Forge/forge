@@ -2975,6 +2975,27 @@ public class GameSimulationTest extends SimulationTest {
     }
 
     @Test
+    public void testMoveCounterNeedsSourceOnBattlefield() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(1);
+        Card fluxmage = addCard("Simic Fluxmage", p);
+        fluxmage.addCounterInternal(CounterEnumType.P1P1, 1, p, false, null, null);
+        Card bear = addCard("Runeclaw Bear", p);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN2, p);
+        game.getAction().checkStateEffects(true);
+
+        SpellAbility sa = findSAWithPrefix(fluxmage, "{1}{U}, {T}: Move");
+        sa.setActivatingPlayer(p);
+        sa.getTargets().add(bear);
+        game.getStack().add(sa);
+        game.getAction().exile(fluxmage, null, null);
+        game.getStack().resolveStack();
+
+        // CR 122.5
+        AssertJUnit.assertEquals(0, bear.getCounters(CounterEnumType.P1P1));
+    }
+
+    @Test
     public void testCounterAddedAllTriggerRespectsCounterType() {
         // Cloaked Cadet: Whenever one or more +1/+1 counters are put on one or more
         // Humans you control, draw a card.

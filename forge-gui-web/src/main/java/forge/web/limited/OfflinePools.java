@@ -1,5 +1,6 @@
 package forge.web.limited;
 
+import forge.PlayerIdentity;
 import forge.StaticData;
 import forge.card.CardEdition;
 import forge.card.ColorSet;
@@ -14,11 +15,15 @@ import forge.gamemodes.limited.LimitedPoolType;
 import forge.gamemodes.limited.SealedCardPoolGenerator;
 import forge.gamemodes.limited.ThemedChaosDraft;
 import forge.gamemodes.net.EventFormat;
+import forge.gamemodes.tournament.Tournament;
+import forge.gamemodes.tournament.Tournament.MatchShape;
+import forge.gamemodes.tournament.Tournament.Settings;
+import forge.gamemodes.tournament.TournamentSaves;
 import forge.item.PaperCard;
-import forge.localinstance.properties.ForgeConstants;
 import forge.localinstance.properties.ForgePreferences.FPref;
 import forge.model.CardBlock;
 import forge.model.FModel;
+import forge.player.GamePlayerUtil;
 import forge.util.Localizer;
 import forge.util.storage.IStorage;
 import forge.web.deck.CardCatalog;
@@ -26,12 +31,15 @@ import forge.web.deck.DeckCatalog;
 import forge.web.protocol.FromBrowser.DraftStart;
 import forge.web.protocol.FromBrowser.SealedCreate;
 import forge.web.protocol.ToBrowser.DraftBlockOption;
+import forge.web.protocol.ToBrowser.DraftCube;
 import forge.web.protocol.ToBrowser.Edition;
 import forge.web.protocol.ToBrowser.LimitedOptions;
 import forge.web.protocol.ToBrowser.LimitedPools;
 import forge.web.protocol.ToBrowser.Opponent;
 import forge.web.protocol.ToBrowser.PoolRow;
 import forge.web.protocol.ToBrowser.SealedBlock;
+import forge.web.tournament.TournamentChoices;
+import forge.web.tournament.TournamentSession;
 
 import java.io.File;
 import java.time.Instant;
@@ -43,6 +51,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
+import java.util.stream.IntStream;
 
 /** The host's offline sealed and draft pools, stored where desktop stores them. This class lists the setup form's options, makes pools and drafts, and lists saved pools. */
 public final class OfflinePools {
@@ -68,8 +77,10 @@ public final class OfflinePools {
                 prereleases.stream().map(e -> new Edition(e.getCode(), e.getName())).toList(),
                 SealedCardPoolGenerator.loadCustomSealed().stream().map(CustomLimited::getName).toList(),
                 draftBlocks(FModel.getBlocks()), draftBlocks(FModel.getFantasyBlocks()),
-                BoosterDraft.loadCustomDrafts().stream().map(CustomLimited::getName).sorted().toList(),
-                themes.stream().map(ThemedChaosDraft::getLabel).toList(), FModel.getPreferences().getPref(FPref.LAST_IMPORTED_CUBE_ID));
+                BoosterDraft.loadCustomDrafts().stream().sorted(Comparator.comparing(CustomLimited::getName))
+                        .map(c -> new DraftCube(c.getName(), c.getNumPlayers() == 0 ? BoosterDraft.N_PLAYERS : c.getNumPlayers())).toList(),
+                themes.stream().map(ThemedChaosDraft::getLabel).toList(), FModel.getPreferences().getPref(FPref.LAST_IMPORTED_CUBE_ID),
+                IntStream.rangeClosed(2, BoosterDraft.N_PLAYERS).mapToObj(n -> TournamentChoices.of(n, MatchShape.ONE_V_ONE)).toList());
     }
 
     /** When a pool's folder or any file in it last changed on disk, or 0 if it has no folder. */
@@ -83,22 +94,46 @@ public final class OfflinePools {
     }
 
     public static LimitedPools pools() {
-        return new LimitedPools(rows(storage(EventFormat.SEALED), ForgeConstants.DECK_SEALED_DIR), rows(storage(EventFormat.BOOSTER_DRAFT), ForgeConstants.DECK_DRAFT_DIR));
+        return new LimitedPools(rows(EventFormat.SEALED), rows(EventFormat.BOOSTER_DRAFT));
     }
 
-    private static List<PoolRow> rows(final IStorage<DeckGroup> storage, final String dir) {
+    private static File folder(final EventFormat kind, final DeckGroup group) {
+        return new File(storage(kind).getFullPath(), group.getBestFileName());
+    }
+
+    /** The tournament chosen for a pool, or null. */
+    public static Settings planned(final EventFormat kind, final DeckGroup group) {
+        return TournamentSaves.poolSettings(folder(kind, group));
+    }
+
+    /** Where the tournament being played with a pool is saved. */
+    public static File tourneySave(final EventFormat kind, final DeckGroup group) {
+        return TournamentSaves.poolSave(folder(kind, group));
+    }
+
+    /** Keeps the tournament chosen for a pool, or with null, that there is none. A pool's decks are built for one against one. */
+    static void plan(final EventFormat kind, final DeckGroup group, final Settings s) {
+        TournamentSaves.setPoolSettings(folder(kind, group), s == null || !s.isComplete() ? null
+                : new Settings(s.structure(), Tournament.rounds(s.structure(), group.getAiDecks().size() + 1, s.rounds()),
+                        s.games() == 1 || s.games() == 5 ? s.games() : Settings.DEFAULT.games(), s.ai(), s.between(), MatchShape.ONE_V_ONE, s.loss()));
+    }
+
+    private static List<PoolRow> rows(final EventFormat kind) {
         final List<PoolRow> rows = new ArrayList<>();
         synchronized (DeckCatalog.DECKS) {
-            for (final DeckGroup group : storage) {
+            for (final DeckGroup group : storage(kind)) {
                 final Deck human = group.getHumanDeck();
                 final int size = human == null ? 0 : human.getMain().countAll();
                 final List<Opponent> opponents = new ArrayList<>();
-                for (int i = 0; i < group.getAiDecks().size(); i++) {
-                    opponents.add(new Opponent(Localizer.getInstance().getMessage("lblWebSessionOpponent", i + 1), colours(group.getAiDecks().get(i))));
+                final List<PlayerIdentity> identities = GamePlayerUtil.poolOpponents(group.getName(), group.getAiDecks().size());
+                for (int i = 0; i < identities.size(); i++) {
+                    opponents.add(new Opponent(identities.get(i).name(), colours(group.getAiDecks().get(i))));
                 }
-                final long changed = changed(new File(dir, group.getName()));
+                final long changed = changed(folder(kind, group));
                 rows.add(new PoolRow(group.getName(), size > 0, size, size > 0 ? colours(human) : "",
-                        changed > 0 ? DAY.format(Instant.ofEpochMilli(changed)) : null, opponents));
+                        changed > 0 ? DAY.format(Instant.ofEpochMilli(changed)) : null, opponents,
+                        TournamentChoices.of(opponents.size() + 1, MatchShape.ONE_V_ONE), planned(kind, group),
+                        TournamentSession.run(tourneySave(kind, group))));
             }
         }
         return rows;
@@ -111,24 +146,31 @@ public final class OfflinePools {
             throw new IllegalArgumentException(Localizer.getInstance().getMessage("lblWebEventsNoPacks"));
         }
         final CardPool pool = gen.getCardPool(true);
-        return pool == null ? null : gen.buildDeckGroup(name, pool, false);
+        return pool == null ? null : gen.buildDeckGroup(name, pool, players(c.players()) - 1, false);
     }
 
     /** Returns the code that builds the draft the form describes. It runs later on the draft's own thread, because importing a cube waits for a web site. */
     public static Supplier<BoosterDraft> draft(final DraftStart d) {
         final Supplier<BoosterDraft> make = product(d);
-        if (d.pickRule() == null) {
-            return make;
-        }
-        // The player's choice replaces the set's own rule, as desktop's picks question does
-        final DraftOptions.DoublePick rule = d.pickRule();
+        final int players = d.players() == 0 ? 0 : players(d.players());
         return () -> {
             final BoosterDraft draft = make.get();
-            if (draft != null) {
-                draft.setDoublePick(rule);
+            if (draft != null && players > 0) {
+                draft.setPodSize(players);
+            }
+            // The player's choice replaces the set's own rule, as desktop's picks question does
+            if (draft != null && d.pickRule() != null) {
+                draft.setDoublePick(d.pickRule());
             }
             return draft;
         };
+    }
+
+    private static int players(final int wanted) {
+        if (wanted < 2 || wanted > BoosterDraft.N_PLAYERS) {
+            throw new IllegalArgumentException(Localizer.getInstance().getMessage("lblWebEventsPlayerCount", BoosterDraft.N_PLAYERS));
+        }
+        return wanted;
     }
 
     private static Supplier<BoosterDraft> product(final DraftStart d) {
@@ -183,13 +225,15 @@ public final class OfflinePools {
         return parts.length == packs && sets.containsAll(List.of(parts));
     }
 
-    /** Stores a pool, replacing one of the same name, as desktop's limited screens do once the player agrees. */
-    static void store(final IStorage<DeckGroup> storage, final DeckGroup group) {
+    /** Stores a pool and the tournament chosen for it, replacing a pool of the same name, as desktop's limited screens do once the player agrees. */
+    static void store(final EventFormat kind, final DeckGroup group, final Settings tourney) {
+        final IStorage<DeckGroup> storage = storage(kind);
         synchronized (DeckCatalog.DECKS) {
             if (storage.contains(group.getName())) {
                 storage.delete(group.getName());
             }
             storage.add(group);
+            plan(kind, group, tourney);
         }
     }
 
@@ -268,10 +312,11 @@ public final class OfflinePools {
         return edition == null ? BoosterDraft.N_PLAYERS : edition.getDraftOptions().getRecommendedPodSize();
     }
 
-    /** The pick rule a draft of these sets starts with, as BoosterDraft.setupBlock sets it: a single set's own rule at its pod size, or one pick. */
-    private static DraftOptions.DoublePick picks(final List<String> sets) {
+    /** The pick rule a draft of these sets starts with at each pod size from 2, as BoosterDraft.setupBlock sets it: a single set's own rule, or one pick. */
+    private static List<DraftOptions.DoublePick> picks(final List<String> sets) {
         final CardEdition edition = sets.size() == 1 ? StaticData.instance().getEditions().get(sets.get(0)) : null;
-        return edition == null ? DraftOptions.DoublePick.NEVER : edition.getDraftOptions().getDoublePick().resolve(podSize(sets));
+        final DraftOptions.DoublePick own = edition == null ? DraftOptions.DoublePick.NEVER : edition.getDraftOptions().getDoublePick();
+        return IntStream.rangeClosed(2, BoosterDraft.N_PLAYERS).mapToObj(own::resolve).toList();
     }
 
     private static List<SealedBlock> sealedBlocks(final IStorage<CardBlock> storage) {

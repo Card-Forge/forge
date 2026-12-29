@@ -1,7 +1,6 @@
 package forge.gamemodes.net.event;
 
 import java.util.Arrays;
-import forge.gamemodes.net.server.RemoteClient;
 
 /**
  * Server -> all clients: a seat has made their pick.
@@ -19,9 +18,6 @@ public final class DraftSeatPickedEvent implements NetEvent {
 
     public int getSeatIndex() { return seatIndex; }
     public int[] getSeatQueueDepths() { return seatQueueDepths; }
-
-    @Override
-    public void updateForClient(RemoteClient client) { }
 
     @Override
     public String toString() {

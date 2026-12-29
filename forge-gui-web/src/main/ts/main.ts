@@ -18,7 +18,8 @@ import { renderScreens, pageUnder, screenOf, slideWay } from './screens';
 import { confirmShown } from './match/questionparts';
 import { renderMatch, renderSky, resetTable } from './match/board';
 import { resetZoom } from './match/boardzoom';
-import { arriveAtMatch, dimIntoMatch } from './match/matchentry';
+import { startTable } from './lobby/lobby';
+import { arriveAtMatch } from './match/matchentry';
 import { renderPrompt, flash, pressPromptButton } from './match/prompt';
 import { appendLog, clearLog, initLog, logTints } from './match/log';
 import { initSide, renderSide, showLog } from './match/side';
@@ -46,6 +47,7 @@ import { deleteDeviceDeck, listDeviceDecks, putDeviceDeck } from './deck/deviced
 import type { Send, ServerMessage } from './protocol';
 import { closeShownZones } from './match/zones';
 import { packsOpened } from './limited/packintro';
+import { setNewTourney } from './limited/tourneychoices';
 
 const model = createModel();
 const pacer = createPacer(model, apply);
@@ -136,6 +138,18 @@ const actions = {
     model.error = null;
     wire.sealedCreate(c);
   },
+  poolTourney: (name, tourney) => {
+    model.error = null;
+    wire.poolTourney(name, tourney);
+  },
+  tourneyStart: pool => {
+    model.error = null;
+    wire.tourneyStart(pool);
+  },
+  dismissError: () => {
+    model.error = null;
+    schedule();
+  },
   ...campaigns()?.actions(sendNow, model, schedule),
 } as Actions;
 
@@ -169,8 +183,8 @@ initSettings(actions.setSetting, () => {
 // keys.ts decides what each key does, based on what is open, except Escape inside a dialog or menu
 document.addEventListener('keydown', e => {
   const target = e.target instanceof HTMLElement ? e.target : null;
-  // Enter on a dialog button focused with Tab presses that button instead of confirming the answer
-  if (e.key === 'Enter' && target instanceof HTMLButtonElement && target.matches(':focus-visible') && target.closest('#dialog-layer')) return;
+  // Enter on a button focused with Tab presses that button instead of confirming a dialog's answer or starting the table
+  if (e.key === 'Enter' && target instanceof HTMLButtonElement && target.matches(':focus-visible') && target.closest('#dialog-layer, #lobby')) return;
   const command = keyCommand({
     key: e.key,
     code: e.keyCode,
@@ -188,7 +202,7 @@ document.addEventListener('keydown', e => {
 });
 
 /** Whether a dialog, menu or popup lies over the page. */
-const covered = (): boolean => !!document.querySelector('.backdrop, .rg-dialog, [role=menu], .popup');
+const covered = (): boolean => !!document.querySelector('.backdrop, .rg-dialog, [role=menu], .popup, .ty-moment');
 
 function runKey(command: KeyCommand): void {
   switch (command) {
@@ -242,7 +256,7 @@ function runKey(command: KeyCommand): void {
     case 'undo': pressPromptButton('undo'); actions.undo(); break;
     case 'nextFace': nextFace(model); break;
     case 'cardText': changeUi(u => { u.cardText = !u.cardText; }); break;
-    case 'startMatch': dimIntoMatch(byId('lobby'), () => actions.startMatch(ui.spectate)); break;
+    case 'startMatch': if (model.lobby && !covered()) startTable(model.lobby, actions); break;
     case 'castWithoutCost':
     case 'castWithCost': {
       const req = oldestRequest(model);
@@ -282,8 +296,6 @@ function apply(msg: ServerMessage): void {
       if (msg.screen === 'playing' && model.screen !== 'playing') clearLog();
       model.screen = msg.screen;
       model.eventPool = msg.eventPool ?? null;
-      // A gauntlet result belongs to the game before it. Every new match starts with a hello, so the result is cleared here
-      model.limitedResult = null;
       model.eventKind = msg.eventKind ?? null;
       model.campaign = msg.campaign ?? null;
       model.campaignSave = msg.campaignSave ?? null;
@@ -304,6 +316,7 @@ function apply(msg: ServerMessage): void {
         // While the host seat is free, the name prompt is shown instead, because that prompt offers the seat
         offerRememberedName();
       }
+      setNewTourney(msg.newTourney);
       model.looks = { avatarCount: msg.avatarCount, sleeveCount: msg.sleeveCount };
       model.savedSleeveArt = msg.sleeveArt ?? [];
       model.error = null;
@@ -349,7 +362,8 @@ function apply(msg: ServerMessage): void {
     case 'formats': model.formats = msg.formats; break;
     case 'cardSets': model.cardSets = msg.sets; break;
     case 'limitedPools': model.limitedPools = msg; break;
-    case 'limitedResult': model.limitedResult = msg; break;
+    case 'tourney': model.tourney = msg.tourney ?? null; break;
+    case 'tourneySaves': model.tourneySaves = msg.saves; break;
     case 'draft':
       model.draft = msg;
       model.error = null;

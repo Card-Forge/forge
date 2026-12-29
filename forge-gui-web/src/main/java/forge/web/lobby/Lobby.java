@@ -62,6 +62,7 @@ public final class Lobby {
     private final Map<Integer, SeatChoice> choices = new ConcurrentHashMap<>();
     private final NetplaySeat local;
     private final LimitedEvents events;
+    private final TableTournament tournament;
     /** True once the game was opened for others to join. Only then is a link worth showing. */
     private volatile boolean shareable;
     /** Whether this browser belongs to a guest. A guest's own decks are the ones its browser stores. */
@@ -89,12 +90,17 @@ public final class Lobby {
         this.local = local;
         this.ui = ui;
         this.events = new LimitedEvents(this, local);
+        this.tournament = new TableTournament(this, local);
         this.guest = guest;
         this.device = device;
     }
 
     public void setShareable(final boolean value) {
         shareable = value;
+    }
+
+    boolean shareable() {
+        return shareable;
     }
 
     /** For the host, the server's own lobby, whose client copy is one update behind it. For a guest, the client copy. */
@@ -139,6 +145,10 @@ public final class Lobby {
 
     public LimitedEvents events() {
         return events;
+    }
+
+    public TableTournament tournament() {
+        return tournament;
     }
 
     /** The card pool every deck must come from, or null. Only Constructed has one. */
@@ -297,7 +307,7 @@ public final class Lobby {
         return sb.toString();
     }
 
-    private static List<GameType> variantsOn(final GameLobby lobby) {
+    static List<GameType> variantsOn(final GameLobby lobby) {
         return FormatChoices.VARIANTS.stream().filter(lobby::hasVariant).toList();
     }
 
@@ -491,7 +501,7 @@ public final class Lobby {
     }
 
     /** How many teams the table is split into, or 0 for a free-for-all, where every seat is a team of its own. */
-    private static int teams(final GameLobby lobby) {
+    static int teams(final GameLobby lobby) {
         if (!teamsAllowed(lobby)) {
             return 0;
         }
@@ -612,7 +622,7 @@ public final class Lobby {
                     local.isHost() && problems.isEmpty(), illegal, FModel.getPreferences().getPrefBoolean(FPref.ENFORCE_DECK_LEGALITY),
                     events.limitedTable(lobby), maxBracket(), overBracket(lobby), teams(lobby), fixedPairs(lobby),
                     local.isHost() ? teamChoices(lobby) : List.of(),
-                    local.isHost() ? AiProfileUtil.getAvailableProfiles() : List.of()));
+                    local.isHost() ? AiProfileUtil.getAvailableProfiles() : List.of(), tournament.state(lobby)));
         }
     }
 
@@ -731,7 +741,7 @@ public final class Lobby {
     }
 
     /** A deck that this browser chose for a seat is found by its key. Another player's deck arrives with their seat. */
-    private Deck deckAt(final int index) {
+    Deck deckAt(final int index) {
         final Deck made = choice(index).composed();
         if (made != null) {
             return made;
@@ -744,7 +754,14 @@ public final class Lobby {
         return lobby != null && index >= 0 && index < lobby.getNumberOfSlots() ? lobby.getSlot(index).getDeck() : null;
     }
 
-    /** What stops the match from starting: all of startGame's own refusals, then an open seat or a planar deck with no planes, which only the page refuses. startGame still runs as the final check. */
+    /** Whether the table's decks may be played. When one is illegal and legality is enforced, the host is asked, as startGame does. */
+    public boolean allowsDecks() {
+        final List<String> illegal = new ArrayList<>();
+        problems(illegal);
+        return illegal.isEmpty() || !FModel.getPreferences().getPrefBoolean(FPref.ENFORCE_DECK_LEGALITY) || GameLobby.confirmIgnoreDeckLegality(illegal);
+    }
+
+    /** What stops the match from starting: why the table cannot play its tournament, all of startGame's own refusals, then an open seat or a planar deck with no planes, which only the page refuses. startGame still runs as the final check. */
     public List<String> problems() {
         return problems(new ArrayList<>());
     }
@@ -757,6 +774,10 @@ public final class Lobby {
                 return new ArrayList<>();
             }
             final List<String> out = new ArrayList<>(lobby.startProblems(this::deckAt));
+            final String unfit = tournament.problem(lobby);
+            if (unfit != null) {
+                out.add(0, unfit);
+            }
             illegal.addAll(lobby.legalityProblems(this::deckAt));
             for (int i = 0; i < lobby.getNumberOfSlots(); i++) {
                 final LobbySlot slot = lobby.getSlot(i);
@@ -940,6 +961,7 @@ public final class Lobby {
             }
             removeSeat(seat);
         }
+        tournament.seatsChanged();
         local.pushLobby();
     }
 
@@ -1017,6 +1039,7 @@ public final class Lobby {
             });
             choices.clear();
             choices.putAll(moved);
+            tournament.seatsChanged();
         }
     }
 

@@ -102,18 +102,15 @@ public class SealedCardPoolGenerator {
             sealedDecks.delete(sDeckName);
         }
 
-        final DeckGroup sealed = sd.buildDeckGroup(sDeckName, humanPool, addBasicLands);
+        final DeckGroup sealed = sd.buildDeckGroup(sDeckName, humanPool, BoosterDraft.N_PLAYERS - 1, addBasicLands);
         if (sealed == null) { return null; }
 
         sealedDecks.add(sealed);
         return sealed;
     }
 
-    /** Builds the human deck, with the pool in its sideboard, and up to seven ranked AI decks. It does not save them. */
-    public DeckGroup buildDeckGroup(final String name, final CardPool humanPool, final boolean addBasicLands) {
-        // Just assume 7 opponents, allow to play any/all later
-        int rounds = 7;
-
+    /** Builds the human deck, with the pool in its sideboard, and ranked decks for the AI opponents, fewer if the cards run out. It does not save them. */
+    public DeckGroup buildDeckGroup(final String name, final CardPool humanPool, final int opponents, final boolean addBasicLands) {
         final Deck deck = new Deck(name);
         deck.getOrCreate(DeckSection.Sideboard).addAll(humanPool);
 
@@ -143,8 +140,7 @@ public class SealedCardPoolGenerator {
         final DeckGroup sealed = new DeckGroup(name);
         deck.setDirectory(FModel.getDecks().getSealed().getName());
         sealed.setHumanDeck(deck);
-        for (int i = 0; i < rounds; i++) {
-            // Generate other decks for next N opponents
+        for (int i = 0; i < opponents; i++) {
             try {
                 final CardPool aiPool = getCardPool(false);
                 if (aiPool == null) { return null; }
@@ -153,7 +149,7 @@ public class SealedCardPoolGenerator {
             } catch (IllegalStateException e) {
                 // If somehow we run out cards to generate pools, stop generating pools
                 System.out.println(e.toString());
-                rounds = i;
+                break;
             }
         }
 

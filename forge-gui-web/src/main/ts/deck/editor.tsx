@@ -105,8 +105,8 @@ export function Editor({ model, actions }: { model: Model; actions: Actions }) {
     if (navigator.clipboard) navigator.clipboard.writeText(deckText(state)).then(copied, () => setDialog('text'));
     else setDialog('text');
   };
-  // A draft or sealed pool, or a deck built from a campaign's cards, cannot be created, opened, renamed or deleted here
-  const ownDeck = !state.limited && !state.collection;
+  // A draft or sealed pool, or a deck that belongs to a campaign or a tournament, cannot be created, opened, renamed or deleted here
+  const ownDeck = !state.limited && !state.fixed;
   /** A row of the deck's menu. Choosing it closes the menu unless it opens another menu. */
   const item = (icon: string, label: string, act: () => void, stays = false, cls?: string) => (
     <button role="menuitem" class={cls} onClick={() => {
@@ -117,7 +117,7 @@ export function Editor({ model, actions }: { model: Model; actions: Actions }) {
   // Shown in the header, and on a phone in the deck summary, next to the verdict it explains
   const check = planar || run ? null : state.limited
     ? <span class="check-fixed">{state.format === 'CommanderDraft' ? state.check : t('lblWebEditorLimitedFixed')}</span>
-    : state.collection ? <span class="check-fixed">{state.check}</span>
+    : state.fixed ? <span class="check-fixed">{state.check}</span>
     : <CheckControl model={model} state={state} actions={actions} />;
   const deckMenu = (
     <div ref={nameMenu} class="menu-anchor name-menu">
