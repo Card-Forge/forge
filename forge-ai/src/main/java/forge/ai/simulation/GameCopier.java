@@ -1230,6 +1230,8 @@ public class GameCopier {
      * was if it is gone, a Treasure that was sacrificed for it) and the mana ability that made it.
      */
     private void copyPayingMana(final SpellAbility orig, final SpellAbility copy, final Game newGame) {
+        // the copy of an ability lists the original's mana: none of it may stay if the copy cannot be made
+        copy.getPayingMana().clear();
         try {
             final List<Mana> spent = new ArrayList<>();
             final Map<SpellAbility, SpellAbility> counterparts = new IdentityHashMap<>();
@@ -1242,7 +1244,6 @@ public class GameCopier {
                 }
                 spent.add(copied);
             }
-            copy.getPayingMana().clear();
             copy.getPayingMana().addAll(spent);
         } catch (final RuntimeException e) {
             issue("failed-cast-sa", orig.getHostCard() + ": the mana spent: " + e);
