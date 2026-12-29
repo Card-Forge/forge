@@ -14,7 +14,7 @@ import { easedLocal } from '../ui';
 import { Bracket, Columns } from './tourneybracket';
 import { choiceName, gamesLabel, SHAPES, structureLabel, STRUCTURES } from './tourneychoices';
 import { Moment, Motes } from './tourneymoment';
-import { hasYou, live, nameOf, winnerOf, YOU, youTag } from './tourneyview';
+import { beatLine, hasYou, live, nameOf, winnerOf, YOU, youTag } from './tourneyview';
 
 const DECIDED: Record<Decided, TextKey> = {
   PLAYED: 'lblWebTourneyPlayed', SIMULATED: 'lblTourneySimulated', WEIGHTED: 'lblWebTourneyTagWeighted',
@@ -89,6 +89,9 @@ const ROUND_HOLD_MS = 1600;
 
 /** The round this page last drew, and whether the player had won or was out. A match is played off this page, so this outlives it. */
 let drawn = { id: '', round: 0, won: false, out: false };
+/** The tournament whose win or elimination a match's end screen has shown. Its page then does not announce it again. */
+let announced = '';
+export const announcedInMatch = (id: string): void => { announced = id; };
 
 /**
  * A table's tournament quits from beside its title, and its save can be loaded again. A pool's is ended from its tabs, which deletes
@@ -105,8 +108,10 @@ export function Tourney({ tourney: { id, view, avatar }, actions, quits, edit }:
   const out = !!view.entrants[YOU]?.out;
   // A moment only for a change seen on this page: a tournament loaded already won or lost shows none
   useEffect(() => {
-    if (drawn.id === id && won && !drawn.won) setMoment('won');
-    else if (drawn.id === id && out && !drawn.out) setMoment('out');
+    const news = drawn.id !== id ? null : won && !drawn.won ? 'won' : out && !drawn.out ? 'out' : null;
+    if (news && announced === id) setFresh(true);
+    else if (news) setMoment(news);
+    announced = '';
     drawn = { ...drawn, id, won, out };
   }, [id, won, out]);
   // Rounds can pass without this page, when the player goes from match to match. Only the last of them is shown
@@ -244,11 +249,6 @@ function lostMatch(view: TournamentView): Match | undefined {
 }
 
 const recordsLine = (view: TournamentView, other: number) => t('lblWebTourneyRecords', record(view, YOU), record(view, other), gamesLabel(view.settings.games));
-
-const beatLine = (view: TournamentView, m: Match | LogLine) => {
-  const w = m.winner, l = 1 - m.winner;
-  return t('lblWebTourneyBeat', nameOf(view, m.players[w]), nameOf(view, m.players[l]), m.games[w] ?? 0, m.games[l] ?? 0);
-};
 
 /** Tells a player who is out of a tournament that is still being played. fresh drops it in, once the moment that announced it closes. */
 function Eliminated({ view, m, fresh }: { view: TournamentView; m: Match; fresh: boolean }) {
