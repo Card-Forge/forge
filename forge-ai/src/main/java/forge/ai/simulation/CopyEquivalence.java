@@ -222,20 +222,24 @@ public final class CopyEquivalence {
     private static String mana(final Player p, final Game game) {
         final List<String> list = new ArrayList<>();
         for (final Mana m : p.getManaPool()) {
-            // the mana holds a last-known copy of its source: the id says which card, the game that it is not the other game's
-            final AbilityManaPart part = m.getManaAbility();
-            // what the mana may pay for, what it adds and what it does when it is spent
-            final String config = part == null ? "-" : part.getManaRestrictions() + "|" + part.getExtraManaRestriction() + "|"
-                    + part.getKeywords() + "|" + part.getAddsKeywordsType() + "|" + part.getAddsKeywordsUntil() + "|"
-                    + part.getTriggersWhenSpentName() + "=" + part.getTriggerWhenSpentScript() + "|" + part.isPersistentMana() + "|"
-                    + part.isCombatMana() + "|" + part.getAddsCounters() + "|" + part.getCannotCounterSpell()
-                    // the ability that made it: the trigger takes it as its spawning ability
-                    + "|" + (part.getSourceSA() == null ? "-" : fingerprint(part.getSourceSA()));
-            list.add(m.getColor() + "@" + m.getSourceCard().getId() + (m.getSourceCard().getGame() == game ? "" : " OTHER GAME")
-                    + (m.isSnow() ? " snow" : "") + " " + config);
+            list.add(manaDetail(m, game));
         }
         Collections.sort(list);
         return list.toString();
+    }
+
+    // one mana: its color, the card that made it (its id says which, whatever the mana holds is a last-known copy of it), whether
+    // that is the game's own card, and what the mana may pay for, adds and does when it is spent
+    private static String manaDetail(final Mana m, final Game game) {
+        final AbilityManaPart part = m.getManaAbility();
+        final String config = part == null ? "-" : part.getManaRestrictions() + "|" + part.getExtraManaRestriction() + "|"
+                + part.getKeywords() + "|" + part.getAddsKeywordsType() + "|" + part.getAddsKeywordsUntil() + "|"
+                + part.getTriggersWhenSpentName() + "=" + part.getTriggerWhenSpentScript() + "|" + part.isPersistentMana() + "|"
+                + part.isCombatMana() + "|" + part.getAddsCounters() + "|" + part.getCannotCounterSpell()
+                // the ability that made it: the trigger takes it as its spawning ability
+                + "|" + (part.getSourceSA() == null ? "-" : fingerprint(part.getSourceSA()));
+        return m.getColor() + "@" + m.getSourceCard().getId() + (m.getSourceCard().getGame() == game ? "" : " OTHER GAME")
+                + (m.isSnow() ? " snow" : "") + " " + config;
     }
 
     private static String keywords(final Iterable<KeywordInterface> keywords) {
@@ -458,12 +462,7 @@ public final class CopyEquivalence {
             Collections.sort(spliced);
             final List<String> mana = new ArrayList<>();
             for (final forge.game.mana.Mana m : cast.getPayingMana()) {
-                // the card that made it is the game's record of it (what it was then), so it is named, not labelled by identity
-                final Card src = m.getSourceCard();
-                mana.add(m + "<" + (src == null ? "-" : src.getName() + "/" + (src.getOwner() == null ? "-" : labels.player(src.getOwner()))
-                        + (src.isSnow() ? " snow" : "")) + " by " + labels.player(m.getPlayer())
-                        + (m.getManaAbility() == null ? " noability" : " " + m.getManaAbility().getOrigProduced()
-                        + (m.isRestricted() ? " restricted" : "")) + ">");
+                mana.add(manaDetail(m, c.getGame()) + " by " + labels.player(m.getPlayer()));
             }
             sb.append(" alt=").append(cast.getAlternativeCost())
                     .append(" optional=").append(cast.getOptionalCosts())

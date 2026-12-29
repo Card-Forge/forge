@@ -966,22 +966,27 @@ public class GameCopierFidelityTest extends AITest {
         final Game game = initAndCreateGame();
         final Player ai = game.getPlayers().get(1);
         final Card fiend = addCard("Elder Deep-Fiend", ai);
+        // two tokens, as the game has it: a creature sacrificed to emerge and a Treasure sacrificed for the mana
+        final Card soldier = addToken("w_1_1_soldier", ai);
         final Card treasure = addToken("c_a_treasure_sac", ai);
         final SpellAbility cast = fiend.getFirstSpellAbility().copy(fiend, ai, true);
         cast.setAlternativeCost(forge.game.spellability.AlternativeCost.Emerge);
-        cast.setSacrificedAsEmerge(treasure);
+        cast.setSacrificedAsEmerge(soldier);
         cast.getPayingMana().add(new forge.game.mana.Mana(forge.card.MagicColor.GREEN, treasure,
                 treasure.getManaAbilities().get(0).getManaPart(), ai));
         fiend.setCastSA(cast);
+        game.getAction().moveToGraveyard(soldier, null);
         game.getAction().moveToGraveyard(treasure, null);
         game.getAction().checkStateEffects(true);
-        AssertJUnit.assertNull("setup: the token is gone from the game", game.findById(treasure.getId()));
+        AssertJUnit.assertNull("setup: the creature token is gone from the game", game.findById(soldier.getId()));
+        AssertJUnit.assertNull("setup: the Treasure is gone from the game", game.findById(treasure.getId()));
 
         final GameCopier copier = new GameCopier(game);
         final Game copy = copier.makeCopy();
         final SpellAbility copiedCast = copier.find(fiend).getCastSA();
         AssertJUnit.assertNotNull("the copy still knows what was sacrificed", copiedCast.getSacrificedAsEmerge());
-        AssertJUnit.assertEquals("a Treasure", "Treasure Token", copiedCast.getSacrificedAsEmerge().getName());
+        AssertJUnit.assertEquals("the creature token", soldier.getName(), copiedCast.getSacrificedAsEmerge().getName());
+        AssertJUnit.assertEquals("with its stats", 1, copiedCast.getSacrificedAsEmerge().getNetToughness());
         AssertJUnit.assertEquals("one mana was spent", 1, copiedCast.getPayingMana().size());
         AssertJUnit.assertEquals("from the Treasure", "Treasure Token", copiedCast.getPayingMana().get(0).getSourceCard().getName());
         AssertJUnit.assertSame("by the copy's player", copy.getPlayers().get(1), copiedCast.getPayingMana().get(0).getPlayer());

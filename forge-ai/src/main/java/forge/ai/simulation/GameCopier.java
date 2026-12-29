@@ -710,50 +710,63 @@ public class GameCopier {
     }
 
     // the mana in the pools, naming the copied card, ability and player instead of the original ones
+    /**
+     * The copy of one mana: its player, the source card (a stand-in for what it was when that is gone, a sacrificed Treasure)
+     * and a copy of the mana ability that keeps what the original has gained while playing. Null, with an issue, when the
+     * copy cannot have it without sharing the original's.
+     */
+    private Mana copyOfMana(final Mana m, final Player newPlayer, final Game newGame, final Player aiPlayer,
+                            final Map<SpellAbility, SpellAbility> counterparts) {
+        // the mana keeps a last-known copy of its source, the card itself is what the copy has a counterpart of
+        final Card lki = m.getSourceCard();
+        final Card origSource = lki == null ? null : origGame.findById(lki.getId());
+        Card newSource = origSource == null ? null : cardMap.get(origSource);
+        final Player newOwner = m.getPlayer() == null ? null : playerMap.get(m.getPlayer());
+        if (newSource == null && lki != null) {
+            // the source is gone (a sacrificed Treasure): the mana still is, with a detached copy of the source
+            // as the game remembers it, that is in no zone of the copy
+            final Player lkiOwner = lki.getOwner() == null ? null : playerMap.get(lki.getOwner());
+            newSource = createCardCopy(newGame, lkiOwner == null ? newPlayer : lkiOwner, lki, aiPlayer);
+        }
+        if ((lki != null && newSource == null) || (m.getPlayer() != null && newOwner == null)) {
+            // sharing the original's mana would let the copy spend it in the real game
+            issues.add("unmapped-mana");
+            return null;
+        }
+        final AbilityManaPart origPart = m.getManaAbility();
+        SpellAbility newSourceSA = null;
+        if (origPart != null && newSource != null) {
+            // a source that is gone is copied afresh for each mana, so its ability is not shared between them
+            final SpellAbility key = origSource == null ? null : origPart.getSourceSA();
+            if (key != null && counterparts.containsKey(key)) {
+                newSourceSA = counterparts.get(key);
+            } else {
+                newSourceSA = counterpartOfSourceSA(origPart, origSource != null ? origSource : lki, newSource);
+                if (key != null) {
+                    counterparts.put(key, newSourceSA);
+                }
+            }
+        }
+        if (newSourceSA == null && origPart != null && origPart.getSourceSA() != null && newSource != null) {
+            // no ability of the card is the one that made the mana (a spell that has left the stack, a copy of an
+            // ability): a copy of that ability on the copied source does what it did for the trigger when spent
+            newSourceSA = origPart.getSourceSA().copy(newSource, true);
+        }
+        final AbilityManaPart newPart = origPart == null || newSource == null ? null
+                : origPart.copyForGameCopy(newSource, newSourceSA);
+        return new Mana(m.getColor(), newSource, newPart, newOwner);
+    }
+
     private void copyMana(final Game newGame, final Player aiPlayer) {
         // the counterpart of an ability is looked up once: a pool holds many mana of one source, and the lookup lists every ability
         final Map<SpellAbility, SpellAbility> counterparts = new IdentityHashMap<>();
         for (Player origPlayer : origGame.getPlayers()) {
             final Player newPlayer = playerMap.get(origPlayer);
             for (Mana m : origPlayer.getManaPool()) {
-                // the mana keeps a last-known copy of its source, the card itself is what the copy has a counterpart of
-                final Card lki = m.getSourceCard();
-                final Card origSource = lki == null ? null : origGame.findById(lki.getId());
-                Card newSource = origSource == null ? null : cardMap.get(origSource);
-                final Player newOwner = m.getPlayer() == null ? null : playerMap.get(m.getPlayer());
-                if (newSource == null && lki != null) {
-                    // the source is gone (a sacrificed Treasure): the mana still is, with a detached copy of the source
-                    // as the game remembers it, that is in no zone of the copy
-                    final Player lkiOwner = lki.getOwner() == null ? null : playerMap.get(lki.getOwner());
-                    newSource = createCardCopy(newGame, lkiOwner == null ? newPlayer : lkiOwner, lki, aiPlayer);
+                final Mana copied = copyOfMana(m, newPlayer, newGame, aiPlayer, counterparts);
+                if (copied != null) {
+                    newPlayer.getManaPool().addManaNoEvent(copied);
                 }
-                if ((lki != null && newSource == null) || (m.getPlayer() != null && newOwner == null)) {
-                    // sharing the original's mana would let the copy spend it in the real game
-                    issues.add("unmapped-mana");
-                    continue;
-                }
-                final AbilityManaPart origPart = m.getManaAbility();
-                SpellAbility newSourceSA = null;
-                if (origPart != null && newSource != null) {
-                    // a source that is gone is copied afresh for each mana, so its ability is not shared between them
-                    final SpellAbility key = origSource == null ? null : origPart.getSourceSA();
-                    if (key != null && counterparts.containsKey(key)) {
-                        newSourceSA = counterparts.get(key);
-                    } else {
-                        newSourceSA = counterpartOfSourceSA(origPart, origSource != null ? origSource : lki, newSource);
-                        if (key != null) {
-                            counterparts.put(key, newSourceSA);
-                        }
-                    }
-                }
-                if (newSourceSA == null && origPart != null && origPart.getSourceSA() != null && newSource != null) {
-                    // no ability of the card is the one that made the mana (a spell that has left the stack, a copy of an
-                    // ability): a copy of that ability on the copied source does what it did for the trigger when spent
-                    newSourceSA = origPart.getSourceSA().copy(newSource, true);
-                }
-                final AbilityManaPart newPart = origPart == null || newSource == null ? null
-                        : origPart.copyForGameCopy(newSource, newSourceSA);
-                newPlayer.getManaPool().addManaNoEvent(new Mana(m.getColor(), newSource, newPart, newOwner));
             }
         }
     }
@@ -1219,20 +1232,15 @@ public class GameCopier {
     private void copyPayingMana(final SpellAbility orig, final SpellAbility copy, final Game newGame) {
         try {
             final List<Mana> spent = new ArrayList<>();
+            final Map<SpellAbility, SpellAbility> counterparts = new IdentityHashMap<>();
             for (final Mana m : orig.getPayingMana()) {
-                final Card source = mapOrDetach(m.getSourceCard(), null, newGame);
                 final Player payer = m.getPlayer() == null ? null : playerMap.get(m.getPlayer());
-                AbilityManaPart ability = null;
-                final AbilityManaPart origAbility = m.getManaAbility();
-                if (origAbility != null) {
-                    final SpellAbility origSource = origAbility.getSourceSA();
-                    final SpellAbility found = origSource == null ? null : findSAInCard(origSource, source);
-                    ability = found == null ? null : found.getManaPart();
-                    if (ability == null) {
-                        issue("failed-cast-sa", orig.getHostCard() + ": the mana ability of " + m.getSourceCard() + " is not in the copy");
-                    }
+                final Mana copied = copyOfMana(m, payer, newGame, null, counterparts);
+                if (copied == null) {
+                    // copyOfMana has said why; a spell paid with mana the copy cannot have is not the original's
+                    return;
                 }
-                spent.add(new Mana(m.getColor(), source, ability, payer));
+                spent.add(copied);
             }
             copy.getPayingMana().clear();
             copy.getPayingMana().addAll(spent);
