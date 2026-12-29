@@ -6,6 +6,7 @@ h1,h2,h3,.brand{font-family:"Zilla Slab",Rockwell,Georgia,serif;font-weight:600;
 h1{font-size:clamp(34px,4.2vw,50px);margin:0 0 28px}
 h2{font-size:clamp(30px,4vw,44px);margin:0 0 14px}
 h3{font-size:25px;margin:0 0 8px}
+.beta{display:inline-block;margin-left:6px;padding:4px 9px;border-radius:99px;background:var(--accent);color:#04181f;font:650 13px/1.2 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;vertical-align:middle}
 p{margin:0 0 16px;max-width:65ch}
 section>p{max-width:none;text-wrap:pretty}
 a{color:inherit;text-underline-offset:3px}
@@ -28,10 +29,12 @@ nav a:hover{text-decoration:underline}
 .button{display:inline-block;padding:14px 26px;border-radius:6px;background:var(--accent);color:#04181f;font-weight:650;font-size:18px;text-decoration:none}
 .button:hover{background:#7adcf5}
 .hero .button:focus-visible,#install .button:focus-visible{outline-color:#fff}
-.for-phone{display:none}
-@media(hover:none) and (pointer:coarse){.for-phone{display:inline-block}.for-desktop{display:none}}
+.for-android,.for-ios{display:none}
+@media(hover:none) and (pointer:coarse){.for-android{display:inline-block}.for-desktop{display:none}}
+/* Only WebKit on iOS and iPadOS supports -webkit-touch-callout */
+@supports(-webkit-touch-callout:none){.for-ios{display:inline-block}.for-android,.for-desktop{display:none}}
 
-.features{padding-block:36px;display:grid;grid-template-columns:repeat(3,auto);justify-content:space-between;gap:24px 40px;background:var(--deeper)}
+.features{padding-block:36px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px 40px;background:var(--deeper)}
 .features>div{display:flex;align-items:flex-start;gap:18px}
 .features svg{flex:none;width:60px;height:60px;padding:14px;border-radius:50%;background:rgb(63 203 238/.14);fill:none;stroke:var(--accent);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .features h2{font-size:24px;margin:0 0 4px}
@@ -62,7 +65,7 @@ article p{margin:0}
 .contribute div{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;margin-top:12px}
 .contribute img{display:block}
 
-footer{padding-block:28px;background:var(--deeper);font-size:15px}
+footer{padding-block:28px;text-align:center;background:var(--deeper);font-size:15px}
 footer p{margin:0;max-width:none}
 
 @media(forced-colors:active){.hero{background:none}}

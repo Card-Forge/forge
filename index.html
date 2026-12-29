@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Forge: open source Magic: The Gathering engine</title>
-<meta name="description" content="Forge is an open source Magic: The Gathering engine with nearly 20 years of development.">
+<meta name="description" content="Forge is an open source Magic: The Gathering engine with over 20 years of development.">
 <link rel="canonical" href="https://card-forge.github.io/forge/">
 <meta property="og:title" content="Forge">
-<meta property="og:description" content="Forge is an open source Magic: The Gathering engine with nearly 20 years of development.">
+<meta property="og:description" content="Forge is an open source Magic: The Gathering engine with over 20 years of development.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://card-forge.github.io/forge/">
 <meta property="og:image" content="https://card-forge.github.io/forge/site/social.jpg">
@@ -28,17 +28,18 @@
     </div>
   </nav>
   <div class="pitch">
-    <h1>Forge is an open source Magic: The Gathering engine with nearly 20 years of development</h1>
+    <h1>Forge is an open source Magic: The Gathering engine with over 20 years of development</h1>
     <a class="button for-desktop" href="https://github.com/Card-Forge/forge/releases/download/daily-snapshots/forge-launcher.jar">Download Forge Launcher</a>
-    <a class="button for-phone" href="#install">Install on Android</a>
+    <a class="button for-android" href="#android">Install on Android</a>
+    <a class="button for-ios" href="#ios">Install on iOS</a>
     <p>For Windows, macOS and Linux. Needs <a href="https://adoptium.net/temurin/releases/">Java 17 or later</a>.<br>
-    Also available on <a href="#install">Android</a>, with an early <a href="#install">iOS version</a>.</p>
+    Also available on <a href="#android">Android</a> and <a href="#ios">iOS (beta)</a>.</p>
   </div>
 </header>
 
 <main>
 <section class="features" aria-label="Features">
-  <div><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.2a6.5 6.5 0 0 1 3.5 5.8"/></svg><div><h2>Play solo or online</h2><p>Constructed, Limited and campaigns against the AI, and online multiplayer with up to 8 players.</p></div></div>
+  <div><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.2a6.5 6.5 0 0 1 3.5 5.8"/></svg><div><h2>Play solo or online</h2><p>Constructed, limited, single-player campaigns, and online multiplayer.</p></div></div>
   <div><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="3" width="11.5" height="15.5" rx="2"/><path d="M5.2 6.8 4 7.1a2 2 0 0 0-1.4 2.4l2.6 9.8a2 2 0 0 0 2.4 1.4l6-1.6"/></svg><div><h2>Over 33,000 cards</h2><p>99.9% of legal Magic cards, with new sets added as they release.</p></div></div>
   <div><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 7-5 5 5 5M16 7l5 5-5 5M13.500 4.500l-3 15"/></svg><div><h2>Free and open source</h2><p>Built by hundreds of volunteers and updated daily.</p></div></div>
 </section>
@@ -46,8 +47,8 @@
 <section class="light">
   <h2>Formats</h2>
   <div class="cards pairs">
-    <div><img src="site/mode-constructed.webp" alt="A two-player match in the web interface" width="1280" height="720" loading="lazy"><h3>Constructed</h3><p>Build a deck, import one or let Forge generate one. Play Standard, Pioneer, Modern, Legacy, Vintage, Pauper and more.</p></div>
-    <div><img src="site/mode-draft.webp" alt="A booster draft in the Forge mobile app" width="1280" height="720" loading="lazy"><h3>Draft and Sealed</h3><p>Open boosters from across Magic's history, or use a custom cube. Draft against the AI or build from a sealed pool, then play your deck.</p></div>
+    <div><img src="site/mode-constructed.webp" alt="A two-player match in the web interface" width="1280" height="720" loading="lazy"><h3>Constructed</h3><p>Build or import a deck, or let Forge generate one for you. Play a wide variety of formats including Standard, Pioneer, Modern, Legacy, Vintage, Pauper and more.</p></div>
+    <div><img src="site/mode-draft.webp" alt="A booster draft in the Forge mobile app" width="1280" height="720" loading="lazy"><h3>Draft and Sealed</h3><p>Draft or play sealed against the AI or online with other players, using boosters from across Magic's history or your own custom cube.</p></div>
     <div><img src="site/mode-commander.webp" alt="A four-player Commander game in Forge Desktop" width="1280" height="720" loading="lazy"><h3>Commander</h3><p>Take on a full table in Commander, or play Duel Commander, Brawl, Oathbreaker or Tiny Leaders.</p></div>
     <div><img src="site/mode-variants.webp" alt="A win-this-turn puzzle in the desktop interface" width="1280" height="720" loading="lazy"><h3>Variants and puzzles</h3><p>Change the rules with Two-Headed Giant, Planechase, Archenemy, Vanguard or Momir Basic, or solve hundreds of puzzles.</p></div>
   </div>
@@ -55,29 +56,29 @@
 
 <section>
   <h2>Campaigns</h2>
-  <p>Single-player campaigns where your deck and collection grow as you play.</p>
+  <p>Single-player campaigns against the computer where your deck and collection grow as you play.</p>
   <div class="cards pairs">
     <div><img src="site/campaign-adventure.webp" alt="Castles and roads on the Adventure world map" width="1280" height="720" loading="lazy"><h3>Adventure</h3><p>Explore the world of Shandalar. Duel creatures, clear dungeons and take on the castle bosses.</p></div>
-    <div><img src="site/campaign-rogue-commander.webp" alt="The path of encounters in Rogue Commander" width="1101" height="620" loading="lazy"><h3>Rogue Commander</h3><p>A Commander roguelike. Battle across the planes, improve your deck with each win, and unlock new commanders for your next run.</p></div>
+    <div><img src="site/campaign-rogue-commander.webp" alt="The path of encounters in Rogue Commander" width="1101" height="620" loading="lazy"><h3>Rogue Commander</h3><p>Battle across the planes in a Commander roguelite, improving your deck with each win and unlocking new commanders for your next run.</p></div>
     <div><img src="site/campaign-planar-conquest.webp" alt="Conquered regions of Zendikar in Planar Conquest" width="1280" height="720" loading="lazy"><h3>Planar Conquest</h3><p>Conquer Magic's planes one battle at a time, collecting new cards and commanders as you go.</p></div>
     <div><img src="site/campaign-quest.webp" alt="The Bazaar in Quest mode on the desktop interface" width="1280" height="720" loading="lazy"><h3>Quest</h3><p>Start with a small card pool. Win duels, buy better cards and take on harder opponents.</p></div>
   </div>
 </section>
 
 <section class="light">
-  <h2>Interfaces</h2>
-  <p>Forge has three available user interfaces to run the engine. Install any of them from the launcher.</p>
+  <h2>User interfaces</h2>
+  <p>There are three ways to run Forge and play games. They can all be installed from the launcher.</p>
   <article>
     <img src="site/desktop.webp" alt="A match in Forge Desktop" width="1600" height="900" loading="lazy">
-    <div><h3>Desktop</h3><p>Classic desktop user interface.</p></div>
+    <div><h3>Desktop</h3><p>The classic Forge experience for your computer.</p></div>
   </article>
   <article>
     <img src="site/adventure.webp" alt="Exploring the world near the Green Castle" width="1280" height="720" loading="lazy">
-    <div><h3>Adventure</h3><p>Forge mobile app, including Adventure Mode.</p></div>
+    <div><h3>Adventure</h3><p>The Forge mobile app including Adventure Mode.</p></div>
   </article>
   <article>
     <img src="site/web.webp" alt="A match in Forge Web" width="1600" height="900" loading="lazy">
-    <div><h3>Web</h3><p>Modern user interface in your web browser.</p></div>
+    <div><h3>Web <span class="beta">Beta</span></h3><p>A modern interface that runs in your browser. Still in beta, so some game modes are not available yet.</p></div>
   </article>
 </section>
 
@@ -85,15 +86,15 @@
   <h2>Install</h2>
   <div class="cards">
     <div><h3>Desktop</h3><p>Install <a href="https://adoptium.net/temurin/releases/">Java 17 or later</a>, then run the launcher. It installs, updates and starts Forge, and keeps your player data when you upgrade.</p><a class="button" href="https://github.com/Card-Forge/forge/releases/download/daily-snapshots/forge-launcher.jar">Download the launcher</a></div>
-    <div><h3>Android</h3><p>Needs Android 11 or later and at least 6 GB of RAM. Download the .apk file and allow “Install unknown apps”. Forge downloads the rest on first launch.</p><a class="button" href="https://github.com/Card-Forge/forge/releases/tag/daily-snapshots">Get the APK</a></div>
-    <div><h3>iOS (early stage)</h3><p>There is no ready-made download yet. Build the app on a Mac with Xcode, then install it with a tool such as <a href="https://sideloadly.io">Sideloadly</a>. Requires iOS 16 or later with developer mode on.</p><a class="button" href="https://github.com/Card-Forge/forge/wiki/iOS-Builds">Read the iOS build guide</a></div>
+    <div id="android"><h3>Android</h3><p>Needs Android 11 or later and at least 6 GB of RAM. Download the .apk file and allow “Install unknown apps”. Forge downloads the rest on first launch.</p><a class="button" href="https://github.com/Card-Forge/forge/releases/tag/daily-snapshots">Get the APK</a></div>
+    <div id="ios"><h3>iOS <span class="beta">Beta</span></h3><p>Needs iOS 16 or later. There is no ready-made download yet, so you need a Mac with Xcode to build and install the app. The guide explains how.</p><a class="button" href="https://github.com/Card-Forge/forge/wiki/iOS-Builds">Read the iOS build guide</a></div>
   </div>
   <p>To install without the launcher, download the forge-installer file from the <a href="https://github.com/Card-Forge/forge/releases/latest">latest release</a> or the daily <a href="https://github.com/Card-Forge/forge/releases/tag/daily-snapshots">snapshot build</a>. Extract it to a new folder.</p>
 </section>
 
 <section class="light contribute">
   <h2>Join the community</h2>
-  <p>Forge was released in 2007 and has been built by hundreds of volunteers over nearly 20 years. New contributions are always welcome.</p>
+  <p>Forge was started in 2006 and has been built by hundreds of volunteers over more than 20 years. New contributions are always welcome.</p>
   <a class="button" href="https://discord.gg/HcPJNyD66a">Join the Discord</a>
   <a class="button" href="https://github.com/Card-Forge/forge">Forge on GitHub</a>
   <div>
