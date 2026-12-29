@@ -560,19 +560,18 @@ public final class CMatchUI
         cCombat.setModel(combat);
         cCombat.update();
 
-        for (final VField f : getFieldViews()) {
-            f.getTabletop().repaint(); // attack and block icons are painted from the card's combat state
-        }
-
         // Combat pairings changed — rebuild layout so grouping reflects them
-        if (!"default".equals(FModel.getPreferences().getPref(FPref.UI_GROUP_PERMANENTS))
-                || FModel.getPreferences().getPrefBoolean(FPref.UI_SEPARATE_COMBAT_STACKS)) {
-            FThreads.invokeInEdtNowOrLater(() -> {
-                for (final VField f : getFieldViews()) {
+        final boolean regroup = !"default".equals(FModel.getPreferences().getPref(FPref.UI_GROUP_PERMANENTS))
+                || FModel.getPreferences().getPrefBoolean(FPref.UI_SEPARATE_COMBAT_STACKS);
+        FThreads.invokeInEdtNowOrLater(() -> {
+            for (final VField f : getFieldViews()) {
+                if (regroup) {
                     f.getTabletop().doLayout();
+                } else {
+                    f.getTabletop().repaint(); // attack and block icons are painted from the card's combat state
                 }
-            });
-        }
+            }
+        });
     }
 
     @Override
