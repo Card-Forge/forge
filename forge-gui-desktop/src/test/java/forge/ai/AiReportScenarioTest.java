@@ -4762,6 +4762,18 @@ public class AiReportScenarioTest extends AITest {
                     c.bf("Grizzly Bears", c.ai);
                     c.hand("Rise of the Deathbringer", c.ai);
                 }));
+        l.add(new Scenario("13486", "Lynde, Cheerful Tormentor moves a Curse from the AI to the opponent and draws two cards", Fid.EXACT, "UPKEEP", true,
+                c -> { c.lib("Grizzly Bears", 5, c.ai); c.bf("Lynde, Cheerful Tormentor", c.ai);
+                       c.bf("Curse of Exhaustion", c.ai).attachToEntity(c.ai, null, true); },
+                c -> {
+                    final Card curse = findCardWithName(c.game, "Curse of Exhaustion");
+                    final int hand = c.ai.getCardsIn(ZoneType.Hand).size();
+                    c.game.getTriggerHandler().runTrigger(forge.game.trigger.TriggerType.Phase, AbilityKey.mapFromPlayer(c.ai), false);
+                    c.resolveAll();
+                    final int drawn = c.ai.getCardsIn(ZoneType.Hand).size() - hand;
+                    return curse.isAttachedToEntity(c.opp) && drawn == 2 ? null
+                            : "the Curse is on " + curse.getEntityAttachedTo() + " and the AI drew " + drawn + c.trace;
+                }));
         return l;
     }
 
