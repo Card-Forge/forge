@@ -253,7 +253,7 @@ public class CountersMoveEffect extends SpellAbilityEffect {
 
             Card gameCard = game.getCardState(source, null);
             if (gameCard == null || !gameCard.equalsWithGameTimestamp(source)) {
-                // rule 122.5: counters can't be moved from an object that changed zones
+                // CR 122.5: counters can't be moved from an object that changed zones
                 return;
             }
             source = gameCard;
