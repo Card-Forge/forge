@@ -1,6 +1,6 @@
 // Decides what each key does, checking the top layer first, so a key does exactly one thing. Escape is the exception: a Preact dialog or menu closes on it by itself
 
-import { cardMenu, cardPrompt, oldestRequest, stackPick, type Model } from './model';
+import { cardMenu, cardPrompt, oldestRequest, savesShown, stackPick, type Model } from './model';
 import { modes } from './campaign/modes';
 import type { UiState } from './ui';
 
@@ -169,7 +169,7 @@ export function keyCommand(press: KeyPress, model: Model, ui: UiState, keys: Key
     const table = model.lobby;
     return !press.typing && model.screen === 'setup' && key === 'Enter' && table?.host && table.canStart
       // With a deck above the table's bracket, only the Play button starts the match, because it asks first
-      && !table.overBracket.length ? 'startMatch' : null;
+      && !table.overBracket.length && !savesShown(model, ui) ? 'startMatch' : null;
   }
   if (ui.volumeOpen) {
     return escape ? 'closeVolume' : null;

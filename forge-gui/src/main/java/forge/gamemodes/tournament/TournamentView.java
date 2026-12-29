@@ -14,6 +14,15 @@ import forge.gamemodes.tournament.Tournament.Settings;
 public record TournamentView(String name, Settings settings, List<Entrant> entrants, int round, int rounds,
         List<List<Match>> schedule, List<Standing> standings, List<LogLine> log, boolean over, int champion) {
 
+    public Standing standing(final int entrant) {
+        return standings.stream().filter(s -> s.entrant() == entrant).findFirst().orElseThrow(IllegalArgumentException::new);
+    }
+
+    /** The place an entrant finished in, from 1, or 0 while the tournament runs. */
+    public int place(final int entrant) {
+        return !over ? 0 : champion == entrant ? 1 : standings.indexOf(standing(entrant)) + 1;
+    }
+
     /** out is true once the entrant can play no more matches: knocked out of a bracket, or a gauntlet run that ended. */
     public record Entrant(String name, boolean human, boolean out) { }
 

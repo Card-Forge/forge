@@ -8,6 +8,7 @@ import forge.deck.DeckSection;
 import forge.gamemodes.limited.BoosterDraft;
 import forge.gamemodes.limited.LimitedPlayer;
 import forge.gamemodes.limited.LimitedPlayerAI;
+import forge.gamemodes.tournament.Tournament.Settings;
 import forge.item.PaperCard;
 import forge.util.Localizer;
 import forge.web.protocol.ToBrowser.DraftCard;
@@ -30,6 +31,7 @@ public final class OfflineDraft implements Draft {
     private final String playerName;
     private final Consumer<DraftState> publish;
     private final Consumer<String> fail;
+    private final Settings tourney;
     private final List<DraftCard> picks = new ArrayList<>();
     /** The cards behind picks, in the same order. They are used to move a card between the deck's sections. */
     private final List<PaperCard> picked = new ArrayList<>();
@@ -42,9 +44,11 @@ public final class OfflineDraft implements Draft {
     private int roundPicks;
     private final DraftView view = new DraftView();
 
-    /** make builds the draft on the draft's thread, because importing a cube waits for a web site. fail receives the reason when the draft cannot start. */
+    /** make builds the draft on the draft's thread, because importing a cube waits for a web site. fail receives the reason when the draft cannot start.
+     *  tourney is the tournament to play with the drafted decks, or null. */
     public OfflineDraft(final Supplier<BoosterDraft> make, final String playerName, final Consumer<DraftState> publish,
-            final Consumer<String> fail) {
+            final Consumer<String> fail, final Settings tourney) {
+        this.tourney = tourney;
         this.playerName = playerName;
         this.publish = publish;
         this.fail = fail;
@@ -58,6 +62,10 @@ public final class OfflineDraft implements Draft {
                 fail.accept(e.getMessage() == null ? Localizer.getInstance().getMessage("lblWebLobbyDraftSetUpFailed") : e.getMessage());
             }
         });
+    }
+
+    Settings tourney() {
+        return tourney;
     }
 
     @Override

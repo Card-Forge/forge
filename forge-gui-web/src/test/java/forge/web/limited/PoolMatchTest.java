@@ -1,11 +1,11 @@
 package forge.web.limited;
 
+import forge.LobbyPlayer;
 import forge.deck.Deck;
 import forge.deck.DeckGroup;
 import forge.game.GameRules;
 import forge.game.GameType;
 import forge.game.player.RegisteredPlayer;
-import forge.gamemodes.limited.LimitedMatch;
 import forge.gamemodes.limited.SealedCardPoolGenerator;
 import forge.gui.GuiBase;
 import forge.model.FModel;
@@ -23,10 +23,11 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.testng.Assert.assertEquals;
+import static org.testng.Assert.assertNotEquals;
 import static org.testng.Assert.assertSame;
 
-/** Tests that core's limited gauntlet plays each round at the browser's table when the web gives it one. */
-public class GauntletTest {
+/** Tests that core's limited matches are played at the browser's table when the web gives them one. */
+public class PoolMatchTest {
     private record Started(GameRules rules, List<RegisteredPlayer> players, RegisteredPlayer human) { }
 
     private String pool;
@@ -45,30 +46,39 @@ public class GauntletTest {
         }
     }
 
-    // Fails if a round is not started at the browser's table or meets the pool's opponents out of order
+    // Fails if a match is not started at the browser's table, or an opponent is not the same player each time
     @Test
-    public void eachRoundIsPlayedAtTheBrowsersTable() {
-        pool = "Gauntlet test " + UUID.randomUUID().toString().substring(0, 8);
+    public void matchIsPlayedAtTheBrowsersTableAgainstTheSameOpponent() {
+        pool = "Pool match test " + UUID.randomUUID().toString().substring(0, 8);
         final SealedCardPoolGenerator gen = SealedCardPoolGenerator.createFull(6);
-        final DeckGroup group = gen.buildDeckGroup(pool, gen.getCardPool(false), false);
+        final DeckGroup group = gen.buildDeckGroup(pool, gen.getCardPool(false), 2, false);
         FModel.getDecks().getSealed().add(group);
 
         final List<Started> started = new ArrayList<>();
         ui().playSolo(new WebGuiBase.SoloTable(() -> new WebGuiGame(PlayerSettings.saved()),
                 (match, rules, players, human, begin) -> started.add(new Started(rules, players, human))));
-        final LimitedMatch gauntlet = FModel.getLimitedMatch();
-        gauntlet.launchGauntlet(GameType.Sealed, group.getHumanDeck(), 2);
-        gauntlet.nextRound();
-
-        assertEquals(started.size(), 2);
         final List<Deck> ai = FModel.getDecks().getSealed().get(pool).getAiDecks();
-        for (int round = 0; round < 2; round++) {
-            final Started match = started.get(round);
+        final List<Integer> opponents = List.of(0, 1, 0);
+        for (final int opponent : opponents) {
+            FModel.getLimitedMatch().startMatch(GameType.Sealed, group.getHumanDeck(), List.of(ai.get(opponent)));
+        }
+
+        assertEquals(started.size(), opponents.size());
+        for (int i = 0; i < started.size(); i++) {
+            final Started match = started.get(i);
             assertEquals(match.rules().getGameType(), GameType.Sealed);
             assertSame(match.players().get(0), match.human());
-            assertEquals(cards(match.players().get(1).getDeck()), cards(ai.get(round)));
+            assertEquals(cards(match.players().get(1).getDeck()), cards(ai.get(opponents.get(i))));
         }
-        assertEquals(gauntlet.getCurrentRound(), 2);
+        final LobbyPlayer first = opponent(started.get(0));
+        final LobbyPlayer again = opponent(started.get(2));
+        assertEquals(again.getName(), first.getName());
+        assertEquals(again.getAvatarIndex(), first.getAvatarIndex());
+        assertNotEquals(opponent(started.get(1)).getName(), first.getName());
+    }
+
+    private static LobbyPlayer opponent(final Started match) {
+        return match.players().get(1).getPlayer();
     }
 
     private static WebGuiBase ui() {

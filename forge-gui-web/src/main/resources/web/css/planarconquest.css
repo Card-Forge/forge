@@ -129,7 +129,6 @@ html[data-motion="reduced"] .cq-trail-in.moving * { transition: none; }
 .cq-save .ev-top { padding-top: 6px; }
 .cq-save .ev-line .sp { flex: 1; }
 .cq-save .pct { font-variant-numeric: tabular-nums; color: var(--text); }
-.cq-save .ev-menu button.plain { color: var(--text); }
 
 /* Starting a conquest. Planes are tiles, and commanders and planeswalkers are rows. The ticket shows a picture. */
 .cq-plane-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: max-content; gap: 8px; max-height: 372px; overflow-y: auto; padding: 2px; }

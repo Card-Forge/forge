@@ -2,7 +2,7 @@
 
 import type {
   AutoDecisionAction, CatalogueQuery, DeckOp, DeckQuery, DevAction, DeviceDeckText, EditorEdit, EventSetup, ImportCommit, PhaseType, SealedCreate, DraftStart, Send, SetSeat,
-  EventFormat, GameType, PoolPlayMode, YieldAction,
+  EventFormat, GameType, MatchAction, PoolPlayMode, Settings, TableTourney, YieldAction,
 } from './protocol';
 import { openedDeck } from './route';
 
@@ -74,10 +74,23 @@ export interface PageActions {
   poolClose(): void;
   poolEdit(name: string): void;
   poolDelete(name: string): void;
-  /** Plays a pool. mode is one, several or gauntlet. opponent counts from 0. count is the number of opponents for several. */
+  /** Plays a pool. mode is one or several. opponent counts from 0. count is the number of opponents for several. */
   poolPlay(name: string, mode: PoolPlayMode, opponent: number, count: number, games: number): void;
-  gauntletNext(): void;
-  gauntletRestart(): void;
+  /** Chooses the tournament a pool will play, or none. */
+  poolTourney(name: string, tourney?: Settings): void;
+  tourneyStart(pool: string): void;
+  tourneyReady(): void;
+  /** Leaves the finished match for the player's next one. */
+  tourneyNext(): void;
+  tourneyEdit(): void;
+  tourneyWeighted(): void;
+  tourneySimulateAll(): void;
+  tourneyMatch(round: number, match: number, action: MatchAction): void;
+  tourneyEnd(): void;
+  tourneySaves(): void;
+  tourneyLoad(id: string): void;
+  tourneyRename(id: string, name: string): void;
+  tourneyDelete(id: string): void;
 
   /** Starts a finished match again from its first game. */
   restartGame(): void;
@@ -105,6 +118,8 @@ export interface PageActions {
   setVariant(variant: GameType, on: boolean): void;
   setArchenemy(index: number): void;
   setTeams(count: number): void;
+  /** Makes the table play a tournament between its seats, or with null, one match. */
+  setTableTourney(tourney: TableTourney | null): void;
   setTeam(index: number, team: number): void;
   setSeatExtra(index: number, section: string, choice: string): void;
   askExtraChoices(index: number, section: string): void;
@@ -158,7 +173,10 @@ export interface PageActions {
 /** The numbers of the newest catalogue and import queries. An answer to an older query has a lower number and is dropped. */
 export const asked = { catalogue: 0, import: 0 };
 
-export interface Actions extends PageActions {}
+export interface Actions extends PageActions {
+  /** Clears the error the page shows. */
+  dismissError(): void;
+}
 
 export function createActions(send: Send): PageActions {
   return {
@@ -221,13 +239,25 @@ export function createActions(send: Send): PageActions {
     poolEdit: name => send({ t: 'poolEdit', name }),
     poolDelete: name => send({ t: 'poolDelete', name }),
     poolPlay: (name, mode, opponent, count, games) => send({ t: 'poolPlay', name, mode, opponent, count, games }),
-    gauntletNext: () => send({ t: 'gauntletNext' }),
-    gauntletRestart: () => send({ t: 'gauntletRestart' }),
+    poolTourney: (name, tourney) => send({ t: 'poolTourney', name, tourney }),
+    tourneyStart: pool => send({ t: 'tourneyStart', pool }),
+    tourneyReady: () => send({ t: 'tourneyReady' }),
+    tourneyNext: () => send({ t: 'tourneyNext' }),
+    tourneyEdit: () => send({ t: 'tourneyEdit' }),
+    tourneyWeighted: () => send({ t: 'tourneyWeighted' }),
+    tourneySimulateAll: () => send({ t: 'tourneySimulateAll' }),
+    tourneyMatch: (round, match, action) => send({ t: 'tourneyMatch', round, match, action }),
+    tourneyEnd: () => send({ t: 'tourneyEnd' }),
+    tourneySaves: () => send({ t: 'tourneySaves' }),
+    tourneyLoad: id => send({ t: 'tourneyLoad', id }),
+    tourneyRename: (id, name) => send({ t: 'tourneyRename', id, name }),
+    tourneyDelete: id => send({ t: 'tourneyDelete', id }),
     restartGame: () => send({ t: 'nextGame', decision: 'NEW' }),
     setFormat: format => send({ t: 'setFormat', format }),
     setVariant: (variant, on) => send({ t: 'setVariant', variant, on }),
     setArchenemy: index => send({ t: 'setArchenemy', index }),
     setTeams: count => send({ t: 'setTeams', count }),
+    setTableTourney: tourney => send({ t: 'setTableTourney', tourney: tourney ?? undefined }),
     setTeam: (index, team) => send({ t: 'setTeam', index, team }),
     setSeatExtra: (index, section, choice) => send({ t: 'setSeatExtra', index, section, choice }),
     askExtraChoices: (index, section) => send({ t: 'extraChoices', index, section }),

@@ -1,6 +1,7 @@
 package forge.player;
 
 import forge.LobbyPlayer;
+import forge.PlayerIdentity;
 import forge.game.Game;
 import forge.game.player.IGameEntitiesFactory;
 import forge.game.player.Player;
@@ -13,12 +14,10 @@ public class LobbyPlayerHuman extends LobbyPlayer implements IGameEntitiesFactor
     public AutoYieldStore getYieldStore() { return yieldStore; }
 
     public LobbyPlayerHuman(final String name) {
-        this(name, -1, -1);
-    }
-    public LobbyPlayerHuman(final String name, final int avatarIndex, final int sleeveIndex) {
         super(name);
-        setAvatarIndex(avatarIndex);
-        setSleeveIndex(sleeveIndex);
+    }
+    public LobbyPlayerHuman(final PlayerIdentity identity) {
+        super(identity);
     }
 
     @Override
