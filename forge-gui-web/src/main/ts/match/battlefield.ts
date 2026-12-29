@@ -5,7 +5,7 @@ import { createCard, updateCard, setPileCount, type CardClick, TAPPED_SCALE } fr
 import { combatShown, derefAll, game, me, stateOf, type Model } from '../model';
 import { declaringBlocks } from './combatdrag';
 import { ICONS } from '../icons';
-import { mergeInto, spreadFrom } from './motion';
+import { mergeInto, spreadFrom } from './cardmotion';
 import { chargingAtPlayer, stackTargets } from './overlay';
 import { q, make } from '../dom';
 import { isZoomed, updateZoom } from './boardzoom';

@@ -195,10 +195,8 @@ function SealedForm({ model, lobby, actions, done }: { model: Model; lobby: Lobb
   const options = model.limitedOptions!;
   const [value, setValue] = useState<SealedValue>({});
   const seated = lobby.seats.filter(s => s.type !== 'OPEN').length;
-  // The pool is named after its event, as on desktop, so the form does not ask for a name
-  const steps = sealedSteps(options, { seated }).filter(s => s.id !== 'name');
   return (
-    <StepForm title={t('lblWebEventSetUpSealed')} steps={steps} value={value} onChange={setValue}
+    <StepForm title={t('lblWebEventSetUpSealed')} steps={sealedSteps(options, { seated })} value={value} onChange={setValue}
       sentence={v => sealedSentence(options, v)} action={t('lblSave')} submit={() => {
         actions.eventSetup({ product: value.product!, block: value.block, combo: value.combo, edition: value.edition,
           template: value.template, cubeId: value.cubeId, packs: value.packs ?? 0, podSize: value.podSize ?? 0, timer: 0, grace: 0 });
@@ -213,7 +211,7 @@ function DraftForm({ model, lobby, actions, done }: { model: Model; lobby: Lobby
   const seated = lobby.seats.filter(s => s.type !== 'OPEN').length;
   return (
     <StepForm title={t('lblWebEventSetUpTheDraft')} steps={draftSteps(options, { seated })} value={value} onChange={setValue}
-      sentence={v => draftSentence(v, true)} action={t('lblSave')} submit={() => {
+      sentence={draftSentence} action={t('lblSave')} submit={() => {
         actions.eventSetup({ product: value.product!, block: value.block, combo: draftCombo(value), cube: value.cube,
           theme: value.theme, cubeId: value.cubeId, packs: 3, podSize: value.podSize ?? 0, pickRule: value.pickRule,
           timer: value.timer ?? 0, grace: value.grace ?? 0 });

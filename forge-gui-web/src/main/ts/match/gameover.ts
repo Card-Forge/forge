@@ -7,7 +7,8 @@ import { byId, make, q } from '../dom';
 import { t } from '../text';
 import type { Actions } from '../actions';
 import { campaigns } from '../campaigns';
-import type { GameView, PlayerView } from '../protocol';
+import { hasYou, YOU } from '../limited/tourneyview';
+import type { GameView, PlayerView, TournamentView } from '../protocol';
 
 /** Players whose portrait has broken this game, so each breaks once. Null until the table is first drawn. */
 let broken: Set<number> | null = null;
@@ -118,6 +119,13 @@ function view(board: boolean): void {
 /** Brings the result back after the player chose to view the battlefield. The result has the buttons that leave the match */
 export const showResult = (): void => view(false);
 
+/** How far the player is through their tournament: their last match's round, whether their side won it, and their record. Null before their first result. */
+function yourProgress(view: TournamentView): { won: boolean; round: number; rounds: number; wins: number; losses: number } | null {
+  const last = view.log.filter(l => hasYou(l) && l.kind === 'RESULT' && l.decided !== 'BYE').pop();
+  const you = view.standings.find(s => s.entrant === YOU);
+  return last && you ? { won: last.players[last.winner] === YOU, round: last.round, rounds: view.rounds, wins: you.wins - you.byes, losses: you.losses } : null;
+}
+
 /** Shows the result once the losing portrait has broken. It is drawn once per ending, so its fade-in plays only once. */
 export function renderGameOver(model: Model, g: GameView, actions: Actions): void {
   const root = byId('game-over');
@@ -132,12 +140,12 @@ export function renderGameOver(model: Model, g: GameView, actions: Actions): voi
     }
     return;
   }
-  // A gauntlet's result and the match's score arrive after the game's end. So a panel drawn before they arrive is drawn again
-  const limited = model.limitedResult;
+  // The match's score, and a tournament match's result, arrive after the game's end. So a panel drawn before they arrive is drawn again
+  const tourney = model.tourney?.inMatch ? model.tourney.view : null;
   // A campaign's mode decides how its match ends. The panel waits until the mode has answered
   const ending = campaigns()?.ending(model, actions) ?? null;
   if (ending && ending.key === null) return;
-  const drawnFor = `${!!limited}/${ending?.key ?? ''}/${model.matchScore.map(s => `${s.player.ref}:${s.won}`).join(',')}`;
+  const drawnFor = `${tourney?.log.length ?? ''}/${ending?.key ?? ''}/${model.matchScore.map(s => `${s.player.ref}:${s.won}`).join(',')}`;
   if (!root.hidden && root.dataset.drawnFor === drawnFor) return;
   root.dataset.drawnFor = drawnFor;
   root.hidden = false;
@@ -199,8 +207,8 @@ export function renderGameOver(model: Model, g: GameView, actions: Actions): voi
   if (winner) face.style.backgroundImage = cssUrl(playerAvatarUrl(winner));
   face.hidden = !winner;
   q(root, '.word').textContent = word;
-  q(root, '.sub').textContent = limited
-    ? t('lblWebBoardGauntletResult', sub, limited.round, limited.rounds, limited.wins, limited.losses)
+  const progress = tourney && matchOver && !model.spectating ? yourProgress(tourney) : null;
+  q(root, '.sub').textContent = progress ? t('lblWebBoardGauntletResult', sub, progress.round, progress.rounds, progress.wins, progress.losses)
     : ending?.line ?? sub;
   if (ending?.detail) {
     const detail = make('p', 'stage');
@@ -224,11 +232,20 @@ export function renderGameOver(model: Model, g: GameView, actions: Actions): voi
     ending.buttons({ add, view: () => view(true) });
     return;
   }
-  if (limited?.nextRound) add(t('lblWebBoardNextRound', limited.round + 1, limited.rounds), true, () => actions.gauntletNext());
+  // Leaving a tournament match before it is over loses it
+  if (tourney) {
+    // Nothing else holds up a gauntlet, so its next match can start from here
+    const onward = progress && tourney.settings.structure === 'GAUNTLET' && !tourney.over;
+    if (onward) add(progress.won ? t('lblWebBoardNextRound', tourney.round, tourney.rounds) : t('btnRestartRound'), true, () => actions.tourneyNext());
+    if (matchOver) add(t('lblWebTourneyBackTo'), !onward, () => actions.leave());
+    else add(t('btnNextGame'), true, () => actions.nextGame());
+    add(t('lblReconnectViewBattlefield'), false, () => view(true));
+    if (!matchOver) add(t('btnQuitMatch'), false, () => { actions.quitMatch(); actions.leave(); });
+    return;
+  }
   if (!matchOver) add(t('btnNextGame'), true, () => actions.nextGame());
   add(t('lblReconnectViewBattlefield'), false, () => view(true));
-  if (limited) add(t('btnRestartRound'), false, () => actions.gauntletRestart());
-  add(t(limited ? 'lblQuit' : matchOver ? 'lblWebBoardReturnToLobby' : 'btnQuitMatch'), matchOver && !limited?.nextRound, () => {
+  add(t(matchOver ? 'lblWebBoardReturnToLobby' : 'btnQuitMatch'), matchOver, () => {
     if (!matchOver) actions.quitMatch();
     actions.leave();
   });

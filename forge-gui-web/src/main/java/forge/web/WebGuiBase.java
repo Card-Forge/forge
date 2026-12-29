@@ -69,7 +69,7 @@ public final class WebGuiBase implements IGuiBase, IHasForgeLog {
     private volatile Consumer<JsonObject> noticeSink = notice -> { };
     private volatile Announcer announcer = (image, message, title) -> { };
     private final HostQuestions hostQuestions = new HostQuestions();
-    /** Set while a core game mode, such as the limited gauntlet, starts a match for the host's browser. */
+    /** Set while a core game mode, such as a limited match, starts a match for the host's browser. */
     private volatile SoloTable soloTable;
 
     /** What Forge announces with a picture, such as an unlocked commander. Nothing shows it unless a mode sets this. It is called on any thread. */
@@ -285,7 +285,7 @@ public final class WebGuiBase implements IGuiBase, IHasForgeLog {
     @Override public void clearImageCache() { }
     @Override public String encodeSymbols(final String str, final boolean formatReminderText) { return str; }
     @Override public int getAvatarCount() { return SkinSprites.avatarCount(); }
-    @Override public int getSleevesCount() { return 0; }
+    @Override public int getSleevesCount() { return SkinSprites.sleeveCount(); }
     @Override public float getScreenScale() { return 1f; }
     @Override public void preventSystemSleep(final boolean preventSleep) { }
     @Override public void download(final GuiDownloadService service, final Consumer<Boolean> callback) {

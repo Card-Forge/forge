@@ -16,7 +16,8 @@ import { isArchenemy, renderOngoing, resetSchemes, revealSchemes } from './schem
 import { renderPhaseBar, stopWaiting } from './phasebar';
 import { createCard, forgetPictures, updateCard, type CardClick } from './cards';
 import { playerAvatarUrl, playerSleeveUrl, cssUrl, ROBOT_ICON } from '../avatarsleeves';
-import { animateCardMoves, noteBoard, resetMotion, showCount } from './motion';
+import { animateCardMoves, resetMotion, showCount } from './cardmotion';
+import { noteBoard, noteCardOrigin } from './cardplaces';
 import { boardBehind } from './pauserules';
 import { byId, q, playOnce, replay, make, onPressOutside, relayout } from '../dom';
 import { setting } from '../settings';
@@ -49,7 +50,7 @@ export function renderMatch(model: Model, actions: Actions, events: readonly Gam
   // Called before anything is redrawn, so each card's move is measured from its old position on screen
   noteBoard();
   showStarter(model, actions, events);
-  // The opening hand, the mulligan prompt and the phase pill wait until who goes first has been shown (board.css, motion.ts)
+  // The opening hand, the mulligan prompt and the phase pill wait until who goes first has been shown (board.css, cardmotion.ts)
   const wasStarting = byId('match').classList.contains('starting');
   byId('match').classList.toggle('starting', !g.Turn && starterShowing());
   // The phase pill shows whose turn it is, so it waits for the first turn. Until then the opening hand is shown in its place (board.css)
@@ -75,6 +76,7 @@ export function renderMatch(model: Model, actions: Actions, events: readonly Gam
       if (!boardBehind()) playOnce(el, 'pressed');
     }
     notePick(key);
+    noteCardOrigin(el);
     foldStack();
     ui.cardClickedAt = e ? { x: e.clientX, y: e.clientY } : null;
     actions.selectCard(key, menu, e?.clientX ?? 0, e?.clientY ?? 0);

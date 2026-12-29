@@ -967,15 +967,16 @@ html[data-motion="reduced"] #zoom.flipping > * { animation: none; }
    The panel is its own stacking context, so the light is behind everything in the panel and in front of the board. */
 #game-over .panel { isolation: isolate; }
 #game-over .face-wrap { position: relative; }
-#game-over .win-rays { position: absolute; left: 50%; top: 50%; z-index: -1; width: min(620px, 150vw); aspect-ratio: 1; translate: -50% -50%; border-radius: 50%; pointer-events: none;
+.win-rays { position: absolute; left: 50%; top: 50%; width: min(620px, 150vw); aspect-ratio: 1; translate: -50% -50%; border-radius: 50%; pointer-events: none;
   background: repeating-conic-gradient(from 0deg, rgba(242,195,68,.19) 0 7deg, transparent 7deg 20deg);
   mask: radial-gradient(circle, #000 0, transparent 68%); animation: win-rays-in 1.2s .25s ease-out both, win-rays-turn 60s .25s linear infinite; }
+#game-over .win-rays { z-index: -1; }
 @keyframes win-rays-in { from { opacity: 0; } 60% { opacity: 1; } to { opacity: .55; } }
 @keyframes win-rays-turn { to { rotate: 360deg; } }
 #game-over .win-mote { position: absolute; left: calc(50% + var(--at)); top: calc(50% + 60px); z-index: -1; width: 3px; height: 3px; border-radius: 50%; background: #ffe9b0; box-shadow: 0 0 6px var(--accent-2);
   pointer-events: none; animation: win-mote 2.8s var(--wait) ease-out both; }
 @keyframes win-mote { from { opacity: 0; translate: 0 0; } 20% { opacity: 1; } to { opacity: 0; translate: var(--drift) -190px; } }
-html[data-motion="reduced"] #game-over .win-rays { animation: none; opacity: .55; }
+html[data-motion="reduced"] .win-rays { animation: none; opacity: .55; }
 html[data-motion="reduced"] #game-over .win-mote { display: none; }
 html[data-motion="reduced"] #match.ending > :not(#game-over) { transition: none; }
 html[data-motion="reduced"] #game-over .panel > * { animation-duration: 1ms; }
@@ -1035,6 +1036,8 @@ html[data-motion="reduced"] .battlefield .card.flying:not(.tapped) { animation: 
 .card.ghost > img { opacity: .55; filter: grayscale(.6); }
 /* Otherwise the fallback text face would show through the dimmed image */
 .card.ghost:not(.noimg) .frame { visibility: hidden; }
+/* Copies of a spell being cast wait hidden while its cost is paid */
+.card.casting { visibility: hidden; }
 .card .pt { display: none; position: absolute; right: 4px; bottom: 4px; background: #000c; border-radius: 4px; padding: 0 4px; font-size: 12px; font-weight: 700; }
 .card .pt.on { display: block; }
 .card .pt i { font-style: normal; }
@@ -1085,7 +1088,7 @@ html[data-motion="reduced"] .battlefield .card.flying:not(.tapped) { animation: 
 .card.auto-tap:not(.selectable) { outline: 3px solid var(--playable, #66ccff); box-shadow: 0 0 6px color-mix(in srgb, var(--playable, #66ccff) 40%, transparent), var(--lift, 0 0 #0000); }
 /* While Auto's choice is shown, only the cards it chose are outlined. The other sources that could pay can still be tapped. The same outline on them would hide which ones Auto chose. */
 #match:has(.card.auto-tap) .card.playable:not(.selectable):not(.auto-tap) { outline-color: transparent; }
-/* A card still flying to its place has no ring. The ring appears when the card lands (motion.ts). */
+/* A card still flying to its place has no ring. The ring appears when the card lands (cardmotion.ts). */
 .card.landing:is(.selectable, .playable, .auto-tap) { outline-color: transparent; }
 /* A pile holds only cards that Auto would treat the same way (battlefield.ts). So every copy fanned behind the top card gets the ring. The count, in the same colour, shows how many. */
 .card.pile.auto-tap:not(.selectable)::before, .card.pile.auto-tap:not(.selectable)::after, .card.pile.auto-tap:not(.selectable) .pile-edge {
@@ -1093,7 +1096,7 @@ html[data-motion="reduced"] .battlefield .card.flying:not(.tapped) { animation: 
 .card.pile.auto-tap:not(.selectable) .count:not(.opened) { background: var(--playable, #66ccff); border-color: var(--playable, #66ccff); color: #04121c; }
 .card.highlighted { outline: 2px solid var(--pick); outline-offset: 0; box-shadow: 0 0 12px 2px color-mix(in srgb, var(--pick) 55%, transparent), var(--lift, 0 0 #0000); }
 /* While a prompt offers a pick, the offered cards keep their ring and everything else dims. The gold ring marks what is already chosen. */
-/* The dim waits until no card is still flying to its place (motion.ts). So the board does not darken round a hand while it is being dealt. */
+/* The dim waits until no card is still flying to its place (cardmotion.ts). So the board does not darken round a hand while it is being dealt. */
 #match.picking:not(:has(.card.landing)) :is(.card, .avatar, .emblem, .cmd-tile, .zone-tile):not(.selectable):not(.highlighted),
 #match.picking:not(:has(.card.landing)) #stack .stack-item:not(.targetable) { filter: brightness(.42) saturate(.6); }
 #match .card.bonded { box-shadow: 0 0 0 2px var(--bonded), var(--lift, 0 0 #0000); }
@@ -1103,7 +1106,7 @@ html[data-motion="reduced"] .battlefield .card.flying:not(.tapped) { animation: 
 /* The whole slot moves forward so attachments move with the attacker. A tapped attacker moves further so the front edges line up. */
 /* The transition is on every slot, not only an attacking one. So the move back after combat animates like the move forward. */
 .battlefield .slot { transition: transform .15s ease; }
-/* A pile that a card is flying into starts at its old depth and width. It widens as the card flies (motion.ts openPile). */
+/* A pile that a card is flying into starts at its old depth and width. It widens as the card flies (cardmotion.ts openPile). */
 .battlefield .slot.holding { padding-left: calc(var(--held-behind) * var(--card-w) * var(--fit, 1) * var(--fan)); }
 .battlefield .slot.opening { transition: transform .15s ease, padding-left .26s cubic-bezier(.2,.7,.3,1); }
 .card.pile.grown[data-depth="1"]::after, .card.pile.grown[data-depth="2"]::before, .card.pile.grown[data-depth="3"] .pile-edge { animation: pile-out .26s cubic-bezier(.2,.7,.3,1); }
@@ -1217,7 +1220,7 @@ html[data-motion="reduced"] .battlefield .card.barred .barred-mark { animation: 
 .card.pile .sick { right: -3px; top: 21px; }
 .card.pile[data-depth]::after { display: block; }
 .card.pile[data-depth="2"]::before, .card.pile[data-depth="3"]::before { display: block; }
-/* Hidden for the one frame where a pile is drawn at its old depth (motion.ts openPile). These come after the rules above so they win. */
+/* Hidden for the one frame where a pile is drawn at its old depth (cardmotion.ts openPile). These come after the rules above so they win. */
 .card.pile[data-held-depth="0"]::after, .card.pile[data-held-depth="0"]::before, .card.pile[data-held-depth="0"] .pile-edge,
 .card.pile[data-held-depth="1"]::before, .card.pile[data-held-depth="1"] .pile-edge, .card.pile[data-held-depth="2"] .pile-edge { display: none; }
 /* A pile's count is white on black on the top card's corner. When the pile is spread out, the count is muted and is used to close it again. */

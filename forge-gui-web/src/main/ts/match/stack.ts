@@ -6,7 +6,7 @@ import { cardImageSrc, noImageOnError, setImage } from '../images';
 import { game, deref, derefAll, me, players, stackPick, stateOf, zone, type Model } from '../model';
 import { isPortrait } from '../form';
 import { hoverCard, hoverable, inspectCard } from '../preview';
-import { FIZZLE_MS, SETTLE_MS, journeys, noteFizzled } from './motion';
+import { FIZZLE_MS, SETTLE_MS, journeys, noteFizzled } from './cardmotion';
 import { notePick, stackTargets } from './overlay';
 import { hovers, longPress } from '../press';
 import { byId, q, make, onRelayout, reducedMotion } from '../dom';
@@ -23,7 +23,7 @@ const PUSH_Y = 26;
 
 let actions: Actions | null = null;
 
-/** Your spells being cast, by card key. The card is missing from the browser's game until its cost is paid, so its picture is kept here. motion.ts animates each one to the place drawn for it here. */
+/** Your spells being cast, by card key. The card is missing from the browser's game until its cost is paid, so its picture is kept here. cardmotion.ts animates each one to the place drawn for it here. */
 const awaiting = new Map<string, { src: string; zoom: string; since: number; name: string }>();
 
 /** The model last drawn. The phone's chip also stores, between draws, how many items it held and the prompt during which it was folded. */
@@ -340,7 +340,7 @@ function showLeaving(pile: HTMLElement, staying: Set<string>, events: readonly G
     document.body.append(ghost);
     if (failed) {
       unweave(ghost, box);
-      // The failed spell's card is not animated to its next zone (motion.ts)
+      // The failed spell's card is not animated to its next zone (cardmotion.ts)
       if (!ability && source) noteFizzled(source);
     } else {
       ghost.animate([{ opacity: 1, scale: '1' }, { opacity: 0, scale: '.92' }], { duration: GONE_MS, easing: 'ease-in' })
