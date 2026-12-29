@@ -165,7 +165,7 @@ public class WebGuiGame extends NetworkGuiGame {
     private Integer typedNumber;
     /** Written on the dispatch thread. The socket thread resends it to a reloading browser. */
     private final WebGameLog gameLog;
-    private final BrowserSounds sounds = new BrowserSounds(this::getCurrentPlayer);
+    private final BrowserSounds sounds = new BrowserSounds(this::isLocalPlayer);
     /** The settings of the player this GUI shows the match to. Only the host's settings are the shared preferences. */
     private final PlayerSettings settings;
     private volatile BrowserChannel browser;

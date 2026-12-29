@@ -640,7 +640,8 @@ public class Game {
 
         // The log shall listen to events and generate text internally
         if (maingame == null) {
-            fireEvent(new GameEventGameOutcome(result, match.getOutcomes()));
+            fireEvent(new GameEventGameOutcome(result, match.getOutcomes(),
+                    getRegisteredPlayers().filter(p -> p.getOutcome().hasWon())));
         }
     }
 

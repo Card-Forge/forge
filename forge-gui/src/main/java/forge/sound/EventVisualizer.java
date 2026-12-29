@@ -1,14 +1,14 @@
 package forge.sound;
 
-import forge.LobbyPlayer;
 import forge.game.card.Card;
 import forge.game.card.CardView;
 import forge.game.card.CardView.CardStateView;
 import forge.game.event.*;
+import forge.game.player.PlayerView;
 import forge.game.zone.ZoneType;
 import forge.util.TextUtil;
 
-import java.util.Objects;
+import java.util.function.Predicate;
 
 /**
  * This class is in charge of converting any forge.game.event.Event to a SoundEffectType.
@@ -16,9 +16,11 @@ import java.util.Objects;
  */
 public class EventVisualizer extends IGameEventVisitor.Base<SoundEffectType> {
 
-    final LobbyPlayer player;
-    public EventVisualizer(final LobbyPlayer lobbyPlayer) {
-        this.player = lobbyPlayer;
+    /** Matches the seat, because players in a network game can share a lobby name. */
+    private final Predicate<PlayerView> isLocalPlayer;
+
+    public EventVisualizer(final Predicate<PlayerView> isLocalPlayer) {
+        this.isLocalPlayer = isLocalPlayer;
     }
 
     @Override
@@ -92,7 +94,7 @@ public class EventVisualizer extends IGameEventVisitor.Base<SoundEffectType> {
         // The local player already heard a sound for each of their own blockers
         if (event.blockers().values().stream().anyMatch(
                 e -> e.entries().stream().anyMatch(block -> !block.getKey().equals(block.getValue())
-                        && !block.getValue().getController().isLobbyPlayer(player))
+                        && !isLocalPlayer.test(block.getValue().getController()))
         )) {
             // hasAnyBlocker = true;
             return SoundEffectType.Block;
@@ -105,7 +107,7 @@ public class EventVisualizer extends IGameEventVisitor.Base<SoundEffectType> {
      */
     @Override
     public SoundEffectType visit(final GameEventGameOutcome event) {
-        final boolean humanWonTheDuel = Objects.equals(event.winningPlayerName(), player.getName());
+        final boolean humanWonTheDuel = event.winners().stream().anyMatch(isLocalPlayer);
         return humanWonTheDuel ? SoundEffectType.WinDuel : SoundEffectType.LoseDuel;
     }
 
@@ -289,7 +291,7 @@ public class EventVisualizer extends IGameEventVisitor.Base<SoundEffectType> {
 
     @Override
     public SoundEffectType visit(final GameEventCombatChanged event) {
-        return event.blockingPlayer() != null && event.blockingPlayer().isLobbyPlayer(player) ? SoundEffectType.Block : null;
+        return event.blockingPlayer() != null && isLocalPlayer.test(event.blockingPlayer()) ? SoundEffectType.Block : null;
     }
     @Override
     public SoundEffectType visit(final GameEventCardPhased event) {

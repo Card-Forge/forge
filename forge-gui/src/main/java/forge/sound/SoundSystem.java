@@ -5,7 +5,6 @@ import forge.gui.GuiBase;
 import forge.localinstance.properties.ForgeConstants;
 import forge.localinstance.properties.ForgePreferences.FPref;
 import forge.model.FModel;
-import forge.player.GamePlayerUtil;
 
 import java.io.File;
 import java.io.FilenameFilter;
@@ -26,14 +25,11 @@ public class SoundSystem {
     private static final Map<SoundEffectType, IAudioClip> loadedClips = new EnumMap<>(SoundEffectType.class);
     private static final Map<String, IAudioClip> loadedScriptClips = new HashMap<>();
 
-    private final EventVisualizer visualizer;
-
     private boolean shouldPlayMusic = true;
     private boolean hasWindowFocus = true;
     private boolean ignorePlayRequests = false;
 
     private SoundSystem() {
-        this.visualizer = new EventVisualizer(GamePlayerUtil.getGuiPlayer());
     }
 
     private static boolean isUsingAltSystem() {
@@ -138,7 +134,7 @@ public class SoundSystem {
         }
     }
 
-    public void receiveEvent(final GameEvent evt) {
+    public void receiveEvent(final GameEvent evt, final EventVisualizer visualizer) {
         final SoundEffectType effect = evt.visit(visualizer);
         if (null == effect) {
             return;
