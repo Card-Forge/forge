@@ -213,7 +213,7 @@ public final class LimitedEvents {
         try {
             if (lobby.getData().getLimitedType() == GameType.Sealed) {
                 final SealedCardPoolGenerator gen = OfflinePools.generator(new SealedCreate(s.product(), s.block(), s.combo(),
-                        s.edition(), s.template(), s.cubeId(), s.packs(), "", false));
+                        s.edition(), s.template(), s.cubeId(), s.packs(), "", false, 0, null));
                 return owner.onTable(() -> {
                     lobby.createEvent(EventFormat.SEALED);
                     lobby.getCurrentEvent().setSealedPodSize(podSize(lobby, s.podSize() > 0 ? s.podSize() : BoosterDraft.N_PLAYERS));
@@ -221,7 +221,7 @@ public final class LimitedEvents {
                 });
             }
             final BoosterDraft draft = OfflinePools.draft(new DraftStart(s.product(), s.block(), s.combo(), s.cube(), s.theme(),
-                    s.cubeId(), s.pickRule())).get();
+                    s.cubeId(), s.pickRule(), 0, null)).get();
             if (draft == null) {
                 return Localizer.getInstance().getMessage("lblWebLobbyDraftSetUpFailed");
             }

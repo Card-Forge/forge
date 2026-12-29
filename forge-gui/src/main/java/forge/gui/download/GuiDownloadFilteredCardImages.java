@@ -212,7 +212,7 @@ public class GuiDownloadFilteredCardImages extends GuiDownloadService {
         // below if the warm-up loop above didn't resolve this set.
         if (edition != null && hasCollectorNum && hasScryfallCode) {
             String cdnUrl = CdnUuidCache.getCdnUrlIfCached(
-                    c, scryfallCode, langCode, face, "normal");
+                    c, scryfallCode, langCode, face, "grid");
             if (cdnUrl != null) return cdnUrl;
         }
 

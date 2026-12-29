@@ -303,6 +303,10 @@ public class GameStateEvaluator {
 
     public int evalCard(Game game, Player aiPlayer, Card c) {
         // TODO: These should be based on other considerations - e.g. in relation to opponents state.
+        // a permanent that leaves at the end of the turn (dashed, blitzed or warped) is worth only what it does before then
+        if (c.hasSVar("EndOfTurnLeavePlay")) {
+            return 0;
+        }
         if (c.isCreature()) {
             return eval.evaluateCreature(c);
         }

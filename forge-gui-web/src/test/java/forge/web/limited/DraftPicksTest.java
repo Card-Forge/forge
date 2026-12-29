@@ -9,6 +9,8 @@ import forge.web.protocol.ToBrowser.DraftBlockOption;
 import org.testng.annotations.BeforeClass;
 import org.testng.annotations.Test;
 
+import java.util.Set;
+
 import static org.testng.Assert.assertEquals;
 
 /** Tests the pick rule of an offline draft. */
@@ -24,10 +26,10 @@ public class DraftPicksTest {
     @Test
     public void aSetsOwnRuleIsOfferedAndAChosenOneReplacesIt() {
         final DraftBlockOption block = OfflinePools.options().draftBlocks().stream().filter(b -> b.name().equals(BLOCK)).findFirst().orElseThrow();
-        assertEquals(block.picks(), DoublePick.ALWAYS);
-        final BoosterDraft chosen = OfflinePools.draft(new DraftStart(LimitedPoolType.Block, BLOCK, null, null, null, null, DoublePick.NEVER)).get();
+        assertEquals(Set.copyOf(block.picks()), Set.of(DoublePick.ALWAYS));
+        final BoosterDraft chosen = OfflinePools.draft(new DraftStart(LimitedPoolType.Block, BLOCK, null, null, null, null, DoublePick.NEVER, 0, null)).get();
         assertEquals(chosen.getDoublePick(), DoublePick.NEVER);
-        final BoosterDraft own = OfflinePools.draft(new DraftStart(LimitedPoolType.Block, BLOCK, null, null, null, null, null)).get();
+        final BoosterDraft own = OfflinePools.draft(new DraftStart(LimitedPoolType.Block, BLOCK, null, null, null, null, null, 0, null)).get();
         assertEquals(own.getDoublePick(), DoublePick.ALWAYS);
     }
 }

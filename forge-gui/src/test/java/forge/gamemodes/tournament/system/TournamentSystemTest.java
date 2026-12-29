@@ -33,7 +33,7 @@ public class TournamentSystemTest {
     private static void playRound(AbstractTournament t) {
         for (TournamentPairing p : new ArrayList<>(t.getActivePairings())) {
             TournamentPlayer first = p.getPairedPlayers().get(0);
-            p.setResult(first, p.isBye() ? new int[] {0} : new int[] {2, 1});
+            p.setResult(first, p.isBye() ? List.of(0) : List.of(2, 1));
             t.reportMatchCompletion(p);
         }
     }
@@ -133,15 +133,15 @@ public class TournamentSystemTest {
     @Test
     public void gauntletEndsOnFirstLoss() {
         List<TournamentPlayer> field = players(4);
-        TournamentGauntlet gauntlet = new TournamentGauntlet(field);
+        TournamentGauntlet gauntlet = new TournamentGauntlet(field, false);
         gauntlet.initializeTournament();
         TournamentPairing first = gauntlet.getActivePairings().get(0);
         assertEquals(first.getPairedPlayers(), List.of(field.get(0), field.get(1)));
-        first.setResult(field.get(0), new int[] {2, 0});
+        first.setResult(field.get(0), List.of(2, 0));
         gauntlet.reportMatchCompletion(first);
         TournamentPairing second = gauntlet.getActivePairings().get(0);
         assertEquals(second.getPairedPlayers().get(1), field.get(2));
-        second.setResult(field.get(2), new int[] {1, 2});
+        second.setResult(field.get(2), List.of(1, 2));
         gauntlet.reportMatchCompletion(second);
         assertTrue(gauntlet.isTournamentOver());
         assertEquals(gauntlet.getActiveRound(), 2);

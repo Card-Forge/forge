@@ -450,8 +450,13 @@ public final class DeckEditor {
         return setLands(counts);
     }
 
+    /** Whether a collection, a game mode or a tournament owns the deck, so its name and check cannot change and it cannot be deleted. */
+    private boolean fixed() {
+        return collection != null || target instanceof Run;
+    }
+
     String rename(final String wanted) {
-        if (collection != null) {
+        if (fixed()) {
             return Localizer.getInstance().getMessage(DECK_FIXED);
         }
         if (target instanceof Group) {
@@ -474,7 +479,7 @@ public final class DeckEditor {
 
     /** Changes what the deck is checked against. A change of format family moves the deck to that format's folder. */
     String setCheck(final LegalityScope wanted) {
-        if (collection != null) {
+        if (fixed()) {
             return Localizer.getInstance().getMessage(DECK_FIXED);
         }
         // A planar deck is not a deck of any other format
@@ -508,7 +513,7 @@ public final class DeckEditor {
 
     /** Saves a copy under a free name, and continues editing the copy. */
     String duplicate() {
-        if (collection != null) {
+        if (fixed()) {
             return Localizer.getInstance().getMessage(DECK_FIXED);
         }
         if (target instanceof Group) {
@@ -533,7 +538,7 @@ public final class DeckEditor {
     }
 
     String delete() {
-        if (collection != null) {
+        if (fixed()) {
             return Localizer.getInstance().getMessage(DECK_FIXED);
         }
         if (target instanceof Group) {
@@ -613,12 +618,12 @@ public final class DeckEditor {
                 DeckFacts.stats(deck), legality.verdict(), !undo.isEmpty(), landed,
                 limited(), landSet, limited() || collection == null ? LandSets.ALL
                         : collection.landSets().apply(deck).stream().map(e -> new Edition(e.getCode(), e.getName())).toList(),
-                collection == null ? null : collection.owner(), sections(legality), removals(), formats());
+                collection == null ? null : collection.owner(), fixed(), sections(legality), removals(), formats());
     }
 
-    /** The deck checked against each entry of the format menu. A pool, a collection or a planar deck keeps to its own rules, so it gets none. */
+    /** The deck checked against each entry of the format menu. A pool, a fixed deck or a planar deck keeps to its own rules, so it gets none. */
     private List<FormatCheck> formats() {
-        if (limited() || collection != null || planar()) {
+        if (limited() || fixed() || planar()) {
             return List.of();
         }
         final List<FormatCheck> out = new ArrayList<>();
@@ -747,7 +752,9 @@ public final class DeckEditor {
             if (target instanceof Run r) {
                 r.save().accept(new Deck(deck, deck.getName()));
                 saved = true;
-                collection.saved().run();
+                if (collection != null) {
+                    collection.saved().run();
+                }
                 return null;
             }
             final IStorage<Deck> storage = ((Stored) target).storage();
@@ -1071,7 +1078,7 @@ public final class DeckEditor {
     record Group(IStorage<DeckGroup> storage) implements Target {
     }
 
-    /** A collection's mode that keeps the deck in its own state. save is given a copy of the deck after each change. */
+    /** A game mode or tournament that keeps the deck in its own state. save is given a copy of the deck after each change. */
     public record Run(Consumer<Deck> save) implements Target {
     }
 

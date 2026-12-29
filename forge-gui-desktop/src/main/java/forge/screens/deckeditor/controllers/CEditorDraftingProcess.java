@@ -37,6 +37,7 @@ import forge.screens.match.controllers.CDetailPicture;
 import forge.toolbox.FOptionPane;
 import forge.util.ItemPool;
 import forge.util.Localizer;
+import forge.util.storage.IStorage;
 
 import java.util.HashSet;
 import java.util.Map.Entry;
@@ -239,7 +240,12 @@ public class CEditorDraftingProcess extends ACEditorBase<PaperCard, DeckGroup> i
         // Construct computer's decks and save draft
         final DeckGroup finishedDraft = ((BoosterDraft) boosterDraft).toDeckGroup(s);
 
-        FModel.getDecks().getDraft().add(finishedDraft);
+        final IStorage<DeckGroup> drafts = FModel.getDecks().getDraft();
+        // A replaced draft's folder can hold more than the new one writes over
+        if (drafts.contains(s)) {
+            drafts.delete(s);
+        }
+        drafts.add(finishedDraft);
 
         saved = true;
 

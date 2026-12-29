@@ -25,7 +25,7 @@ public final class ImageFiles {
 
     private static boolean isImage(final File file) {
         final String name = file.getName().toLowerCase(Locale.ROOT);
-        return name.endsWith(".jpg") || name.endsWith(".jpeg") || name.endsWith(".png");
+        return name.endsWith(".jpg") || name.endsWith(".jpeg") || name.endsWith(".png") || name.endsWith(".webp");
     }
 
     /** The saved picture for a key, or null when it has not been downloaded. */
@@ -64,11 +64,15 @@ public final class ImageFiles {
 
     /** The art crop the shared fetcher has cached for a card, or null when it has not been downloaded yet. */
     public static File sleeveArt(final String imageKey) {
-        final File f = new File(ForgeConstants.CACHE_SLEEVE_PICS_DIR, SleeveArt.cacheFileName(imageKey));
-        return f.isFile() ? f : null;
+        final File f = ImageKeys.getCachedFile(new File(ForgeConstants.CACHE_SLEEVE_PICS_DIR, SleeveArt.cacheFileName(imageKey)));
+        return f != null && f.isFile() ? f : null;
     }
 
-    public static String type(final File file) {
+    /** A WebP is known by its bytes, because a shrunk or foil copy of one is a JPEG. */
+    public static String type(final File file, final byte[] image) {
+        if (ImageUtil.isWebp(image)) {
+            return "image/webp";
+        }
         return file.getName().toLowerCase(Locale.ROOT).endsWith(".png") ? "image/png" : "image/jpeg";
     }
 }

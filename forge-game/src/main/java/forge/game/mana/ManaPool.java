@@ -134,7 +134,6 @@ public class ManaPool extends ManaConversionMatrix implements Iterable<Mana> {
         default:
             convertTo = ManaAtom.fromName((String) runParams.get(AbilityKey.Mana));
             break;
-
         }
 
         final List<Byte> keys = Lists.newArrayList(floatingMana.keySet());

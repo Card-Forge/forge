@@ -170,6 +170,11 @@ public class CountersMoveEffect extends SpellAbilityEffect {
                 return;
             }
             Card source = srcCards.get(0);
+            Card gameCard = game.getCardState(source, null);
+            if (gameCard == null || !gameCard.equalsWithGameTimestamp(source)) {
+                return;
+            }
+            source = gameCard;
 
             if (source.getCounters(cType) <= 0) {
                 return;
@@ -190,7 +195,7 @@ public class CountersMoveEffect extends SpellAbilityEffect {
             boolean updateSource = false;
 
             for (final Card dest : tgtCards) {
-                // rule 121.5: If the first and second objects are the same object, nothing happens
+                // CR 121.5: If the first and second objects are the same object, nothing happens
                 if (source.equals(dest)) {
                     continue;
                 }
@@ -318,7 +323,7 @@ public class CountersMoveEffect extends SpellAbilityEffect {
             game.updateLastStateForCard(source);
         }
         table.replaceCounterEffect(game, sa);
-    } // moveCounterResolve
+    }
 
     protected void removeCounter(SpellAbility sa, final Card src, final Card dest, CounterType cType, String counterNum, Multiset<CounterType> countersToAdd) {
         final Card host = sa.getHostCard();
