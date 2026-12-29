@@ -120,7 +120,7 @@ public class ChooseTypeEffect extends SpellAbilityEffect {
             }
         }
 
-        if (validTypes.isEmpty() && sa.hasParam("TypesFromDefined")) {
+        if (validTypes.isEmpty() && (sa.hasParam("TypesFromDefined") || sa.hasParam("MostPrevalentInDefinedZone"))) {
             // OK to end up with no choices/have nothing new to note
         } else if (!validTypes.isEmpty()) {
             for (final Player p : tgtPlayers) {
