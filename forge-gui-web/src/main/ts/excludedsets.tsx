@@ -79,6 +79,8 @@ export function ExcludedSetsDialog({ model, actions, close }: { model: Model; ac
 function SetList({ data, marks, find, toggle }: { data: ExcludedSets; marks: Marks; find: string; toggle: (set: ExclusionSet) => void }) {
   const names = new Map(data.tags.map(tg => [tg.id, tg.name]));
   const words = find.trim().toLowerCase();
+  const list = useRef<HTMLDivElement>(null);
+  useEffect(() => { list.current!.scrollTop = 0; }, [words]);
   const groups = data.groups.map(g => ({
     name: g.name,
     sets: g.sets.map(set => {
@@ -89,9 +91,9 @@ function SetList({ data, marks, find, toggle }: { data: ExcludedSets; marks: Mar
     }).filter(r => !words || r.set.name.toLowerCase().includes(words) || r.set.code.toLowerCase() === words
       || r.tags.toLowerCase().includes(words) || !!r.note?.toLowerCase().includes(words)),
   })).filter(g => g.sets.length);
-  if (!groups.length) return <p class="hint">{t('lblWebExcludedSetsNoMatch')}</p>;
   return (
-    <>
+    <div class="excluded-list" ref={list}>
+      {!groups.length && <p class="hint">{t('lblWebExcludedSetsNoMatch')}</p>}
       {groups.map(g => (
         <section key={g.name} class="excluded-group" aria-label={g.name}>
           <h4>{g.name}</h4>
@@ -105,7 +107,7 @@ function SetList({ data, marks, find, toggle }: { data: ExcludedSets; marks: Mar
           ))}
         </section>
       ))}
-    </>
+    </div>
   );
 }
 
