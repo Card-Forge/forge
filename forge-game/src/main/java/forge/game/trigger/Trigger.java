@@ -54,18 +54,6 @@ import java.util.function.Predicate;
  * @version $Id$
  */
 public abstract class Trigger extends TriggerReplacementBase {
-    private static int maxId = 0;
-    private static int nextId() { return ++maxId; }
-
-    /**
-     * <p>
-     * resetIDs.
-     * </p>
-     */
-    public static void resetIDs() {
-        Trigger.maxId = 50000;
-    }
-
     /** The ID. */
     private int id;
 
@@ -94,7 +82,7 @@ public abstract class Trigger extends TriggerReplacementBase {
      *            the intrinsic
      */
     public Trigger(final Map<String, String> params, final Card host, final boolean intrinsic) {
-        this.id = nextId();
+        this.id = nextId(host, Game::nextTriggerId);
         this.intrinsic = intrinsic;
 
         this.originalMapParams.putAll(params);
@@ -576,7 +564,7 @@ public abstract class Trigger extends TriggerReplacementBase {
         }
 
         if (!lki) {
-            copy.setId(nextId());
+            copy.setId(nextId(newHost, Game::nextTriggerId));
         }
 
         if (validPhases != null) {

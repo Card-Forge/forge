@@ -44,9 +44,6 @@ import forge.util.TextUtil;
  *
  */
 public abstract class ReplacementEffect extends TriggerReplacementBase {
-    private static int maxId = 0;
-    private static int nextId() { return ++maxId; }
-
     /** The ID. */
     private int id;
 
@@ -98,7 +95,7 @@ public abstract class ReplacementEffect extends TriggerReplacementBase {
      *            the host
      */
     public ReplacementEffect(final Map<String, String> map, final Card host, final boolean intrinsic) {
-        this.id = nextId();
+        this.id = nextId(host, Game::nextReplacementEffectId);
         this.intrinsic = intrinsic;
         originalMapParams.putAll(map);
         mapParams.putAll(map);
@@ -200,7 +197,7 @@ public abstract class ReplacementEffect extends TriggerReplacementBase {
         }
 
         if (!lki) {
-            res.setId(nextId());
+            res.setId(nextId(host, Game::nextReplacementEffectId));
             res.setHasRun(false);
             res.setOtherChoices(null);
         }

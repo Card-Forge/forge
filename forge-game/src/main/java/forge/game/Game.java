@@ -56,6 +56,7 @@ import org.tinylog.Logger;
 import org.tinylog.TaggedLogger;
 
 import java.util.*;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Predicate;
 
 /**
@@ -65,8 +66,7 @@ public class Game {
 
     private static final TaggedLogger netLog = Logger.tag("NETWORK");
 
-    private static int maxId = 0;
-    private static int nextId() { return ++maxId; }
+    private static final AtomicInteger maxId = new AtomicInteger();
 
     private boolean noGUIUser;
 
@@ -349,7 +349,7 @@ public class Game {
         rules = rules0;
         match = match0;
         maingame = maingame0;
-        this.id = nextId();
+        this.id = maxId.incrementAndGet();
 
         int highestTeam = -1;
         for (RegisteredPlayer psc : players0) {
@@ -589,13 +589,18 @@ public class Game {
     }
 
     /**
-     * Snapshot support: aligns this game's fresh-card-id counters with the
-     * source game's, so a copy that preserves original card ids can never
-     * collide with ids handed out for cards created after the copy.
+     * Snapshot support: aligns this game's fresh-id counters with the
+     * source game's, so a copy that preserves original ids can never
+     * collide with ids handed out for objects created after the copy.
      */
-    public void dangerouslySyncCardIdCounters(Game from) {
+    public void dangerouslySyncIdCounters(Game from) {
         this.cardIdCounter = from.cardIdCounter;
         this.hiddenCardIdCounter = from.hiddenCardIdCounter;
+        this.spellAbilityIdCounter = from.spellAbilityIdCounter;
+        this.triggerIdCounter = from.triggerIdCounter;
+        this.replacementEffectIdCounter = from.replacementEffectIdCounter;
+        this.staticAbilityIdCounter = from.staticAbilityIdCounter;
+        this.stackInstanceIdCounter = from.stackInstanceIdCounter;
     }
 
     public final GameOutcome getOutcome() {
@@ -1182,6 +1187,24 @@ public class Game {
     }
     public int nextHiddenCardId() {
         return ++hiddenCardIdCounter;
+    }
+
+    private int spellAbilityIdCounter = 0, triggerIdCounter = 0, replacementEffectIdCounter = 0, staticAbilityIdCounter = 0,
+            stackInstanceIdCounter = 0;
+    public int nextSpellAbilityId() {
+        return ++spellAbilityIdCounter;
+    }
+    public int nextTriggerId() {
+        return ++triggerIdCounter;
+    }
+    public int nextReplacementEffectId() {
+        return ++replacementEffectIdCounter;
+    }
+    public int nextStaticAbilityId() {
+        return ++staticAbilityIdCounter;
+    }
+    public int nextStackInstanceId() {
+        return ++stackInstanceIdCounter;
     }
 
     public Multimap<Player, Card> chooseCardsForAnte(final boolean matchRarity, final boolean includeBasicLands) {

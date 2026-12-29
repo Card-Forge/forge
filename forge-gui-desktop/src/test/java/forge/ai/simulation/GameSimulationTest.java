@@ -2931,6 +2931,12 @@ public class GameSimulationTest extends SimulationTest {
         game.nextCardId();
         addCardToZone("Forest", p, ZoneType.Library);
 
+        // Far more than the copy makes itself
+        int lastStaticId = 0;
+        while (lastStaticId < 1000) {
+            lastStaticId = game.nextStaticAbilityId();
+        }
+
         GameCopier copier = new GameCopier(game);
         Game copy = copier.makeCopy();
 
@@ -2951,6 +2957,26 @@ public class GameSimulationTest extends SimulationTest {
         // Ids handed out in the copy after the fact must not collide with
         // the preserved ones.
         AssertJUnit.assertFalse(preservedIds.contains(copy.nextCardId()));
+        // Continuous effects are keyed by the id of their static ability
+        AssertJUnit.assertTrue(copy.nextStaticAbilityId() > lastStaticId);
+    }
+
+    @Test
+    public void testTraitIdsCountPerGame() {
+        Game game = initAndCreateGame();
+        Game other = initAndCreateGame();
+        for (String name : new String[] { "Glorious Anthem", "Elvish Visionary" }) {
+            AssertJUnit.assertEquals(traitIds(addCard(name, game.getPlayers().get(1))),
+                    traitIds(addCard(name, other.getPlayers().get(1))));
+        }
+    }
+
+    private static List<Integer> traitIds(Card c) {
+        List<Integer> ids = new ArrayList<>();
+        c.getSpellAbilities().forEach(sa -> ids.add(sa.getId()));
+        c.getTriggers().forEach(t -> ids.add(t.getId()));
+        c.getStaticAbilities().forEach(st -> ids.add(st.getId()));
+        return ids;
     }
 
     /**

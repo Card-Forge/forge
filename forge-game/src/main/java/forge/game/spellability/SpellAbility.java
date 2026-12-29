@@ -89,9 +89,6 @@ public abstract class SpellAbility extends CardTraitBase implements ISpellAbilit
         "CloakUp", "CumulativeUpkeep", "DisguiseUp", "ManifestUp", "MorphUp", "Unlock",
     };
 
-    private static int maxId = 0;
-    private static int nextId() { return ++maxId; }
-
     public static class EmptySa extends SpellAbility {
         public EmptySa(Card sourceCard) { super(sourceCard, Cost.Zero); setActivatingPlayer(sourceCard.getController());}
         public EmptySa(ApiType api0, Card sourceCard) { super(sourceCard, Cost.Zero); setActivatingPlayer(sourceCard.getController()); api = api0;}
@@ -213,7 +210,7 @@ public abstract class SpellAbility extends CardTraitBase implements ISpellAbilit
         this(iSourceCard, toPay, view0, null);
     }
     protected SpellAbility(final Card iSourceCard, final Cost toPay, SpellAbilityView view0, CardState cs) {
-        id = nextId();
+        id = nextId(iSourceCard, Game::nextSpellAbilityId);
         hostCard = iSourceCard;
         payCosts = toPay;
         if (cs != null) {
@@ -1266,7 +1263,7 @@ public abstract class SpellAbility extends CardTraitBase implements ISpellAbilit
         SpellAbility clone = null;
         try {
             clone = (SpellAbility) clone();
-            clone.id = lki ? id : nextId();
+            clone.id = lki ? id : nextId(host, Game::nextSpellAbilityId);
 
             // don't use setHostCard to not trigger the not copied parts yet
 

@@ -38,9 +38,6 @@ import forge.util.TextUtil;
  * @version $Id$
  */
 public class SpellAbilityStackInstance implements IIdentifiable, IHasCardView {
-    private static int maxId = 0;
-    public static int nextId() { return ++maxId; }
-
     // At some point I want this functioning more like Target/Target Choices
     // where the SA has an "active"
     // Stack Instance, and instead of having duplicate parameters, it adds
@@ -60,7 +57,7 @@ public class SpellAbilityStackInstance implements IIdentifiable, IHasCardView {
     private final StackItemView view;
 
     public SpellAbilityStackInstance(final SpellAbility sa) {
-        this(sa, nextId());
+        this(sa, sa.getHostCard().getGame().nextStackInstanceId());
     }
     public SpellAbilityStackInstance(final SpellAbility sa, int assignedId) {
         // Base SA info
