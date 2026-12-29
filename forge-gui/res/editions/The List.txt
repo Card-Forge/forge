@@ -3438,6 +3438,7 @@ MBS-77 C Blightwidow @Daniel Ljunggren
 MBS-79 C Fangren Marauder @James Ryman
 MBS-80 C Glissa's Courier @Dave Kendall
 MBS-83 U Melira's Keepers @Eric Deschamps
+MBS-87 U Plaguemaw Beast @Whit Brachna
 MBS-92 M Thrun, the Last Troll @Jason Chan
 MBS-111 R Knowledge Pool @Mike Bierek
 MBS-131 U Signal Pest @Mark Zug
@@ -4980,7 +4981,6 @@ STX-247 U Witherbloom Apprentice @Josh Hass
 STX-256 C Letter of Acceptance @Daniel Ljunggren
 STX-263 C Archway Commons @Piotr Dura
 TD0-A80 C Moment's Peace @Rebecca Guay
-TD2-62 U Plaguemaw Beast @Whit Brachna
 TD2-69 U Spawning Pit @Tony Szczudlo
 TDC-34 R Goldlust Triad @Arif Wijaya
 TDC-95 U Young Pyromancer @Alessandra Pisano
