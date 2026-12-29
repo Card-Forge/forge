@@ -9,21 +9,11 @@ import type { Model } from '../model';
 import { make, reducedMotion, easeOut } from '../dom';
 import { cardImageSrc } from '../images';
 import { lastPicture, TAPPED_SCALE } from './cards';
+import {
+  anythingSeen, boardChanged, drawnCopies, forgetPlaces, HAND_CARDS, hadOwnPlace, handChanged, laidCentre, pileSlots, restingRect, seenAnywhere, seenAt,
+  seenFor, seenIn, setRestingRect, stackItems, ZONE_CARDS, zonesChanged, type Snapshot,
+} from './cardplaces';
 import { coinInAir } from './coin';
-
-/** Where a card was drawn and its old element, so a trip can still run after the element has left the page. */
-interface Snapshot {
-  rect: DOMRect;
-  ghost: HTMLElement | null;
-  /** Its centre in the layout, before any transform. A tilt or an attacker's step forward does not change it. */
-  laid?: { x: number; y: number };
-  /** Its size in the layout, before any transform, so a copy of a tapped card is rotated as the card was. */
-  size?: { w: number; h: number };
-  /** How far a slide or flight in progress has moved it from its resting place. */
-  drift?: { x: number; y: number };
-  /** Whether it was tapped. It is stored because the ghost is the live element and keeps changing after the snapshot. */
-  tapped?: boolean;
-}
 
 /** A spell waiting for its cost to be paid, and its flight to the place where it waits. */
 interface Waiting {
@@ -38,62 +28,10 @@ interface Waiting {
   redrawn?: HTMLElement;
 }
 
-/**
- * Every card drawn just before the board was redrawn, by the place it is drawn and its key. The same card can be drawn in
- * more than one place, such as a prepared spell under its creature and in the hand strip, so these must not overwrite each other.
- */
-const lastSeen = new Map<string, Snapshot>();
-/** The snapshot that best represents each card for a move event, by card key. It covers the hand, board, stack, open zones and zone tile tops. */
-const moveSeen = new Map<string, Snapshot>();
-/** The card copy the player last clicked or dragged, so a move from a zone that shows more than one copy starts from the one they used. */
-const pickedFrom = new Map<string, { region: string; el: HTMLElement }>();
 /** Spells on the stack that wait for their cost, by card key, with the place each flies to. It holds any player's spells. stack.ts draws your own in their place. */
 const waiting = new Map<string, Waiting>();
 const fromHint = new Map<string, DOMRect>();
 const intoHint = new Map<string, DOMRect>();
-
-/** Where a card will rest when its flight ends. It is stored because a flight's transform changes what the element measures. */
-const resting = new Map<string, DOMRect>();
-
-/** The place on the page a card element is drawn. A card shown in two places has a snapshot for each. */
-function regionOf(el: HTMLElement): string {
-  if (el.closest('#zones')) return 'zones';
-  if (el.closest('#hand')) return 'hand';
-  const seat = el.closest<HTMLElement>('.seat');
-  if (seat) {
-    const owner = seat.dataset.player ?? seat.id;
-    return el.closest('.battlefield') ? 'board' : `seat:${owner}`;
-  }
-  return '';
-}
-
-const seenKey = (region: string, key: string) => `${region}\u0000${key}`;
-
-/** The old snapshot of a card in one place on the page. */
-function seenIn(region: string, key: string): Snapshot | undefined {
-  return lastSeen.get(seenKey(region, key));
-}
-
-/** The old snapshot of a card element in the place it is drawn. */
-function seenAt(el: HTMLElement, key = el.dataset.key as string): Snapshot | undefined {
-  return seenIn(regionOf(el), key);
-}
-
-/** Every card element already drawn for a key, such as a prepared spell's hand copy and battlefield ghost. */
-function drawnCopies(key: string): Set<HTMLElement> {
-  const copies = new Set<HTMLElement>();
-  const suffix = `\u0000${key}`;
-  for (const [name, snapshot] of lastSeen) {
-    if (name.endsWith(suffix) && snapshot.ghost) {
-      copies.add(snapshot.ghost);
-    }
-  }
-  const best = moveSeen.get(key)?.ghost;
-  if (best) {
-    copies.add(best);
-  }
-  return copies;
-}
 
 /** Hides the copies of a card while its cast waits to be paid for. */
 function hideCopies(copies: Set<HTMLElement>): void {
@@ -123,49 +61,6 @@ function hideWaitingCopies(): void {
       el.classList.add('casting');
     }
   }
-}
-
-/** Records which drawn copy of a card the player used, so its move can start from there even if the game zone has no copy of its own. */
-export function noteCardOrigin(el: HTMLElement): void {
-  const key = el.dataset.key;
-  const region = regionOf(el);
-  if (key && region) {
-    pickedFrom.set(key, { region, el });
-  }
-}
-
-/** Where a moving card came from. A card drawn in more than one place starts from the copy the player used, or from the zone its move began in. */
-function seenFor(key: string, from: Place | undefined): Snapshot | undefined {
-  const picked = pickedFrom.get(key);
-  if (picked) {
-    pickedFrom.delete(key);
-    const was = seenIn(picked.region, key);
-    if (was?.ghost === picked.el) {
-      return was;
-    }
-  }
-  if (from?.zone === 'Battlefield') {
-    return seenIn('board', key) ?? moveSeen.get(key);
-  }
-  if (from?.zone === 'Hand') {
-    return seenIn('hand', key) ?? moveSeen.get(key);
-  }
-  return moveSeen.get(key);
-}
-
-/** Whether a card is in the middle of a move. An endless animation, such as a flyer's hover, does not count. */
-function moving(el: HTMLElement): boolean {
-  return el.getAnimations().some(a => a.effect?.getTiming().iterations !== Infinity);
-}
-
-function restingRect(el: HTMLElement): DOMRect {
-  const key = el.dataset.key as string;
-  const held = resting.get(key);
-  if (held && moving(el)) {
-    return held;
-  }
-  resting.delete(key);
-  return el.getBoundingClientRect();
 }
 
 /** The usual time for a card's flight between places, such as a play, a draw, a discard or a paid spell's landing. */
@@ -200,8 +95,6 @@ export function mergeInto(keys: string[], rect: DOMRect): void {
   }
 }
 
-/** Set for a new table. Its cards reuse the old table's keys, so the old positions say nothing about where they come from. */
-let fresh = false;
 /** The opening hand's cards and where each is dealt from. They are dealt once who goes first has been shown. */
 let heldDeal: { key: string; start: DOMRect }[] = [];
 
@@ -212,176 +105,208 @@ export function resetMotion(): void {
   }
   waiting.clear();
   heldDeal = [];
-  resting.clear();
   fromHint.clear();
   intoHint.clear();
-  pickedFrom.clear();
-  fresh = true;
+  forgetPlaces();
 }
 
-/** Records where every card is just before the board is redrawn, because the board can also move between frames without an event. */
-export function noteBoard(): void {
-  if (fresh) {
-    fresh = false;
-    lastSeen.clear();
-    moveSeen.clear();
-    pickedFrom.clear();
-    ownPlace.clear();
-    covered = new Set();
-    lastShape = '';
-    lastHand = '';
-    return;
-  }
-  notePiles();
-  note();
+/** One card's move this frame, with where it was last drawn and where its trip starts. */
+interface Trip {
+  key: string;
+  move: Journey;
+  seen: Snapshot | undefined;
+  start: DOMRect | null;
+}
+
+/** What the moves of one frame add up to, for the steps that need them all. */
+interface Frame {
+  model: Model;
+  /** Cards drawn into a hand, which are dealt one after another. */
+  dealt: { el: HTMLElement; start: DOMRect }[];
+  leavingHand: { was: Snapshot; target: DOMRect | null; tile?: boolean; key?: string; onto?: HTMLElement | null }[];
+  /** Hand icons that already swell this frame, so several cards drawn at once swell an icon only once. */
+  swelled: Set<HTMLElement>;
+  /** The zone tiles that cards land on this frame, with the number of cards and the time the first one arrives. */
+  landings: Map<HTMLElement, { cards: number; at: number }>;
+  fromLibrary: number;
+  /** How long until the last permanent being unmade in place is gone, so its row does not close up before then. */
+  unmaking: number;
 }
 
 /** Animates what happened since the last frame. It runs after the board is drawn, so both ends of each move can be measured. */
 export function animateCardMoves(model: Model, events: readonly GameEvent[]): void {
-  const dealt: { el: HTMLElement; start: DOMRect }[] = [];
-  const leavingHand: { was: Snapshot; target: DOMRect | null; tile?: boolean; key?: string; onto?: HTMLElement | null }[] = [];
+  const frame: Frame = { model, dealt: [], leavingHand: [], swelled: new Set(), landings: new Map(), fromLibrary: 0, unmaking: 0 };
   const trips = journeys(events);
-  // A card put back into the zone it is shown in only changed place there, so it slides. An example is a looked-at card put back on the library
+  dropMovesWithinZone(trips);
+  for (const [key, move] of trips) {
+    const seen = seenFor(key, move.from);
+    animateTrip(frame, { key, move, seen, start: waiting.get(key)?.rect ?? seen?.rect ?? placeRect(move.from) });
+  }
+  hideWaitingCopies();
+  holdOpeningHand(frame);
+  animateHands(frame);
+  holdCounts(frame.landings);
+  fizzled.clear();
+  // A library shuffled twice in one update riffles once
+  for (const player of new Set(events.flatMap(e => e.kind === 'shuffled' ? [e.player.ref] : []))) riffle(player);
+  // A cancelled cast that flew back from beside the stack has travelled, so it does not also fly out of its zone's tile
+  const travelled = new Set([...trips.keys(), ...settleWaiting(!!model.prompt?.paying)]);
+  arriveElsewhere(model, travelled);
+  shiftBoard(travelled, frame.unmaking);
+  shiftHand(travelled);
+  shiftZones(travelled);
+  layOutPiles();
+}
+
+/** A card put back into the zone it is shown in only changed place there, so it slides. An example is a looked-at card put back on the library. */
+function dropMovesWithinZone(trips: Map<string, Journey>): void {
   for (const [key, move] of trips) {
     const sameZone = move.from?.zone === move.to?.zone && move.from?.player?.ref === move.to?.player?.ref && !move.via;
     if (sameZone && seenIn('zones', key)?.ghost?.closest('#zones')
       && document.querySelector(`#zones .card[data-key="${key}"]`)) trips.delete(key);
   }
-  // Hand icons that already swell this frame, so several cards drawn at once swell an icon only once
-  const swelled = new Set<HTMLElement>();
-  // The zone tiles that cards land on this frame, with the number of cards and the time the first one arrives
-  const landings = new Map<HTMLElement, { cards: number; at: number }>();
-  let fromLibrary = 0;
-  /** How long until the last permanent being unmade in place is gone, so its row does not close up before then. */
-  let unmaking = 0;
-  for (const [key, move] of trips) {
-    const seen = seenFor(key, move.from);
-    const start = waiting.get(key)?.rect ?? seen?.rect ?? placeRect(move.from);
-    // A spell on the stack with no item yet is being paid for. It flies to the slot the stack keeps for it
-    const slot = move.to?.zone === 'Stack' ? awaitingSlot(key) : null;
-    if (slot) {
-      const to = restingRect(slot);
-      const copies = waiting.get(key)?.copies ?? drawnCopies(key);
-      hideCopies(copies);
-      waiting.set(key, { rect: to, ghost: null, since: Date.now(), from: start ?? undefined, copies });
-      if (start) {
-        fly(slot, start, FLIGHT_MS, 0);
-      }
-      continue;
-    }
-    // A stack item has its source card's key. So only a card that moved to the stack is looked for there, not a card whose ability is on it
-    const el = move.to?.zone === 'Stack' ? stackItemFor(key) ?? pileTopFor(key) : cardElement(key) ?? pileTopFor(key);
-    if (move.to?.zone === 'Stack' && !el) {
-      if (start) {
-        hold(key, start, seen ?? null);
-      }
-      continue;
-    }
-    // A card that moved away and straight back (a mulligan's shuffle and redraw) makes both trips
-    if (el && move.via && seen?.ghost) {
-      const away = tileImageRect(key) ?? placeRect(move.via);
-      if (move.from?.zone === 'Hand') leavingHand.push({ was: seen, target: away });
-      else if (away) sendTo(seen, away, 0.25);
-      const back = away ?? start;
-      if (back) {
-        if (move.via.zone === 'Library' && move.to?.zone === 'Hand') dealt.push({ el, start: back });
-        // A card that leaves and returns in one update flies out first and then back
-        else fly(el, back, FLIGHT_MS, away ? FLIGHT_MS : 0);
-      }
-      continue;
-    }
-    if (el) {
-      const drawn = move.from?.zone === 'Library' && move.to?.zone === 'Hand';
-      // A card put straight down from the hand, such as a land, has a short trip, so its flight is quicker
-      const ms = move.from?.zone === 'Hand' && move.to?.zone === 'Battlefield' ? PLAY_MS : FLIGHT_MS;
-      land(key);
-      // Flying a pile's top element would move the whole pile, so a copy of the joining card flies instead
-      const pile = el.closest<HTMLElement>('.slot[data-members]');
-      if (start && pile && (pile.dataset.members ?? '').split(',').length > 1) {
-        const to = restingRect(el);
-        openPile(el);
-        sendTo({ ...(seen ?? { ghost: el, size: { w: el.offsetWidth, h: el.offsetHeight } }), rect: start }, to, 1, 0, el, ms);
-        holdCount(el, ms);
-        continue;
-      }
-      if (start) {
-        if (drawn) dealt.push({ el, start });
-        else fly(el, start, ms, 0);
-      } else if (pile && (pile.dataset.members ?? '').split(',').length > 1) {
-        // A token joins a pile of the same tokens. A copy grows onto the pile while the pile opens
-        const to = restingRect(el);
-        openPile(el);
-        const copy = place(el, to, { w: el.offsetWidth, h: el.offsetHeight });
-        pop(copy);
-        copy.getAnimations()[0]?.finished.then(() => copy.remove(), () => copy.remove());
-        holdCount(el, POP_MS);
-      } else {
-        // A token, or any other card that appears from nowhere, grows into place instead of appearing at once
-        pop(el);
-      }
-      continue;
-    }
-    // A place not drawn card by card (a library, a graveyard tile, an opponent's hand) has no element, so a copy makes the trip
-    let ghost = waiting.get(key)?.ghost ?? seen?.ghost ?? null;
-    let was = waiting.get(key)?.ghost ? { rect: waiting.get(key)!.rect, ghost, size: seen?.size } : seen;
-    // Another player's hand is only an icon. So a card drawn into it makes no trip, and the icon swells once instead
-    const intoFan = move.from?.zone === 'Library' && move.to?.zone === 'Hand' ? handFanOf(move.to) : null;
-    if (!ghost && intoFan) {
-      if (!swelled.has(intoFan)) {
-        swelled.add(intoFan);
-        intoFan.animate([{ scale: '1' }, { scale: '1.28', offset: 0.35 }, { scale: '1' }], { duration: 480, easing: EASE });
-      }
-      land(key);
-      continue;
-    }
-    // The tile the card lands on swells when the card arrives, or at once when no flight to it is shown
-    const onto = landedTile(model, key, move.to);
-    let arrives = 0;
-    if (!ghost && start && move.from?.zone === 'Library') {
-      // The library shows no card to copy, so a card back in the owner's sleeve flies instead. Several cards start staggered
-      const target = tileImageRect(key) ?? placeRect(move.to);
-      if (target) {
-        arrives = FLIGHT_MS + fromLibrary * STAGGER_MS;
-        if (tileImageRect(key)) holdTile(key, fromLibrary * STAGGER_MS);
-        sendTo({ rect: start, ghost: cardBack(model, key) }, target, 1, fromLibrary++ * STAGGER_MS);
-      }
-    }
-    if (fizzled.has(key)) {
-      // A spell that failed breaks apart on the stack (stack.ts), so nothing flies. Its tile waits and then shows it
-      if (tileImageRect(key)) holdTile(key, FIZZLE_MS - FLIGHT_MS);
-      arrives = FIZZLE_MS;
-    } else if (!ghost && start && move.from?.zone !== 'Library' && (tileImageRect(key) ?? placeRect(move.to))) {
-      // A spell on the stack, a tile's top card and a card in a hand drawn as an icon have no element to copy, so one is made
-      ghost = standIn(model, key);
-      const h = start.height, w = Math.min(start.width, h * CARD_ASPECT);
-      was = { rect: start, ghost, size: { w, h } };
-    }
-    if (ghost && start && was) {
-      const tile = tileImageRect(key);
-      const target = tile ?? placeRect(move.to);
-      if (move.from?.zone === 'Hand') {
-        leavingHand.push({ was: { ...was, rect: start }, target, tile: !!tile, key, onto });
-        land(key);
-        continue;
-      } else {
-        // A destroyed or exiled permanent is unmade in place. The tile's picture of it stays hidden until it is gone
-        const leaving = move.from?.zone === 'Battlefield' && (move.to?.zone === 'Graveyard' || move.to?.zone === 'Exile')
-          ? unmake(ghost, start, was.size, !!was.tapped, move.to.zone) : 0;
-        // A card landing on a zone tile ends on the tile's picture, which stays hidden until the card arrives
-        if (tile) holdTile(key, leaving ? leaving - FLIGHT_MS : 0);
-        unmaking = Math.max(unmaking, leaving);
-        if (!leaving) sendTo({ ...was, rect: start }, target ?? start, tile ? 1 : target ? 0.25 : 0);
-        arrives = leaving || FLIGHT_MS;
-      }
-    }
-    swell(onto, arrives, landings);
-    land(key);
+}
+
+/** Chooses how one card makes its trip, from what the page draws at the end of it. */
+function animateTrip(frame: Frame, trip: Trip): void {
+  const { key, move, seen, start } = trip;
+  const toStack = move.to?.zone === 'Stack';
+  const slot = toStack ? awaitingSlot(key) : null;
+  if (slot) {
+    flyToSlot(slot, trip);
+    return;
   }
-  hideWaitingCopies();
+  // A stack item has its source card's key. So only a card that moved to the stack is looked for there, not a card whose ability is on it
+  const el = toStack ? stackItemFor(key) ?? pileTopFor(key) : cardElement(key) ?? pileTopFor(key);
+  if (toStack && !el) {
+    if (start) hold(key, start, seen ?? null);
+  } else if (el && move.via && seen?.ghost) {
+    flyAwayAndBack(frame, trip, el, seen, move.via);
+  } else if (el) {
+    flyToCard(frame, trip, el);
+  } else {
+    flyCopy(frame, trip);
+  }
+}
+
+/** A spell on the stack with no item yet is being paid for. It flies to the slot the stack keeps for it. */
+function flyToSlot(slot: HTMLElement, { key, start }: Trip): void {
+  const to = restingRect(slot);
+  const copies = waiting.get(key)?.copies ?? drawnCopies(key);
+  hideCopies(copies);
+  waiting.set(key, { rect: to, ghost: null, since: Date.now(), from: start ?? undefined, copies });
+  if (start) {
+    fly(slot, start, FLIGHT_MS, 0);
+  }
+}
+
+/** A card that moved away and straight back (a mulligan's shuffle and redraw) makes both trips. */
+function flyAwayAndBack(frame: Frame, { key, move, start }: Trip, el: HTMLElement, seen: Snapshot, via: Place): void {
+  const away = tileImageRect(key) ?? placeRect(via);
+  if (move.from?.zone === 'Hand') frame.leavingHand.push({ was: seen, target: away });
+  else if (away) sendTo(seen, away, 0.25);
+  const back = away ?? start;
+  if (back) {
+    if (via.zone === 'Library' && move.to?.zone === 'Hand') frame.dealt.push({ el, start: back });
+    // A card that leaves and returns in one update flies out first and then back
+    else fly(el, back, FLIGHT_MS, away ? FLIGHT_MS : 0);
+  }
+}
+
+/** Moves a card to the element drawn for it, which is a pile's top card if the card joined a pile. */
+function flyToCard(frame: Frame, { key, move, seen, start }: Trip, el: HTMLElement): void {
+  const drawn = move.from?.zone === 'Library' && move.to?.zone === 'Hand';
+  // A card put straight down from the hand, such as a land, has a short trip, so its flight is quicker
+  const ms = move.from?.zone === 'Hand' && move.to?.zone === 'Battlefield' ? PLAY_MS : FLIGHT_MS;
+  land(key);
+  const inPile = (el.closest<HTMLElement>('.slot[data-members]')?.dataset.members ?? '').split(',').length > 1;
+  if (start && inPile) {
+    // Flying a pile's top element would move the whole pile, so a copy of the joining card flies instead
+    const to = restingRect(el);
+    openPile(el);
+    sendTo({ ...(seen ?? { ghost: el, size: { w: el.offsetWidth, h: el.offsetHeight } }), rect: start }, to, 1, 0, el, ms);
+    holdCount(el, ms);
+  } else if (start) {
+    if (drawn) frame.dealt.push({ el, start });
+    else fly(el, start, ms, 0);
+  } else if (inPile) {
+    // A token joins a pile of the same tokens. A copy grows onto the pile while the pile opens
+    const to = restingRect(el);
+    openPile(el);
+    const copy = place(el, to, { w: el.offsetWidth, h: el.offsetHeight });
+    pop(copy);
+    copy.getAnimations()[0]?.finished.then(() => copy.remove(), () => copy.remove());
+    holdCount(el, POP_MS);
+  } else {
+    // A token, or any other card that appears from nowhere, grows into place instead of appearing at once
+    pop(el);
+  }
+}
+
+/** A place not drawn card by card (a library, a graveyard tile, an opponent's hand) has no element, so a copy makes the trip. */
+function flyCopy(frame: Frame, { key, move, seen, start }: Trip): void {
+  let ghost = waiting.get(key)?.ghost ?? seen?.ghost ?? null;
+  let was = waiting.get(key)?.ghost ? { rect: waiting.get(key)!.rect, ghost, size: seen?.size } : seen;
+  // Another player's hand is only an icon. So a card drawn into it makes no trip, and the icon swells once instead
+  const intoFan = move.from?.zone === 'Library' && move.to?.zone === 'Hand' ? handFanOf(move.to) : null;
+  if (!ghost && intoFan) {
+    if (!frame.swelled.has(intoFan)) {
+      frame.swelled.add(intoFan);
+      intoFan.animate([{ scale: '1' }, { scale: '1.28', offset: 0.35 }, { scale: '1' }], { duration: 480, easing: EASE });
+    }
+    land(key);
+    return;
+  }
+  // The tile the card lands on swells when the card arrives, or at once when no flight to it is shown
+  const onto = landedTile(frame.model, key, move.to);
+  let arrives = 0;
+  if (!ghost && start && move.from?.zone === 'Library') {
+    // The library shows no card to copy, so a card back in the owner's sleeve flies instead. Several cards start staggered
+    const target = tileImageRect(key) ?? placeRect(move.to);
+    if (target) {
+      arrives = FLIGHT_MS + frame.fromLibrary * STAGGER_MS;
+      if (tileImageRect(key)) holdTile(key, frame.fromLibrary * STAGGER_MS);
+      sendTo({ rect: start, ghost: cardBack(frame.model, key) }, target, 1, frame.fromLibrary++ * STAGGER_MS);
+    }
+  }
+  if (fizzled.has(key)) {
+    // A spell that failed breaks apart on the stack (stack.ts), so nothing flies. Its tile waits and then shows it
+    if (tileImageRect(key)) holdTile(key, FIZZLE_MS - FLIGHT_MS);
+    arrives = FIZZLE_MS;
+  } else if (!ghost && start && move.from?.zone !== 'Library' && (tileImageRect(key) ?? placeRect(move.to))) {
+    // A spell on the stack, a tile's top card and a card in a hand drawn as an icon have no element to copy, so one is made
+    ghost = standIn(frame.model, key);
+    const h = start.height, w = Math.min(start.width, h * CARD_ASPECT);
+    was = { rect: start, ghost, size: { w, h } };
+  }
+  if (ghost && start && was) {
+    const tile = tileImageRect(key);
+    const target = tile ?? placeRect(move.to);
+    if (move.from?.zone === 'Hand') {
+      frame.leavingHand.push({ was: { ...was, rect: start }, target, tile: !!tile, key, onto });
+      land(key);
+      return;
+    } else {
+      // A destroyed or exiled permanent is unmade in place. The tile's picture of it stays hidden until it is gone
+      const leaving = move.from?.zone === 'Battlefield' && (move.to?.zone === 'Graveyard' || move.to?.zone === 'Exile')
+        ? unmake(ghost, start, was.size, !!was.tapped, move.to.zone) : 0;
+      // A card landing on a zone tile ends on the tile's picture, which stays hidden until the card arrives
+      if (tile) holdTile(key, leaving ? leaving - FLIGHT_MS : 0);
+      frame.unmaking = Math.max(frame.unmaking, leaving);
+      if (!leaving) sendTo({ ...was, rect: start }, target ?? start, tile ? 1 : target ? 0.25 : 0);
+      arrives = leaving || FLIGHT_MS;
+    }
+  }
+  swell(onto, arrives, frame.landings);
+  land(key);
+}
+
+/** The opening hand is drawn while who goes first is shown, so its cards wait hidden (board.css) and are dealt after that. */
+function holdOpeningHand({ dealt }: Frame): void {
   if (document.getElementById('match')?.classList.contains('starting')) {
-    // The opening hand is drawn while who goes first is shown, so its cards wait hidden (board.css). Their art is decoded meanwhile
     for (const { el, start } of dealt.splice(0)) {
       heldDeal.push({ key: el.dataset.key ?? '', start });
+      // Their art is decoded while they wait
       el.querySelector<HTMLImageElement>(':scope > img')?.decode().catch(() => { });
     }
   } else {
@@ -390,6 +315,10 @@ export function animateCardMoves(model: Model, events: readonly GameEvent[]): vo
       if (el?.closest('#hand, .mate-hand')) dealt.push({ el, start });
     }
   }
+}
+
+/** Deals the cards drawn this frame and sends off the ones that left a hand, each one after another. */
+function animateHands({ dealt, leavingHand, landings }: Frame): void {
   // In a mulligan the old hand leaves before the first new card starts. Both hands move faster
   const swap = dealt.length > 0 && leavingHand.length > 0;
   const ms = swap ? SWAP_MS : FLIGHT_MS;
@@ -406,23 +335,12 @@ export function animateCardMoves(model: Model, events: readonly GameEvent[]): vo
     if (tile) holdTile(key, i * apart);
     sendTo(was, target ?? was.rect, tile ? 1 : target ? 0.25 : 0, i * apart, undefined, ms);
   });
-  holdCounts(landings);
-  fizzled.clear();
-  // A library shuffled twice in one update riffles once
-  for (const player of new Set(events.flatMap(e => e.kind === 'shuffled' ? [e.player.ref] : []))) riffle(player);
-  // A cancelled cast that flew back from beside the stack has travelled, so it does not also fly out of its zone's tile
-  const travelled = new Set([...trips.keys(), ...settleWaiting(!!model.prompt?.paying)]);
-  arriveElsewhere(travelled);
-  shiftBoard(travelled, unmaking);
-  shiftHand(travelled);
-  shiftZones(travelled);
-  layOutPiles();
 }
 
 /** Slides cards that changed place on the battlefield without a game event. It waits until any card being unmade there is gone. */
 function shiftBoard(travelled: Set<string>, wait: number): void {
   // Only a change in what the rows hold slides cards. Otherwise a resize would make every card on the table slide
-  if (boardShape() === lastShape) {
+  if (!boardChanged()) {
     return;
   }
   // A card folded into a pile slides onto the pile's top card. The pile is drawn in its old shape and then opens
@@ -432,7 +350,7 @@ function shiftBoard(travelled: Set<string>, wait: number): void {
     const topKey = top.dataset.key as string;
     for (const key of keys) {
       const was = seenAt(top, key);
-      if (was && ownPlace.has(key) && key !== topKey && !travelled.has(key) && !intoHint.has(key)) {
+      if (was && hadOwnPlace(key) && key !== topKey && !travelled.has(key) && !intoHint.has(key)) {
         joining.push({ was, top });
       }
     }
@@ -462,7 +380,7 @@ function apart(a: DOMRect, b: DOMRect): boolean {
 
 /** Cards left in an open zone, such as after one is picked in a search, slide into the gap instead of jumping. */
 function shiftZones(travelled: Set<string>): void {
-  if (zonesShape() === lastZones) {
+  if (!zonesChanged()) {
     return;
   }
   slide(document.querySelectorAll<HTMLElement>(ZONE_CARDS), travelled);
@@ -470,7 +388,7 @@ function shiftZones(travelled: Set<string>): void {
 
 /** Cards staying in the hand slide to their new places when the hand's order changes around them. */
 function shiftHand(travelled: Set<string>): void {
-  if (handShape() === lastHand) {
+  if (!handChanged()) {
     return;
   }
   slide(document.querySelectorAll<HTMLElement>(HAND_CARDS), travelled);
@@ -491,7 +409,7 @@ function slide(cards: Iterable<HTMLElement>, travelled: Set<string>, duration = 
     const dy = was.laid.y + (carried?.y ?? 0) - laid.y;
     if (Math.abs(dx) + Math.abs(dy) > 2) {
       // During the slide the card measures near its old place, so its resting place is stored for any later flight
-      resting.set(key, restingRect(el));
+      setRestingRect(key, restingRect(el));
       // Animate translate, because animating transform would override the transition that rotates a card as it taps
       el.animate([{ translate: `${dx}px ${dy}px` }, { translate: '0px 0px' }],
         { duration, delay, easing: EASE, composite: 'add', fill: 'backwards' });
@@ -515,8 +433,8 @@ function morph(el: HTMLElement, wasTapped: boolean, oldSize: { w: number; h: num
 }
 
 /** A card playable from another zone joins the hand strip without a move event. So it flies out of that zone's tile. */
-function arriveElsewhere(travelled: Set<string>): void {
-  if (!lastSeen.size) {
+function arriveElsewhere(model: Model, travelled: Set<string>): void {
+  if (!anythingSeen()) {
     return;
   }
   for (const el of document.querySelectorAll<HTMLElement>('#hand .card.elsewhere[data-key]')) {
@@ -525,23 +443,14 @@ function arriveElsewhere(travelled: Set<string>): void {
     if (travelled.has(key) || was?.ghost?.closest('#hand')) {
       continue;
     }
-    const tile = moveSeen.get(key)?.rect
-      ?? document.querySelector('#me .zone-tile[data-zone="' + el.dataset.from + '"]')?.getBoundingClientRect();
+    // The card can be in another player's zone, which is always its owner's
+    const owner = (model.objects.get(Number(key)) as CardView | undefined)?.Owner?.ref;
+    const tile = seenAnywhere(key)?.rect
+      ?? document.querySelector(`.seat[data-player="${owner}"] .zone-tile[data-zone="${el.dataset.from}"]`)?.getBoundingClientRect();
     if (tile?.width) {
       fly(el, tile, FLIGHT_MS, 0);
     }
   }
-}
-
-/** Where the page layout puts an element's centre. Offsets ignore every transform, but a bounding box does not. */
-function laidCentre(el: HTMLElement): { x: number; y: number } {
-  let x = el.offsetWidth / 2;
-  let y = el.offsetHeight / 2;
-  for (let at: HTMLElement | null = el; at; at = at.offsetParent as HTMLElement | null) {
-    x += at.offsetLeft - (at.offsetParent?.scrollLeft ?? 0);
-    y += at.offsetTop - (at.offsetParent?.scrollTop ?? 0);
-  }
-  return { x, y };
 }
 
 /** A card's trip this frame: where it started, where it ended, and the zone where it turned back if it came back. */
@@ -623,7 +532,7 @@ function layOutPiles(): void {
     }
   }
   for (const [key, into] of intoHint) {
-    const was = moveSeen.get(key);
+    const was = seenAnywhere(key);
     if (was?.ghost && !cardElement(key)) {
       sendTo(was, into, 1);
     }
@@ -632,11 +541,7 @@ function layOutPiles(): void {
   intoHint.clear();
 }
 
-const CARDS = '#me .card[data-key], #opponent .card[data-key], #hand .card[data-key], #zones .card[data-key]';
 const BOARD_CARDS = '#me .battlefield .card[data-key], #opponent .battlefield .card[data-key]';
-const HAND_CARDS = '#hand .card[data-key]';
-const ZONE_CARDS = '#zones .card[data-key]';
-const stackItems = () => [...document.querySelectorAll<HTMLElement>('#stack .stack-item:not(.awaiting)')];
 const awaitingSlot = (key: string) =>
   document.querySelector<HTMLElement>(`#stack .stack-item.awaiting img[data-key="${key}"]`)?.parentElement ?? null;
 
@@ -850,119 +755,6 @@ function placeRect(place: Place | undefined): DOMRect | null {
   }
 }
 
-/** The keys of the cards a pile holds behind its top card. They have no element, but they have not moved. */
-let covered = new Set<string>();
-/** The cards drawn last frame with their own element, not folded into a pile. */
-const ownPlace = new Set<string>();
-
-function notePiles(): void {
-  covered = new Set();
-  for (const { keys, top } of pileSlots()) {
-    for (const key of keys) {
-      if (key !== top.dataset.key) {
-        covered.add(key);
-      }
-    }
-  }
-}
-
-function pileSlots(): { keys: string[]; top: HTMLElement }[] {
-  const out: { keys: string[]; top: HTMLElement }[] = [];
-  for (const slot of document.querySelectorAll<HTMLElement>('.slot[data-members]')) {
-    const top = slot.querySelector<HTMLElement>(':scope > .card:last-child');
-    if (top) {
-      out.push({ keys: (slot.dataset.members ?? '').split(','), top });
-    }
-  }
-  return out;
-}
-
-/** The battlefields' slots in order, each with its cards. The result changes only when what a row holds changes. */
-function boardShape(): string {
-  // A zone that switches between one line and two moves its cards as much as a card arriving or leaving
-  const lines = [...document.querySelectorAll<HTMLElement>('.battlefield .group')].map(g => g.dataset.lines ?? '').join('');
-  return lines + '#' + [...document.querySelectorAll<HTMLElement>('#me .battlefield .slot, #opponent .battlefield .slot')]
-    .map(slot => `${slot.dataset.members ?? ''}:${[...slot.querySelectorAll<HTMLElement>('.card')].map(c => c.dataset.key).join('+')}`)
-    .join('|');
-}
-
-const handShape = () => [...document.querySelectorAll<HTMLElement>(HAND_CARDS)].map(c => c.dataset.key).join(',');
-
-let lastShape = '';
-let lastHand = '';
-let lastZones = '';
-const zonesShape = () => [...document.querySelectorAll<HTMLElement>(ZONE_CARDS)].map(c => c.dataset.key).join(',');
-
-/** Where a hovered hand card rests. It is computed from the resting transform (hand.css), because setting that transform would cut the hover rise short. */
-function unhovered(el: HTMLElement): DOMRect {
-  const style = getComputedStyle(el);
-  const [ox, oy] = style.transformOrigin.split(' ').map(parseFloat);
-  const w = el.offsetWidth, h = el.offsetHeight;
-  // The box that holds the card's corners under a transform, measured from its transform origin
-  const reach = (m: DOMMatrix) => {
-    const corners = [[0, 0], [w, 0], [0, h], [w, h]].map(([x, y]) => m.transformPoint(new DOMPoint(x - ox, y - oy)));
-    const xs = corners.map(p => p.x), ys = corners.map(p => p.y);
-    return { left: Math.min(...xs), top: Math.min(...ys), right: Math.max(...xs), bottom: Math.max(...ys) };
-  };
-  const now = reach(new DOMMatrix(style.transform === 'none' ? undefined : style.transform));
-  const rect = el.getBoundingClientRect();
-  const drop = parseFloat(el.style.getPropertyValue('--drop')) || 0;
-  const tilt = parseFloat(el.style.getPropertyValue('--tilt')) || 0;
-  const rest = reach(new DOMMatrix().translate(0, drop).rotate(tilt));
-  const x = rect.left - now.left, y = rect.top - now.top;
-  return new DOMRect(x + rest.left, y + rest.top, rest.right - rest.left, rest.bottom - rest.top);
-}
-
-/** Records where every card is now, for the moves in the next frame. */
-function note(): void {
-  lastShape = boardShape();
-  lastHand = handShape();
-  lastZones = zonesShape();
-  lastSeen.clear();
-  moveSeen.clear();
-  ownPlace.clear();
-  for (const el of document.querySelectorAll<HTMLElement>(CARDS)) {
-    // Store the element itself. An element that leaves the page is never reused, so it keeps this frame's look for a ghost
-    const rest = el.matches('#hand .card:hover') ? unhovered(el) : restingRect(el);
-    const now = moving(el) ? el.getBoundingClientRect() : rest;
-    const key = el.dataset.key as string;
-    const snapshot: Snapshot = {
-      rect: rest, ghost: el, laid: laidCentre(el), size: { w: el.offsetWidth, h: el.offsetHeight }, tapped: el.classList.contains('tapped'),
-      drift: { x: now.left + now.width / 2 - (rest.left + rest.width / 2), y: now.top + now.height / 2 - (rest.top + rest.height / 2) },
-    };
-    lastSeen.set(seenKey(regionOf(el), key), snapshot);
-    // The last element in document order represents the card for moves, as before. The places the move starts from override this
-    moveSeen.set(key, snapshot);
-    ownPlace.add(key);
-  }
-  for (const el of stackItems()) {
-    const key = el.querySelector('img')?.dataset.key;
-    if (key && !moveSeen.has(key)) {
-      moveSeen.set(key, { rect: el.getBoundingClientRect(), ghost: null });
-    }
-  }
-  // The top card of a zone tile, such as a commander in its tile, starts from its picture there
-  for (const img of document.querySelectorAll<HTMLElement>('.zone-tile img[data-key]:not([hidden])')) {
-    const key = img.dataset.key as string;
-    const rect = img.getBoundingClientRect();
-    if (key && rect.width && !moveSeen.has(key)) {
-      moveSeen.set(key, { rect, ghost: null });
-    }
-  }
-  // A copy folded into a pile is at the pile's top card, so if it leaves, it leaves from there
-  for (const { keys, top } of pileSlots()) {
-    const topKey = top.dataset.key as string;
-    const shown = seenIn(regionOf(top), topKey) ?? moveSeen.get(topKey);
-    for (const key of keys) {
-      if (shown && covered.has(key)) {
-        const copy = { ...shown };
-        lastSeen.set(seenKey(regionOf(top), key), copy);
-        moveSeen.set(key, copy);
-      }
-    }
-  }
-}
-
 // A spell waits beside the stack, where it is about to go, instead of over the cards on the table
 function waitingSpot(rect: DOMRect): DOMRect {
   const stack = document.getElementById('stack');
@@ -1045,7 +837,7 @@ function fly(el: HTMLElement, from: DOMRect, duration: number, delay: number): v
     return;
   }
   if (el.dataset.key) {
-    resting.set(el.dataset.key, to);
+    setRestingRect(el.dataset.key, to);
   }
   const scale = from.width / to.width;
   const start = { translate: shiftTo(el, scale, from), scale: String(scale) };
