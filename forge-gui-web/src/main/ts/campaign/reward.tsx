@@ -9,8 +9,7 @@ import type { ChaosWheelOutcome, RewardStep } from '../protocol';
 import { t, formatNumber } from '../text';
 import { byId } from '../dom';
 import { Backdrop } from '../dialog';
-import { boundKeys } from '../settings';
-import { keyName } from '../keys';
+import { useOkKey } from '../hooks';
 import { flyShards, type RevealProps } from './campaign';
 
 export const wheelLabels = (): Record<ChaosWheelOutcome, string> => ({
@@ -78,24 +77,6 @@ export function Reveal({ reward, onOwed, done }: RevealProps) {
       {zoom && <div class="backdrop camp-zoom-layer" onClick={e => { e.stopPropagation(); setZoom(null); }}><img class="camp-zoom" alt="" src={imageUrl(zoom)} /></div>}
     </Backdrop>
   );
-}
-
-/** Runs the step's default button when the OK key is pressed, as the wheel's spin does. null turns the key off. */
-function useOkKey(run: (() => void) | null): string {
-  const key = boundKeys().ok;
-  useEffect(() => {
-    if (!run) return;
-    const onKey = (e: KeyboardEvent) => {
-      // A held key would run through every step. A zoomed card takes the key first
-      if (e.key !== key || e.repeat || e.ctrlKey || e.altKey || e.metaKey || e.target instanceof HTMLInputElement || document.querySelector('.camp-zoom-layer')) return;
-      // Space would also press a focused button, so the button is not pressed twice
-      e.preventDefault();
-      run();
-    };
-    addEventListener('keydown', onKey);
-    return () => removeEventListener('keydown', onKey);
-  }, [run, key]);
-  return keyName(key);
 }
 
 /** One of the wheel's simple outcomes, or a notice, shown as a small dialog with one layout. */

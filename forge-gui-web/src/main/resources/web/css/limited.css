@@ -259,7 +259,7 @@ button.outline:hover { background: var(--accent-soft); }
 .ty-moment-stage h1 { margin: 0; font-size: 34px; animation: ty-rise .5s .75s ease-out both; }
 .ty-moment-stage p { margin: 0; color: var(--muted); animation: ty-rise .5s .9s ease-out both; }
 @keyframes ty-rise { from { opacity: 0; translate: 0 10px; } }
-.ty-moment-skip { position: absolute; bottom: 28px; left: 50%; translate: -50% 0; color: var(--faint); font-size: 12px; }
+.ty-moment-go { position: absolute; bottom: 28px; left: 50%; translate: -50% 0; }
 .ty-moment-stage > .win-rays { top: 66px; width: 520px; }
 .ty-motes { position: absolute; left: 50%; top: 50%; pointer-events: none; }
 .ty-moment-stage > .ty-motes { top: 66px; }

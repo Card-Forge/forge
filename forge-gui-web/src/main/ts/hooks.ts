@@ -2,6 +2,8 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { RefObject } from 'preact';
+import { keyName } from './keys';
+import { boundKeys } from './settings';
 
 /** The value after it has stopped changing for ms. A long list costs a request per row, so a search waits for a pause in typing. */
 export function useDebounced<T>(value: T, ms = 200): T {
@@ -33,6 +35,24 @@ export function useDismiss(open: boolean, root: RefObject<HTMLElement>, close: (
       document.removeEventListener('keydown', escape, inDialog);
     };
   }, [open]);
+}
+
+/** Runs a window's default button when the OK key is pressed, as the wheel's spin does. null turns the key off. */
+export function useOkKey(run: (() => void) | null): string {
+  const key = boundKeys().ok;
+  useEffect(() => {
+    if (!run) return;
+    const onKey = (e: KeyboardEvent) => {
+      // A held key would run through every step. A zoomed card takes the key first
+      if (e.key !== key || e.repeat || e.ctrlKey || e.altKey || e.metaKey || e.target instanceof HTMLInputElement || document.querySelector('.camp-zoom-layer')) return;
+      // Space would also press a focused button, so the button is not pressed twice
+      e.preventDefault();
+      run();
+    };
+    addEventListener('keydown', onKey);
+    return () => removeEventListener('keydown', onKey);
+  }, [run, key]);
+  return keyName(key);
 }
 
 /** A two-press button for actions that cannot be undone. The first press arms it and changes its label. The second press runs act. */

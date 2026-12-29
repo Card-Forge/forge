@@ -56,7 +56,7 @@
   body:has(#match:not([hidden])):not(:has(:is(input, textarea):focus)) #turn-upright { display: grid; place-items: center; position: fixed; inset: 0; z-index: 99; padding: 24px; text-align: center; background: var(--bg-deep); font-size: 18px; }
 }
 @media (hover: none) {
-  .zone-answer kbd, .dialog .actions kbd, .word-foot kbd, .word-keys, .camp-reveal-foot kbd { display: none; }
+  .zone-answer kbd, .dialog .actions kbd, .word-foot kbd, .word-keys, .camp-reveal-foot kbd, .ty-moment kbd { display: none; }
 }
 .picks-toggle { flex: 1; display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0; border: 0; background: none; color: var(--text); font-size: 15px; font-weight: 700; text-align: left; }
 .picks-toggle .caret { margin-left: auto; color: var(--muted); font-size: 13px; }
