@@ -189,6 +189,17 @@ button.outline:hover { background: var(--accent-soft); }
 .tiles.ty-tiles { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); }
 .tourney-setup .tiles .hint { margin: 2px 0 0; color: var(--faint); font-size: 12px; }
 .ev-line.ty-underway { color: var(--accent-2); font-weight: 600; }
+/* A saved tournament's card has a band over it: the round of a running one, or how a finished one ended */
+.ev.ty-save { grid-template-rows: auto auto 1fr auto; }
+.ty-save-band { display: flex; align-items: center; justify-content: space-between; gap: 9px; min-height: 49px; padding: 7px 10px 7px 18px; border-radius: 11px 11px 0 0; border-bottom: 1px solid var(--line); font-size: 15px; font-weight: 700; }
+.ty-save.active .ty-save-band { background: var(--surface-3); }
+.ty-save-band span { display: grid; place-items: center; min-width: 46px; height: 34px; padding: 0 8px; border: 1px solid var(--line-bright); border-radius: 8px; font-variant-numeric: tabular-nums; }
+.ty-save-band span:has(svg) { border-color: var(--text); }
+.ty-save-band svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.ty-save-rounds { display: flex; gap: 4px; margin: 1px 0; }
+.ty-save-rounds i { flex: 1; max-width: 48px; height: 5px; border-radius: 3px; background: var(--line); }
+.ty-save-rounds .done { background: var(--text); }
+.ty-save-rounds .now { background: none; border: 1px solid var(--text); }
 
 .tourney { display: grid; gap: 16px; }
 .ty-title { display: flex; align-items: center; gap: 16px; }
