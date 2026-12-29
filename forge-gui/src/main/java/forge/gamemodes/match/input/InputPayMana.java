@@ -213,6 +213,7 @@ public abstract class InputPayMana extends InputSyncronizedBase {
         if (player.getManaPool().tryPayCostWithColor(colorCode, saPaidFor, manaCost, saPaidFor.getPayingMana())) {
             // Record paying mana from pool here
             getController().macros().addRememberedAction(new PayManaFromPoolAction(colorCode));
+            invalidateAutoPayManaSources();
             showMessage();
         }
     }
@@ -366,10 +367,8 @@ public abstract class InputPayMana extends InputSyncronizedBase {
                     if (restrictionsMet && !player.getController().isFullControl(FullControlFlag.NoPaymentFromManaAbility)) {
                         player.getManaPool().payManaFromAbility(saPaidFor, manaCost, chosen);
                     }
-                    if (!restrictionsMet || chosen.getPayCosts().hasManaCost()) {
-                        // force refresh in case too much mana got spent
-                        invalidateAutoPayManaSources();
-                    }
+                    // what Auto can still pay depends on what was tapped by hand
+                    invalidateAutoPayManaSources();
                 }
             } finally {
                 // Need to call this to unlock, and to set the buttons if a render was skipped while busy
