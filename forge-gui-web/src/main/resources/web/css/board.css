@@ -117,6 +117,7 @@ html[data-motion="reduced"] #opponent.tabbed > .seat > * { animation: none; }
 #match.quads { grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr); grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) var(--side-w); grid-template-areas: "q1 q2 side" "phase phase side" "me q3 side"; }
 #match.quads[data-opponents="2"] { grid-template-areas: "q1 q2 side" "phase phase side" "me me side"; }
 #match.quads.side-folded { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "q1 q2" "phase phase" "me q3"; }
+#match.quads.side-folded[data-opponents="2"] { grid-template-areas: "q1 q2" "phase phase" "me me"; }
 #match.quads #hand { grid-area: me; }
 #match.many.quads #me { margin-bottom: 0; }
 #match.quads #opponent { display: contents; }
