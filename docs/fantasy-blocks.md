@@ -2,9 +2,9 @@
 
 You can define your own dream block for sealed deck games by choosing the exact sets you want to include in the game - and even easily spice up your sealed deck experience with special booster packs that generate cards based on several different sets, the full cardpool or your customized cube.
 
-To do this, you need to modify your "fantasyblocks.txt" file with your text editor of choice. You will find the file in the res/blockdata folder. Notice that there is also a "blocks.txt" file in this folder - it contains the predefined official MtG blocks (better leave it alone). The "fantasyblocks.txt" file currently includes some sample blocks we have built. You can delete them all, replace them with your own blocks, or just add new blocks after them. You can have as many fantasy blocks as you like - just remember to increment the index number every time you add a new one!
+To do this, create a text file called "fantasyblocks.txt" in the `custom/blockdata` folder of your Forge user directory. You may need to create this folder yourself. The user directory is `%appdata%/Forge/` on Windows, `~/Library/Application Support/Forge/` on macOS and `~/.forge/` on Linux, unless you have changed it. Your blocks are added to the sample blocks that come with Forge, which are in the "fantasyblocks.txt" file in the res/blockdata folder of the Forge installation. A block with the same name as a sample block replaces it. Notice that there is also a "blocks.txt" file in the res/blockdata folder - it contains the predefined official MtG blocks (better leave it alone). You can still edit the file in res/blockdata instead, but an update can overwrite your changes. You can have as many fantasy blocks as you like - just remember to increment the index number every time you add a new one!
 
-When you are finished, just save the fantasyblocks.txt file and relaunch Forge. If have made errors when editing the fantasyblocks.txt file, you may get error messages in your block now and Forge may fail to launch. (If this happens, check your logfile to see what went wrong.)
+When you are finished, just save the fantasyblocks.txt file and relaunch Forge. If have made errors when editing the fantasyblocks.txt file, Forge ignores the whole file in your user directory. (If your blocks are missing, check your logfile to see what went wrong.)
 
 # What is a block file made of?
 
@@ -44,7 +44,7 @@ The main difference lies in the values that a Meta(x) parameter can have. First 
 `Meta1:CUBE/ArabianExtended/ARAB`
 
 A MetaSet always needs 3 values, separated with slashes. The first value is the MetaSet type, in this case, a CUBE. The first value must be CUBE, FULL, or META. Any other value will cause an error.
-The other two values are data and display name (they behave differently for the different MetaSet types). For a cube, the second value must be the cube name. If Forge cannot find this cube (defined in res/sealed/), it will give you an error when you try to choose this block. The last name is simply a visual name that is displayed when you choose the set distribution for you sealed deck game. For a cube, a "*C:" prefix is always automatically appended.
+The other two values are data and display name (they behave differently for the different MetaSet types). For a cube, the second value must be the cube name. If Forge cannot find this cube (defined in `custom/sealed` in your user directory, or in res/sealed/), it will give you an error when you try to choose this block. The last name is simply a visual name that is displayed when you choose the set distribution for you sealed deck game. For a cube, a "*C:" prefix is always automatically appended.
 
 Next we have:
 

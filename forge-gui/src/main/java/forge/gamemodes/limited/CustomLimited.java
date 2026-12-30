@@ -26,6 +26,7 @@ import forge.item.PaperCard;
 import forge.item.SealedTemplate;
 import forge.model.FModel;
 import forge.util.FileSection;
+import forge.util.FileUtil;
 import forge.util.ItemPool;
 import forge.util.TextUtil;
 import forge.util.storage.IStorage;
@@ -33,8 +34,13 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.ImmutablePair;
 import org.apache.commons.lang3.tuple.Pair;
 
+import java.io.File;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * <p>
@@ -92,6 +98,37 @@ public class CustomLimited extends DeckBase {
     @Override
     public String getItemType() {
         return "Limited deck";
+    }
+
+    /**
+     * Reads every definition in the game's folder and the user's. A user definition replaces a stock one of the same name.
+     */
+    public static List<CustomLimited> loadAll(final File directory, final File userDirectory, final String extension, final IStorage<Deck> cubes) {
+        if (!directory.isDirectory()) {
+            throw new RuntimeException("CustomLimited : folder not found -- folder is " + directory.getAbsolutePath());
+        }
+        final List<CustomLimited> custom = loadFolder(userDirectory, extension, cubes);
+        final Set<String> customNames = custom.stream().map(CustomLimited::getName).collect(Collectors.toSet());
+        final List<CustomLimited> result = loadFolder(directory, extension, cubes);
+        result.removeIf(c -> customNames.contains(c.getName()));
+        result.addAll(custom);
+        return result;
+    }
+
+    private static List<CustomLimited> loadFolder(final File directory, final String extension, final IStorage<Deck> cubes) {
+        final File[] files = directory.listFiles((dir, name) -> name.endsWith(extension));
+        if (files == null) {
+            return new ArrayList<>();
+        }
+        return Arrays.stream(files).parallel().map(file -> {
+            try {
+                return parse(FileUtil.readFile(file), cubes);
+            } catch (final RuntimeException ex) {
+                System.err.println("Could not load " + file.getPath());
+                ex.printStackTrace();
+                return null;
+            }
+        }).filter(Objects::nonNull).collect(Collectors.toCollection(ArrayList::new));
     }
 
     /**
