@@ -23,7 +23,7 @@ import forge.item.InventoryItem;
 import forge.localinstance.properties.ForgeConstants;
 
 public class Puzzle extends GameState implements InventoryItem, Comparable<Puzzle> {
-    String name;
+    String name = "Unnamed Puzzle";
     String filename;
     String goal;
     String url;
@@ -79,7 +79,6 @@ public class Puzzle extends GameState implements InventoryItem, Comparable<Puzzl
     public String getGoalDescription() {
         StringBuilder desc = new StringBuilder();
 
-        String name = this.name == null ? "Unnamed Puzzle" : this.name;
         String goal = this.goal == null ? "(Unspecified)" : this.goal;
         String diff = this.difficulty == null ? "(Unspecified)" : this.difficulty;
 

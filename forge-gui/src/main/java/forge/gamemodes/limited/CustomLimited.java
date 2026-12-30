@@ -163,11 +163,14 @@ public class CustomLimited extends DeckBase {
             cd.cardPool = ItemPool.createFrom(FModel.getMagicDb().getCommonCards().getUniqueCards(), PaperCard.class);
         } else {
             // Include conspiracy cards (e.g. Backup Plan) in the draft pool alongside regular cards
-            CardPool pool = new CardPool(deckCube.getMain());
-            if (deckCube.has(DeckSection.Conspiracy)) {
-                pool.addAll(deckCube.get(DeckSection.Conspiracy));
+            // A deck reads its cards on first use, and definitions loading in parallel can share a cube
+            synchronized (deckCube) {
+                CardPool pool = new CardPool(deckCube.getMain());
+                if (deckCube.has(DeckSection.Conspiracy)) {
+                    pool.addAll(deckCube.get(DeckSection.Conspiracy));
+                }
+                cd.cardPool = pool;
             }
-            cd.cardPool = pool;
         }
 
         return cd;

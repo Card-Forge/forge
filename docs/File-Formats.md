@@ -15,7 +15,7 @@ Your own versions of these go in the `custom` folder of your Forge user director
 - Chaos draft themes - custom/blockdata/chaosdraftthemes.txt
 - Puzzle - custom/puzzle/*.pzl
 
-One with the same name as an original replaces it. For puzzles, the file name has to match.
+One with the same name as an original replaces it. For puzzles, the file name has to match, and for chaos draft themes, the tag.
 
 All formats:
 
