@@ -2077,7 +2077,7 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
 
     @Override
     public void notifyOfValue(final SpellAbility sa, final GameObject realtedTarget, final String value) {
-        if (sa == null || !sa.isManaAbility()) {
+        if (sa == null || !sa.getRootAbility().isManaAbility()) {
             getGame().getUndoManager().barrier("Information revealed");
         }
         yieldController.maybeInterruptOnReveal();
