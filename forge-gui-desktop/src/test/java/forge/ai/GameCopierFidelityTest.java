@@ -1054,6 +1054,37 @@ public class GameCopierFidelityTest extends AITest {
     }
 
     @Test
+    public void anEquipActivatedAtAReducedCostIsOnTheStackInTheCopy() {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        final Card bears = addCard("Grizzly Bears", ai);
+        final Card sword = addCard("Sword of Feast and Famine", ai);
+        SpellAbility equip = null;
+        for (final SpellAbility sa : sword.getSpellAbilities()) {
+            if (sa.getApi() == forge.game.ability.ApiType.Attach) {
+                equip = sa;
+            }
+        }
+        AssertJUnit.assertNotNull("setup: the Sword has its equip ability", equip);
+        // as the game activates it when a cost reduction applies: the ability is the card's, its cost is {0}
+        final SpellAbility activated = equip.copy(sword, ai, false);
+        activated.setPayCosts(new forge.game.cost.Cost("0", true));
+        activated.setDescription("Equip {0} ");
+        activated.getTargets().add(bears);
+        game.getStack().add(activated);
+        AssertJUnit.assertTrue("setup: its description follows the cost", !equip.getDescription().equals(activated.getDescription()));
+
+        final GameCopier copier = new GameCopier(game).withStack(true);
+        final Game copy = copier.makeCopy();
+        AssertJUnit.assertEquals("the copy has the activation", 1, copy.getStack().size());
+        AssertJUnit.assertSame("aimed at the copy's creature", copier.find(bears),
+                copy.getStack().peekAbility().getTargets().getFirstTargetedCard());
+        AssertJUnit.assertTrue("and no failure: " + copier.getIssues(), !copier.getIssues().contains("unsupported-stack-ability"));
+        final List<String> differences = CopyEquivalence.diff(game, copy, copier);
+        AssertJUnit.assertTrue("the copy differs:\n" + describe(differences), differences.isEmpty());
+    }
+
+    @Test
     public void aSkipPhaseEffectEndsWithTheTurnInTheCopy() {
         final Game game = initAndCreateGame();
         final Player ai = game.getPlayers().get(1);

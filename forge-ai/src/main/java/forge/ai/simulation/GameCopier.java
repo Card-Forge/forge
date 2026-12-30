@@ -1505,6 +1505,13 @@ public class GameCopier {
                         + have + " in " + newHost.getCurrentStateName() + (newHost.isInPlay() ? "" : " out of play"));
             }
             final SpellAbility copy = found.copy(newHost, true);
+            if (origSa.getPayCosts() != null && !String.valueOf(origSa.getPayCosts()).equals(String.valueOf(copy.getPayCosts()))) {
+                // what it cost when it was activated (changed by a cost reduction), which the stack and its description show
+                copy.setPayCosts(origSa.getPayCosts().copy());
+            }
+            if (!origSa.getDescription().equals(copy.getDescription())) {
+                copy.setDescription(origSa.getDescription());
+            }
             final TreeBasedTable<String, Boolean, CardCollection> paid = TreeBasedTable.create();
             for (final Table.Cell<String, Boolean, CardCollection> cell : origSa.getPaidHash().cellSet()) {
                 final CardCollection mapped = new CardCollection();
@@ -1703,11 +1710,40 @@ public class GameCopier {
         return true;
     }
 
+    /** What an ability is, apart from the texts that describe it (they follow the cost it has when it is activated). */
+    private static Map<String, String> paramsWithoutText(final SpellAbility sa) {
+        final Map<String, String> params = new HashMap<>(sa.getMapParams());
+        params.remove("CostDesc");
+        params.remove("PrecostDesc");
+        params.remove("AfterDescription");
+        params.remove("SpellDescription");
+        params.remove("StackDescription");
+        return params;
+    }
+
     private static SpellAbility findSAInCard(SpellAbility sa, Card c) {
         String saDesc = sa.getDescription();
         for (SpellAbility cardSa : c.getAllSpellAbilities()) {
             if (saDesc.equals(cardSa.getDescription())) {
                 return cardSa;
+            }
+        }
+        // an ability whose description changed with what it cost to activate (an Equip that a cost reduction made "Equip {0}"):
+        // the one ability of the card that is the same but for its texts
+        if (sa.isActivatedAbility()) {
+            final Map<String, String> want = paramsWithoutText(sa);
+            SpellAbility only = null;
+            for (SpellAbility cardSa : c.getAllSpellAbilities()) {
+                if (cardSa.isActivatedAbility() && cardSa.getApi() == sa.getApi() && paramsWithoutText(cardSa).equals(want)) {
+                    if (only != null) {
+                        only = null;
+                        break;
+                    }
+                    only = cardSa;
+                }
+            }
+            if (only != null) {
+                return only;
             }
         }
         // a spell cast another way (flashback, from exile) is described by the way: if the card has one spell like it, it is that
