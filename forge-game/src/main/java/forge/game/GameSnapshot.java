@@ -7,6 +7,7 @@ import forge.game.card.CardCollection;
 import forge.game.card.CardCollectionView;
 import forge.game.card.CardCopyService;
 import forge.game.combat.Combat;
+import forge.game.combat.CombatDamageAbility;
 import forge.game.event.GameEventSnapshotRestored;
 import forge.game.mana.Mana;
 import forge.game.phase.PhaseHandler;
@@ -250,6 +251,10 @@ public class GameSnapshot {
             System.out.println("Adding " + origEntry.getSpellAbility() + " to stack");
 
             SpellAbility origSa = origEntry.getSpellAbility();
+            if (origSa instanceof CombatDamageAbility damage) {
+                toGame.getStack().add(damage.copyTo(gameObjectMap), id);
+                continue;
+            }
             Card origHostCard = origSa.getHostCard();
             Card newCard = findBy(toGame, origHostCard);
 

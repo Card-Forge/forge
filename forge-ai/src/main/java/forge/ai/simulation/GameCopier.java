@@ -13,6 +13,7 @@ import forge.game.ability.effects.DetachedCardEffect;
 import forge.game.card.*;
 import forge.game.card.token.TokenInfo;
 import forge.game.combat.Combat;
+import forge.game.combat.CombatDamageAbility;
 import forge.game.mana.Mana;
 import forge.game.phase.PhaseHandler;
 import forge.game.phase.PhaseType;
@@ -259,6 +260,11 @@ public class GameCopier {
         Collections.reverse(entries);
         for (SpellAbilityStackInstance origEntry : entries) {
             SpellAbility origSa = origEntry.getSpellAbility();
+            if (origSa instanceof CombatDamageAbility damage) {
+                // a source that left play is found by its id, as the card it became
+                newGame.getStack().add(damage.copyTo(lenientMap(newGame)));
+                continue;
+            }
             Card origHostCard = origSa.getHostCard();
             Card newCard = map.map(origHostCard);
             SpellAbility newSa = null;

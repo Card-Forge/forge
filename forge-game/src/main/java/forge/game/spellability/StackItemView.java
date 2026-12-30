@@ -45,6 +45,7 @@ public class StackItemView extends TrackableObject implements IHasCardView {
         updateOptionalTrigger(si);
         updateSubInstance(si);
         updateOptionalCost(si);
+        updateCombatDamage(si);
     }
 
     /**
@@ -120,6 +121,14 @@ public class StackItemView extends TrackableObject implements IHasCardView {
     }
     void updateSourceTrigger(SpellAbilityStackInstance si) {
         set(TrackableProperty.SourceTrigger, si.getSpellAbility().getSourceTrigger());
+    }
+
+    /** Not a spell or ability; its source card is only a stand-in. */
+    public boolean isCombatDamage() {
+        return get(TrackableProperty.CombatDamage);
+    }
+    void updateCombatDamage(SpellAbilityStackInstance si) {
+        set(TrackableProperty.CombatDamage, si.getSpellAbility().isCombatDamage());
     }
 
     public String getText() {

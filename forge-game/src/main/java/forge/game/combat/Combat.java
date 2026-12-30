@@ -982,6 +982,20 @@ public class Combat {
         game.copyLastState();
     }
 
+    /** The assigned damage goes on the stack as one item, as before Magic 2010. */
+    public void putAssignedDamageOnStack() {
+        final Game game = playerWhoAttacks.getGame();
+        CardDamageTable assigned = new CardDamageTable(damageMap.get());
+        damageMap.get().clear();
+        // e.g. a blocked attacker whose blocker is gone, a 0-power creature
+        assigned.values().removeIf(dmg -> dmg <= 0);
+        if (assigned.isEmpty()) {
+            return;
+        }
+        CombatDamageAbility item = new CombatDamageAbility(game, playerWhoAttacks, assigned);
+        game.getStack().add(item);
+    }
+
     public final boolean isUnblocked(final Card att) {
         AttackingBand band = getBandOfAttacker(att);
         return band != null && Boolean.FALSE.equals(band.isBlocked());

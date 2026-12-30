@@ -412,6 +412,8 @@ public class PhaseHandler implements IHasForgeLog {
                     // no first strikers, skip this step
                     if (!combat.assignCombatDamage(true)) {
                         givePriorityToPlayer = false;
+                    } else if (game.getRules().hasCombatDamageOnStack()) {
+                        combat.putAssignedDamageOnStack();
                     } else {
                         combat.dealAssignedDamage();
                     }
@@ -424,6 +426,8 @@ public class PhaseHandler implements IHasForgeLog {
 
                     if (!combat.assignCombatDamage(false)) {
                         givePriorityToPlayer = false;
+                    } else if (game.getRules().hasCombatDamageOnStack()) {
+                        combat.putAssignedDamageOnStack();
                     } else {
                         combat.dealAssignedDamage();
                     }

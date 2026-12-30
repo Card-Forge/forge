@@ -53,6 +53,10 @@ public class ChooseSourceEffect extends SpellAbilityEffect {
 
         // Get the list of cards that produce effects on the stack
         for (SpellAbilityStackInstance stackinst : game.getStack()) {
+            // combat damage on the stack is neither a source nor a spell or ability referring to one
+            if (stackinst.getSpellAbility().isCombatDamage()) {
+                continue;
+            }
             stackSources.add(stackinst.getSourceCard());
 
             // Get the list of cards that are referenced by effects on the stack
