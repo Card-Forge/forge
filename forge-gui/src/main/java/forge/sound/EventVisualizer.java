@@ -224,6 +224,23 @@ public class EventVisualizer extends IGameEventVisitor.Base<SoundEffectType> {
         return resultSound;
     }
 
+    @Override
+    public SoundEffectType visit(final GameEventCombatChanged event) {
+        return event.blockingPlayer() != null && isLocalPlayer.test(event.blockingPlayer()) ? SoundEffectType.Block : null;
+    }
+    @Override
+    public SoundEffectType visit(final GameEventCardPhased event) {
+        return SoundEffectType.Phasing;
+    }
+
+    @Override
+    public SoundEffectType visit(final GameEventSnapshotRestored gameEventSnapshotRestored) {
+        SoundSystem.instance.setIgnorePlayRequests(gameEventSnapshotRestored.start());
+
+        // How often do people cancel/undo is a rewind noise too repetitive?
+        return SoundEffectType.SnapshotRestored;
+    }
+
     /**
      * Play a specific sound effect based on card's name.
      *
@@ -288,21 +305,4 @@ public class EventVisualizer extends IGameEventVisitor.Base<SoundEffectType> {
         return "";
     }
 
-
-    @Override
-    public SoundEffectType visit(final GameEventCombatChanged event) {
-        return event.blockingPlayer() != null && isLocalPlayer.test(event.blockingPlayer()) ? SoundEffectType.Block : null;
-    }
-    @Override
-    public SoundEffectType visit(final GameEventCardPhased event) {
-        return SoundEffectType.Phasing;
-    }
-
-    @Override
-    public SoundEffectType visit(final GameEventSnapshotRestored gameEventSnapshotRestored) {
-        SoundSystem.instance.setIgnorePlayRequests(gameEventSnapshotRestored.start());
-
-        // How often do people cancel/undo is a rewind noise too repetitive?
-        return SoundEffectType.SnapshotRestored;
-    }
 }
