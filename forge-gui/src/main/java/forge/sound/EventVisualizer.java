@@ -210,6 +210,23 @@ public class EventVisualizer implements IGameEventVisitor<SoundEffectType> {
         return resultSound;
     }
 
+    @Override
+    public SoundEffectType visit(final GameEventCombatChanged event) {
+        return event.blockingPlayer() != null && isLocalPlayer.test(event.blockingPlayer()) ? SoundEffectType.Block : null;
+    }
+    @Override
+    public SoundEffectType visit(final GameEventCardPhased event) {
+        return SoundEffectType.Phasing;
+    }
+
+    @Override
+    public SoundEffectType visit(final GameEventSnapshotRestored gameEventSnapshotRestored) {
+        SoundSystem.instance.setIgnorePlayRequests(gameEventSnapshotRestored.start());
+
+        // How often do people cancel/undo is a rewind noise too repetitive?
+        return SoundEffectType.SnapshotRestored;
+    }
+
     private static boolean hasSpecificCardEffect(final CardView c) {
         if (null == c) { return false; }
         return SoundSystem.instance.getSoundResource(specificSoundEffectName(c)) != null;
@@ -225,7 +242,6 @@ public class EventVisualizer implements IGameEventVisitor<SoundEffectType> {
                 TextUtil.fastReplace(name, ",", ""),
                 " ", "_"), "'", "").toLowerCase();
     }
-
 
     /**
      * Returns the value of the SoundEffect SVar of the card that triggered
@@ -249,21 +265,4 @@ public class EventVisualizer implements IGameEventVisitor<SoundEffectType> {
         return card != null ? specificSoundEffectName(card) : "";
     }
 
-
-    @Override
-    public SoundEffectType visit(final GameEventCombatChanged event) {
-        return event.blockingPlayer() != null && isLocalPlayer.test(event.blockingPlayer()) ? SoundEffectType.Block : null;
-    }
-    @Override
-    public SoundEffectType visit(final GameEventCardPhased event) {
-        return SoundEffectType.Phasing;
-    }
-
-    @Override
-    public SoundEffectType visit(final GameEventSnapshotRestored gameEventSnapshotRestored) {
-        SoundSystem.instance.setIgnorePlayRequests(gameEventSnapshotRestored.start());
-
-        // How often do people cancel/undo is a rewind noise too repetitive?
-        return SoundEffectType.SnapshotRestored;
-    }
 }
