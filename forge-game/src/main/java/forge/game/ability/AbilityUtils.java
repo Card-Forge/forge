@@ -1000,6 +1000,9 @@ public class AbilityUtils implements IHasForgeParams {
             addPlayer(card.getRemembered(), defined, players);
         } else if (defined.startsWith("Imprinted")) {
             addPlayer(card.getImprintedCards(), defined, players);
+        } else if (defined.startsWith("ExiledWith")) {
+            // only the cards still in exile (CR 607.2a)
+            addPlayer(CardLists.getValidCards(game.getCardsIn(ZoneType.Exile), "Card.ExiledWithSource", player, card, sa), defined, players);
         } else if (defined.startsWith("EffectSource")) {
             Card root = findEffectRoot(card);
             if (root == null) {
