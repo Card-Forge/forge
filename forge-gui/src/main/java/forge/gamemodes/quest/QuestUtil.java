@@ -26,6 +26,7 @@ import forge.game.GameRules;
 import forge.game.GameType;
 import forge.game.player.RegisteredPlayer;
 import forge.gamemodes.match.HostedMatch;
+import forge.gamemodes.match.PreparedMatch;
 import forge.gamemodes.quest.bazaar.IQuestBazaarItem;
 import forge.gamemodes.quest.bazaar.QuestItemType;
 import forge.gamemodes.quest.bazaar.QuestPetController;
@@ -534,6 +535,17 @@ public class QuestUtil {
             qData.save();
         });
 
+        final PreparedMatch match = prepareMatch();
+        final HostedMatch hostedMatch = GuiBase.getInterface().hostMatch();
+        final IGuiGame gui = GuiBase.getInterface().getNewGuiGame();
+        gui.setPlayerAvatar(match.players().get(1).getPlayer(), event);
+        FThreads.invokeInEdtNowOrLater(() -> hostedMatch.startMatch(match.rules(), match.variants(), match.players(), ImmutableMap.of(match.human(), gui), null));
+    }
+
+    /** Builds the selected event's match. The AI opponent is its second player. */
+    public static PreparedMatch prepareMatch() {
+        final QuestController qData = FModel.getQuest();
+
         int extraLifeHuman = 0;
         Integer lifeHuman = null;
         boolean useBazaar = true;
@@ -604,11 +616,7 @@ public class QuestUtil {
         if(FModel.getQuest().getDeckConstructionRules() == DeckConstructionRules.Commander){
             variant.add(GameType.Commander);
         }
-
-        final HostedMatch hostedMatch = GuiBase.getInterface().hostMatch();
-        final IGuiGame gui = GuiBase.getInterface().getNewGuiGame();
-        gui.setPlayerAvatar(aiPlayer, event);
-        FThreads.invokeInEdtNowOrLater(() -> hostedMatch.startMatch(rules, variant, starter, ImmutableMap.of(humanStart, gui), null));
+        return new PreparedMatch(rules, variant, starter, humanStart);
     }
 
     /**
