@@ -22,7 +22,6 @@ public interface IGameEventVisitor<T> {
     T visit(GameEventFlipCoin event);
     T visit(GameEventFlipOntoBattlefield event);
     T visit(GameEventGameStarted event);
-    T visit(GameEventGameRestarted event);
     T visit(GameEventLandPlayed event);
     T visit(GameEventPlayerLivesChanged event);
     T visit(GameEventManaPool event);
@@ -84,7 +83,6 @@ public interface IGameEventVisitor<T> {
         public T visit(GameEventFlipCoin event) { return null; }
         public T visit(GameEventFlipOntoBattlefield event) { return null; }
         public T visit(GameEventGameStarted event) { return null; }
-        public T visit(GameEventGameRestarted event) { return null; }
         public T visit(GameEventLandPlayed event) { return null; }
         public T visit(GameEventPlayerLivesChanged event) { return null; }
         public T visit(GameEventManaPool event) { return null; }
