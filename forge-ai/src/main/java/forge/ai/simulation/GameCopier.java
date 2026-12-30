@@ -138,7 +138,16 @@ public class GameCopier {
                 || sa.getConditions() != null && sa.getConditions().getLimitToCheck() != null;
     }
 
+    /**
+     * Whether every copy is timed for {@link FlatMonteCarloStats} (the {@code FLATMC-COPY} line). Off unless the audit or
+     * {@code -Dflatmc.copytiming=true} asks for it: a copy is a hot path, and the timing takes a lock.
+     */
+    public static volatile boolean TIME_COPIES = SimAudit.ENABLED || Boolean.getBoolean("flatmc.copytiming");
+
     public Game makeCopy(PhaseType advanceToPhase, Player aiPlayer) {
+        if (!TIME_COPIES) {
+            return makeCopyUntimed(advanceToPhase, aiPlayer);
+        }
         final long start = System.nanoTime();
         copyStateNanos = 0;
         final Game result = makeCopyUntimed(advanceToPhase, aiPlayer);
