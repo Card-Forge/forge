@@ -212,9 +212,12 @@ public class EventVisualizer implements IGameEventVisitor<SoundEffectType> {
 
     private static boolean hasSpecificCardEffect(final CardView c) {
         if (null == c) { return false; }
-        // CardView doesn't have SVar access, so check by card name only
-        String effect = soundEffectNameFromCardName(c.getName());
-        return SoundSystem.instance.getSoundResource(effect) != null;
+        return SoundSystem.instance.getSoundResource(specificSoundEffectName(c)) != null;
+    }
+
+    private static String specificSoundEffectName(final CardView c) {
+        final String effect = c.getCurrentState().getSoundEffect();
+        return effect.isEmpty() ? soundEffectNameFromCardName(c.getName()) : effect;
     }
 
     private static String soundEffectNameFromCardName(String name) {
@@ -226,31 +229,24 @@ public class EventVisualizer implements IGameEventVisitor<SoundEffectType> {
 
     /**
      * Returns the value of the SoundEffect SVar of the card that triggered
-     * the event, otherwise returns an empty string.
+     * the event, or a name made from the card name if it has no such SVar.
      *
      * @param evt the event which is the source of the sound effect
-     * @return a string containing the SoundEffect SVar, or empty string if
-     * SVar:SoundEffect does not exist.
+     * @return the sound effect name, or empty string if no card triggered the event.
      */
     public String getScriptedSoundEffectName(final GameEvent evt) {
-        String cardName = null;
+        CardView card = null;
 
         if (evt instanceof GameEventSpellResolved evSpell) {
-            CardView hostCard = evSpell.spell().getHostCard();
-            if (hostCard != null) {
-                cardName = hostCard.getName();
-            }
+            card = evSpell.spell().getHostCard();
         } else if (evt instanceof GameEventZone evZone) {
             if (evZone.zoneType() == ZoneType.Battlefield && evZone.mode() == EventValueChangeType.Added
                     && evZone.card() != null && evZone.card().getCurrentState().isLand()) {
-                cardName = evZone.card().getName();
+                card = evZone.card();
             }
         }
 
-        if (cardName != null) {
-            return soundEffectNameFromCardName(cardName);
-        }
-        return "";
+        return card != null ? specificSoundEffectName(card) : "";
     }
 
 

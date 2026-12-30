@@ -1097,6 +1097,7 @@ public class CardView extends GameEntityView {
         currentState.getView().setOriginalColors(c); //set original Colors
 
         currentStateView.updateAttractionLights(currentState);
+        currentStateView.updateSoundEffect(c);
         currentStateView.updateHasPrintedPT((currentStateView.isVehicle() || currentStateView.isSpaceCraft()) && currentState.hasPrintedPT());
         currentStateView.updateStationLevels(currentState);
 
@@ -1300,6 +1301,13 @@ public class CardView extends GameEntityView {
         }
         private void setOracleName(String name) {
             set(TrackableProperty.OracleName, name);
+        }
+
+        public String getSoundEffect() {
+            return get(TrackableProperty.SoundEffect);
+        }
+        void updateSoundEffect(Card c) {
+            set(TrackableProperty.SoundEffect, c.getSVar("SoundEffect"));
         }
 
         public ColorSet getColors() {
