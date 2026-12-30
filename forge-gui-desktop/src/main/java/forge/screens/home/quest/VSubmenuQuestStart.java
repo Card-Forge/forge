@@ -224,10 +224,7 @@ public enum VSubmenuQuestStart implements IVSubmenu<CSubmenuQuestStart> {
 
         final Map<String, String> preconDescriptions = new HashMap<>();
 
-        for (final PreconDeck preconDeck : QuestController.getAllShopPrecons()) {
-            if (QuestController.getPreconDeals(preconDeck).getMinWins() > 0) {
-                continue;
-            }
+        for (final PreconDeck preconDeck : QuestController.getStartingPrecons()) {
             final String name = preconDeck.getName();
             cbxPreconDeck.addItem(name);
             String description = preconDeck.getDescription();

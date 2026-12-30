@@ -41,10 +41,12 @@ import forge.gui.util.SGuiChoose;
 import forge.gui.util.SOptionPane;
 import forge.item.IPaperCard;
 import forge.item.PaperToken;
+import forge.localinstance.properties.ForgeConstants;
 import forge.localinstance.properties.ForgePreferences.FPref;
 import forge.localinstance.skin.FSkinProp;
 import forge.model.FModel;
 import forge.player.GamePlayerUtil;
+import forge.util.FileUtil;
 import forge.util.Localizer;
 import org.apache.commons.lang3.tuple.ImmutablePair;
 
@@ -711,6 +713,17 @@ public class QuestUtil {
         }
 
         return out.toString();
+    }
+
+    /** Why a quest cannot take a cleaned name, or null if it can. */
+    public static String getNameProblem(final String name) {
+        if (name.isEmpty()) {
+            return Localizer.getInstance().getMessage("lblQuestNameEmpty");
+        }
+        if (FileUtil.doesFileExist(ForgeConstants.QUEST_SAVE_DIR + name + ".dat")) {
+            return Localizer.getInstance().getMessage("lblQuestExists");
+        }
+        return null;
     }
 
     public static void buyQuestItem(final IQuestBazaarItem item) {
