@@ -138,7 +138,7 @@ public class AssetsDownloader {
                             return;
                         }
                         String installer = new GuiDownloadZipService("", "update", installerURL,
-                                Forge.getDeviceAdapter().getDownloadsDir(), null, Forge.getSplashScreen().getProgressBar()).download(filename);
+                                Forge.getDeviceAdapter().getUpdateDownloadDir(), null, Forge.getSplashScreen().getProgressBar()).download(filename);
                         if (installer != null) {
                             Forge.getDeviceAdapter().openFile(installer);
                             Forge.isMobileAdventureMode = Forge.advStartup;

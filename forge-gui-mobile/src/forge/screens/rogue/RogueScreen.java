@@ -153,6 +153,8 @@ public abstract class RogueScreen extends FScreen {
         }
         RogueScreen left = from;
         if (left == null) {
+            // A skipped animation frame can leave the touch area at the last slide offset.
+            screenPos.setPosition(0, 0);
             super.draw(g);
             return;
         }

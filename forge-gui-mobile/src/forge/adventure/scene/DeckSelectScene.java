@@ -160,7 +160,7 @@ public class DeckSelectScene extends UIScene {
 
     private void updateDeckButton(int index) {
         if (!buttons.containsKey(index)) addDeckButton(index);
-        buttons.get(index).setText(Current.player().getDeck(index).getName());
+        buttons.get(index).setText(Current.player().getDeck(index).getName().replace("[", "[["));
         buttons.get(index).getTextraLabel().layout();
         buttons.get(index).layout();
     }
@@ -208,7 +208,8 @@ public class DeckSelectScene extends UIScene {
             }
         });
 
-        button.setText(Current.player().getDeck(i).getName());
+        // Textra reads square brackets as markup, and commander precon names carry set and year in brackets
+        button.setText(Current.player().getDeck(i).getName().replace("[", "[["));
         Label label = Controls.newLabel(name);
         layout.add(label).pad(2);
         layout.add(button).fill(true, false).expand(true, false).align(Align.left).expandX().pad(2);

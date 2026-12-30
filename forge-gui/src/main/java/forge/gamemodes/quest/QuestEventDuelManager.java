@@ -43,7 +43,7 @@ import forge.util.storage.StorageBase;
  * @author Forge
  * @version $Id: QuestEventManager.java 20404 2013-03-17 05:34:13Z myk $
  */
-public class QuestEventDuelManager implements QuestEventDuelManagerInterface {
+public class QuestEventDuelManager implements IQuestEventDuelManager {
 
     private final ListMultimap<QuestEventDifficulty, QuestEventDuel> sortedDuels;
     private final IStorage<QuestEventDuel> allDuels;

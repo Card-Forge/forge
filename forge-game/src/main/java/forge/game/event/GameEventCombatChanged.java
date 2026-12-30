@@ -1,6 +1,13 @@
 package forge.game.event;
 
-public record GameEventCombatChanged() implements GameEvent {
+import forge.game.player.PlayerView;
+
+/** @param blockingPlayer the player who just assigned a blocker, or null for any other change */
+public record GameEventCombatChanged(PlayerView blockingPlayer) implements GameEvent {
+
+    public GameEventCombatChanged() {
+        this(null);
+    }
 
     @Override
     public <T> T visit(IGameEventVisitor<T> visitor) {

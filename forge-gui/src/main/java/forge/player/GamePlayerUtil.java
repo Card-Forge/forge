@@ -1,6 +1,7 @@
 package forge.player;
 
 import forge.LobbyPlayer;
+import forge.PlayerIdentity;
 import forge.ai.AIOption;
 import forge.ai.AiProfileUtil;
 import forge.ai.LobbyPlayerAi;
@@ -12,9 +13,16 @@ import forge.model.FModel;
 import forge.util.GuiDisplayUtil;
 import forge.util.Localizer;
 import forge.util.MyRandom;
+import forge.util.NameGenerator;
 import org.apache.commons.lang3.StringUtils;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Random;
 import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 public final class GamePlayerUtil {
     private GamePlayerUtil() { }
@@ -36,7 +44,7 @@ public final class GamePlayerUtil {
             return guiPlayer;
         }
         //use separate LobbyPlayerHuman instance for human players beyond first
-        return new LobbyPlayerHuman(name, avatarIndex, sleeveIndex);
+        return new LobbyPlayerHuman(new PlayerIdentity(name, avatarIndex, sleeveIndex, ""));
     }
 
     public static LobbyPlayer getQuestPlayer() {
@@ -70,11 +78,14 @@ public final class GamePlayerUtil {
         return createAiPlayer(name, avatarIndex, sleeveIndex, options, "");
     }
     public static LobbyPlayer createAiPlayer(final String name, final int avatarIndex, final int sleeveIndex, final Set<AIOption> options, final String profileOverride) {
-        final LobbyPlayerAi player = new LobbyPlayerAi(name, options);
+        return createAiPlayer(new PlayerIdentity(name, avatarIndex, sleeveIndex, profileOverride), options);
+    }
+    public static LobbyPlayer createAiPlayer(final PlayerIdentity identity, final Set<AIOption> options) {
+        final LobbyPlayerAi player = new LobbyPlayerAi(identity, options);
 
         // TODO: implement specific AI profiles for quest mode.
         String profile = "";
-        if (profileOverride == null || profileOverride.isEmpty()) {
+        if (StringUtils.isEmpty(identity.aiProfile())) {
             String lastProfileChosen = FModel.getPreferences().getPref(FPref.UI_CURRENT_AI_PROFILE);
             if (!AiProfileUtil.getProfilesDisplayList().contains(lastProfileChosen)) {
                 System.out.println("[AI Preferences] Unknown profile " + lastProfileChosen + " was requested, resetting to default.");
@@ -88,15 +99,39 @@ public final class GamePlayerUtil {
             }
             profile = lastProfileChosen;
         } else {
-            profile = profileOverride;
+            profile = identity.aiProfile();
         }
 
         assert (!profile.isEmpty()); // TODO test instead of assert
 
         player.setAiProfile(profile);
-        player.setAvatarIndex(avatarIndex);
-        player.setSleeveIndex(sleeveIndex);
         return player;
+    }
+
+    /**
+     * The AI opponents of a saved draft or sealed pool, in order. The pool's name decides them, so they are the same in every match.
+     * Only one with the player's own name gets another.
+     */
+    public static List<PlayerIdentity> poolOpponents(final String pool, final int count) {
+        final Random random = new Random(pool.hashCode());
+        final List<String> names = NameGenerator.shuffledNames(random);
+        final int clash = names.indexOf(GuiDisplayUtil.getPlayerName());
+        if (clash >= 0 && clash < count) {
+            names.set(clash, names.get(count));
+        }
+        final List<Integer> avatars = shuffled(GuiBase.getInterface().getAvatarCount(), random);
+        final List<Integer> sleeves = shuffled(GuiBase.getInterface().getSleevesCount(), random);
+        final List<PlayerIdentity> out = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            out.add(new PlayerIdentity(names.get(i), avatars.get(i % avatars.size()), sleeves.get(i % sleeves.size()), ""));
+        }
+        return out;
+    }
+
+    private static List<Integer> shuffled(final int count, final Random random) {
+        final List<Integer> out = IntStream.range(0, Math.max(1, count)).boxed().collect(Collectors.toList());
+        Collections.shuffle(out, random);
+        return out;
     }
 
     public static void setPlayerName() {

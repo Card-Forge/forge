@@ -276,7 +276,9 @@ public class DeckgenUtil {
         //Add keycard
         List<PaperCard> playsetList = new ArrayList<>();
         int keyCardCount=4;
-        if(card.getRules().getMainPart().getManaCost().getCMC()>7){
+        if(format.getRestrictedCards().contains(card.getName())){
+            keyCardCount=1;
+        }else if(card.getRules().getMainPart().getManaCost().getCMC()>7){
             keyCardCount=1+MyRandom.getRandom().nextInt(4);
         }else if(card.getRules().getMainPart().getManaCost().getCMC()>5){
             keyCardCount=2+MyRandom.getRandom().nextInt(3);
@@ -320,6 +322,12 @@ public class DeckgenUtil {
         return deck;
     }
 
+    /** Follows the format's deck size and singleton rule, and leaves out cards the format restricts or gives points. */
+    public static Deck buildFormatColorDeck(List<String> selection, GameFormat format, boolean forAi) {
+        return buildColorDeck(selection, format.getFilterPrinted().and(card -> !format.isLimited(card)),
+                Math.max(60, format.getMinMainDeckSize()), format.isSingleton(), forAi);
+    }
+
     /**
      * @param selection {@link java.lang.String} array
      * @return {@link forge.deck.Deck}
@@ -327,13 +335,6 @@ public class DeckgenUtil {
     public static Deck buildColorDeck(List<String> selection, Predicate<PaperCard> formatFilter, boolean forAi) {
         return buildColorDeck(selection, formatFilter, 60, false, forAi);
     }
-
-    /** Follows the format's deck size and singleton rule, and leaves out cards that have their own copy limit or points. */
-    public static Deck buildFormatColorDeck(List<String> selection, GameFormat format, boolean forAi) {
-        return buildColorDeck(selection, format.getFilterPrinted().and(card -> !format.isLimited(card) && DeckFormat.canHaveSpecificNumberInDeck(card) == null),
-                Math.max(60, format.getMinMainDeckSize()), format.isSingleton(), forAi);
-    }
-
     private static Deck buildColorDeck(List<String> selection, Predicate<PaperCard> formatFilter, int size, boolean singleton, boolean forAi) {
         try {
             final Deck deck;
@@ -341,7 +342,7 @@ public class DeckgenUtil {
 
             DeckGeneratorBase gen = null;
             CardDb cardDb = FModel.getMagicDb().getCommonCards();
-            if (formatFilter == null){
+            if (formatFilter == null) {
                 if (selection.size() == 1) {
                     gen = new DeckGeneratorMonoColor(cardDb, DeckFormat.Constructed, selection.get(0));
                 }
@@ -355,7 +356,7 @@ public class DeckgenUtil {
                     gen = new DeckGenerator5Color(cardDb, DeckFormat.Constructed);
                     deckName = "5 colors";
                 }
-            }else {
+            } else {
                 if (selection.size() == 1) {
                     gen = new DeckGeneratorMonoColor(cardDb, DeckFormat.Constructed, formatFilter, selection.get(0));
                 } else if (selection.size() == 2) {
@@ -668,7 +669,6 @@ public class DeckgenUtil {
     public static Deck generateRandomCommanderDeck(PaperCard commander, DeckFormat format, boolean forAi, boolean isCardGen) {
         return generateRandomCommanderDeck(commander, format, forAi, isCardGen, FModel.getPreferences().getPrefInt(ForgePreferences.FPref.DECKGEN_MAXIMUM_COMMANDER_BRACKET));
     }
-
     /** Generate a random Commander deck with an optional maximum bracket. */
     public static Deck generateRandomCommanderDeck(PaperCard commander, DeckFormat format, boolean forAi, boolean isCardGen, int maxBracket) {
         final Deck deck;
@@ -710,7 +710,7 @@ public class DeckgenUtil {
                 selectedPartner = getRandomPartnerCommander(preSelectedCards, commander, format);
             }
             if (selectedPartner != null) {
-                preSelectedCards.removeAll(StaticData.instance().getCommonCards().getAllCards(selectedPartner));
+                preSelectedCards.removeIf(PaperCardPredicates.name(selectedPartner.getName()));
             }
 
             //randomly remove cards
@@ -733,7 +733,7 @@ public class DeckgenUtil {
                 ++i;
             }
             preSelectedCards.removeAll(toRemove);
-            preSelectedCards.removeAll(StaticData.instance().getCommonCards().getAllCards(commander));
+            preSelectedCards.removeIf(PaperCardPredicates.name(commander.getName()));
             preSelectedCards = limitCardsToCommanderBracket(preSelectedCards, commander, selectedPartner, maxBracket);
         } else {
             IDeckGenPool cardDb = FModel.getMagicDb().getCommonCards();
@@ -816,7 +816,7 @@ public class DeckgenUtil {
             final Set<String> candidateDeckNames = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
             candidateDeckNames.addAll(prospectiveDeckNames);
             candidateDeckNames.addAll(cardNames);
-            if (CommanderBracketCalculator.calculate(candidateDeckNames).getBracket() <= maxBracket) {
+            if (CommanderBracketCalculator.calculate(candidateDeckNames).bracket() <= maxBracket) {
                 result.add(card);
                 prospectiveDeckNames = candidateDeckNames;
             }

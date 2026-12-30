@@ -713,7 +713,6 @@ public class CardUtil {
     private static Collection<PaperCard> generateLands(String landName, int count) {
         return generateLands(landName, count, "");
     }
-
     private static Collection<PaperCard> generateLands(String landName, int count, String edition) {
         boolean allCardVariants = Config.instance().getSettingData().useAllCardVariants;
         Collection<PaperCard> ret = new ArrayList<>();

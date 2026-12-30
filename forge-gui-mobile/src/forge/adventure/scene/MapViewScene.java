@@ -47,6 +47,7 @@ import forge.adventure.pointofintrest.PointOfInterest;
 import forge.adventure.pointofintrest.PointOfInterestChanges;
 import forge.adventure.stage.PointOfInterestMapSprite;
 import forge.adventure.stage.GameHUD;
+import forge.adventure.stage.MapMarkers;
 import forge.adventure.stage.WorldStage;
 import forge.adventure.util.AdventureQuestController;
 import forge.adventure.util.Controls;
@@ -84,6 +85,7 @@ public class MapViewScene extends UIScene {
     private static final Color NOTE_FADED = Color.valueOf("a8977d");
     private static BitmapFont noteFont;
     private static final String BOUNCE = "{JUMP=0.2}";
+    private final MapMarkers mapMarkers;
     private TypingLabel destinationMarker;
     private Table tooltip;
     private PointOfInterest tooltipPoi;
@@ -151,6 +153,8 @@ public class MapViewScene extends UIScene {
         miniMapPlayer = new Image();
         img.setPosition(0, 0);
         table.addActor(img);
+        mapMarkers = new MapMarkers(img, true);
+        table.addActor(mapMarkers);
         table.addActor(miniMapPlayer);
         miniMapPlayer.setZIndex(2);
         details = Lists.newArrayList();
@@ -215,9 +219,7 @@ public class MapViewScene extends UIScene {
     private PointOfInterest poiAt(float x, float y) {
         PointOfInterest nearest = null;
         float nearestDist = 8 * 8;
-        for (PointOfInterest poi : Current.world().getAllPointOfInterest()) {
-            if (!poi.getActive())
-                continue;
+        for (PointOfInterest poi : Current.world().getActivePointsOfInterest()) {
             float dist = Vector2.dst2(x, y, poiMapX(poi), poiMapY(poi));
             if (dist < nearestDist) {
                 nearestDist = dist;
@@ -527,6 +529,8 @@ public class MapViewScene extends UIScene {
             label.remove();
         bookmarkLabels.clear();
         for (PointOfInterest poi : bookmark) {
+            if (!poi.getActive())
+                continue;
             TypingLabel label = Controls.newTypingLabel("[%75][+Star] ");
             table.addActor(label);
             bookmarkLabels.add(label);
@@ -548,7 +552,7 @@ public class MapViewScene extends UIScene {
         for (AdventureQuestData adq : Current.player().getQuests()) {
             for (AdventureQuestStage stage : adq.getActiveStages()) {
                 PointOfInterest poi = stage.getTargetPOI();
-                if (poi == null || positions.contains(poi.getPosition()))
+                if (poi == null || !poi.getActive() || positions.contains(poi.getPosition()))
                     continue; //don't map duplicate position to prevent stacking
                 boolean isTarget = arrowTarget != null && poi.getID().equals(arrowTarget.getID());
                 labels.add(addMarker(poi, (isTarget ? BOUNCE + "[+GPS]{ENDJUMP}" : "[+GPS]") + "[%?BLACKEN] " + adq.name));
@@ -671,9 +675,9 @@ public class MapViewScene extends UIScene {
         String query = searchField.getText().trim();
         searchMatches.clear();
         if (!query.isEmpty()) {
-            for (PointOfInterest poi : Current.world().getAllPointOfInterest()) {
+            for (PointOfInterest poi : Current.world().getActivePointsOfInterest()) {
                 PointOfInterestChanges changes = WorldSave.getCurrentSave().peekPointOfInterestChanges(poi.getID());
-                if (poi.getActive() && changes.isVisited() && (indexOfIgnoreCase(poi.getDisplayName(), query) >= 0
+                if (changes.isVisited() && (indexOfIgnoreCase(poi.getDisplayName(), query) >= 0
                         || indexOfIgnoreCase(changes.getNote(), query) >= 0))
                     searchMatches.add(poi);
             }
@@ -926,7 +930,7 @@ public class MapViewScene extends UIScene {
     public void details() {
         lastOverlayMode = 1;
         setOverlayButtonStates(1);
-        List<PointOfInterest> allPois = Current.world().getAllPointOfInterest();
+        List<PointOfInterest> allPois = Current.world().getActivePointsOfInterest();
         for (PointOfInterest poi : allPois) {
             for (AdventureEventData data : AdventurePlayer.current().getEvents()) {
                 if (data.sourceID.equals(poi.getID())) {
@@ -954,7 +958,7 @@ public class MapViewScene extends UIScene {
         for (TypingLabel detail : details) {
             table.removeActor(detail);
         }
-        List<PointOfInterest> allPois = Current.world().getAllPointOfInterest();
+        List<PointOfInterest> allPois = Current.world().getActivePointsOfInterest();
         details.clear();
         for (PointOfInterest poi : allPois) {
             int rep = WorldSave.getCurrentSave().getPointOfInterestChanges(poi.getID()).getMapReputation();
@@ -975,7 +979,7 @@ public class MapViewScene extends UIScene {
             table.removeActor(detail);
         }
         details.clear();
-        List<PointOfInterest> allPois = Current.world().getAllPointOfInterest();
+        List<PointOfInterest> allPois = Current.world().getActivePointsOfInterest();
         for (PointOfInterest poi : allPois) {
             if (WorldSave.getCurrentSave().getPointOfInterestChanges(poi.getID()).isVisited()) {
                 if (poi.getData().isDungeon() || "castle".equalsIgnoreCase(poi.getData().type)) {
@@ -1033,22 +1037,11 @@ public class MapViewScene extends UIScene {
         scroll.setSize(map.getWidth(), map.getHeight());
         World world = WorldSave.getCurrentSave().getWorld();
         Pixmap biomeImage = world.getBiomeImage();
-        List<PointOfInterest> cleared = Lists.newArrayList();
-        for (PointOfInterest poi : world.getAllPointOfInterest()) {
-            if (WorldSave.getCurrentSave().isPointOfInterestCleared(poi.getID()))
-                cleared.add(poi);
-        }
-        Texture miniMapTexture;
-        if (cleared.isEmpty()) {
-            miniMapTexture = Forge.getAssets().getNewMiniMapTexture(biomeImage);
-        } else {
-            Pixmap greyed = world.getBiomeImageWithGreyMarkers(cleared, 0.4f);
-            miniMapTexture = Forge.getAssets().getNewMiniMapTexture(greyed);
-            greyed.dispose();
-        }
+        Texture miniMapTexture = Forge.getAssets().getNewMiniMapTexture(biomeImage);
         img.setSize(biomeImage.getWidth(), biomeImage.getHeight());
         img.getParent().setSize(biomeImage.getWidth(), biomeImage.getHeight());
         img.setDrawable(new TextureRegionDrawable(miniMapTexture));
+        mapMarkers.refresh();
         miniMapPlayer.setDrawable(new TextureRegionDrawable(Current.player().avatar()));
         miniMapPlayer.setSize(Current.player().avatar().getRegionWidth(), Current.player().avatar().getRegionHeight());
         avatarX = getMapX(WorldStage.getInstance().getPlayerSprite().getX()) - miniMapPlayer.getWidth() / 2;
@@ -1058,7 +1051,9 @@ public class MapViewScene extends UIScene {
         scroll.scrollTo(avatarX, avatarY, miniMapPlayer.getWidth(), miniMapPlayer.getHeight(), true, true);
         drawQuestMarkers();
         drawBookmarks();
-        for (PointOfInterest poi : cleared) {
+        for (PointOfInterest poi : world.getActivePointsOfInterest()) {
+            if (!WorldSave.getCurrentSave().isPointOfInterestCleared(poi.getID()))
+                continue;
             TypingLabel label = Controls.newTypingLabel("[%75][+Cleared]");
             table.addActor(label);
             label.setPosition(getMapX(poi.getPosition().x) - label.getWidth() / 2, getMapY(poi.getPosition().y) - label.getHeight() / 2);

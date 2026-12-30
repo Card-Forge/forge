@@ -24,6 +24,7 @@ import forge.deck.CardPool;
 import forge.deck.Deck;
 import forge.deck.DeckBase;
 import forge.deck.DeckFormat;
+import forge.deck.DeckGroup;
 import forge.deck.DeckSection;
 import forge.gui.util.SGuiChoose;
 import forge.gui.util.SOptionPane;
@@ -113,16 +114,40 @@ public class BoosterDraft implements IBoosterDraft {
         return draft;
     }
 
+    /** Creates a draft from all cards without opening a dialog. As with {@link #createDraftForNetwork}, boosters are not initialized. */
+    public static BoosterDraft createFullDraft() {
+        final BoosterDraft draft = new BoosterDraft(LimitedPoolType.Full);
+        draft.setupFull();
+        return draft;
+    }
+
+    /**
+     * Creates a block draft without opening a dialog. Boosters are not initialized.
+     * combo names the set of each pack in order, joined with "/". It is not read when the block has one set.
+     */
+    public static BoosterDraft createBlockDraft(final LimitedPoolType draftType, final CardBlock block, final String combo) {
+        final BoosterDraft draft = new BoosterDraft(draftType);
+        draft.setupBlock(block, combo);
+        return draft;
+    }
+
+    /** Creates a draft of a cube without opening a dialog. Boosters are not initialized. draftType is Custom or Import. */
+    public static BoosterDraft createCubeDraft(final LimitedPoolType draftType, final CustomLimited cube) {
+        final BoosterDraft draft = new BoosterDraft(draftType);
+        draft.setupCustomDraft(cube);
+        return draft;
+    }
+
+    /** Creates a chaos draft without opening a dialog. Boosters are not initialized. Returns null when the theme has no set to draft. */
+    public static BoosterDraft createChaosDraft(final ThemedChaosDraft theme) {
+        final BoosterDraft draft = new BoosterDraft(LimitedPoolType.Chaos);
+        return draft.setupChaos(theme) ? draft : null;
+    }
+
     protected boolean generateProduct() {
         switch (this.draftFormat) {
             case Full: // Draft from all cards in Forge
-                final IUnOpenedProduct s = new UnOpenedProduct(SealedTemplate.genericDraftBooster);
-
-                for (int i = 0; i < 3; i++) {
-                    this.product.add(s);
-                }
-                IBoosterDraft.LAND_SET_CODE[0] = CardEdition.Predicates.getRandomSetWithAllBasicLands(FModel.getMagicDb().getEditions());
-                IBoosterDraft.CUSTOM_RANKINGS_FILE[0] = null;
+                setupFull();
                 break;
 
             case Block: // Draft from cards by block or set
@@ -138,8 +163,7 @@ public class BoosterDraft implements IBoosterDraft {
                 // log isn't shipped over the wire. Custom/Chaos/Import paths can still
                 // smuggle CNS cards in — fix those when the underlying issues are resolved.
                 for (final CardBlock b : storage) {
-                    if (b.getCntBoostersDraft() > 0) {
-                        if (forNetwork && b.getName().contains("Conspiracy")) continue;
+                    if (isDraftable(b, forNetwork)) {
                         blocks.add(b);
                     }
                 }
@@ -148,69 +172,27 @@ public class BoosterDraft implements IBoosterDraft {
                 if (block == null) {
                     return false;
                 }
-                this.productName = block.getName();
 
-                final List<CardEdition> cardSets = block.getSets();
-                final Stack<String> sets = new Stack<>();
-                for (int k = cardSets.size() - 1; k >= 0; k--) {
-                    sets.add(cardSets.get(k).getCode());
-                }
-
-                for (final String setCode : block.getMetaSetNames()) {
-                    if (block.getMetaSet(setCode).isDraftable()) {
-                        sets.push(setCode); // to the beginning
-                    }
-                }
-
+                final List<String> sets = blockSets(block);
                 if (sets.isEmpty()) {
                     SOptionPane.showErrorDialog(Localizer.getInstance().getMessage("lblBlockNotContainSetCombinations", block.toString()));
                     return false;
                 }
 
-                final int nPacks = block.getCntBoostersDraft();
-
-                this.shouldShowDraftLog = block.getName().contains("Conspiracy");
-
+                String combo = sets.get(0);
                 if (sets.size() > 1) {
-                    Object p;
-                    if (nPacks == 3 && sets.size() < 4) {
-                        p = SGuiChoose.oneOrNone(Localizer.getInstance().getMessage("lblChooseSetCombination"), getSetCombos(sets));
+                    final List<String> presets = presetCombos(block, sets);
+                    if (!presets.isEmpty()) {
+                        combo = SGuiChoose.oneOrNone(Localizer.getInstance().getMessage("lblChooseSetCombination"), presets);
                     } else {
-                        p = choosePackByPack(sets, nPacks);
+                        combo = choosePackByPack(sets, block.getCntBoostersDraft());
                     }
 
-                    if (p == null) {
+                    if (combo == null) {
                         return false;
                     }
-
-                    this.productName = block.getName() + " (" + p + ")";
-                    final String[] pp = p.toString().split("/");
-                    for (int i = 0; i < nPacks; i++) {
-                        this.product.add(block.getBooster(pp[i]));
-                    }
-                } else {
-                    // Only one set is chosen. If that set lets you draft 2 cards to start adjust draft settings now
-                    String setCode = sets.get(0);
-                    this.productName = block.getName() + " (" + setCode + ")";
-                    CardEdition edition = FModel.getMagicDb().getEditions().get(setCode);
-                    // If this is metaset, edtion will be null
-                    if (edition != null) {
-                        if (podSize != edition.getDraftOptions().getRecommendedPodSize()) {
-                            // Auto choosing recommended pod size. In the future we may want to allow user to choose
-                            setPodSize(edition.getDraftOptions().getRecommendedPodSize());
-                        }
-                        doublePickDuringDraft = edition.getDraftOptions().getDoublePick();
-                    }
-
-                    final IUnOpenedProduct product1 = block.getBooster(setCode);
-                    // lets associate the booster here so we can reference it later
-                    for (int i = 0; i < nPacks; i++) {
-                        this.product.add(product1);
-                    }
                 }
-
-                IBoosterDraft.LAND_SET_CODE[0] = block.getLandSet();
-                IBoosterDraft.CUSTOM_RANKINGS_FILE[0] = null;
+                setupBlock(block, combo);
                 break;
 
             case Custom:
@@ -226,19 +208,11 @@ public class BoosterDraft implements IBoosterDraft {
                         return false;
                     }
 
-                    this.productName = customDraft.getName();
                     this.setupCustomDraft(customDraft);
                 }
                 break;
 
             case Chaos:
-                /**
-                 * A chaos draft consists of boosters from many different sets.
-                 * Default settings are boosters from all sets with a booster size of 15 cards.
-                 * Alternatively, the sets can be restricted to a format like Modern or to a theme.
-                 * Examples for themes: sets that take place on a certain plane, core sets, masters sets,
-                 * or sets that share a mechanic.
-                 */
                 // Get chaos draft themes
                 final List<ThemedChaosDraft> themes = new ArrayList<>();
                 final IStorage<ThemedChaosDraft> themeStorage = FModel.getThemedChaosDrafts();
@@ -252,23 +226,8 @@ public class BoosterDraft implements IBoosterDraft {
                 if (theme == null) {
                     return false; // abort if no theme is selected
                 }
-                this.productName = theme.getLabel();
-                // Filter all sets by theme restrictions
-                final Predicate<CardEdition> themeFilter = theme.getEditionFilter();
-                final CardEdition.Collection allEditions = StaticData.instance().getEditions();
-                final Iterable<CardEdition> chaosDraftEditions = IterableUtil.filter(
-                        allEditions.getOrderedEditions(),
-                        themeFilter);
-                // Add chaos "boosters" as special suppliers
-                final IUnOpenedProduct ChaosDraftSupplier;
-                try {
-                    ChaosDraftSupplier = new ChaosBoosterSupplier(chaosDraftEditions);
-                } catch(IllegalArgumentException e) {
-                    System.out.println(e.getMessage());
+                if (!setupChaos(theme)) {
                     return false;
-                }
-                for (int i = 0; i < 3; i++) {
-                    this.product.add(ChaosDraftSupplier);
                 }
                 break;
 
@@ -296,7 +255,6 @@ public class BoosterDraft implements IBoosterDraft {
                         SOptionPane.showErrorDialog(Localizer.getInstance().getMessage("lblFailedToImportCube") + ": " + inputCubeId);
                         return false;
                     }
-                    this.productName = importedDraft.getName();
                     this.setupCustomDraft(importedDraft);
                 } catch (Exception e) {
                     SOptionPane.showErrorDialog(Localizer.getInstance().getMessage("lblErrorImportingCube") + ": " + e.getMessage());
@@ -308,6 +266,108 @@ public class BoosterDraft implements IBoosterDraft {
                 throw new NoSuchElementException("Draft for mode " + this.draftFormat + " has not been set up!");
         }
 
+        return true;
+    }
+
+    /** The set codes a block can be drafted from, in the order the set dialog lists them. */
+    public static List<String> blockSets(final CardBlock block) {
+        final List<CardEdition> cardSets = block.getSets();
+        final Stack<String> sets = new Stack<>();
+        for (int k = cardSets.size() - 1; k >= 0; k--) {
+            sets.add(cardSets.get(k).getCode());
+        }
+
+        for (final String setCode : block.getMetaSetNames()) {
+            if (block.getMetaSet(setCode).isDraftable()) {
+                sets.push(setCode); // to the beginning
+            }
+        }
+        return sets;
+    }
+
+    /** Whether a block can be drafted. A network draft leaves out Conspiracy blocks, for the reasons in the TODO in generateProduct. */
+    public static boolean isDraftable(final CardBlock block, final boolean forNetwork) {
+        return block.getCntBoostersDraft() > 0 && !(forNetwork && block.getName().contains("Conspiracy"));
+    }
+
+    /** The set combinations offered for a block of these sets, or none when each pack's set is chosen in turn. */
+    public static List<String> presetCombos(final CardBlock block, final List<String> sets) {
+        return block.getCntBoostersDraft() == 3 && sets.size() > 1 && sets.size() < 4 ? getSetCombos(sets) : List.of();
+    }
+
+    private void setupFull() {
+        final IUnOpenedProduct s = new UnOpenedProduct(SealedTemplate.genericDraftBooster);
+
+        for (int i = 0; i < 3; i++) {
+            this.product.add(s);
+        }
+        IBoosterDraft.LAND_SET_CODE[0] = CardEdition.Predicates.getRandomSetWithAllBasicLands(FModel.getMagicDb().getEditions());
+        IBoosterDraft.CUSTOM_RANKINGS_FILE[0] = null;
+    }
+
+    private void setupBlock(final CardBlock block, final String combo) {
+        final List<String> sets = blockSets(block);
+        final int nPacks = block.getCntBoostersDraft();
+
+        this.shouldShowDraftLog = block.getName().contains("Conspiracy");
+
+        if (sets.size() > 1) {
+            this.productName = block.getName() + " (" + combo + ")";
+            final String[] pp = combo.split("/");
+            for (int i = 0; i < nPacks; i++) {
+                this.product.add(block.getBooster(pp[i]));
+            }
+        } else {
+            // Only one set is chosen. If that set lets you draft 2 cards to start adjust draft settings now
+            String setCode = sets.get(0);
+            this.productName = block.getName() + " (" + setCode + ")";
+            CardEdition edition = FModel.getMagicDb().getEditions().get(setCode);
+            // If this is metaset, edtion will be null
+            if (edition != null) {
+                if (podSize != edition.getDraftOptions().getRecommendedPodSize()) {
+                    // Auto choosing recommended pod size. In the future we may want to allow user to choose
+                    setPodSize(edition.getDraftOptions().getRecommendedPodSize());
+                }
+                doublePickDuringDraft = edition.getDraftOptions().getDoublePick();
+            }
+
+            final IUnOpenedProduct product1 = block.getBooster(setCode);
+            // lets associate the booster here so we can reference it later
+            for (int i = 0; i < nPacks; i++) {
+                this.product.add(product1);
+            }
+        }
+
+        IBoosterDraft.LAND_SET_CODE[0] = block.getLandSet();
+        IBoosterDraft.CUSTOM_RANKINGS_FILE[0] = null;
+    }
+
+    /**
+     * A chaos draft consists of boosters from many different sets.
+     * Default settings are boosters from all sets with a booster size of 15 cards.
+     * Alternatively, the sets can be restricted to a format like Modern or to a theme.
+     * Examples for themes: sets that take place on a certain plane, core sets, masters sets,
+     * or sets that share a mechanic.
+     */
+    private boolean setupChaos(final ThemedChaosDraft theme) {
+        this.productName = theme.getLabel();
+        // Filter all sets by theme restrictions
+        final Predicate<CardEdition> themeFilter = theme.getEditionFilter();
+        final CardEdition.Collection allEditions = StaticData.instance().getEditions();
+        final Iterable<CardEdition> chaosDraftEditions = IterableUtil.filter(
+                allEditions.getOrderedEditions(),
+                themeFilter);
+        // Add chaos "boosters" as special suppliers
+        final IUnOpenedProduct ChaosDraftSupplier;
+        try {
+            ChaosDraftSupplier = new ChaosBoosterSupplier(chaosDraftEditions);
+        } catch(IllegalArgumentException e) {
+            System.out.println(e.getMessage());
+            return false;
+        }
+        for (int i = 0; i < 3; i++) {
+            this.product.add(ChaosDraftSupplier);
+        }
         return true;
     }
 
@@ -549,6 +609,7 @@ public class BoosterDraft implements IBoosterDraft {
     }
 
     private void setupCustomDraft(final CustomLimited draft) {
+        this.productName = draft.getName();
         final ItemPool<PaperCard> dPool = draft.getCardPool();
         if (dPool == null) {
             throw new RuntimeException("BoosterGenerator : deck not found");
@@ -583,7 +644,7 @@ public class BoosterDraft implements IBoosterDraft {
     /**
      * Looks for draft files, reads them, returns a list.
      */
-    private static List<CustomLimited> loadCustomDrafts() {
+    public static List<CustomLimited> loadCustomDrafts() {
         if (customs.isEmpty()) {
             String[] dList;
             ConcurrentLinkedQueue<CustomLimited> queue = new ConcurrentLinkedQueue<>();
@@ -710,6 +771,25 @@ public class BoosterDraft implements IBoosterDraft {
     @Override
     public LimitedPlayer getHumanPlayer() {
         return this.localPlayer;
+    }
+
+    /** Builds the finished draft as a deck group called name. Every deck carries its player's draft notes. */
+    public DeckGroup toDeckGroup(final String name) {
+        final Deck[] computer = getComputerDecks();
+        final LimitedPlayer[] opponents = getOpposingPlayers();
+        for (int i = 0; i < computer.length; i++) {
+            computer[i].setDraftNotes(opponents[i].getSerializedDraftNotes());
+        }
+        final LimitedPlayer human = getHumanPlayer();
+        final Deck humanDeck = (Deck) human.getDeck().copyTo(name);
+        humanDeck.setDraftNotes(human.getSerializedDraftNotes());
+        if (isCommanderDraft) {
+            CommanderDraftUtil.markCommanderDraftDeck(humanDeck);
+        }
+        final DeckGroup group = new DeckGroup(name);
+        group.setHumanDeck(humanDeck);
+        group.addAiDecks(computer);
+        return group;
     }
 
     @Override
@@ -893,7 +973,7 @@ public class BoosterDraft implements IBoosterDraft {
         return sb.toString();
     }
 
-    private static List<String> getSetCombos(final List<String> setz) {
+    public static List<String> getSetCombos(final List<String> setz) {
         final String[] sets = setz.toArray(ArrayUtils.EMPTY_STRING_ARRAY);
         final List<String> setCombos = new ArrayList<>();
         if (sets.length >= 2) {

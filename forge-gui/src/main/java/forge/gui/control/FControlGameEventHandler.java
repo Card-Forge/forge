@@ -17,6 +17,7 @@ import forge.model.FModel;
 import forge.player.PlayerControllerHuman;
 import forge.player.PlayerZoneUpdate;
 import forge.player.PlayerZoneUpdates;
+import forge.sound.EventVisualizer;
 import forge.sound.SoundSystem;
 import forge.util.Lang;
 import forge.util.Localizer;
@@ -24,9 +25,10 @@ import forge.util.Localizer;
 import java.util.*;
 import java.util.Map.Entry;
 
-public class FControlGameEventHandler extends IGameEventVisitor.Base<Void> {
+public class FControlGameEventHandler implements IGameEventVisitor<Void> {
     private final PlayerControllerHuman humanController;
     private final IGuiGame matchController;
+    private final EventVisualizer sounds;
     private final Set<CardView> cardsUpdate = new HashSet<>();
     private final Set<CardView> cardsRefreshDetails = new HashSet<>();
     private final Set<PlayerView> livesUpdate = new HashSet<>();
@@ -43,11 +45,13 @@ public class FControlGameEventHandler extends IGameEventVisitor.Base<Void> {
     public FControlGameEventHandler(final PlayerControllerHuman humanController0) {
         humanController = humanController0;
         matchController = humanController.getGui();
+        sounds = new EventVisualizer(matchController::isLocalPlayer);
     }
 
     public FControlGameEventHandler(final IGuiGame gui) {
         humanController = null;
         matchController = gui;
+        sounds = new EventVisualizer(matchController::isLocalPlayer);
     }
 
     private final Runnable processEvents = new Runnable() {
@@ -164,7 +168,7 @@ public class FControlGameEventHandler extends IGameEventVisitor.Base<Void> {
             // Mobile animations play their own sounds when they start.
             return;
         }
-        SoundSystem.instance.receiveEvent(ev);
+        SoundSystem.instance.receiveEvent(ev, sounds);
     }
 
     private Void processEvent() {
@@ -444,22 +448,6 @@ public class FControlGameEventHandler extends IGameEventVisitor.Base<Void> {
         // This should remove sword/shield icons from combatants by the time game moves to M2
         processCards(event.attackers(), cardsUpdate);
         return processCards(event.blockers(), cardsUpdate);
-    }
-
-    @Override
-    public Void visit(final GameEventCombatUpdate event) {
-        if (!GuiBase.isNetPlay(matchController))
-            return null; //not needed if single player only...
-
-        final List<CardView> cards = new ArrayList<>();
-        cards.addAll(event.attackers());
-        cards.addAll(event.blockers());
-
-        needCombatUpdate = true;
-        refreshFieldUpdate = true;
-
-        processCards(cards, cardsRefreshDetails);
-        return processCards(cards, cardsUpdate);
     }
 
     @Override

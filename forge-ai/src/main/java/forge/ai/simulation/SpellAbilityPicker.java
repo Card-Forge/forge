@@ -331,7 +331,7 @@ public class SpellAbilityPicker {
     }
 
     private AiPlayDecision canPlayAndPayForSim(final SpellAbility sa) {
-        if (!sa.checkRestrictions(sa.getHostCard(), player)) {
+        if (!ComputerUtilAbility.checkRestrictions(sa, player)) {
             return AiPlayDecision.CantPlaySa;
         }
         if (ComputerUtilAbility.shouldWaitForUginLabyrinthReturn(player, sa)) {

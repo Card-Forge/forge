@@ -14,6 +14,7 @@ import forge.deck.Deck;
 import forge.game.GameEntity;
 import forge.game.GameEntityCounterTable;
 import forge.game.Game;
+import forge.game.GameEndReason;
 import forge.game.GameRules;
 import forge.game.GameStage;
 import forge.game.GameType;
@@ -217,6 +218,23 @@ public class TwoHeadedGiantTest extends AITest {
         a2.addDamageAfterPrevention(1, commander, null, true, new GameEntityCounterTable());
         game.getAction().checkStateEffects(true);
         assertTrue(a1.hasLost() && a2.hasLost(), "the team survived 21 commander damage");
+    }
+
+    /** Fails if the AI does not block a commander about to deal lethal commander damage to its teammate (CR 805.10d). */
+    @Test
+    public void theAiBlocksALethalCommanderForItsTeammate() {
+        Game game = teamGame(true, GameType.Commander);
+        Player a1 = game.getPlayers().get(0), b1 = game.getPlayers().get(2), b2 = game.getPlayers().get(3);
+        Card commander = addCard("Craw Wurm", a1);
+        commander.setCommander(true);
+        b2.addDamageAfterPrevention(15, commander, null, true, new GameEntityCounterTable());
+        Card blocker = addCard("Grizzly Bears", b1);
+
+        Combat combat = new Combat(a1);
+        combat.addAttacker(commander, b2);
+        ((PlayerControllerAi) b1.getController()).getAi().declareBlockersFor(b1, combat);
+
+        assertTrue(combat.getBlockers(commander).contains(blocker), "the team was left to die to commander damage");
     }
 
     /** Fails if a teammate's Platinum Angel keeps the team in the game after one player concedes (CR 810.8b). */
@@ -641,4 +659,27 @@ public class TwoHeadedGiantTest extends AITest {
         assertEquals(game.getPhaseHandler().getPlayerTurn(), a2, "the teammate did not take their own turn");
     }
 
+    @Test
+    public void teamWinsMatchWithGamesWonByDifferentTeammates() {
+        Match match = teamGame(false).getMatch();
+        // Team A wins both games, the first by a1 alone and the second by a2 alone
+        for (int winner = 0; winner < 2; winner++) {
+            Game game = match.createGame();
+            for (Player p : game.getPlayers()) {
+                if (p.getRegisteredPlayer() != match.getPlayers().get(winner)) {
+                    p.concede();
+                }
+            }
+            game.setGameOver(GameEndReason.AllOpposingTeamsLost);
+        }
+        assertTrue(match.isMatchOver());
+        assertEquals(match.getGamesWonBy(match.getPlayers().get(0).getPlayer()), 2);
+    }
+
+    @Test
+    public void gameEndedAsADrawHasNoWinner() {
+        Game game = teamGame(false);
+        game.setGameOver(GameEndReason.Draw);
+        assertTrue(game.getOutcome().isDraw());
+    }
 }

@@ -592,6 +592,8 @@ public class MapStage extends GameStage {
                                 mob.inactive = Boolean.parseBoolean(prop.get("inactive").toString());
                                 if (mob.inactive) mob.clearCollisionHeight();
                             }
+                            if (prop.containsKey("optional"))
+                                mob.optional = Boolean.parseBoolean(prop.get("optional").toString());
                             dialogObject = prop.get("deckOverride");
                             if (dialogObject != null && !dialogObject.toString().isEmpty())
                             {
@@ -841,6 +843,8 @@ public class MapStage extends GameStage {
         String type = prop.get("type", String.class);
         if (!"enemy".equals(type) && !"reward".equals(type) && !"dialog".equals(type))
             return false;
+        if (prop.containsKey("optional") && Boolean.parseBoolean(prop.get("optional").toString()))
+            return false;
         Object content = prop.get(type);
         if (content == null || content.toString().isEmpty())
             return false;
@@ -1037,7 +1041,7 @@ public class MapStage extends GameStage {
     public int getRemainingEnemyCount() {
         int count = 0;
         for (EnemySprite enemy : enemies) {
-            if (enemy.getStage() != null && enemy.defeatDialog == null) {
+            if (enemy.getStage() != null && enemy.defeatDialog == null && !enemy.optional) {
                 count++;
             }
         }

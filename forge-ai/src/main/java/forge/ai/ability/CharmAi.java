@@ -32,7 +32,10 @@ public class CharmAi extends SpellAbilityAi {
         final int num;
         final int min;
         if (sa.isEntwine()) {
-            num = min = choices.size();
+            num = min = sa.getAdditionalAbilityList("Choices").size();
+            if (choices.size() < num) {
+                return new AiAbilityDecision(0, AiPlayDecision.TargetingFailed);
+            }
         } else {
             num = AbilityUtils.calculateAmount(source, sa.getParamOrDefault("CharmNum", "1"), sa);
             min = sa.hasParam("MinCharmNum") ? AbilityUtils.calculateAmount(source, sa.getParam("MinCharmNum"), sa) : num;

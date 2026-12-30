@@ -27,9 +27,9 @@ public class TwoPilesAi extends SpellAbilityAi {
 
         final String valid = sa.getParamOrDefault("ValidCards", "Card");
 
-        final Player opp = AiAttackController.choosePreferredDefenderPlayer(ai);
 
         if (sa.usesTargeting()) {
+            final Player opp = AiAttackController.choosePreferredDefenderPlayer(ai);
             sa.resetTargets();
             if (sa.canTarget(opp)) {
                 sa.getTargets().add(opp);

@@ -476,6 +476,7 @@ public class AdventureQuestData implements Serializable {
         for (AdventureQuestStage stage : getActiveStages()) {
             validPOIs.addAll(stage.getValidPOIs());
         }
+        validPOIs.removeIf(poi -> !poi.getActive());
         if (validPOIs.isEmpty())
             return null;
         validPOIs.sort(Comparator.comparingInt(a -> (int) a.getPosition().dst(pos)));

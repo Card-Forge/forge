@@ -122,7 +122,7 @@ public final class RoguePlaneboundDeckGenerator {
         for (PaperCard commander : commanders) {
             names.addAll(CommanderBracketCalculator.getCardNames(commander));
         }
-        return CommanderBracketCalculator.calculate(names).getBracket() <= maxBracket;
+        return CommanderBracketCalculator.calculate(names).bracket() <= maxBracket;
     }
 
     private static GeneratedDeck generateWithPlane(List<PaperCard> commanders, ActConfiguration act, boolean randomPlane,
@@ -279,7 +279,7 @@ public final class RoguePlaneboundDeckGenerator {
         }
         Set<String> nextNames = new HashSet<>(deckNames);
         nextNames.addAll(CommanderBracketCalculator.getCardNames(card));
-        if (CommanderBracketCalculator.calculate(nextNames).getBracket() > maxBracket) {
+        if (CommanderBracketCalculator.calculate(nextNames).bracket() > maxBracket) {
             return false;
         }
         deckNames.addAll(nextNames);

@@ -46,7 +46,7 @@ public abstract class InputSyncronizedBase extends InputBase implements InputSyn
         getController().getGui().setSelection(Selection.ofChosen(getController().getKeptMarks()));
 
         // ensure input won't accept any user actions.
-        FThreads.invokeInEdtNowOrLater(this::setFinished);
+        getController().getGui().invokeInInputThreadNowOrLater(this::setFinished);
 
         // thread irrelevant
         if (getController().getInputQueue().getInput() != null) {

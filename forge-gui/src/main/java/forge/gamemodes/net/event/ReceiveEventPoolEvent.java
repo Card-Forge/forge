@@ -4,7 +4,6 @@ import forge.util.LogSafe;
 import java.util.Objects;
 
 import forge.deck.Deck;
-import forge.gamemodes.net.server.RemoteClient;
 
 public final class ReceiveEventPoolEvent implements NetEvent {
     private static final long serialVersionUID = 1L;
@@ -18,9 +17,6 @@ public final class ReceiveEventPoolEvent implements NetEvent {
 
     public String getEventId() { return eventId; }
     public Deck getPool() { return pool; }
-
-    @Override
-    public void updateForClient(RemoteClient client) { }
 
     @Override
     public String toString() {

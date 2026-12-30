@@ -58,7 +58,13 @@ public enum CSubmenuQuestLoadData implements ICDoc {
         final FilenameFilter takeDatFiles = (dir, name) -> name.endsWith(".dat");
         final File[] arrFiles = dirQuests.listFiles(takeDatFiles);
         arrQuests.clear();
+        final QuestData loaded = qc.getLoadedQuest();
         for (final File f : arrFiles) {
+            // A match being played reports to the loaded quest, so a fresh copy from its file must not replace it
+            if (loaded != null && f.getName().equals(loaded.getName() + ".dat")) {
+                arrQuests.put(f.getName(), loaded);
+                continue;
+            }
             try {
                 System.out.printf("About to load quest (%s)... %n", f.getName());
                 arrQuests.put(f.getName(), QuestDataIO.loadData(f));

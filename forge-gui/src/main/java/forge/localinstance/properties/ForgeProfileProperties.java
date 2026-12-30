@@ -20,6 +20,7 @@ package forge.localinstance.properties;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.Paths;
 import java.util.Map;
 import java.util.Properties;
 
@@ -144,8 +145,8 @@ public class ForgeProfileProperties {
             retDir = defaultVal;
         }
 
-        // canonicalize
-        retDir = new File(retDir).getAbsolutePath();
+        // resolved against the assets folder, since the launcher runs from outside the install, then canonicalized
+        retDir = Paths.get(ForgeConstants.ASSETS_DIR).resolve(retDir).toFile().getAbsolutePath();
 
         // ensure path ends in a slash
         if (File.separatorChar == retDir.charAt(retDir.length() - 1)) {

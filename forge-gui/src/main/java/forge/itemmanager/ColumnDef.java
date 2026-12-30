@@ -474,7 +474,7 @@ public enum ColumnDef {
 
     private static String eventTag(final InventoryItem i, final String key) {
         DeckProxy d = toDeck(i);
-        if (d == null) return "";
+        if (d == null || d.isGeneratedDeck()) return "";
         String v = DeckProxy.getEventTag(d.getDeck(), key);
         return v != null ? v : "";
     }

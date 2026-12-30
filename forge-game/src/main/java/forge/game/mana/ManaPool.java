@@ -134,7 +134,6 @@ public class ManaPool extends ManaConversionMatrix implements Iterable<Mana> {
         default:
             convertTo = ManaAtom.fromName((String) runParams.get(AbilityKey.Mana));
             break;
-
         }
 
         final List<Byte> keys = Lists.newArrayList(floatingMana.keySet());
@@ -186,6 +185,14 @@ public class ManaPool extends ManaConversionMatrix implements Iterable<Mana> {
     }
 
     public boolean removeManaNoEvent(final Mana mana) {
+        // this very mana if it is here: an equal one can come from another source
+        final Iterator<Mana> it = floatingMana.get(mana.getColor()).iterator();
+        while (it.hasNext()) {
+            if (it.next() == mana) {
+                it.remove();
+                return true;
+            }
+        }
         return floatingMana.remove(mana.getColor(), mana);
     }
 
@@ -195,7 +202,7 @@ public class ManaPool extends ManaConversionMatrix implements Iterable<Mana> {
     public boolean removeMana(final Iterable<Mana> manaList) {
         Set<MagicColor.Color> colors = EnumSet.noneOf(MagicColor.Color.class);
         for (Mana m : manaList) {
-            if (floatingMana.remove(m.getColor(), m)) {
+            if (removeManaNoEvent(m)) {
                 colors.add(MagicColor.Color.fromByte(m.getColor()));
             }
         }

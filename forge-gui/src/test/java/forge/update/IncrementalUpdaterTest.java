@@ -124,6 +124,23 @@ public class IncrementalUpdaterTest {
         Assert.assertEquals(requests.stream().filter(r -> r.contains("bytes=")).count(), 2);
     }
 
+    /** One file comes back unpacked with a single range request, and is checked against its hash. */
+    @Test
+    public void downloadsOneFileWithoutInstalling() throws IOException {
+        publish(map("res/a.txt", "alpha", "res/b.txt", "beta ".repeat(100)), map("a/card.txt", "one"));
+        IncrementalUpdater updater = updater();
+        AssetManifest.Entry entry = updater.fetchManifest().files().get("res/b.txt");
+        HttpSource source = new HttpSource("http://127.0.0.1:" + http.getAddress().getPort() + "/", Proxy.NO_PROXY);
+        requests.clear();
+
+        Assert.assertEquals(new String(IncrementalUpdater.download(source, entry), StandardCharsets.UTF_8), "beta ".repeat(100));
+        Assert.assertEquals(requests.size(), 1);
+
+        AssetManifest.Entry wrongHash = new AssetManifest.Entry(entry.archive(), entry.pack(), entry.module(), entry.path(),
+                "0".repeat(64), entry.size(), entry.offset(), entry.length(), entry.method());
+        Assert.assertThrows(IOException.class, () -> IncrementalUpdater.download(source, wrongHash));
+    }
+
     /** Removed files and cards are deleted, but files the updater never installed are kept. */
     @Test
     public void deletesObsoleteFilesOnly() throws IOException {

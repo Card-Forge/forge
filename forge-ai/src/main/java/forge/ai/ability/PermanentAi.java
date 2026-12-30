@@ -18,8 +18,13 @@ import forge.game.spellability.SpellAbility;
 import forge.game.staticability.StaticAbility;
 import forge.game.staticability.StaticAbilityMode;
 import forge.game.trigger.Trigger;
+import forge.game.trigger.TriggerHandler;
 import forge.game.trigger.TriggerType;
 import forge.game.zone.ZoneType;
+import forge.util.IterableUtil;
+import forge.game.replacement.ReplacementType;
+import forge.game.replacement.ReplacementEffect;
+import forge.game.combat.CombatUtil;
 import org.apache.commons.lang3.StringUtils;
 
 public class PermanentAi extends SpellAbilityAi {
@@ -41,8 +46,8 @@ public class PermanentAi extends SpellAbilityAi {
             return true;
         }
 
-        // Wait for Main2 if possible
-        return !ph.is(PhaseType.MAIN1) || !ph.isPlayerTurn(ai) || sa.hasParam("WithoutManaCost") || ComputerUtil.castPermanentInMain1(ai, sa)
+        // Wait for Main2 if possible, but not with a warped permanent: it pays off through what is played after it
+        return !ph.is(PhaseType.MAIN1) || !ph.isPlayerTurn(ai) || sa.hasParam("WithoutManaCost") || sa.isWarp() || ComputerUtil.castPermanentInMain1(ai, sa)
                 || paysOffForSpellInHand(ai, sa);
     }
 
@@ -494,5 +499,110 @@ public class PermanentAi extends SpellAbilityAi {
             }
         }
         return toughness <= 0;
+    }
+
+    // whether a warped permanent can still do something, other than on entering, before it is exiled
+    protected static boolean warpPaysOffLater(final Player ai, final SpellAbility sa, final Card host) {
+        final PhaseHandler ph = ai.getGame().getPhaseHandler();
+        if (!ph.isPlayerTurn(ai)) {
+            return false;
+        }
+        // mana left for a follow-up once the warp cost is paid (colors are not checked)
+        final int spare = ComputerUtilMana.getAvailableManaEstimate(ai) - sa.getPayCosts().getTotalMana().getCMC();
+        final boolean landDrop = ai.getMaxLandPlaysInfinite() || ai.getLandsPlayedThisTurn() < ai.getMaxLandPlays();
+        final CardCollection followUps = CardLists.filter(ai.getCardsIn(ZoneType.Hand),
+                c -> !c.equals(host) && (c.isLand() ? landDrop : c.getCMC() <= spare));
+
+        for (final Trigger t : host.getTriggers()) {
+            final String valid = t.getParamOrDefault("ValidCard", "");
+            if (t.getMode() == TriggerType.ChangesZone && "Battlefield".equals(t.getParam("Destination"))) {
+                if (IterableUtil.any(followUps, c -> c.isPermanent() && c.isValid(valid.split(","), ai, host, t))) {
+                    return true;
+                }
+            } else if (t.getMode() == TriggerType.ChangesZone && "Battlefield".equals(t.getParam("Origin"))) {
+                // leaving is certain, so only a trigger that wants another creature can come to nothing
+                if ("Card.Self".equals(valid) && !"Graveyard".equals(t.getParam("Destination"))
+                        && (!t.ensureAbility().getParamOrDefault("ValidTgts", "").contains("YouCtrl") || !ai.getCreaturesInPlay().isEmpty())) {
+                    return true;
+                }
+            } else if (t.getMode() == TriggerType.SpellCast && "You".equals(t.getParam("ValidActivatingPlayer"))) {
+                if (IterableUtil.any(followUps, c -> !c.isLand() && c.isValid(valid.split(","), ai, host, t))) {
+                    return true;
+                }
+            }
+        }
+        for (final ReplacementEffect re : host.getReplacementEffects()) {
+            if (re.getMode() == ReplacementType.AddCounter && (IterableUtil.any(followUps, c -> addsCounters(ai, c))
+                    || IterableUtil.any(ai.getCardsIn(ZoneType.Battlefield), c -> hasCounterAbility(c, spare)))) {
+                return true;
+            }
+            if (re.getMode() == ReplacementType.CreateToken && IterableUtil.any(followUps, c -> casts(c, ApiType.Token))) {
+                return true;
+            }
+        }
+        // an enters ability handed to creatures (Sliver Weftwinder), the warped one among them
+        for (final StaticAbility st : host.getStaticAbilities()) {
+            if (!st.checkMode(StaticAbilityMode.Continuous) || !st.hasParam("AddTrigger")) {
+                continue;
+            }
+            final String[] affected = st.getParamOrDefault("Affected", "").split(",");
+            for (final String name : st.getParam("AddTrigger").split(" & ")) {
+                final Trigger granted = TriggerHandler.parseTrigger(host.getSVar(name), host, false);
+                if (granted.getMode() == TriggerType.ChangesZone && "Battlefield".equals(granted.getParam("Destination"))
+                        && "Card.Self".equals(granted.getParam("ValidCard"))
+                        && (host.isValid(affected, ai, host, st) || IterableUtil.any(followUps, c -> c.isValid(affected, ai, host, st)))) {
+                    return true;
+                }
+            }
+        }
+        // a bonus for the other creatures matters if one of them can still attack
+        if (!ph.getPhase().isBefore(PhaseType.COMBAT_DECLARE_ATTACKERS)
+                || ai.getGame().getReplacementHandler().wouldPhaseBeSkipped(ai, PhaseType.COMBAT_BEGIN)) {
+            return false;
+        }
+        for (final StaticAbility st : host.getStaticAbilities()) {
+            final String affected = st.getParamOrDefault("Affected", "");
+            if (st.checkMode(StaticAbilityMode.Continuous) && affected.contains("YouCtrl")
+                    && (st.hasParam("AddPower") || st.hasParam("AddKeyword"))
+                    && IterableUtil.any(ai.getCreaturesInPlay(), c -> CombatUtil.canAttack(c) && c.isValid(affected.split(","), ai, host, st))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean addsCounters(final Player ai, final Card card) {
+        // a creature that enters with counters, or a spell that puts them on a creature already there
+        return card.hasStartOfKeyword("etbCounter") || !ai.getCreaturesInPlay().isEmpty() && casts(card, ApiType.PutCounter);
+    }
+
+    private static boolean hasCounterAbility(final Card card, final int mana) {
+        return IterableUtil.any(card.getSpellAbilities(), ab -> ab.isActivatedAbility() && ab.getApi() == ApiType.PutCounter
+                && !"M1M1".equals(ab.getParam("CounterType")) && ab.getPayCosts().getTotalMana().getCMC() <= mana && ab.canPlay());
+    }
+
+    // whether casting the card does this, as a spell or as it enters
+    private static boolean casts(final Card card, final ApiType api) {
+        for (final SpellAbility spell : card.getSpellAbilities()) {
+            if (spell.isSpell() && does(spell, api)) {
+                return true;
+            }
+        }
+        for (final Trigger t : card.getTriggers()) {
+            if (t.getMode() == TriggerType.ChangesZone && "Battlefield".equals(t.getParam("Destination"))
+                    && "Card.Self".equals(t.getParam("ValidCard")) && does(t.ensureAbility(), api)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean does(final SpellAbility ability, final ApiType api) {
+        for (SpellAbility node = ability; node != null; node = node.getSubAbility()) {
+            if (node.getApi() == api && !"M1M1".equals(node.getParam("CounterType"))) {
+                return true;
+            }
+        }
+        return false;
     }
 }

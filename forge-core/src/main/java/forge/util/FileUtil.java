@@ -24,6 +24,8 @@ import java.io.*;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -125,6 +127,44 @@ public final class FileUtil {
 
     public static void writeFile(String filename, String text) {
         FileUtil.writeFile(new File(filename), text);
+    }
+
+    /** Writes a file whole or not at all, so a write that is cut short leaves the old one. */
+    public static void replaceFile(final File file, final String text) {
+        try {
+            final Path temp = Files.createTempFile(file.toPath().getParent(), "save", ".tmp");
+            try {
+                // Interrupting a thread that writes through a Files stream closes it, which a FileOutputStream does not do
+                try (FileOutputStream out = new FileOutputStream(temp.toFile())) {
+                    out.write(text.getBytes(StandardCharsets.UTF_8));
+                }
+                moveOver(temp, file.toPath());
+            } finally {
+                Files.deleteIfExists(temp);
+            }
+        } catch (final IOException ex) {
+            throw new UncheckedIOException(ex);
+        }
+    }
+
+    /** Windows does not replace a file that another program has open; the old file then stays. */
+    public static void moveOver(final Path source, final Path target) throws IOException {
+        for (int attempt = 1; ; attempt++) {
+            try {
+                // Without ATOMIC_MOVE, Windows deletes the target before the move
+                Files.move(source, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+                return;
+            } catch (final IOException e) {
+                if (attempt == 3) {
+                    throw e;
+                }
+                try {
+                    Thread.sleep(50);
+                } catch (final InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        }
     }
 
     public static void writeFile(File file, String text) {
@@ -252,16 +292,16 @@ public final class FileUtil {
     public static List<String> readAllLines(final File file, final boolean mayTrim) {
         final List<String> list = new ArrayList<>();
         try {
-            final BufferedReader in = new BufferedReader(
-                    new InputStreamReader(Files.newInputStream(file.toPath()), StandardCharsets.UTF_8));
-            String line;
-            while ((line = in.readLine()) != null) {
-                if (mayTrim) {
-                    line = line.trim();
+            try (BufferedReader in = new BufferedReader(
+                    new InputStreamReader(Files.newInputStream(file.toPath()), StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = in.readLine()) != null) {
+                    if (mayTrim) {
+                        line = line.trim();
+                    }
+                    list.add(line);
                 }
-                list.add(line);
             }
-            in.close();
         } catch (final IOException ex) {
             throw new RuntimeException("FileUtil : readAllLines() error, " + ex);
         }

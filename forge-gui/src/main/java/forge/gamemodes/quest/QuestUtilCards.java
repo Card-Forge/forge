@@ -633,7 +633,7 @@ public final class QuestUtilCards {
      *            the count
      */
     private void generatePreconsInShop(final int count) {
-        Predicate<PreconDeck> formatFilter = deck -> QuestController.getPreconDeals(deck).meetsRequiremnts(questController.getAchievements());
+        Predicate<PreconDeck> formatFilter = deck -> QuestController.getPreconDeals(deck).meetsRequirements(questController.getAchievements());
         if (questController.getFormat() != null) {
             formatFilter = formatFilter.and(deck -> questController.getFormat().isSetLegal(deck.getEdition()));
         }

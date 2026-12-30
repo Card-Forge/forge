@@ -30,7 +30,7 @@ final class InstallSteps extends JPanel {
     private static final Color PENDING_TEXT = new Color(0x6b6b6b);
     private static final Color PENDING_RING = new Color(0xb5b5b5);
 
-    private enum State { DONE, CURRENT, PENDING }
+    enum State { DONE, CURRENT, PENDING }
 
     private final List<String> names = new ArrayList<>();
     private final Set<Integer> ran = new HashSet<>();
@@ -132,7 +132,7 @@ final class InstallSteps extends JPanel {
         repaint();
     }
 
-    private record StepIcon(State state) implements Icon {
+    record StepIcon(State state) implements Icon {
         @Override
         public void paintIcon(Component c, Graphics g, int x, int y) {
             Graphics2D g2 = (Graphics2D) g.create();

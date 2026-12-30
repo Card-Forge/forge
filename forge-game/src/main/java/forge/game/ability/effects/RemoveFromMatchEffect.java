@@ -1,10 +1,11 @@
 package forge.game.ability.effects;
 
+import forge.game.GameLogEntryType;
 import forge.game.ability.AbilityUtils;
 import forge.game.ability.SpellAbilityEffect;
 import forge.game.card.Card;
 import forge.game.card.CardCollection;
-import forge.game.event.GameEventRandomLog;
+import forge.game.event.GameEventAddLog;
 import forge.game.spellability.SpellAbility;
 import forge.game.zone.ZoneType;
 import forge.item.PaperCard;
@@ -28,7 +29,7 @@ public class RemoveFromMatchEffect extends SpellAbilityEffect {
         }
         String logMessage = sa.getParamOrDefault("LogMessage", "Removed from match");
         String remove = toRemove.toString().replace("[","").replace("]","");
-        host.getController().getGame().fireEvent(new GameEventRandomLog(logMessage + ": " + remove));
+        host.getController().getGame().fireEvent(new GameEventAddLog(GameLogEntryType.STACK_RESOLVE, logMessage + ": " + remove));
         for (final Card tgtC : toRemove) {
             tgtC.getGame().getAction().ceaseToExist(tgtC, true);
             PaperCard rem = (PaperCard) tgtC.getPaperCard();

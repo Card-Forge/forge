@@ -80,11 +80,6 @@ public class Zone implements java.io.Serializable, Iterable<Card> {
         return new ZoneView(PlayerView.get(getPlayer()), zoneType);
     }
 
-    public final void reorder(final Card c, final int index) {
-        cardList.remove(c);
-        cardList.add(index, c);
-    }
-
     public final void add(final Card c) {
         add(c, null);
     }
@@ -247,10 +242,6 @@ public class Zone implements java.io.Serializable, Iterable<Card> {
     private static List<Card> getCardsAdded(final ListMultimap<ZoneType, Card> cardsAdded, final ZoneType origin) {
         if (origin != null) {
             return Lists.newArrayList(cardsAdded.get(origin));
-        }
-
-        if (cardsAdded.isEmpty()) {
-            return List.of();
         }
 
         // all cards if key == null

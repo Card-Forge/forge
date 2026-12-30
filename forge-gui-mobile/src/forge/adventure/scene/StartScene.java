@@ -138,10 +138,6 @@ public class StartScene extends UIScene {
     }
 
     public boolean backup() {
-        if (Forge.getDeviceAdapter().needFileAccess()) {
-            Forge.getDeviceAdapter().requestFileAcces();
-            return true;
-        }
         if (backupDialog == null) {
             backupDialog = createGenericDialog(Forge.getLocalizer().getMessage("lblData"),
                 null, Forge.getLocalizer().getMessage("lblBackup"),
@@ -215,7 +211,12 @@ public class StartScene extends UIScene {
                 files.addAll(Arrays.asList(found));
         }
 
+        boolean canBrowse = Forge.getDeviceAdapter().useSystemFilePicker();
         if (files.isEmpty()) {
+            if (canBrowse) {
+                browseForBackup();
+                return true;
+            }
             zipDialog = createGenericDialog("",
                 Forge.getLocalizer().getMessageorUseDefault("lblNoBackupsFound", "No backups found!"),
                 Forge.getLocalizer().getMessage("lblOK"), null, this::removeDialog, null);
@@ -229,6 +230,8 @@ public class StartScene extends UIScene {
         for (File file : files) {
             fileNames.add(file.getName());
         }
+        if (canBrowse)
+            fileNames.add(Forge.getLocalizer().getMessageorUseDefault("lblBrowseFiles", "Browse..."));
         backupSelectBox.clearItems();
         backupSelectBox.setItems(fileNames);
 
@@ -236,28 +239,12 @@ public class StartScene extends UIScene {
             Forge.getLocalizer().getMessage("lblDoYouWantToRestoreBackup"),
             Forge.getLocalizer().getMessage("lblYes"), Forge.getLocalizer().getMessage("lblNo"),
             () -> {
-                File source = files.get(backupSelectBox.getSelectedIndex());
-                File target = new FileHandle(ForgeProfileProperties.getUserDir() + "/adventure").file().getParentFile();
+                int selected = backupSelectBox.getSelectedIndex();
                 removeDialog();
-
-                if (!ZipUtil.isValidZip(source)) {
-                    zipDialog = createGenericDialog("",
-                        Forge.getLocalizer().getMessageorUseDefault("lblCorruptedBackupError", "Corrupted Backup!"),
-                        Forge.getLocalizer().getMessage("lblOK"), null, this::removeDialog, null);
-                    showDialog(zipDialog);
-                    return;
-                }
-
-                Timer.schedule(new Timer.Task() {
-                    @Override
-                    public void run() {
-                        try {
-                            extract(source, target);
-                        } catch (Exception e) {
-                            e.printStackTrace();
-                        }
-                    }
-                }, 0.1f);
+                if (selected >= files.size())
+                    browseForBackup();
+                else
+                    restoreFrom(files.get(selected));
             },
             this::removeDialog, false, "", true
         );
@@ -268,6 +255,37 @@ public class StartScene extends UIScene {
 
         showDialog(unzipDialog);
         return true;
+    }
+    private void browseForBackup() {
+        Forge.getDeviceAdapter().pickFile("restore.adv", source -> {
+            if (ZipUtil.isBackupOf(source, "adventure"))
+                restoreFrom(source);
+            else
+                showCorruptedBackup();
+        });
+    }
+    private void showCorruptedBackup() {
+        zipDialog = createGenericDialog("",
+            Forge.getLocalizer().getMessageorUseDefault("lblCorruptedBackupError", "Corrupted Backup!"),
+            Forge.getLocalizer().getMessage("lblOK"), null, this::removeDialog, null);
+        showDialog(zipDialog);
+    }
+    private void restoreFrom(File source) {
+        if (!ZipUtil.isValidZip(source)) {
+            showCorruptedBackup();
+            return;
+        }
+        File target = new FileHandle(ForgeProfileProperties.getUserDir() + "/adventure").file().getParentFile();
+        Timer.schedule(new Timer.Task() {
+            @Override
+            public void run() {
+                try {
+                    extract(source, target);
+                } catch (Exception e) {
+                    e.printStackTrace();
+                }
+            }
+        }, 0.1f);
     }
     public boolean extract(File source, File target) {
         String title = "", val = "";

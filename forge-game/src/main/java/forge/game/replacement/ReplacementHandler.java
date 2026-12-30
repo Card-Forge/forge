@@ -19,6 +19,7 @@ package forge.game.replacement;
 
 import java.util.*;
 
+import com.google.common.collect.Maps;
 import forge.game.card.*;
 import forge.game.phase.PhaseType;
 
@@ -107,6 +108,7 @@ public class ReplacementHandler {
             // the lookahead (and the reset below) is a full static check: skip both when it provably changes nothing
             lookedAhead = game.getAction().canStaticLookaheadChangeAnything(ZoneType.Battlefield, affectedLKI, affectedCard);
             if (lookedAhead) {
+                game.getStaticEffects().clearStaticEffectsOfLKI(preList, Maps.newHashMap());
                 game.getAction().checkStaticAbilities(false, Sets.newHashSet(), preList, entering);
             }
 
@@ -421,9 +423,9 @@ public class ReplacementHandler {
                 // If can't prevent damage, result is not replaced
                 // But still put "prevented" amount for buffered SA
                 if (replacementEffect.hasParam("AlwaysReplace")) {
-                    runParams.put(AbilityKey.PreventedAmount, runParams.get(AbilityKey.DamageAmount));
+                    setPreventedAmount(runParams, replacementEffect, (int) runParams.get(AbilityKey.DamageAmount));
                 } else {
-                    runParams.put(AbilityKey.PreventedAmount, 0);
+                    setPreventedAmount(runParams, replacementEffect, 0);
                 }
                 return ReplacementResult.NotReplaced;
             }
@@ -439,8 +441,11 @@ public class ReplacementHandler {
 
         if (effectSA != null) {
             ApiType apiType = effectSA.getApi();
-            if (replacementEffect.getMode() != ReplacementType.DamageDone ||
-                (apiType == ApiType.ReplaceDamage || apiType == ApiType.ReplaceSplitDamage || apiType == ApiType.ReplaceEffect)) {
+            final SpellAbility replacingSA = getDamageReplacingAbility(effectSA);
+            if (replacementEffect.getMode() == ReplacementType.DamageDone && replacingSA != null) {
+                apiType = replacingSA.getApi();
+            }
+            if (replacementEffect.getMode() != ReplacementType.DamageDone || replacingSA != null) {
                 effectSA.setActivatingPlayer(host.getController());
                 player.getController().playSpellAbilityNoStack(effectSA, true);
             } else {
@@ -506,6 +511,10 @@ public class ReplacementHandler {
                                               Map<ReplacementEffect, List<Map<AbilityKey, Object>>> executedDamageMap, Player decider, final CardDamageTable damageMap, final CardDamageTable preventMap) {
         List<Map<AbilityKey, Object>> executedParamList = executedDamageMap.get(re);
         ApiType apiType = re.getOverridingAbility() != null ? re.getOverridingAbility().getApi() : null;
+        if ((apiType == ApiType.ReplaceDamage || apiType == ApiType.ReplaceSplitDamage) && re.getHostCard().isImmutable()
+                && !game.getCardsIn(ZoneType.Command).contains(re.getHostCard())) {
+            return; // "the next N damage" was used up by another part of the same source's damage
+        }
         Card source = (Card) runParams.get(AbilityKey.DamageSource);
         GameEntity target = (GameEntity) runParams.get(AbilityKey.Affected);
         int damage = (int) runParams.get(AbilityKey.DamageAmount);
@@ -580,32 +589,35 @@ public class ReplacementHandler {
             case NotReplaced:
                 break;
             case Updated:
-                // check if this is still the affected card or player
-                if (target.equals(newTarget)) {
-                    damageMap.put(source, target, newDamage - damage);
-                } else if (apiType == ApiType.ReplaceSplitDamage) {
+                if (apiType == ApiType.ReplaceSplitDamage) {
+                    // the new target can be the same one
                     damageMap.put(source, target, -newDamage);
-                }
-                if (!target.equals(newTarget)) {
-                    if (apiType != ApiType.ReplaceSplitDamage) {
-                        damageMap.remove(source, target);
-                    }
+                    damageMap.put(source, newTarget, newDamage);
+                } else if (target.equals(newTarget)) { // check if this is still the affected card or player
+                    damageMap.put(source, target, newDamage - damage);
+                } else {
+                    damageMap.remove(source, target);
                     damageMap.put(source, newTarget, newDamage);
                 }
                 if (apiType == ApiType.ReplaceDamage) {
                     preventMap.put(source, target, damage - newDamage);
                     // Record prevented amount
-                    runParams.put(AbilityKey.PreventedAmount, damage - newDamage);
+                    setPreventedAmount(runParams, re, damage - newDamage);
                 }
                 break;
             default:
-                damageMap.remove(source, target);
+                final Integer total = damageMap.get(source, target);
+                if (total != null && total > damage) {
+                    damageMap.put(source, target, -damage); // the other part of the source's damage stays
+                } else {
+                    damageMap.remove(source, target);
+                }
                 if (apiType == ApiType.ReplaceDamage ||
                         (mapParams.containsKey("Prevent") && mapParams.get("Prevent").equals("True")) ||
                         mapParams.containsKey("PreventionEffect")) {
                     preventMap.put(source, target, damage);
                     // Record prevented amount
-                    runParams.put(AbilityKey.PreventedAmount, damage);
+                    setPreventedAmount(runParams, re, damage);
                 }
                 if (apiType == ApiType.ReplaceSplitDamage) {
                     damageMap.put(source, newTarget, newDamage);
@@ -628,6 +640,20 @@ public class ReplacementHandler {
         }
     }
 
+    /**
+     * The ability of the chain that changes the damage event itself, so what comes before it can't be buffered.
+     * Not always the first one, e.g. Goblin Bowling Team rolls a die for the new amount.
+     */
+    private static SpellAbility getDamageReplacingAbility(SpellAbility sa) {
+        for (; sa != null; sa = sa.getSubAbility()) {
+            final ApiType apiType = sa.getApi();
+            if (apiType == ApiType.ReplaceDamage || apiType == ApiType.ReplaceSplitDamage || apiType == ApiType.ReplaceEffect) {
+                return sa;
+            }
+        }
+        return null;
+    }
+
     private void executeReplaceDamageBufferedSA(Map<ReplacementEffect, List<Map<AbilityKey, Object>>> executedDamageMap) {
         for (Map.Entry<ReplacementEffect, List<Map<AbilityKey, Object>>> entry : executedDamageMap.entrySet()) {
             ReplacementEffect re = entry.getKey();
@@ -635,9 +661,9 @@ public class ReplacementHandler {
                 continue;
             }
             SpellAbility bufferedSA = re.getOverridingAbility();
-            ApiType apiType = bufferedSA.getApi();
-            if (apiType == ApiType.ReplaceDamage || apiType == ApiType.ReplaceSplitDamage || apiType == ApiType.ReplaceEffect) {
-                bufferedSA = bufferedSA.getSubAbility();
+            final SpellAbility replacingSA = getDamageReplacingAbility(bufferedSA);
+            if (replacingSA != null) {
+                bufferedSA = replacingSA.getSubAbility();
                 if (bufferedSA == null) {
                     continue;
                 }
@@ -682,7 +708,7 @@ public class ReplacementHandler {
                     }
 
                     itr.remove();
-                    int damage = (int) executedParams.get(isPrevention ? AbilityKey.PreventedAmount : AbilityKey.DamageAmount);
+                    int damage = isPrevention ? getPreventedAmount(executedParams, re) : (int) executedParams.get(AbilityKey.DamageAmount);
                     if (!damageSourceList.contains(source)) {
                         damageSourceList.add(source);
                     }
@@ -703,6 +729,23 @@ public class ReplacementHandler {
                 }
             }
         }
+    }
+
+    // several effects may each prevent a part of the same damage
+    @SuppressWarnings("unchecked")
+    private static Map<ReplacementEffect, Integer> getPreventedAmounts(Map<AbilityKey, Object> runParams) {
+        return (Map<ReplacementEffect, Integer>) runParams.getOrDefault(AbilityKey.PreventedAmount, Map.of());
+    }
+
+    private static int getPreventedAmount(Map<AbilityKey, Object> runParams, ReplacementEffect re) {
+        return getPreventedAmounts(runParams).getOrDefault(re, 0);
+    }
+
+    private static void setPreventedAmount(Map<AbilityKey, Object> runParams, ReplacementEffect re, int amount) {
+        // a copy, because the two parts of a split damage start with the same map
+        final Map<ReplacementEffect, Integer> amounts = new HashMap<>(getPreventedAmounts(runParams));
+        amounts.put(re, amount);
+        runParams.put(AbilityKey.PreventedAmount, amounts);
     }
 
     public void runReplaceDamage(final boolean isCombat, final CardDamageTable damageMap, final CardDamageTable preventMap,
@@ -748,6 +791,7 @@ public class ReplacementHandler {
             SpellAbility effectSA = chosenRE.getOverridingAbility();
             ApiType apiType = null;
             SpellAbility bufferedSA = effectSA;
+            final SpellAbility replacingSA = getDamageReplacingAbility(effectSA);
             boolean needRestoreSubSA = false;
             boolean needDivideShield = false;
             boolean needChooseSource = false;
@@ -755,11 +799,11 @@ public class ReplacementHandler {
             if (effectSA != null) {
                 apiType = effectSA.getApi();
                 // Temporary remove sub ability from ReplaceDamage, ReplaceSplitDamage and ReplaceEffect API so they could be run later
-                if (apiType == ApiType.ReplaceDamage || apiType == ApiType.ReplaceSplitDamage || apiType == ApiType.ReplaceEffect) {
-                    bufferedSA = effectSA.getSubAbility();
+                if (replacingSA != null) {
+                    bufferedSA = replacingSA.getSubAbility();
                     if (bufferedSA != null) {
                         needRestoreSubSA = true;
-                        effectSA.setSubAbility(null);
+                        replacingSA.setSubAbility(null);
                     }
                 }
 
@@ -872,7 +916,7 @@ public class ReplacementHandler {
 
             // Restore temporary removed SA
             if (needRestoreSubSA) {
-                effectSA.setSubAbility((AbilitySub)bufferedSA);
+                replacingSA.setSubAbility((AbilitySub)bufferedSA);
             }
             chosenRE.setHasRun(false);
             replaceCandidateMap.remove(chosenRE);

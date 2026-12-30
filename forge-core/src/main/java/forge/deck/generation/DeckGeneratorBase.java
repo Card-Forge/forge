@@ -45,8 +45,10 @@ import java.util.regex.Pattern;
 public abstract class DeckGeneratorBase {
     protected final DebugTrace trace = new DebugTrace();
     protected final Map<String, Integer> cardCounts = new HashMap<>();
+
     protected int maxDuplicates = 4;
     protected boolean useArtifacts = true;
+
     protected String basicLandEdition = null;
     protected List<String> inverseDLands = new ArrayList<>();
     protected List<String> dLands = new ArrayList<>();
@@ -114,7 +116,7 @@ public abstract class DeckGeneratorBase {
 
     protected boolean setBasicLandPool(String edition){
         Predicate<PaperCard> isSetBasicLand;
-        if (edition != null){
+        if (edition != null) {
             isSetBasicLand = PaperCardPredicates.printedInSet(edition)
                     .and(PaperCardPredicates.IS_BASIC_LAND);
         } else {
@@ -130,21 +132,19 @@ public abstract class DeckGeneratorBase {
     }
 
     protected int addSome(int cnt, List<PaperCard> source) {
-        int srcLen = source.size();
-        if (srcLen == 0) { return 0; }
-
         int res = 0;
-        while (res < cnt) {
-            PaperCard cp = source.get(MyRandom.getRandom().nextInt(srcLen));
+        while (res < cnt && !source.isEmpty()) {
+            PaperCard cp = source.get(MyRandom.getRandom().nextInt(source.size()));
             // TODO AltName conversion needed?
             int newCount = cardCounts.get(cp.getName()) + 1;
+            final int maxCopies = Math.min(maxDuplicates, format.getMaxCardCopies(cp));
 
             //add card to deck if not already maxed out on card
-            if (newCount <= maxDuplicates) {
+            if (newCount <= maxCopies) {
                 tDeck.add(pool.getCard(cp.getName(), cp.getEdition()));
                 //see if current card is from an edition with basic lands to use for this deck
-                if(basicLandEdition == null){
-                    if(setBasicLandPool(cp.getEdition())){
+                if (basicLandEdition == null) {
+                    if (setBasicLandPool(cp.getEdition())) {
                         basicLandEdition = cp.getEdition();
                     }
                 }
@@ -154,10 +154,8 @@ public abstract class DeckGeneratorBase {
             }
 
             //remove card from source if now maxed out on card
-            if (newCount >= maxDuplicates) {
+            if (newCount >= maxCopies) {
                 source.remove(cp);
-                srcLen--;
-                if (srcLen == 0) { break; }
             }
         }
         return res;
@@ -230,31 +228,26 @@ public abstract class DeckGeneratorBase {
                 basicLandEdition="BFZ";
             }
 
-            for (int i = 0; i < nLand; i++) {
-                tDeck.add(landPool.getCard(basicLandName, edition != null ? edition : basicLandEdition), 1);
-            }
+            tDeck.add(landPool.getCard(basicLandName, edition != null ? edition : basicLandEdition), nLand);
 
             landsLeft -= nLand;
         }
     }
 
+    // fix under-sized or over-sized decks, due to integer arithmetic
     protected void adjustDeckSize(int targetSize) {
-        // fix under-sized or over-sized decks, due to integer arithmetic
         int actualSize = tDeck.countAll();
         if (actualSize < targetSize) {
             addSome(targetSize - actualSize, tDeck.toFlatList());
         }
         else if (actualSize > targetSize) {
-            for (int i = 0; i < 3 && actualSize > targetSize; i++) {
-                List<PaperCard> toRemove = tDeck.toFlatList().stream()
-                        .filter(PaperCardPredicates.NOT_BASIC_LAND)
-                        .collect(StreamUtil.random(actualSize - targetSize));
-                tDeck.removeAllFlat(toRemove);
+            List<PaperCard> toRemove = tDeck.toFlatList().stream()
+                    .filter(PaperCardPredicates.NOT_BASIC_LAND)
+                    .collect(StreamUtil.random(actualSize - targetSize));
+            tDeck.removeAllFlat(toRemove);
 
-                for (PaperCard c : toRemove) {
-                    trace.append("Removed:").append(c.getName()).append("\n");
-                }
-                actualSize = tDeck.countAll();
+            for (PaperCard c : toRemove) {
+                trace.append("Removed:").append(c.getName()).append("\n");
             }
         }
     }
@@ -335,10 +328,7 @@ public abstract class DeckGeneratorBase {
 
     public static final Predicate<CardRules> AI_CAN_PLAY = CardRulesPredicates.IS_KEPT_IN_AI_DECKS.and(CardRulesPredicates.IS_KEPT_IN_RANDOM_DECKS);
 
-    public static final Predicate<CardRules> COLORLESS_CARDS = c -> {
-        ManaCost mc = c.getManaCost();
-        return c.getColorIdentity().isColorless() && !mc.isNoCost();
-    };
+    public static final Predicate<CardRules> COLORLESS_CARDS = c -> c.getColorIdentity().isColorless() && !c.getManaCost().isNoCost();
 
     public static class MatchColorIdentity implements Predicate<CardRules> {
         private final ColorSet allowedColor;
@@ -438,7 +428,7 @@ public abstract class DeckGeneratorBase {
         colorLookup.put("Island","U");
         colorLookup.put("Swamp","B");
         Pattern p = Pattern.compile(fetchPattern);
-        for (PaperCard card:landCards) {
+        for (PaperCard card : landCards) {
             Matcher matcher = p.matcher(card.getRules().getOracleText());
             while (matcher.find()) {
                 List<String> manaColorNames = new ArrayList<>();
@@ -446,9 +436,9 @@ public abstract class DeckGeneratorBase {
                     manaColorNames.add(colorLookup.get(matcher.group(i)));
                 }
                 ColorSet manaColorSet = ColorSet.fromNames(manaColorNames);
-                if (colors.hasAllColors(manaColorSet.getColor())){
+                if (colors.hasAllColors(manaColorSet.getColor())) {
                     addCardNameToList(card.getName(),dLands);
-                }else{
+                } else {
                     addCardNameToList(card.getName(),inverseDLands);
                 }
             }

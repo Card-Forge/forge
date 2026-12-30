@@ -152,7 +152,7 @@ public class NewGameScene extends MenuScene {
         AdventureModes.Chaos.setSelectionName(deckLabel);
         AdventureModes.Chaos.setModes(new Array<>(new String[]{Forge.getLocalizer().getMessage("lblRandomDeck")}));
         for (DeckProxy deckProxy : DeckProxy.getAllCustomStarterDecks())
-            custom.add(deckProxy.getName());
+            custom.add(deckProxy.getName().replace("[", "[[")); // Textra reads square brackets as markup
         if (!custom.isEmpty()) {
             modes.add(AdventureModes.Custom);
             AdventureModes.Custom.setSelectionName(deckLabel);
