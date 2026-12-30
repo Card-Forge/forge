@@ -8,6 +8,7 @@ import forge.game.card.CardView;
 import forge.game.event.GameEvent;
 import forge.game.event.GameEventCardTapped;
 import forge.game.player.PlayerView;
+import forge.game.zone.ZoneType;
 import forge.gamemodes.net.event.GuiGameEvent;
 import forge.item.PaperCard;
 import forge.trackable.TrackableCollection;
@@ -199,10 +200,15 @@ public class NetworkReferenceResolutionShould {
         // The client's own copy of the card has the state delta sync gave it, which the event's reference does not carry
         CardView beforeTheMove = card(client, "Grizzly Bears");
         beforeTheMove.getCurrentState().set(TrackableProperty.Type, CardType.parse("Creature - Bear", false));
+        beforeTheMove.set(TrackableProperty.Zone, ZoneType.Battlefield);
         // The card has moved zones, so the packet carrying the event gave the client a new view of it
-        client.putObj(TrackableTypes.CardViewType, CARD_ID, card(client, "Grizzly Bears"));
+        CardView inHand = card(client, "Grizzly Bears");
+        inHand.set(TrackableProperty.Zone, ZoneType.Hand);
+        client.putObj(TrackableTypes.CardViewType, CARD_ID, inHand);
 
         assertThat(sendInEvent(inEvent, Map.of(CARD_ID, beforeTheMove))).isSameAs(beforeTheMove);
+        // Taking the new zone would hide a card everyone saw on the battlefield
+        assertThat(beforeTheMove.getZone()).isEqualTo(ZoneType.Battlefield);
     }
 
     private GuiGameEvent send(GuiGameEvent event) throws Exception {
