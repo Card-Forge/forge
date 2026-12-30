@@ -71,6 +71,7 @@ public abstract class AbstractGuiGame implements IGuiGame, IMayViewCards {
         return gameControllers.size();
     }
 
+    @Override
     public final boolean isLocalPlayer(final PlayerView player) {
         return gameControllers.containsKey(player);
     }

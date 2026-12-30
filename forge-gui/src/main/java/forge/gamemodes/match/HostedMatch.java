@@ -145,7 +145,6 @@ public class HostedMatch {
             title = TextUtil.concatNoSpace("Multiplayer Game (", String.valueOf(sortedPlayers.size()), " players)");
         }
         this.match = new Match(gameRules, sortedPlayers, title);
-        this.match.subscribeToEvents(SoundSystem.instance);
         this.match.subscribeToEvents(HapticEngine.instance);
         this.match.subscribeToEvents(visitor);
         this.matchPlaylist = playlist;
@@ -219,7 +218,6 @@ public class HostedMatch {
 
         // SoundSystem receives GameEvents via handleGameEvent() on each GUI,
         // so it doesn't need a direct event bus subscription here.
-        // (It still subscribes to the Match bus for UiEvent sounds like blocker assignment.)
 
         // This logs game actions to NetworkLogConfig for debugging network games
         if (HostingServer.isHosting()) {
@@ -508,22 +506,6 @@ public class HostedMatch {
     }
 
     private final class MatchUiEventVisitor extends IGameEventVisitor.Base<Void> implements IUiEventVisitor<Void> {
-        @Override
-        public Void visit(final UiEventBlockerAssigned event) {
-            for (final PlayerControllerHuman humanController : humanControllers) {
-                humanController.getGui().updateCard(event.blocker());
-            }
-            return null;
-        }
-
-        @Override
-        public Void visit(final UiEventAttackerDeclared event) {
-            for (final PlayerControllerHuman humanController : humanControllers) {
-                humanController.getGui().updateCard(event.attacker());
-            }
-            return null;
-        }
-
         @Override
         public Void visit(final UiEventNextGameDecision event) {
             addNextGameDecision(event.controller(), event.decision());
