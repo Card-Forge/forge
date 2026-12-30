@@ -15,13 +15,17 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
+import forge.StaticData;
 import forge.ai.AITest;
 import forge.deck.Deck;
 import forge.gamemodes.quest.data.DeckConstructionRules;
 import forge.gamemodes.quest.data.QuestPreferences.QPref;
 import forge.gamemodes.quest.io.QuestDataIO;
+import forge.item.InventoryItem;
+import forge.item.PaperCard;
 import forge.localinstance.properties.ForgeConstants;
 import forge.model.FModel;
+import forge.util.ItemPool;
 import org.testng.annotations.AfterMethod;
 import org.testng.annotations.BeforeMethod;
 import org.testng.annotations.Test;
@@ -85,5 +89,35 @@ public class QuestControllerTest extends AITest {
         final QuestController quest = start(startingDeck(), world.getName());
         assertEquals(quest.getMyDecks().size(), 0);
         assertEquals(new HashSet<>(quest.getFormat().getAllowedSetCodes()), new HashSet<>(world.getFormat().getAllowedSetCodes()));
+    }
+
+    @Test
+    public void shopMovesCardsAndCreditsOnce() {
+        final QuestController quest = start(startingDeck(), "Main world");
+        final PaperCard shock = StaticData.instance().getCommonCards().getCard("Shock", "M19");
+        final ItemPool<InventoryItem> bought = new ItemPool<>(InventoryItem.class);
+        bought.add(shock, 3);
+        final ItemPool<InventoryItem> delivery = new ItemPool<>(InventoryItem.class);
+        delivery.addAll(bought);
+        // An empty shop would restock itself at random
+        delivery.add(StaticData.instance().getCommonCards().getCard("Forest", "M10"), 1);
+        quest.getCards().addToShop(delivery);
+        final int stock = quest.getCards().getShopList().count(shock);
+        QuestSpellShop.updateMultiplier();
+        final long credits = quest.getAssets().getCredits();
+
+        QuestSpellShop.buyItems(bought);
+        assertEquals(quest.getCards().getCardpool().count(shock), 7);
+        assertEquals(quest.getCards().getShopList().count(shock), stock - 3);
+        final long afterBuying = credits - 3L * QuestSpellShop.getCardValue(shock);
+        assertEquals(quest.getAssets().getCredits(), afterBuying);
+
+        final ItemPool<InventoryItem> extras = QuestSpellShop.getExtras(quest.getCards().getCardpool());
+        assertEquals(extras.count(shock), 3);
+        final long worth = QuestSpellShop.getTotalSellValue(extras);
+        QuestSpellShop.sellItems(extras);
+        assertEquals(quest.getCards().getCardpool().count(shock), 4);
+        assertEquals(quest.getCards().getShopList().count(shock), stock);
+        assertEquals(quest.getAssets().getCredits(), afterBuying + worth);
     }
 }
