@@ -1,6 +1,5 @@
 package forge.sound;
 
-import forge.game.card.Card;
 import forge.game.card.CardView;
 import forge.game.card.CardView.CardStateView;
 import forge.game.event.*;
@@ -46,11 +45,6 @@ public class EventVisualizer extends IGameEventVisitor.Base<SoundEffectType> {
         }
 
         return to == ZoneType.Exile ? SoundEffectType.Exile : null;
-    }
-
-    @Override
-    public SoundEffectType visit(GameEventCardStatsChanged event) {
-        return event.transform() ? SoundEffectType.FlipCard : null ;
     }
 
     @Override
@@ -162,19 +156,6 @@ public class EventVisualizer extends IGameEventVisitor.Base<SoundEffectType> {
         return event.tapped() ? SoundEffectType.Tap : SoundEffectType.Untap;
     }
 
-    /**
-     * Plays the sound corresponding to the land type when the land is played.
-     *
-     * @param event the land card that was played
-     * @return the sound effect type
-     */
-    @Override
-    public SoundEffectType visit(final GameEventLandPlayed event) {
-        SoundEffectType resultSound = null;
-        return resultSound;
-    }
-
-
     @Override
     public SoundEffectType visit(GameEventZone event) {
         CardView card = event.card();
@@ -222,27 +203,6 @@ public class EventVisualizer extends IGameEventVisitor.Base<SoundEffectType> {
             resultSound = SoundEffectType.OtherLand;
         }
         return resultSound;
-    }
-
-    /**
-     * Play a specific sound effect based on card's name.
-     *
-     * @param c the card to play the sound effect for.
-     * @return the sound effect type
-     */
-    private static boolean hasSpecificCardEffect(final Card c) {
-        // Implement sound effects for specific cards here, if necessary.
-        String effect = "";
-        if (null != c) {
-            if (c.hasSVar("SoundEffect")) {
-                effect = c.getSVar("SoundEffect");
-            } else {
-                effect = soundEffectNameFromCardName(c.getName());
-            }
-        }
-
-        // Only proceed if the file actually exists
-        return SoundSystem.instance.getSoundResource(effect) != null;
     }
 
     private static boolean hasSpecificCardEffect(final CardView c) {
