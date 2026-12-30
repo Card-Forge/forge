@@ -126,6 +126,9 @@ html[data-motion="reduced"] #opponent.tabbed > .seat > * { animation: none; }
 #match.quads #opponent > .seat:nth-child(3) { grid-area: q3; }
 /* The third seat is on your side of the table, so its lands are nearest the bottom edge, as yours are */
 #match.quads #opponent > .seat:nth-child(3) .battlefield { flex-direction: column-reverse; align-self: end; }
+/* With the column folded the prompt is over the corner of the third seat, so its cards end beside the prompt. A teammate's portrait leaves too little room for that, so only their hand does */
+#match.quads.side-folded[data-opponents="3"] #opponent > .seat:nth-child(3) > :is(.seat.compact > .battlefield, .mate-hand) { margin-right: calc(var(--prompt-w) + 6px); }
+#match.quads.side-folded[data-opponents="3"] #opponent > .seat.compact:nth-child(3) > .board-zoom { right: calc(var(--prompt-w) + 16px); }
 /* Your teammate's quarter is drawn like yours: cards nearest the bottom edge, portrait and piles at the bottom left, and the hand face up and fanned beside them */
 .seat > .mate-hand { display: none; }
 #match.quads .seat.mate { position: relative; grid-template-rows: minmax(0, 1fr) calc(var(--hand-h) * .8 + var(--hand-room)); gap: 0; align-items: stretch; border: 1px solid transparent; border-radius: 10px; }
