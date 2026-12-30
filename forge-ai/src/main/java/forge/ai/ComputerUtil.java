@@ -184,12 +184,9 @@ public class ComputerUtil {
         for (SpellAbility s = sa; s != null; s = s.getSubAbility()) {
             added = added.getSubAbility(); // (past the spell's own text)
         }
-        for (; added != null; added = added.getSubAbility()) {
-            if (added.usesTargeting() && !ai.getController().chooseTargetsFor(added)) {
-                return sa;
-            }
-        }
-        return ComputerUtilCost.canPayCost(spliced, ai, false) ? spliced : sa;
+        // (one call: the AI chooses for the texts after it, too)
+        return ai.getController().chooseTargetsFor(added) && ai.getGame().getStack().hasLegalTargeting(added)
+                && ComputerUtilCost.canPayCost(spliced, ai, false) ? spliced : sa;
     }
 
     /**
