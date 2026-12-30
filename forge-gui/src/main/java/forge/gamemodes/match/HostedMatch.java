@@ -14,9 +14,9 @@ import forge.item.PaperCard;
 import forge.ai.AiProfileUtil;
 import forge.ai.LobbyPlayerAi;
 import forge.game.*;
-import forge.game.event.GameEventSubgameEnd;
-import forge.game.event.GameEventSubgameStart;
 import forge.game.event.GameEventTurnPhase;
+import forge.game.event.MatchEventSubgameEnd;
+import forge.game.event.MatchEventSubgameStart;
 import forge.game.player.Player;
 import forge.game.player.PlayerView;
 import forge.game.player.RegisteredPlayer;
@@ -509,7 +509,7 @@ public class HostedMatch {
         }
 
         @Subscribe
-        public void receive(final GameEventSubgameStart event) {
+        public void receive(final MatchEventSubgameStart event) {
             subGameCount++;
 
             final GameView gameView = event.subgame().getView();
@@ -541,7 +541,7 @@ public class HostedMatch {
         }
 
         @Subscribe
-        public void receive(final GameEventSubgameEnd event) {
+        public void receive(final MatchEventSubgameEnd event) {
             final GameView gameView = event.maingame().getView();
             Runnable switchGameView = () -> {
                 for (final Player p : event.maingame().getPlayers()) {
