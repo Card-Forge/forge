@@ -13,7 +13,7 @@ import java.util.function.Predicate;
  * This class is in charge of converting any forge.game.event.Event to a SoundEffectType.
  *
  */
-public class EventVisualizer extends IGameEventVisitor.Base<SoundEffectType> {
+public class EventVisualizer implements IGameEventVisitor<SoundEffectType> {
 
     /** Matches the seat, because players in a network game can share a lobby name. */
     private final Predicate<PlayerView> isLocalPlayer;
