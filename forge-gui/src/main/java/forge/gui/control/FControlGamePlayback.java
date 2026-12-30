@@ -11,7 +11,7 @@ import java.util.concurrent.BrokenBarrierException;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-public class FControlGamePlayback extends IGameEventVisitor.Base<Void> {
+public class FControlGamePlayback implements IGameEventVisitor<Void> {
     private InputPlaybackControl inputPlayback;
     private final AtomicBoolean paused = new AtomicBoolean(false);
 
@@ -65,12 +65,9 @@ public class FControlGamePlayback extends IGameEventVisitor.Base<Void> {
     @Override
     public Void visit(final GameEventBlockersDeclared event) {
         pauseForEvent(combatDelay);
-        return super.visit(event);
+        return null;
     }
 
-    /* (non-Javadoc)
-     * @see forge.game.event.IGameEventVisitor.Base#visit(forge.game.event.GameEventTurnPhase)
-     */
     @Override
     public Void visit(final GameEventTurnPhase ev) {
         try {
@@ -97,9 +94,6 @@ public class FControlGamePlayback extends IGameEventVisitor.Base<Void> {
         return null;
     }
 
-    /* (non-Javadoc)
-     * @see forge.game.event.IGameEventVisitor.Base#visit(forge.game.event.GameEventDuelFinished)
-     */
     @Override
     public Void visit(final GameEventGameFinished event) {
         humanController.getInputQueue().removeInput(inputPlayback);
@@ -115,7 +109,7 @@ public class FControlGamePlayback extends IGameEventVisitor.Base<Void> {
     @Override
     public Void visit(final GameEventLandPlayed event) {
         pauseForEvent(resolveDelay);
-        return super.visit(event);
+        return null;
     }
 
     @Override
@@ -125,9 +119,6 @@ public class FControlGamePlayback extends IGameEventVisitor.Base<Void> {
         return null;
     }
 
-    /* (non-Javadoc)
-     * @see forge.game.event.IGameEventVisitor.Base#visit(forge.game.event.GameEventSpellAbilityCast)
-     */
     @Override
     public Void visit(final GameEventSpellAbilityCast event) {
         FThreads.invokeInEdtNowOrLater(() -> humanController.getGui().setCard(event.sa().getHostCard()));
@@ -135,9 +126,6 @@ public class FControlGamePlayback extends IGameEventVisitor.Base<Void> {
         return null;
     }
 
-    /* (non-Javadoc)
-     * @see forge.game.event.IGameEventVisitor.Base#visit(forge.game.event.GameEventPlayerPriority)
-     */
     @Override
     public Void visit(final GameEventPlayerPriority event) {
         inputPlayback.updateTurnMessage();

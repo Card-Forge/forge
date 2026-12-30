@@ -15,7 +15,7 @@ import forge.game.player.PlayerView;
 import forge.game.zone.ZoneType;
 import forge.util.*;
 
-public class GameLogFormatter extends IGameEventVisitor.Base<GameLogEntry> {
+public class GameLogFormatter implements IGameEventVisitor<GameLogEntry> {
     private final Localizer localizer = Localizer.getInstance();
     private final GameLog log;
     public GameLogFormatter(GameLog gameLog) {
@@ -127,11 +127,6 @@ public class GameLogFormatter extends IGameEventVisitor.Base<GameLogEntry> {
     }
 
     @Override
-    public GameLogEntry visit(GameEventRandomLog ev) {
-        return new GameLogEntry(GameLogEntryType.STACK_RESOLVE, ev.message());
-    }
-
-    @Override
     public GameLogEntry visit(final GameEventPlayerControl event) {
         final String newLobbyPlayerName = event.newLobbyPlayerName();
         final PlayerView p = event.player();
@@ -168,9 +163,6 @@ public class GameLogFormatter extends IGameEventVisitor.Base<GameLogEntry> {
         return new GameLogEntry(GameLogEntryType.DAMAGE, message, event.source());
     }
 
-    /* (non-Javadoc)
-     * @see forge.game.event.IGameEventVisitor.Base#visit(forge.game.event.GameEventLandPlayed)
-     */
     @Override
     public GameLogEntry visit(GameEventLandPlayed ev) {
         String message = localizer.getMessage("lblLogPlayerPlayedLand", ev.player(), ev.land());
