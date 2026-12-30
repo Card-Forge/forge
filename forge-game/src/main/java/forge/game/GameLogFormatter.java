@@ -127,11 +127,6 @@ public class GameLogFormatter extends IGameEventVisitor.Base<GameLogEntry> {
     }
 
     @Override
-    public GameLogEntry visit(GameEventRandomLog ev) {
-        return new GameLogEntry(GameLogEntryType.STACK_RESOLVE, ev.message());
-    }
-
-    @Override
     public GameLogEntry visit(final GameEventPlayerControl event) {
         final String newLobbyPlayerName = event.newLobbyPlayerName();
         final PlayerView p = event.player();
