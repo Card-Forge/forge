@@ -193,7 +193,7 @@ public class ComputerUtilMana {
                 continue;
             }
             final ManaCostBeingPaid remaining = new ManaCostBeingPaid(cost);
-            payMultipleMana(remaining, predictMana(manaAbility, ai, ManaCostShard.GENERIC), ai);
+            payMultipleMana(remaining, predictMana(manaAbility, sa, ai, ManaCostShard.GENERIC, ManaCostShard.GENERIC), ai);
             if (remaining.getConvertedManaCost() >= cost.getConvertedManaCost()) {
                 continue; // it produces nothing this cost can use
             }
@@ -615,10 +615,10 @@ public class ComputerUtilMana {
     }
 
     public static String predictMana(SpellAbility saPayment, Player ai, ManaCostShard toPay) {
-        return predictMana(saPayment, ai, toPay, toPay);
+        return predictMana(saPayment, null, ai, toPay, toPay);
     }
 
-    private static String predictMana(SpellAbility saPayment, Player ai, ManaCostShard toPay, ManaCostShard triggeredShard) {
+    private static String predictMana(SpellAbility saPayment, SpellAbility saPaidFor, Player ai, ManaCostShard toPay, ManaCostShard triggeredShard) {
         StringBuilder manaProduced = new StringBuilder(predictManaReplacement(saPayment, ai, toPay));
         String originalProduced = manaProduced.toString();
 
@@ -629,7 +629,8 @@ public class ComputerUtilMana {
         // Run triggers like Nissa
         for (Trigger tr : getTapsForManaTriggers(saPayment, ai, originalProduced)) {
             SpellAbility trSA = tr.ensureAbility();
-            if (trSA == null) {
+            // the mana of a trigger that uses the stack comes too late for this payment
+            if (trSA == null || !tr.isStatic()) {
                 continue;
             }
             if (ApiType.Mana.equals(trSA.getApi())) {
@@ -640,7 +641,11 @@ public class ComputerUtilMana {
                 } else if (produced.equals("Chosen")) {
                     produced = MagicColor.toShortString(trSA.getHostCard().getChosenColor());
                 }
-                manaProduced.append(" ").append(StringUtils.repeat(produced, " ", pAmount));
+                // e.g. Imperiosaur can't be paid with the mana of an Aura
+                if (saPaidFor == null || trSA.getManaPart().meetsManaRestrictions(saPaidFor)
+                        && saPaidFor.allowsPayingWithShard(trSA.getHostCard(), MagicColor.fromName(produced.split(" ")[0]))) {
+                    manaProduced.append(" ").append(StringUtils.repeat(produced, " ", pAmount));
+                }
             } else if (ApiType.ManaReflected.equals(trSA.getApi())) {
                 final String colorOrType = trSA.getParamOrDefault("ColorOrType", "Color");
                 // currently Color or Type, Type is colors + colorless
@@ -1112,7 +1117,7 @@ public class ComputerUtilMana {
                     }
                 }
 
-                String manaProduced = predictMana(saPayment, ai, toPay, triggeredShard);
+                String manaProduced = predictMana(saPayment, sa, ai, toPay, triggeredShard);
                 payMultipleMana(cost, manaProduced, ai);
                 testLifeSpent += getLifeCost(saPayment);
                 // the mana to activate the ability has to come from the remaining sources
@@ -1493,7 +1498,7 @@ public class ComputerUtilMana {
 
         // what the cost will look like once the filter has produced its mana
         final ManaCostBeingPaid remaining = new ManaCostBeingPaid(cost);
-        payMultipleMana(remaining, predictMana(filter, ai, toPay), ai);
+        payMultipleMana(remaining, predictMana(filter, sa, ai, toPay, toPay), ai);
 
         final ManaCost toActivate = getManaCostToActivate(filter);
         final Set<SpellAbility> tried = new HashSet<>();
@@ -1536,7 +1541,7 @@ public class ComputerUtilMana {
                         continue;
                     }
                     // a counter source may be the last of a needed color if its extra mana covers those shards
-                    if (TextUtil.split(predictMana(m, ai, shard), ' ').length - toFloat.getConvertedManaCost() < needed) {
+                    if (TextUtil.split(predictMana(m, sa, ai, shard, shard), ' ').length - toFloat.getConvertedManaCost() < needed) {
                         m.setXManaCostPaid(null);
                         activeManaPart(m).getManaPart().clearExpressChoice();
                         continue;
