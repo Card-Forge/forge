@@ -30,4 +30,26 @@ public class ChooseTypeEffectTest extends AITest {
         assertTrue(serpent.isInZone(ZoneType.Battlefield));
         assertFalse(serpent.hasAnyNotedType());
     }
+
+    @Test
+    public void aswanJaguarHasNoTargetWhenTheOpponentHasNoCreature() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(1);
+        Player opponent = game.getPlayers().get(0);
+        addCardToZone("Island", opponent, ZoneType.Library);
+        Card bear = addCard("Runeclaw Bear", p);
+        Card jaguar = addCard("Aswan Jaguar", p);
+        SpellAbility chooseType = jaguar.getTriggers().get(0).ensureAbility();
+        chooseType.setActivatingPlayer(p);
+        chooseType.getTargets().add(opponent);
+
+        AbilityUtils.resolve(chooseType);
+
+        assertFalse(jaguar.hasChosenType());
+        SpellAbility destroy = findSAWithPrefix(jaguar, "{G}{G}, {T}: Destroy");
+        destroy.setActivatingPlayer(p);
+        assertFalse(destroy.canTarget(bear));
+        jaguar.setChosenType("Bear");
+        assertTrue(destroy.canTarget(bear));
+    }
 }
