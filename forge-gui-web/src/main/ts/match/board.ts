@@ -192,10 +192,9 @@ function renderSeatTabs(root: HTMLElement, model: Model, across: PlayerView[], t
   root.classList.toggle('tabbed', tabbed);
   match.classList.toggle('tabbed', tabbed);
   if (!tabbed) {
-    if (shownSeat !== null) {
-      for (const seat of root.querySelectorAll<HTMLElement>(':scope > .seat')) seat.hidden = false;
-      shownSeat = null;
-    }
+    // A new game clears shownSeat but keeps the seats, so they can still be hidden here
+    for (const seat of root.querySelectorAll<HTMLElement>(':scope > .seat')) seat.hidden = false;
+    shownSeat = null;
     return;
   }
   const g = game(model);
