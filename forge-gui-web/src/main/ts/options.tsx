@@ -37,7 +37,7 @@ function inDialog(def: SettingDef): string {
 /** The host tab holds every host-only setting. The other tabs list the rest of their sections. */
 const TABS: { id: string; name: string; sections: string[]; icon: string }[] = [
   {
-    id: 'host', name: t('lblWebOptionsTabHost'), sections: [t('lblWebOptionsSectionTable'), t('lblWebOptionsSectionSound'), t('lblAdvanced')],
+    id: 'host', name: t('lblWebOptionsTabHost'), sections: [t('lblWebOptionsSectionTable'), t('lblCards'), t('lblWebOptionsSectionSound'), t('lblAdvanced')],
     icon: ICONS.crown,
   },
   { id: 'display', name: t('lblDisplay'), sections: [t('lblDisplay'), t('lblCards'), t('lblWebOptionsSectionSound'), t('lblLayout')], icon: ICONS.monitor },
@@ -206,10 +206,10 @@ export function SectionHeading({ name, keys }: { name: string; keys: boolean }) 
   );
 }
 
-/** The frame shared by the options dialog and the game menu's dialogs. label names the dialog when the title is a phrase. */
+/** The frame shared by the options dialog and the game menu's dialogs. label names the dialog when the title is a phrase. A footer given as a function gets the animated close, for its own close button. */
 export function OptionsDialog({ title, label, kind, head, rail, footer, close, children }: {
-  title: string; label?: string; kind?: string; head?: ComponentChildren; rail?: ComponentChildren; footer?: ComponentChildren; close: () => void;
-  children: ComponentChildren;
+  title: string; label?: string; kind?: string; head?: ComponentChildren; rail?: ComponentChildren;
+  footer?: ComponentChildren | ((shut: () => void) => ComponentChildren); close: () => void; children: ComponentChildren;
 }) {
   const { closing, shut, gone } = useClosing(close);
   return (
@@ -221,7 +221,7 @@ export function OptionsDialog({ title, label, kind, head, rail, footer, close, c
           <button class="close" title={`${t('lblClose')} (Esc)`} onClick={shut}><Icon d={ICONS.x} /></button>
         </header>
         {rail ? <div class="split"><nav class="rail" role="tablist">{rail}</nav><div class="rows">{children}</div></div> : <div class="rows">{children}</div>}
-        {footer && <footer>{footer}</footer>}
+        {footer && <footer>{typeof footer === 'function' ? footer(shut) : footer}</footer>}
       </div>
     </Backdrop>
   );

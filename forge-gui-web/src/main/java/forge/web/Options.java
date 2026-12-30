@@ -6,6 +6,7 @@ import com.google.common.primitives.Ints;
 import forge.MulliganDefs;
 import forge.StaticData;
 import forge.ai.AiProfileUtil;
+import forge.card.CardEdition;
 import forge.game.GameLogVerbosity;
 import forge.game.phase.PhaseType;
 import forge.gamemodes.match.DeclineScope;
@@ -18,13 +19,19 @@ import forge.model.FModel;
 import forge.sound.SoundSystem;
 import forge.util.IHasForgeLog;
 import forge.util.Localizer;
+import forge.web.protocol.ToBrowser.ExcludedSets;
+import forge.web.protocol.ToBrowser.ExclusionGroup;
+import forge.web.protocol.ToBrowser.ExclusionSet;
+import forge.web.protocol.ToBrowser.ExclusionTag;
 import forge.web.protocol.ToBrowser.ServerSettings;
 import forge.web.protocol.ToBrowser.ShortcutPref;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /** What the options dialog reads and writes: a player's own settings (see {@link PlayerSettings}) and the phase stops. */
 public final class Options implements IHasForgeLog {
@@ -82,7 +89,30 @@ public final class Options implements IHasForgeLog {
                 player.getBoolean(FPref.UI_ANTE),
                 player.get(FPref.UI_UNDO_MODE),
                 player.getBoolean(FPref.UI_OVERLAY_DRAFT_RANKING),
-                SHORTCUTS.stream().map(p -> new ShortcutPref(p.name(), Localizer.getInstance().getMessage("lbl" + p.name()), player.get(p), p.getDefault())).toList());
+                SHORTCUTS.stream().map(p -> new ShortcutPref(p.name(), Localizer.getInstance().getMessage("lbl" + p.name()), player.get(p), p.getDefault())).toList(),
+                FModel.getExcludedEditionCodes().size());
+    }
+
+    /** The host's Excluded Sets list, with the sets grouped by edition type in desktop's order. */
+    public static ExcludedSets exclusions() {
+        final Set<String> excludedTags = FModel.getExcludedTags();
+        final List<ExclusionTag> tags = FModel.getEditionTags().stream()
+                .map(tag -> new ExclusionTag(tag, FModel.getTagName(tag), excludedTags.contains(tag))).toList();
+        final Map<CardEdition.Type, List<ExclusionSet>> byType = new EnumMap<>(CardEdition.Type.class);
+        for (final CardEdition edition : FModel.getMagicDb().getSortedEditions()) {
+            byType.computeIfAbsent(edition.getType(), t -> new ArrayList<>()).add(new ExclusionSet(edition.getCode(), edition.getName(),
+                    List.copyOf(edition.getTags()), List.copyOf(edition.getPrintTags())));
+        }
+        final List<ExclusionGroup> groups = byType.entrySet().stream().map(e -> new ExclusionGroup(e.getKey().toString(), e.getValue())).toList();
+        return new ExcludedSets(tags, groups, List.copyOf(FModel.getExcludedEditionCodes()), List.copyOf(FModel.getPartlyExcludedEditionCodes()));
+    }
+
+    /** Saves the picker's marks. Unknown sets and tags are dropped, because they would reach the preferences file that desktop also reads. */
+    public static void setExclusions(final List<String> ticked, final List<String> partly, final List<String> tags) {
+        final CardEdition.Collection editions = FModel.getMagicDb().getEditions();
+        final Set<String> knownTags = FModel.getEditionTags();
+        FModel.setExcludedEditions(ticked.stream().filter(editions::contains).toList(), partly.stream().filter(editions::contains).toList(),
+                tags.stream().filter(knownTags::contains).toList());
     }
 
     /** Saves a setting. An illegal value is dropped, because it could reach the preferences file that the desktop client also uses. */

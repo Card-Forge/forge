@@ -13,6 +13,7 @@ import { DeckFinder } from './deck/deckfinder';
 import { Requests, StackMenu } from './match/questions';
 import { HostChoice } from './hostchoice';
 import { Options } from './options';
+import { ExcludedSetsDialog } from './excludedsets';
 import { AutoDecisionsDialog, AutoPassStops, ConcedeQuestion, DrawOfferQuestion, GameMenu } from './match/gamemenu';
 import { DevSetupDialog } from './match/devmenu';
 import { Volume } from './volume';
@@ -88,6 +89,7 @@ export function renderScreens(model: Model, actions: Actions): void {
       <AutoDecisionsDialog model={model} actions={actions} close={() => changeUi(u => { u.gameMenu = null; })} />
     )}
     {ui.gameMenu === 'stops' && <AutoPassStops close={() => changeUi(u => { u.gameMenu = null; })} />}
+    {ui.gameMenu === 'excludedSets' && <ExcludedSetsDialog model={model} actions={actions} close={() => changeUi(u => { u.gameMenu = null; })} />}
     {page === 'match' && ui.gameMenu === 'devSetup' && <DevSetupDialog actions={actions} close={() => changeUi(u => { u.gameMenu = null; })} />}
     {page === 'match' && <DrawOfferQuestion model={model} actions={actions} />}
     {page === 'match' && isPortrait() && ui.menuSheet && <MenuSheet model={model} />}

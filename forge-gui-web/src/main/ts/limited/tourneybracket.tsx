@@ -85,7 +85,6 @@ export function Bracket({ view, id }: { view: TournamentView; id: string }) {
   const stagger = (at: string) => (fresh.includes(at) ? `--d: ${(fresh.indexOf(at) * .15).toFixed(2)}s` : undefined);
   const final = view.schedule.length ? `${view.schedule.length - 1}/0` : '';
   const champion = view.over && view.champion >= 0 ? nameOf(view, view.champion) : null;
-  const youWon = view.over && view.champion === YOU;
   /** A slot of round i: its match, or before that is paired, the winners known so far of the two matches that feed it. */
   const slot = (i: number, k: number) => {
     const feeders = i ? [view.schedule[i - 1][2 * k], view.schedule[i - 1][2 * k + 1]] : [];
@@ -107,8 +106,8 @@ export function Bracket({ view, id }: { view: TournamentView; id: string }) {
     return <MatchBox m={m} view={view} just={stagger(`${i}/${k}`)} arrive={arrive} />;
   };
   const yours = ({ round, slot: k }: Link) => {
-    const next = view.schedule[round + 1];
-    return yourPath(view.schedule[round]?.[k]) && (next ? yourPath(next[k >> 1]) : youWon);
+    const next = view.schedule[round + 1]?.[k >> 1];
+    return winnerOf(view.schedule[round]?.[k]) === YOU && (!next || yourPath(next));
   };
   const ref = useRef<HTMLDivElement>(null);
   const [links, setLinks] = useState<Link[]>([]);

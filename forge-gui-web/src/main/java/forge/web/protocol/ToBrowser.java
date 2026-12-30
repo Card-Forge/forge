@@ -512,7 +512,25 @@ public final class ToBrowser {
             String autoYieldMode, GameLogVerbosity logDetail, boolean devMode,
             String highlightColor, int soundVolume, int musicVolume, String soundSet, List<String> soundSets,
             boolean filteredHands, MulliganRule mulliganRule, List<MulliganRule> mulliganRules,
-            String aiProfile, List<String> aiProfiles, boolean ante, String undoMode, boolean draftRanking, List<ShortcutPref> shortcuts) {
+            String aiProfile, List<String> aiProfiles, boolean ante, String undoMode, boolean draftRanking, List<ShortcutPref> shortcuts,
+            int excludedSets) {
+    }
+
+    /** The host's Excluded Sets list for its picker: every category and set, and the sets excluded whole or in part now. */
+    @Message("excludedSets")
+    public record ExcludedSets(List<ExclusionTag> tags, List<ExclusionGroup> groups, List<String> ticked, List<String> partly) {
+    }
+
+    /** A category of the Excluded Sets list, by its tag, its shown name, and whether it is excluded. */
+    public record ExclusionTag(String id, String name, boolean excluded) {
+    }
+
+    /** The sets of one edition type, as desktop groups them. */
+    public record ExclusionGroup(String name, List<ExclusionSet> sets) {
+    }
+
+    /** A set, the tags it carries as a whole, and the tags only some of its prints carry. */
+    public record ExclusionSet(String code, String name, List<String> tags, List<String> printTags) {
     }
 
     /** One of Forge's keyboard shortcut preferences: its name, its label, and its keys and default keys as Java key codes separated by spaces. */

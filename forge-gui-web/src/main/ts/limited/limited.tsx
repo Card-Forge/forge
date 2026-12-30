@@ -103,7 +103,7 @@ function Events({ pools, draft, actions, create, tourney }: {
         ? <><button class="primary" onClick={() => actions.poolOpen(p.name)}>{tourneyLine(p) ? t('lblWebTourneyOpen') : t('lblPlay')}</button>
             <button onClick={() => actions.poolEdit(p.name)}>{t('btnEditDeck')}</button></>
         : <button class="primary" onClick={() => actions.poolEdit(p.name)}>{t('lblWebLimitedBuildDeck')}</button>)}
-      remove={{ item: t('lblWebLimitedDeletePool'), ask: () => t('lblWebLimitedDeletePoolAsk'), keep: t('lblKeep'), go: p => actions.poolDelete(p.name) }} />
+      remove={{ item: t('lblDelete'), ask: () => t('lblWebLimitedDeletePoolAsk'), keep: t('lblKeep'), go: p => actions.poolDelete(p.name) }} />
   );
 }
 

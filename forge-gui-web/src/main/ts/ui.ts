@@ -44,7 +44,7 @@ export interface UiState {
   /** The concede confirmation is open, from the game menu or its shortcut. */
   concedeAsk: boolean;
   /** The game menu behind the prompt's ⋯ button, or a dialog opened from it. */
-  gameMenu: 'menu' | 'stops' | 'decisions' | 'dev' | 'devSetup' | null;
+  gameMenu: 'menu' | 'stops' | 'decisions' | 'excludedSets' | 'dev' | 'devSetup' | null;
   /** The volume control beside the options button is open. */
   volumeOpen: boolean;
   /** The panel of hand settings, opened by the cog beside the hand, is open. */
