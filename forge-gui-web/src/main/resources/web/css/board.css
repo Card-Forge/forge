@@ -1374,8 +1374,7 @@ html[data-motion="reduced"] #coin-toss, html[data-motion="reduced"] #coin-toss *
 .hit-flash { --hit: .85; position: fixed; inset: 0; z-index: 80; overflow: hidden; pointer-events: none; animation: hit-linger 1.2s ease-out forwards;
   background: radial-gradient(ellipse at center, transparent 58%, rgba(176,20,30,calc(.4 * var(--hit))) 67%, rgba(112,6,16,calc(.72 * var(--hit))) 100%); }
 .hit-flash.hard { --hit: 1.25; }
-/* The red edge has a second, inner layer. A noise mask breaks up its inner side so it is not a clean ellipse.
-   The noise is a picture because Firefox can stop drawing for seconds when it is an SVG filter. */
+/* The red edge has a second, inner layer. A noise mask breaks up its inner side so it is not a clean ellipse. */
 .hit-flash::before { content: ''; position: absolute; inset: 0; animation: hit-seep 1.2s ease-out forwards;
   background: radial-gradient(ellipse at center, transparent 38%, rgba(176,20,30,calc(.15 * var(--hit))) 46.5%, rgba(176,20,30,calc(.52 * var(--hit))) 56%, rgba(112,6,16,calc(.65 * var(--hit))) 74%);
   mask: url(../hit-noise.png) 0 0 / 52vw 52vw; }
