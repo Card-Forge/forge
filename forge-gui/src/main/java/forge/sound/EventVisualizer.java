@@ -48,6 +48,11 @@ public class EventVisualizer implements IGameEventVisitor<SoundEffectType> {
     }
 
     @Override
+    public SoundEffectType visit(GameEventCardStatsChanged event) {
+        return event.transform() ? SoundEffectType.FlipCard : null ;
+    }
+
+    @Override
     public SoundEffectType visit(final GameEventCardRegenerated event) { return SoundEffectType.Regen; }
     @Override
     public SoundEffectType visit(final GameEventCardSacrificed event) { return SoundEffectType.Sacrifice; }

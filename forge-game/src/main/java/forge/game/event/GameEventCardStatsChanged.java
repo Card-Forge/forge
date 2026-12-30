@@ -8,19 +8,24 @@ import org.apache.commons.lang3.StringUtils;
 
 import forge.game.card.Card;
 import forge.game.card.CardView;
-import forge.util.collect.FCollection;
 
 /**
  * This means card's characteristics have changed on server, clients must re-request them
  */
-public record GameEventCardStatsChanged(FCollection<CardView> cards) implements GameEvent {
+public record GameEventCardStatsChanged(Collection<CardView> cards, boolean transform) implements GameEvent {
 
     public GameEventCardStatsChanged(Card affected) {
-        this(Arrays.asList(affected));
+        this(affected, false);
+    }
+
+    public GameEventCardStatsChanged(Card affected, boolean isTransform) {
+        this(CardView.getCollection(Arrays.asList(affected)), false);
+        //the transform should only fire once so the flip effect sound will trigger once every transformation...
+        // disable for now
     }
 
     public GameEventCardStatsChanged(Collection<Card> affected) {
-        this(CardView.getCollection(affected));
+        this(CardView.getCollection(affected), false);
     }
 
     /* (non-Javadoc)
