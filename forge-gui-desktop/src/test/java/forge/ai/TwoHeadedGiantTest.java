@@ -3,6 +3,7 @@ package forge.ai;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
 import java.util.function.BiConsumer;
 
 import org.apache.commons.lang3.StringUtils;
@@ -32,6 +33,7 @@ import forge.game.player.Player;
 import forge.game.player.RegisteredPlayer;
 import forge.game.spellability.SpellAbility;
 import forge.game.zone.ZoneType;
+import forge.util.MyRandom;
 
 import static org.testng.Assert.assertEquals;
 import static org.testng.Assert.assertFalse;
@@ -681,5 +683,30 @@ public class TwoHeadedGiantTest extends AITest {
         Game game = teamGame(false);
         game.setGameOver(GameEndReason.Draw);
         assertTrue(game.getOutcome().isDraw());
+    }
+
+    @Test
+    public void massExileComparesWholeTeams() {
+        Game game = twoHeadedGiant();
+        Player a1 = game.getPlayers().get(0);
+        addCards("Serra Angel", 4, a1);
+        addCards("Serra Angel", 3, game.getPlayers().get(2));
+        addCards("Serra Angel", 3, game.getPlayers().get(3));
+        SpellAbility sa = addCardToZone("Final Judgment", a1, ZoneType.Hand).getFirstSpellAbility();
+        sa.setActivatingPlayer(a1);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN2, a1);
+        AiController ai = ((PlayerControllerAi) a1.getController()).getAi();
+
+        Random previous = MyRandom.getRandom();
+        try {
+            MyRandom.setRandom(new Random(1));
+            assertEquals(ai.canPlaySa(sa), AiPlayDecision.WillPlay);
+
+            addCards("Serra Angel", 4, game.getPlayers().get(1));
+            MyRandom.setRandom(new Random(1));
+            assertEquals(ai.canPlaySa(sa), AiPlayDecision.CantPlayAi, "the teammate's creatures count as a loss");
+        } finally {
+            MyRandom.setRandom(previous);
+        }
     }
 }
