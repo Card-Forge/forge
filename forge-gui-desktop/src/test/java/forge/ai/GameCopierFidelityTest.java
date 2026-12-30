@@ -1020,6 +1020,40 @@ public class GameCopierFidelityTest extends AITest {
     }
 
     @Test
+    public void aCharmOnTheStackKeepsItsChosenModesAndTargetsInTheCopy() {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        final Card bears = addCard("Grizzly Bears", ai);
+        final Card charm = addCardToZone("Boros Charm", ai, ZoneType.Hand);
+        final SpellAbility sa = charm.getFirstSpellAbility();
+        sa.setActivatingPlayer(ai);
+        // the modes the game would chain behind the charm once they were chosen: indestructible for all, double strike for one
+        final List<forge.game.spellability.AbilitySub> choices = sa.getAdditionalAbilityList("Choices");
+        final List<forge.game.spellability.AbilitySub> chosen = new java.util.ArrayList<>();
+        chosen.add(choices.get(1));
+        chosen.add(choices.get(2));
+        forge.game.ability.effects.CharmEffect.chainAbilities(sa, chosen);
+        sa.getSubAbility().getSubAbility().getTargets().add(bears);
+        final Card onStack = game.getAction().moveToStack(charm, sa);
+        sa.setHostCard(onStack);
+        game.getStack().add(sa);
+
+        final GameCopier copier = new GameCopier(game).withStack(true);
+        final Game copy = copier.makeCopy();
+        AssertJUnit.assertEquals("the copy has the spell", 1, copy.getStack().size());
+        final SpellAbility copied = copy.getStack().peekAbility();
+        AssertJUnit.assertNotNull("with its first mode", copied.getSubAbility());
+        AssertJUnit.assertNotNull("and its second", copied.getSubAbility().getSubAbility());
+        AssertJUnit.assertNull("and no more", copied.getSubAbility().getSubAbility().getSubAbility());
+        AssertJUnit.assertSame("the second mode targets the copy's creature", copier.find(bears),
+                copied.getSubAbility().getSubAbility().getTargets().getFirstTargetedCard());
+        AssertJUnit.assertTrue("the spell is the copy's, with no failure: " + copier.getIssues(),
+                !copier.getIssues().contains("failed-stack-spell"));
+        final List<String> differences = CopyEquivalence.diff(game, copy, copier);
+        AssertJUnit.assertTrue("the copy differs:\n" + describe(differences), differences.isEmpty());
+    }
+
+    @Test
     public void aSkipPhaseEffectEndsWithTheTurnInTheCopy() {
         final Game game = initAndCreateGame();
         final Player ai = game.getPlayers().get(1);

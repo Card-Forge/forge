@@ -263,6 +263,12 @@ public final class SimAudit {
             }
             // a clean report is not a proof of equivalence: this is what was not compared
             sb.append("\nSIMAUDIT-UNVERIFIED ").append(CopyEquivalence.UNCHECKED);
+            // what the decisions and the copies cost in this run (the audit's own copies are among them, so copyShare reads high)
+            for (final String line : FlatMonteCarloStats.summary().split("\n")) {
+                if (line.startsWith("FLATMC-STATS") || line.startsWith("FLATMC-COPY")) {
+                    sb.append('\n').append(line);
+                }
+            }
             return sb.toString();
         }
     }

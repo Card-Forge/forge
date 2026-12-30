@@ -19,6 +19,7 @@ import forge.game.combat.Combat;
 import forge.game.keyword.KeywordsChange;
 import forge.game.mana.Mana;
 import forge.game.spellability.AbilityManaPart;
+import forge.game.spellability.AbilitySub;
 import forge.game.phase.PhaseHandler;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
@@ -138,6 +139,17 @@ public class GameCopier {
     }
 
     public Game makeCopy(PhaseType advanceToPhase, Player aiPlayer) {
+        final long start = System.nanoTime();
+        copyStateNanos = 0;
+        final Game result = makeCopyUntimed(advanceToPhase, aiPlayer);
+        // what a copy costs, for the benchmark's numbers (FlatMonteCarloStats): the whole, and the part that copies the cards
+        FlatMonteCarloStats.noteCopy(System.nanoTime() - start, copyStateNanos, cardMap.size());
+        return result;
+    }
+
+    private long copyStateNanos;
+
+    private Game makeCopyUntimed(PhaseType advanceToPhase, Player aiPlayer) {
         issues.clear();
         if (origGame.EXPERIMENTAL_RESTORE_SNAPSHOT) {
             // How do we advance to phase when using restores?
@@ -419,12 +431,6 @@ public class GameCopier {
                     issue("failed-stack-spell", origSa.getHostCard() + " as " + origSa.getApi() + " '" + origSa.getDescription()
                             + "', the copy in " + newHost.getCurrentStateName() + " has" + have);
                 }
-                if (newSa != null && newSa.getApi() == ApiType.Charm && newSa.getSubAbility() == null && origSa.getSubAbility() != null) {
-                    // a charm whose modes were chosen is the card's charm with those modes as its sub-abilities; the card's own
-                    // charm has none, and putting that on the stack fails (and would not be the spell that was cast anyway)
-                    issue("failed-stack-spell", origSa.getHostCard() + ": the chosen modes are not in the copy");
-                    newSa = null;
-                }
             } else if (origSa.isActivatedAbility() && !origSa.isTrigger() && !origSa.isManaAbility()) {
                 newSa = copyStackActivation(origSa, map, newGame);
                 if (newSa == null) {
@@ -457,6 +463,12 @@ public class GameCopier {
                     }
                 }
                 newSa.setActivatingPlayer(map.map(origSa.getActivatingPlayer()));
+                if (origSa.isSpell() && origSa.getApi() == ApiType.Charm && origSa.getSubAbility() != null
+                        && newSa.getSubAbility() == null && !copyChosenModes(origSa, newSa)) {
+                    // the card's own charm has no modes chosen, and putting that on the stack would not be the spell that was cast
+                    issue("failed-stack-spell", origSa.getHostCard() + ": the chosen modes are not among the card's modes in the copy");
+                    continue;
+                }
                 if (origSa.getXManaCostPaid() != null) {
                     newSa.setXManaCostPaid(origSa.getXManaCostPaid());
                 }
@@ -1476,7 +1488,12 @@ public class GameCopier {
             final Card newHost = mapOrDetach(origSa.getHostCard(), map, newGame);
             final SpellAbility found = findSAInCard(origSa, newHost);
             if (found == null) {
-                return failStack("no ability like it on the card");
+                final List<String> have = new ArrayList<>();
+                for (final SpellAbility cardSa : newHost.getAllSpellAbilities()) {
+                    have.add(String.valueOf(cardSa.getDescription()));
+                }
+                return failStack("no ability like it on the card: '" + origSa.getDescription() + "' (" + origSa.getApi() + ") among "
+                        + have + " in " + newHost.getCurrentStateName() + (newHost.isInPlay() ? "" : " out of play"));
             }
             final SpellAbility copy = found.copy(newHost, true);
             final TreeBasedTable<String, Boolean, CardCollection> paid = TreeBasedTable.create();
@@ -1625,6 +1642,58 @@ public class GameCopier {
         throw new IllegalArgumentException("unmappable " + o.getClass().getSimpleName() + " " + o);
     }
 
+    /**
+     * Gives a charm of the copy the modes that were chosen for the one on the stack. The game makes a cast charm by chaining
+     * clones of the chosen modes (the card's "Choices") behind it, so the same is done here with the copy's own modes, each
+     * found by what it is. A mode that has abilities of its own brings them along, and the chain must come out as long as the
+     * original's, or the copy is not the spell that was cast.
+     */
+    private static boolean copyChosenModes(final SpellAbility orig, final SpellAbility copy) {
+        final List<AbilitySub> choices = copy.getAdditionalAbilityList("Choices");
+        if (choices == null || choices.isEmpty()) {
+            return false;
+        }
+        final List<AbilitySub> chosen = new ArrayList<>();
+        SpellAbility node = orig.getSubAbility();
+        while (node != null) {
+            AbilitySub match = null;
+            for (final AbilitySub choice : choices) {
+                final Map<String, String> params = new HashMap<>(node.getMapParams());
+                if (!choice.hasParam("StackDescription")) {
+                    // the game adds it to a mode it chains
+                    params.remove("StackDescription");
+                }
+                if (choice.getApi() == node.getApi() && params.equals(choice.getMapParams())) {
+                    match = choice;
+                    break;
+                }
+            }
+            if (match == null) {
+                return false;
+            }
+            chosen.add(match);
+            // the abilities that follow the mode inside the chain are the mode's own
+            node = node.getSubAbility();
+            for (SpellAbility own = match.getSubAbility(); own != null && node != null; own = own.getSubAbility()) {
+                node = node.getSubAbility();
+            }
+        }
+        forge.game.ability.effects.CharmEffect.chainAbilities(copy, chosen);
+        int expected = 0;
+        for (SpellAbility n = orig.getSubAbility(); n != null; n = n.getSubAbility()) {
+            expected++;
+        }
+        int made = 0;
+        for (SpellAbility n = copy.getSubAbility(); n != null; n = n.getSubAbility()) {
+            made++;
+        }
+        if (made != expected) {
+            copy.setSubAbility(null);
+            return false;
+        }
+        return true;
+    }
+
     private static SpellAbility findSAInCard(SpellAbility sa, Card c) {
         String saDesc = sa.getDescription();
         for (SpellAbility cardSa : c.getAllSpellAbilities()) {
@@ -1633,8 +1702,8 @@ public class GameCopier {
             }
         }
         // a spell cast another way (flashback, from exile) is described by the way: if the card has one spell like it, it is that
-        // (not a charm, whose chosen modes are what make it what it is)
-        if (sa.isSpell() && sa.getApi() != ApiType.Charm) {
+        // (a charm too: its chosen modes are chained to the one found, copyChosenModes)
+        if (sa.isSpell()) {
             SpellAbility only = null;
             for (SpellAbility cardSa : c.getAllSpellAbilities()) {
                 if (cardSa.isSpell() && cardSa.getApi() == sa.getApi()) {
