@@ -369,6 +369,7 @@ public class InputAttack extends InputSyncronizedBase {
 
         getController().getGame().fireEvent(new GameEventCombatChanged());
 
-        getController().getGui().showCombat(); // redraw sword icons
+        // redraw sword icons - currently only needed for netplay since the event above would stay in the buffer
+        getController().getGui().showCombat();
     }
 }

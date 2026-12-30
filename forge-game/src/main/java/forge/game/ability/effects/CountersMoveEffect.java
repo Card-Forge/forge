@@ -229,7 +229,6 @@ public class CountersMoveEffect extends SpellAbilityEffect {
                 }
             }
             if (updateSource) {
-                // update source
                 game.updateLastStateForCard(source);
             }
         } else {
