@@ -239,7 +239,8 @@ public abstract class SpellAbilityEffect implements IHasForgeParams {
             if (condDesc != null) {
                 sb.append(conditionPrefix(sa, condDesc)).append(" ");
             }
-            sb.append(condDesc != null && condDesc.endsWith(",") ? StringUtils.uncapitalize(baseDesc) : baseDesc);
+            sb.append(condDesc != null && condDesc.endsWith(",") && !startsWithName(sa, baseDesc)
+                    ? StringUtils.uncapitalize(baseDesc) : baseDesc);
             if (afterDesc != null) {
                 sb.append(" ").append(afterDesc);
             }
@@ -291,6 +292,13 @@ public abstract class SpellAbilityEffect implements IHasForgeParams {
             }
         }
         return result;
+    }
+
+    /** Whether the text starts with the host card or a player, whose name keeps its capital after a comma. */
+    private static boolean startsWithName(final SpellAbility sa, final String text) {
+        final Card host = sa.getHostCard();
+        return text.startsWith(host.toString())
+                || host.getGame().getRegisteredPlayers().anyMatch(p -> StringUtils.startsWithAny(text, p + " ", p + ",", p + "'"));
     }
 
     /** Whether the text so far ends with a comma, ignoring trailing whitespace (no copy of the text is made). */

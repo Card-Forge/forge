@@ -66,6 +66,7 @@ public class StackDescriptionTest extends AITest {
         l.add(row("Tear Asunder", 0, a("Exile Darksteel Relic"), a("Exile\\.\\s*Exile", "CARDNAME")));
         l.add(row("Wrath of God", 0, a("Destroy all creatures"), a("Destroy permanents", "OPTIONAL", "HIDDEN")));
         l.add(row("Diabolic Edict", 0, a("sacrifices a creature"), a("OPTIONAL", "Sacrifices ")));
+        l.add(row("Urza's Rage", 0, a("kicked, Urza's Rage \\("), a("urza's Rage")));
         l.add(row("Sleight of Hand", 0, a("one of them into their hand"), a("zero of them")));
         l.add(new Row("Witherbloom Command", -1, "DBMill", a("mills three cards", "land card"), a("Land\\.YouOwn", "Land\\.You Own", "CARDNAME")));
         l.add(new Row("Witherbloom Command", -1, "DBLoseLife", a("loses 2 life", "gains 2 life"), a("gains 2 life\\. .*gains 2 life")));
