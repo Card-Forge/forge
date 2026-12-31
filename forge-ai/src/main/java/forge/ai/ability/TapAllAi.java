@@ -86,11 +86,9 @@ public class TapAllAi extends SpellAbilityAi {
     @Override
     protected AiAbilityDecision doTriggerNoCost(final Player ai, SpellAbility sa, boolean mandatory) {
         final Card source = sa.getHostCard();
-
         final String valid = sa.getParamOrDefault("ValidCards", "");
 
-        CardCollectionView validTappables = getTapAllTargets(valid, source, sa);
-
+        CardCollectionView validTappables;
         if (sa.usesTargeting()) {
             final PlayerCollection targetableOpps = ai.getOpponents().filter(PlayerPredicates.isTargetableBy(sa));
             Player target = targetableOpps.max(PlayerPredicates.compareByLife());
@@ -100,6 +98,8 @@ public class TapAllAi extends SpellAbilityAi {
             sa.resetTargets();
             sa.getTargets().add(target);
             validTappables = target.getCardsIn(ZoneType.Battlefield);
+        } else {
+            validTappables = getTapAllTargets(valid, source, sa);
         }
 
         if (mandatory) {
