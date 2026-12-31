@@ -209,7 +209,7 @@ interface CatalogueFilter {
   /** Set codes. A card matches if any of its printings is in one of these sets. These and the format are sent as their own fields because search syntax cannot express them. */
   sets: string[];
   format: string | null;
-  custom: 'only' | 'none' | null;
+  custom: 'is:custom' | '-is:custom' | null;
   rules: string | null;
   subtype: string | null;
   power: Range;
@@ -235,7 +235,7 @@ function asSyntax(f: CatalogueFilter): string {
     ...between('mv', f.mv), ...between('pow', f.power), ...between('tou', f.toughness), ...between('c', f.colourCount),
     f.rarity.length ? `(${f.rarity.map(r => `r:${r}`).join(' | ')})` : '',
     quoted('o', f.rules), quoted('t', f.subtype),
-    f.custom ? (f.custom === 'only' ? 'is:custom' : '-is:custom') : '',
+    f.custom ?? '',
   ].filter(Boolean).join(' ');
 }
 
@@ -297,9 +297,9 @@ function catalogueKinds(state: EditorState, model: Model, actions: Actions): Fil
     },
     {
       id: 'custom', group: printing, label: t('lblWebFilterCustomCards'),
-      chip: f => f.custom && t(f.custom === 'only' ? 'lblWebFilterCustomOnly' : 'lblWebFilterCustomNone'),
+      chip: f => f.custom && t(f.custom === 'is:custom' ? 'lblWebFilterCustomOnly' : 'lblWebFilterCustomNone'),
       clear: f => ({ ...f, custom: null }),
-      panel: (f, set, done) => <OneOf options={[['only', t('lblWebFilterCustomOnly')], ['none', t('lblWebFilterCustomNone')]] as const}
+      panel: (f, set, done) => <OneOf options={[['is:custom', t('lblWebFilterCustomOnly')], ['-is:custom', t('lblWebFilterCustomNone')]] as const}
         value={f.custom} pick={custom => { set({ ...f, custom }); done(); }} />,
     },
     {
