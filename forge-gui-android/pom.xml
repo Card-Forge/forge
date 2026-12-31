@@ -16,8 +16,9 @@
         <cardforge.user>user</cardforge.user>
         <cardforge.pass>pass</cardforge.pass>
         <cardforge.server>ftp.cardforge.org</cardforge.server>
-        <androidBuildTools>35.0.0</androidBuildTools>
-        <androidPlatform>35</androidPlatform>
+        <androidBuildTools>36.0.0</androidBuildTools>
+        <androidPlatform>36</androidPlatform>
+        <android.sdk.path>${env.ANDROID_HOME}</android.sdk.path>
     </properties>
 
     <parent>
@@ -106,11 +107,11 @@
     </build>
     <dependencies>
         <dependency>
-            <groupId>org.robolectric</groupId>
-            <artifactId>android-all</artifactId>
-            <!-- update version: 16-robolectric-13921718 but needs to fix Android 16 Edge to edge enforcement -->
-            <version>15-robolectric-13954326</version>
-            <scope>provided</scope>
+            <groupId>com.google.android</groupId>
+            <artifactId>android</artifactId>
+            <version>${androidPlatform}</version>
+            <scope>system</scope>
+            <systemPath>${android.sdk.path}/platforms/android-${androidPlatform}/android.jar</systemPath>
         </dependency>
         <dependency>
             <groupId>de.cketti.fileprovider</groupId>
@@ -294,7 +295,7 @@
                                 <systemPath>${pom.basedir}/libs/sun-misc.jar</systemPath>
                             </dependency>
                         </dependencies>
-                        <version>4.6.5</version>
+                        <version>4.6.6</version>
                         <extensions>true</extensions>
                         <configuration>
                             <sign>
@@ -427,7 +428,7 @@
                                 <systemPath>${pom.basedir}/libs/sun-misc.jar</systemPath>
                             </dependency>
                         </dependencies>
-                        <version>4.6.5</version>
+                        <version>4.6.6</version>
                         <extensions>true</extensions>
                         <configuration>
                             <sign>
@@ -655,7 +656,7 @@
                                 <systemPath>${pom.basedir}/libs/sun-misc.jar</systemPath>
                             </dependency>
                         </dependencies>
-                        <version>4.6.5</version>
+                        <version>4.6.6</version>
                         <extensions>true</extensions>
                         <configuration>
                             <sign>
@@ -790,7 +791,7 @@
                                 <systemPath>${pom.basedir}/libs/sun-misc.jar</systemPath>
                             </dependency>
                         </dependencies>
-                        <version>4.6.5</version>
+                        <version>4.6.6</version>
                         <extensions>true</extensions>
                         <configuration>
                             <sign>

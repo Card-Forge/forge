@@ -20,6 +20,7 @@ import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
+import android.graphics.Insets;
 import android.graphics.Point;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -43,6 +44,7 @@ import android.view.Display;
 import android.view.Gravity;
 import android.view.InputDevice;
 import android.view.View;
+import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.webkit.MimeTypeMap;
 import android.widget.Button;
@@ -209,6 +211,7 @@ public class Main extends AndroidApplication {
             versionString = "0.0";
         }
         setContentView(resId("layout", "main"));
+        applyWindowInsets();
         mShortAnimationDuration = getResources().getInteger(android.R.integer.config_shortAnimTime);
         sharedPreferences = getPreferences(Context.MODE_PRIVATE);
         progressBar = findViewById(resId("id", "pBar"));
@@ -270,6 +273,20 @@ public class Main extends AndroidApplication {
         initForge(Gadapter, new HWInfo(device, os, getChipset), permissiongranted, isTabletDevice(getContext()));
     }
 
+    // Android 15+ draws edge-to-edge, so keep every screen clear of the system bars and display cutout
+    private void applyWindowInsets() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM)
+            return;
+        View content = findViewById(android.R.id.content);
+        content.setBackgroundColor(Color.rgb(0x13, 0x13, 0x13));
+        // listen on the decor view because the keyboard height provider replaces the content view's listener
+        getWindow().getDecorView().setOnApplyWindowInsetsListener((decor, insets) -> {
+            Insets safe = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+            content.setPadding(safe.left, safe.top, safe.right, safe.bottom);
+            return decor.onApplyWindowInsets(insets);
+        });
+    }
+
     private void crossfade(View contentView, View previousView) {
          activeView = contentView;
         // Set the content view to 0% opacity but visible, so that it is visible
@@ -291,6 +308,27 @@ public class Main extends AndroidApplication {
             }
         });
         animatorSet.start();
+    }
+
+    private AndroidAdapter orientationAdapter;
+
+    private static boolean isLargeScreen(Configuration configuration) {
+        return (configuration.screenLayout & Configuration.SCREENLAYOUT_SIZE_MASK) >= Configuration.SCREENLAYOUT_SIZE_LARGE;
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration configuration) {
+        super.onConfigurationChanged(configuration);
+        // Same size check as at startup, applied on the render thread that reads it
+        final boolean tablet = isTabletDevice(this);
+        postRunnable(() -> Forge.isTabletDevice = tablet);
+        // Fold or unfold can change the screen class, so pick the orientation again
+        if (orientationAdapter == null || orientationAdapter.isTablet == isLargeScreen(configuration))
+            return;
+        orientationAdapter.isTablet = isLargeScreen(configuration);
+        boolean landscape = orientationAdapter.isTablet == !FileUtil.doesFileExist(orientationAdapter.switchOrientationFile);
+        setRequestedOrientation(landscape ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                : ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT);
     }
 
     private static boolean isTabletDevice(Context activityContext) {
@@ -558,6 +596,7 @@ public class Main extends AndroidApplication {
         }
         //enforce orientation based on whether device is a tablet and user preference
         adapter.switchOrientationFile = ASSETS_DIR + "switch_orientation.ini";
+        orientationAdapter = adapter;
         boolean landscapeMode = adapter.isTablet == !FileUtil.doesFileExist(adapter.switchOrientationFile);
 
         String info = totalRAM < 3500 || Build.VERSION.SDK_INT < Build.VERSION_CODES.R ? "Device Specification Check\n" + getDeviceName()
@@ -669,7 +708,7 @@ public class Main extends AndroidApplication {
     }
 
     private class AndroidAdapter implements IDeviceAdapter {
-        private final boolean isTablet;
+        private volatile boolean isTablet;
         private final ConnectivityManager connManager = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
         private String switchOrientationFile;
         private final Context context;
@@ -677,9 +716,7 @@ public class Main extends AndroidApplication {
 
         private AndroidAdapter(Context context) {
             this.context = context;
-            isTablet = (context.getResources().getConfiguration().screenLayout
-                    & Configuration.SCREENLAYOUT_SIZE_MASK)
-                    >= Configuration.SCREENLAYOUT_SIZE_LARGE;
+            isTablet = isLargeScreen(context.getResources().getConfiguration());
             try {
                 if (connManager != null) {
                     connManager.registerDefaultNetworkCallback(

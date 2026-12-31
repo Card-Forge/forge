@@ -1,13 +1,10 @@
 package forge.gamemodes.quest;
 
 import java.util.ArrayList;
-import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.function.Function;
-
-import org.apache.commons.lang3.tuple.Pair;
 
 import forge.deck.CardPool;
 import forge.deck.Deck;
@@ -136,9 +133,9 @@ public class QuestSpellShop {
 
     public static final Function<Entry<InventoryItem, Integer>, Comparable<?>> fnPriceCompare = from -> getCardValue(from.getKey());
     public static final Function<Entry<? extends InventoryItem, Integer>, Object> fnPriceGet = from -> getCardValue(from.getKey());
-    public static final Function<Entry<? extends InventoryItem, Integer>, Object> fnPriceSellGet = from -> Math.max((int) (multiplier * getCardValue(from.getKey())), 1);
-    public static final Function<Entry<InventoryItem, Integer>, Comparable<?>> fnDeckCompare = from -> decksUsingMyCards.count(from.getKey());
-    public static final Function<Entry<? extends InventoryItem, Integer>, Object> fnDeckGet = from -> Integer.toString(decksUsingMyCards.count(from.getKey()));
+    public static final Function<Entry<? extends InventoryItem, Integer>, Object> fnPriceSellGet = from -> getSellPrice(from.getKey());
+    public static final Function<Entry<InventoryItem, Integer>, Comparable<?>> fnDeckCompare = from -> getDecksUsing(from.getKey());
+    public static final Function<Entry<? extends InventoryItem, Integer>, Object> fnDeckGet = from -> Integer.toString(getDecksUsing(from.getKey()));
 
     public static long getTotalBuyCost(Iterable<Entry<InventoryItem, Integer>> items) {
         long totalCost = 0;
@@ -184,6 +181,13 @@ public class QuestSpellShop {
             return;
         }
 
+        ItemPool<InventoryItem> itemsToAdd = buyItems(itemsToBuy);
+        shopManager.removeItems(itemsToBuy);
+        inventoryManager.addItems(itemsToAdd);
+    }
+
+    /** Buys items from the shop's stock and returns the cards they gave. The caller checks the credits first: an item they do not cover still leaves the stock. */
+    public static ItemPool<InventoryItem> buyItems(final ItemPool<InventoryItem> itemsToBuy) {
         ItemPool<InventoryItem> itemsToAdd = new ItemPool<>(InventoryItem.class);
 
         for (Entry<InventoryItem, Integer> itemEntry : itemsToBuy) {
@@ -268,18 +272,21 @@ public class QuestSpellShop {
             }
         }
 
-        shopManager.removeItems(itemsToBuy);
         FModel.getQuest().getCards().removeFromShop(itemsToBuy);
-        inventoryManager.addItems(itemsToAdd);
+        return itemsToAdd;
+    }
+
+    /** What the shop pays for one copy, as of the last {@link #updateMultiplier()}. */
+    public static int getSellPrice(final InventoryItem item) {
+        return Math.max(Math.min((int) (multiplier * getCardValue(item)), FModel.getQuest().getCards().getSellPriceLimit()), 1);
     }
 
     public static long getTotalSellValue(Iterable<Entry<InventoryItem, Integer>> items) {
         long totalValue = 0;
-        int sellPriceLimit = FModel.getQuest().getCards().getSellPriceLimit();
         for (Entry<InventoryItem, Integer> itemEntry : items) {
             final InventoryItem item = itemEntry.getKey();
             if (item instanceof PaperCard) {
-                totalValue += itemEntry.getValue() * Math.max(Math.min((int) (multiplier * getCardValue(item)), sellPriceLimit), 1);
+                totalValue += itemEntry.getValue() * getSellPrice(item);
             }
         }
         return totalValue;
@@ -287,7 +294,6 @@ public class QuestSpellShop {
 
     public static void sell(Iterable<Entry<InventoryItem, Integer>> items, IItemManager<InventoryItem> shopManager, IItemManager<InventoryItem> inventoryManager, boolean confirmSale) {
         long totalReceived = 0;
-        int sellPriceLimit = FModel.getQuest().getCards().getSellPriceLimit();
 
         ItemPool<InventoryItem> itemsToSell = new ItemPool<>(InventoryItem.class);
 
@@ -296,7 +302,7 @@ public class QuestSpellShop {
             if (item instanceof PaperCard) {
                 final int qty = itemEntry.getValue();
                 itemsToSell.add(item, qty);
-                totalReceived += qty * Math.max(Math.min((int) (multiplier * getCardValue(item)), sellPriceLimit), 1);
+                totalReceived += qty * getSellPrice(item);
             }
         }
 
@@ -316,24 +322,32 @@ public class QuestSpellShop {
             }
         }
 
-        for (Entry<InventoryItem, Integer> itemEntry : itemsToSell) {
-
-            final PaperCard card = (PaperCard) itemEntry.getKey();
-            final int pricePerCard = Math.max(Math.min((int) (multiplier * getCardValue(card)),
-                    FModel.getQuest().getCards().getSellPriceLimit()), 1);
-
-            sellCard(card, itemEntry.getValue(), pricePerCard);
-
-        }
-
+        sellItems(itemsToSell);
         inventoryManager.removeItems(itemsToSell);
         shopManager.addItems(itemsToSell);
+    }
+
+    /** Sells cards from the player's pool into the shop's stock, at the price {@link #getSellPrice} gives. */
+    public static void sellItems(final ItemPool<InventoryItem> itemsToSell) {
+        for (Entry<InventoryItem, Integer> itemEntry : itemsToSell) {
+            final PaperCard card = (PaperCard) itemEntry.getKey();
+            FModel.getQuest().getCards().removeCard(card, itemEntry.getValue());
+            FModel.getQuest().getAssets().addCredits(getSellPrice(card) * itemEntry.getValue());
+        }
         FModel.getQuest().getCards().addToShop(itemsToSell);
     }
 
     public static void sellExtras(IItemManager<InventoryItem> shopManager, IItemManager<InventoryItem> inventoryManager) {
-        List<Entry<InventoryItem, Integer>> cardsToRemove = new LinkedList<>();
-        for (Entry<InventoryItem, Integer> item : inventoryManager.getPool()) {
+        ItemPool<InventoryItem> extras = getExtras(inventoryManager.getPool());
+        sellItems(extras);
+        inventoryManager.removeItems(extras);
+        shopManager.addItems(extras);
+    }
+
+    /** The copies of each card above the number the quest preferences keep. */
+    public static ItemPool<InventoryItem> getExtras(final ItemPool<? extends InventoryItem> owned) {
+        ItemPool<InventoryItem> extras = new ItemPool<>(InventoryItem.class);
+        for (Entry<? extends InventoryItem, Integer> item : owned) {
             PaperCard card = (PaperCard)item.getKey();
             //Number of a particular card to keep
             int numToKeep = 4;
@@ -359,32 +373,16 @@ public class QuestSpellShop {
             }
 
             if (numToKeep < item.getValue()) {
-                cardsToRemove.add(Pair.of(item.getKey(), item.getValue() - numToKeep));
+                extras.add(card, item.getValue() - numToKeep);
             }
         }
 
-        inventoryManager.removeItems(cardsToRemove);
-        shopManager.addItems(cardsToRemove);
-        FModel.getQuest().getCards().addToShop(cardsToRemove);
-
-        for (Entry<InventoryItem, Integer> item : cardsToRemove) {
-
-            if (!(item.getKey() instanceof PaperCard)) {
-                continue;
-            }
-
-            PaperCard card = (PaperCard)item.getKey();
-            final int pricePerCard = Math.max(Math.min((int) (multiplier * getCardValue(card)),
-                    FModel.getQuest().getCards().getSellPriceLimit()), 1);
-
-            sellCard(card, item.getValue(), pricePerCard);
-
-        }
+        return extras;
     }
 
-    private static void sellCard(final PaperCard card, final int quantity, final int pricePerCard) {
-        FModel.getQuest().getCards().removeCard(card, quantity);
-        FModel.getQuest().getAssets().addCredits(pricePerCard * quantity);
+    /** How many of the quest's decks use a card, as of the last {@link #updateDecksForEachCard()}. */
+    public static int getDecksUsing(final InventoryItem item) {
+        return decksUsingMyCards.count(item);
     }
 
     // fills number of decks using each card

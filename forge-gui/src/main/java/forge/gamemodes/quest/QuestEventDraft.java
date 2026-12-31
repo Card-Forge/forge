@@ -29,6 +29,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import forge.PlayerIdentity;
 import forge.StaticData;
 import forge.card.CardEdition;
 import forge.card.CardEdition.EditionEntry;
@@ -36,6 +37,7 @@ import forge.card.CardRarity;
 import forge.deck.Deck;
 import forge.deck.DeckGroup;
 import forge.deck.DeckSection;
+import forge.game.GameType;
 import forge.gamemodes.limited.BoosterDraft;
 import forge.gamemodes.limited.LimitedPoolType;
 import forge.gamemodes.quest.data.QuestPreferences.QPref;
@@ -47,6 +49,7 @@ import forge.gamemodes.tournament.Tournament.GauntletLoss;
 import forge.gamemodes.tournament.Tournament.Decided;
 import forge.gamemodes.tournament.Tournament.MatchShape;
 import forge.gamemodes.tournament.Tournament.Structure;
+import forge.gamemodes.tournament.TournamentField;
 import forge.gamemodes.tournament.TournamentView.LogKind;
 import forge.gamemodes.tournament.TournamentView.LogLine;
 import forge.gamemodes.tournament.TournamentView.Match;
@@ -215,6 +218,20 @@ public class QuestEventDraft implements IQuestEvent {
         return tournament;
     }
 
+    /** The tournament with its players and copies of the decks they drafted, for a TournamentRunner. */
+    public TournamentField createField(final PlayerIdentity human) {
+        final DeckGroup group = FModel.getQuest().getDraftDecks().get(DECK_NAME);
+        final List<Deck> decks = new ArrayList<>();
+        decks.add(group.getHumanDeck());
+        decks.addAll(group.getAiDecks());
+        final List<PlayerIdentity> players = new ArrayList<>();
+        players.add(human);
+        for (int i = 0; i < group.getAiDecks().size(); i++) {
+            players.add(new PlayerIdentity(aiNames[i], aiIcons[i], i + 1, ""));
+        }
+        return new TournamentField(tournament, players, GameType.QuestDraft, Set.of(), decks);
+    }
+
     public String[] getAINames() {
         return aiNames;
     }
@@ -337,6 +354,10 @@ public class QuestEventDraft implements IQuestEvent {
 
             if (prizes.hasIndividualCards()) {
                 FModel.getQuest().getCards().addAllCards(prizes.individualCards);
+            }
+
+            if (place == 1) {
+                FModel.getQuest().getAchievements().addDraftToken();
             }
 
             return prizes;
@@ -563,6 +584,13 @@ public class QuestEventDraft implements IQuestEvent {
         FModel.getQuest().getAchievements().setCurrentDraft(this);
         FModel.getQuest().getAssets().subtractCredits(getEntryFee());
         return BoosterDraft.createDraft(LimitedPoolType.Block, FModel.getBlocks().get(getBlock()), getBoosterConfiguration(), 8);
+    }
+
+    /** Leaves the tournament before its draft is finished. The entry fee is refunded, and the tournament is no longer offered. */
+    public void cancel() {
+        FModel.getQuest().getAssets().addCredits(getEntryFee());
+        FModel.getQuest().getAchievements().deleteDraft(this);
+        FModel.getQuest().save();
     }
 
     public boolean isStarted() {

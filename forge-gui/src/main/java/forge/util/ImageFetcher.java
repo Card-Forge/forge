@@ -311,16 +311,16 @@ public abstract class ImageFetcher {
                     || ImageKeys.getCachedFile(destFile) != null)
                 return;
 
-            // token-images.txt lets mods route specific tokens to hosted URLs.
-            for (org.apache.commons.lang3.tuple.Pair<String, String> pair :
-                    FileUtil.readNameUrlFile(ForgeConstants.IMAGE_LIST_TOKENS_FILE)) {
+            // token-images.txt lets mods route specific tokens to hosted URLs. A quest pet has no set, and a list of its own.
+            for (org.apache.commons.lang3.tuple.Pair<String, String> pair : FileUtil.readNameUrlFile(
+                    tempdata.length < 2 ? ForgeConstants.IMAGE_LIST_QUEST_TOKENS_FILE : ForgeConstants.IMAGE_LIST_TOKENS_FILE)) {
                 if (filename.equalsIgnoreCase(pair.getLeft())) {
                     downloadUrls.add(pair.getRight());
                     break;
                 }
             }
 
-            if (tempdata.length < 2) {
+            if (tempdata.length < 2 && downloadUrls.isEmpty()) {
                 if (!"planechase".equals(tempdata[0]))
                     System.err.println("Token image key is malformed: " + imageKey);
                 ImageKeys.missingCards.add(filename);

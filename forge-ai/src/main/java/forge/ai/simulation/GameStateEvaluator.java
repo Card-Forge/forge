@@ -118,6 +118,10 @@ public class GameStateEvaluator {
 
     private Score getScoreForGameStateImpl(Game game, Player aiPlayer) {
         // TODO: try and reuse evaluateBoardPosition
+        // then check for loss from poison and empty library too:
+        // - consider if it's part of the deck strategy or only a lucky opportunity
+        // - lower score when stopped by permanent cantLose/Win protection
+
         int score = 0;
         int aiCards = 0;
         int teammateCards = 0;
@@ -164,7 +168,19 @@ public class GameStateEvaluator {
         if (teamLifePlayers > 0) {
             score += 2 * teamLife / teamLifePlayers;
         }
+        // while technically a "ping opponents" effect has a bigger result in multiplayer
+        // it shouldn't lead to scaling the score with their number (unless teams are involved).
+        // otherwise SA selection could get shifted away from improving your own score
+        // such concept still needs to be applied to those battlefields,
+        // so an undiscriminating boardwipe doesn't score higher from the removed total
+        // while everyone is at parity (breaking stalemate is a special case on top).
+        // averaging in that case though could still miss a huge threat while another player is far behind,
+        // so need to find a maximum (without completely ignoring weaker players).
+        // this may get a bit tricky when comparing the score after a play
+        // (e.g. after causing a loss the score below could actually increase
+        // if he was already at a lower life than the division would now miss)
         if (opponentLifePlayers > 0) {
+            // TODO adjust modifier based on deck strategy
             score -= 2 * opponentLife / opponentLifePlayers;
         }
 
@@ -176,7 +192,7 @@ public class GameStateEvaluator {
                 ? evalManaBase(aiPlayer, statistics, true) : availableManaScore;
         int availableScore = score + availableManaScore;
         score += strategicManaScore;
-        // TODO deal with opponents. Do we want to use perfect information to evaluate their manabase?
+        // TODO deal with opponents after hidden information is supported
         //int opponentManaScore = 0;
         //for (Player opponent : aiPlayer.getOpponents()) {
         //    opponentManaScore += evalManaBase(game, opponent);

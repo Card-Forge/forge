@@ -2,9 +2,9 @@ package forge.gamemodes.puzzle;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
-
-import com.google.common.collect.Lists;
+import java.util.Map;
 
 import forge.localinstance.properties.ForgeConstants;
 import forge.util.FileSection;
@@ -16,33 +16,35 @@ public class PuzzleIO {
     public static final String SUFFIX_DATA = ".pzl";
     public static final String SUFFIX_COMPLETE = ".complete";
 
-    public static ArrayList<Puzzle> loadPuzzles(String directory) {
-        String[] pList;
-        // get list of puzzles
-        final File pFolder = new File(directory);
-        if (!pFolder.exists()) {
+    /** Loads the stock puzzles and the user's. A user puzzle replaces a stock one with the same file name. */
+    public static ArrayList<Puzzle> loadPuzzles() {
+        final File pFolder = new File(ForgeConstants.PUZZLE_DIR);
+        if (!pFolder.isDirectory()) {
             throw new RuntimeException("Puzzles : folder not found -- folder is " + pFolder.getAbsolutePath());
         }
 
-        if (!pFolder.isDirectory()) {
-            throw new RuntimeException("Puzzles : not a folder -- " + pFolder.getAbsolutePath());
+        final Map<String, Puzzle> puzzles = new HashMap<>();
+        loadFolder(pFolder, puzzles);
+        loadFolder(new File(ForgeConstants.USER_CUSTOM_PUZZLE_DIR), puzzles);
+        return new ArrayList<>(puzzles.values());
+    }
+
+    private static void loadFolder(final File folder, final Map<String, Puzzle> puzzles) {
+        final File[] files = folder.listFiles((dir, name) -> name.endsWith(SUFFIX_DATA));
+        if (files == null) {
+            return;
         }
-
-        pList = pFolder.list();
-
-        ArrayList<Puzzle> puzzles = Lists.newArrayList();
-        for (final String element : pList) {
-            if (element.endsWith(SUFFIX_DATA)) {
-                final List<String> pfData = FileUtil.readFile(directory + element);
-
-                String filename = element.replace(SUFFIX_DATA, "");
-                boolean completed = FileUtil.doesFileExist(ForgeConstants.USER_PUZZLE_DIR + element.replace(SUFFIX_DATA, SUFFIX_COMPLETE));
-
-                // Pass file name into Puzzle so it can save the completed name to match
-                puzzles.add(new Puzzle(FileSection.parseSections(pfData), filename, completed));
+        for (final File file : files) {
+            final String filename = file.getName().replace(SUFFIX_DATA, "");
+            // The solved marker is found by file name, so Puzzle needs it to save a matching one
+            final boolean completed = FileUtil.doesFileExist(ForgeConstants.USER_PUZZLE_DIR + filename + SUFFIX_COMPLETE);
+            try {
+                puzzles.put(filename, new Puzzle(FileSection.parseSections(FileUtil.readFile(file)), filename, completed));
+            } catch (final RuntimeException ex) {
+                System.err.println("Could not load " + file.getPath());
+                ex.printStackTrace();
             }
         }
-        return puzzles;
     }
 
     /**

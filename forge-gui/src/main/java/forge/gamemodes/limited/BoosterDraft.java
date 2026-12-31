@@ -43,8 +43,6 @@ import org.apache.commons.lang3.ArrayUtils;
 
 import java.io.File;
 import java.util.*;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -646,41 +644,8 @@ public class BoosterDraft implements IBoosterDraft {
      */
     public static List<CustomLimited> loadCustomDrafts() {
         if (customs.isEmpty()) {
-            String[] dList;
-            ConcurrentLinkedQueue<CustomLimited> queue = new ConcurrentLinkedQueue<>();
-
-            // get list of custom draft files
-            final File dFolder = new File(ForgeConstants.DRAFT_DIR);
-            if (!dFolder.exists()) {
-                throw new RuntimeException("BoosterDraft : folder not found -- folder is " + dFolder.getAbsolutePath());
-            }
-
-            if (!dFolder.isDirectory()) {
-                throw new RuntimeException("BoosterDraft : not a folder -- " + dFolder.getAbsolutePath());
-            }
-
-            dList = dFolder.list();
-
-            if (dList != null) {
-                List<CompletableFuture<?>> futures = new ArrayList<>();
-                for (final String element : dList) {
-                    if (element.endsWith(FILE_EXT)) {
-                        futures.add(CompletableFuture.supplyAsync(()-> {
-                            final List<String> dfData = FileUtil.readFile(ForgeConstants.DRAFT_DIR + element);
-                            queue.add(CustomLimited.parse(dfData, FModel.getDecks().getCubes()));
-                            return null;
-                        }).exceptionally(ex -> {
-                            ex.printStackTrace();
-                            return null;
-                        }));
-                    }
-                }
-                CompletableFuture<?>[] futuresArray = futures.toArray(new CompletableFuture<?>[0]);
-                CompletableFuture.allOf(futuresArray).join();
-                futures.clear();
-            }
-            // stream().toList() causes crash on Android 8-13, use Collectors.toList()
-            customs.addAll(queue.stream().collect(Collectors.toList()));
+            customs.addAll(CustomLimited.loadAll(new File(ForgeConstants.DRAFT_DIR), new File(ForgeConstants.USER_CUSTOM_DRAFT_DIR),
+                    FILE_EXT, FModel.getDecks().getCubes()));
         }
         return customs;
     }

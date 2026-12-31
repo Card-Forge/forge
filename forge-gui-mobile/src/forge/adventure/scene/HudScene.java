@@ -50,9 +50,17 @@ public abstract class HudScene extends Scene implements InputProcessor, IAfterMa
     @Override
     public void enter() {
         Gdx.input.setInputProcessor(this);
+        //this scene missed any size change that happened while it was not showing
+        stage.resizeScreen(Forge.getScreenWidth(), Forge.getScreenHeight());
         stage.enter();
         hud.enter();
         super.enter();
+    }
+
+    @Override
+    public void resize(int width, int height) {
+        stage.resizeScreen(width, height);
+        hud.ui.fitToUICanvas();
     }
 
     @Override
