@@ -20,7 +20,6 @@ import forge.gui.SOverlayUtils;
 import forge.gui.UiCommand;
 import forge.gui.framework.ICDoc;
 import forge.gui.util.SOptionPane;
-import forge.localinstance.properties.ForgeConstants;
 import forge.localinstance.skin.FSkinProp;
 import forge.menus.IMenuProvider;
 import forge.menus.MenuUtil;
@@ -53,7 +52,7 @@ public enum CSubmenuPuzzleSolve implements ICDoc, IMenuProvider {
     };
 
     private void updateData() {
-        final ArrayList<Puzzle> puzzles = PuzzleIO.loadPuzzles(ForgeConstants.PUZZLE_DIR);
+        final ArrayList<Puzzle> puzzles = PuzzleIO.loadPuzzles();
         Collections.sort(puzzles);
 
         for(Puzzle p : puzzles) {
