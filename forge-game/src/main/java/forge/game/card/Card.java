@@ -38,6 +38,7 @@ import forge.game.card.sticker.AppliedSticker;
 import forge.game.card.sticker.Sticker;
 import forge.game.card.sticker.StickerKind;
 import forge.game.combat.Combat;
+import forge.game.combat.CombatDamageAbility;
 import forge.game.combat.CombatLki;
 import forge.game.cost.Cost;
 import forge.game.event.*;
@@ -5759,6 +5760,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
             // If this is currently PhasedIn, it's about to phase out.
             // Run trigger before it does because triggers don't work with phased out objects
             getGame().getTriggerHandler().runTrigger(TriggerType.PhaseOut, runParams, true);
+            getGame().getStack().forEach(si -> {
+                if (si.getSpellAbility() instanceof CombatDamageAbility damage) damage.updateLKI(this);
+            });
             // CR 702.26f
             runPhaseOutCommands();
 

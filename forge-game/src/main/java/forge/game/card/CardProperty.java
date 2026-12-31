@@ -41,6 +41,12 @@ import java.util.*;
 
 public class CardProperty {
 
+    // combat damage on the stack can come from a creature that has since left and come back
+    private static boolean isSameCard(Card card, Card source) {
+        return card.equals(source) && (card.equalsWithGameTimestamp(source)
+                || !(card.getGame().getStack().getResolvingAbility() instanceof CombatDamageAbility));
+    }
+
     public static boolean cardHasProperty(Card card, String property, Player sourceController, Card source, CardTraitBase spellAbility) {
         final Game game = card.getGame();
         final Combat combat = game.getCombat();
@@ -354,7 +360,7 @@ public class CardProperty {
                 return false;
             }
         } else if (property.startsWith("Other")) {
-            if (card.equals(source)) {
+            if (isSameCard(card, source)) {
                 return false;
             }
         } else if (property.startsWith("StrictlySelf")) {
@@ -362,8 +368,7 @@ public class CardProperty {
                 return false;
             }
         } else if (property.startsWith("Self")) {
-            // combat damage on the stack can come from a creature that has since left and come back
-            if (!card.equals(source) || game.getStack().getResolvingAbility() instanceof CombatDamageAbility && !card.equalsWithGameTimestamp(source)) {
+            if (!isSameCard(card, source)) {
                 return false;
             }
         } else if (property.startsWith("ExiledByYou")) {

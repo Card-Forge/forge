@@ -134,6 +134,10 @@ public class CombatDamageAbility extends Ability implements Cloneable {
         return now.isCreature() || now.isPlaneswalker() || now.isBattle() ? now : null;
     }
 
+    public void updateLKI(final Card source) {
+        sourceLKI.computeIfPresent(source, (k, lki) -> lki.equalsWithGameTimestamp(source) ? CardCopyService.getLKICopy(source) : lki);
+    }
+
     // 310.4b: the source is the creature as it currently exists, or as it most recently existed if it left play
     public Card source(final Game game, final Card source) {
         final Card now = game.getCardState(source, null);
