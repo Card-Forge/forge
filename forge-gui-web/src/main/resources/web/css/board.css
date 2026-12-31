@@ -117,6 +117,7 @@ html[data-motion="reduced"] #opponent.tabbed > .seat > * { animation: none; }
 #match.quads { grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr); grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) var(--side-w); grid-template-areas: "q1 q2 side" "phase phase side" "me q3 side"; }
 #match.quads[data-opponents="2"] { grid-template-areas: "q1 q2 side" "phase phase side" "me me side"; }
 #match.quads.side-folded { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "q1 q2" "phase phase" "me q3"; }
+#match.quads.side-folded[data-opponents="2"] { grid-template-areas: "q1 q2" "phase phase" "me me"; }
 #match.quads #hand { grid-area: me; }
 #match.many.quads #me { margin-bottom: 0; }
 #match.quads #opponent { display: contents; }
@@ -125,6 +126,9 @@ html[data-motion="reduced"] #opponent.tabbed > .seat > * { animation: none; }
 #match.quads #opponent > .seat:nth-child(3) { grid-area: q3; }
 /* The third seat is on your side of the table, so its lands are nearest the bottom edge, as yours are */
 #match.quads #opponent > .seat:nth-child(3) .battlefield { flex-direction: column-reverse; align-self: end; }
+/* With the column folded the prompt is over the corner of the third seat, so its cards end beside the prompt. A teammate's portrait leaves too little room for that, so only their hand does */
+#match.quads.side-folded[data-opponents="3"] #opponent > .seat:nth-child(3) > :is(.seat.compact > .battlefield, .mate-hand) { margin-right: calc(var(--prompt-w) + 6px); }
+#match.quads.side-folded[data-opponents="3"] #opponent > .seat.compact:nth-child(3) > .board-zoom { right: calc(var(--prompt-w) + 16px); }
 /* Your teammate's quarter is drawn like yours: cards nearest the bottom edge, portrait and piles at the bottom left, and the hand face up and fanned beside them */
 .seat > .mate-hand { display: none; }
 #match.quads .seat.mate { position: relative; grid-template-rows: minmax(0, 1fr) calc(var(--hand-h) * .8 + var(--hand-room)); gap: 0; align-items: stretch; border: 1px solid transparent; border-radius: 10px; }
@@ -196,6 +200,8 @@ html[data-motion="reduced"] .row > .group { transition: none; }
 .board-zoom { display: none; position: absolute; z-index: 8; top: 8px; right: 10px; align-items: center; gap: 2px; padding: 3px; border-radius: 999px;
   background: var(--panel); backdrop-filter: blur(8px); border: 1px solid var(--panel-edge); box-shadow: inset 0 1px 0 #ffffff1f, 0 4px 14px #0008; color: var(--text); font-size: 12px; font-weight: 600; }
 .seat:is(.squeezed, .zoomed) > .board-zoom, #match:has(> #me:is(.squeezed, .zoomed)) > .board-zoom.mine { display: flex; }
+/* With the column folded its tabs are at the right edge, over the top corner of the seat across the table */
+#match.side-folded .seat:not(.compact) > .board-zoom { right: 28px; }
 .board-zoom.mine { position: relative; top: auto; right: auto; grid-area: me; justify-self: end; align-self: start; margin: 8px 10px 0 0; }
 .board-zoom button { display: grid; place-items: center; box-sizing: border-box; height: 26px; min-width: 26px; padding: 0 8px; border: 0; border-radius: 999px; background: none; color: inherit; font: inherit; cursor: pointer; }
 .board-zoom button:hover:not(:disabled) { background: var(--surface-3); }

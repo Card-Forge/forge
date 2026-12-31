@@ -135,6 +135,7 @@ public enum TrackableProperty {
     Defense(TrackableTypes.StringType),
     FunctionalVariant(TrackableTypes.StringType),
     AttractionLights(TrackableTypes.IntegerSetType),
+    SoundEffect(TrackableTypes.StringType),
     ChangedColorWords(TrackableTypes.StringMapType),
     HasChangedColors(TrackableTypes.BooleanType),
     ChangedTypes(TrackableTypes.StringMapType),

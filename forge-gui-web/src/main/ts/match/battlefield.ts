@@ -312,8 +312,9 @@ function slotsFor(model: Model, player: number, cards: CardView[], onField: Card
   // A card that a permanent holds in exile, such as an Oblivion Ring's, is drawn under it like an attachment, as a ghost
   for (const holder of onField) {
     // The spell a prepared creature can cast comes first, as on desktop and mobile
-    const held = [holder.PreparedSpell, ...(holder.UntilLeavesBattlefield ?? [])]
-      .map(r => r && model.objects.get(r.ref) as CardView | undefined)
+    // Imprinted cards can be in any zone, so only those still in exile are shown
+    const held = [...new Set([holder.PreparedSpell, ...(holder.UntilLeavesBattlefield ?? []), ...(holder.ImprintedCards ?? [])]
+      .map(r => r && model.objects.get(r.ref) as CardView | undefined))]
       .filter((c): c is CardView => c?.Zone === 'Exile');
     if (!held.length) continue;
     const host = rootOf(holder).$key;

@@ -56,7 +56,7 @@
   body:has(#match:not([hidden])):not(:has(:is(input, textarea):focus)) #turn-upright { display: grid; place-items: center; position: fixed; inset: 0; z-index: 99; padding: 24px; text-align: center; background: var(--bg-deep); font-size: 18px; }
 }
 @media (hover: none) {
-  .zone-answer kbd, .dialog .actions kbd, .word-foot kbd, .word-keys, .camp-reveal-foot kbd { display: none; }
+  .zone-answer kbd, .dialog .actions kbd, .word-foot kbd, .word-keys, .camp-reveal-foot kbd, .ty-moment kbd { display: none; }
 }
 .picks-toggle { flex: 1; display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0; border: 0; background: none; color: var(--text); font-size: 15px; font-weight: 700; text-align: left; }
 .picks-toggle .caret { margin-left: auto; color: var(--muted); font-size: 13px; }
@@ -771,8 +771,9 @@ html[data-form="portrait"] {
   .limited-page > .setup-head { margin-top: 12px; }
   .tourney .long { display: none; }
   .tourney .short { display: inline; }
-  .ty-tab-sub { display: none; }
-  .ty-tabs [role="tab"] { padding: 8px 10px 7px; }
+  /* The tabs with the count and the End button do not fit in one row */
+  .ty-tabs:has(.ty-end) .ty-tab-sub { display: none; }
+  .ty-tabs [role="tab"] { padding: 8px 8px 7px; white-space: nowrap; }
   .ty-round-row { display: none; }
   .ty-round-step { display: flex; }
   .ty-row { grid-template-columns: 22px minmax(0, 1fr); row-gap: 4px; }
@@ -783,6 +784,7 @@ html[data-form="portrait"] {
   .ty-strip { display: flex; margin: 4px 0 0; }
   .ty-tb { display: block; font-size: 11.5px; margin-top: 3px; white-space: normal; }
   .ty-mine-act { width: 100%; }
+  .ty-mine-live { flex: 1 0 100%; }
   .menu-shell:has(> .ph) .menu-page { align-content: start; padding-top: 12px; }
   #lobby:has(> .ph) .lobby-main { padding-top: 12px; }
 

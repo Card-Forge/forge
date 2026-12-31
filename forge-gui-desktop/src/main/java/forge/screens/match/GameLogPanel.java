@@ -115,6 +115,14 @@ public class GameLogPanel extends JPanel {
     private void createScrollablePanel() {
         scrollablePanel = new MyScrollablePanel();
         scrollablePanel.setLayout(new MigLayout("insets 0, gap 0, flowy"));
+        // Wrapped entries only get their final height once laid out, so scroll when the height changes
+        scrollablePanel.addComponentListener(new ComponentAdapter() {
+            @Override
+            public void componentResized(final ComponentEvent e) {
+                final JScrollBar scrollbar = scrollPane.getVerticalScrollBar();
+                scrollbar.setValue(scrollbar.getMaximum());
+            }
+        });
     }
 
     /**
@@ -173,7 +181,8 @@ public class GameLogPanel extends JPanel {
             setVerticalScrollbarVisibility();
         }
 
-        forceVerticalScrollbarToMax();
+        // Validating here would lay out the whole log for every entry
+        scrollablePanel.revalidate();
     }
 
     public void setTextFont(final SkinFont newFont) {

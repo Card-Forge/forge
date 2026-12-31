@@ -14,11 +14,9 @@ import forge.item.PaperCard;
 import forge.ai.AiProfileUtil;
 import forge.ai.LobbyPlayerAi;
 import forge.game.*;
-import forge.game.event.GameEvent;
-import forge.game.event.GameEventSubgameEnd;
-import forge.game.event.GameEventSubgameStart;
 import forge.game.event.GameEventTurnPhase;
-import forge.game.event.IGameEventVisitor;
+import forge.game.event.MatchEventSubgameEnd;
+import forge.game.event.MatchEventSubgameStart;
 import forge.game.player.Player;
 import forge.game.player.PlayerView;
 import forge.game.player.RegisteredPlayer;
@@ -30,7 +28,7 @@ import forge.gamemodes.quest.QuestController;
 import forge.gui.FThreads;
 import forge.gui.GuiBase;
 import forge.gui.control.*;
-import forge.gui.events.*;
+import forge.gui.events.UiEventNextGameDecision;
 import forge.gui.interfaces.IGuiGame;
 import forge.interfaces.IGameController;
 import forge.localinstance.properties.ForgePreferences;
@@ -65,7 +63,6 @@ public class HostedMatch {
     private Map<RegisteredPlayer, IGuiGame> guis;
     private int humanCount;
     private FControlGamePlayback playbackControl = null;
-    private final MatchUiEventVisitor visitor = new MatchUiEventVisitor();
     private final Map<PlayerControllerHuman, NextGameDecision> nextGameDecisions = Maps.newHashMap();
     private boolean isMatchOver = false;
     public int subGameCount = 0;
@@ -146,7 +143,7 @@ public class HostedMatch {
         }
         this.match = new Match(gameRules, sortedPlayers, title);
         this.match.subscribeToEvents(HapticEngine.instance);
-        this.match.subscribeToEvents(visitor);
+        this.match.subscribeToEvents(new MatchEventListener());
         this.matchPlaylist = playlist;
         startGame();
     }
@@ -505,15 +502,14 @@ public class HostedMatch {
         return match.getAnteResult(player);
     }
 
-    private final class MatchUiEventVisitor extends IGameEventVisitor.Base<Void> implements IUiEventVisitor<Void> {
-        @Override
-        public Void visit(final UiEventNextGameDecision event) {
+    private final class MatchEventListener {
+        @Subscribe
+        public void receive(final UiEventNextGameDecision event) {
             addNextGameDecision(event.controller(), event.decision());
-            return null;
         }
 
-        @Override
-        public Void visit(final GameEventSubgameStart event) {
+        @Subscribe
+        public void receive(final MatchEventSubgameStart event) {
             subGameCount++;
 
             final GameView gameView = event.subgame().getView();
@@ -542,12 +538,10 @@ public class HostedMatch {
             for (final Player p : event.subgame().getPlayers()) {
                 p.updateOpponentsForView();
             }
-
-            return null;
         }
 
-        @Override
-        public Void visit(final GameEventSubgameEnd event) {
+        @Subscribe
+        public void receive(final MatchEventSubgameEnd event) {
             final GameView gameView = event.maingame().getView();
             Runnable switchGameView = () -> {
                 for (final Player p : event.maingame().getPlayers()) {
@@ -567,28 +561,6 @@ public class HostedMatch {
                 GuiBase.getInterface().invokeInEdtNow(switchGameView);
             else
                 GuiBase.getInterface().invokeInEdtAndWait(switchGameView);
-
-            return null;
-        }
-
-        @Subscribe
-        public void receiveEvent(final UiEvent evt) {
-            try {
-                evt.visit(this);
-            } catch (Exception e) {
-                System.out.println(e.getMessage());
-                e.printStackTrace();
-            }
-        }
-
-        @Subscribe
-        public void receiveGameEvent(final GameEvent evt) {
-            try {
-                evt.visit(this);
-            } catch (Exception e) {
-                System.out.println(e.getMessage());
-                e.printStackTrace();
-            }
         }
     }
 
