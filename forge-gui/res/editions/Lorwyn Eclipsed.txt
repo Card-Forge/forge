@@ -5,6 +5,7 @@ Name=Lorwyn Eclipsed
 Type=Expansion
 ScryfallCode=ECL
 #https://mtgscribe.com/2026/01/10/lorwyn-eclipsed-play-booster-fact-sheet/
+BoosterCovers=3
 BoosterSlots=Common,Common-SPG,Uncommon,RareMythic,Land,Wildcard,WildcardFoil
 Booster=6 Common, 1 Common-SPG, 3 Uncommon, 1 RareMythic, 1 Wildcard, 1 WildcardFoil+, 1 Land
 Prerelease=6 Boosters, 1 RareMythic+
