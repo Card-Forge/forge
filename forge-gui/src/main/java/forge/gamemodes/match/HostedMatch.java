@@ -108,6 +108,9 @@ public class HostedMatch {
     public void startMatch(final GameType gameType, final Set<GameType> appliedVariants, final List<RegisteredPlayer> players, final Map<RegisteredPlayer, IGuiGame> guis) {
         startMatch(getDefaultRules(gameType), appliedVariants, players, guis, null);
     }
+    public void startMatch(final PreparedMatch match, final IGuiGame gui) {
+        startMatch(match.rules(), match.variants(), match.players(), match.human(), gui);
+    }
     public void startMatch(final GameRules gameRules, final Set<GameType> appliedVariants, final List<RegisteredPlayer> players, final RegisteredPlayer human, final IGuiGame gui) {
         startMatch(gameRules, appliedVariants, players, human == null || gui == null ? null : ImmutableMap.of(human, gui), null);
     }

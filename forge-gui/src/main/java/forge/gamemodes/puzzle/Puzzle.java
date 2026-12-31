@@ -7,20 +7,25 @@ import java.util.Map;
 
 import com.google.common.collect.Sets;
 
+import forge.deck.Deck;
 import forge.game.GameState;
 import forge.card.GamePieceType;
 import forge.game.Game;
+import forge.game.GameRules;
 import forge.game.GameType;
 import forge.game.ability.AbilityFactory;
 import forge.game.card.Card;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
+import forge.game.player.RegisteredPlayer;
 import forge.game.spellability.SpellAbility;
 import forge.game.trigger.Trigger;
 import forge.game.trigger.TriggerHandler;
 import forge.game.zone.ZoneType;
+import forge.gamemodes.match.PreparedMatch;
 import forge.item.InventoryItem;
 import forge.localinstance.properties.ForgeConstants;
+import forge.player.GamePlayerUtil;
 
 public class Puzzle extends GameState implements InventoryItem, Comparable<Puzzle> {
     String name = "Unnamed Puzzle";
@@ -47,6 +52,18 @@ public class Puzzle extends GameState implements InventoryItem, Comparable<Puzzl
         // Generate goal enforcement
         this.filename = filename;
         this.completed = completed;
+    }
+
+    /** The match a puzzle is played in: the player against one AI, both with empty decks and hands. The puzzle is applied once the game starts. */
+    public static PreparedMatch prepareMatch() {
+        final RegisteredPlayer human = new RegisteredPlayer(new Deck()).setPlayer(GamePlayerUtil.getGuiPlayer());
+        human.setStartingHand(0);
+        final RegisteredPlayer ai = new RegisteredPlayer(new Deck()).setPlayer(GamePlayerUtil.createAiPlayer());
+        ai.setStartingHand(0);
+
+        final GameRules rules = new GameRules(GameType.Puzzle);
+        rules.setGamesPerMatch(1);
+        return new PreparedMatch(rules, null, List.of(human, ai), human);
     }
 
     private void loadMetaData(List<String> metadataLines) {
