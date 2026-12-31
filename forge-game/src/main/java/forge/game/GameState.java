@@ -122,7 +122,7 @@ public class GameState {
             sb.append("Name:New Puzzle\n");
             sb.append("URL:https://www.cardforge.org\n");
             sb.append("Goal:Win\n");
-            sb.append("Turns:1\n");
+            sb.append(TextUtil.concatNoSpace("Turns:", String.valueOf(turn), "\n"));
             sb.append("Difficulty:Common\n");
             sb.append("Description:Win this turn.\n");
             sb.append("[state]\n");
