@@ -1195,17 +1195,17 @@ public class ComputerUtil {
             }
         }
 
+        if (source.isEmerge() || source.isOffering()) {
+            // don't sac when cost wouldn't be reduced
+            remaining = CardLists.filter(remaining, CardPredicates.greaterCMC(1));
+        }
+
         for (int prio = 6; prio > 0; prio--) {
             for (Card card : remaining) {
                 if (card.hasSVar("SacMe") && Integer.parseInt(card.getSVar("SacMe")) == prio) {
                     return card;
                 }
             }
-        }
-
-        if (source.isEmerge() || source.isOffering()) {
-            // don't sac when cost wouldn't be reduced
-            remaining = CardLists.filter(remaining, CardPredicates.greaterCMC(1));
         }
 
         Card c = null;
