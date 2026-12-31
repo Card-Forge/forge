@@ -319,6 +319,9 @@ public class Main extends AndroidApplication {
     @Override
     public void onConfigurationChanged(Configuration configuration) {
         super.onConfigurationChanged(configuration);
+        // Same size check as at startup, applied on the render thread that reads it
+        final boolean tablet = isTabletDevice(this);
+        postRunnable(() -> Forge.isTabletDevice = tablet);
         // Fold or unfold can change the screen class, so pick the orientation again
         if (orientationAdapter == null || orientationAdapter.isTablet == isLargeScreen(configuration))
             return;
