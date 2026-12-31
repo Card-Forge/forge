@@ -93,11 +93,22 @@ public class YieldController {
      * whose player's settings are not the ones in FModel. Override wins, FModel is fallback. */
     private final EnumMap<FPref, String> prefOverrides = new EnumMap<>(FPref.class);
 
+    /** The player's own controller, when this one acts for another player. Settings are read from there, because the GUI only changes them there. */
+    private final YieldController settingsSource;
+
     public YieldController(PlayerControllerHuman owner) {
+        this(owner, null);
+    }
+
+    public YieldController(PlayerControllerHuman owner, YieldController settingsSource) {
         this.owner = owner;
+        this.settingsSource = settingsSource;
     }
 
     public synchronized String getStringPref(FPref pref) {
+        if (settingsSource != null) {
+            return settingsSource.getStringPref(pref);
+        }
         String override = prefOverrides.get(pref);
         return override != null ? override : FModel.getPreferences().getPref(pref);
     }
@@ -113,6 +124,9 @@ public class YieldController {
     }
 
     public synchronized boolean isSkippingPhase(PlayerView turnPlayer, PhaseType phase) {
+        if (settingsSource != null) {
+            return settingsSource.isSkippingPhase(turnPlayer, phase);
+        }
         EnumSet<PhaseType> set = skipPhases.get(turnPlayer);
         return set != null && set.contains(phase);
     }
@@ -123,9 +137,15 @@ public class YieldController {
     }
 
     public synchronized boolean isIgnoredForAutoPass(int cardId) {
+        if (settingsSource != null) {
+            return settingsSource.isIgnoredForAutoPass(cardId);
+        }
         return ignoredForAutoPass.contains(cardId);
     }
     public synchronized Set<Integer> getIgnoredForAutoPass() {
+        if (settingsSource != null) {
+            return settingsSource.getIgnoredForAutoPass();
+        }
         return new HashSet<>(ignoredForAutoPass);
     }
     private synchronized void setIgnoredForAutoPass(int cardId, boolean ignored) {
@@ -261,6 +281,9 @@ public class YieldController {
      * Tier-aware mode (host PCH for local player) → LobbyPlayer's persistent store.
      */
     private AutoYieldStore activeStore() {
+        if (settingsSource != null) {
+            return settingsSource.activeStore();
+        }
         if (owner != null && !owner.isRemoteClient()) {
             return ((LobbyPlayerHuman) owner.getLobbyPlayer()).getYieldStore();
         }
