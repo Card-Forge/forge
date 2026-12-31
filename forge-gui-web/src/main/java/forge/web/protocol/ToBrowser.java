@@ -513,7 +513,7 @@ public final class ToBrowser {
             String highlightColor, int soundVolume, int musicVolume, String soundSet, List<String> soundSets,
             boolean filteredHands, MulliganRule mulliganRule, List<MulliganRule> mulliganRules,
             String aiProfile, List<String> aiProfiles, boolean ante, String undoMode, boolean draftRanking, List<ShortcutPref> shortcuts,
-            int excludedSets) {
+            int excludedSets, boolean allowCustomCards) {
     }
 
     /** The host's Excluded Sets list for its picker: every category and set, and the sets excluded whole or in part now. */

@@ -87,7 +87,8 @@ final class Legality {
                 : Localizer.getInstance().getMessage("lblWebLegalityOutside", String.join(" ", letters.split("")));
         final String notLegal = Localizer.getInstance().getMessage("lblWebLegalityNotLegalIn", pool != null ? pool.getName() : check.format().toString());
         return card -> {
-            if ((pool != null && !pool.getFilterRules().test(card)) || (enforced && !df.isLegalCard(card))) {
+            if ((pool != null && !pool.getFilterRules().test(card)) || (enforced && (!df.isLegalCard(card)
+                    || (card.getRules().isCustom() && !df.allowCustomCards())))) {
                 return notLegal;
             }
             return enforced && !commanders.contains(card) && !inIdentity.test(card) ? outside : null;
