@@ -26,6 +26,11 @@ describe('keyCommand', () => {
     expect(keyCommand(ESCAPE, playing({ prompt: { cancel: { label: '', enabled: true } } }), ui, KEYS, {})).toBe('cancel');
     expect(keyCommand(ESCAPE, playing({ prompt: { cancel: { label: '', enabled: true, kind: 'alphaStrike' } } }), ui, KEYS, {})).toBeNull();
   });
+
+  it('closes the briefing with OK, and never also answers the prompt under it', () => {
+    const model = playing({ request: { kind: 'briefing' }, prompt: { ok: { label: '', enabled: true } } });
+    expect(keyCommand({ ...ESCAPE, key: ' ', code: 32 }, model, ui, KEYS, {})).toBe('closeShown');
+  });
 });
 
 describe('rebind', () => {

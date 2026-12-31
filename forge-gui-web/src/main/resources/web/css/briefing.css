@@ -1,0 +1,36 @@
+/* What a match is about (briefing.tsx): the card on the puzzles page and over the board, and the panel beside the board */
+.brief-pic { display: block; overflow: hidden; background: var(--bg-deep); }
+.brief-pic img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.brief-pic img[hidden] { display: none; }
+.brief-level { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12.5px; }
+.brief-level .pips { display: flex; gap: 3px; }
+.brief-level i { width: 7px; height: 7px; transform: rotate(45deg); border: 1px solid var(--line-bright); }
+.brief-level i.full { background: var(--accent-2); border-color: var(--accent-2); }
+.brief-level.unscaled .pips { visibility: hidden; }
+.brief-banner { position: relative; }
+.brief-banner .brief-pic { aspect-ratio: 320 / 234; }
+.brief-banner > div { position: absolute; inset: auto 0 0; padding: 50px 18px 12px; background: linear-gradient(transparent, #0b0e14e6 75%); text-shadow: 0 1px 3px #000; }
+.brief-banner h3 { margin: 0; font-size: 19px; }
+.brief-body { display: grid; gap: 12px; padding: 14px 18px 18px; }
+.brief-goal b { color: var(--accent-2); font-size: 16px; font-weight: 650; }
+:is(.brief-body, .brief-panel) p { margin: 0; line-height: 1.5; white-space: pre-line; }
+/* Text taller than the window scrolls under the button. The button's shadows hide the text just above and below it. */
+.brief-body .primary { position: sticky; bottom: 14px; padding: 10px; box-shadow: 0 14px 0 var(--surface), 0 -10px 10px var(--surface); }
+.brief-goal { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; }
+.brief-opponent { color: var(--muted); font-size: 12.5px; }
+.brief-body .brief-note, .brief-panel .brief-note { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 10px; padding: 10px 12px; border-radius: 8px; background: var(--surface-2); font-size: 13px; }
+.brief-note svg { width: 18px; height: 18px; margin-top: 1px; fill: none; stroke: var(--accent-2); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* Drawn over the opening animations and the flash of a big life loss, which would otherwise cover the words */
+.backdrop.briefing-layer { z-index: 81; }
+/* Over the board, the picture is beside the words. A phone stacks them, as the puzzles page does */
+.dialog.briefing-card { grid-template-columns: 290px minmax(0, 1fr); gap: 0; width: 760px; min-height: 300px; padding: 0; border-color: var(--line-bright); border-radius: 14px; box-shadow: 0 24px 60px #000c; }
+.briefing-card .brief-pic { height: 100%; aspect-ratio: auto; }
+.briefing-card .brief-body { display: flex; flex-direction: column; padding: 22px 24px 18px; }
+.briefing-card .brief-goal b { font-size: 18px; }
+.briefing-card .brief-banner h3 { font-size: 22px; line-height: 1.2; }
+.briefing-card .primary { margin-top: auto; }
+.brief-panel { display: grid; gap: 10px; }
+.brief-head { display: grid; grid-template-columns: 58px minmax(0, 1fr); align-items: center; gap: 12px; }
+.brief-head .brief-pic { height: 42px; border-radius: 6px; }
+.brief-head b { display: block; color: var(--accent-2); font-size: 15px; font-weight: 650; line-height: 1.25; }
+.brief-head small { color: var(--muted); font-size: 12.5px; }

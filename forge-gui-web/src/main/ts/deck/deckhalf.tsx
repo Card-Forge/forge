@@ -4,7 +4,7 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { flyingFor, land } from '../flight';
 import { drawHand, drawOneMore, headingText, regroup, type GroupBy } from './decklist';
-import { artUrl, hideBroken, imageUrl, smallImage } from '../images';
+import { decorArtUrl, hideBroken, imageUrl, smallImage } from '../images';
 import { Curve, useDeckView } from './deckview';
 import { Pip, Pips, SymbolText } from '../symbols';
 import type { Actions } from '../actions';
@@ -365,7 +365,7 @@ const SEARCH_FROM = 8;
 function LandStrip({ code }: { code: string }) {
   return (
     <span class="land-strip">
-      {FIVE_BASICS.map(l => <span key={l}><img loading="lazy" alt="" src={`${artUrl(`c:${l}|${code}|1`)}&auto=1`} onError={hideBroken} /></span>)}
+      {FIVE_BASICS.map(l => <span key={l}><img loading="lazy" alt="" src={decorArtUrl(`c:${l}|${code}|1`)} onError={hideBroken} /></span>)}
     </span>
   );
 }

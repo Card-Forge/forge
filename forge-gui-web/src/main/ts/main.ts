@@ -216,9 +216,9 @@ function runKey(command: KeyCommand): void {
     }
     case 'foldRequest': changeUi(u => { u.requestFolded = oldestRequest(model)?.id ?? null; }); break;
     case 'unfoldRequest': changeUi(u => { u.requestFolded = null; }); break;
-    case 'closeReveal': {
-      const reveal = oldestRequest(model);
-      if (reveal) actions.answer(reveal.id, []);
+    case 'closeShown': {
+      const shown = oldestRequest(model);
+      if (shown) actions.answer(shown.id, []);
       break;
     }
     case 'closeVolume': changeUi(u => { u.volumeOpen = false; }); break;
@@ -330,6 +330,7 @@ function apply(msg: ServerMessage): void {
       model.requests.clear();
       if (msg.screen !== 'playing') {
         model.objects.clear();
+        model.puzzle = null;
         model.gameOver = false;
         model.matchScore = [];
         // Nothing draws the match after it is left, so a card still waiting for payment would stay drawn over the menu
@@ -363,6 +364,8 @@ function apply(msg: ServerMessage): void {
     case 'cardSets': model.cardSets = msg.sets; break;
     case 'excludedSets': model.excludedSets = msg; break;
     case 'limitedPools': model.limitedPools = msg; break;
+    case 'puzzles': model.puzzles = msg.puzzles; break;
+    case 'puzzle': model.puzzle = msg; break;
     case 'tourney': model.tourney = msg.tourney ?? null; break;
     case 'tourneySaves': model.tourneySaves = msg.saves; break;
     case 'draft':
