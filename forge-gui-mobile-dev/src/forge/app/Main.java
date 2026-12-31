@@ -223,6 +223,16 @@ public class Main {
         }
 
         @Override
+        public void setAutoIconify(boolean autoIconify) {
+            if (!(Gdx.graphics instanceof Lwjgl3Graphics)) {
+                return;
+            }
+            long handle = ((Lwjgl3Graphics) Gdx.graphics).getWindow().getWindowHandle();
+            GLFW.glfwSetWindowAttrib(handle, GLFW.GLFW_AUTO_ICONIFY,
+                    autoIconify ? GLFW.GLFW_TRUE : GLFW.GLFW_FALSE);
+        }
+
+        @Override
         public synchronized Map<String, String> getSystemFonts() {
             if (systemFonts == null) {
                 systemFonts = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);

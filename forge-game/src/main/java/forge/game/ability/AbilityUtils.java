@@ -1448,6 +1448,9 @@ public class AbilityUtils implements IHasForgeParams {
                 String halfup = Integer.toString(Math.max(0,(int) Math.ceil(payer.getLife() / 2.0)));
                 cost = new Cost("PayLife<" + halfup + ">", true);
             }
+            if (!game.getUndoManager().isOwner(payer)) {
+                game.getUndoManager().barrier("Opponent acted");
+            }
             alreadyPaid |= payer.getController().payCostToPreventEffect(cost, sa, alreadyPaid, allPayers);
         }
 
