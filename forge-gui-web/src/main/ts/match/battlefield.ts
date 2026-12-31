@@ -12,6 +12,7 @@ import { isZoomed, updateZoom } from './boardzoom';
 import { changeUi, ui } from '../ui';
 import type { CardView } from '../protocol';
 import { t } from '../text';
+import { fitBoard, groupUnit, MIN_FIT, TWO_LINE_BELOW, type GroupStats, type Space } from './boardfit';
 
 // A slot is one place on the battlefield. It holds a card with its attachments under it, or a pile of identical permanents
 interface Slot {
@@ -49,7 +50,7 @@ export function renderBattlefield(root: HTMLElement, model: Model, player: numbe
   for (const [name, list] of Object.entries(groups)) {
     reconcile(q(root, `.${name}`), list, s => s.top.$key, createSlot, (el, s) => updateSlot(el, model, s, select, charging));
   }
-  const stats = (name: Group): GroupStats => {
+  const stats = (name: Group) => {
     const list = groups[name];
     return {
       el: q(root, `.${name}`),
@@ -57,223 +58,116 @@ export function renderBattlefield(root: HTMLElement, model: Model, player: numbe
       steps: list.reduce((n, s) => n + behind(s), 0),
       depth: list.reduce((n, s) => Math.max(n, behind(s)), 0),
       battles: list.filter(s => /Battle/.test(stateOf(model, s.top).Type ?? '')).length,
+      lines: 1,
     };
   };
-  fitCards(root, [[[stats('lands')], [stats('support')]], [[stats('creatures')], [stats('far')]]]);
+  fitCards(root, [[stats('lands'), stats('support')], [stats('creatures'), stats('far')]]);
   updateZoom(root);
   // The cards resize with a transition, so the zoom control measures them again once they settle
   clearTimeout(rezoom.get(root));
   rezoom.set(root, setTimeout(() => updateZoom(root), SETTLE_MS));
 }
 
-/** Below this size the art is too small to be useful. A board that needs smaller cards scrolls instead. */
-const MIN_FIT = 0.42;
-/** Cards on an empty board start at this size and shrink as the board fills, as in Arena. */
-const MAX_FIT = 1.4;
-const STEP = 0.02;
-/** A zone splits onto a second line only when its cards grow by this much. This stops one card added or removed from switching it back and forth. */
-const TWO_LINE_GAIN = 0.08;
-const TWO_LINE_BELOW = 0.72;
-/** How much smaller the smallest zone may get in a layout that keeps every other zone larger. */
-const SMALLEST_SLACK = 0.06;
 /** An overlapped card shows at least a fifth of its width. */
 const MAX_OVERLAP = 0.8;
 
-interface GroupStats {
-  el: HTMLElement;
-  slots: number;
-  /** Cards fanned behind the group's slots, counting both attachments and pile copies. */
-  steps: number;
-  /** The most cards behind any one slot. */
-  depth: number;
-  /** Battles. They are drawn sideways, so they are wider than a normal slot. */
-  battles: number;
-}
+type GroupEl = GroupStats & { el: HTMLElement };
 
-/** Groups sized together, with one card size and one line count. fitCards puts each group in a zone of its own. */
-type Zone = GroupStats[];
-/** The zones side by side in one of a battlefield's two rows. */
-type RowZones = Zone[];
-
-/** A zone's size and line count. raw is the size before the minimum is applied. It is below the minimum when the zone overflows. */
-interface Sized { fit: number; lines: number; raw: number; }
-
-/** Sizes each zone separately. It measures the seat, not the cards, so the new card size cannot change the measurement. */
-function fitCards(root: HTMLElement, rows: RowZones[]): void {
+/** Measures the seat, asks boardfit.ts for the sizes, and writes them. It measures the seat, not the cards, so the new card size cannot change the measurement. */
+function fitCards(root: HTMLElement, rows: GroupEl[][]): void {
   const field = q(root, '.battlefield');
   const style = getComputedStyle(root);
   const fieldStyle = getComputedStyle(field);
   const px = (from: CSSStyleDeclaration, name: string) => parseFloat(from.getPropertyValue(name)) || 0;
-  const h = px(style, '--card-h') || 123;
-  const w = px(style, '--card-w') || 88;
-  const air = px(style, '--slot-gap');
-  const fan = px(fieldStyle, '--fan');
+  const cardH = px(style, '--card-h') || 123;
+  const cardW = px(style, '--card-w') || 88;
   const glow = px(fieldStyle, '--glow');
-  const supportIndent = px(fieldStyle, '--support-indent');
   // A phone sets a minimum card width in pixels. Below it a card cannot be read or tapped
   const minWidth = px(style, '--min-card-w');
-  const minFit = minWidth ? Math.max(MIN_FIT, minWidth / w) : MIN_FIT;
-  const slotW = h * TAPPED_SCALE + 2 * air;
-  // A group's width at card size 1, on one line or split over two
-  const groupUnit = (g: GroupStats, lines: number) => {
-    const total = g.slots * slotW + g.steps * w * fan + g.battles * (h - w);
-    // Two lines need at most half the total width plus the widest slot, because the second line holds what does not fit on the first
-    return lines === 1 ? total : total / 2 + slotW + g.depth * w * fan + (g.battles ? h - w : 0);
-  };
-  // The gap between a group's two lines leaves room for an attacker on the back line to move forward, with its chevron
-  const lineGap = (fit: number) => 14 + (h - w * TAPPED_SCALE) / 2 * fit;
-  const live = (z: Zone) => z.filter(g => g.slots > 0);
-  const rowGap = (r: number) => px(fieldStyle, r === 1 ? '--row-gap-1' : '--row-gap-0') || (r === 1 ? 52 : 40);
-  const zoneWidth = (z: Zone, s: Omit<Sized, 'raw'>, gap: number) =>
-    live(z).reduce((n, g) => n + groupUnit(g, s.lines) * s.fit, 0) + gap * Math.max(0, live(z).length - 1);
-  // Cards behind a card fan out to its left only, so they add width to a row but never height
-  const zoneHeight = (s: Sized) => s.lines * h * s.fit + (s.lines - 1) * lineGap(s.fit);
-
-  // Use offsetWidth, so a scrollbar that appears does not reduce the measured width and change the size again
-  const width = field.offsetWidth - px(fieldStyle, 'padding-left') - px(fieldStyle, 'padding-right') - 2;
-  // In a two-player game the seat's portrait and zones are drawn over the board's left edge (board.css). The rows must fit beside them
   const player = q(root, '.player');
-  const block = getComputedStyle(player).position === 'absolute'
-    ? Math.max(0, player.getBoundingClientRect().right + 16 - field.getBoundingClientRect().left - px(fieldStyle, 'padding-left')) : 0;
-  const room = width - block;
   // A compact seat, like a phone's, shows the player's details in a row above the cards. The seat's padding surrounds both
   const header = root.classList.contains('compact') ? player.offsetHeight + 8 : minWidth ? player.offsetHeight : 0;
-  const seatPad = px(style, 'padding-top') + px(style, 'padding-bottom');
-  // The space near the phase pill for an attacker to move forward grows with the cards (board.css). So it is computed for each size tried
+  // A teammate's hand lies below their cards (board.css)
+  const hand = root.querySelector<HTMLElement>(':scope > .mate-hand')?.offsetHeight ?? 0;
   const mine = root.id === 'me' || root.classList.contains('mate');
+  // The space near the phase pill for an attacker to move forward grows with the cards (board.css). So it is computed for each size tried
   const fieldPad = (fit: number) => {
     // A phone sets the field's padding in its own styles. It is smaller than the space computed below
     if (minWidth) return px(fieldStyle, 'padding-top') + px(fieldStyle, 'padding-bottom');
-    const chevron = w * fit * 0.38;
+    const chevron = cardW * fit * 0.38;
     return mine ? Math.max(glow + 6, chevron - 2) + glow : glow + Math.max(glow + 20, chevron + 14);
   };
-  const seatHeight = root.clientHeight;
-  // A teammate's hand lies below their cards (board.css)
-  const hand = root.querySelector<HTMLElement>(':scope > .mate-hand')?.offsetHeight ?? 0;
-  const footer = hand ? hand + 8 : 0;
-  const height = (fit: number) => seatHeight - header - footer - seatPad - fieldPad(fit);
-
-  // A zone's size for the width it is given, on one line or two. It uses two lines only as TWO_LINE_GAIN allows
-  const sizeFor = (z: Zone, room: number, cap: number, two: boolean, gap: number): Sized => {
-    const g = live(z);
-    const inner = gap * Math.max(0, g.length - 1);
-    // Sizes are compared before the minimum is applied, so a second line that stops an overflow counts as a gain
-    const fitOn = (lines: number) =>
-      Math.min(cap, (room - inner) / Math.max(1, g.reduce((n, x) => n + groupUnit(x, lines), 0)));
-    const one = fitOn(1);
-    const floor = (fit: number) => Math.max(minFit, fit);
-    if (!two) return { fit: floor(one), lines: 1, raw: one };
-    const split = fitOn(2);
-    const was = Number(z[0].el.dataset.lines ?? '1');
-    const takeTwo = was === 2 ? split > one : split >= one + TWO_LINE_GAIN && one < TWO_LINE_BELOW;
-    return takeTwo ? { fit: floor(split), lines: 2, raw: split } : { fit: floor(one), lines: 1, raw: one };
+  // The spare space (32px above the rows and 24px between them) is needed because a board filled to the pixel scrolls after rounding. A phone has less and sets it in --fit-spare
+  const room = root.clientHeight - header - (hand ? hand + 8 : 0) - px(style, 'padding-top') - px(style, 'padding-bottom') - (px(fieldStyle, '--fit-spare') || 56);
+  // Your portrait and piles, and those of the player across the table, are drawn over the board's left edge (board.css). Each part is measured from the edge the lands are nearest
+  const over = field.getBoundingClientRect();
+  const seatTop = root.getBoundingClientRect().top + px(style, 'padding-top');
+  const padLeft = px(fieldStyle, 'padding-left');
+  // Floating mana is drawn over the cards, because a board that resized for it would move cards while you tap lands
+  const drawn = [...player.querySelectorAll(':scope > :not(.player-extra), .player-extra > :not(.mana)')].map(el => el.getBoundingClientRect());
+  const creatureRow = rows[1][0].el.parentElement!;
+  const space: Space = {
+    cardW, cardH, glow, slotW: cardH * TAPPED_SCALE + 2 * px(style, '--slot-gap'), fan: px(fieldStyle, '--fan'), supportIndent: px(fieldStyle, '--support-indent'),
+    rowGaps: [px(fieldStyle, '--row-gap-0') || 40, px(fieldStyle, '--row-gap-1') || 52],
+    minFit: minWidth ? Math.max(MIN_FIT, minWidth / cardW) : MIN_FIT,
+    // Use offsetWidth, so a scrollbar that appears does not reduce the measured width and change the size again
+    width: field.offsetWidth - padLeft - px(fieldStyle, 'padding-right') - 2,
+    height: fit => room - fieldPad(fit),
+    parts: getComputedStyle(player).position !== 'absolute' ? [] : drawn.filter(part => part.width > 0)
+      .map(part => ({ far: mine ? over.bottom - part.top : part.bottom - seatTop, right: part.right + 24 - over.left - padLeft })),
+    // A row's cards are 16px below its top edge, and the rows are 8px apart (board.css)
+    landsAt: mine ? glow : glow + 16,
+    rowsApart: 24,
+    lifted: !!(creatureRow.style.marginTop || creatureRow.style.marginBottom),
   };
-  // Each zone gets the width it needs, up to an equal share of the row. A binary search finds the share, so the widest zone shrinks first
-  const layRow = (r: number, cap: number, two: boolean): Sized[] => {
-    const row = rows[r];
-    const gap = rowGap(r);
-    const zones = row.filter(z => live(z).length);
-    const need = zones.map(z => zoneWidth(z, { fit: cap, lines: 1 }, gap));
-    // The support group (permanents that are not lands or creatures) is indented from the row's end (board.css). This keeps it clear of the stack panel's edge
-    const indent = r === 0 && live(rows[0][1]).length ? supportIndent : 0;
-    const gaps = gap * Math.max(0, zones.length - 1) + indent;
-    // A zone at the minimum size keeps that width whatever its share. The zones beside it lose the difference
-    const least = zones.map(z => zoneWidth(z, { fit: minFit, lines: 1 }, gap));
-    const taken = (i: number, share: number) => Math.max(least[i], Math.min(need[i], share));
-    const used = (share: number) => zones.reduce((n, _, i) => n + taken(i, share), 0) + gaps;
-    let lo = 0;
-    let hi = room;
-    for (let i = 0; i < 30; i++) {
-      const mid = (lo + hi) / 2;
-      if (used(mid) <= room) lo = mid;
-      else hi = mid;
-    }
-    // Zones too wide for the row even at the minimum size are sized for the width there is. Their raw size then shows the overflow, which counts against the layout
-    const over = Math.min(1, (room - gaps) / least.reduce((n, x) => n + x, 0));
-    const sizes = zones.map((z, i) => sizeFor(z, taken(i, lo) * over, cap, two, gap));
-    return row.map(z => sizes[zones.indexOf(z)] ?? { fit: cap, lines: 1, raw: cap });
-  };
-  const rowHeight = (r: number, sizes: Sized[], cap: number) => {
-    const row = rows[r];
-    // An empty row is still 60% of a card's height (.row's min-height)
-    if (!row.some(z => live(z).length)) return 0.6 * h * cap;
-    return Math.max(...row.map((z, i) => (live(z).length ? zoneHeight(sizes[i]) : 0)));
-  };
-
-  // A phone has less spare space and sets it in --fit-spare
-  const spare = px(fieldStyle, '--fit-spare') || 32 + 24;
-  // Each layout that fits the height is scored by its smallest raw zone size, before the minimum is applied. So less overflow wins
-  const tried: { cap: number; sizes: Sized[][]; smallest: number; split: number }[] = [];
-  for (let cap = MAX_FIT; cap >= minFit - 1e-9; cap -= STEP) {
-    const rowA = [layRow(0, cap, false), layRow(0, cap, true)];
-    const rowB = [layRow(1, cap, false), layRow(1, cap, true)];
-    for (const a of rowA) {
-      for (const b of rowB) {
-        const sizes = [a, b];
-        // The spare space (32px above the rows and 24px between them) is needed because a board filled to the pixel scrolls after rounding
-        const tall = rowHeight(0, sizes[0], cap) + rowHeight(1, sizes[1], cap) + spare;
-        if (tall > height(cap)) continue;
-        const flat = sizes.flat();
-        tried.push({ cap, sizes, smallest: Math.min(...flat.map(s => s.raw)), split: flat.filter(s => s.lines === 2).length });
-      }
-    }
-  }
-  // Among layouts within SMALLEST_SLACK of the best smallest zone, prefer the larger cap, then fewer split zones, then the larger smallest zone
-  const top = Math.max(...tried.map(t => t.smallest));
-  const best = tried.filter(t => t.smallest >= top - SMALLEST_SLACK)
-    .sort((a, b) => b.cap - a.cap || a.split - b.split || b.smallest - a.smallest)[0];
-  // When nothing fits at the minimum size, use the minimum size with two lines where allowed. The board scrolls instead of shrinking further
-  const chosen = best ?? { cap: minFit, sizes: [layRow(0, minFit, true), layRow(1, minFit, true)] };
-  field.classList.toggle('crowded', !best);
+  for (const g of rows.flat()) g.lines = Number(g.el.dataset.lines ?? '1');
+  const chosen = fitBoard(space, rows);
+  field.classList.toggle('crowded', !chosen.fits);
   root.style.setProperty('--fit', chosen.cap.toFixed(2));
+  const widthOf = (g: GroupEl, s: { fit: number; lines: number }) => groupUnit(space, g, s.lines) * s.fit;
   // A zone too wide at the smallest size overlaps its cards, unless zoomed (boardzoom.ts) or on a phone, whose rows scroll
   const zoomed = isZoomed(root);
   let squeezed = false;
   let spilling = false;
-  const overlaps = rows.map((row, r) => row.map((zone, z) => {
+  const overlaps = rows.map((row, r) => row.map((g, z) => {
     const s = chosen.sizes[r][z];
-    const slots = live(zone).reduce((n, g) => n + g.slots, 0);
-    const gaps = (s.lines === 2 ? Math.ceil(slots / 2) : slots) - 1;
-    const over = minWidth || gaps < 1 || s.raw >= s.fit - 1e-3 ? 0
-      : zoneWidth(zone, s, rowGap(r)) - zoneWidth(zone, { fit: Math.max(0, s.raw), lines: s.lines }, rowGap(r));
-    if (over > 0) squeezed = true;
-    const each = zoomed || over <= 0 ? 0 : Math.min(w * s.fit * MAX_OVERLAP, over / gaps);
-    if (each && each * gaps < over - 1) spilling = true;
+    const gaps = (s.lines === 2 ? Math.ceil(g.slots / 2) : g.slots) - 1;
+    const wide = minWidth || gaps < 1 || s.raw >= s.fit - 1e-3 ? 0 : widthOf(g, s) - widthOf(g, { fit: Math.max(0, s.raw), lines: s.lines });
+    if (wide > 0) squeezed = true;
+    const each = zoomed || wide <= 0 ? 0 : Math.min(cardW * s.fit * MAX_OVERLAP, wide / gaps);
+    if (each && each * gaps < wide - 1) spilling = true;
     return { each, gaps };
   }));
   root.classList.toggle('squeezed', squeezed);
   // A zone still too wide at the most overlap is cut at the board's edge (board.css)
   field.classList.toggle('spilling', spilling);
+  const lift = chosen.lift ? `${chosen.lift}px` : '';
+  creatureRow.style.marginBottom = mine ? lift : '';
+  creatureRow.style.marginTop = mine ? '' : lift;
   let shrinking = false;
-  // A row stays centred on the board if that keeps it clear of the portrait. Otherwise it moves right just enough to clear it
   rows.forEach((row, r) => {
-    const zones = row.filter(z => live(z).length);
-    const indent = r === 0 && live(row[1]).length ? supportIndent : 0;
-    const across = zones.reduce((n, z) => {
-      const o = overlaps[r][row.indexOf(z)];
-      return n + zoneWidth(z, chosen.sizes[r][row.indexOf(z)], rowGap(r)) - o.each * o.gaps;
-    }, 0)
-      + rowGap(r) * Math.max(0, zones.length - 1) + indent;
+    // A row stays centred on the board if that keeps it clear of the portrait. Otherwise it moves right just enough to clear it
+    const shown = row.filter(g => g.slots);
+    const across = row.reduce((n, g, z) => n + (g.slots ? widthOf(g, chosen.sizes[r][z]) - overlaps[r][z].each * overlaps[r][z].gaps : 0), 0)
+      + space.rowGaps[r] * Math.max(0, shown.length - 1) + (r === 0 && row[1].slots ? space.supportIndent : 0);
     // On a phone a row too wide for the board starts at its edge and scrolls
-    const shift = minWidth ? 0 : Math.min(block, Math.max(0, 2 * block + across - width));
-    row[0][0].el.parentElement?.style.setProperty('padding-left', shift ? `${shift}px` : '');
-  });
-  rows.forEach((row, r) => row.forEach((zone, z) => {
-    const s = chosen.sizes[r][z];
-    for (const g of zone) {
-      const was = parseFloat(g.el.style.getPropertyValue('--fit'));
-      if (s.fit < was - 0.001) shrinking = true;
+    const block = chosen.blocks[r];
+    const shift = minWidth ? 0 : Math.min(block, Math.max(0, 2 * block + across - space.width));
+    row[0].el.parentElement?.style.setProperty('padding-left', shift ? `${shift}px` : '');
+    row.forEach((g, z) => {
+      const s = chosen.sizes[r][z];
+      const o = overlaps[r][z];
+      if (s.fit < parseFloat(g.el.style.getPropertyValue('--fit')) - 0.001) shrinking = true;
       g.el.style.setProperty('--fit', s.fit.toFixed(3));
       g.el.dataset.lines = String(s.lines);
       g.el.classList.toggle('two', s.lines === 2);
       // The split width is set at full size and scaled in CSS, so it shrinks at the same rate as the cards
-      const o = overlaps[r][z];
-      g.el.style.setProperty('--split-w', s.lines === 2 ? `${groupUnit(g, 2) - o.each * o.gaps / s.fit}px` : '');
+      g.el.style.setProperty('--split-w', s.lines === 2 ? `${groupUnit(space, g, 2) - o.each * o.gaps / s.fit}px` : '');
       // Below this size the keyword icons are too small to tell apart, so the group hides them and shows only the art
       g.el.classList.toggle('cramped', s.fit < TWO_LINE_BELOW);
       g.el.style.setProperty('--overlap', o.each ? `${o.each.toFixed(1)}px` : '');
-    }
-  }));
+    });
+  });
   // A card added to a full row overflows it while the size animates down. Overflow is clipped until then so no scrollbar appears
   if (shrinking) {
     field.classList.add('settling');

@@ -132,7 +132,7 @@ html[data-motion="reduced"] #opponent.tabbed > .seat > * { animation: none; }
 /* Your teammate's quarter is drawn like yours: cards nearest the bottom edge, portrait and piles at the bottom left, and the hand face up and fanned beside them */
 .seat > .mate-hand { display: none; }
 #match.quads .seat.mate { position: relative; grid-template-rows: minmax(0, 1fr) calc(var(--hand-h) * .8 + var(--hand-room)); gap: 0; align-items: stretch; border: 1px solid transparent; border-radius: 10px; }
-#match.quads .seat.mate .player { position: absolute; left: 20px; bottom: 18px; z-index: 6; }
+#match.quads .seat.mate .player { position: absolute; left: 20px; bottom: 8px; z-index: 6; }
 #match.quads .seat.mate .player-extra { position: absolute; left: 0; bottom: calc(100% + 10px); }
 #match.quads .seat.mate .battlefield { padding-bottom: var(--glow); padding-top: max(calc(var(--glow) + 6px), calc(var(--card-w) * var(--fit, 1) * .38 - 2px)); }
 #match.quads .seat.mate > .mate-hand:not([hidden]) { display: flex; justify-content: center; align-items: flex-start; padding-top: var(--hand-room); }
@@ -179,11 +179,12 @@ html[data-motion="reduced"] #opponent.tabbed > .seat > * { animation: none; }
 /* A seat's card size (battlefield.ts) animates to its new value while a card flies. So the board does not jump when the card lands. */
 @property --fit { syntax: '<number>'; inherits: true; initial-value: 1; }
 .seat { transition: --fit .6s cubic-bezier(.2,.7,.3,1); }
-/* Each group of cards has its own size (battlefield.ts), which animates the same way */
+/* Each group of cards has its own size (battlefield.ts), which animates the same way. So does the creature row's move clear of the portrait. */
 .row > .group { transition: --fit .6s cubic-bezier(.2,.7,.3,1); }
+.battlefield > .row { transition: margin .6s cubic-bezier(.2,.7,.3,1); }
 /* The seats are also children of #match. The #match transition rule uses two ids, so this rule names the seats by id too. */
 html[data-motion="reduced"] .seat, html[data-motion="reduced"] #match > :is(#me, #opponent),
-html[data-motion="reduced"] .row > .group { transition: none; }
+html[data-motion="reduced"] .battlefield > .row, html[data-motion="reduced"] .row > .group { transition: none; }
 .seat { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-items: center; min-height: 0; }
 /* The battlefield scrolls only when battlefield.ts marks it crowded. Otherwise a moving card would flash a scrollbar and be cut off at the edge. */
 .battlefield { display: flex; flex-direction: column; gap: 8px; overflow: visible; scrollbar-width: thin; min-height: 0; max-height: 100%; padding: var(--glow); }
@@ -244,6 +245,8 @@ html[data-motion="reduced"] .row > .group { transition: none; }
 .row > .group { flex: 1 0 auto; display: flex; flex-wrap: nowrap; align-items: flex-end; }
 /* A split group wraps at the width battlefield.ts sets. The gap between its lines leaves room for a back-line attacker to step forward. */
 .row > .group.two { max-width: calc(var(--split-w) * var(--fit, 1) + 2px); flex-wrap: wrap; align-content: flex-end; row-gap: calc(14px + (var(--card-h) - var(--card-w) * .9) / 2 * var(--fit, 1)); }
+/* When a row is wider than the board, its grid would narrow a split group until it wrapped onto a third line */
+.battlefield.spilling > .row > .group.two { min-width: calc(var(--split-w) * var(--fit, 1) + 2px); }
 .row > .group:first-child { justify-content: flex-start; }
 .row > .group:last-child { justify-content: flex-end; }
 .row:has(> .group:empty) > .group { justify-content: center; }
@@ -318,10 +321,14 @@ html[data-motion="reduced"] .row > .group { transition: none; }
 #opponent.seat .player { position: absolute; left: 12px; top: 10px; z-index: 6; }
 #opponent.seat .player-id { order: 1; }
 #opponent.seat .player-extra { order: 2; }
-#me .player { position: absolute; left: 20px; bottom: 18px; z-index: 6; }
+#me .player { position: absolute; left: 20px; bottom: 8px; z-index: 6; }
 /* This is placed above the player's row, not beside it, so a floating mana pool never pushes the hand sideways */
 #me .player-extra { position: absolute; left: 0; bottom: calc(100% + 10px); }
 .player .mana { transition: opacity .2s ease; }
+/* Mana floats over the cards. It is above the counters, so they stay in place, and only its chips take clicks. */
+:is(#me, .seat.mate) .player-extra .mana { order: -1; }
+.player .mana { pointer-events: none; }
+.player .mana-chip { pointer-events: auto; }
 @starting-style { .player .mana { opacity: 0; } }
 .avatar { width: 72px; height: 72px; border-radius: 50%; background: var(--surface-2); display: grid; place-items: center; position: relative; cursor: pointer; border: 2px solid var(--line); }
 .avatar .portrait { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
