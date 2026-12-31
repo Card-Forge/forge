@@ -216,7 +216,7 @@ public class Forge implements ApplicationListener {
         if (Files.exists(Paths.get(ForgeConstants.DEFAULT_SKINS_DIR+ForgeConstants.ADV_TEXTURE_BG_FILE)))
             selector = getForgePreferences().getPref(FPref.UI_SELECTOR_MODE);
 
-        //screenWidth and screenHeight should be set initially and only change upon restarting the app
+        //initial screen dimensions, resize() updates them afterwards
         screenWidth = Gdx.app.getGraphics().getWidth();
         screenHeight = Gdx.app.getGraphics().getHeight();
         //set Classic Mode camera and position

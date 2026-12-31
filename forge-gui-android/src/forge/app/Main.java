@@ -310,6 +310,24 @@ public class Main extends AndroidApplication {
         animatorSet.start();
     }
 
+    private AndroidAdapter orientationAdapter;
+
+    private static boolean isLargeScreen(Configuration configuration) {
+        return (configuration.screenLayout & Configuration.SCREENLAYOUT_SIZE_MASK) >= Configuration.SCREENLAYOUT_SIZE_LARGE;
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration configuration) {
+        super.onConfigurationChanged(configuration);
+        // Fold or unfold can change the screen class, so pick the orientation again
+        if (orientationAdapter == null || orientationAdapter.isTablet == isLargeScreen(configuration))
+            return;
+        orientationAdapter.isTablet = isLargeScreen(configuration);
+        boolean landscape = orientationAdapter.isTablet == !FileUtil.doesFileExist(orientationAdapter.switchOrientationFile);
+        setRequestedOrientation(landscape ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                : ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT);
+    }
+
     private static boolean isTabletDevice(Context activityContext) {
         Display display = ((Activity) activityContext).getWindowManager().getDefaultDisplay();
         DisplayMetrics metrics = new DisplayMetrics();
@@ -575,6 +593,7 @@ public class Main extends AndroidApplication {
         }
         //enforce orientation based on whether device is a tablet and user preference
         adapter.switchOrientationFile = ASSETS_DIR + "switch_orientation.ini";
+        orientationAdapter = adapter;
         boolean landscapeMode = adapter.isTablet == !FileUtil.doesFileExist(adapter.switchOrientationFile);
 
         String info = totalRAM < 3500 || Build.VERSION.SDK_INT < Build.VERSION_CODES.R ? "Device Specification Check\n" + getDeviceName()
@@ -686,7 +705,7 @@ public class Main extends AndroidApplication {
     }
 
     private class AndroidAdapter implements IDeviceAdapter {
-        private final boolean isTablet;
+        private volatile boolean isTablet;
         private final ConnectivityManager connManager = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
         private String switchOrientationFile;
         private final Context context;
@@ -694,9 +713,7 @@ public class Main extends AndroidApplication {
 
         private AndroidAdapter(Context context) {
             this.context = context;
-            isTablet = (context.getResources().getConfiguration().screenLayout
-                    & Configuration.SCREENLAYOUT_SIZE_MASK)
-                    >= Configuration.SCREENLAYOUT_SIZE_LARGE;
+            isTablet = isLargeScreen(context.getResources().getConfiguration());
             try {
                 if (connManager != null) {
                     connManager.registerDefaultNetworkCallback(
