@@ -516,6 +516,14 @@ public abstract class GameStage extends Stage {
         getViewport().setWorldSize(width, height);
     }
 
+    // not Viewport.update, which would widen the camera to the whole map set by setBounds
+    public void resizeScreen(int width, int height) {
+        getViewport().setScreenBounds(0, 0, width, height);
+        camera.viewportWidth = Scene.getViewWidth();
+        camera.viewportHeight = Scene.getViewHeight();
+        camera.update();
+    }
+
     public PlayerSprite getPlayerSprite() {
         if (player == null) {
             player = new PlayerSprite(this);
@@ -606,8 +614,8 @@ public abstract class GameStage extends Stage {
             }
         }
 
-        float halfWidth = Scene.getIntendedWidth() * camera.zoom / 2f;
-        float halfHeight = Scene.getIntendedHeight() * camera.zoom / 2f;
+        float halfWidth = Scene.getViewWidth() * camera.zoom / 2f;
+        float halfHeight = Scene.getViewHeight() * camera.zoom / 2f;
         float mapWidth = getViewport().getWorldWidth();
         float mapHeight = getViewport().getWorldHeight();
         // a map smaller than the zoomed-out view is centred rather than pinned to one edge

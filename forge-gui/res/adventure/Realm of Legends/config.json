@@ -159,6 +159,7 @@
   "usePriceListPrices": false,
   "eventRerollPrice": 10,
   "chaosDeckFormat": "Commander",
+  "enableGeneticAI": false,
   "difficulties": [
     {
       "name": "Easy",

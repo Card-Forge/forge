@@ -79,6 +79,15 @@ public abstract class FDropDown extends FScrollPane {
         setVisible(false);
     }
 
+    //close pop-up menus and move docked panels after the screen size changes
+    public void refitToScreen() {
+        if (autoHide()) {
+            cancel();
+        } else {
+            update();
+        }
+    }
+
     public void setNextSelected() {
         scrollToHoveredChild(true);
     }
