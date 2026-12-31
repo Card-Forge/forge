@@ -127,7 +127,8 @@ public abstract class SpellAbility extends CardTraitBase implements ISpellAbilit
 
     private AlternativeCost altCost = null;
     private EnumSet<OptionalCost> optionalCosts = EnumSet.noneOf(OptionalCost.class);
-    private Table<Keyword, Pair<Long, Long>, Integer> optionalKeywordAmount = HashBasedTable.create();
+    // null until an amount is stored: nearly every ability has none
+    private Table<Keyword, Pair<Long, Long>, Integer> optionalKeywordAmount;
 
     private boolean aftermath = false;
 
@@ -1288,7 +1289,7 @@ public abstract class SpellAbility extends CardTraitBase implements ISpellAbilit
                 clone.manaPart = new AbilityManaPart(clone, mapParams);
             }
 
-            clone.optionalKeywordAmount = HashBasedTable.create(optionalKeywordAmount);
+            clone.optionalKeywordAmount = optionalKeywordAmount == null ? null : HashBasedTable.create(optionalKeywordAmount);
 
             // need to copy the damage tables
             if (damageMap != null) {
@@ -2723,28 +2724,33 @@ public abstract class SpellAbility extends CardTraitBase implements ISpellAbilit
 
     public boolean hasOptionalKeywordAmount(KeywordInterface kw) {
         long staticId = kw.getStatic() == null ? 0 : kw.getStatic().getId();
-        return this.optionalKeywordAmount.contains(kw.getKeyword(), Pair.of(kw.getIdx(), staticId));
+        return optionalKeywordAmount != null && optionalKeywordAmount.contains(kw.getKeyword(), Pair.of(kw.getIdx(), staticId));
     }
     public boolean hasOptionalKeywordAmount(Keyword kw) {
-        return this.optionalKeywordAmount.containsRow(kw);
+        return optionalKeywordAmount != null && optionalKeywordAmount.containsRow(kw);
     }
     public Set<Keyword> getOptionalKeywords() {
-        return this.optionalKeywordAmount.rowKeySet();
+        return optionalKeywordAmount == null ? Collections.emptySet() : optionalKeywordAmount.rowKeySet();
     }
 
     public int getOptionalKeywordAmount(KeywordInterface kw) {
         long staticId = kw.getStatic() == null ? 0 : kw.getStatic().getId();
-        return Objects.requireNonNullElse(this.optionalKeywordAmount.get(kw.getKeyword(), Pair.of(kw.getIdx(), staticId)), 0);
+        return optionalKeywordAmount == null ? 0 : Objects.requireNonNullElse(optionalKeywordAmount.get(kw.getKeyword(), Pair.of(kw.getIdx(), staticId)), 0);
     }
     public int getOptionalKeywordAmount(Keyword kw) {
-        return this.optionalKeywordAmount.row(kw).values().stream().mapToInt(i->i).sum();
+        return optionalKeywordAmount == null ? 0 : optionalKeywordAmount.row(kw).values().stream().mapToInt(i->i).sum();
     }
     public void setOptionalKeywordAmount(KeywordInterface kw, int amount) {
         long staticId = kw.getStatic() == null ? 0 : kw.getStatic().getId();
-        this.optionalKeywordAmount.put(kw.getKeyword(), Pair.of(kw.getIdx(), staticId), amount);
+        if (optionalKeywordAmount == null) {
+            optionalKeywordAmount = HashBasedTable.create();
+        }
+        optionalKeywordAmount.put(kw.getKeyword(), Pair.of(kw.getIdx(), staticId), amount);
     }
     public void clearOptionalKeywordAmount() {
-        optionalKeywordAmount.clear();
+        if (optionalKeywordAmount != null) {
+            optionalKeywordAmount.clear();
+        }
     }
 
     public String getName() {

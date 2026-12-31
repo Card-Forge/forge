@@ -229,7 +229,14 @@ public class GameCopier {
             ((PlayerZoneBattlefield) p.getZone(ZoneType.Battlefield)).setTriggers(false);
         }
         final long stateStart = TIME_COPIES ? System.nanoTime() : 0;
-        copyGameState(newGame, aiPlayer);
+        // the zone views are built once the cards are in, not after each one; a copy that fails halfway still gets them
+        newGame.setZoneViewsDeferred(true);
+        try {
+            copyGameState(newGame, aiPlayer);
+        } finally {
+            newGame.setZoneViewsDeferred(false);
+            newGame.getPlayers().forEach(Player::updateAllZonesForView);
+        }
         if (TIME_COPIES) {
             copyStateNanos = System.nanoTime() - stateStart;
         }
