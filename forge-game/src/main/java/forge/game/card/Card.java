@@ -2993,6 +2993,8 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
                     disabled = getGame() != null && !trig.requirementsCheck(getGame());
                 }
                 String trigStr = trig.replaceAbilityText(trig.toString(), state);
+                // hidden triggers have no text, and empty gray tags would leave blank lines
+                if (trigStr.isEmpty()) continue;
                 if (disabled) sb.append(grayTag);
                 sb.append(trigStr.replaceAll("\\\\r\\\\n", "\r\n"));
                 if (disabled) sb.append(endTag);
