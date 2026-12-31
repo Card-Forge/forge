@@ -18,6 +18,7 @@ import forge.game.ability.AbilityUtils;
 import forge.game.combat.AttackRequirement;
 import forge.game.combat.AttackingBand;
 import forge.game.combat.Combat;
+import forge.game.combat.CombatDamageAbility;
 import forge.game.combat.CombatUtil;
 import forge.game.mana.Mana;
 import forge.game.player.Player;
@@ -361,7 +362,8 @@ public class CardProperty {
                 return false;
             }
         } else if (property.startsWith("Self")) {
-            if (!card.equals(source)) {
+            // combat damage on the stack can come from a creature that has since left and come back
+            if (!card.equals(source) || game.getStack().getResolvingAbility() instanceof CombatDamageAbility && !card.equalsWithGameTimestamp(source)) {
                 return false;
             }
         } else if (property.startsWith("ExiledByYou")) {

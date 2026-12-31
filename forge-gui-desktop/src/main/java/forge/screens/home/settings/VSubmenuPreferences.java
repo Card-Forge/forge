@@ -77,6 +77,7 @@ public enum VSubmenuPreferences implements IVSubmenu<CSubmenuPreferences> {
     private final JCheckBox cbEnableAICheats = new OptionsCheckBox(localizer.getMessage("cbEnableAICheats"));
     private final JCheckBox cbAiFlatMonteCarlo = new OptionsCheckBox(localizer.getMessage("cbAiFlatMonteCarlo"));
     private final JCheckBox cbManaBurn = new OptionsCheckBox(localizer.getMessage("cbManaBurn"));
+    private final JCheckBox cbCombatDamageOnStack = new OptionsCheckBox(localizer.getMessage("cbCombatDamageOnStack"));
     private final JCheckBox cbOrderCombatants = new OptionsCheckBox(localizer.getMessage("cbOrderCombatants"));
     private final JCheckBox cbManaLostPrompt = new OptionsCheckBox(localizer.getMessage("cbManaLostPrompt"));
     private final JCheckBox cbAutoClosePlanarDiceResult = new OptionsCheckBox(localizer.getMessage("cbAutoClosePlanarDiceResult"));
@@ -256,6 +257,9 @@ public enum VSubmenuPreferences implements IVSubmenu<CSubmenuPreferences> {
 
         pnlPrefs.add(cbManaBurn, titleConstraints);
         pnlPrefs.add(new NoteLabel(localizer.getMessage("nlManaBurn")), descriptionConstraints);
+
+        pnlPrefs.add(cbCombatDamageOnStack, titleConstraints);
+        pnlPrefs.add(new NoteLabel(localizer.getMessage("nlCombatDamageOnStack")), descriptionConstraints);
 
         pnlPrefs.add(cbOrderCombatants, titleConstraints);
         pnlPrefs.add(new NoteLabel(localizer.getMessage("nlOrderCombatants")), descriptionConstraints);
@@ -856,6 +860,10 @@ public enum VSubmenuPreferences implements IVSubmenu<CSubmenuPreferences> {
     /** @return {@link javax.swing.JCheckBox} */
     public JCheckBox getCbManaBurn() {
         return cbManaBurn;
+    }
+
+    public JCheckBox getCbCombatDamageOnStack() {
+        return cbCombatDamageOnStack;
     }
 
     public JCheckBox getCbOrderCombatants() {

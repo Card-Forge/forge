@@ -57,7 +57,10 @@ public class ChooseSourceEffect extends SpellAbilityEffect {
             if (stackinst.getSpellAbility() instanceof CombatDamageAbility damage) {
                 // 419.8a (May 2009): a creature that assigned combat damage, even if it has left
                 for (Card c : damage.getAssigned().rowKeySet()) {
-                    referencedSources.add(game.getChangeZoneLKIInfo(c));
+                    final Card source = damage.source(game, c);
+                    referencedSources.add(source);
+                    // the list holds one card per id, so it replaces the creature it came back as
+                    permanentSources = CardLists.filter(permanentSources, p -> p == source || !p.equals(source));
                 }
                 continue;
             }

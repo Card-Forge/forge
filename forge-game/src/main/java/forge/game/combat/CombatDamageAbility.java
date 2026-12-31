@@ -116,9 +116,9 @@ public class CombatDamageAbility extends Ability implements Cloneable {
     }
 
     // 310.4b: the source is the creature as it currently exists, or as it most recently existed if it left play
-    private Card source(final Game game, final Card source) {
+    public Card source(final Game game, final Card source) {
         final Card now = game.getCardState(source, null);
-        if (now != null && now.isInZone(ZoneType.Battlefield) && now.equalsWithGameTimestamp(source)) {
+        if (now != null && now.isInZone(ZoneType.Battlefield) && !now.isPhasedOut() && now.equalsWithGameTimestamp(source)) {
             return now;
         }
         final Card lki = game.getChangeZoneLKIInfo(source);
@@ -131,7 +131,8 @@ public class CombatDamageAbility extends Ability implements Cloneable {
         for (Table.Cell<Card, GameEntity, Integer> cell : assigned.cellSet()) {
             final Card source = map.map(cell.getRowKey());
             final GameEntity recipient = map.map(cell.getColumnKey());
-            if (source != null && recipient != null) {
+            if (source != null && recipient != null
+                    && (!(recipient instanceof Card c) || c.equalsWithGameTimestamp((Card) cell.getColumnKey()))) {
                 copied.put(source, recipient, cell.getValue());
             }
         }

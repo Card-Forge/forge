@@ -54,6 +54,9 @@ public class GameStateEvaluator {
         Game gameCopy = copier.makeCopy(null, aiPlayer);
 
         gameCopy.getPhaseHandler().devAdvanceToPhase(PhaseType.COMBAT_DAMAGE, () -> GameSimulator.resolveStack(gameCopy, aiPlayer.getWeakestOpponent()));
+        if (gameCopy.getRules().hasCombatDamageOnStack()) {
+            GameSimulator.resolveStack(gameCopy, aiPlayer.getWeakestOpponent());
+        }
         CombatSimResult result = new CombatSimResult();
         result.copier = copier;
         return result;

@@ -308,7 +308,7 @@ public class MagicStack /* extends MyObservable */ implements Iterable<SpellAbil
         for (SpellAbilityStackInstance s : stack) {
             if (s.isSpell()) {
                 distinctSources++;
-            } else {
+            } else if (!s.getSpellAbility().isCombatDamage()) {
                 sources.add(s.getSourceCard().getId());
             }
         }
