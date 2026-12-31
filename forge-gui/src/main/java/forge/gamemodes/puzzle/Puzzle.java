@@ -122,7 +122,7 @@ public class Puzzle extends GameState implements InventoryItem, Comparable<Puzzl
 
         if (this.description != null) {
             desc.append("\n\n");
-            desc.append(this.description.replace("\\n", "\n"));
+            desc.append(getDescription());
         }
 
         return desc.toString();
@@ -270,8 +270,21 @@ public class Puzzle extends GameState implements InventoryItem, Comparable<Puzzl
         return name;
     }
 
+    public String getFilename() { return filename; }
+
+    public String getGoal() { return goal; }
+
+    public String getDifficulty() { return difficulty; }
+
+    public String getDescription() { return description == null ? null : description.replace("\\n", "\n"); }
+
+    /** The number of the game turn that the puzzle ends on. */
+    public int getTurns() { return turns; }
+
     /** Turns counts from the start of the game, and a puzzle can start on a later turn. */
     public int getTurnsLeft() { return turns - getTurn() + 1; }
+
+    public boolean isHumanControl() { return humanControl; }
 
     public boolean getCompleted() { return completed; }
 

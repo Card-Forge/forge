@@ -548,6 +548,20 @@ public class GameState {
         return turn;
     }
 
+    /** The names of the cards a player starts with in a zone, without tokens. */
+    public List<String> getCardNames(final int player, final ZoneType zone) {
+        final List<String> names = new ArrayList<>();
+        if (player < playerStates.size()) {
+            for (final String card : playerStates.get(player).cardTexts.getOrDefault(zone, "").split(";")) {
+                final String name = card.split("\\|", 2)[0].trim();
+                if (!name.isEmpty() && !name.toLowerCase().startsWith("t:")) {
+                    names.add(name);
+                }
+            }
+        }
+        return names;
+    }
+
     protected void parseLine(String line) {
         String[] keyValue = splitLine(line);
         if (keyValue == null) return;
