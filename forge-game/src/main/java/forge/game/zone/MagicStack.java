@@ -836,6 +836,11 @@ public class MagicStack /* extends MyObservable */ implements Iterable<SpellAbil
     public final void removeInstancesControlledBy(final Player p) {
         for (SpellAbilityStackInstance si : stack) {
             if (si.getActivatingPlayer().equals(p)) {
+                if (si.getSpellAbility().isCombatDamage()) {
+                    // 600.4a (May 2009): combat damage stays on the stack
+                    si.setActivatingPlayer(game.getNextPlayerAfter(p));
+                    continue;
+                }
                 remove(si);
             }
         }

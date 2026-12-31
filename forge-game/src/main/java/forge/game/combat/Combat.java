@@ -992,6 +992,11 @@ public class Combat {
         if (assigned.isEmpty()) {
             return;
         }
+        for (GameEntity ge : assigned.columnKeySet()) {
+            if (ge instanceof Card c) {
+                c.clearAssignedDamage();
+            }
+        }
         CombatDamageAbility item = new CombatDamageAbility(game, playerWhoAttacks, assigned);
         game.getStack().add(item);
     }

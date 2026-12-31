@@ -21,7 +21,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Combat damage on the stack, as before Magic 2010. Rule numbers are from the Comprehensive Rules of February 2004.
+ * Combat damage on the stack, as before Magic 2010. Rule numbers are from the Comprehensive Rules of May 2009.
  * It isn't a spell or ability, so it can't be targeted or countered (310.3).
  */
 public class CombatDamageAbility extends Ability implements Cloneable {

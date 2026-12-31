@@ -9,6 +9,7 @@ import forge.game.card.Card;
 import forge.game.card.CardCollection;
 import forge.game.card.CardCollectionView;
 import forge.game.card.CardLists;
+import forge.game.combat.CombatDamageAbility;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
 import forge.game.spellability.SpellAbilityStackInstance;
@@ -53,8 +54,11 @@ public class ChooseSourceEffect extends SpellAbilityEffect {
 
         // Get the list of cards that produce effects on the stack
         for (SpellAbilityStackInstance stackinst : game.getStack()) {
-            // combat damage on the stack is neither a source nor a spell or ability referring to one
-            if (stackinst.getSpellAbility().isCombatDamage()) {
+            if (stackinst.getSpellAbility() instanceof CombatDamageAbility damage) {
+                // 419.8a (May 2009): a creature that assigned combat damage, even if it has left
+                for (Card c : damage.getAssigned().rowKeySet()) {
+                    referencedSources.add(game.getChangeZoneLKIInfo(c));
+                }
                 continue;
             }
             stackSources.add(stackinst.getSourceCard());
