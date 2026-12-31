@@ -132,8 +132,8 @@ SSCF_JAR="$JV/streamsupport-cfuture-$SS_VER.jar"
 THREETEN_JAR="$JV/threetenbp-$THREETEN_VER.jar"
 API8_JAR="$JV/java-api-8.jar"
 NIO_JAR="$JV/java-nio-supply.jar"
-ASM="$M2/org/ow2/asm/asm/$ASM_VER/asm-$ASM_VER.jar"
-ASMC="$M2/org/ow2/asm/asm-commons/$ASM_VER/asm-commons-$ASM_VER.jar"
+ASM="$JV/asm-$ASM_VER.jar"
+ASMC="$JV/asm-commons-$ASM_VER.jar"
 TOOLS_CP="$ASM:$ASMC:$JV/tools"
 
 RT="$M2/com/mobidevelop/robovm/robovm-rt/2.3.24/robovm-rt-2.3.24.jar"
@@ -152,6 +152,11 @@ fetch_jar() { # <dest> <url>  (an error page or cut-off download is retried, nev
         rm -f "$1.part"
         [ "$attempt" = 3 ] || sleep 5
     done
+    # A failed tool download says nothing about the code under audit, so the check passes with a warning
+    if [ "$MODE" = audit ]; then
+        echo "::warning title=iOS audit skipped::no valid jar after 3 attempts: $2"
+        exit 0
+    fi
     echo "ERROR: no valid jar after 3 attempts: $2" >&2
     exit 1
 }
@@ -167,10 +172,10 @@ bootstrap() {
         "https://repo1.maven.org/maven2/net/sourceforge/streamsupport/streamsupport-cfuture/$SS_VER/streamsupport-cfuture-$SS_VER.jar"
     fetch_jar "$THREETEN_JAR" \
         "https://repo1.maven.org/maven2/org/threeten/threetenbp/$THREETEN_VER/threetenbp-$THREETEN_VER.jar"
-    if [ ! -f "$ASM" ]; then
-        mvn -q --settings "$SETTINGS" dependency:get -Dartifact=org.ow2.asm:asm:$ASM_VER
-        mvn -q --settings "$SETTINGS" dependency:get -Dartifact=org.ow2.asm:asm-commons:$ASM_VER
-    fi
+    fetch_jar "$ASM" \
+        "https://repo1.maven.org/maven2/org/ow2/asm/asm/$ASM_VER/asm-$ASM_VER.jar"
+    fetch_jar "$ASMC" \
+        "https://repo1.maven.org/maven2/org/ow2/asm/asm-commons/$ASM_VER/asm-commons-$ASM_VER.jar"
 
     # jvmdg runtime stubs, pre-downgraded to Java 8
     [ -f "$API8_JAR" ] || java -jar "$JVMDG_JAR" -c 52 debug downgradeApi "$API8_JAR"
@@ -317,11 +322,36 @@ classpath() {
 
     echo "=== [8/8] linkage audit (this report = your porting workload) ==="
     SCAN=$(ls "$WORK"/out/*.jar | tr '\n' ',' | sed 's/,$//')
+    audit_status=0
     java -cp "$TOOLS_CP" MobiVmLinkAudit \
         --rt "$RT,$ROBOVM_OBJC,$ROBOVM_CT,$GDXB,$SS_JAR,$SSCF_JAR,$WORK/out/jvmdg-java-api-mobivm.jar,$WORK/java-time-supply.jar,$NIO_JAR,$KEEP_CS,$SCAN" \
-        --scan "$SCAN" > "$WORK/audit-report.txt" 2>&1 || true
+        --scan "$SCAN" --baseline "$PIPE/audit-baseline.txt" --forge-refs "$WORK/audit-forge-refs.txt" \
+        > "$WORK/audit-report.txt" 2>&1 || audit_status=$?
     head -1 "$WORK/audit-report.txt"
     echo "full reports: $WORK/bridge-report.txt  $WORK/audit-report.txt"
+    audit_gate "$WORK/audit-report.txt" "$audit_status"
+}
+
+# Fails when Forge code calls a java.* member iOS lacks that audit-baseline.txt doesn't list
+# (audit exit 3), or when the audit did not finish. The rest of the report is mostly library
+# code Forge never runs, so it stays a report (exit 2).
+audit_gate() {
+    case "$2" in
+        0|2) ;;
+        3)
+            echo "!!! LINK GATE FAILED — Forge code calls APIs that do not exist on iOS:"
+            sed -n '/AUDIT-GATE-FAIL/,$p' "$1"
+            # GitHub shows ::error lines in the PR's checks summary
+            [ -z "$GITHUB_ACTIONS" ] || sed -n '/AUDIT-GATE-FAIL/,$p' "$1" | tail -n +2 \
+                | sed 's/^/::error title=iOS link gate - API missing on iOS::/'
+            echo "Supply the member in pipeline/java-supply, use an API iOS has, or, if the code never runs on iOS, add the line to pipeline/audit-baseline.txt."
+            exit 1 ;;
+        *)
+            echo "!!! LINK GATE FAILED — the audit exited with $2:"
+            [ -z "$GITHUB_ACTIONS" ] || echo "::error title=iOS link gate::The link audit exited with $2 before it finished; see the log."
+            tail -20 "$1"
+            exit 1 ;;
+    esac
 }
 
 # --------------------------------------------------- compile + transform app
@@ -350,9 +380,13 @@ build_module() {
     rm -rf classes && mkdir classes && (cd classes && jar xf ../gui-ios-bridged.jar && rm -rf META-INF)
 
     echo "=== audit forge-gui-ios classes ==="
+    audit_status=0
     java -cp "$TOOLS_CP" MobiVmLinkAudit \
         --rt "$RT,$ROBOVM_OBJC,$ROBOVM_CT,$GDXB,$SS_JAR,$SSCF_JAR,$WORK/out/jvmdg-java-api-mobivm.jar,$WORK/java-time-supply.jar,$NIO_JAR,$DG_JARS,gui-ios-bridged.jar" \
-        --scan gui-ios-bridged.jar || true
+        --scan gui-ios-bridged.jar --baseline "$PIPE/audit-baseline.txt" --forge-refs "$WORK/gui-ios-audit-forge-refs.txt" \
+        > "$WORK/gui-ios-audit-report.txt" 2>&1 || audit_status=$?
+    head -1 "$WORK/gui-ios-audit-report.txt"
+    audit_gate "$WORK/gui-ios-audit-report.txt" "$audit_status"
     cd "$ROOT"
 }
 

@@ -38,6 +38,7 @@ import forge.screens.deckeditor.CDeckEditorUI;
 import forge.screens.deckeditor.controllers.CEditorQuestDraftingProcess;
 import forge.screens.deckeditor.controllers.CEditorQuestLimited;
 import forge.screens.deckeditor.views.VCurrentDeck;
+import forge.screens.home.CHomeUI;
 import forge.screens.home.EMenuGroup;
 import forge.screens.home.IVSubmenu;
 import forge.screens.home.LblHeader;
@@ -275,6 +276,9 @@ public enum VSubmenuQuestDraft implements IVSubmenu<CSubmenuQuestDraft>, IQuestT
 
     @Override
     public void populate() {
+        if (CHomeUI.SINGLETON_INSTANCE.getCurrentDocID() != EDocID.HOME_QUESTDRAFTS) {
+            return; // a match result can arrive while another page is open
+        }
 
         VHomeUI.SINGLETON_INSTANCE.getPnlDisplay().removeAll();
 

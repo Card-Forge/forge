@@ -1,6 +1,13 @@
 [metadata]
 Name=Land's Wrath [ZNC] [2020]
 Set=ZNC
+Description=An ancient elf spirit of the Mul Daya, Obunn is more influential in death than he ever was in life. He would do anything to protect his people backed up by a mastery of the forces of nature.
+Image=lands_wrath.png
+[shop]
+WinsToUnlock=0
+Credits=5000
+MinDifficulty=0
+MaxDifficulty=5
 [commander]
 1 Obuun, Mul Daya Ancestor+|ZNC
 [main]

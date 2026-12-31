@@ -1,4 +1,5 @@
 Name:Chest Trait - Relic Of Wisdom
 ManaCost:no cost
 Types:Trait
+Text:Draw 1 additional card at the start of each match.
 Oracle:Draw 1 additional card at the start of each match.

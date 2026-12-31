@@ -19,11 +19,11 @@ public class DigMultipleAi extends SpellAbilityAi {
     @Override
     protected AiAbilityDecision checkApiLogic(Player ai, SpellAbility sa) {
         final Game game = ai.getGame();
-        Player opp = AiAttackController.choosePreferredDefenderPlayer(ai);
         final Card host = sa.getHostCard();
         Player libraryOwner = ai;
 
         if (sa.usesTargeting()) {
+            final Player opp = AiAttackController.choosePreferredDefenderPlayer(ai);
             sa.resetTargets();
             if (!opp.canBeTargetedBy(sa)) {
                 return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
@@ -68,8 +68,8 @@ public class DigMultipleAi extends SpellAbilityAi {
 
     @Override
     protected AiAbilityDecision doTriggerNoCost(Player ai, SpellAbility sa, boolean mandatory) {
-        final Player opp = AiAttackController.choosePreferredDefenderPlayer(ai);
         if (sa.usesTargeting()) {
+            final Player opp = AiAttackController.choosePreferredDefenderPlayer(ai);
             sa.resetTargets();
             if (mandatory && sa.canTarget(opp)) {
                 sa.getTargets().add(opp);

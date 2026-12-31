@@ -4,9 +4,9 @@ import forge.deck.Deck;
 import forge.deck.DeckSection;
 import forge.gamemodes.limited.BoosterDraft;
 import forge.gamemodes.net.EventParticipant;
-import forge.gamemodes.net.EventPhase;
 import forge.gamemodes.net.NetworkEvent;
 import forge.gamemodes.limited.DraftPack;
+import forge.gamemodes.limited.IBoosterDraft;
 import forge.gamemodes.limited.LimitedPlayer;
 import forge.gamemodes.limited.LimitedPlayerAI;
 import forge.gamemodes.net.event.DraftAutoPickedEvent;
@@ -21,12 +21,14 @@ import forge.util.IHasForgeLog;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 
 /**
  * Server-side adapter that wraps {@link BoosterDraft} for network play.
@@ -105,12 +107,16 @@ public final class BoosterDraftHost implements IHasForgeLog {
             long humans = participants.stream().filter(EventParticipant::isHuman).count();
             netLog.info("Draft started — {} humans, {} seats total, timer={}s, product={}",
                     humans, participants.size(), event.getPickTimerSeconds(), event.getProductDescription());
-            event.setPhase(EventPhase.DRAFTING);
             captureInitialPackSize();
             dispatches = new ArrayList<>();
             advanceDraft(dispatches);
         }
         run(dispatches);
+    }
+
+    /** True when the seat's player is disconnected. The host is then holding the seat's packs or picking for it. */
+    public synchronized boolean isSeatHeld(int seatIndex) {
+        return seatIndex >= 0 && seatIndex < seatState.length && seatState[seatIndex] != SeatConnectionState.LIVE;
     }
 
     /** True once the draft has ended, whether it completed or was shut down early. */
@@ -343,6 +349,15 @@ public final class BoosterDraftHost implements IHasForgeLog {
 
         List<LimitedPlayer> players = draft.getAllPlayers();
         String eventId = event.getEventId();
+
+        String landSetCode = IBoosterDraft.LAND_SET_CODE[0] != null ? IBoosterDraft.LAND_SET_CODE[0].getCode() : null;
+        Map<Integer, Supplier<Deck>> botDecks = new LinkedHashMap<>();
+        for (int i = 0; i < players.size(); i++) {
+            if (players.get(i) instanceof LimitedPlayerAI ai) {
+                botDecks.put(i, () -> ai.buildDeck(landSetCode));
+            }
+        }
+        dispatches.add(() -> NetworkEvent.saveBotDecks(event, participants, botDecks));
 
         for (int i = 0; i < players.size(); i++) {
             LimitedPlayer player = players.get(i);

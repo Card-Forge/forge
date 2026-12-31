@@ -1,7 +1,7 @@
 Name:Mastery of the Unseen
 ManaCost:1 W
 Types:Enchantment
-T:Mode$ TurnFaceUp | ValidCard$ Permanent.YouCtrl | Execute$ TrigGainLife | TriggerZones$ Battlefield | TriggerDescription$ Whenever a permanent you control is turned face up, you gain 1 life for each creature you control.
+T:Mode$ TurnFaceUp | ValidCard$ Permanent.YouCtrl+inZoneBattlefield | Execute$ TrigGainLife | TriggerZones$ Battlefield | TriggerDescription$ Whenever a permanent you control is turned face up, you gain 1 life for each creature you control.
 SVar:TrigGainLife:DB$ GainLife | Defined$ You | LifeAmount$ X
 SVar:X:Count$Valid Creature.YouCtrl
 A:AB$ Manifest | Cost$ 3 W | SpellDescription$ Manifest the top card of your library.

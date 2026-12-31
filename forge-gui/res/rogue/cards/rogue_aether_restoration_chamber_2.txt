@@ -1,4 +1,5 @@
 Name:Aetherwork - Restoration Chamber 2
 ManaCost:no cost
 Types:Trait
+Text:Gain 4 life after each match victory.
 Oracle:Gain 4 life after each match victory.

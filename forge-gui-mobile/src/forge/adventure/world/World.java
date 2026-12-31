@@ -9,7 +9,6 @@ import com.badlogic.gdx.graphics.g2d.TextureAtlas;
 import com.badlogic.gdx.math.Rectangle;
 import com.badlogic.gdx.math.Vector2;
 import com.badlogic.gdx.scenes.scene2d.Actor;
-import com.badlogic.gdx.utils.Array;
 import com.badlogic.gdx.utils.Disposable;
 import com.badlogic.gdx.utils.Json;
 import forge.Forge;
@@ -109,7 +108,6 @@ public class World implements Disposable, SaveFileContent {
 
         loadWorldData();
 
-        biomeImage = saveFileData.readPixmap("biomeImage");
         biomeMap = (long[][]) saveFileData.readObject("biomeMap");
         terrainMap = (int[][]) saveFileData.readObject("terrainMap");
 
@@ -121,6 +119,17 @@ public class World implements Disposable, SaveFileContent {
         mapPoiIds = new PointOfInterestMap(getChunkSize(), this.data.tileSize, this.data.width / getChunkSize(), this.data.height / getChunkSize());
         mapPoiIds.load(saveFileData.readSubData("mapPoiIds"));
         seed = saveFileData.readLong("seed");
+        // WorldSave replaces the whole world when load throws, so a failure here must not escape
+        try {
+            placeMissingPointsOfInterest();
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+        try {
+            biomeImage = drawTerrainMiniMap();
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
     }
 
     @Override
@@ -128,7 +137,6 @@ public class World implements Disposable, SaveFileContent {
 
         SaveFileData data = new SaveFileData();
 
-        data.store("biomeImage", biomeImage);
         data.storeObject("biomeMap", biomeMap);
         data.storeObject("terrainMap", terrainMap);
         data.store("width", width);
@@ -159,6 +167,10 @@ public class World implements Disposable, SaveFileContent {
 
         public void draw(Pixmap drawingPixmap) {
             regions.drawPixmapOn(terrain, neighbors, drawingPixmap);
+        }
+
+        public boolean isOpaque() {
+            return regions.isOpaque(terrain);
         }
     }
 
@@ -202,7 +214,8 @@ public class World implements Disposable, SaveFileContent {
                     bitIndex--;
                 }
             }
-            if (biomeTerrain != 0 && neighbors != 0b111_111_111) {
+            // terrain and structure tiles can be see-through, so the biome ground always goes underneath
+            if (biomeTerrain != 0) {
                 bitIndex = 8;
                 int baseNeighbors = 0;
                 for (int ny = 1; ny > -2; ny--) {
@@ -220,7 +233,7 @@ public class World implements Disposable, SaveFileContent {
         int lastFullNeighbour = -1;
         int counter = 0;
         for (DrawingInformation info : drawingInfoCache) {
-            if (info.neighbors == 0b111_111_111) lastFullNeighbour = counter;
+            if (info.neighbors == 0b111_111_111 && info.isOpaque()) lastFullNeighbour = counter;
             counter++;
         }
         counter = 0;
@@ -291,6 +304,142 @@ public class World implements Disposable, SaveFileContent {
                     terrainMap[x + xclear][height - 1 - (y + yclear)] = 0;
                 } catch (ArrayIndexOutOfBoundsException ignored) {}
             }
+    }
+
+    /** A random position for the point of interest in world units, or null if it falls outside the biome. */
+    private Vector2 randomPositionInBiome(BiomeData biome, int biomeIndex, PointOfInterestData poi, Random random) {
+        float radius = (float) Math.sqrt(((random.nextDouble()) / 2 * poi.radiusFactor));
+        float theta = (float) (random.nextDouble() * 2 * Math.PI);
+        float x = (float) (radius * Math.cos(theta));
+        x *= (biome.width * width / 2);
+        x += (biome.startPointX * width);
+        float y = (float) (radius * Math.sin(theta));
+        y *= (biome.height * height / 2);
+        y += (height - (biome.startPointY * height));
+
+        y += (poi.offsetY * (biome.height * height));
+        x += (poi.offsetX * (biome.width * width));
+
+        if ((int) x < 0 || (int) y <= 0 || (int) y >= height || (int) x >= width || biomeIndex != highestBiome(getBiome((int) x, (int) y)))
+            return null;
+        return new Vector2(x * data.tileSize, y * data.tileSize);
+    }
+
+    private static boolean isTown(PointOfInterestData poi) {
+        return poi.type != null && (poi.type.equals("town") || poi.type.equals("capital"));
+    }
+
+    private void nameTown(PointOfInterest town, BiomeData biome) {
+        if (town.hasDisplayName())
+            return;
+        PointOfInterestData poi = town.getData();
+        if (poi.displayName == null || poi.displayName.isEmpty())
+            town.setDisplayName(biome.getNewTownName());
+        else
+            town.setDisplayName(poi.getDisplayName());
+    }
+
+    private void clearCollisionOnPath(PointOfInterest from, PointOfInterest to) {
+        int startX = (int) from.getTilePosition(data.tileSize).x;
+        int startY = (int) from.getTilePosition(data.tileSize).y;
+        int x1 = (int) to.getTilePosition(data.tileSize).x;
+        int y1 = (int) to.getTilePosition(data.tileSize).y;
+        int dx = Math.abs(x1 - startX);
+        int dy = Math.abs(y1 - startY);
+        int sx = startX < x1 ? 1 : -1;
+        int sy = startY < y1 ? 1 : -1;
+        int err = dx - dy;
+        int e2;
+        for (int i = 0; i < 1000; i++) {
+            if (startX < 0 || startY <= 0 || startX >= width || startY > height) continue;
+            if ((terrainMap[startX][height - startY] & collisionBit) != 0)//clear terrain if it has collision
+                terrainMap[startX][height - startY] = 0;
+
+            if (startX == x1 && startY == y1)
+                break;
+            e2 = 2 * err;
+            if (e2 > -dy) {
+                err = err - dy;
+                startX = startX + sx;
+            } else if (e2 < dx) {
+                err = err + dx;
+                startY = startY + sy;
+            }
+        }
+    }
+
+    /** Places the listed points of interest that this world has none of. */
+    private void placeMissingPointsOfInterest() {
+        Set<String> existingNames = new HashSet<>();
+        List<Rectangle> occupied = new ArrayList<>();
+        List<PointOfInterest> towns = new ArrayList<>();
+        for (PointOfInterest poi : mapPoiIds.getAllPointOfInterest()) {
+            existingNames.add(poi.getData().name);
+            occupied.add(occupiedArea(poi.getPosition().x, poi.getPosition().y));
+            if (isTown(poi.getData()))
+                towns.add(poi);
+        }
+        // The saved towns never drew their names from these lists, so a new town could repeat one
+        List<String> townNames = new ArrayList<>();
+        for (PointOfInterest town : towns)
+            townNames.add(town.getEnglishDisplayName());
+        for (BiomeData biome : data.GetBiomes())
+            biome.getUnusedTownNames().removeAll(townNames);
+
+        List<PointOfInterest> placed = new ArrayList<>();
+        int biomeIndex = -1;
+        for (BiomeData biome : data.GetBiomes()) {
+            biomeIndex++;
+            for (PointOfInterestData poi : biome.getPointsOfInterest()) {
+                if (existingNames.contains(poi.name))
+                    continue;
+                // Seeded from the world, so loading the same save again places it in the same spot
+                Random random = new Random(seed + 31L * poi.name.hashCode() + biomeIndex);
+                for (int i = 0; i < poi.count; i++) {
+                    PointOfInterest newPoint = placePointOfInterest(biome, biomeIndex, poi, random, occupied);
+                    if (newPoint == null) {
+                        System.err.println("Can not place new POI " + poi.name + " in an existing world");
+                        break;
+                    }
+                    if (isTown(poi)) {
+                        nameTown(newPoint, biome);
+                        towns.add(newPoint);
+                    }
+                    placed.add(newPoint);
+                }
+            }
+        }
+
+        for (PointOfInterest newPoint : placed) {
+            towns.stream().filter(town -> town != newPoint)
+                    .min(Comparator.comparingDouble(town -> town.getPosition().dst(newPoint.getPosition())))
+                    .ifPresent(town -> clearCollisionOnPath(newPoint, town));
+        }
+    }
+
+    private PointOfInterest placePointOfInterest(BiomeData biome, int biomeIndex, PointOfInterestData poi, Random random, List<Rectangle> occupied) {
+        // Gives up instead of rerunning all placement as generation does, because the save fixes where the others are
+        for (int attempt = 0; attempt < 500; attempt++) {
+            Vector2 position = randomPositionInBiome(biome, biomeIndex, poi, random);
+            if (position == null || occupied.stream().anyMatch(area -> area.contains(position)))
+                continue;
+            PointOfInterest newPoint = new PointOfInterest(poi, position, random);
+            if (!onMap(newPoint) || !mapPoiIds.add(newPoint))
+                continue;
+            occupied.add(occupiedArea(position.x, position.y));
+            clearTerrain((int) (position.x / data.tileSize), (int) (position.y / data.tileSize), 3);
+            return newPoint;
+        }
+        return null;
+    }
+
+    /** A position is a sprite's bottom-left corner, so a point of interest near the top or right edge can hang off the map. */
+    private boolean onMap(PointOfInterest point) {
+        return new Rectangle(0, 0, getWidthInPixels(), getHeightInPixels()).contains(point.getBoundingRectangle());
+    }
+
+    private Rectangle occupiedArea(float x, float y) {
+        return new Rectangle(x - data.tileSize * 4, y - data.tileSize * 4, data.tileSize * 8, data.tileSize * 8);
     }
 
     private long measureGenerationTime(String msg, long lastTime) {
@@ -454,11 +603,6 @@ public class World implements Disposable, SaveFileContent {
             List<PointOfInterest> notTowns = new ArrayList<>();
             List<Rectangle> otherPoints = new ArrayList<>();
 
-            TextureAtlas mapMarker = Config.instance().getAtlas(Paths.MAP_MARKER);
-            TextureData texture = mapMarker.getTextures().first().getTextureData();
-            if (!texture.isPrepared())
-                texture.prepare();
-            Pixmap mapMarkerPixmap = texture.consumePixmap();
             clearTerrain((int) (data.width * data.playerStartPosX), (int) (data.height * data.playerStartPosY), 10);
             //otherPoints.add(new Rectangle(((float) data.width * data.playerStartPosX * (float) data.tileSize) - data.tileSize * 3, ((float) data.height * data.playerStartPosY * data.tileSize) - data.tileSize * 3, data.tileSize * 6, data.tileSize * 6));
             boolean running = true;
@@ -473,24 +617,11 @@ public class World implements Disposable, SaveFileContent {
                         for (int i = 0; i < poi.count; i++) {
                             for (int counter = 0; counter < 500; counter++)//tries 500 times to find a free point
                             {
-                                float radius = (float) Math.sqrt(((random.nextDouble()) / 2 * poi.radiusFactor));
-                                float theta = (float) (random.nextDouble() * 2 * Math.PI);
-                                float x = (float) (radius * Math.cos(theta));
-                                x *= (biome.width * width / 2);
-                                x += (biome.startPointX * width);
-                                float y = (float) (radius * Math.sin(theta));
-                                y *= (biome.height * height / 2);
-                                y += (height - (biome.startPointY * height));
-
-                                y += (poi.offsetY * (biome.height * height));
-                                x += (poi.offsetX * (biome.width * width));
-
-                                if ((int) x < 0 || (int) y <= 0 || (int) y >= height || (int) x >= width || biomeIndex2 != highestBiome(getBiome((int) x, (int) y))) {
+                                Vector2 position = randomPositionInBiome(biome, biomeIndex2, poi, random);
+                                if (position == null)
                                     continue;
-                                }
-
-                                x *= data.tileSize;
-                                y *= data.tileSize;
+                                float x = position.x;
+                                float y = position.y;
 
                                 boolean breakNextLoop = false;
                                 for (Rectangle rect : otherPoints) {
@@ -528,37 +659,20 @@ public class World implements Disposable, SaveFileContent {
                                             notTowns.clear();
                                             otherPoints.clear();
                                             clearTerrain((int) (data.width * data.playerStartPosX), (int) (data.height * data.playerStartPosY), 10);
-                                            storedInfo.clear();
                                             continue here;
                                         }
                                         continue;
                                     }
                                 }
-                                otherPoints.add(new Rectangle(x - data.tileSize * 4, y - data.tileSize * 4, data.tileSize * 8, data.tileSize * 8));
                                 PointOfInterest newPoint = new PointOfInterest(poi, new Vector2(x, y), random);
+                                if (!onMap(newPoint))
+                                    continue;
+                                otherPoints.add(occupiedArea(x, y));
                                 clearTerrain((int) (x / data.tileSize), (int) (y / data.tileSize), 3);
                                 mapPoiIds.add(newPoint);
 
-                                TextureAtlas.AtlasRegion marker = mapMarker.findRegion(poi.type);
-
-                                if (marker != null) {
-                                    int xInPixels = (int) ((x / data.tileSize) * data.miniMapTileSize);
-                                    int yInPixels = (int) ((height - (y / data.tileSize)) * data.miniMapTileSize);
-                                    xInPixels -= (marker.getRegionWidth() / 2);
-                                    yInPixels -= (marker.getRegionHeight() / 2);
-                                    drawPixmapLater(mapMarkerPixmap, marker.getRegionX(), marker.getRegionY(),
-                                            marker.getRegionWidth(), marker.getRegionHeight(), xInPixels, yInPixels, marker.getRegionWidth(), marker.getRegionHeight());
-                                }
-
-
-                                if (poi.type != null && (poi.type.equals("town") || poi.type.equals("capital"))) {
-                                    if (!newPoint.hasDisplayName()) {
-                                        if (poi.displayName == null || poi.displayName.isEmpty()) {
-                                            newPoint.setDisplayName(biome.getNewTownName());
-                                        } else {
-                                            newPoint.setDisplayName(poi.getDisplayName());
-                                        }
-                                    }
+                                if (isTown(poi)) {
+                                    nameTown(newPoint, biome);
                                     towns.add(newPoint);
                                 } else {
                                     notTowns.add(newPoint);
@@ -633,32 +747,7 @@ public class World implements Disposable, SaveFileContent {
             //reset terrain path to the next town
             for (Pair<PointOfInterest, PointOfInterest> poiToTown : allPOIPathsToNextTown) {
                 futures.add(CompletableFuture.supplyAsync(()-> {
-                    int startX = (int) poiToTown.getKey().getTilePosition(data.tileSize).x;
-                    int startY = (int) poiToTown.getKey().getTilePosition(data.tileSize).y;
-                    int x1 = (int) poiToTown.getValue().getTilePosition(data.tileSize).x;
-                    int y1 = (int) poiToTown.getValue().getTilePosition(data.tileSize).y;
-                    int dx = Math.abs(x1 - startX);
-                    int dy = Math.abs(y1 - startY);
-                    int sx = startX < x1 ? 1 : -1;
-                    int sy = startY < y1 ? 1 : -1;
-                    int err = dx - dy;
-                    int e2;
-                    for (int i = 0; i < 1000; i++) {
-                        if (startX < 0 || startY <= 0 || startX >= width || startY > height) continue;
-                        if ((terrainMap[startX][height - startY] & collisionBit) != 0)//clear terrain if it has collision
-                            terrainMap[startX][height - startY] = 0;
-
-                        if (startX == x1 && startY == y1)
-                            break;
-                        e2 = 2 * err;
-                        if (e2 > -dy) {
-                            err = err - dy;
-                            startX = startX + sx;
-                        } else if (e2 < dx) {
-                            err = err + dx;
-                            startY = startY + sy;
-                        }
-                    }
+                    clearCollisionOnPath(poiToTown.getKey(), poiToTown.getValue());
                     return 0L;
                 }).exceptionally(ex -> {
                     ex.printStackTrace();
@@ -718,63 +807,7 @@ public class World implements Disposable, SaveFileContent {
 ///////// draw mini map
 //////////////////
 
-            Pixmap pix = new Pixmap(width * data.miniMapTileSize, height * data.miniMapTileSize, Pixmap.Format.RGBA8888);
-            pix.setColor(1, 0, 0, 1);
-            pix.fill();
-            for (int x = 0; x < width; x++) {
-                for (int y = 0; y < height; y++) {
-                    if (highestBiome(biomeMap[x][y]) >= data.GetBiomes().size()) {
-                        Pixmap smallPixmap = createSmallPixmap(data.roadTileset.tilesetAtlas, data.roadTileset.tilesetName, 0);
-                        pix.drawPixmap(smallPixmap, x * data.miniMapTileSize, y * data.miniMapTileSize);
-                    } else {
-
-                        BiomeData biome = data.GetBiomes().get(highestBiome(biomeMap[x][y]));
-                        int terrainIndex = terrainMap[x][y] & ~terrainMask;
-                        if (terrainIndex > biome.terrain.length) {
-                            Pixmap smallPixmap = createSmallPixmap(biome.tilesetAtlas, biome.tilesetName, 0);
-                            pix.drawPixmap(smallPixmap, x * data.miniMapTileSize, y * data.miniMapTileSize);
-
-                            terrainIndex -= biome.terrain.length;
-                            terrainIndex--;
-                            for (BiomeStructureData structData : biome.structures) {
-                                if (terrainIndex >= structData.mappingInfo.length) {
-                                    terrainIndex -= structData.mappingInfo.length;
-                                    continue;
-                                }
-                                smallPixmap = createSmallPixmap(structData.structureAtlasPath, structData.mappingInfo[terrainIndex].name, 0);
-                                pix.drawPixmap(smallPixmap, x * data.miniMapTileSize, y * data.miniMapTileSize);
-                                break;
-                            }
-                        } else {
-                            Pixmap smallPixmap = createSmallPixmap(biome.tilesetAtlas, biome.tilesetName, terrainIndex);
-                            pix.drawPixmap(smallPixmap, x * data.miniMapTileSize, y * data.miniMapTileSize);
-                        }
-
-                    }
-
-                }
-
-            }
-            for (Map.Entry<String, Pair<Pixmap, HashMap<String, Pixmap>>> entry : pixmapHash.entrySet()) {
-                try {
-                    entry.getValue().getLeft().dispose();
-                } catch (Exception e) {
-                    //e.printStackTrace();
-                }
-                for (Map.Entry<String, Pixmap> pairEntry : entry.getValue().getRight().entrySet()) {
-                    try {
-                        pairEntry.getValue().dispose();
-                    } catch (Exception e) {
-                        //e.printStackTrace();
-                    }
-                }
-            }
-            pixmapHash.clear();
-            try {
-                drawPixmapNow(pix);
-            } catch (Exception e) {
-                //e.printStackTrace();
-            }
+            Pixmap pix = drawTerrainMiniMap();
             currentTime[0] = measureGenerationTime("mini map", currentTime[0]);
 
 
@@ -811,7 +844,6 @@ public class World implements Disposable, SaveFileContent {
                     }
                 }
             }
-            mapMarkerPixmap.dispose();
             biomeImage = pix;
             measureGenerationTime("sprites", currentTime[0]);
             System.out.println("Generating world took :\t\t" + ((System.currentTimeMillis() - startTime) / 1000f) + " s");
@@ -826,6 +858,79 @@ public class World implements Disposable, SaveFileContent {
         return true;
     }
 
+    private Pixmap drawTerrainMiniMap() {
+        Pixmap pix = new Pixmap(width * data.miniMapTileSize, height * data.miniMapTileSize, Pixmap.Format.RGBA8888);
+        pix.setColor(1, 0, 0, 1);
+        pix.fill();
+        for (int x = 0; x < width; x++) {
+            for (int y = 0; y < height; y++) {
+                if (highestBiome(biomeMap[x][y]) >= data.GetBiomes().size()) {
+                    Pixmap smallPixmap = createSmallPixmap(data.roadTileset.tilesetAtlas, data.roadTileset.tilesetName, 0);
+                    pix.drawPixmap(smallPixmap, x * data.miniMapTileSize, y * data.miniMapTileSize);
+                } else {
+
+                    BiomeData biome = data.GetBiomes().get(highestBiome(biomeMap[x][y]));
+                    int terrainIndex = terrainMap[x][y] & ~terrainMask;
+                    if (terrainIndex > biome.terrain.length) {
+                        Pixmap smallPixmap = createSmallPixmap(biome.tilesetAtlas, biome.tilesetName, 0);
+                        pix.drawPixmap(smallPixmap, x * data.miniMapTileSize, y * data.miniMapTileSize);
+
+                        terrainIndex -= biome.terrain.length;
+                        terrainIndex--;
+                        for (BiomeStructureData structData : biome.structures) {
+                            if (terrainIndex >= structData.mappingInfo.length) {
+                                terrainIndex -= structData.mappingInfo.length;
+                                continue;
+                            }
+                            smallPixmap = createSmallPixmap(structData.structureAtlasPath, structData.mappingInfo[terrainIndex].name, 0);
+                            pix.drawPixmap(smallPixmap, x * data.miniMapTileSize, y * data.miniMapTileSize);
+                            break;
+                        }
+                    } else {
+                        Pixmap smallPixmap = createSmallPixmap(biome.tilesetAtlas, biome.tilesetName, terrainIndex);
+                        pix.drawPixmap(smallPixmap, x * data.miniMapTileSize, y * data.miniMapTileSize);
+                    }
+
+                }
+
+            }
+
+        }
+        for (Map.Entry<String, Pair<Pixmap, HashMap<String, Pixmap>>> entry : pixmapHash.entrySet()) {
+            try {
+                entry.getValue().getLeft().dispose();
+            } catch (Exception e) {
+                //e.printStackTrace();
+            }
+            for (Map.Entry<String, Pixmap> pairEntry : entry.getValue().getRight().entrySet()) {
+                try {
+                    pairEntry.getValue().dispose();
+                } catch (Exception e) {
+                    //e.printStackTrace();
+                }
+            }
+        }
+        pixmapHash.clear();
+        return pix;
+    }
+
+    public TextureAtlas.AtlasRegion getMapMarker(PointOfInterest poi) {
+        return Config.instance().getAtlas(Paths.MAP_MARKER).findRegion(poi.getData().type);
+    }
+
+    /** A copy of the image that holds every map marker; the caller disposes it. */
+    static public Pixmap getMapMarkerPixmap() {
+        TextureData texture = Config.instance().getAtlas(Paths.MAP_MARKER).getTextures().first().getTextureData();
+        if (!texture.isPrepared())
+            texture.prepare();
+        return texture.consumePixmap();
+    }
+
+    /** Where a point of interest is on the mini map, in pixels from the top left. */
+    public Vector2 getMiniMapPosition(PointOfInterest poi) {
+        return new Vector2(poi.getPosition().x / data.tileSize, height - poi.getPosition().y / data.tileSize).scl(data.miniMapTileSize);
+    }
+
     HashMap<String, Pair<Pixmap, HashMap<String, Pixmap>>> pixmapHash = new HashMap<>();
 
     private Pixmap createSmallPixmap(String tilesetName, String key, int i) {
@@ -837,10 +942,7 @@ public class World implements Disposable, SaveFileContent {
         else
             tileSetNameWithIndex = (key + "_" + i);
         if (!pixmapHash.containsKey(tilesetName)) {
-            TextureAtlas.AtlasRegion region;
-            TextureAtlas atlas = Config.instance().getAtlas(tilesetName);
-            region = atlas.findRegion(tileSetNameWithIndex);
-            TextureData data = region.getTexture().getTextureData();
+            TextureData data = Config.instance().getAtlas(tilesetName).getTextures().first().getTextureData();
             if (!data.isPrepared()) {
                 data.prepare();
             }
@@ -854,45 +956,13 @@ public class World implements Disposable, SaveFileContent {
             Pixmap smallPixmap = new Pixmap(data.miniMapTileSize, data.miniMapTileSize, Pixmap.Format.RGBA8888);
             smallPixmap.setColor(0, 0, 0, 0);
             smallPixmap.fill();
-            smallPixmap.drawPixmap(pair.getLeft(), 0, 0, region.getRegionX(), region.getRegionY(), data.miniMapTileSize, data.miniMapTileSize);
+            // A plane can drop a tile that an older save still uses
+            if (region != null)
+                smallPixmap.drawPixmap(pair.getLeft(), 0, 0, region.getRegionX(), region.getRegionY(), data.miniMapTileSize, data.miniMapTileSize);
             pair.getRight().put(tileSetNameWithIndex, smallPixmap);
         }
         return pair.getRight().get(tileSetNameWithIndex);
 
-    }
-
-    static class DrawInfo {
-        Pixmap mapMarkerPixmap;
-        int regionX;
-        int regionY;
-        int regionWidth;
-        int regionHeight;
-        int x;
-        int y;
-        int regionWidth1;
-        int regionHeight1;
-    }
-
-    final Array<DrawInfo> storedInfo = new Array<>();
-
-    private void drawPixmapLater(Pixmap mapMarkerPixmap, int regionX, int regionY, int regionWidth, int regionHeight, int x, int y, int regionWidth1, int regionHeight1) {
-        DrawInfo info = new DrawInfo();
-        info.mapMarkerPixmap = mapMarkerPixmap;
-        info.regionX = regionX;
-        info.regionY = regionY;
-        info.regionWidth = regionWidth;
-        info.regionHeight = regionHeight;
-        info.x = x;
-        info.y = y;
-        info.regionWidth1 = regionWidth1;
-        info.regionHeight1 = regionHeight1;
-        storedInfo.add(info);
-    }
-
-    private void drawPixmapNow(Pixmap map) {
-        for (DrawInfo info : storedInfo)
-            map.drawPixmap(info.mapMarkerPixmap, info.regionX, info.regionY, info.regionWidth, info.regionHeight, info.x, info.y, info.regionWidth1, info.regionHeight1);
-        storedInfo.clear();
     }
 
     public int getWidthInTiles() {
@@ -947,13 +1017,25 @@ public class World implements Disposable, SaveFileContent {
         return mapPoiIds.getAllPointOfInterest();
     }
 
+    public List<PointOfInterest> getActivePointsOfInterest() {
+        List<PointOfInterest> active = getAllPointOfInterest();
+        active.removeIf(poi -> !poi.getActive());
+        return active;
+    }
+
     public int getChunkSize() {
         return (Math.max(Scene.getIntendedWidth(), Scene.getIntendedHeight())) / data.tileSize;
     }
 
     public void dispose() {
         drawingInfoCache.clear();
+        if (data != null)
+            data.disposeSprites();
         Forge.safeDispose(biomeImage, globalTileDrawing, globalTexture, emptyTile);
+    }
+
+    public long getSeed() {
+        return seed;
     }
 
     public void setSeed(long seedOffset) {
@@ -966,68 +1048,5 @@ public class World implements Disposable, SaveFileContent {
             System.out.print("Loading auxiliary sprites.\n");
         }
         return globalTexture;
-    }
-
-    public static final class AsyncSaveSnapshot implements Disposable {
-        private final SaveFileData data;
-        private Pixmap biomeImage;
-
-        private AsyncSaveSnapshot(SaveFileData data, Pixmap biomeImage) {
-            this.data = data;
-            this.biomeImage = biomeImage;
-        }
-
-        public SaveFileData encode() {
-            Pixmap image = biomeImage;
-            if (image == null) {
-                throw new IllegalStateException("Snapshot already consumed");
-            }
-
-            try {
-                data.store("biomeImage", image);
-                return data;
-            } finally {
-                image.dispose();
-                biomeImage = null;
-            }
-        }
-
-        @Override
-        public void dispose() {
-            if (biomeImage != null) {
-                biomeImage.dispose();
-                biomeImage = null;
-            }
-        }
-    }
-
-    public AsyncSaveSnapshot snapshotForAsyncSave() {
-        if (biomeImage == null) {
-            throw new IllegalStateException("World biome image is unavailable");
-        }
-
-        // Capture the image while still on the calling thread.
-        Pixmap imageCopy = new Pixmap(
-                biomeImage.getWidth(),
-                biomeImage.getHeight(),
-                biomeImage.getFormat());
-
-        try {
-            imageCopy.drawPixmap(biomeImage, 0, 0);
-
-            SaveFileData saveData = new SaveFileData();
-            saveData.storeObject("biomeMap", biomeMap);
-            saveData.storeObject("terrainMap", terrainMap);
-            saveData.store("width", width);
-            saveData.store("height", height);
-            saveData.store("mapObjectIds", mapObjectIds.save());
-            saveData.store("mapPoiIds", mapPoiIds.save());
-            saveData.store("seed", seed);
-
-            return new AsyncSaveSnapshot(saveData, imageCopy);
-        } catch (RuntimeException | Error e) {
-            imageCopy.dispose();
-            throw e;
-        }
     }
 }

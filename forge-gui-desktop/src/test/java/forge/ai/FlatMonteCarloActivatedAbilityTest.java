@@ -11,9 +11,9 @@ import forge.game.spellability.SpellAbility;
 import forge.game.zone.ZoneType;
 
 /**
- * Activated abilities of permanents that are not Planeswalkers, for discovery: firebreathing, a pinger, an equip. They are
+ * Activated abilities of permanents that are not Planeswalkers, for discovery: firebreathing and a pinger. They are
  * offered to the rollouts when they are not idle and the mana they cost is spare; they never take the mana a card in hand
- * needs this turn.
+ * needs this turn. Equipment target selection remains with AttachAi, not broad Flat MC discovery.
  */
 public class FlatMonteCarloActivatedAbilityTest extends AITest {
     private Game game;
@@ -50,23 +50,24 @@ public class FlatMonteCarloActivatedAbilityTest extends AITest {
     }
 
     @Test
-    public void anEquipWaitsForACreatureInHand() {
+    public void anEquipWithACreatureInHandIsStillLeftToAttachAi() {
         setUp();
         addCards("Plains", 2, ai);
         final SpellAbility equip = mine("Short Sword");
         addCardToZone("Grizzly Bears", ai, ZoneType.Battlefield);
         addCardToZone("Silvercoat Lion", ai, ZoneType.Hand); // {1}{W}: costs the two
-        AssertJUnit.assertFalse("the mana is for the second Bears", FlatMonteCarloPicker.isDiscoverable(equip));
+        AssertJUnit.assertFalse("Equipment activation must stay on the AttachAi path", FlatMonteCarloPicker.isDiscoverable(equip));
     }
 
     @Test
-    public void anEquipIsDiscoveredWhenTheCreatureStillFits() {
+    public void anEquipIsNotDiscoveredWhenTheCreatureStillFits() {
         setUp();
         addCards("Plains", 3, ai);
         final SpellAbility equip = mine("Short Sword");
         addCardToZone("Grizzly Bears", ai, ZoneType.Battlefield);
         addCardToZone("Grizzly Bears", ai, ZoneType.Hand);
-        AssertJUnit.assertTrue("three lands: the Bears and the equip", FlatMonteCarloPicker.isDiscoverable(equip));
+        AssertJUnit.assertFalse("Equipment target selection belongs to AttachAi, not broad Flat MC discovery",
+                FlatMonteCarloPicker.isDiscoverable(equip));
     }
 
     @Test
@@ -76,14 +77,16 @@ public class FlatMonteCarloActivatedAbilityTest extends AITest {
     }
 
     @Test
-    public void anEquipIsDiscoveredAndAimedAtTheAisCreature() {
+    public void anEquipIsNotRediscoveredOrRetargetedByFlatMc() {
         setUp();
         addCards("Plains", 2, ai);
         final SpellAbility equip = mine("Short Sword");
-        final Card bears = addCardToZone("Grizzly Bears", ai, ZoneType.Battlefield);
+        addCardToZone("Grizzly Bears", ai, ZoneType.Battlefield);
         addCardToZone("Hill Giant", game.getPlayers().get(0), ZoneType.Battlefield);
-        AssertJUnit.assertTrue(FlatMonteCarloPicker.isDiscoverable(equip));
-        AssertJUnit.assertEquals(bears, FlatMonteCarloPicker.loyaltyTarget(ai, equip));
+        AssertJUnit.assertFalse("Flat MC must leave Equipment activations to AttachAi",
+                FlatMonteCarloPicker.isDiscoverable(equip));
+        AssertJUnit.assertTrue("Flat MC must not invent replacement Equipment targets",
+                FlatMonteCarloPicker.alternativeTargets(ai, equip, 5).isEmpty());
     }
 
     @Test
@@ -394,5 +397,38 @@ public class FlatMonteCarloActivatedAbilityTest extends AITest {
         game.getPhaseHandler().devModeSet(forge.game.phase.PhaseType.MAIN1, ai);
         final SpellAbility leech = mine("Putrid Leech"); // "Pay 2 life: +2/+2": no target and no Defined
         AssertJUnit.assertEquals("pump-outside-combat", PlayRelevance.pointlessPump(ai, leech));
+    }
+
+    private SpellAbility heroicInterventionAfterBlocks(final boolean block) {
+        setUp();
+        opp = game.getPlayers().get(0);
+        addCards("Forest", 2, ai);
+        final Card blocker = addCardToZone("Barony Vampire", ai, ZoneType.Battlefield); // 3/2
+        final Card attacker = addCardToZone("Elite Vanguard", opp, ZoneType.Battlefield); // 2/1
+        final forge.game.combat.Combat combat = new forge.game.combat.Combat(opp);
+        combat.addAttacker(attacker, ai);
+        if (block) {
+            combat.addBlocker(attacker, blocker);
+        }
+        game.getPhaseHandler().devModeSet(forge.game.phase.PhaseType.COMBAT_DECLARE_BLOCKERS, opp);
+        game.getPhaseHandler().setCombat(combat);
+        final SpellAbility hi = addCardToZone("Heroic Intervention", ai, ZoneType.Hand).getFirstSpellAbility();
+        hi.setActivatingPlayer(ai);
+        return hi;
+    }
+
+    @Test
+    public void heroicInterventionWithNoBlockIsPointless() {
+        // the Vampire stayed home: hexproof and indestructible after the blocks change nothing (bug report: the AI cast it
+        // and then did not block)
+        final SpellAbility hi = heroicInterventionAfterBlocks(false); // first: it sets up the game and the ai field
+        AssertJUnit.assertTrue(FlatMonteCarloPicker.pointlessKeywordTrick(ai, hi));
+    }
+
+    @Test
+    public void heroicInterventionForABlockerIsKept() {
+        // the Vampire blocks the Vanguard: indestructible wins the fight
+        final SpellAbility hi = heroicInterventionAfterBlocks(true); // first: it sets up the game and the ai field
+        AssertJUnit.assertFalse(FlatMonteCarloPicker.pointlessKeywordTrick(ai, hi));
     }
 }

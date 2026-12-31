@@ -29,6 +29,8 @@ import java.io.IOException;
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 import javax.swing.ImageIcon;
 import javax.swing.JLayeredPane;
@@ -41,12 +43,12 @@ import com.google.common.collect.Lists;
 import forge.ImageCache;
 import forge.Singletons;
 import forge.download.AutoUpdater;
+import forge.download.Launcher;
 import forge.gamemodes.match.HostedMatch;
 import forge.gamemodes.quest.data.QuestPreferences.QPref;
 import forge.gamemodes.quest.io.QuestDataIO;
 import forge.gui.SOverlayUtils;
 import forge.gui.framework.FScreen;
-import forge.gui.framework.InvalidLayoutFileException;
 import forge.gui.framework.SLayoutIO;
 import forge.gui.framework.SOverflowUtil;
 import forge.gui.framework.SResizingUtil;
@@ -86,6 +88,7 @@ public enum FControl implements KeyEventDispatcher {
     private CloseAction closeAction;
     private final List<HostedMatch> currentMatches = Lists.newArrayList();
     private Date snapsVersion;
+    private String newerRelease;
     private Localizer localizer;
 
     public enum CloseAction {
@@ -230,12 +233,20 @@ public enum FControl implements KeyEventDispatcher {
      */
     public void initialize() {
         final ForgePreferences prefs = FModel.getPreferences();
+        boolean checkUpdates = prefs.getPrefBoolean(FPref.CHECK_SNAPSHOT_AT_STARTUP);
+        boolean managed = Launcher.isManaged();
+        // the release manifest is over a megabyte, so it downloads while the skin loads
+        CompletableFuture<String> latest = checkUpdates && managed
+                ? CompletableFuture.supplyAsync(() -> Launcher.newerRelease(BuildInfo.getVersionString()))
+                : CompletableFuture.completedFuture(null);
 
         // Preloads skin components (using progress bar).
         FSkin.loadFull(true);
 
         try {
-            if (BuildInfo.isDevelopmentVersion() && prefs.getPrefBoolean(FPref.CHECK_SNAPSHOT_AT_STARTUP)) {
+            if (managed) {
+                newerRelease = latest.get(5, TimeUnit.SECONDS);
+            } else if (BuildInfo.isDevelopmentVersion() && checkUpdates) {
                 AutoUpdater au = new AutoUpdater(false);
                 if (au.verifyUpdateable()) {
                     snapsVersion = au.getSnapsBuildDate();
@@ -289,6 +300,8 @@ public enum FControl implements KeyEventDispatcher {
     }
 
     public String getSnapshotNotification() {
+        if (newerRelease != null)
+            return getLocalizer().getMessage("lblNewSnapshotVersion", newerRelease);
         if (snapsVersion == null)
             return "";
         return getLocalizer().getMessage("lblNewSnapshotVersion", snapsVersion);
@@ -344,11 +357,17 @@ public enum FControl implements KeyEventDispatcher {
         screen.getController().register();
         try {
             SLayoutIO.loadLayout(null);
-        } catch (final InvalidLayoutFileException ex) {
-            SOptionPane.showMessageDialog(String.format(getLocalizer().getMessage("lblerrLoadingLayoutFile"), screen.getTabCaption()), "Warning!");
-            if (screen.deleteLayoutFile()) {
-                SLayoutIO.loadLayout(null); //try again
+        } catch (final RuntimeException ex) {
+            // A saved layout that fails to load fails the same way every time this screen opens
+            if (screen.getLayoutFile() == null || !new File(screen.getLayoutFile().userPrefLoc).exists()) {
+                throw ex;
             }
+            ex.printStackTrace();
+            if (!screen.deleteLayoutFile()) {
+                throw ex;
+            }
+            SOptionPane.showMessageDialog(String.format(getLocalizer().getMessage("lblerrLoadingLayoutFile"), screen.getTabCaption()), "Warning!");
+            SLayoutIO.loadLayout(null); //try again
         }
 
         screen.getController().initialize();

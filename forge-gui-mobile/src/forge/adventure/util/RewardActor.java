@@ -27,6 +27,7 @@ import com.badlogic.gdx.scenes.scene2d.utils.ClickListener;
 import com.badlogic.gdx.scenes.scene2d.utils.DragListener;
 import com.badlogic.gdx.scenes.scene2d.utils.TextureRegionDrawable;
 import com.badlogic.gdx.utils.Align;
+import com.badlogic.gdx.utils.Array;
 import com.badlogic.gdx.utils.Disposable;
 import com.badlogic.gdx.utils.Scaling;
 import com.github.tommyettinger.textra.TextraButton;
@@ -102,8 +103,10 @@ public class RewardActor extends Actor implements Disposable, ImageFetcher.Callb
     TextraLabel overlayLabel;
     int artIndex = 1;
     String imageKey = "";
-    public int renderedCount = 0; //Counter for cards that require rendering a preview.
     RewardImage toolTipImage;
+    //Every FrameBuffer this actor rendered into. Assets hands out a new buffer on each call, and disposing only the color
+    //texture of one leaves its FBO behind, so the buffers are kept here and disposed with the actor.
+    private final Array<FrameBuffer> ownedBuffers = new Array<>(false, 4);
     RewardImage alternateToolTipImage;
     String description = "";
     private boolean shouldDisplayText = false;
@@ -145,11 +148,40 @@ public class RewardActor extends Actor implements Disposable, ImageFetcher.Callb
     public void dispose() {
         if (needsToBeDisposed) {
             needsToBeDisposed = false;
-            // Because 'image' is a shared texture handle or a pooled FrameBuffer color reference,
-            // we let the AssetManager or global FrameBuffer pool manage the lifecycle safely
             Forge.safeDispose(generatedTooltip);
         }
         Forge.safeDispose(T, Talt, Tnotext, Taltnotext);
+        // 'image' is either a texture of the AssetManager, which it disposes itself, or the color texture of one of these buffers
+        for (FrameBuffer buffer : ownedBuffers) {
+            Forge.safeDispose(buffer);
+        }
+        ownedBuffers.clear();
+    }
+
+    private FrameBuffer obtainBuffer(int w, int h, boolean isCard) {
+        FrameBuffer buffer = Forge.getAssets().getItemFrameBuffer(w, h, isCard);
+        if (buffer != null && !ownedBuffers.contains(buffer, true)) {
+            ownedBuffers.add(buffer);
+        }
+        return buffer;
+    }
+
+    /** Disposes the buffer that texture is the color texture of. A texture of no buffer of ours is only disposed if asked to. */
+    private void releaseBuffer(Texture texture, boolean disposeIfNotOwned) {
+        if (texture == null) {
+            return;
+        }
+        for (int i = ownedBuffers.size - 1; i >= 0; i--) {
+            FrameBuffer buffer = ownedBuffers.get(i);
+            if (buffer.getColorBufferTexture() == texture) {
+                ownedBuffers.removeIndex(i);
+                Forge.safeDispose(buffer);
+                return;
+            }
+        }
+        if (disposeIfNotOwned) {
+            texture.dispose();
+        }
     }
 
     @Override
@@ -189,6 +221,53 @@ public class RewardActor extends Actor implements Disposable, ImageFetcher.Callb
             PaperCard card = ImageUtil.getPaperCardFromImageKey(imageKey);
             imageKey = card.getCardImageKey();
 
+            if (Forge.enableUIMask.equals("Art")) {
+                // Art mode draws the card frame itself, so a finished download only means the art may be
+                // available now. Render the frame again on the GL thread (this callback may run on another
+                // thread) and only swap it in once it exists, so the tile is never left without a texture.
+                final PaperCard artCard = reward.getCard();
+                Runnable rerender = () -> {
+                    if (artCard == null)
+                        return;
+                    CardRenderer.clearcardArtCache();
+                    // Have the scan resident before rendering. The frame cache is keyed on the art object, so if the art
+                    // finished loading between renderPlaceholder's warm-up pass and its real pass, the second pass would
+                    // build a new frame inside our buffer and the tile would stay black.
+                    try {
+                        String artPath = ImageUtil.getImageRelativePath(artCard, "", true, false);
+                        File artFile = artPath == null ? null : ImageKeys.getImageFile(artPath);
+                        if (artFile != null && artFile.exists()) {
+                            String artFilePath = artFile.getPath();
+                            if (Forge.getAssets().manager().get(artFilePath, Texture.class, false) == null) {
+                                Forge.getAssets().manager().load(artFilePath, Texture.class, ImageCache.textureParameterFor(artFilePath));
+                                Forge.getAssets().manager().finishLoadingAsset(artFilePath);
+                            }
+                            ImageCache.getInstance().updateSynqCount(artFile, 1);
+                        }
+                    } catch (Exception ignored) {}
+                    Texture fresh = renderPlaceholder(artCard, false);
+                    if (fresh == null)
+                        return;
+                    Texture old = T;
+                    T = fresh;
+                    setCardImage(fresh);
+                    loaded = false;
+                    // The tooltip still shows the old texture, which is released below
+                    if (toolTipImage != null && tooltip != null) {
+                        toolTipImage.remove();
+                        toolTipImage = new RewardImage(processDrawable(image));
+                        tooltip.setActor(new ComplexTooltip(toolTipImage));
+                    }
+                    if (old != null && old != fresh)
+                        releaseBuffer(old, false);
+                    Gdx.graphics.requestRendering();
+                };
+                // Always deferred: this callback runs while ImageFetcher iterates its observers, and rendering the
+                // frame can request another fetch that adds to that same set.
+                Gdx.app.postRunnable(rerender);
+                return;
+            }
+
             if (StringUtils.isBlank(imageKey))
                 return;
             File imageFile = ImageKeys.getImageFile(imageKey);
@@ -204,7 +283,7 @@ public class RewardActor extends Actor implements Disposable, ImageFetcher.Callb
                 try {
                     if (!Forge.getAssets().manager().isLoaded(filePath, Texture.class)) {
                         if (!Forge.getAssets().manager().contains(filePath)) {
-                            Forge.getAssets().manager().load(filePath, Texture.class, Forge.getAssets().getTextureFilter());
+                            Forge.getAssets().manager().load(filePath, Texture.class, ImageCache.textureParameterFor(filePath));
                         }
                     }
                 } catch (Exception ignored) {}
@@ -359,7 +438,7 @@ public class RewardActor extends Actor implements Disposable, ImageFetcher.Callb
                             try {
                                 Texture front = Forge.getAssets().manager().get(frontFace.getPath(), Texture.class, false);
                                 if (front == null) {
-                                    Forge.getAssets().manager().load(frontFace.getPath(), Texture.class, Forge.getAssets().getTextureFilter());
+                                    Forge.getAssets().manager().load(frontFace.getPath(), Texture.class, ImageCache.textureParameterFor(frontFace.getPath()));
                                     Forge.getAssets().manager().finishLoadingAsset(frontFace.getPath());
                                     front = Forge.getAssets().manager().get(frontFace.getPath(), Texture.class, false);
                                 }
@@ -389,7 +468,7 @@ public class RewardActor extends Actor implements Disposable, ImageFetcher.Callb
                         try {
                             Texture replacement = Forge.getAssets().manager().get(lookup.getPath(), Texture.class, false);
                             if (replacement == null) {
-                                Forge.getAssets().manager().load(lookup.getPath(), Texture.class, Forge.getAssets().getTextureFilter());
+                                Forge.getAssets().manager().load(lookup.getPath(), Texture.class, ImageCache.textureParameterFor(lookup.getPath()));
                                 Forge.getAssets().manager().finishLoadingAsset(lookup.getPath());
                                 replacement = Forge.getAssets().manager().get(lookup.getPath(), Texture.class, false);
                             }
@@ -413,7 +492,7 @@ public class RewardActor extends Actor implements Disposable, ImageFetcher.Callb
                                 if (file != null) {
                                     Texture check = Forge.getAssets().manager().get(file.getPath(), Texture.class, false);
                                     if (check == null) {
-                                        Forge.getAssets().manager().load(file.getPath(), Texture.class, Forge.getAssets().getTextureFilter());
+                                        Forge.getAssets().manager().load(file.getPath(), Texture.class, ImageCache.textureParameterFor(file.getPath()));
                                         Forge.getAssets().manager().finishLoadingAsset(file.getPath());
                                     }
                                     ImageCache.getInstance().updateSynqCount(file, 1);
@@ -523,7 +602,7 @@ public class RewardActor extends Actor implements Disposable, ImageFetcher.Callb
                         if (t == null) {
                             try {
                                 if (!Forge.getAssets().manager().contains(packPath))
-                                    Forge.getAssets().manager().load(packPath, Texture.class, Forge.getAssets().getTextureFilter());
+                                    Forge.getAssets().manager().load(packPath, Texture.class, ImageCache.textureParameterFor(packPath));
                                 pendingPackImagePath = packPath;
                             } catch (Exception ignored) {}
                         }
@@ -726,7 +805,7 @@ public class RewardActor extends Actor implements Disposable, ImageFetcher.Callb
             try {
                 Texture back = Forge.getAssets().manager().get(backFace.getPath(), Texture.class, false);
                 if (back == null) {
-                    Forge.getAssets().manager().load(backFace.getPath(), Texture.class, Forge.getAssets().getTextureFilter());
+                    Forge.getAssets().manager().load(backFace.getPath(), Texture.class, ImageCache.textureParameterFor(backFace.getPath()));
                     Forge.getAssets().manager().finishLoadingAsset(backFace.getPath());
                     back = Forge.getAssets().manager().get(backFace.getPath(), Texture.class, false);
                 }
@@ -788,8 +867,8 @@ public class RewardActor extends Actor implements Disposable, ImageFetcher.Callb
         float origW = texture.getWidth();
         float origH = texture.getHeight();
         float mod = Forge.extrawide.equals("extrawide") ? 0.85f : 0.9f;
-        float boundW = GuiBase.isAndroid() ? Scene.getIntendedWidth() * mod : Scene.getIntendedWidth() * 0.7f; // Use smaller size for Desktop
-        float boundH = GuiBase.isAndroid() ? Scene.getIntendedHeight() * mod : Scene.getIntendedHeight() * 0.7f; // Use smaller size for Desktop
+        float boundW = GuiBase.isAndroid() ? Scene.getUIWidth() * mod : Scene.getUIWidth() * 0.7f; // Use smaller size for Desktop
+        float boundH = GuiBase.isAndroid() ? Scene.getUIHeight() * mod : Scene.getUIHeight() * 0.7f; // Use smaller size for Desktop
         float newW = origW;
         float newH = origH;
         if (origW > boundW) {
@@ -801,7 +880,7 @@ public class RewardActor extends Actor implements Disposable, ImageFetcher.Callb
             newW = (newH * origW) / origH;
         }
         // Undo the stretch of the UI viewport so the card keeps its real ratio on any window/screen size
-        float correction = ScreenAspectCorrection.widthCorrection(Scene.getIntendedWidth(), Scene.getIntendedHeight(),
+        float correction = ScreenAspectCorrection.widthCorrection(Scene.getUIWidth(), Scene.getUIHeight(),
                 Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
         if (Forge.isLandscapeMode())
             drawable.setMinSize(newW * correction, newH);
@@ -845,14 +924,17 @@ public class RewardActor extends Actor implements Disposable, ImageFetcher.Callb
             return null;
         }
 
-        if (renderedCount < 1) {
-            renderedCount++;
-            //The first time we find a card that has no art, render one out of view to fully initialize CardImageRenderer.
-            Forge.getGraphics().begin(preview_w, preview_h);
-            CardImageRenderer.drawCardImage(Forge.getGraphics(), CardView.getCardForUi(reward.getCard()), false, -(preview_w + 20), 0, preview_w, preview_h, CardRenderer.CardStackPosition.Top, Forge.allowCardBG, false, false, true, displayArt, true);
+        //CardImageRenderer draws a card's frame into a buffer of its own the first time that card is drawn with these
+        //settings, and ending that buffer binds the screen, not ours. Drawn for the first time inside our buffer the card
+        //would go to the screen and our texture would stay black, so draw it once out of view first to fill that cache.
+        //Every face and text mode needs its own pass: the same card without art or on its back side is cached apart.
+        Forge.getGraphics().begin(preview_w, preview_h);
+        try {
+            CardImageRenderer.drawCardImage(Forge.getGraphics(), CardView.getCardForUi(card), alternate, -(preview_w + 20), 0, preview_w, preview_h, CardRenderer.CardStackPosition.Top, Forge.allowCardBG, false, false, true, displayArt, false);
+        } finally {
             Forge.getGraphics().end();
         }
-        FrameBuffer frameBuffer = Forge.getAssets().getItemFrameBuffer(preview_w, preview_h, true);
+        FrameBuffer frameBuffer = obtainBuffer(preview_w, preview_h, true);
         // safety check: escape gracefully if the context is uninitialized
         if (frameBuffer == null) {
             return null;
@@ -866,7 +948,7 @@ public class RewardActor extends Actor implements Disposable, ImageFetcher.Callb
         Forge.getGraphics().begin(preview_w, preview_h);
         Forge.getGraphics().setProjectionMatrix(m);
         Forge.getGraphics().startClip();
-        CardImageRenderer.drawCardImage(Forge.getGraphics(), CardView.getCardForUi(card), alternate, 0, 0, preview_w, preview_h, CardRenderer.CardStackPosition.Top, Forge.allowCardBG, false, false, true, displayArt, true);
+        CardImageRenderer.drawCardImage(Forge.getGraphics(), CardView.getCardForUi(card), alternate, 0, 0, preview_w, preview_h, CardRenderer.CardStackPosition.Top, Forge.allowCardBG, false, false, true, displayArt, false);
         Forge.getGraphics().endClip();
         Forge.getGraphics().end();
         frameBuffer.end();
@@ -886,7 +968,7 @@ public class RewardActor extends Actor implements Disposable, ImageFetcher.Callb
 
         int pw = 192;
         int ph = 256;
-        FrameBuffer frameBuffer = Forge.getAssets().getItemFrameBuffer(pw, ph, false);
+        FrameBuffer frameBuffer = obtainBuffer(pw, ph, false);
         if (frameBuffer == null) {
             return;
         }
@@ -922,6 +1004,7 @@ public class RewardActor extends Actor implements Disposable, ImageFetcher.Callb
         Forge.getGraphics().endClip();
         Forge.getGraphics().end();
         frameBuffer.end();
+        releaseBuffer(image, false); //the tile is drawn again, the buffer of the old one is not needed any more
         image = frameBuffer.getColorBufferTexture();
         image.bind();
     }
@@ -935,7 +1018,7 @@ public class RewardActor extends Actor implements Disposable, ImageFetcher.Callb
         Sprite back = Config.instance().getItemSprite("CardBack");
         processDeckBox(back);
         if (generatedTooltip != null) {
-            generatedTooltip.dispose();
+            releaseBuffer(generatedTooltip, true);
             generatedTooltip = null;
         }
         setItemTooltips(null, back, false);
@@ -952,7 +1035,7 @@ public class RewardActor extends Actor implements Disposable, ImageFetcher.Callb
 
         int pw = 192;
         int ph = 256;
-        FrameBuffer frameBuffer = Forge.getAssets().getItemFrameBuffer(pw, ph, false);
+        FrameBuffer frameBuffer = obtainBuffer(pw, ph, false);
         if (frameBuffer == null) {
             return;
         }
@@ -971,6 +1054,7 @@ public class RewardActor extends Actor implements Disposable, ImageFetcher.Callb
         Forge.getGraphics().endClip();
         Forge.getGraphics().end();
         frameBuffer.end();
+        releaseBuffer(image, false); //the tile is drawn again, the buffer of the old one is not needed any more
         image = frameBuffer.getColorBufferTexture();
         image.bind();
     }
@@ -1020,7 +1104,7 @@ public class RewardActor extends Actor implements Disposable, ImageFetcher.Callb
         if (loaded && Reward.Type.CardPack.equals(reward.getType())) {
             // Let the engine dispose of the old texture pointer handle safely first
             if (generatedTooltip != null) {
-                generatedTooltip.dispose();
+                releaseBuffer(generatedTooltip, true);
                 generatedTooltip = null;
             }
         }
@@ -1033,7 +1117,7 @@ public class RewardActor extends Actor implements Disposable, ImageFetcher.Callb
                 return;
             }
 
-            FrameBuffer frameBuffer = Forge.getAssets().getItemFrameBuffer(preview_w, preview_h, true);
+            FrameBuffer frameBuffer = obtainBuffer(preview_w, preview_h, true);
             // safety check: If the context hasn't fully caught up yet, escape gracefully
             if (frameBuffer == null) {
                 return;
@@ -1376,7 +1460,8 @@ public class RewardActor extends Actor implements Disposable, ImageFetcher.Callb
                         }
                     }
                 }
-            } else if (Reward.Type.Card.equals(reward.type) && reward.getCard() != null) {
+            } else if (Reward.Type.Card.equals(reward.type) && reward.getCard() != null && !Forge.enableUIMask.equals("Art")) {
+                // In Art mode the tile stays the rendered card frame, so never swap in the downloaded scan
                 String imgKey = reward.getCard().getCardImageKey();
                 if (imgKey != null && !imgKey.isEmpty()) {
                     File targetFile = ImageKeys.getImageFile(imgKey);
@@ -1464,17 +1549,17 @@ public class RewardActor extends Actor implements Disposable, ImageFetcher.Callb
     private void applyProjectionMatrix(Batch batch) {
         projDirectionVec.set(0, 0, -1);
         projUpVec.set(0, 1, 0);
-        projPosVec.set(Scene.getIntendedWidth() / 2f, Scene.getIntendedHeight() / 2f, 0);
+        projPosVec.set(Scene.getUIWidth() / 2f, Scene.getUIHeight() / 2f, 0);
 
         float fov = 67;
-        float hy = Scene.getIntendedHeight() / 2f;
+        float hy = Scene.getUIHeight() / 2f;
         float a = (float) ((hy) / Math.sin(MathUtils.degreesToRadians * (fov / 2f)));
         float height = (float) Math.sqrt((a * a) - (hy * hy));
         projPosVec.z = height * 1f;
         float far = height * 2f;
         float near = height * 0.8f;
 
-        float aspect = (float) Scene.getIntendedWidth() / (float) Scene.getIntendedHeight();
+        float aspect = (float) Scene.getUIWidth() / (float) Scene.getUIHeight();
 
         projectionMat.setToProjection(Math.abs(near), Math.abs(far), fov, aspect);
         viewMat.setToLookAt(projPosVec, projPosVec.cpy().add(projDirectionVec), projUpVec);

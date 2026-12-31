@@ -18,6 +18,8 @@ import forge.assets.FImage;
 import forge.gui.FThreads;
 import forge.gui.GuiBase;
 import forge.item.PaperCard;
+import forge.sound.SoundEffectType;
+import forge.sound.SoundSystem;
 import forge.util.Localizer;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -54,7 +56,7 @@ class MobileRogueDecisions implements RogueDecisions {
                                 boolean rerollEnabled, int gold) {
         RogueRun run = RogueController.get().flow().run();
         List<PaperCard> chosen = RogueQuestion.ask(q -> new RogueRewardScreen(run, title, cards, maxSelections, rerollLabel,
-            rerollEnabled, q));
+            rerollCost, rerollEnabled, q));
         showTutorial(RogueTutorial.CARD_REWARDS);
         return chosen;
     }
@@ -110,7 +112,10 @@ class MobileRogueDecisions implements RogueDecisions {
 
     @Override
     public ShopAnswer shop(ShopOffer offer) {
-        return RogueQuestion.ask(q -> new RogueShopScreen(offer, q));
+        return RogueQuestion.ask(q -> {
+            SoundSystem.instance.play(SoundEffectType.CoinsDrop, SoundEffectType.CoinsDrop.isSynced());
+            return new RogueShopScreen(offer, q);
+        });
     }
 
     @Override
@@ -154,6 +159,11 @@ class MobileRogueDecisions implements RogueDecisions {
             }
         });
         started.join();
+    }
+
+    @Override
+    public void setRunLoading(boolean loading) {
+        RogueController.get().setRunLoading(loading);
     }
 
     @Override

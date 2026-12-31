@@ -69,6 +69,16 @@ public enum WrathfulEffect implements PlaneboundEffect {
             run.consumeEffect(getId());
         }
     },
+    RAMP("cursed_ramp", "Ramp",
+        "At the beginning of Planebound's first upkeep, they reveal cards from the top of their library until they reveal a land card. "
+            + "They put that card onto the battlefield, then shuffle the rest into their library.",
+        "Wrathful - Ramp") {
+        @Override
+        public void onMatchStart(RegisteredPlayer human, RegisteredPlayer opponent, RogueRun run) {
+            addEffectCardToCommandZone(human);
+            run.consumeEffect(getId());
+        }
+    },
     RESILIENCE("wrathful_resilience", "Resilience",
         "Planebound gains 1 life at the beginning of each of their upkeeps.",
         "Wrathful - Resilience") {
@@ -81,15 +91,6 @@ public enum WrathfulEffect implements PlaneboundEffect {
     STRENGTH("wrathful_strength", "Strength",
         "Planebound Commander gets +2/+2 and has trample.",
         "Wrathful - Strength") {
-        @Override
-        public void onMatchStart(RegisteredPlayer human, RegisteredPlayer opponent, RogueRun run) {
-            addEffectCardToCommandZone(human);
-            run.consumeEffect(getId());
-        }
-    },
-    TYRANNY("wrathful_tyranny", "Tyranny",
-        "Planebound may play an additional land on each of their turns.",
-        "Wrathful - Tyranny") {
         @Override
         public void onMatchStart(RegisteredPlayer human, RegisteredPlayer opponent, RogueRun run) {
             addEffectCardToCommandZone(human);

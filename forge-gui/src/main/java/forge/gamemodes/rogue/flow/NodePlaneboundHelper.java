@@ -46,12 +46,12 @@ class NodePlaneboundHelper {
 
         handlePlaneboundEffects(node, currentRun);
 
-        if (ForgePreferences.DEV_MODE) {
+        if (ForgePreferences.DEV_MODE && !node.getRoguePlanebound().hasGeneratedDeck()) {
             RoguePlanebound current = node.getRoguePlanebound();
             RoguePlanebound picked = flow.decisions().devPick(
                 Localizer.getInstance().getMessage("lblRogueDevPickPlanebound"), RogueConfig.loadPlanebounds(),
                 Collections.singletonList(current), 1).get(0);
-            if (picked != current) {
+            if (!current.equals(picked)) {
                 node.setRoguePlanebound(picked);
             }
         }
@@ -63,9 +63,9 @@ class NodePlaneboundHelper {
             RoguePlanebound planebound = node.getRoguePlanebound();
             List<PaperCard> sharedPlaneDeck = getSharedPlaneDeck(planebound, setupCtx.includePlanes);
 
-            Set<GameType> appliedVariants = setupCtx.includePlanes
-                ? EnumSet.of(GameType.Commander, GameType.Planechase)
-                : EnumSet.of(GameType.Commander);
+            Set<GameType> appliedVariants = sharedPlaneDeck.isEmpty()
+                ? EnumSet.of(GameType.Commander)
+                : EnumSet.of(GameType.Commander, GameType.Planechase);
 
             RegisteredPlayer human = RegisteredPlayer.forVariants(
                 2, appliedVariants, currentRun.getCurrentDeck(),
@@ -154,7 +154,7 @@ class NodePlaneboundHelper {
 
     private static List<PaperCard> getSharedPlaneDeck(RoguePlanebound planebound, boolean includePlanes) {
         List<PaperCard> sharedPlaneDeck = new ArrayList<>();
-        if (!includePlanes) {
+        if (!includePlanes || planebound.planeName() == null) {
             return sharedPlaneDeck;
         }
 

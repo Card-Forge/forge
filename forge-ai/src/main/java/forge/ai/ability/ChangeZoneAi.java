@@ -7,6 +7,8 @@ import com.google.common.collect.Multiset;
 import com.google.common.collect.Sets;
 
 import forge.ai.*;
+import forge.ai.simulation.AlurenPlan;
+import forge.ai.simulation.GoblinPlan;
 import forge.card.CardType;
 import forge.card.MagicColor;
 import forge.card.mana.ManaCostShard;
@@ -253,7 +255,7 @@ public class ChangeZoneAi extends SpellAbilityAi {
         }
 
         if (sa.isHidden() && "Library".equals(sa.getParam("Destination")) && sa.hasParam("ChangeType")
-                && forge.ai.simulation.GoblinPlan.fetch(aiPlayer, sa, aiPlayer.getCardsIn(ZoneType.Library)) != null) {
+                && GoblinPlan.fetch(aiPlayer, sa, aiPlayer.getCardsIn(ZoneType.Library)) != null) {
             return new AiAbilityDecision(100, AiPlayDecision.WillPlay); // Boggart Harbinger for Conspicuous Snoop
         }
         if (sa.isHidden()) {
@@ -288,7 +290,6 @@ public class ChangeZoneAi extends SpellAbilityAi {
         final String sourceName = ComputerUtilAbility.getAbilitySourceName(sa);
         final String aiLogic = sa.getParamOrDefault("AILogic", "");
         List<ZoneType> origin = null;
-        final Player opponent = AiAttackController.choosePreferredDefenderPlayer(ai);
         boolean activateForCost = ComputerUtil.activateForCost(sa, ai);
 
         if (sa.hasParam("Origin")) {
@@ -324,6 +325,7 @@ public class ChangeZoneAi extends SpellAbilityAi {
         final TargetRestrictions tgt = sa.getTargetRestrictions();
         if (tgt != null && tgt.canTgtPlayer()) {
             sa.resetTargets();
+            final Player opponent = AiAttackController.choosePreferredDefenderPlayer(ai);
             boolean isCurse = sa.isCurse();
             if (isCurse && sa.canTarget(opponent)) {
                 sa.getTargets().add(opponent);
@@ -465,8 +467,8 @@ public class ChangeZoneAi extends SpellAbilityAi {
         // if putting cards from hand to library and parent is drawing cards
         // make sure this will actually do something:
         final TargetRestrictions tgt = sa.getTargetRestrictions();
-        final Player opp = AiAttackController.choosePreferredDefenderPlayer(aiPlayer);
         if (tgt != null && tgt.canTgtPlayer() && !sa.getTargets().isTargetingAnyPlayer()) { // a player already chosen (the naming spells) stays
+            final Player opp = AiAttackController.choosePreferredDefenderPlayer(aiPlayer);
             boolean isCurse = sa.isCurse();
             if (isCurse && sa.canTarget(opp)) {
                 sa.getTargets().add(opp);
@@ -1211,6 +1213,7 @@ public class ChangeZoneAi extends SpellAbilityAi {
             ComputerUtilCost.setMaxXValue(sa, ai, sa.isTrigger());
         }
         CardCollection list = CardLists.getTargetableCards(game.getCardsIn(origin), sa);
+        targetSpellsOnStack(list, sa);
 
         list = ComputerUtil.filterAITgts(sa, ai, list, true);
 
@@ -1582,12 +1585,35 @@ public class ChangeZoneAi extends SpellAbilityAi {
             }
 
             list.remove(choice);
-            if (sa.canTarget(choice)) {
-                sa.getTargets().add(choice);
+            final GameObject target = spellOrCard(choice);
+            if (sa.canTarget(target)) {
+                sa.getTargets().add(target);
             }
         }
 
         return true;
+    }
+
+    /**
+     * On the stack the target is the spell, as for a human, not its card: a creature card there is not a "Spell" by itself.
+     * The list keeps the cards whose spell can be targeted, and {@link #spellOrCard} gives the target for the one chosen.
+     */
+    private static void targetSpellsOnStack(final CardCollection list, final SpellAbility sa) {
+        if (!sa.getTargetRestrictions().getZone().contains(ZoneType.Stack)) {
+            return;
+        }
+        list.removeIf(c -> c.isInZone(ZoneType.Stack));
+        for (final Card c : sa.getActivatingPlayer().getGame().getCardsIn(ZoneType.Stack)) {
+            final GameObject target = spellOrCard(c);
+            if (target != c && sa.canTarget(target)) {
+                list.add(c);
+            }
+        }
+    }
+
+    private static GameObject spellOrCard(final Card c) {
+        final SpellAbility spell = c.isInZone(ZoneType.Stack) ? c.getGame().getStack().getSpellMatchingHost(c) : null;
+        return spell == null ? c : spell;
     }
 
     /**
@@ -1970,6 +1996,7 @@ public class ChangeZoneAi extends SpellAbilityAi {
         final TargetRestrictions tgt = sa.getTargetRestrictions();
 
         CardCollection list = CardUtil.getValidCardsToTarget(sa);
+        targetSpellsOnStack(list, sa);
 
         if (list.isEmpty()) {
             return false;
@@ -2030,7 +2057,7 @@ public class ChangeZoneAi extends SpellAbilityAi {
             }
 
             list.remove(choice);
-            sa.getTargets().add(choice);
+            sa.getTargets().add(spellOrCard(choice));
         }
 
         return true;
@@ -2128,7 +2155,7 @@ public class ChangeZoneAi extends SpellAbilityAi {
         if (destination == null) {
             return fetchList.isEmpty() ? null : ComputerUtilCard.getBestAI(fetchList);
         }
-        final Card goblin = forge.ai.simulation.GoblinPlan.fetch(decider, sa, fetchList);
+        final Card goblin = GoblinPlan.fetch(decider, sa, fetchList);
         if (goblin != null) {
             return goblin; // Boggart Harbinger for Conspicuous Snoop: Kiki-Jiki, then Sling-Gang Lieutenant
         }
@@ -2172,7 +2199,7 @@ public class ChangeZoneAi extends SpellAbilityAi {
                 Card source = sa.getHostCard();
                 // Cavern Harpy in the Aluren deck: the creature the running loop casts again, or the Harpy itself
                 final Card loopChoice = "Cavern Harpy".equals(source.getName()) && decider == player
-                        ? forge.ai.simulation.AlurenPlan.harpyBounce(decider, fetchList) : null;
+                        ? AlurenPlan.harpyBounce(decider, fetchList) : null;
                 if (loopChoice != null) {
                     return loopChoice;
                 }
@@ -2454,21 +2481,42 @@ public class ChangeZoneAi extends SpellAbilityAi {
     }
 
     private AiAbilityDecision doSacAndUpgradeLogic(final Player ai, final SpellAbility sa) {
-        Card source = sa.getHostCard();
-        PhaseHandler ph = ai.getGame().getPhaseHandler();
-        String logic = sa.getParam("AILogic");
-        boolean sacWorst = logic.contains("SacWorst");
-
-        if (!ph.is(PhaseType.MAIN2)) {
+        if (!ai.getGame().getPhaseHandler().is(PhaseType.MAIN2)) {
             // Should be given a chance to cast other spells as well as to use a previously upgraded creature
             return new AiAbilityDecision(0, AiPlayDecision.WaitForMain2);
         }
 
+        return planSacAndUpgrade(ai, sa) ? new AiAbilityDecision(100, AiPlayDecision.WillPlay)
+                : new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
+    }
+
+    /**
+     * Looks for something to sacrifice that has an upgrade in the library, and if there is one, makes the payment of the
+     * sacrifice cost choose among permanents of that mana value.
+     *
+     * @return false if nothing the AI can sacrifice leads to a card in its library
+     */
+    public static boolean planSacAndUpgrade(final Player ai, final SpellAbility sa) {
+        Card source = sa.getHostCard();
+        String logic = sa.getParam("AILogic");
+        boolean sacWorst = logic.contains("SacWorst");
+
         String definedSac = StringUtils.split(source.getSVar("AIPreference"), "$")[1];
-        String definedGoal = sa.getParam("ChangeType");
+        String definedGoal = sa.getParamOrDefault("ChangeType", sa.getParam("Type")); // Spawning Pod seeks a Type$
+        if (definedGoal == null) {
+            return false;
+        }
         boolean anyCMC = !definedGoal.contains(".cmc");
 
         CardCollection listToSac = CardLists.getValidCards(ai.getCardsIn(ZoneType.Battlefield), definedSac, ai, source, sa);
+        // only what the cost really accepts: "another artifact" is never Repurposing Bay itself
+        if (sa.getPayCosts() != null) {
+            for (final CostPart part : sa.getPayCosts().getCostParts()) {
+                if (part instanceof CostSacrifice && !part.payCostFromSource()) {
+                    listToSac = CardLists.getValidCards(listToSac, part.getType().split(";"), ai, source, sa);
+                }
+            }
+        }
         listToSac.sort(!sacWorst ? CardLists.CmcComparatorInv : CardLists.CmcComparator);
 
         for (Card sacCandidate : listToSac) {
@@ -2499,12 +2547,12 @@ public class ChangeZoneAi extends SpellAbilityAi {
 
             if (!listGoal.isEmpty()) {
                 // make sure we're upgrading sacCMC->goalCMC
-                source.setSVar("AIPreferenceOverride", "Creature.cmcEQ" + sacCMC);
-                return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+                source.setSVar("AIPreferenceOverride", definedSac + (definedSac.contains(".") ? "+" : ".") + "cmcEQ" + sacCMC);
+                return true;
             }
         }
 
-        return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
+        return false;
     }
 
     public AiAbilityDecision doReturnCommanderLogic(SpellAbility sa, Player ai) {

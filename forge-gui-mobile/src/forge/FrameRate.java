@@ -110,9 +110,15 @@ public class FrameRate {
     private void composeDisplay() {
         displayBuilder.setLength(0);
 
+        Runtime runtime = Runtime.getRuntime();
+        long heapUsedMb = (runtime.totalMemory() - runtime.freeMemory()) / (1024 * 1024);
+        long heapMaxMb = runtime.maxMemory() / (1024 * 1024);
+
         displayBuilder.append((int) frameRate).append(" FPS | ")
-            .append(cardsLoaded).append(" cards re/loaded | ")
-            .append(allocT).append(" MB");
+            .append(cardsLoaded).append(" cards | Tex ")
+            .append(allocT).append(" MB | Heap ")
+            .append(heapUsedMb).append('/').append(heapMaxMb).append(" MB | FText ")
+            .append(FSkinFont.getScaledFontCount());
 
         if (gcFlashTimer > 0) {
             displayBuilder.append(" [GC]");

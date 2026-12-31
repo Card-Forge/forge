@@ -5,6 +5,7 @@ import com.badlogic.gdx.graphics.PixmapIO;
 import com.badlogic.gdx.math.Rectangle;
 import com.badlogic.gdx.math.Vector2;
 import forge.Forge;
+import forge.adventure.data.DialogData;
 import io.sentry.Hint;
 import io.sentry.Sentry;
 import org.tinylog.Logger;
@@ -345,6 +346,21 @@ public class SaveFileData extends HashMap<String, byte[]> {
 
         public DecompressibleInputStream(InputStream in) throws IOException {
             super(in);
+            enableResolveObject(true);
+        }
+
+        // POI activation flags were saved as ActionData.QuestFlag[] before they gained an op, so convert them
+        @Override
+        protected Object resolveObject(Object obj) {
+            if (!(obj instanceof DialogData.ActionData.QuestFlag[] legacy))
+                return obj;
+            DialogData.ConditionData.QueryQuestFlag[] flags = new DialogData.ConditionData.QueryQuestFlag[legacy.length];
+            for (int i = 0; i < legacy.length; i++) {
+                flags[i] = new DialogData.ConditionData.QueryQuestFlag();
+                flags[i].key = legacy[i].key;
+                flags[i].val = legacy[i].val;
+            }
+            return flags;
         }
 
         // Rewrites pre-pin stream UIDs to the pinned one, since desktop and Android computed different defaults.

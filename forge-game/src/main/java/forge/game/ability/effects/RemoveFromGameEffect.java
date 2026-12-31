@@ -11,6 +11,5 @@ public class RemoveFromGameEffect extends SpellAbilityEffect {
         for (final Card tgtC : getTargetCards(sa)) {
             tgtC.getGame().getAction().ceaseToExist(tgtC, true);
         }
-
     }
 }

@@ -207,9 +207,6 @@ public class MagicStack /* extends MyObservable */ implements Iterable<SpellAbil
         // Stop infinite loop. E.g. Scalelord Reckoner mirrormatch with only triggering targets is a draw.
         // CR 104.4b the same goes for a mandatory trigger that keeps coming back before the stack clears
         if (game.getStack().size() > 999 || (si == null && isRepeatingTrigger(sp))) {
-            for (Player p : game.getPlayers()) {
-                p.intentionalDraw();
-            }
             game.setGameOver(GameEndReason.Draw);
             return;
         }

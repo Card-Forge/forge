@@ -1,5 +1,7 @@
 package forge.adventure.stage;
 
+import com.badlogic.gdx.graphics.Pixmap;
+import com.badlogic.gdx.graphics.TextureData;
 import com.badlogic.gdx.graphics.g2d.Batch;
 import com.badlogic.gdx.graphics.g2d.Sprite;
 import com.badlogic.gdx.graphics.g2d.TextureRegion;
@@ -14,7 +16,9 @@ import forge.adventure.util.Config;
 import forge.adventure.world.WorldSave;
 import org.apache.commons.lang3.tuple.Pair;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Sprite actor that will render trees and rocks on the over world
@@ -25,8 +29,12 @@ public class MapSprite extends Actor {
     static public int SpriteLayer = 0;
     static private Sprite spriteStar = null;
     static private Sprite spriteMagnifier = null;
+    static private Sprite spriteCleared = null;
+    static private final Map<TextureRegion, Integer> leftEdges = new HashMap<>();
     TextureRegion texture;
     boolean isCaveDungeon, isOldorVisited, isBookmarked;
+    // Looked up on every draw: leaving a floor, a quest reset or a new game can change or replace the changes object
+    private String poiId;
     public MapSprite(Vector2 pos, TextureRegion sprite, PointOfInterest point) {
         // Lazy-initialize shared indicators exactly once
         if (spriteStar == null) {
@@ -35,9 +43,13 @@ public class MapSprite extends Actor {
         if (spriteMagnifier == null) {
             spriteMagnifier = Config.instance().getItemSprite("Magnifier");
         }
+        if (spriteCleared == null) {
+            spriteCleared = Config.instance().getItemSprite("Cleared");
+        }
 
         if (point != null) {
-            PointOfInterestChanges changes = WorldSave.getCurrentSave().getPointOfInterestChanges(point.getID());
+            poiId = point.getID();
+            PointOfInterestChanges changes = WorldSave.getCurrentSave().getPointOfInterestChanges(poiId);
             setBookmarked(changes.isBookmarked(), point);
             isCaveDungeon = point.getData().isDungeon();
             if (point.getData().map != null && point.getID() != null) {
@@ -52,6 +64,27 @@ public class MapSprite extends Actor {
         setPosition(pos.x, pos.y);
         setHeight(texture.getRegionHeight());
         setWidth(texture.getRegionWidth());
+    }
+
+    /** Transparent columns at the left of a region; mage towers have nine, most buildings none. */
+    private static int leftEdge(TextureRegion region) {
+        return leftEdges.computeIfAbsent(region, r -> {
+            TextureData data = r.getTexture().getTextureData();
+            if (!data.isPrepared())
+                data.prepare();
+            Pixmap pixmap = data.consumePixmap();
+            int edge = 0;
+            columns:
+            for (; edge < r.getRegionWidth(); edge++) {
+                for (int y = 0; y < r.getRegionHeight(); y++) {
+                    if ((pixmap.getPixel(r.getRegionX() + edge, r.getRegionY() + y) & 0xff) != 0)
+                        break columns;
+                }
+            }
+            if (data.disposePixmap())
+                pixmap.dispose();
+            return edge;
+        });
     }
 
     public void checkOut() {
@@ -97,7 +130,10 @@ public class MapSprite extends Actor {
             return;
         batch.draw(texture, getX(), getY());
 
-        if (isCaveDungeon && !isOldorVisited && spriteMagnifier != null) {
+        if (poiId != null && spriteCleared != null && WorldSave.getCurrentSave().getPointOfInterestChanges(poiId).isCleared()) {
+            spriteCleared.setPosition(getX() + leftEdge(texture) - 7, getY() + 2);
+            spriteCleared.draw(batch, parentAlpha);
+        } else if (isCaveDungeon && !isOldorVisited && spriteMagnifier != null) {
             spriteMagnifier.setScale(0.7f, 0.7f);
             spriteMagnifier.setPosition(getX() - 7, getY() + 2);
             spriteMagnifier.draw(batch, parentAlpha);

@@ -187,19 +187,12 @@ public abstract class InputBase implements java.io.Serializable, Input {
         }
 
         if (controller.macros() != null) {
-            boolean isRecording = controller.macros().isRecording();
             String pbText = controller.macros().playbackText();
             if (pbText != null) {
                 sb.append("\n");
-                if (isRecording) {
-                    sb.append("Macro Recording -- ");
-                } else {
-                    sb.append("Macro Playback -- ");
-                }
+                sb.append("Macro Playback -- ");
 
                 sb.append(pbText);
-            } else if (isRecording) {
-                sb.append("\n").append("Macro Recording -- ");
             }
         }
 

@@ -55,8 +55,8 @@ public class Config {
     private ObjectMap<PointOfInterestData, Array<Sprite>> poiSprites = new ObjectMap<>();
     private ObjectMap<String, ObjectMap<String, Array<Sprite>>> animatedSprites = new ObjectMap<>();
 
-    private final FolderDeckCatalog preconDeckCatalog = new FolderDeckCatalog("decks/starter/precon/");
-    private final FolderDeckCatalog commanderPreconDeckCatalog = new FolderDeckCatalog("decks/starter/commanderprecon/");
+    private final FolderDeckCatalog preconDeckCatalog = new FolderDeckCatalog("decks/starter/precon/", false);
+    private final FolderDeckCatalog commanderPreconDeckCatalog = new FolderDeckCatalog("decks/starter/commanderprecon/", true);
     private static final StringBuilder stringBuilder = new StringBuilder(256);
     private static final HashMap<String, String> langPathsMap = new HashMap<>(512);
 
@@ -492,17 +492,9 @@ public class Config {
                 }
                 return null;
             case Precon:
-                String preconPath = getPreconDeckPath(index);
-                if (preconPath != null) {
-                    return CardUtil.getDeck(preconPath, false, false, "", false, false);
-                }
-                return null;
+                return getPreconDeck(index);
             case CommanderPrecon:
-                String commanderPreconPath = getCommanderPreconDeckPath(index);
-                if (commanderPreconPath != null) {
-                    return CardUtil.getDeck(commanderPreconPath, false, false, "", false, false);
-                }
-                return null;
+                return getCommanderPreconDeck(index);
         }
         return null;
     }
@@ -601,14 +593,16 @@ public class Config {
 
     private static final class FolderDeckCatalog {
         private final String folderPath;
+        private final boolean addCommanderPrecons;
         private Array<String> setNames;
         private Array<Array<String>> deckNames;
-        private Array<Array<String>> deckPaths;
-        private Array<String> currentPaths;
+        private Array<Array<Supplier<Deck>>> deckLoaders;
+        private Array<Supplier<Deck>> currentLoaders;
         private boolean scanned = false;
 
-        private FolderDeckCatalog(String folderPath) {
+        private FolderDeckCatalog(String folderPath, boolean addCommanderPrecons) {
             this.folderPath = folderPath;
+            this.addCommanderPrecons = addCommanderPrecons;
         }
 
         private void ensureScanned(String prefix, String commonPrefix) {
@@ -633,11 +627,11 @@ public class Config {
             }
 
             File[] dckFiles = dir.listFiles((d, name) -> name.toLowerCase().endsWith(".dck"));
-            if (dckFiles == null || dckFiles.length == 0) {
+            if (dckFiles == null) {
                 return false;
             }
 
-            TreeMap<String, List<String[]>> setMap = new TreeMap<>();
+            TreeMap<String, List<Map.Entry<String, Supplier<Deck>>>> setMap = new TreeMap<>();
             for (File file : dckFiles) {
                 String filename = file.getName();
                 String nameNoExt = filename.substring(0, filename.length() - 4);
@@ -656,43 +650,64 @@ public class Config {
                 stringBuilder.setLength(0);
                 String deckValuePath = stringBuilder.append(folderPath).append(filename).toString();
                 setMap.computeIfAbsent(setDisplayName, k -> new ArrayList<>())
-                    .add(new String[]{deckName, deckValuePath});
+                    .add(new AbstractMap.SimpleImmutableEntry<>(deckName, () -> CardUtil.getDeck(deckValuePath, false, false, "", false, false)));
             }
-            for (List<String[]> decks : setMap.values()) {
-                decks.sort(Comparator.comparing(a -> a[0]));
+            if (addCommanderPrecons) {
+                // official precons come from quest/commanderprecons, the plane folder only adds its own lists
+                for (Deck precon : FModel.getDecks().getCommanderPrecons()) {
+                    String set = precon.getReleaseSet();
+                    if (!Config.instance().isPlaneEdition(set)) {
+                        continue;
+                    }
+                    CardEdition edition = set == null ? null : FModel.getMagicDb().getEditions().get(set);
+                    List<Map.Entry<String, Supplier<Deck>>> decks = setMap.computeIfAbsent(edition == null ? "" : edition.getName(), k -> new ArrayList<>());
+                    String baseName = precon.getName().split(" \\[", 2)[0];
+                    // a plane's own version of a precon replaces the official one
+                    if (decks.stream().noneMatch(d -> d.getKey().equals(baseName))) {
+                        // Textra reads square brackets as markup, and the name carries set and year in brackets
+                        decks.add(new AbstractMap.SimpleImmutableEntry<>(precon.getName().replace("[", "[["), () -> new Deck(precon)));
+                    }
+                }
+            }
+            // a plane folder may hold no files of its own and still offer the shared precons
+            if (setMap.isEmpty()) {
+                return false;
+            }
+            for (List<Map.Entry<String, Supplier<Deck>>> decks : setMap.values()) {
+                decks.sort(Map.Entry.comparingByKey());
             }
 
             setNames = new Array<>();
             deckNames = new Array<>();
-            deckPaths = new Array<>();
+            deckLoaders = new Array<>();
 
             setNames.add("All Editions");
             Array<String> allNames = new Array<>();
-            Array<String> allPaths = new Array<>();
-            for (List<String[]> decks : setMap.values()) {
-                for (String[] deck : decks) {
-                    allNames.add(deck[0]);
-                    allPaths.add(deck[1]);
+            Array<Supplier<Deck>> allLoaders = new Array<>();
+            for (List<Map.Entry<String, Supplier<Deck>>> decks : setMap.values()) {
+                for (Map.Entry<String, Supplier<Deck>> deck : decks) {
+                    allNames.add(deck.getKey());
+                    allLoaders.add(deck.getValue());
                 }
             }
             deckNames.add(allNames);
-            deckPaths.add(allPaths);
+            deckLoaders.add(allLoaders);
 
-            for (Map.Entry<String, List<String[]>> entry : setMap.entrySet()) {
+            for (Map.Entry<String, List<Map.Entry<String, Supplier<Deck>>>> entry : setMap.entrySet()) {
                 if (entry.getKey().isEmpty()) {
                     continue;
                 }
                 setNames.add(entry.getKey());
                 Array<String> names = new Array<>();
-                Array<String> paths = new Array<>();
-                for (String[] deck : entry.getValue()) {
-                    names.add(deck[0]);
-                    paths.add(deck[1]);
+                Array<Supplier<Deck>> loaders = new Array<>();
+                for (Map.Entry<String, Supplier<Deck>> deck : entry.getValue()) {
+                    names.add(deck.getKey());
+                    loaders.add(deck.getValue());
                 }
                 deckNames.add(names);
-                deckPaths.add(paths);
+                deckLoaders.add(loaders);
             }
-            currentPaths = allPaths;
+            currentLoaders = allLoaders;
             return true;
         }
 
@@ -710,27 +725,27 @@ public class Config {
             ensureScanned(prefix, commonPrefix);
             Array<String> result = new Array<>();
             result.add(Forge.getLocalizer().getMessage("lblRandomDeck"));
-            if (deckPaths == null || deckPaths.size == 0) {
+            if (deckLoaders == null || deckLoaders.size == 0) {
                 return result;
             }
-            if (setIndex < 0 || setIndex >= deckPaths.size) {
+            if (setIndex < 0 || setIndex >= deckLoaders.size) {
                 setIndex = 0;
             }
-            currentPaths = deckPaths.get(setIndex);
+            currentLoaders = deckLoaders.get(setIndex);
             result.addAll(deckNames.get(setIndex));
             return result;
         }
 
-        private String getDeckPath(String prefix, String commonPrefix, int deckIndex) {
+        private Deck getDeck(String prefix, String commonPrefix, int deckIndex) {
             ensureScanned(prefix, commonPrefix);
-            if (currentPaths == null || currentPaths.size == 0) {
+            if (currentLoaders == null || currentLoaders.size == 0) {
                 return null;
             }
             if (deckIndex <= 0) {
-                return currentPaths.get(new Random().nextInt(currentPaths.size));
+                return currentLoaders.get(new Random().nextInt(currentLoaders.size)).get();
             }
             int idx = deckIndex - 1;
-            return idx < currentPaths.size ? currentPaths.get(idx) : null;
+            return idx < currentLoaders.size ? currentLoaders.get(idx).get() : null;
         }
     }
 
@@ -747,9 +762,9 @@ public class Config {
         return preconDeckCatalog.filterDecks(prefix, commonPrefix, setIndex);
     }
 
-    /** Resolves deck path from colorId index. Index 0 = random from current filter. */
-    public String getPreconDeckPath(int deckIndex) {
-        return preconDeckCatalog.getDeckPath(prefix, commonPrefix, deckIndex);
+    /** Loads the deck at the colorId index. Index 0 = random from current filter. */
+    public Deck getPreconDeck(int deckIndex) {
+        return preconDeckCatalog.getDeck(prefix, commonPrefix, deckIndex);
     }
 
     public boolean hasCommanderPreconDecks() {
@@ -764,8 +779,8 @@ public class Config {
         return commanderPreconDeckCatalog.filterDecks(prefix, commonPrefix, setIndex);
     }
 
-    public String getCommanderPreconDeckPath(int deckIndex) {
-        return commanderPreconDeckCatalog.getDeckPath(prefix, commonPrefix, deckIndex);
+    public Deck getCommanderPreconDeck(int deckIndex) {
+        return commanderPreconDeckCatalog.getDeck(prefix, commonPrefix, deckIndex);
     }
 
     public void loadResources() {

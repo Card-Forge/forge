@@ -20,7 +20,7 @@ import forge.util.MyRandom;
 import forge.util.storage.IStorage;
 import forge.util.storage.StorageBase;
 
-public class MainWorldEventDuelManager implements QuestEventDuelManagerInterface {
+public class MainWorldEventDuelManager implements IQuestEventDuelManager {
 
     protected final ListMultimap<QuestEventDifficulty, QuestEventDuel> sortedDuels;
     protected final IStorage<QuestEventDuel> allDuels;

@@ -1,6 +1,13 @@
 [metadata]
 Name=Aura of Courage [AFC] [2021]
 Set=AFC
+Description=Stand tall next to Galea and arm your forces with powerful Auras and Equipment. With a paladin's protection on your side, none shall do you harm.
+Image=aura_of_courage.png
+[shop]
+WinsToUnlock=0
+Credits=5000
+MinDifficulty=0
+MaxDifficulty=5
 [commander]
 1 Galea, Kindler of Hope+|AFC
 [main]

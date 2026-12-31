@@ -14,17 +14,26 @@ import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
-/** A chest's loot as cards over the chest, under a title plaque, side by side sideways and stacked upright; a tap takes one. */
+/** A chest's loot as cards over the chest, under a title plaque, side by side sideways and stacked upright; Done takes the selected one. */
 public class RogueChestScreen extends RogueScreen {
     private final String title;
     private final List<LootCard> cards = new ArrayList<>();
+    private final Content content = add(new Content());
     private final List<RogueButton> buttons;
+    private final RogueButton done;
+    private LootCard selected;
 
     RogueChestScreen(Supplier<RogueRun> run, String title, List<ChestEffect> loot, Consumer<ChestEffect> take, List<RogueButton> buttons) {
         super(run);
         this.title = title;
+        done = add(new RogueButton(Localizer.getInstance().getMessage("lblDone"), null, RogueButton.State.MAIN, () -> {
+            if (selected != null) {
+                take.accept(selected.effect);
+            }
+        }));
+        done.setVisible(false);
         for (ChestEffect effect : loot) {
-            cards.add(add(new LootCard(effect, take)));
+            cards.add(content.add(new LootCard(effect)));
         }
         this.buttons = buttons;
         buttons.forEach(this::add);
@@ -37,7 +46,7 @@ public class RogueChestScreen extends RogueScreen {
 
     @Override
     protected List<List<RogueButton>> buttonRows() {
-        return List.of(buttons);
+        return List.of(buttons, List.of(done));
     }
 
     private float titleTop() {
@@ -47,24 +56,8 @@ public class RogueChestScreen extends RogueScreen {
     @Override
     protected void layoutBody(float x, float y, float w, float h) {
         float u = RogueLook.unit();
-        boolean wide = Forge.isLandscapeMode();
-        float gap = 12 * u;
-        int n = cards.size();
         float top = titleTop() + 44 * u;
-        if (!wide) {
-            float bw = Math.min(w - 30 * u, 330 * u);
-            float bh = Math.min(96 * u, (h - top - 6 * u - (n - 1) * gap) / Math.max(1, n));
-            for (int i = 0; i < n; i++) {
-                cards.get(i).setBounds(x + (w - bw) / 2, top + i * (bh + gap), bw, bh);
-            }
-            return;
-        }
-        float cw = Math.min((wide ? 180 : 126) * u, (w - 6 * u - (n - 1) * gap) / Math.max(1, n));
-        float ch = Math.min((wide ? 176 : 200) * u, h - titleTop() - 46 * u);
-        float x0 = x + (w - n * cw - (n - 1) * gap) / 2;
-        for (int i = 0; i < n; i++) {
-            cards.get(i).setBounds(x0 + i * (cw + gap), top, cw, ch);
-        }
+        content.setBounds(x, y + top, w, Math.max(0, h - top - 6 * u));
     }
 
     @Override
@@ -77,15 +70,37 @@ public class RogueChestScreen extends RogueScreen {
         RogueLook.fit(g, title, px + 8 * u, titleTop() + 9 * u, 1.5f, RogueLook.INK, pw - 16 * u, Align.center);
     }
 
-    private static final class LootCard extends FContainer {
+    private class Content extends RogueScrollPane {
+        @Override
+        protected ScrollBounds layoutAndGetScrollBounds(float visibleWidth, float visibleHeight) {
+            float u = RogueLook.unit();
+            float gap = 12 * u;
+            int n = cards.size();
+            if (!Forge.isLandscapeMode()) {
+                float bw = Math.min(visibleWidth - 30 * u, 330 * u);
+                float bh = 96 * u;
+                for (int i = 0; i < n; i++) {
+                    cards.get(i).setBounds((visibleWidth - bw) / 2, i * (bh + gap), bw, bh);
+                }
+                return new ScrollBounds(visibleWidth, Math.max(0, n * (bh + gap) - gap));
+            }
+            float cw = Math.min(180 * u, (visibleWidth - 6 * u - (n - 1) * gap) / Math.max(1, n));
+            float ch = Math.min(176 * u, visibleHeight);
+            float x0 = (visibleWidth - n * cw - (n - 1) * gap) / 2;
+            for (int i = 0; i < n; i++) {
+                cards.get(i).setBounds(x0 + i * (cw + gap), 0, cw, ch);
+            }
+            return new ScrollBounds(visibleWidth, ch);
+        }
+    }
+
+    private final class LootCard extends FContainer {
         private final ChestEffect effect;
-        private final Consumer<ChestEffect> take;
         private final RogueText text;
         private final String kind;
 
-        LootCard(ChestEffect effect, Consumer<ChestEffect> take) {
+        LootCard(ChestEffect effect) {
             this.effect = effect;
-            this.take = take;
             Localizer localizer = Localizer.getInstance();
             kind = localizer.getMessage(effect.getEffectType() == EffectType.ONESHOT ? "lblRogueLoot" : "lblRogueTrait");
             text = add(new RogueText(effect.getRawDescription(), effect.getEffectCardReference(), 1, RogueLook.INK));
@@ -119,7 +134,8 @@ public class RogueChestScreen extends RogueScreen {
 
         @Override
         public boolean tap(float x, float y, int count) {
-            take.accept(effect);
+            selected = this;
+            done.setVisible(true);
             return true;
         }
 
@@ -136,6 +152,10 @@ public class RogueChestScreen extends RogueScreen {
                 RogueLook.skin(g, FSkinImage.QUEST_COINSTACK, cx - 13 * u, cy - 13 * u, 26 * u);
             } else {
                 RogueLook.building(g, 432, 272, 16, 16, cx - 13 * u, cy - 13 * u, 26 * u, 26 * u, 1);
+            }
+            if (selected == this) {
+                g.fillCircle(RogueLook.PALE, cx + 15 * u, cy + 15 * u, 9 * u);
+                RogueLook.item(g, "OK", cx + 7.5f * u, cy + 7.5f * u, 15 * u);
             }
             int align = row() ? Align.left : Align.center;
             RogueLook.wrap(g, effect.getDisplayName(), textLeft(), nameTop(), w - textLeft() - 10 * u, 1.25f, RogueLook.DEEP, align);

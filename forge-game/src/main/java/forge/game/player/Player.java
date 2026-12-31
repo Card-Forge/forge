@@ -557,7 +557,7 @@ public class Player extends GameEntity implements Comparable<Player> {
         view.updateLife(this);
         shareLifeWithTeam();
         if (manaBurn) {
-            game.fireEvent(new GameEventManaBurn(PlayerView.get(this), true, toLose));
+            game.fireEvent(new GameEventManaBurn(PlayerView.get(this), toLose));
         } else {
             game.fireEvent(new GameEventPlayerLivesChanged(this, oldLife, life));
         }
@@ -1683,6 +1683,7 @@ public class Player extends GameEntity implements Comparable<Player> {
         Collections.shuffle(list, MyRandom.getRandom());
 
         getZone(ZoneType.Library).setCards(getController().cheatShuffle(list));
+        knownTopCard = null;
 
         // Always Run triggers (701.20e)
         final Map<AbilityKey, Object> runParams = AbilityKey.mapFromPlayer(this);
@@ -2821,6 +2822,27 @@ public class Player extends GameEntity implements Comparable<Player> {
         return commanders;
     }
 
+    /** A card revealed and then left on top of this library. Shuffling ends the knowledge of where it is. */
+    private Card knownTopCard;
+
+    public void setKnownTopCard(final Card c) {
+        knownTopCard = c;
+    }
+
+    public Card getKnownTopCard() {
+        return knownTopCard;
+    }
+
+    /** Whether that card is still the top card. A card that changes zones is a new object. */
+    public boolean isKnownTopCardStillOnTop() {
+        final CardCollectionView library = getCardsIn(ZoneType.Library);
+        return knownTopCard != null && !library.isEmpty() && library.get(0) == knownTopCard;
+    }
+
+    public void copyKnownTopCardToSnapshot(Player toPlayer, Function<Card, Card> mapper) {
+        toPlayer.knownTopCard = isKnownTopCardStillOnTop() ? mapper.apply(knownTopCard) : null;
+    }
+
     public void copyCommandersToSnapshot(Player toPlayer, Function<Card, Card> mapper) {
         //Seems like the rest of the logic for copying players should be in this class too.
         //For now, doing this here can retain the links between commander effects and commanders.
@@ -3411,6 +3433,9 @@ public class Player extends GameEntity implements Comparable<Player> {
 
         String trigger = "Mode$ PlanarDice | Result$ Planeswalk | TriggerZones$ Command | ValidPlayer$ You | Secondary$ True | " +
                 "TriggerDescription$ Whenever you roll the Planeswalker symbol on the planar die, planeswalk.";
+        if (game.getRules().getGameType() == GameType.RogueCommander) {
+            trigger += " | Static$ True";
+        }
         String rolledWalk = "DB$ Planeswalk | Cause$ PlanarDie";
         Trigger planesWalkTrigger = TriggerHandler.parseTrigger(trigger, eff, true);
         planesWalkTrigger.setOverridingAbility(AbilityFactory.getAbility(rolledWalk, eff));

@@ -52,7 +52,7 @@ public class RogueCodexScreen extends RogueScreen {
     private float slide;
     private final Pane side;
     private final Pane main;
-    private final RogueButton back;
+    private final List<RogueButton> tabs;
     private final List<RogueButton> pageTabs = new ArrayList<>();
 
     public RogueCodexScreen() {
@@ -60,7 +60,7 @@ public class RogueCodexScreen extends RogueScreen {
         Localizer localizer = Localizer.getInstance();
         side = add(new Pane());
         main = add(new Pane());
-        back = add(new RogueButton(localizer.getMessage("lblBack"), null, RogueButton.State.NORMAL, this::goBack));
+        tabs = RogueHomeTabs.add(this, RogueHomeTabs.CODEX);
         String[] names = {localizer.getMessage("lblRogueGlobalStats"), localizer.getMessage("lblCommanders"),
             localizer.getMessage("lblRoguePlanebounds"), localizer.getMessage("lblRogueTraits"), localizer.getMessage("lblRogueJournal")};
         for (Page p : Page.values()) {
@@ -89,15 +89,6 @@ public class RogueCodexScreen extends RogueScreen {
                 slide = side * getWidth() * (1 - Interpolation.pow3Out.apply(t));
                 revalidate();
             }, null);
-        }
-    }
-
-    private void goBack() {
-        if (detail && !Forge.isLandscapeMode()) {
-            detail = false;
-            build();
-        } else {
-            Forge.back();
         }
     }
 
@@ -475,15 +466,12 @@ public class RogueCodexScreen extends RogueScreen {
 
     @Override
     protected List<List<RogueButton>> buttonRows() {
-        return List.of(pageTabs, List.of(back));
+        return List.of(pageTabs, tabs);
     }
 
     @Override
-    protected List<RogueButton> wideRow() {
-        List<RogueButton> row = new ArrayList<>();
-        row.add(back);
-        row.addAll(pageTabs);
-        return row;
+    protected boolean stackButtonsInLandscape() {
+        return true;
     }
 
     private float sideWidth() {

@@ -118,7 +118,7 @@ public class NodePlanebound extends RoguePathNode {
 
     // Convenience methods for rewards
     public int getGoldReward() {
-        return getPlaneboundType().getGoldReward();
+        return getPlaneboundType().getGoldReward() + wrathfulCount + 2 * cursedCount;
     }
 
     public int getEchoReward() {

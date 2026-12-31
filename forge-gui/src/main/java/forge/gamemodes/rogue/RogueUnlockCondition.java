@@ -51,7 +51,7 @@ public class RogueUnlockCondition {
 
     /** A commander without a condition is always unlocked, and dev mode can unlock them all. */
     public static boolean isUnlocked(RogueUnlockCondition condition) {
-        return RogueMetaProgress.getInstance().isDevUnlockAll() || condition == null || condition.evaluate();
+        return RogueMetaProgress.getInstance().isDevUnlockAllCommanders() || condition == null || condition.evaluate();
     }
 
     /**

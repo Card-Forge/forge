@@ -1768,7 +1768,7 @@ public class DeckRecognizerTest extends CardMockTestCase {
         DeckRecognizer recognizer = new DeckRecognizer();
         // Setting Fantasy Constructed Game Format: Urza's Block Format
         List<String> allowedSets = Arrays.asList("USG", "ULG", "UDS", "PUDS", "PULG", "PUSG");
-        recognizer.setGameFormatConstraint(allowedSets, null, null);
+        recognizer.setGameFormatConstraint(allowedSets, null, null, null);
 
         String lineRequest = "2x Counterspell ICE";
         Token cardToken = recognizer.recogniseCardToken(lineRequest, null);
@@ -1827,15 +1827,16 @@ public class DeckRecognizerTest extends CardMockTestCase {
                 ","));
         List<String> restrictedList = null;
 
-        recognizer.setGameFormatConstraint(allowedPioneerSets, bannedList, restrictedList);
+        recognizer.setGameFormatConstraint(allowedPioneerSets, bannedList, restrictedList, null);
 
         String cardRequest = "4 ONS Bloodstained Mire";
         Token cardToken = recognizer.recogniseCardToken(cardRequest, null);
         assertNotNull(cardToken);
-        assertEquals(cardToken.getType(), TokenType.CARD_FROM_NOT_ALLOWED_SET);
+        assertEquals(cardToken.getType(), TokenType.LIMITED_CARD);
+        assertEquals(cardToken.getLimitedCardType(), DeckRecognizer.LimitedCardType.BANNED);
         assertNotNull(cardToken.getCard());
         assertEquals(cardToken.getQuantity(), 4);
-        assertNull(cardToken.getTokenSection());
+        assertEquals(cardToken.getTokenSection(), DeckSection.Main);
         assertEquals(cardToken.getCard().getName(), "Bloodstained Mire");
         assertEquals(cardToken.getCard().getEdition(), "ONS");
         assertEquals(cardToken.getText(), "Bloodstained Mire [ONS] #313");
@@ -1873,7 +1874,7 @@ public class DeckRecognizerTest extends CardMockTestCase {
                 ";"));
         restrictedCards = restrictedCards.stream().map(String::trim).collect(Collectors.toList());
 
-        recognizer.setGameFormatConstraint(allowedSetCodes, bannedCards, restrictedCards);
+        recognizer.setGameFormatConstraint(allowedSetCodes, bannedCards, restrictedCards, null);
 
         assertEquals(StaticData.instance().getCardArtPreference(), CardDb.CardArtPreference.LATEST_ART_ALL_EDITIONS);
 
@@ -1912,7 +1913,7 @@ public class DeckRecognizerTest extends CardMockTestCase {
         assertEquals(StaticData.instance().getCardArtPreference(), CardDb.CardArtPreference.LATEST_ART_ALL_EDITIONS);
 
         // == RESTRICTED CARDS ONLY
-        recognizer.setGameFormatConstraint(null, null, restrictedCards);
+        recognizer.setGameFormatConstraint(null, null, restrictedCards, null);
 
         String cardRequest = "Viashino Sandstalker";
         Token cardToken = recognizer.recogniseCardToken(cardRequest, null);
@@ -1950,7 +1951,7 @@ public class DeckRecognizerTest extends CardMockTestCase {
         assertTrue(cardToken.cardRequestHasNoCode());
 
         // == ALLOWED SETS ONLY
-        recognizer.setGameFormatConstraint(allowedSetCodes, null, null);
+        recognizer.setGameFormatConstraint(allowedSetCodes, null, null, null);
 
         cardRequest = "4x Viashino Sandstalker";
         cardToken = recognizer.recogniseCardToken(cardRequest, null);
@@ -1964,7 +1965,7 @@ public class DeckRecognizerTest extends CardMockTestCase {
         assertTrue(cardToken.cardRequestHasNoCode());
 
         // == BANNED CARDS ONLY
-        recognizer.setGameFormatConstraint(null, bannedCards, null);
+        recognizer.setGameFormatConstraint(null, bannedCards, null, null);
 
         cardRequest = "4x Viashino Sandstalker";
         cardToken = recognizer.recogniseCardToken(cardRequest, null);
@@ -1991,7 +1992,7 @@ public class DeckRecognizerTest extends CardMockTestCase {
         assertTrue(cardToken.cardRequestHasNoCode());
 
         // ALLOWED SET CODES AND RESTRICTED
-        recognizer.setGameFormatConstraint(allowedSetCodes, null, restrictedCards);
+        recognizer.setGameFormatConstraint(allowedSetCodes, null, restrictedCards, null);
 
         cardRequest = "4x Viashino Sandstalker";
         cardToken = recognizer.recogniseCardToken(cardRequest, null);
@@ -2032,7 +2033,7 @@ public class DeckRecognizerTest extends CardMockTestCase {
         recognizer.setDateConstraint(2000, 0); // Jan 2000
         // Setting Fantasy Constructed Game Format: Urza's Block Format (no promo)
         List<String> allowedSets = Arrays.asList("USG", "ULG", "UDS");
-        recognizer.setGameFormatConstraint(allowedSets, null, null);
+        recognizer.setGameFormatConstraint(allowedSets, null, null, null);
 
         lineRequest = "2x Lightning Dragon|USG";
         cardToken = recognizer.recogniseCardToken(lineRequest, null);
@@ -2079,7 +2080,7 @@ public class DeckRecognizerTest extends CardMockTestCase {
         // Now relaxing date constraint but removing USG from allowed sets
         // VMA release date: 2014-06-16
         recognizer.setDateConstraint(2015, 0); // This will match VMA
-        recognizer.setGameFormatConstraint(Arrays.asList("ULG", "UDS"), null, null);
+        recognizer.setGameFormatConstraint(Arrays.asList("ULG", "UDS"), null, null, null);
 
         lineRequest = "2x Lightning Dragon|USG";
         cardToken = recognizer.recogniseCardToken(lineRequest, null);
@@ -2097,10 +2098,27 @@ public class DeckRecognizerTest extends CardMockTestCase {
         assertNotNull(cardToken.getCard());
         assertTrue(cardToken.cardRequestHasNoCode());
 
+        // Additional cards are legal whatever set they come from
+        recognizer.setGameFormatConstraint(Arrays.asList("ULG", "UDS"), null, null,
+                Collections.singletonList("Lightning Dragon"));
+        lineRequest = "2x Lightning Dragon|USG";
+        cardToken = recognizer.recogniseCardToken(lineRequest, null);
+        assertNotNull(cardToken);
+        assertEquals(cardToken.getType(), TokenType.LEGAL_CARD);
+        assertEquals(cardToken.getCard().getEdition(), "USG");
+
+        // A printing from a not-allowed set is legal when the card was printed in an allowed set
+        recognizer.setGameFormatConstraint(Collections.singletonList("VMA"), null, null, null);
+        lineRequest = "2x Lightning Dragon|USG";
+        cardToken = recognizer.recogniseCardToken(lineRequest, null);
+        assertNotNull(cardToken);
+        assertEquals(cardToken.getType(), TokenType.LEGAL_CARD);
+        assertEquals(cardToken.getCard().getEdition(), "USG");
+
         // Now relaxing date constraint but removing USG from allowed sets
         // VMA release date: 2014-06-16
         recognizer.setDateConstraint(2015, 0); // This will match VMA
-        recognizer.setGameFormatConstraint(Arrays.asList("VMA", "ULG", "UDS"), null, null);
+        recognizer.setGameFormatConstraint(Arrays.asList("VMA", "ULG", "UDS"), null, null, null);
         lineRequest = "2x Lightning Dragon";
         cardToken = recognizer.recogniseCardToken(lineRequest, null);
         assertNotNull(cardToken);
@@ -2192,7 +2210,7 @@ public class DeckRecognizerTest extends CardMockTestCase {
         assertEquals(releaseDateOf(tc.getEdition()), latestPrintingDateOf("Flash"));
         assertTrue(cardToken.cardRequestHasNoCode());
 
-        recognizer.setGameFormatConstraint(Arrays.asList("MIR", "VIS", "WTH"), null, null);
+        recognizer.setGameFormatConstraint(Arrays.asList("MIR", "VIS", "WTH"), null, null, null);
         recognizer.setDeckFormatConstraint(DeckFormat.TinyLeaders);
 
         cardToken = recognizer.recogniseCardToken(lineRequest, null);
@@ -2242,7 +2260,7 @@ public class DeckRecognizerTest extends CardMockTestCase {
         lineRequest = "Incinerate|ICE";
         cardToken = recognizer.recogniseCardToken(lineRequest, null);
         assertNotNull(cardToken);
-        assertEquals(cardToken.getType(), TokenType.CARD_FROM_NOT_ALLOWED_SET); // violating Game format
+        assertEquals(cardToken.getType(), TokenType.LEGAL_CARD); // also printed in an allowed set
         assertEquals(cardToken.getQuantity(), 1);
         assertNotNull(cardToken.getCard());
         assertEquals(cardToken.getText(), "Incinerate [ICE] #194");
@@ -2271,7 +2289,7 @@ public class DeckRecognizerTest extends CardMockTestCase {
         assertEquals(releaseDateOf(tc.getEdition()), latestPrintingDateOf("Flash"));
         assertTrue(cardToken.cardRequestHasNoCode());
 
-        recognizer.setGameFormatConstraint(Arrays.asList("MIR", "VIS", "WTH"), null, null);
+        recognizer.setGameFormatConstraint(Arrays.asList("MIR", "VIS", "WTH"), null, null, null);
         recognizer.setDeckFormatConstraint(DeckFormat.TinyLeaders);
         recognizer.setDateConstraint(1999, 2); // March '99
 
@@ -2300,7 +2318,7 @@ public class DeckRecognizerTest extends CardMockTestCase {
         lineRequest = "Buried Alive|UMA";
         cardToken = recognizer.recogniseCardToken(lineRequest, null);
         assertNotNull(cardToken);
-        assertEquals(cardToken.getType(), TokenType.CARD_FROM_NOT_ALLOWED_SET); // illegal in game format
+        assertEquals(cardToken.getType(), TokenType.CARD_FROM_INVALID_SET); // UMA is after the date constraint
         assertNotNull(cardToken.getCard());
         assertEquals(cardToken.getText(), "Buried Alive [UMA] #88"); // within set constraints
         assertFalse(cardToken.cardRequestHasNoCode());
@@ -2676,7 +2694,7 @@ public class DeckRecognizerTest extends CardMockTestCase {
     @Test
     void testDeckSectionTokenValidationAlsoAppliesToNonLegalCards() {
         DeckRecognizer recognizer = new DeckRecognizer();
-        recognizer.setGameFormatConstraint(null, Collections.singletonList("Incinerate"), null);
+        recognizer.setGameFormatConstraint(null, Collections.singletonList("Incinerate"), null, null);
 
         String cardRequest = "CM: 4x Incinerate"; // Incinerate in Commander Section
         Token cardToken = recognizer.recogniseCardToken(cardRequest, null);
@@ -2865,7 +2883,7 @@ public class DeckRecognizerTest extends CardMockTestCase {
         assertEquals(StaticData.instance().getCardArtPreference(), CardDb.CardArtPreference.LATEST_ART_ALL_EDITIONS);
 
         // == RESTRICTED CARD
-        recognizer.setGameFormatConstraint(allowedSetCodes, bannedCards, restrictedCards);
+        recognizer.setGameFormatConstraint(allowedSetCodes, bannedCards, restrictedCards, null);
 
         String cardRequest = "2x Viashino Sandstalker";
         Token cardToken = recognizer.recogniseCardToken(cardRequest, null);
@@ -3014,9 +3032,9 @@ public class DeckRecognizerTest extends CardMockTestCase {
 
         // Card from not-allowed set
         recognizer = new DeckRecognizer();
-        recognizer.setGameFormatConstraint(Arrays.asList("MIR", "VIS"), null, null);
+        recognizer.setGameFormatConstraint(Arrays.asList("MIR", "VIS"), null, null, null);
 
-        line = "Viashino Sandstalker|PLST";
+        line = "Lightning Dragon|USG";
         lineToken = recognizer.recognizeLine(line, null);
         assertNotNull(lineToken);
         assertEquals(lineToken.getType(), TokenType.CARD_FROM_NOT_ALLOWED_SET);
@@ -3469,6 +3487,49 @@ public class DeckRecognizerTest extends CardMockTestCase {
 
         Token unsupportedCard = parsedTokens.get(2);
         assertEquals(unsupportedCard.getType(), TokenType.UNSUPPORTED_CARD);
+    }
+
+    @Test
+    void testBlankLineClosesInferredCommanderSection() {
+        DeckRecognizer recognizer = new DeckRecognizer();
+        recognizer.setAllowedDeckSections(Arrays.asList(DeckSection.Main, DeckSection.Commander));
+
+        String[] cardList = new String[] { "1 Anowon, the Ruin Thief", // no header: inferred Commander
+                "", // blank line ends the inferred Commander section
+                "1 Sliver Overlord", // commander candidate, but belongs to Main
+                "4x Incinerate|ICE",
+        };
+
+        List<Token> parsedTokens = recognizer.parseCardList(cardList);
+        assertEquals(parsedTokens.size(), 5);
+
+        assertTrue(parsedTokens.get(0).isDeckSection());
+        assertEquals(parsedTokens.get(0).getText(), DeckSection.Commander.name());
+        assertEquals(parsedTokens.get(1).getCard().getName(), "Anowon, the Ruin Thief");
+        assertEquals(parsedTokens.get(1).getTokenSection(), DeckSection.Commander);
+
+        assertTrue(parsedTokens.get(2).isDeckSection());
+        assertEquals(parsedTokens.get(2).getText(), DeckSection.Main.name());
+        assertEquals(parsedTokens.get(3).getCard().getName(), "Sliver Overlord");
+        assertEquals(parsedTokens.get(3).getTokenSection(), DeckSection.Main);
+        assertEquals(parsedTokens.get(4).getTokenSection(), DeckSection.Main);
+    }
+
+    @Test
+    void testBlankLineDoesNotCloseExplicitCommanderSection() {
+        DeckRecognizer recognizer = new DeckRecognizer();
+        recognizer.setAllowedDeckSections(Arrays.asList(DeckSection.Main, DeckSection.Commander));
+
+        String[] cardList = new String[] { "Commander",
+                "1 Anowon, the Ruin Thief",
+                "",
+                "1 Sliver Overlord", // explicit header still in effect
+        };
+
+        List<Token> parsedTokens = recognizer.parseCardList(cardList);
+        assertEquals(parsedTokens.size(), 3);
+        assertEquals(parsedTokens.get(2).getCard().getName(), "Sliver Overlord");
+        assertEquals(parsedTokens.get(2).getTokenSection(), DeckSection.Commander);
     }
 
 }

@@ -68,11 +68,14 @@ import forge.game.zone.ZoneType;
 import forge.util.IHasForgeLog;
 import forge.gamemodes.match.DrawOfferMessage;
 import forge.gamemodes.match.Selection;
+import forge.gamemodes.match.YieldController;
 import forge.gamemodes.match.YieldMarker;
+import forge.gamemodes.match.YieldUpdate;
 import forge.gamemodes.net.NetworkGuiGame;
 import forge.gamemodes.net.client.FGameClient;
 import forge.interfaces.IGameController;
 import forge.interfaces.IMacroSystem;
+import forge.gui.DualCardBox;
 import forge.gui.FNetOverlay;
 import forge.gui.FThreads;
 import forge.gui.GuiBase;
@@ -167,6 +170,9 @@ public final class CMatchUI
 
     private FCollectionView<PlayerView> sortedPlayers;
     private final Map<String, String> avatarImages = new HashMap<>();
+    // Hand views are rebuilt whenever the match screen is shown again, so the dragged order lives here
+    private final Map<PlayerView, List<CardView>> handOrders = new HashMap<>();
+    private int handOrdersGameId = -1;
     private boolean allHands;
     private boolean showOverlay = true;
     private JPopupMenu openAbilityMenu;
@@ -229,6 +235,11 @@ public final class CMatchUI
         super.setGameView(gameView0);
         gameView0 = getGameView(); //ensure updated game view used for below logic
         if (gameView0 == null) { return; }
+        // Card ids restart with each game
+        if (gameView0.getId() != handOrdersGameId) {
+            handOrders.clear();
+            handOrdersGameId = gameView0.getId();
+        }
 
         cDetailPicture.setGameView(gameView0);
         screen.setTabCaption(gameView0.getTitle());
@@ -333,7 +344,7 @@ public final class CMatchUI
     @Override
     protected void updateCurrentPlayer(final PlayerView player) {
         // Update toggle buttons in dev mode panel
-        getCDev().update();
+        FThreads.invokeInEdtNowOrLater(() -> getCDev().update());
     }
 
     public CDev getCDev() {
@@ -453,6 +464,10 @@ public final class CMatchUI
         screen.setCloseButtonTooltip(getConcedeCaption() + " Game");
     }
 
+    public List<CardView> getHandOrder(final PlayerView player) {
+        return handOrders.computeIfAbsent(player, p -> new ArrayList<>());
+    }
+
     private void initHandViews() {
         final List<VHand> hands = new ArrayList<>();
         final Iterable<PlayerView> localPlayers = getLocalPlayers();
@@ -546,14 +561,17 @@ public final class CMatchUI
         cCombat.update();
 
         // Combat pairings changed — rebuild layout so grouping reflects them
-        if (!"default".equals(FModel.getPreferences().getPref(FPref.UI_GROUP_PERMANENTS))
-                || FModel.getPreferences().getPrefBoolean(FPref.UI_SEPARATE_COMBAT_STACKS)) {
-            FThreads.invokeInEdtNowOrLater(() -> {
-                for (final VField f : getFieldViews()) {
+        final boolean regroup = !"default".equals(FModel.getPreferences().getPref(FPref.UI_GROUP_PERMANENTS))
+                || FModel.getPreferences().getPrefBoolean(FPref.UI_SEPARATE_COMBAT_STACKS);
+        FThreads.invokeInEdtNowOrLater(() -> {
+            for (final VField f : getFieldViews()) {
+                if (regroup) {
                     f.getTabletop().doLayout();
+                } else {
+                    f.getTabletop().repaint(); // attack and block icons are painted from the card's combat state
                 }
-            });
-        }
+            }
+        });
     }
 
     @Override
@@ -847,6 +865,26 @@ public final class CMatchUI
         cLog.getView().refreshDisplay();
     }
 
+    @Override
+    public void applyYieldUpdate(final YieldUpdate update) {
+        super.applyYieldUpdate(update);
+        if (update instanceof YieldUpdate.IgnoreForAutoPass) {
+            FThreads.invokeInEdtNowOrLater(this::repaintCardOverlays);
+        }
+    }
+
+    /** Toggles the card the detail panel shows, which is the last card under the mouse. */
+    public void toggleIgnoreForAutoPass() {
+        final CardView card = cDetailPicture.getCurrentCard();
+        final IGameController controller = getGameController();
+        if (card == null || controller == null || !YieldController.coversForAutoPass(getCurrentPlayer(), card)) {
+            return;
+        }
+        final boolean ignored = controller.getYieldController().isIgnoredForAutoPass(card.getId());
+        controller.sendYieldUpdate(new YieldUpdate.IgnoreForAutoPass(card.getId(), !ignored));
+        repaintCardOverlays();
+    }
+
     public void repaintCardOverlays() {
         final List<CardPanel> panels = getVisibleCardPanels();
         for (final CardPanel panel : panels) {
@@ -907,10 +945,10 @@ public final class CMatchUI
     public void updateButtons(final PlayerView owner, final String label1, final String label2, final boolean enable1, final boolean enable2, final boolean focus1) {
         final FButton btn1 = view.getBtnOK(), btn2 = view.getBtnCancel();
         final boolean macroReplaying = getGameController() != null && getGameController().macros().isReplaying();
-        final boolean actualEnable1 = macroReplaying ? false : enable1;
+        final boolean actualEnable1 = macroReplaying ? true : enable1;
         final boolean actualEnable2 = macroReplaying ? true : enable2;
         final boolean actualFocus1 = macroReplaying ? false : focus1;
-        btn1.setText(macroReplaying ? "" : label1);
+        btn1.setText(macroReplaying ? Localizer.getInstance().getMessage(getGameController().macros().isPaused() ? "lblMacroNextStepButton" : "lblMacroPause") : label1);
         btn2.setText(macroReplaying ? Localizer.getInstance().getMessage("lblCancel") : label2);
 
         final FButton toFocus = actualEnable1 && actualFocus1 ? btn1 : (actualEnable2 ? btn2 : null);
@@ -1001,14 +1039,8 @@ public final class CMatchUI
         updateZones(zones);
     }
 
-    @Override
     public void disableOverlay() {
         showOverlay = false;
-    }
-
-    @Override
-    public void enableOverlay() {
-        showOverlay = true;
     }
 
     @Override
@@ -1371,7 +1403,36 @@ public final class CMatchUI
     @Override
     public <T> OrderResult<T> order(final String title, final String top, final int remainingObjectsMin, final int remainingObjectsMax,
             final List<T> sourceChoices, final List<T> destChoices, final CardView referenceCard, final boolean sideboardingMode, final boolean showRememberCheckbox) {
+        if (canUseDualCardBox(sourceChoices, destChoices, sideboardingMode)) {
+            @SuppressWarnings("unchecked")
+            List<CardView> source = (List<CardView>) sourceChoices;
+            @SuppressWarnings("unchecked")
+            List<CardView> dest = (List<CardView>) destChoices;
+            @SuppressWarnings("unchecked")
+            List<T> result = (List<T>) DualCardBox.show(this, title, top,
+                    remainingObjectsMin, remainingObjectsMax, source, dest, referenceCard);
+            return new OrderResult<>(result, false);
+        }
         return GuiChoose.order(title, top, remainingObjectsMin, remainingObjectsMax, sourceChoices, destChoices, referenceCard, sideboardingMode, showRememberCheckbox, this);
+    }
+
+    private static final int DUAL_CARD_BOX_MAX_TOTAL = 9;
+
+    private boolean canUseDualCardBox(final List<?> sourceChoices, final List<?> destChoices, final boolean sideboardingMode) {
+        if (sideboardingMode) return false;
+        if (!FModel.getPreferences().getPrefBoolean(FPref.UI_SELECT_FROM_CARD_DISPLAYS)) return false;
+        final int total = (sourceChoices != null ? sourceChoices.size() : 0)
+                + (destChoices != null ? destChoices.size() : 0);
+        if (total > DUAL_CARD_BOX_MAX_TOTAL) return false;
+        return allCardViews(sourceChoices) && allCardViews(destChoices);
+    }
+
+    private static boolean allCardViews(final List<?> list) {
+        if (list == null) return true;
+        for (Object o : list) {
+            if (!(o instanceof CardView)) return false;
+        }
+        return true;
     }
 
     @Override
@@ -1400,7 +1461,7 @@ public final class CMatchUI
 
     @Override
     public List<CardView> manipulateCardList(final String title, final Iterable<CardView> cards, final Iterable<CardView> manipulable, final ZoneType secondPile) {
-        return GuiChoose.manipulateCardList(this, title, cards, manipulable, secondPile);
+        return DualCardBox.arrange(this, title, cards, manipulable, secondPile);
     }
 
     @Override
@@ -1487,6 +1548,13 @@ public final class CMatchUI
     @Override
     public void message(final String message, final String title) {
         SOptionPane.showMessageDialog(message, title);
+    }
+
+    @Override
+    public boolean showPlanarDiceResult(final CardView source, final String message, final String title) {
+        final int timeout = FModel.getPreferences().getPrefBoolean(FPref.UI_AUTO_CLOSE_PLANAR_DICE_RESULT)
+                ? PLANAR_DICE_RESULT_TIMEOUT_MS : 0;
+        return FOptionPane.showTimedMessageDialog(message, title, timeout);
     }
 
     @Override

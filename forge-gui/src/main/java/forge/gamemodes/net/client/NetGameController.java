@@ -135,11 +135,6 @@ public class NetGameController implements IGameController {
     }
 
     @Override
-    public void reorderHand(final CardView card, final int index) {
-        send(ProtocolMethod.reorderHand, card, index);
-    }
-
-    @Override
     public void requestResync() {
         send(ProtocolMethod.requestResync);
     }
@@ -214,16 +209,6 @@ public class NetGameController implements IGameController {
         }
 
         @Override
-        public void setRememberedActions() {
-            send(ProtocolMethod.setRememberedActions);
-        }
-
-        @Override
-        public void nextRememberedAction() {
-            send(ProtocolMethod.nextRememberedAction);
-        }
-
-        @Override
         public void repeatRememberedActions() {
             send(ProtocolMethod.repeatRememberedActions);
         }
@@ -234,10 +219,10 @@ public class NetGameController implements IGameController {
         }
 
         @Override
-        public boolean isRecording() { return state.recording(); }
+        public boolean isReplaying() { return state.replaying(); }
 
         @Override
-        public boolean isReplaying() { return state.replaying(); }
+        public boolean isPaused() { return state.paused(); }
 
         @Override
         public boolean hasRememberedActions() { return state.hasActions(); }

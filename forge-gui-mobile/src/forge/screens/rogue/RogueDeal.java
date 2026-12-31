@@ -4,6 +4,8 @@ import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.math.Interpolation;
 import forge.Graphics;
 import forge.item.PaperCard;
+import forge.sound.SoundEffectType;
+import forge.sound.SoundSystem;
 
 /** Cards dealt face down from below and turned over, one after another. A rare card drops in from above onto a halo. */
 final class RogueDeal {
@@ -15,15 +17,24 @@ final class RogueDeal {
 
     private final float step;
     private final float total;
+    private final boolean playRevealSound;
     private float time = Float.MAX_VALUE;
 
-    RogueDeal(int count) {
+    RogueDeal(int count, boolean playRevealSound) {
+        this.playRevealSound = count > 0 && playRevealSound;
         step = Math.min(0.1f, 1.1f / Math.max(1, count));
         total = MOVE + TURN + HALO + step * count;
     }
 
     void start() {
-        RogueMotion.play(total, t -> time = t * total, null);
+        RogueMotion.play(total, t -> {
+            float previous = time;
+            time = t * total;
+            // Screen changes can jump straight to the end of the animation.
+            if (playRevealSound && previous < MOVE && time >= MOVE && t < 1f) {
+                SoundSystem.instance.play(SoundEffectType.FlipCard, SoundEffectType.FlipCard.isSynced());
+            }
+        }, null);
     }
 
     boolean arrived(int i) {

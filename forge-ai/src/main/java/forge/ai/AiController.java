@@ -55,6 +55,8 @@ import forge.game.replacement.ReplacementLayer;
 import forge.game.replacement.ReplacementType;
 import forge.game.spellability.*;
 import forge.game.staticability.StaticAbility;
+import forge.game.staticability.StaticAbilityBlockRestrict;
+import forge.game.staticability.StaticAbilityCantAttackBlock;
 import forge.game.staticability.StaticAbilityDisableTriggers;
 import forge.game.staticability.StaticAbilityMode;
 import forge.game.staticability.StaticAbilityMustTarget;
@@ -116,6 +118,8 @@ public class AiController {
     private static final int FLAT_MC_MAX_SLOW_TRIPS = 3;
     /** Good decisions in a row that give back one step of the search a slow spell took away. */
     private static final int FLAT_MC_RECOVER_DECISIONS = 25;
+    /** Above this many possible blocks, safeAgainstEveryBlock gives up rather than checking each one. */
+    private static final int MAX_BLOCKS_CHECKED = 100;
     /** Per player switch for comparisons and tests: null follows the game-wide setting. */
     private Boolean flatMcOverride;
     private Boolean flatMcMaxOverride;
@@ -526,13 +530,19 @@ public class AiController {
             int maxCmcInHand = Aggregates.max(hand, Card::getCMC);
             int max = Math.max(maxCmcInHand, 6);
             // consider not playing lands if there are enough already and an ability with a discard cost is present
-            if (landsInPlay.size() + landList.size() > max) {
+            if (landsInPlay.size() > max) {
                 for (Card c : allCards) {
                     for (SpellAbility sa : c.getSpellAbilities()) {
+                        // only an outlet that can be used where the card is now, so not cycling or a creature's
+                        // ability from the graveyard
+                        if (sa.getRestrictions() == null || sa.getRestrictions().getZone() != c.getZone().getZoneType()) {
+                            continue;
+                        }
                         Cost payCosts = sa.getPayCosts();
                         if (payCosts != null) {
                             for (CostPart part : payCosts.getCostParts()) {
-                                if (part instanceof CostDiscard) {
+                                // discarding the card itself (cycling) can't use a land held back for it
+                                if (part instanceof CostDiscard && !part.payCostFromSource()) {
                                     return null;
                                 }
                             }
@@ -860,6 +870,9 @@ public class AiController {
 
         for (final SpellAbility sa : ComputerUtilAbility.getOriginalAndAltCostAbilities(possibleCounters, player)) {
             sa.setActivatingPlayer(player);
+            if (isFailedCast(sa)) {
+                continue; // do not offer a counterspell whose cast already failed this turn
+            }
             if (StifleCombo.keepsForDreadnought(player, sa)) {
                 continue; // the Stifle is for the Dreadnought's own trigger, not for whatever the opponent does first
             }
@@ -1045,6 +1058,12 @@ public class AiController {
     // This is for playing spells regularly (no Cascade/Ripple etc.)
     private AiPlayDecision canPlayAndPayForFace(final SpellAbility sa) {
         final Card host = sa.getHostCard();
+
+        // the source's own {T}/{Q} first: the API AI below answers CantPlayAi for a tapped or sick tapper, and that is
+        // not "can't afford" to the discovery of the rollouts (a Samite Healer used again and again)
+        if (!ComputerUtilCost.canPaySourceStateCost(sa, player)) {
+            return AiPlayDecision.CantAfford;
+        }
 
         if (sa.hasParam("AICheckSVar") && !aiShouldRun(sa, sa, host, null)) {
             return AiPlayDecision.NeedsToPlayCriteriaNotMet;
@@ -1255,10 +1274,7 @@ public class AiController {
         }
         Card spellHost = card;
         if (sa.isSpell()) {
-            spellHost = CardCopyService.getLKICopy(spellHost);
-            spellHost.setLKICMC(-1); // to reset the cmc
-            spellHost.setLastKnownZone(game.getStackZone()); // need to add to stack to make check Restrictions respect stack cmc
-            spellHost.setCastFrom(card.getZone());
+            spellHost = ComputerUtilAbility.asCastFromCurrentZone(card);
         }
         if (!sa.checkRestrictions(spellHost, player)) {
             return AiPlayDecision.AnotherTime;
@@ -1396,7 +1412,7 @@ public class AiController {
             if (tideSafe.size() >= min && tideSafe.size() < validCards.size()) {
                 return chooseCardsToDiscard(min, max, tideSafe, sa);
             }
-            final CardCollection alurenSafe = forge.ai.simulation.AlurenPlan.withoutKeys(player, validCards);
+            final CardCollection alurenSafe = AlurenPlan.withoutKeys(player, validCards);
             if (alurenSafe.size() >= min && alurenSafe.size() < validCards.size()) {
                 return chooseCardsToDiscard(min, max, alurenSafe, sa); // the pieces of the Aluren kill are kept
             }
@@ -1732,19 +1748,141 @@ public class AiController {
                 combat.addAttacker(e.getKey(), e.getValue());
             }
         }
-        // Sure damage is not called back: an attacker that no creature of theirs can block was weighed by the heuristics
-        // against staying home as a blocker already, and the rollouts value a point of damage far below a creature on
-        // the board (so they would withdraw any attacker whose attack costs it anything, or that is simply tapped).
+        // Keep the heuristics' attackers when every legal block is harmless, or lethal trample damage still gets through.
         final Integer max = combat.getAttackConstraints().getGlobalRestrictions().getMax();
-        for (final Map.Entry<Card, GameEntity> e : before.entrySet()) {
-            final Card c = e.getKey();
-            if (combat.isAttacking(c) || max != null && combat.getAttackers().size() >= max
-                    || !CombatUtil.canAttack(c, e.getValue())
-                    || AiAttackController.canBeBlockedByAnyOpponent(c) && !backedByATrick(c)) {
+        // Repeat while something comes back: a restored lure attacker can tie up the blockers that held another one home.
+        boolean restored;
+        do {
+            restored = false;
+            for (final Map.Entry<Card, GameEntity> e : before.entrySet()) {
+                final Card c = e.getKey();
+                if (combat.isAttacking(c) || max != null && combat.getAttackers().size() >= max
+                        || !CombatUtil.canAttack(c, e.getValue())
+                        || !backedByATrick(c) && !safeAgainstEveryBlock(c, e.getValue(), combat)) {
+                    continue;
+                }
+                combat.addAttacker(c, e.getValue());
+                restored = true;
+            }
+        } while (restored);
+    }
+
+    /**
+     * Whether every legal block by the actual defender leaves the attacker safe or lethal trample damage through, when it
+     * attacks along with the creatures already attacking in {@code attack}.
+     */
+    boolean safeAgainstEveryBlock(final Card attacker, final GameEntity defender, final Combat attack) {
+        if (AiAttackController.isLostByAttacking(attacker)) {
+            return false;
+        }
+        final Player defendingPlayer;
+        if (defender instanceof Player) {
+            defendingPlayer = (Player) defender;
+            if (AiAttackController.isDamageProtected(defendingPlayer, attacker)) {
+                return false;
+            }
+        } else if (defender instanceof Card) {
+            final Card defenderCard = (Card) defender;
+            defendingPlayer = defenderCard.isBattle() ? defenderCard.getProtectingPlayer() : defenderCard.getController();
+        } else {
+            return false;
+        }
+        if (defendingPlayer == null || !defendingPlayer.isOpponentOf(player)) {
+            return false;
+        }
+
+        final Combat whole = new Combat(player);
+        whole.addAttacker(attacker, defender);
+        for (final Card other : attack.getAttackers()) {
+            if (other != attacker) {
+                whole.addAttacker(other, attack.getDefenderByAttacker(other));
+            }
+        }
+        final boolean search = PossibleBlocks.isNeeded(whole, defendingPlayer);
+        final Set<Set<Card>> blocks = search ? PossibleBlocks.against(attacker, whole, defendingPlayer)
+                : largestBlocks(attacker, defender, defendingPlayer);
+        if (blocks == null) {
+            return false; // too many to check, so leave the attacker where the rollouts put it
+        }
+        for (final Set<Card> block : blocks) {
+            if (block.isEmpty()) {
                 continue;
             }
-            combat.addAttacker(c, e.getValue());
+            final Combat combat = new Combat(player);
+            combat.addAttacker(attacker, defender);
+            for (final Card blocker : block) {
+                combat.addBlocker(attacker, blocker);
+            }
+            if (!safeAgainstBlock(attacker, defender, defendingPlayer, new ArrayList<>(block), combat)) {
+                return false;
+            }
         }
+        return true; // includes having no legal block at all, e.g. one potential blocker against menace
+    }
+
+    /**
+     * The largest blocks on the attacker that obey the restrictions, or null if there are too many to check. This is
+     * used only when no blocking requirements or interdependent restrictions need to be considered.
+     */
+    private Set<Set<Card>> largestBlocks(final Card attacker, final GameEntity defender, final Player defendingPlayer) {
+        final Set<Card> blockers = new LinkedHashSet<>();
+        for (final Player blockingPlayer : defendingPlayer.getSharedTeam()) {
+            for (final Card blocker : blockingPlayer.getCreaturesInPlay()) {
+                if (CombatUtil.canBlock(attacker, blocker)) {
+                    blockers.add(blocker);
+                }
+            }
+        }
+        // Both limits apply to the defending team's combined block (CR 805.10d).
+        final int size = Math.min(blockers.size(), Math.min(StaticAbilityBlockRestrict.blockRestrictNum(defendingPlayer),
+                StaticAbilityCantAttackBlock.getMinMaxBlocker(attacker, defendingPlayer).getRight()));
+        if (size <= 0) {
+            return Set.of();
+        }
+        final Set<Set<Card>> blocks = Sets.combinations(blockers, size);
+        if (blocks.size() > MAX_BLOCKS_CHECKED) {
+            return null;
+        }
+        final Set<Set<Card>> legal = new LinkedHashSet<>();
+        for (final Set<Card> block : blocks) {
+            final Combat combat = new Combat(player);
+            combat.addAttacker(attacker, defender);
+            for (final Card blocker : block) {
+                combat.addBlocker(attacker, blocker);
+            }
+            if (CombatUtil.validateBlockRestrictions(combat, defendingPlayer, new ArrayList<>(block)) == null) {
+                legal.add(block);
+            }
+        }
+        return legal;
+    }
+
+    /** Whether the attacker survives this block, or tramples over it for lethal damage. */
+    private boolean safeAgainstBlock(final Card attacker, final GameEntity defender, final Player defendingPlayer,
+            final List<Card> blockers, final Combat combat) {
+        if (!ComputerUtilCombat.combatantWouldBeDestroyed(player, attacker, combat)) {
+            return true;
+        }
+        // Combat damage is assigned simultaneously: a normal-damage blocker can kill the trampler after lethal
+        // damage has been assigned to it. Preserve that attack only when the damage through is itself lethal.
+        if (!attacker.hasKeyword(Keyword.TRAMPLE) || !(defender instanceof Player)) {
+            return false;
+        }
+        final int damageThrough = AiAttackController.blockedTramplerDamage(attacker, blockers, combat);
+        if (damageThrough <= 0 || ComputerUtilCombat.isCombatDamagePrevented(attacker, defendingPlayer, damageThrough)) {
+            return false;
+        }
+        // Account for static damage replacement/prevention before calling the trample damage lethal.
+        final int actualDamageThrough = ComputerUtilCombat.predictDamageTo(defendingPlayer, damageThrough, attacker, true);
+        if (actualDamageThrough <= 0) {
+            return false;
+        }
+        if (attacker.hasKeyword(Keyword.INFECT)) {
+            return defendingPlayer.canReceiveCounters(CounterEnumType.POISON)
+                    && defendingPlayer.getPoisonCounters() + actualDamageThrough >= game.getRules().getPoisonCountersToLose();
+        }
+        return defendingPlayer.canLoseLife() && !defendingPlayer.cantLoseForZeroOrLessLife()
+                && actualDamageThrough >= defendingPlayer.getLife();
     }
 
     /**
@@ -1896,6 +2034,7 @@ public class AiController {
             if (SimAudit.ENABLED) {
                 SimAudit.checkpoint(game, player);
             }
+            forgetOldFailedCasts();
             final List<SpellAbility> chosen = chooseSpellAbilityToPlayImpl();
             if (SimAudit.ENABLED) {
                 SimAudit.afterChoice(game, player, chosen);
@@ -1907,6 +2046,20 @@ public class AiController {
             AITimeoutTracker.disarm(limit);
             AITimeoutTracker.end(id);
         }
+    }
+
+    // a failed cast of this turn is no play (copies and triggers are not casts): every candidate source skips it
+    public boolean isFailedCast(final SpellAbility sa) {
+        return sa != null && !sa.isCopied() && !sa.isTrigger() && hasFailedToCast(sa);
+    }
+
+    /** The memory of failed casts is for the turn they happened in: what is left of earlier turns is dropped. */
+    private void forgetOldFailedCasts() {
+        if (failedCasts.isEmpty()) {
+            return;
+        }
+        final int turn = game.getPhaseHandler().getTurn();
+        failedCasts.values().removeIf(t -> t != turn);
     }
 
     /**
@@ -2002,18 +2155,18 @@ public class AiController {
         {
             // Khalni Heart Expedition: cast first, reached by a fetch land, fed with land entries, activated at three counters
             // (for every AI, not only Flat Monte Carlo: the classic land choice prefers a fetch land for the thinning)
-            final SpellAbility ramp = forge.ai.simulation.RampPlan.expeditionStep(player, this::loopApproved, this::landEntersTapped);
-            if (ramp != null) {
-                forge.ai.simulation.VetoLog.note(player, "ramp-plan | " + ramp.getHostCard().getName());
+            final SpellAbility ramp = RampPlan.expeditionStep(player, this::loopApproved, this::landEntersTapped);
+            if (ramp != null && !isFailedCast(ramp)) {
+                VetoLog.note(player, "ramp-plan | " + ramp.getHostCard().getName());
                 return singleSpellAbilityList(ramp);
             }
         }
 
         {
             // Malevolent Rumble and the like: the spell whose token pays for the next one goes first
-            final SpellAbility tokenMana = forge.ai.simulation.RampPlan.tokenManaStep(player, this::loopApproved);
-            if (tokenMana != null) {
-                forge.ai.simulation.VetoLog.note(player, "token-mana-first | " + tokenMana.getHostCard().getName());
+            final SpellAbility tokenMana = RampPlan.tokenManaStep(player, this::loopApproved);
+            if (tokenMana != null && !isFailedCast(tokenMana)) {
+                VetoLog.note(player, "token-mana-first | " + tokenMana.getHostCard().getName());
                 return singleSpellAbilityList(tokenMana);
             }
         }
@@ -2022,11 +2175,11 @@ public class AiController {
         if (landsWannaPlay != null && !landsWannaPlay.isEmpty() && flatMonteCarloActive()) {
             // landfall: a landfall permanent the lands in play already pay for is cast first, so the land triggers it.
             // Only a payoff the AI wants to cast goes first: the land is never held for a spell it is needed to cast
-            final List<SpellAbility> payoffs = forge.ai.simulation.LandfallGuard.payoffsFirst(player);
+            final List<SpellAbility> payoffs = LandfallGuard.payoffsFirst(player);
             if (!payoffs.isEmpty()) {
                 final SpellAbility first = chooseSpellAbilityToPlayFromList(payoffs, false);
                 if (first != null) {
-                    forge.ai.simulation.VetoLog.note(player, "landfall-payoff-before-land | " + first.getHostCard().getName());
+                    VetoLog.note(player, "landfall-payoff-before-land | " + first.getHostCard().getName());
                     return singleSpellAbilityList(first);
                 }
             }
@@ -2345,30 +2498,30 @@ public class AiController {
         if (topOwnedByAI && flatMonteCarloActive()) {
             // Stiflenought: the AI's own "sacrifice it unless" trigger is answered with Stifle, which nothing else would do
             final SpellAbility stifle = StifleCombo.stifleOwnTrigger(player, top);
-            if (stifle != null) {
+            if (stifle != null && !isFailedCast(stifle)) {
                 return stifle;
             }
             if (stormSolver != null && stormSolver.expectsResponse(player)) {
                 // a line of the tutor storm solver answers its own spell (Lion's Eye Diamond with Infernal Tutor on the stack)
                 final SpellAbility response = stormSolver.next(player, deckPlan(player).combos);
-                if (response != null) {
+                if (response != null && !isFailedCast(response)) {
                     return response;
                 }
             }
             // Basalt Monolith with Rings of Brighthearth: the Monolith taps again with its own untap on the stack
-            final SpellAbility ringsTap = forge.ai.simulation.StackLoops.response(player, top,
+            final SpellAbility ringsTap = StackLoops.response(player, top,
                     ComputerUtilAbility.getSpellAbilities(cards, player), this::loopApproved);
-            if (ringsTap != null) {
+            if (ringsTap != null && !isFailedCast(ringsTap)) {
                 return ringsTap;
             }
             // Thassa's Oracle trigger on the stack: Demonic Consultation exiles the library in response, the Oracle wins
             final SpellAbility consultation = ConsultationWin.response(player);
-            if (consultation != null) {
+            if (consultation != null && !isFailedCast(consultation)) {
                 return consultation;
             }
             // Breakthrough on the stack: Lion's Eye Diamond puts the dredgers into the graveyard before the four draws
             final SpellAbility diamond = DredgeLine.response(player, deckPlan(player).combos);
-            if (diamond != null) {
+            if (diamond != null && !isFailedCast(diamond)) {
                 return diamond;
             }
         }
@@ -2414,6 +2567,11 @@ public class AiController {
         if (!evokedOnStack.isEmpty()) {
             // a second Solitude cast while the triggers of the first are on the stack: let them resolve and look again
             saList.removeIf(sa -> sa.isSpell() && sa.getHostCard() != null && evokedOnStack.contains(sa.getHostCard().getName()));
+        }
+        if (!failedCasts.isEmpty()) {
+            // a cast that failed this turn is no candidate: the sure plays, the combo plans and the rollouts below do not look at
+            // that memory, and choosing it again would end the decision (the play is refused) with the other plays never looked at
+            saList.removeIf(this::isFailedCast);
         }
 
         final SpellAbility hexmage = sureHexmageImpending(saList);
@@ -2489,7 +2647,7 @@ public class AiController {
                 return will; // Yawgmoth's Will with Time Walk, a Mox or Black Lotus in the graveyard
             }
             final SpellAbility orchard = OathTiming.sureCast(player);
-            if (orchard != null) {
+            if (orchard != null && !isFailedCast(orchard)) {
                 return orchard; // Oath of Druids: the opponent is given a creature at its end step so that the upkeep trigger works
             }
             final SpellAbility dreadReturn = DreadReturnWin.sureCast(player, saList);
@@ -2552,7 +2710,7 @@ public class AiController {
                     stormSolver = new StormSolver();
                 }
                 final SpellAbility solved = stormSolver.next(player, deckPlan(player).combos);
-                if (solved != null) {
+                if (solved != null && !isFailedCast(solved)) {
                     // a step that the mana cannot pay (the colour of the Diamond's mana was wrong, a land is tapped) is
                     // not cast: cast like that it failed to pay, was skipped, and the whole turn went on without it
                     solved.setActivatingPlayer(player);
@@ -2727,6 +2885,9 @@ public class AiController {
                     continue;
                 }
                 counter.setActivatingPlayer(player);
+                if (isFailedCast(counter)) {
+                    continue;
+                }
                 if (wastedCounter(counter, top)) {
                     continue; // the spell can't be countered (#13124)
                 }
@@ -2737,7 +2898,7 @@ public class AiController {
                     continue; // without discovery only a ramp deck's key card gets this far
                 }
                 try {
-                    if (counter.checkRestrictions(player) && counter.canPlay() && counter.canTargetSpellAbility(top)) {
+                    if (ComputerUtilAbility.checkRestrictions(counter, player) && counter.canPlay() && counter.canTargetSpellAbility(top)) {
                         // aim first: a cost that depends on the target (a discard of its mana value) cannot be checked before
                         counter.resetTargets();
                         counter.getTargets().add(top);
@@ -3227,8 +3388,15 @@ public class AiController {
         }
 
         sa.setActivatingPlayer(player);
+        if (sa.isEquip()) {
+            return false; // Equipment activation and target choice must come from AttachAi, not broad MC discovery.
+        }
 
-        if (!sa.checkRestrictions(player)) {
+        if (!ComputerUtilCost.canPaySourceStateCost(sa, player)) {
+            return false; // a tapped or summoning-sick source cannot pay its own {T}, whatever the heuristics said of the ability
+        }
+
+        if (!ComputerUtilAbility.checkRestrictions(sa, player)) {
             return false;
         }
 
@@ -3270,11 +3438,21 @@ public class AiController {
             // know which: their "not now" is final, and the rollouts cannot see the waste (nothing in the score)
             return false;
         }
+        // only where the planner can tell: it needs to know what is fetched before anything has been sacrificed
+        final String upgradeGoal = sa.getParamOrDefault("ChangeType", sa.getParam("Type"));
+        if (sa.getParamOrDefault("AILogic", "").startsWith("SacAndUpgrade")
+                && upgradeGoal != null && !upgradeGoal.contains("Sacrificed") // not Pyre of Heroes
+                && !forge.ai.ability.ChangeZoneAi.planSacAndUpgrade(player, sa)) {
+            return false; // Repurposing Bay: nothing to sacrifice leads to a card in the library
+        }
         final String problem = ActivationGuard.problem(player, sa) != null ? ActivationGuard.problem(player, sa)
                 : ActivationGuard.spellProblem(player, sa);
         if (problem != null && !("valuable-sacrifice".equals(problem) && deckPlan(player).combos.isKeyCard(sa.getHostCard()))) {
             VetoLog.refused(player, sa, problem, "discovery");
             return false; // nothing to act on: a discovered tap or mana for no effect (Oran-Rief with no new green creature)
+        }
+        if (FlatMonteCarloPicker.comparesWithUnspentMana(sa) && FlatMonteCarloPicker.unspentManaTarget(player, sa) == null) {
+            return false; // Glissa Sunseeker: no opposing target matches the pool, so the ability would do nothing
         }
         final Card host = sa.getHostCard();
         final ComboPlan combos = deckPlan(player).combos;
@@ -3304,7 +3482,7 @@ public class AiController {
     boolean isStillCastable(final SpellAbility sa) {
         sa.setActivatingPlayer(player);
         try {
-            return sa.checkRestrictions(player) && sa.canPlay() && ComputerUtilCost.canPayCost(sa, player, false);
+            return ComputerUtilAbility.checkRestrictions(sa, player) && sa.canPlay() && ComputerUtilCost.canPayCost(sa, player, false);
         } catch (final RuntimeException e) {
             return false;
         }
@@ -3385,6 +3563,11 @@ public class AiController {
                 for (final SpellAbility sa : ComputerUtilAbility.getOriginalAndAltCostAbilities(all, player)) {
                     AITimeoutTracker.check();
 
+                    // checked after the alternative costs are expanded, so every list that is chosen from is covered
+                    if (isFailedCast(sa)) {
+                        continue;
+                    }
+
                     // Don't add Counterspells to the "normal" playcard lookups
                     if (skipCounter && sa.getApi() == ApiType.Counter) {
                         continue;
@@ -3441,7 +3624,8 @@ public class AiController {
                     }
                     final AiPlayDecision opinion;
                     try {
-                        opinion = ruling == ComboPlan.Ruling.PLAY ? AiPlayDecision.WillPlay : canPlayAndPayFor(sa);
+                        opinion = ruling == ComboPlan.Ruling.PLAY && ComputerUtilCost.canPaySourceStateCost(sa, player)
+                                ? AiPlayDecision.WillPlay : canPlayAndPayFor(sa);
                     } finally {
                         // reset LastStateBattlefield - also when the deadline fired inside canPlayAndPayFor
                         sa.clearLastState();
@@ -4036,6 +4220,11 @@ public class AiController {
                     ? VaultLoop.tinkerPick(player, fetchList) : null; // Tinker: the vault or its key, whatever the deck's plan
             if (tinkered != null) {
                 return tinkered;
+            }
+            final Card turnPick = destination == ZoneType.Exile && origin.contains(ZoneType.Hand)
+                    ? ImprintTurnPlan.pick(player, sa, origin, destination, fetchList) : null;
+            if (turnPick != null) {
+                return turnPick; // Panoptic Mirror: the extra turn is what the copy at every upkeep is for
             }
             final Card rampPick = destination == ZoneType.Battlefield && origin.contains(ZoneType.Library)
                     ? RampPlan.nextPick(player, fetchList, Math.max(1, AbilityUtils.calculateAmount(sa.getHostCard(),

@@ -307,6 +307,15 @@ public class ComputerUtilManaOrderTest extends SimulationTest {
     }
 
     @Test
+    public void genericCostKeepsTheSourcesASpellStillCastableNeeds() {
+        // {1} with 2 Swamp + 1 Island: Sign in Blood {B}{B} stays castable only if the Island pays,
+        // while Cryptic Command {1}{U}{U}{U} can't be cast this turn either way
+        final Map<String, Integer> untapped = payAndCountUntapped("1", 1, new String[] { "Sign in Blood", "Cryptic Command" },
+                "Swamp:2", "Island:1");
+        assertEquals((int) untapped.get("Swamp"), 2, "expected the Island to pay, got " + untapped);
+    }
+
+    @Test
     public void hybridShardLeavesBothColoursAvailable() {
         // {U/B} with 1 Swamp + 2 Island: pay with an Island so the Swamp stays
         assertLeft(payAndCountUntapped("U/B", 1, "Swamp:1", "Island:2"), "Swamp", "Island");
@@ -502,5 +511,47 @@ public class ComputerUtilManaOrderTest extends SimulationTest {
         // Llanowar Elves can still attack or block if the Forest pays
         final Map<String, Integer> untapped = payAndCountUntapped("1", 1, "Forest:1", "Llanowar Elves:1");
         assertEquals((int) untapped.get("Forest"), 0, "expected the Forest to pay, got " + untapped);
+    }
+
+    @Test
+    public void hideawayLandsDisfavoredWhenExiled() {
+        var game = initAndCreateGame();
+        var player = game.getPlayer(1);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN1, player);
+        var mountain = addCard("Mountain", player);
+        var shelldock = addCard("Shelldock Isle", player);
+        shelldock.addExiledCard(addCardToZone("Preordain", player, ZoneType.Exile));
+        var steamVents = addCard("Steam Vents", player);
+        var expIter = addCardToZone("Expressive Iteration", player, ZoneType.Hand);
+
+        // Trying to pay UR for Expressive Iteration:
+        // Shelldock Isle has a non-mana-producing ability so we should disfavor it even if that leaves us w/o red mana
+        player.runWithController(() -> {
+            var sa = expIter.getFirstSpellAbility();
+            sa.setActivatingPlayer(player);
+            var cost = new ManaCostBeingPaid(new ManaCost(new ManaCostParser("U R")));
+            assertTrue(ComputerUtilMana.payManaCost(cost, sa, player, false) && cost.isPaid());
+        }, new PlayerControllerAi(game, player, player.getLobbyPlayer()));
+        assertTrue(mountain.isTapped(), "expected to pay with Mountain");
+        assertTrue(steamVents.isTapped(), "expected to pay with Steam Vents");
+        assertFalse(shelldock.isTapped(), "did not expect to pay with Shelldock Isle");
+
+        // reset
+        mountain.untap();
+        steamVents.untap();
+
+        // now pretend we played the Preordain already
+        shelldock.removeExiledCard(shelldock.getExiledCards().get(0));
+
+        // Shelldock Isle is now not much more than an Island, so we can pay U with it with no downside and so leave up the U/R dual
+        player.runWithController(() -> {
+            var sa = expIter.getFirstSpellAbility();
+            sa.setActivatingPlayer(player);
+            var cost = new ManaCostBeingPaid(new ManaCost(new ManaCostParser("U R")));
+            assertTrue(ComputerUtilMana.payManaCost(cost, sa, player, false) && cost.isPaid());
+        }, new PlayerControllerAi(game, player, player.getLobbyPlayer()));
+        assertTrue(mountain.isTapped(), "expected to pay with Mountain");
+        assertFalse(steamVents.isTapped(), "did not expect to pay with Steam Vents");
+        assertTrue(shelldock.isTapped(), "expected to pay with Shelldock Isle");
     }
 }

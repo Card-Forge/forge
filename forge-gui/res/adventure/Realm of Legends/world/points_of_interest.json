@@ -9,7 +9,7 @@
 		"map": "../Realm of Legends/maps/map/fort/aerie_0.tmx",
 		"radiusFactor": 0.8,
 		"questTags": [
-			"Story"]
+			"Story", "Quest_Aerie"]
 	},
 	{
 		"name": "Abzan War Camp",
@@ -21,7 +21,7 @@
 		"map": "../Realm of Legends/maps/map/fort/Abzan_War_Camp.tmx",
 		"radiusFactor": 0.8,
 		"questTags": [
-			"Story"]
+			"Story", "Quest_AbzanWarCamp"]
 	},
 	{
 		"name": "Boros Fortress",
@@ -33,7 +33,7 @@
 		"map": "../Realm of Legends/maps/map/fort/Boros_Fortress.tmx",
 		"radiusFactor": 0.8,
 		"questTags": [
-			"Story"]
+			"Story", "Quest_BorosFortress"]
 	},
 	{
 		"name": "Church of Avacyn",
@@ -57,7 +57,7 @@
 		"map": "../Realm of Legends/maps/map/fort/Dusk_Legion_Fortress.tmx",
 		"radiusFactor": 0.8,
 		"questTags": [
-			"Story"]
+			"Story", "Quest_DuskLegionFortress"]
 	},
 	{
 		"name": "Elesh Norn's Basilica",
@@ -69,7 +69,7 @@
 		"map": "../Realm of Legends/maps/map/fort/Elesh_Norns_Basilica.tmx",
 		"radiusFactor": 0.8,
 		"questTags": [
-			"Story"]
+			"Story", "Quest_EleshNornsBasilica"]
 	},
 	{
 		"name": "Heavenly Sky",
@@ -81,7 +81,7 @@
 		"map": "../Realm of Legends/maps/map/fort/Heavenly_Sky.tmx",
 		"radiusFactor": 0.8,
 		"questTags": [
-			"Story"]
+			"Story", "Quest_HeavenlySky"]
 	},
 	{
 		"name": "Kenrith's Court",
@@ -93,7 +93,7 @@
 		"map": "../Realm of Legends/maps/map/fort/Kenriths_Court.tmx",
 		"radiusFactor": 0.8,
 		"questTags": [
-			"Story"]
+			"Story", "Quest_KenrithsCourt"]
 	},
 	{
 		"name": "Leonin Den",
@@ -105,7 +105,7 @@
 		"map": "../Realm of Legends/maps/map/fort/Leonin_Den.tmx",
 		"radiusFactor": 0.8,
 		"questTags": [
-			"Story"]
+			"Story", "Quest_LeoninDen"]
 	},
 	{
 		"name": "Lorehold Classroom",
@@ -117,7 +117,7 @@
 		"map": "../Realm of Legends/maps/map/fort/Lorehold_Classroom.tmx",
 		"radiusFactor": 0.8,
 		"questTags": [
-			"Story"]
+			"Story", "Quest_LoreholdClassroom"]
 	},
 	{
 		"name": "Omenport",
@@ -141,11 +141,11 @@
 		"map": "../Realm of Legends/maps/map/fort/Orzhov_Basilica.tmx",
 		"radiusFactor": 0.8,
 		"questTags": [
-			"Story"]
+			"Story", "Quest_OrzhovBasilica"]
 	},
 	{
-		"name": "Spara's Headqurters",
-		"displayName": "Spara's Headqurters",
+		"name": "Spara's Headquarters",
+		"displayName": "Spara's Headquarters",
 		"type": "sidebosseasy",
 		"count": 1,
 		"spriteAtlas": "../Realm of Legends/sprites/buildings.atlas",
@@ -153,7 +153,7 @@
 		"map": "../Realm of Legends/maps/map/fort/Sparas_Headquarters.tmx",
 		"radiusFactor": 0.8,
 		"questTags": [
-			"Story"]
+			"Story", "Quest_SparasHeadquarters"]
 	},
 	{
 		"name": "Sphinx of Riddles White",
@@ -189,7 +189,7 @@
 		"map": "../Realm of Legends/maps/map/fort/White_Tower_of_Worship.tmx",
 		"radiusFactor": 0.8,
 		"questTags": [
-			"Story"]
+			"Story", "Quest_WhiteTowerofWorship"]
 	},
 	{
 		"name": "Azorius Senate Hall",
@@ -201,7 +201,7 @@
 		"map": "../Realm of Legends/maps/map/merfolkpool/Azorius_Senate_Hall.tmx",
 		"radiusFactor": 0.8,
 		"questTags": [
-			"Story"]
+			"Story", "Quest_AzoriusSenateHall"]
 	},
 	{
 		"name": "Blue Tower of Worship",
@@ -213,7 +213,7 @@
 		"map": "../Realm of Legends/maps/map/merfolkpool/Blue_Tower_of_Worship.tmx",
 		"radiusFactor": 0.8,
 		"questTags": [
-			"Story"]
+			"Story", "Quest_BlueTowerofWorship"]
 	},
 	{
 		"name": "Cave of Wonders",
@@ -249,7 +249,7 @@
 		"map": "../Realm of Legends/maps/map/merfolkpool/High_and_Dry_Docks.tmx",
 		"radiusFactor": 0.8,
 		"questTags": [
-			"Story"]
+			"Story", "Quest_HighandDryDocks"]
 	},
 	{
 		"name": "Izzet Lab",
@@ -261,7 +261,7 @@
 		"map": "../Realm of Legends/maps/map/merfolkpool/Izzet_Lab.tmx",
 		"radiusFactor": 0.8,
 		"questTags": [
-			"Story"]
+			"Story", "Quest_IzzetLab"]
 	},
 	{
 		"name": "Jeskai War Camp",
@@ -273,7 +273,7 @@
 		"map": "../Realm of Legends/maps/map/merfolkpool/Jeskai_War_Camp.tmx",
 		"radiusFactor": 0.8,
 		"questTags": [
-			"Story"]
+			"Story", "Quest_JeskaiWarCamp"]
 	},
 	{
 		"name": "Kiora Island",
@@ -285,7 +285,7 @@
 		"map": "../Realm of Legends/maps/map/merfolkpool/Kiora_Island.tmx",
 		"radiusFactor": 0.8,
 		"questTags": [
-			"Story"]
+			"Story", "Quest_KioraIsland"]
 	},
 	{
 		"name": "Lab of Jin-Gitaxias",
@@ -297,7 +297,7 @@
 		"map": "../Realm of Legends/maps/map/merfolkpool/Lab_of_Jin-Gitaxias.tmx",
 		"radiusFactor": 0.8,
 		"questTags": [
-			"Story"]
+			"Story", "Quest_LabofJinGitaxias"]
 	},
 	{
 		"name": "Quandrix Classroom",
@@ -309,7 +309,7 @@
 		"map": "../Realm of Legends/maps/map/merfolkpool/Quandrix_Classroom.tmx",
 		"radiusFactor": 0.8,
 		"questTags": [
-			"Story"]
+			"Story", "Quest_QuandrixClassroom"]
 	},
 	{
 		"name": "Raffine's Tower",
@@ -321,7 +321,7 @@
 		"map": "../Realm of Legends/maps/map/merfolkpool/Raffines_Tower.tmx",
 		"radiusFactor": 0.8,
 		"questTags": [
-			"Story"]
+			"Story", "Quest_RaffinesTower"]
 	},
 	{
 		"name": "Serpent Seaside",
@@ -357,7 +357,7 @@
 		"map": "../Realm of Legends/maps/map/merfolkpool/Teferis_Hideout.tmx",
 		"radiusFactor": 0.8,
 		"questTags": [
-			"Story"]
+			"Story", "Quest_TeferisHideout"]
 	},
 	{
 		"name": "Urza's Tower",
@@ -369,7 +369,7 @@
 		"map": "../Realm of Legends/maps/map/merfolkpool/Urzas_Tower.tmx",
 		"radiusFactor": 0.8,
 		"questTags": [
-			"Story"]
+			"Story", "Quest_UrzasTower"]
 	},
 	{
 		"name": "Wilds of Eldraine",
@@ -393,7 +393,7 @@
 		"map": "../Realm of Legends/maps/map/merfolkpool/Wizard_Palace_1.tmx",
 		"radiusFactor": 0.8,
 		"questTags": [
-			"Story"]
+			"Story", "Quest_WizardPalace"]
 	},
 	{
 		"name": "Black Tower of Worship",
@@ -405,7 +405,7 @@
 		"map": "../Realm of Legends/maps/map/evilgrove/Black_Tower_of_Worship.tmx",
 		"radiusFactor": 0.8,
 		"questTags": [
-			"Story"]
+			"Story", "Quest_BlackTowerofWorship"]
 	},
 	{
 		"name": "Castle Sengir",
@@ -417,7 +417,7 @@
 		"map": "../Realm of Legends/maps/map/evilgrove/Castle_Sengir_1.tmx",
 		"radiusFactor": 0.8,
 		"questTags": [
-			"Story"]
+			"Story", "Quest_CastleSengir"]
 	},
 	{
 		"name": "Castle Voldaren",
@@ -429,7 +429,7 @@
 		"map": "../Realm of Legends/maps/map/evilgrove/Castle_Voldaren_1.tmx",
 		"radiusFactor": 0.8,
 		"questTags": [
-			"Story"]
+			"Story", "Quest_CastleVoldaren"]
 	},
 	{
 		"name": "Church of Valgavoth",
@@ -441,7 +441,7 @@
 		"map": "../Realm of Legends/maps/map/evilgrove/Church_of_Valgavoth_1.tmx",
 		"radiusFactor": 0.8,
 		"questTags": [
-			"Story"]
+			"Story", "Quest_ChurchofValgavoth"]
 	},
 	{
 		"name": "Court of Paliano",
@@ -597,7 +597,7 @@
 		"map": "../Realm of Legends/maps/map/evilgrove/Gitrog_Bog_1.tmx",
 		"radiusFactor": 0.8,
 		"questTags": [
-			"Story"]
+			"Story", "Quest_GitrogBog"]
 	},
 	{
 		"name": "Golgari Sewers",
@@ -609,7 +609,7 @@
 		"map": "../Realm of Legends/maps/map/evilgrove/Golgari_Sewers.tmx",
 		"radiusFactor": 0.8,
 		"questTags": [
-			"Story"]
+			"Story", "Quest_GolgariSewers"]
 	},
 	{
 		"name": "Haunted Fengraf",
@@ -621,7 +621,7 @@
 		"map": "../Realm of Legends/maps/map/evilgrove/Haunted_Fengraf.tmx",
 		"radiusFactor": 0.8,
 		"questTags": [
-			"Story"]
+			"Story", "Quest_HauntedFengraf"]
 	},
 	{
 		"name": "Hidden Dimir Base",
@@ -633,7 +633,7 @@
 		"map": "../Realm of Legends/maps/map/evilgrove/Hidden_Dimir_Base.tmx",
 		"radiusFactor": 0.8,
 		"questTags": [
-			"Story"]
+			"Story", "Quest_HiddenDimirBase"]
 	},
 	{
 		"name": "Infernal Scriptorium",
@@ -693,7 +693,7 @@
 		"map": "../Realm of Legends/maps/map/evilgrove/Sheoldreds_Stronghold.tmx",
 		"radiusFactor": 0.8,
 		"questTags": [
-			"Story"]
+			"Story", "Quest_SheoldredsStronghold"]
 	},
 	{
 		"name": "Silverquill Classroom",
@@ -705,7 +705,7 @@
 		"map": "../Realm of Legends/maps/map/evilgrove/Silverquill_Classroom.tmx",
 		"radiusFactor": 0.8,
 		"questTags": [
-			"Story"]
+			"Story", "Quest_SilverquillClassroom"]
 	},
 	{
 		"name": "Sphinx of Riddles Black",
@@ -729,7 +729,7 @@
 		"map": "../Realm of Legends/maps/map/evilgrove/Sultai_War_Camp.tmx",
 		"radiusFactor": 0.8,
 		"questTags": [
-			"Story"]
+			"Story", "Quest_SultaiWarCamp"]
 	},
 	{
 		"name": "Xander's Lounge",
@@ -741,7 +741,7 @@
 		"map": "../Realm of Legends/maps/map/evilgrove/Xanders_Lounge.tmx",
 		"radiusFactor": 0.8,
 		"questTags": [
-			"Story"]
+			"Story", "Quest_XandersLounge"]
 	},
 	{
 		"name": "Church of Kaalia",
@@ -753,7 +753,7 @@
 		"map": "../Realm of Legends/maps/map/barbariancamp/Church_of_Kaalia.tmx",
 		"radiusFactor": 0.8,
 		"questTags": [
-			"Story"]
+			"Story", "Quest_ChurchofKaalia"]
 	},
 	{
 		"name": "Dwarven Mine",
@@ -777,7 +777,7 @@
 		"map": "../Realm of Legends/maps/map/barbariancamp/Goblin_War_Camp.tmx",
 		"radiusFactor": 0.8,
 		"questTags": [
-			"Story"]
+			"Story", "Quest_GoblinWarCamp"]
 	},
 	{
 		"name": "Gruul Stomping Grounds",
@@ -789,7 +789,7 @@
 		"map": "../Realm of Legends/maps/map/barbariancamp/Gruul_Stomping_Grounds.tmx",
 		"radiusFactor": 0.8,
 		"questTags": [
-			"Story"]
+			"Story", "Quest_GruulStompingGrounds"]
 	},
 	{
 		"name": "Kher Keep",
@@ -801,7 +801,7 @@
 		"map": "../Realm of Legends/maps/map/barbariancamp/Kher_Keep.tmx",
 		"radiusFactor": 0.8,
 		"questTags": [
-			"Story"]
+			"Story", "Quest_KherKeep"]
 	},
 	{
 		"name": "Mardu War Camp",
@@ -813,7 +813,7 @@
 		"map": "../Realm of Legends/maps/map/barbariancamp/Mardu_War_Camp.tmx",
 		"radiusFactor": 0.8,
 		"questTags": [
-			"Story"]
+			"Story", "Quest_MarduWarCamp"]
 	},
 	{
 		"name": "Mishra's Foundry",
@@ -837,7 +837,7 @@
 		"map": "../Realm of Legends/maps/map/barbariancamp/Prismari_Classroom.tmx",
 		"radiusFactor": 0.8,
 		"questTags": [
-			"Story"]
+			"Story", "Quest_PrismariClassroom"]
 	},
 	{
 		"name": "Rakdos Party Cave",
@@ -849,7 +849,7 @@
 		"map": "../Realm of Legends/maps/map/barbariancamp/Rakdos_Party_Cave.tmx",
 		"radiusFactor": 0.8,
 		"questTags": [
-			"Story"]
+			"Story", "Quest_RakdosPartyCave"]
 	},
 	{
 		"name": "Red Tower of Worship",
@@ -861,7 +861,7 @@
 		"map": "../Realm of Legends/maps/map/barbariancamp/Red_Tower_of_Worship.tmx",
 		"radiusFactor": 0.8,
 		"questTags": [
-			"Story"]
+			"Story", "Quest_RedTowerofWorship"]
 	},
 	{
 		"name": "Sphinx of Riddles Red",
@@ -885,7 +885,7 @@
 		"map": "../Realm of Legends/maps/map/barbariancamp/Tarnation_1.tmx",
 		"radiusFactor": 0.8,
 		"questTags": [
-			"Story"]
+			"Story", "Quest_Tarnation"]
 	},
 	{
 		"name": "Urabrask's Furnace",
@@ -897,7 +897,7 @@
 		"map": "../Realm of Legends/maps/map/barbariancamp/Urabrasks_Furnace.tmx",
 		"radiusFactor": 0.8,
 		"questTags": [
-			"Story"]
+			"Story", "Quest_UrabrasksFurnace"]
 	},
 	{
 		"name": "Yule Town",
@@ -921,7 +921,7 @@
 		"map": "../Realm of Legends/maps/map/barbariancamp/Zendikar_War_Camp.tmx",
 		"radiusFactor": 0.8,
 		"questTags": [
-			"Story"]
+			"Story", "Quest_ZendikarWarCamp"]
 	},
 	{
 		"name": "Ziatora's Proving Ground",
@@ -933,7 +933,7 @@
 		"map": "../Realm of Legends/maps/map/barbariancamp/Ziatoras_Proving_Ground.tmx",
 		"radiusFactor": 0.8,
 		"questTags": [
-			"Story"]
+			"Story", "Quest_ZiatorasProvingGround"]
 	},
 	{
 		"name": "Dinosaur Crater",
@@ -945,7 +945,7 @@
 		"map": "../Realm of Legends/maps/map/grove/Dinosaur_Crater.tmx",
 		"radiusFactor": 0.8,
 		"questTags": [
-			"Story"]
+			"Story", "Quest_DinosaurCrater"]
 	},
 	{
 		"name": "Green Tower of Worship",
@@ -957,7 +957,7 @@
 		"map": "../Realm of Legends/maps/map/grove/Green_Tower_of_Worship.tmx",
 		"radiusFactor": 0.8,
 		"questTags": [
-			"Story"]
+			"Story", "Quest_GreenTowerofWorship"]
 	},
 	{
 		"name": "Honey Cove",
@@ -981,7 +981,7 @@
 		"map": "../Realm of Legends/maps/map/grove/Hydra_Lake.tmx",
 		"radiusFactor": 0.8,
 		"questTags": [
-			"Story"]
+			"Story", "Quest_HydraLake"]
 	},
 	{
 		"name": "Insect Hive",
@@ -993,7 +993,7 @@
 		"map": "../Realm of Legends/maps/map/grove/Insect_Hive.tmx",
 		"radiusFactor": 0.8,
 		"questTags": [
-			"Story"]
+			"Story", "Quest_InsectHive"]
 	},
 	{
 		"name": "Jetmir's Garden",
@@ -1005,7 +1005,7 @@
 		"map": "../Realm of Legends/maps/map/grove/Jetmirs_Garden.tmx",
 		"radiusFactor": 0.8,
 		"questTags": [
-			"Story"]
+			"Story", "Quest_JetmirsGarden"]
 	},
 	{
 		"name": "Sacred Elven Grove",
@@ -1017,7 +1017,7 @@
 		"map": "../Realm of Legends/maps/map/grove/Sacred_Elven_Grove.tmx",
 		"radiusFactor": 0.8,
 		"questTags": [
-			"Story"]
+			"Story", "Quest_SacredElvenGrove"]
 	},
 	{
 		"name": "Selesnya Garden",
@@ -1029,7 +1029,7 @@
 		"map": "../Realm of Legends/maps/map/grove/Selesnya_Garden.tmx",
 		"radiusFactor": 0.8,
 		"questTags": [
-			"Story"]
+			"Story", "Quest_SelesnyaGarden"]
 	},
 	{
 		"name": "Simian City",
@@ -1053,7 +1053,7 @@
 		"map": "../Realm of Legends/maps/map/grove/Simic_Breeding_Pool.tmx",
 		"radiusFactor": 0.8,
 		"questTags": [
-			"Story"]
+			"Story", "Quest_SimicBreedingPool"]
 	},
 	{
 		"name": "Slimy Sewers",
@@ -1089,7 +1089,7 @@
 		"map": "../Realm of Legends/maps/map/grove/Squirrel_Farm.tmx",
 		"radiusFactor": 0.8,
 		"questTags": [
-			"Story"]
+			"Story", "Quest_SquirrelFarm"]
 	},
 	{
 		"name": "Temur War Camp",
@@ -1101,7 +1101,7 @@
 		"map": "../Realm of Legends/maps/map/grove/Temur_War_Camp.tmx",
 		"radiusFactor": 0.8,
 		"questTags": [
-			"Story"]
+			"Story", "Quest_TemurWarCamp"]
 	},
 	{
 		"name": "Vorinclex's Maze",
@@ -1113,7 +1113,7 @@
 		"map": "../Realm of Legends/maps/map/grove/Vorinclexs_Maze.tmx",
 		"radiusFactor": 0.8,
 		"questTags": [
-			"Story"]
+			"Story", "Quest_VorinclexsMaze"]
 	},
 	{
 		"name": "Witherbloom Classroom",
@@ -1125,7 +1125,7 @@
 		"map": "../Realm of Legends/maps/map/grove/Witherbloom_Classroom.tmx",
 		"radiusFactor": 0.8,
 		"questTags": [
-			"Story"]
+			"Story", "Quest_WitherbloomClassroom"]
 	},
 	{
 		"name": "Wolf Den",
@@ -1257,7 +1257,7 @@
 		"map": "../Realm of Legends/maps/map/cave/First_Church_of_Nyx.tmx",
 		"radiusFactor": 0.8,
 		"questTags": [
-			"Story"]
+			"Story", "Quest_FirstChurchofNyx"]
 	},
 	{
 		"name": "Ghirapur Factory",
@@ -1413,7 +1413,7 @@
 		"map": "../Realm of Legends/maps/map/cave/Second_Church_of_Nyx.tmx",
 		"radiusFactor": 0.8,
 		"questTags": [
-			"Story"]
+			"Story", "Quest_SecondChurchofNyx"]
 	},
 	{
 		"name": "Shard Convergence Halls",

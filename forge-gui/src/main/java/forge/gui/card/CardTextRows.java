@@ -178,6 +178,90 @@ public final class CardTextRows {
     }
 
     /**
+     * Splits a creature Saga into its chapter section and its separate non-chapter section.
+     * {@link #parse} appends every line after the last chapter to that chapter's row, so for the
+     * last chapter only the first line is chapter text, plus the bullet lines of a "choose one"
+     * chapter. The lines after that (keywords such as "Flying, haste" and other abilities) are
+     * printed in the section below the type line.
+     */
+    public static List<Row> parseSagaCreatureRows(CardStateView state, String text, StringBuilder nonChapterText) {
+        if (nonChapterText != null) {
+            nonChapterText.setLength(0);
+        }
+        final List<Row> rows = parse(state, text);
+        if (state == null || !state.isCreature() || !state.getType().hasSubtype("Saga") || rows.isEmpty()) {
+            return rows;
+        }
+
+        int lastChapter = -1;
+        for (int i = 0; i < rows.size(); i++) {
+            if (rows.get(i).kind == Kind.SAGA) {
+                lastChapter = i;
+            }
+        }
+
+        final List<Row> chapterRows = new ArrayList<>(rows.size());
+        boolean chapterSeen = false;
+        boolean keptSagaReminder = false;
+        for (int i = 0; i < rows.size(); i++) {
+            final Row row = rows.get(i);
+            if (row.kind == Kind.SAGA) {
+                chapterSeen = true;
+                final int footerStart = i == lastChapter ? footerStart(row.text) : -1;
+                if (footerStart >= 0) {
+                    if (nonChapterText != null) {
+                        appendFooterLine(nonChapterText, row.text.substring(footerStart + 1).trim());
+                    }
+                    chapterRows.add(new Row(row.kind, row.badge, row.pt, row.text.substring(0, footerStart).trim()));
+                } else {
+                    chapterRows.add(row);
+                }
+            } else if (row.kind == Kind.PLAIN) {
+                // Keep the printed Saga reminder above the chapter abilities. Other text belongs
+                // in the footer.
+                if (!chapterSeen && !keptSagaReminder && row.text.startsWith("(")) {
+                    chapterRows.add(row);
+                    keptSagaReminder = true;
+                } else if (nonChapterText != null) {
+                    appendFooterLine(nonChapterText, row.text);
+                }
+            } else {
+                chapterRows.add(row);
+            }
+        }
+        return chapterRows;
+    }
+
+    /**
+     * @return the index of the line break after which the text of a last chapter row is footer text,
+     * or -1 if all of it belongs to the chapter. The first line and the modes ("\u2022 ...") of a
+     * "choose one" chapter stay with the chapter.
+     */
+    private static int footerStart(String text) {
+        int end = text.indexOf('\n');
+        int pos = end;
+        while (pos >= 0) {
+            final int next = text.indexOf('\n', pos + 1);
+            final String line = (next < 0 ? text.substring(pos + 1) : text.substring(pos + 1, next)).trim();
+            if (line.startsWith("\u2022")) {
+                end = next;
+            }
+            pos = next;
+        }
+        return end;
+    }
+
+    private static void appendFooterLine(StringBuilder footer, String text) {
+        if (text == null || text.isEmpty()) {
+            return;
+        }
+        if (footer.length() > 0) {
+            footer.append('\n');
+        }
+        footer.append(text);
+    }
+
+    /**
      * Splits the text of a Class level, which starts with the line with the cost to reach the level.
      *
      * @return {"{1}{B}:", "Level 2", the rest of the text}, or null if the first line is not a cost to reach a level

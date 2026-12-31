@@ -28,6 +28,7 @@ public abstract class DeckBase implements Serializable, Comparable<DeckBase>, In
 
     private String name;
     private transient String directory;
+    private transient long lastModified;
     private String comment = null;
 
     /**
@@ -85,6 +86,15 @@ public abstract class DeckBase implements Serializable, Comparable<DeckBase>, In
         directory = directory0;
     }
 
+    /** Last write time of the deck's file in epoch millis, or 0 if it has none. */
+    public long getLastModified() {
+        return lastModified;
+    }
+
+    public void setLastModified(long lastModified0) {
+        lastModified = lastModified0;
+    }
+
     public String getUniqueKey() {
         if (directory == null) { return name; }
         return directory + "/" + name;
@@ -130,6 +140,7 @@ public abstract class DeckBase implements Serializable, Comparable<DeckBase>, In
      */
     protected void cloneFieldsTo(final DeckBase clone) {
         clone.directory = directory;
+        clone.lastModified = lastModified;
         clone.comment = comment;
     }
 

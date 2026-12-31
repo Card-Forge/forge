@@ -226,6 +226,31 @@
 },
 {
 	"id": 2,
+	"questSourceTags": [
+		"waste_town_generic",
+		"waste_town_identity",
+		"waste_town_tribal",
+		"plains_town_generic",
+		"plains_town_identity",
+		"plains_town_tribal",
+		"plains_capital",
+		"island_town_generic",
+		"island_town_identity",
+		"island_town_tribal",
+		"island_capital",
+		"swamp_town_generic",
+		"swamp_town_identity",
+		"swamp_town_tribal",
+		"swamp_capital",
+		"mountain_town_generic",
+		"mountain_town_identity",
+		"mountain_town_tribal",
+		"mountain_capital",
+		"forest_town_generic",
+		"forest_town_identity",
+		"forest_town_tribal",
+		"forest_capital"
+	],
 	"isTemplate": true,
 	"name": "Wanderlust",
 	"description": "Make a delivery to a distant location.",
@@ -2862,6 +2887,31 @@
 },
 {
 	"id": 11,
+	"questSourceTags": [
+		"waste_town_generic",
+		"waste_town_identity",
+		"waste_town_tribal",
+		"plains_town_generic",
+		"plains_town_identity",
+		"plains_town_tribal",
+		"plains_capital",
+		"island_town_generic",
+		"island_town_identity",
+		"island_town_tribal",
+		"island_capital",
+		"swamp_town_generic",
+		"swamp_town_identity",
+		"swamp_town_tribal",
+		"swamp_capital",
+		"mountain_town_generic",
+		"mountain_town_identity",
+		"mountain_town_tribal",
+		"mountain_capital",
+		"forest_town_generic",
+		"forest_town_identity",
+		"forest_town_tribal",
+		"forest_capital"
+	],
 	"isTemplate": true,
 	"name": "Eviction Notice",
 	"description": "Clear all enemies from a dungeon.",
@@ -11289,5 +11339,1579 @@
 			}
 		],
 		"storyQuest": true
+	},
+	{
+		"id": 101,
+		"isTemplate": true,
+		"name": "Smash the Guilds",
+		"description": "Kill the ten guild leaders of Ravnica and bring back their cloaks as proof.",
+		"stages": [
+			{
+				"id": 1,
+				"name": "Cloak of Orzhova",
+				"description": "Take the Cloak of Orzhova from Teysa at Orzhov Basilica.",
+				"objective": "Fetch",
+				"itemNames": [
+					"Cloak of Orzhova"
+				],
+				"count1": 1,
+				"POITags": [
+					"Quest_OrzhovBasilica"
+				],
+				"allowInactivePOI": true
+			},
+			{
+				"id": 2,
+				"name": "Cloak of Prahv",
+				"description": "Take the Cloak of Prahv from Grand Arbiter at Azorius Senate Hall.",
+				"objective": "Fetch",
+				"itemNames": [
+					"Cloak of Prahv"
+				],
+				"count1": 1,
+				"POITags": [
+					"Quest_AzoriusSenateHall"
+				],
+				"allowInactivePOI": true
+			},
+			{
+				"id": 3,
+				"name": "Cloak of Svogthos",
+				"description": "Take the Cloak of Svogthos from Jarad at Golgari Sewers.",
+				"objective": "Fetch",
+				"itemNames": [
+					"Cloak of Svogthos"
+				],
+				"count1": 1,
+				"POITags": [
+					"Quest_GolgariSewers"
+				],
+				"allowInactivePOI": true
+			},
+			{
+				"id": 4,
+				"name": "Mantle of Dusk",
+				"description": "Take the Mantle of Dusk from Lazav at Hidden Dimir Base.",
+				"objective": "Fetch",
+				"itemNames": [
+					"Mantle of Dusk"
+				],
+				"count1": 1,
+				"POITags": [
+					"Quest_HiddenDimirBase"
+				],
+				"allowInactivePOI": true
+			},
+			{
+				"id": 5,
+				"name": "Novijen Cloak",
+				"description": "Take the Novijen Cloak from Prime Speaker Zegana at Simic Breeding Pool.",
+				"objective": "Fetch",
+				"itemNames": [
+					"Novijen Cloak"
+				],
+				"count1": 1,
+				"POITags": [
+					"Quest_SimicBreedingPool"
+				],
+				"allowInactivePOI": true
+			},
+			{
+				"id": 6,
+				"name": "Rix Maadi Cloak",
+				"description": "Take the Rix Maadi Cloak from Rakdos at Rakdos Party Cave.",
+				"objective": "Fetch",
+				"itemNames": [
+					"Rix Maadi Cloak"
+				],
+				"count1": 1,
+				"POITags": [
+					"Quest_RakdosPartyCave"
+				],
+				"allowInactivePOI": true
+			},
+			{
+				"id": 7,
+				"name": "Skargg Cloak",
+				"description": "Take the Skargg Cloak from Borborygmos at Gruul Stomping Grounds.",
+				"objective": "Fetch",
+				"itemNames": [
+					"Skargg Cloak"
+				],
+				"count1": 1,
+				"POITags": [
+					"Quest_GruulStompingGrounds"
+				],
+				"allowInactivePOI": true
+			},
+			{
+				"id": 8,
+				"name": "Sunhome Cloak",
+				"description": "Take the Sunhome Cloak from Aurelia at Boros Fortress.",
+				"objective": "Fetch",
+				"itemNames": [
+					"Sunhome Cloak"
+				],
+				"count1": 1,
+				"POITags": [
+					"Quest_BorosFortress"
+				],
+				"allowInactivePOI": true
+			},
+			{
+				"id": 9,
+				"name": "Vitu-Ghazi Cloak",
+				"description": "Take the Vitu-Ghazi Cloak from Trostani at Selesnya Garden.",
+				"objective": "Fetch",
+				"itemNames": [
+					"Vitu-Ghazi Cloak"
+				],
+				"count1": 1,
+				"POITags": [
+					"Quest_SelesnyaGarden"
+				],
+				"allowInactivePOI": true
+			},
+			{
+				"id": 10,
+				"name": "Nivix Vest",
+				"description": "Take the Nivix Vest from Niv-Mizzet at Izzet Lab.",
+				"objective": "Fetch",
+				"itemNames": [
+					"Nivix Vest"
+				],
+				"count1": 1,
+				"POITags": [
+					"Quest_IzzetLab"
+				],
+				"allowInactivePOI": true
+			},
+			{
+				"id": 11,
+				"name": "Claim the reward",
+				"description": "Bring the items back to $(poi_11).",
+				"objective": "QuestFlag",
+				"mapFlag": "RoL_Quest101_TurnedIn",
+				"mapFlagValue": 1,
+				"here": true,
+				"prerequisiteIDs": [
+					1,
+					2,
+					3,
+					4,
+					5,
+					6,
+					7,
+					8,
+					9,
+					10
+				]
+			}
+		]
+	},
+	{
+		"id": 102,
+		"isTemplate": true,
+		"name": "Revenge on the Gods",
+		"description": "Kill the ten gods of Theros in the two churches of Nyx, to lift a curse that turns everything to gold.",
+		"stages": [
+			{
+				"id": 1,
+				"name": "Cloudcrest Cloak",
+				"description": "Take the Cloudcrest Cloak from Ephara at First Church of Nyx.",
+				"objective": "Fetch",
+				"itemNames": [
+					"Cloudcrest Cloak"
+				],
+				"count1": 1,
+				"POITags": [
+					"Quest_FirstChurchofNyx"
+				],
+				"allowInactivePOI": true
+			},
+			{
+				"id": 2,
+				"name": "Lantern-Lit Cloak",
+				"description": "Take the Lantern-Lit Cloak from Mogis at First Church of Nyx.",
+				"objective": "Fetch",
+				"itemNames": [
+					"Lantern-Lit Cloak"
+				],
+				"count1": 1,
+				"POITags": [
+					"Quest_FirstChurchofNyx"
+				],
+				"allowInactivePOI": true
+			},
+			{
+				"id": 3,
+				"name": "Pinecrest Cloak",
+				"description": "Take the Pinecrest Cloak from Xenagos at First Church of Nyx.",
+				"objective": "Fetch",
+				"itemNames": [
+					"Pinecrest Cloak"
+				],
+				"count1": 1,
+				"POITags": [
+					"Quest_FirstChurchofNyx"
+				],
+				"allowInactivePOI": true
+			},
+			{
+				"id": 4,
+				"name": "Tranquil Cloak",
+				"description": "Take the Tranquil Cloak from Karametra at First Church of Nyx.",
+				"objective": "Fetch",
+				"itemNames": [
+					"Tranquil Cloak"
+				],
+				"count1": 1,
+				"POITags": [
+					"Quest_FirstChurchofNyx"
+				],
+				"allowInactivePOI": true
+			},
+			{
+				"id": 5,
+				"name": "Waterveil Cloak",
+				"description": "Take the Waterveil Cloak from Phenax at First Church of Nyx.",
+				"objective": "Fetch",
+				"itemNames": [
+					"Waterveil Cloak"
+				],
+				"count1": 1,
+				"POITags": [
+					"Quest_FirstChurchofNyx"
+				],
+				"allowInactivePOI": true
+			},
+			{
+				"id": 6,
+				"name": "Amnesiac Prayerbook",
+				"description": "Take the Amnesiac Prayerbook from Kruphix at Second Church of Nyx.",
+				"objective": "Fetch",
+				"itemNames": [
+					"Amnesiac Prayerbook"
+				],
+				"count1": 1,
+				"POITags": [
+					"Quest_SecondChurchofNyx"
+				],
+				"allowInactivePOI": true
+			},
+			{
+				"id": 7,
+				"name": "Ephemeral Prayerbook",
+				"description": "Take the Ephemeral Prayerbook from Iroas at Second Church of Nyx.",
+				"objective": "Fetch",
+				"itemNames": [
+					"Ephemeral Prayerbook"
+				],
+				"count1": 1,
+				"POITags": [
+					"Quest_SecondChurchofNyx"
+				],
+				"allowInactivePOI": true
+			},
+			{
+				"id": 8,
+				"name": "Nascent Prayerbook",
+				"description": "Take the Nascent Prayerbook from Pharika at Second Church of Nyx.",
+				"objective": "Fetch",
+				"itemNames": [
+					"Nascent Prayerbook"
+				],
+				"count1": 1,
+				"POITags": [
+					"Quest_SecondChurchofNyx"
+				],
+				"allowInactivePOI": true
+			},
+			{
+				"id": 9,
+				"name": "Malign Prayerbook",
+				"description": "Take the Malign Prayerbook from Athreos at Second Church of Nyx.",
+				"objective": "Fetch",
+				"itemNames": [
+					"Malign Prayerbook"
+				],
+				"count1": 1,
+				"POITags": [
+					"Quest_SecondChurchofNyx"
+				],
+				"allowInactivePOI": true
+			},
+			{
+				"id": 10,
+				"name": "Volatile Prayerbook",
+				"description": "Take the Volatile Prayerbook from Keranos at Second Church of Nyx.",
+				"objective": "Fetch",
+				"itemNames": [
+					"Volatile Prayerbook"
+				],
+				"count1": 1,
+				"POITags": [
+					"Quest_SecondChurchofNyx"
+				],
+				"allowInactivePOI": true
+			},
+			{
+				"id": 11,
+				"name": "Claim the reward",
+				"description": "Bring the items back to $(poi_11).",
+				"objective": "QuestFlag",
+				"mapFlag": "RoL_Quest102_TurnedIn",
+				"mapFlagValue": 1,
+				"here": true,
+				"prerequisiteIDs": [
+					1,
+					2,
+					3,
+					4,
+					5,
+					6,
+					7,
+					8,
+					9,
+					10
+				]
+			}
+		]
+	},
+	{
+		"id": 103,
+		"isTemplate": true,
+		"name": "The Founder Dragons",
+		"description": "Kill the five founder dragons of the Strixhaven colleges.",
+		"stages": [
+			{
+				"id": 1,
+				"name": "Explorer's Cloak",
+				"description": "Take the Explorer's Cloak from Velomachus at Lorehold Classroom.",
+				"objective": "Fetch",
+				"itemNames": [
+					"Explorer's Cloak"
+				],
+				"count1": 1,
+				"POITags": [
+					"Quest_LoreholdClassroom"
+				],
+				"allowInactivePOI": true
+			},
+			{
+				"id": 2,
+				"name": "Librarian's Robes",
+				"description": "Take the Librarian's Robes from Tanazir at Quandrix Classroom.",
+				"objective": "Fetch",
+				"itemNames": [
+					"Librarian's Robes"
+				],
+				"count1": 1,
+				"POITags": [
+					"Quest_QuandrixClassroom"
+				],
+				"allowInactivePOI": true
+			},
+			{
+				"id": 3,
+				"name": "Oracle's Robes",
+				"description": "Take the Oracle's Robes from Shadrix at Silverquill Classroom.",
+				"objective": "Fetch",
+				"itemNames": [
+					"Oracle's Robes"
+				],
+				"count1": 1,
+				"POITags": [
+					"Quest_SilverquillClassroom"
+				],
+				"allowInactivePOI": true
+			},
+			{
+				"id": 4,
+				"name": "Witch's Cloak",
+				"description": "Take the Witch's Cloak from Beledros at Witherbloom Classroom.",
+				"objective": "Fetch",
+				"itemNames": [
+					"Witch's Cloak"
+				],
+				"count1": 1,
+				"POITags": [
+					"Quest_WitherbloomClassroom"
+				],
+				"allowInactivePOI": true
+			},
+			{
+				"id": 5,
+				"name": "Student's Robes",
+				"description": "Take the Student's Robes from Galazeth at Prismari Classroom.",
+				"objective": "Fetch",
+				"itemNames": [
+					"Student's Robes"
+				],
+				"count1": 1,
+				"POITags": [
+					"Quest_PrismariClassroom"
+				],
+				"allowInactivePOI": true
+			},
+			{
+				"id": 6,
+				"name": "Claim the reward",
+				"description": "Bring the items back to $(poi_6).",
+				"objective": "QuestFlag",
+				"mapFlag": "RoL_Quest103_TurnedIn",
+				"mapFlagValue": 1,
+				"here": true,
+				"prerequisiteIDs": [
+					1,
+					2,
+					3,
+					4,
+					5
+				]
+			}
+		]
+	},
+	{
+		"id": 104,
+		"isTemplate": true,
+		"name": "A Better Tomorrow",
+		"description": "Defeat the five crime lords of New Capenna.",
+		"stages": [
+			{
+				"id": 1,
+				"name": "Brokers Boots",
+				"description": "Take the Brokers Boots from Falco Spara at Spara's Headquarters.",
+				"objective": "Fetch",
+				"itemNames": [
+					"Brokers Boots"
+				],
+				"count1": 1,
+				"POITags": [
+					"Quest_SparasHeadquarters"
+				],
+				"allowInactivePOI": true
+			},
+			{
+				"id": 2,
+				"name": "Cabaretti Kicks",
+				"description": "Take the Cabaretti Kicks from Jetmir at Jetmir's Garden.",
+				"objective": "Fetch",
+				"itemNames": [
+					"Cabaretti Kicks"
+				],
+				"count1": 1,
+				"POITags": [
+					"Quest_JetmirsGarden"
+				],
+				"allowInactivePOI": true
+			},
+			{
+				"id": 3,
+				"name": "Obscura Shoes",
+				"description": "Take the Obscura Shoes from Raffine at Raffine's Tower.",
+				"objective": "Fetch",
+				"itemNames": [
+					"Obscura Shoes"
+				],
+				"count1": 1,
+				"POITags": [
+					"Quest_RaffinesTower"
+				],
+				"allowInactivePOI": true
+			},
+			{
+				"id": 4,
+				"name": "Riveteer Greaves",
+				"description": "Take the Riveteer Greaves from Ziatora at Ziatora's Proving Ground.",
+				"objective": "Fetch",
+				"itemNames": [
+					"Riveteer Greaves"
+				],
+				"count1": 1,
+				"POITags": [
+					"Quest_ZiatorasProvingGround"
+				],
+				"allowInactivePOI": true
+			},
+			{
+				"id": 5,
+				"name": "Maestro Loafers",
+				"description": "Take the Maestro Loafers from Xander at Xander's Lounge.",
+				"objective": "Fetch",
+				"itemNames": [
+					"Maestro Loafers"
+				],
+				"count1": 1,
+				"POITags": [
+					"Quest_XandersLounge"
+				],
+				"allowInactivePOI": true
+			},
+			{
+				"id": 6,
+				"name": "Claim the reward",
+				"description": "Bring the items back to $(poi_6).",
+				"objective": "QuestFlag",
+				"mapFlag": "RoL_Quest104_TurnedIn",
+				"mapFlagValue": 1,
+				"here": true,
+				"prerequisiteIDs": [
+					1,
+					2,
+					3,
+					4,
+					5
+				]
+			}
+		]
+	},
+	{
+		"id": 105,
+		"isTemplate": true,
+		"name": "Revive Gaea",
+		"description": "Kill the head god of each tower of worship and gather their prayerbooks to restore Gaea.",
+		"stages": [
+			{
+				"id": 1,
+				"name": "Prayerbook of Fertility",
+				"description": "Take the Prayerbook of Fertility from Ojer Kaslem at Green Tower of Worship.",
+				"objective": "Fetch",
+				"itemNames": [
+					"Prayerbook of Fertility"
+				],
+				"count1": 1,
+				"POITags": [
+					"Quest_GreenTowerofWorship"
+				],
+				"allowInactivePOI": true
+			},
+			{
+				"id": 2,
+				"name": "Prayerbook of Fortunes",
+				"description": "Take the Prayerbook of Fortunes from Thassa at Blue Tower of Worship.",
+				"objective": "Fetch",
+				"itemNames": [
+					"Prayerbook of Fortunes"
+				],
+				"count1": 1,
+				"POITags": [
+					"Quest_BlueTowerofWorship"
+				],
+				"allowInactivePOI": true
+			},
+			{
+				"id": 3,
+				"name": "Prayerbook of Ire",
+				"description": "Take the Prayerbook of Ire from Purphoros at Red Tower of Worship.",
+				"objective": "Fetch",
+				"itemNames": [
+					"Prayerbook of Ire"
+				],
+				"count1": 1,
+				"POITags": [
+					"Quest_RedTowerofWorship"
+				],
+				"allowInactivePOI": true
+			},
+			{
+				"id": 4,
+				"name": "Prayerbook of Return",
+				"description": "Take the Prayerbook of Return from Tergrid at Black Tower of Worship.",
+				"objective": "Fetch",
+				"itemNames": [
+					"Prayerbook of Return"
+				],
+				"count1": 1,
+				"POITags": [
+					"Quest_BlackTowerofWorship"
+				],
+				"allowInactivePOI": true
+			},
+			{
+				"id": 5,
+				"name": "Prayerbook of Vigor",
+				"description": "Take the Prayerbook of Vigor from Heliod at White Tower of Worship.",
+				"objective": "Fetch",
+				"itemNames": [
+					"Prayerbook of Vigor"
+				],
+				"count1": 1,
+				"POITags": [
+					"Quest_WhiteTowerofWorship"
+				],
+				"allowInactivePOI": true
+			},
+			{
+				"id": 6,
+				"name": "Claim the reward",
+				"description": "Bring the items back to $(poi_6).",
+				"objective": "QuestFlag",
+				"mapFlag": "RoL_Quest105_TurnedIn",
+				"mapFlagValue": 1,
+				"here": true,
+				"prerequisiteIDs": [
+					1,
+					2,
+					3,
+					4,
+					5
+				]
+			}
+		]
+	},
+	{
+		"id": 106,
+		"isTemplate": true,
+		"name": "The Cheese of Bees",
+		"description": "Defeat Xira Arien and recover the enchanted cheese that commands the swarms.",
+		"stages": [
+			{
+				"id": 1,
+				"name": "Cheese of Bees",
+				"description": "Take the Cheese of Bees from Xira at Insect Hive.",
+				"objective": "Fetch",
+				"itemNames": [
+					"Cheese of Bees"
+				],
+				"count1": 1,
+				"POITags": [
+					"Quest_InsectHive"
+				],
+				"allowInactivePOI": true
+			},
+			{
+				"id": 2,
+				"name": "Claim the reward",
+				"description": "Bring the Cheese of Bees back to $(poi_2).",
+				"objective": "QuestFlag",
+				"mapFlag": "RoL_Quest106_TurnedIn",
+				"mapFlagValue": 1,
+				"here": true,
+				"prerequisiteIDs": [
+					1
+				]
+			}
+		]
+	},
+	{
+		"id": 107,
+		"isTemplate": true,
+		"name": "Slay Vorinclex",
+		"description": "Slay the Phyrexian Praetor Vorinclex.",
+		"stages": [
+			{
+				"id": 1,
+				"name": "Green Cartouche of Victory",
+				"description": "Take the Green Cartouche of Victory from Vorinclex at Vorinclex's Maze.",
+				"objective": "Fetch",
+				"itemNames": [
+					"Green Cartouche of Victory"
+				],
+				"count1": 1,
+				"POITags": [
+					"Quest_VorinclexsMaze"
+				],
+				"allowInactivePOI": true
+			},
+			{
+				"id": 2,
+				"name": "Claim the reward",
+				"description": "Bring the Green Cartouche of Victory back to $(poi_2).",
+				"objective": "QuestFlag",
+				"mapFlag": "RoL_Quest107_TurnedIn",
+				"mapFlagValue": 1,
+				"here": true,
+				"prerequisiteIDs": [
+					1
+				]
+			}
+		]
+	},
+	{
+		"id": 108,
+		"isTemplate": true,
+		"name": "The Luckiest Clover",
+		"description": "Recover the druids' luckiest clover from the hydra Gargos.",
+		"stages": [
+			{
+				"id": 1,
+				"name": "The Luckiest Clover",
+				"description": "Take The Luckiest Clover from Gargos at Hydra Lake.",
+				"objective": "Fetch",
+				"itemNames": [
+					"The Luckiest Clover"
+				],
+				"count1": 1,
+				"POITags": [
+					"Quest_HydraLake"
+				],
+				"allowInactivePOI": true
+			},
+			{
+				"id": 2,
+				"name": "Claim the reward",
+				"description": "Bring The Luckiest Clover back to $(poi_2).",
+				"objective": "QuestFlag",
+				"mapFlag": "RoL_Quest108_TurnedIn",
+				"mapFlagValue": 1,
+				"here": true,
+				"prerequisiteIDs": [
+					1
+				]
+			}
+		]
+	},
+	{
+		"id": 109,
+		"isTemplate": true,
+		"name": "Threats to the Forest",
+		"description": "Defeat Zacama, Nissa and Chatterfang, the three greatest threats to the forest.",
+		"stages": [
+			{
+				"id": 1,
+				"name": "Acorn Amulet",
+				"description": "Take the Acorn Amulet from Chatterfang at Squirrel Farm.",
+				"objective": "Fetch",
+				"itemNames": [
+					"Acorn Amulet"
+				],
+				"count1": 1,
+				"POITags": [
+					"Quest_SquirrelFarm"
+				],
+				"allowInactivePOI": true
+			},
+			{
+				"id": 2,
+				"name": "Strider Reins",
+				"description": "Take the Strider Reins from Zacama at Dinosaur Crater.",
+				"objective": "Fetch",
+				"itemNames": [
+					"Strider Reins"
+				],
+				"count1": 1,
+				"POITags": [
+					"Quest_DinosaurCrater"
+				],
+				"allowInactivePOI": true
+			},
+			{
+				"id": 3,
+				"name": "Joraga Boots",
+				"description": "Take the Joraga Boots from Nissa at Sacred Elven Grove.",
+				"objective": "Fetch",
+				"itemNames": [
+					"Joraga Boots"
+				],
+				"count1": 1,
+				"POITags": [
+					"Quest_SacredElvenGrove"
+				],
+				"allowInactivePOI": true
+			},
+			{
+				"id": 4,
+				"name": "Claim the reward",
+				"description": "Bring the items back to $(poi_4).",
+				"objective": "QuestFlag",
+				"mapFlag": "RoL_Quest109_TurnedIn",
+				"mapFlagValue": 1,
+				"here": true,
+				"prerequisiteIDs": [
+					1,
+					2,
+					3
+				]
+			}
+		]
+	},
+	{
+		"id": 110,
+		"isTemplate": true,
+		"name": "Slay Jin-Gitaxias",
+		"description": "Slay the Phyrexian Praetor Jin-Gitaxias.",
+		"stages": [
+			{
+				"id": 1,
+				"name": "Blue Cartouche of Victory",
+				"description": "Take the Blue Cartouche of Victory from Jin-Gitaxias at Lab of Jin-Gitaxias.",
+				"objective": "Fetch",
+				"itemNames": [
+					"Blue Cartouche of Victory"
+				],
+				"count1": 1,
+				"POITags": [
+					"Quest_LabofJinGitaxias"
+				],
+				"allowInactivePOI": true
+			},
+			{
+				"id": 2,
+				"name": "Claim the reward",
+				"description": "Bring the Blue Cartouche of Victory back to $(poi_2).",
+				"objective": "QuestFlag",
+				"mapFlag": "RoL_Quest110_TurnedIn",
+				"mapFlagValue": 1,
+				"here": true,
+				"prerequisiteIDs": [
+					1
+				]
+			}
+		]
+	},
+	{
+		"id": 111,
+		"isTemplate": true,
+		"name": "A Matter of Time",
+		"description": "Defeat Teferi and recover his tome of temporal repair.",
+		"stages": [
+			{
+				"id": 1,
+				"name": "Tome of Temporal Repair",
+				"description": "Take the Tome of Temporal Repair from Teferi at Teferi's Hideout.",
+				"objective": "Fetch",
+				"itemNames": [
+					"Tome of Temporal Repair"
+				],
+				"count1": 1,
+				"POITags": [
+					"Quest_TeferisHideout"
+				],
+				"allowInactivePOI": true
+			},
+			{
+				"id": 2,
+				"name": "Claim the reward",
+				"description": "Bring the Tome of Temporal Repair back to $(poi_2).",
+				"objective": "QuestFlag",
+				"mapFlag": "RoL_Quest111_TurnedIn",
+				"mapFlagValue": 1,
+				"here": true,
+				"prerequisiteIDs": [
+					1
+				]
+			}
+		]
+	},
+	{
+		"id": 112,
+		"isTemplate": true,
+		"name": "The Pirate's Ransom",
+		"description": "Win the map to the hostages from Admiral Beckett Brass.",
+		"stages": [
+			{
+				"id": 1,
+				"name": "Map to the Hostages",
+				"description": "Take the Map to the Hostages from Admiral Brass at High and Dry Docks.",
+				"objective": "Fetch",
+				"itemNames": [
+					"Map to the Hostages"
+				],
+				"count1": 1,
+				"POITags": [
+					"Quest_HighandDryDocks"
+				],
+				"allowInactivePOI": true
+			},
+			{
+				"id": 2,
+				"name": "Claim the reward",
+				"description": "Bring the Map to the Hostages back to $(poi_2).",
+				"objective": "QuestFlag",
+				"mapFlag": "RoL_Quest112_TurnedIn",
+				"mapFlagValue": 1,
+				"here": true,
+				"prerequisiteIDs": [
+					1
+				]
+			}
+		]
+	},
+	{
+		"id": 113,
+		"isTemplate": true,
+		"name": "Threats to the Islands",
+		"description": "Defeat Urza, Zur and Kiora, the three greatest threats to the islands.",
+		"stages": [
+			{
+				"id": 1,
+				"name": "Ominous Amulet",
+				"description": "Take the Ominous Amulet from Kiora at Kiora Island.",
+				"objective": "Fetch",
+				"itemNames": [
+					"Ominous Amulet"
+				],
+				"count1": 1,
+				"POITags": [
+					"Quest_KioraIsland"
+				],
+				"allowInactivePOI": true
+			},
+			{
+				"id": 2,
+				"name": "Reliquary Robes",
+				"description": "Take the Reliquary Robes from Zur at Wizard Palace.",
+				"objective": "Fetch",
+				"itemNames": [
+					"Reliquary Robes"
+				],
+				"count1": 1,
+				"POITags": [
+					"Quest_WizardPalace"
+				],
+				"allowInactivePOI": true
+			},
+			{
+				"id": 3,
+				"name": "Urza's Bauble",
+				"description": "Take Urza's Bauble from Urza at Urza's Tower.",
+				"objective": "Fetch",
+				"itemNames": [
+					"Urza's Bauble"
+				],
+				"count1": 1,
+				"POITags": [
+					"Quest_UrzasTower"
+				],
+				"allowInactivePOI": true
+			},
+			{
+				"id": 4,
+				"name": "Claim the reward",
+				"description": "Bring the items back to $(poi_4).",
+				"objective": "QuestFlag",
+				"mapFlag": "RoL_Quest113_TurnedIn",
+				"mapFlagValue": 1,
+				"here": true,
+				"prerequisiteIDs": [
+					1,
+					2,
+					3
+				]
+			}
+		]
+	},
+	{
+		"id": 114,
+		"isTemplate": true,
+		"name": "A Thousand Chickens",
+		"description": "Slay the dragon Prossh and rescue the stolen livestock.",
+		"stages": [
+			{
+				"id": 1,
+				"name": "One Thousand Chickens",
+				"description": "Take the One Thousand Chickens from Prossh at Kher Keep.",
+				"objective": "Fetch",
+				"itemNames": [
+					"One Thousand Chickens"
+				],
+				"count1": 1,
+				"POITags": [
+					"Quest_KherKeep"
+				],
+				"allowInactivePOI": true
+			},
+			{
+				"id": 2,
+				"name": "Claim the reward",
+				"description": "Bring the One Thousand Chickens back to $(poi_2).",
+				"objective": "QuestFlag",
+				"mapFlag": "RoL_Quest114_TurnedIn",
+				"mapFlagValue": 1,
+				"here": true,
+				"prerequisiteIDs": [
+					1
+				]
+			}
+		]
+	},
+	{
+		"id": 115,
+		"isTemplate": true,
+		"name": "Slay Urabrask",
+		"description": "Slay the Phyrexian Praetor Urabrask.",
+		"stages": [
+			{
+				"id": 1,
+				"name": "Red Cartouche of Victory",
+				"description": "Take the Red Cartouche of Victory from Urabrask at Urabrask's Furnace.",
+				"objective": "Fetch",
+				"itemNames": [
+					"Red Cartouche of Victory"
+				],
+				"count1": 1,
+				"POITags": [
+					"Quest_UrabrasksFurnace"
+				],
+				"allowInactivePOI": true
+			},
+			{
+				"id": 2,
+				"name": "Claim the reward",
+				"description": "Bring the Red Cartouche of Victory back to $(poi_2).",
+				"objective": "QuestFlag",
+				"mapFlag": "RoL_Quest115_TurnedIn",
+				"mapFlagValue": 1,
+				"here": true,
+				"prerequisiteIDs": [
+					1
+				]
+			}
+		]
+	},
+	{
+		"id": 116,
+		"isTemplate": true,
+		"name": "Capture the Flag",
+		"description": "Defeat General Tazri and recover the stolen victory standard.",
+		"stages": [
+			{
+				"id": 1,
+				"name": "Victory Standard",
+				"description": "Take the Victory Standard from General Tazri at Zendikar War Camp.",
+				"objective": "Fetch",
+				"itemNames": [
+					"Victory Standard"
+				],
+				"count1": 1,
+				"POITags": [
+					"Quest_ZendikarWarCamp"
+				],
+				"allowInactivePOI": true
+			},
+			{
+				"id": 2,
+				"name": "Claim the reward",
+				"description": "Bring the Victory Standard back to $(poi_2).",
+				"objective": "QuestFlag",
+				"mapFlag": "RoL_Quest116_TurnedIn",
+				"mapFlagValue": 1,
+				"here": true,
+				"prerequisiteIDs": [
+					1
+				]
+			}
+		]
+	},
+	{
+		"id": 117,
+		"isTemplate": true,
+		"name": "Threats to the Mountains",
+		"description": "Defeat Kaalia, Krenko and Akul, the three greatest threats to the mountains.",
+		"stages": [
+			{
+				"id": 1,
+				"name": "Courier's Boots",
+				"description": "Take the Courier's Boots from Krenko at Goblin War Camp.",
+				"objective": "Fetch",
+				"itemNames": [
+					"Courier's Boots"
+				],
+				"count1": 1,
+				"POITags": [
+					"Quest_GoblinWarCamp"
+				],
+				"allowInactivePOI": true
+			},
+			{
+				"id": 2,
+				"name": "Outlaw's Hat",
+				"description": "Take the Outlaw's Hat from Akul at Tarnation.",
+				"objective": "Fetch",
+				"itemNames": [
+					"Outlaw's Hat"
+				],
+				"count1": 1,
+				"POITags": [
+					"Quest_Tarnation"
+				],
+				"allowInactivePOI": true
+			},
+			{
+				"id": 3,
+				"name": "Armor of Urami",
+				"description": "Take the Armor of Urami from Kaalia at Church of Kaalia.",
+				"objective": "Fetch",
+				"itemNames": [
+					"Armor of Urami"
+				],
+				"count1": 1,
+				"POITags": [
+					"Quest_ChurchofKaalia"
+				],
+				"allowInactivePOI": true
+			},
+			{
+				"id": 4,
+				"name": "Claim the reward",
+				"description": "Bring the items back to $(poi_4).",
+				"objective": "QuestFlag",
+				"mapFlag": "RoL_Quest117_TurnedIn",
+				"mapFlagValue": 1,
+				"here": true,
+				"prerequisiteIDs": [
+					1,
+					2,
+					3
+				]
+			}
+		]
+	},
+	{
+		"id": 118,
+		"isTemplate": true,
+		"name": "Slay Elesh Norn",
+		"description": "Slay the Phyrexian Praetor Elesh Norn.",
+		"stages": [
+			{
+				"id": 1,
+				"name": "White Cartouche of Victory",
+				"description": "Take the White Cartouche of Victory from Elesh Norn at Elesh Norn's Basilica.",
+				"objective": "Fetch",
+				"itemNames": [
+					"White Cartouche of Victory"
+				],
+				"count1": 1,
+				"POITags": [
+					"Quest_EleshNornsBasilica"
+				],
+				"allowInactivePOI": true
+			},
+			{
+				"id": 2,
+				"name": "Claim the reward",
+				"description": "Bring the White Cartouche of Victory back to $(poi_2).",
+				"objective": "QuestFlag",
+				"mapFlag": "RoL_Quest118_TurnedIn",
+				"mapFlagValue": 1,
+				"here": true,
+				"prerequisiteIDs": [
+					1
+				]
+			}
+		]
+	},
+	{
+		"id": 119,
+		"isTemplate": true,
+		"name": "The Watering Can",
+		"description": "Recover the everflowing watering can stolen by Kemba's leonin.",
+		"stages": [
+			{
+				"id": 1,
+				"name": "Everflowing Watering Can",
+				"description": "Take the Everflowing Watering Can from Kemba at Leonin Den.",
+				"objective": "Fetch",
+				"itemNames": [
+					"Everflowing Watering Can"
+				],
+				"count1": 1,
+				"POITags": [
+					"Quest_LeoninDen"
+				],
+				"allowInactivePOI": true
+			},
+			{
+				"id": 2,
+				"name": "Claim the reward",
+				"description": "Bring the Everflowing Watering Can back to $(poi_2).",
+				"objective": "QuestFlag",
+				"mapFlag": "RoL_Quest119_TurnedIn",
+				"mapFlagValue": 1,
+				"here": true,
+				"prerequisiteIDs": [
+					1
+				]
+			}
+		]
+	},
+	{
+		"id": 120,
+		"isTemplate": true,
+		"name": "The Dusk Legion",
+		"description": "Eliminate High Marshal Arguel, leader of the Dusk Legion.",
+		"stages": [
+			{
+				"id": 1,
+				"name": "Arguel's Bloody Helm",
+				"description": "Take Arguel's Bloody Helm from Arguel at Dusk Legion Fortress.",
+				"objective": "Fetch",
+				"itemNames": [
+					"Arguel's Bloody Helm"
+				],
+				"count1": 1,
+				"POITags": [
+					"Quest_DuskLegionFortress"
+				],
+				"allowInactivePOI": true
+			},
+			{
+				"id": 2,
+				"name": "Claim the reward",
+				"description": "Bring Arguel's Bloody Helm back to $(poi_2).",
+				"objective": "QuestFlag",
+				"mapFlag": "RoL_Quest120_TurnedIn",
+				"mapFlagValue": 1,
+				"here": true,
+				"prerequisiteIDs": [
+					1
+				]
+			}
+		]
+	},
+	{
+		"id": 121,
+		"isTemplate": true,
+		"name": "Threats to the Plains",
+		"description": "Defeat Kenrith, Derevi and Giada, the three greatest threats to the plains.",
+		"stages": [
+			{
+				"id": 1,
+				"name": "Angelic Ring",
+				"description": "Take the Angelic Ring from Giada at Heavenly Sky.",
+				"objective": "Fetch",
+				"itemNames": [
+					"Angelic Ring"
+				],
+				"count1": 1,
+				"POITags": [
+					"Quest_HeavenlySky"
+				],
+				"allowInactivePOI": true
+			},
+			{
+				"id": 2,
+				"name": "Valorous Greaves",
+				"description": "Take the Valorous Greaves from Kenrith at Kenrith's Court.",
+				"objective": "Fetch",
+				"itemNames": [
+					"Valorous Greaves"
+				],
+				"count1": 1,
+				"POITags": [
+					"Quest_KenrithsCourt"
+				],
+				"allowInactivePOI": true
+			},
+			{
+				"id": 3,
+				"name": "Sanctuary Armor",
+				"description": "Take the Sanctuary Armor from Derevi at Aerie.",
+				"objective": "Fetch",
+				"itemNames": [
+					"Sanctuary Armor"
+				],
+				"count1": 1,
+				"POITags": [
+					"Quest_Aerie"
+				],
+				"allowInactivePOI": true
+			},
+			{
+				"id": 4,
+				"name": "Claim the reward",
+				"description": "Bring the items back to $(poi_4).",
+				"objective": "QuestFlag",
+				"mapFlag": "RoL_Quest121_TurnedIn",
+				"mapFlagValue": 1,
+				"here": true,
+				"prerequisiteIDs": [
+					1,
+					2,
+					3
+				]
+			}
+		]
+	},
+	{
+		"id": 122,
+		"isTemplate": true,
+		"name": "The Bowl of Ancient Blood",
+		"description": "Slay Baron Sengir and recover the bowl of ancient blood he stole.",
+		"stages": [
+			{
+				"id": 1,
+				"name": "Bowl of Ancient Blood",
+				"description": "Take the Bowl of Ancient Blood from Sengir at Castle Sengir.",
+				"objective": "Fetch",
+				"itemNames": [
+					"Bowl of Ancient Blood"
+				],
+				"count1": 1,
+				"POITags": [
+					"Quest_CastleSengir"
+				],
+				"allowInactivePOI": true
+			},
+			{
+				"id": 2,
+				"name": "Claim the reward",
+				"description": "Bring the Bowl of Ancient Blood back to $(poi_2).",
+				"objective": "QuestFlag",
+				"mapFlag": "RoL_Quest122_TurnedIn",
+				"mapFlagValue": 1,
+				"here": true,
+				"prerequisiteIDs": [
+					1
+				]
+			}
+		]
+	},
+	{
+		"id": 123,
+		"isTemplate": true,
+		"name": "Slay Sheoldred",
+		"description": "Slay the Phyrexian Praetor Sheoldred.",
+		"stages": [
+			{
+				"id": 1,
+				"name": "Black Cartouche of Victory",
+				"description": "Take the Black Cartouche of Victory from Sheoldred at Sheoldred's Stronghold.",
+				"objective": "Fetch",
+				"itemNames": [
+					"Black Cartouche of Victory"
+				],
+				"count1": 1,
+				"POITags": [
+					"Quest_SheoldredsStronghold"
+				],
+				"allowInactivePOI": true
+			},
+			{
+				"id": 2,
+				"name": "Claim the reward",
+				"description": "Bring the Black Cartouche of Victory back to $(poi_2).",
+				"objective": "QuestFlag",
+				"mapFlag": "RoL_Quest123_TurnedIn",
+				"mapFlagValue": 1,
+				"here": true,
+				"prerequisiteIDs": [
+					1
+				]
+			}
+		]
+	},
+	{
+		"id": 124,
+		"isTemplate": true,
+		"name": "The Warding Statue",
+		"description": "Recover the three stolen pieces of the warding statue from Gisa, Geralf and Wilhelt.",
+		"stages": [
+			{
+				"id": 1,
+				"name": "Warding Statue Torso",
+				"description": "Take the Warding Statue Torso from Geralf at Haunted Fengraf.",
+				"objective": "Fetch",
+				"itemNames": [
+					"Warding Statue Torso"
+				],
+				"count1": 1,
+				"POITags": [
+					"Quest_HauntedFengraf"
+				],
+				"allowInactivePOI": true
+			},
+			{
+				"id": 2,
+				"name": "Warding Statue Skirt",
+				"description": "Take the Warding Statue Skirt from Gisa at Haunted Fengraf.",
+				"objective": "Fetch",
+				"itemNames": [
+					"Warding Statue Skirt"
+				],
+				"count1": 1,
+				"POITags": [
+					"Quest_HauntedFengraf"
+				],
+				"allowInactivePOI": true
+			},
+			{
+				"id": 3,
+				"name": "Warding Statue Arms",
+				"description": "Take the Warding Statue Arms from Wilhelt at Haunted Fengraf.",
+				"objective": "Fetch",
+				"itemNames": [
+					"Warding Statue Arms"
+				],
+				"count1": 1,
+				"POITags": [
+					"Quest_HauntedFengraf"
+				],
+				"allowInactivePOI": true
+			},
+			{
+				"id": 4,
+				"name": "Claim the reward",
+				"description": "Bring the items back to $(poi_4).",
+				"objective": "QuestFlag",
+				"mapFlag": "RoL_Quest124_TurnedIn",
+				"mapFlagValue": 1,
+				"here": true,
+				"prerequisiteIDs": [
+					1,
+					2,
+					3
+				]
+			}
+		]
+	},
+	{
+		"id": 125,
+		"isTemplate": true,
+		"name": "Threats to the Swamps",
+		"description": "Defeat Edgar Markov, Valgavoth and the Gitrog Monster, the three greatest threats to the swamps.",
+		"stages": [
+			{
+				"id": 1,
+				"name": "Bloodsworn Bite",
+				"description": "Take the Bloodsworn Bite from Edgar Markov at Castle Voldaren.",
+				"objective": "Fetch",
+				"itemNames": [
+					"Bloodsworn Bite"
+				],
+				"count1": 1,
+				"POITags": [
+					"Quest_CastleVoldaren"
+				],
+				"allowInactivePOI": true
+			},
+			{
+				"id": 2,
+				"name": "Sinister Concoction",
+				"description": "Take the Sinister Concoction from The Gitrog Monster at Gitrog Bog.",
+				"objective": "Fetch",
+				"itemNames": [
+					"Sinister Concoction"
+				],
+				"count1": 1,
+				"POITags": [
+					"Quest_GitrogBog"
+				],
+				"allowInactivePOI": true
+			},
+			{
+				"id": 3,
+				"name": "Mask of Valgavoth",
+				"description": "Take the Mask of Valgavoth from Valgavoth at Church of Valgavoth.",
+				"objective": "Fetch",
+				"itemNames": [
+					"Mask of Valgavoth"
+				],
+				"count1": 1,
+				"POITags": [
+					"Quest_ChurchofValgavoth"
+				],
+				"allowInactivePOI": true
+			},
+			{
+				"id": 4,
+				"name": "Claim the reward",
+				"description": "Bring the items back to $(poi_4).",
+				"objective": "QuestFlag",
+				"mapFlag": "RoL_Quest125_TurnedIn",
+				"mapFlagValue": 1,
+				"here": true,
+				"prerequisiteIDs": [
+					1,
+					2,
+					3
+				]
+			}
+		]
+	},
+	{
+		"id": 126,
+		"isTemplate": true,
+		"name": "The Khans of Tarkir",
+		"description": "Kill the five khans of Tarkir and take their gauntlets.",
+		"stages": [
+			{
+				"id": 1,
+				"name": "Abzan Gauntlet",
+				"description": "Take the Abzan Gauntlet from Felothar at Abzan War Camp.",
+				"objective": "Fetch",
+				"itemNames": [
+					"Abzan Gauntlet"
+				],
+				"count1": 1,
+				"POITags": [
+					"Quest_AbzanWarCamp"
+				],
+				"allowInactivePOI": true
+			},
+			{
+				"id": 2,
+				"name": "Jeskai Gauntlet",
+				"description": "Take the Jeskai Gauntlet from Narset at Jeskai War Camp.",
+				"objective": "Fetch",
+				"itemNames": [
+					"Jeskai Gauntlet"
+				],
+				"count1": 1,
+				"POITags": [
+					"Quest_JeskaiWarCamp"
+				],
+				"allowInactivePOI": true
+			},
+			{
+				"id": 3,
+				"name": "Mardu Gauntlet",
+				"description": "Take the Mardu Gauntlet from Zurgo at Mardu War Camp.",
+				"objective": "Fetch",
+				"itemNames": [
+					"Mardu Gauntlet"
+				],
+				"count1": 1,
+				"POITags": [
+					"Quest_MarduWarCamp"
+				],
+				"allowInactivePOI": true
+			},
+			{
+				"id": 4,
+				"name": "Sultai Gauntlet",
+				"description": "Take the Sultai Gauntlet from Kotis at Sultai War Camp.",
+				"objective": "Fetch",
+				"itemNames": [
+					"Sultai Gauntlet"
+				],
+				"count1": 1,
+				"POITags": [
+					"Quest_SultaiWarCamp"
+				],
+				"allowInactivePOI": true
+			},
+			{
+				"id": 5,
+				"name": "Temur Gauntlet",
+				"description": "Take the Temur Gauntlet from Eshki at Temur War Camp.",
+				"objective": "Fetch",
+				"itemNames": [
+					"Temur Gauntlet"
+				],
+				"count1": 1,
+				"POITags": [
+					"Quest_TemurWarCamp"
+				],
+				"allowInactivePOI": true
+			},
+			{
+				"id": 6,
+				"name": "Claim the reward",
+				"description": "Bring the items back to $(poi_6).",
+				"objective": "QuestFlag",
+				"mapFlag": "RoL_Quest126_TurnedIn",
+				"mapFlagValue": 1,
+				"here": true,
+				"prerequisiteIDs": [
+					1,
+					2,
+					3,
+					4,
+					5
+				]
+			}
+		]
 	}
 ]

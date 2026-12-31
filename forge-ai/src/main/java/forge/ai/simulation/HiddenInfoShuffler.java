@@ -98,6 +98,11 @@ public final class HiddenInfoShuffler {
         if (!(orig instanceof Card)) {
             return false; // cannot tell what the AI knows about it, so never move it
         }
-        return !((Card) orig).getView().canBeShownTo(viewer);
+        final Card card = (Card) orig;
+        // a card that was revealed and left on top of its library stays where everyone saw it
+        if (card == card.getOwner().getKnownTopCard() && card.getOwner().isKnownTopCardStillOnTop()) {
+            return false;
+        }
+        return !card.getView().canBeShownTo(viewer);
     }
 }

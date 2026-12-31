@@ -90,6 +90,17 @@ public class WorldSave {
         return changes;
     }
 
+    // Read-only lookup: a POI with no saved changes gets an empty object that is not stored
+    public PointOfInterestChanges peekPointOfInterestChanges(String id) {
+        PointOfInterestChanges changes = pointOfInterestChanges.get(id);
+        return changes != null ? changes : new PointOfInterestChanges();
+    }
+
+    public boolean isPointOfInterestCleared(String id) {
+        PointOfInterestChanges changes = pointOfInterestChanges.get(id);
+        return changes != null && changes.isCleared();
+    }
+
     static public boolean load(int currentSlot) {
         JSONStringLoader.clearCache();
         CardUtil.clearPriceCache();
@@ -230,7 +241,18 @@ public class WorldSave {
         return currentSave;
     }
 
+    private void createAutoSavePreview() {
+        try {
+            header.createMapPreview(world,
+                    WorldStage.getInstance().getPlayerSprite().getX() / world.getWidthInPixels(),
+                    WorldStage.getInstance().getPlayerSprite().getY() / world.getHeightInPixels());
+        } catch (Exception e) {
+            e.printStackTrace(); // a preview problem must not stop the save
+        }
+    }
+
     public boolean autoSave() {
+        createAutoSavePreview();
         return save("auto save" + SaveLoadScene.instance().getSaveFileSuffix(), AUTO_SAVE_SLOT);
     }
 
@@ -332,21 +354,19 @@ public class WorldSave {
         final SaveFileData playerData;
         final SaveFileData worldStageData;
         final SaveFileData poiData;
-        final World.AsyncSaveSnapshot worldSnapshot;
+        final SaveFileData worldData;
 
-        World.AsyncSaveSnapshot capturedWorld = null;
         try {
-            // Capture all live game state on the calling thread. The world snapshot
-            // copies the biome Pixmap and serializes the maps, but defers PNG encoding.
+            // Capture all live game state on the calling thread.
             header.name = text;
+            createAutoSavePreview();
             playerData = currentSave.player.save();
-            capturedWorld = currentSave.world.snapshotForAsyncSave();
+            worldData = currentSave.world.save();
             worldStageData = WorldStage.getInstance().save();
             poiData = currentSave.pointOfInterestChanges.save();
 
-            String message = getExceptionMessage(playerData, worldStageData, poiData);
+            String message = getExceptionMessage(playerData, worldData, worldStageData, poiData);
             if (!message.isEmpty()) {
-                capturedWorld.dispose();
                 finish(message);
                 return false;
             }
@@ -355,11 +375,7 @@ public class WorldSave {
             // the live header or its native Pixmap.
             header.saveDate = new Date();
             saveHeader = header.snapshotForAsyncSave();
-            worldSnapshot = capturedWorld;
         } catch (Exception e) {
-            if (capturedWorld != null) {
-                capturedWorld.dispose();
-            }
             e.printStackTrace();
             finish("Please check forge.log for errors.");
             return false;
@@ -370,14 +386,6 @@ public class WorldSave {
             SAVE_EXECUTOR.execute(() -> {
                 String error = null;
                 try {
-                    // PNG encoding is the expensive part; do it off the UI/game thread.
-                    SaveFileData worldData = worldSnapshot.encode();
-                    String message = getExceptionMessage(
-                            playerData, worldData, worldStageData, poiData);
-                    if (!message.isEmpty()) {
-                        throw new IOException(message);
-                    }
-
                     SaveFileData mainData = new SaveFileData();
                     mainData.store("player", playerData);
                     mainData.store("world", worldData);
@@ -392,10 +400,6 @@ public class WorldSave {
                 } catch (Exception e) {
                     e.printStackTrace();
                     error = "Please check forge.log for errors.";
-                } finally {
-                    // encode() normally consumes the Pixmap; dispose() is also safe
-                    // if encoding failed before consuming it.
-                    worldSnapshot.dispose();
                 }
 
                 final String result = error;
@@ -410,7 +414,6 @@ public class WorldSave {
             });
         } catch (RuntimeException e) {
             // For example, the executor may reject the task during shutdown.
-            worldSnapshot.dispose();
             e.printStackTrace();
             finish("Please check forge.log for errors.");
             return false;

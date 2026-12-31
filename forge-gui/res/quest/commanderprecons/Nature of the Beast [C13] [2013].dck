@@ -1,6 +1,13 @@
 [metadata]
 Name=Nature of the Beast [C13] [2013]
 Set=C13
+Description=Marath, Will of the Wild is the master of aggressive beasts. This commander focuses on large creatures and impressive spells paired with the mana accerleration to cast them quickly.
+Image=nature_of_the_beast.png
+[shop]
+WinsToUnlock=0
+Credits=5000
+MinDifficulty=0
+MaxDifficulty=5
 [Commander]
 1 Marath, Will of the Wild|C13
 [Main]

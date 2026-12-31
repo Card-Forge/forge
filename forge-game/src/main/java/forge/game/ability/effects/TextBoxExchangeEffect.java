@@ -150,7 +150,7 @@ public class TextBoxExchangeEffect extends SpellAbilityEffect {
             }
         }
         data.replacements = Lists.newArrayList();
-        for (ReplacementEffect re : state.getReplacementEffects()) {
+        for (ReplacementEffect re : state.getReplacementEffects(false)) {
             if (re.isIntrinsic() && re.getKeyword() == null && !state.isTypeDerivedTrait(re)) {
                 data.replacements.add(re);
             }

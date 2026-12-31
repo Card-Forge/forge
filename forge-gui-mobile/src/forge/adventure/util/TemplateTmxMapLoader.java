@@ -2,9 +2,12 @@ package forge.adventure.util;
 
 import com.badlogic.gdx.files.FileHandle;
 import com.badlogic.gdx.graphics.Texture;
+import com.badlogic.gdx.graphics.g2d.TextureRegion;
 import com.badlogic.gdx.maps.ImageResolver;
 import com.badlogic.gdx.maps.MapObjects;
 import com.badlogic.gdx.maps.tiled.TiledMap;
+import com.badlogic.gdx.maps.tiled.TiledMapTile;
+import com.badlogic.gdx.maps.tiled.TiledMapTileSet;
 import com.badlogic.gdx.maps.tiled.TmxMapLoader;
 import com.badlogic.gdx.utils.*;
 import forge.Forge;
@@ -31,14 +34,38 @@ public class TemplateTmxMapLoader extends TmxMapLoader {
         parameter.textureMagFilter = Texture.TextureFilter.Nearest;
         final Array<FileHandle> textureFiles = getDependencyFileHandles(tmxFile);
         for (FileHandle textureFile : textureFiles) {
+            // maps share their tileset images; the asset manager keeps one copy of each and disposes it
+            if (Forge.getAssets().tmxMap().containsKey(textureFile.path()))
+                continue;
             Texture texture = new Texture(textureFile, parameter.generateMipMaps);
             texture.setFilter(parameter.textureMinFilter, parameter.textureMagFilter);
             Forge.getAssets().tmxMap().put(textureFile.path(), texture);
         }
 
         TiledMap map = loadTiledMap(tmxFile, parameter, new ImageResolver.DirectImageResolver(Forge.getAssets().tmxMap()));
-        map.setOwnedResources(Forge.getAssets().tmxMap().values().toArray());
         return map;
+    }
+
+    /** Gives every tileset of a map that is going to be rendered a padded texture, see {@link TexturePadding}. */
+    public static void padTilesets(TiledMap map) {
+        // grouped by image rather than tileset, as several tilesets can share one (main and main-nocollide)
+        ObjectMap<Texture, Array<TextureRegion>> sheets = new ObjectMap<>();
+        for (TiledMapTileSet tileSet : map.getTileSets()) {
+            for (TiledMapTile tile : tileSet) {
+                TextureRegion region = tile.getTextureRegion();
+                Array<TextureRegion> regions = sheets.get(region.getTexture());
+                if (regions == null)
+                    sheets.put(region.getTexture(), regions = new Array<>());
+                regions.add(region);
+            }
+        }
+        for (ObjectMap.Entry<Texture, Array<TextureRegion>> sheet : sheets) {
+            // an image collection tile has its own texture and nothing to bleed into
+            if (sheet.value.size < 2)
+                continue;
+            // a file texture's data is described by its path
+            TexturePadding.pad(sheet.value, Forge.getAssets().tmxMap(), sheet.key.getTextureData().toString());
+        }
     }
 
     @Override

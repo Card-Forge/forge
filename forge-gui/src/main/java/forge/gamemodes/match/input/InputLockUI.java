@@ -4,7 +4,6 @@ import forge.game.card.Card;
 import forge.game.player.Player;
 import forge.game.player.PlayerView;
 import forge.game.spellability.SpellAbility;
-import forge.gui.FThreads;
 import forge.player.PlayerControllerHuman;
 import forge.util.ITriggerEvent;
 import forge.util.Localizer;
@@ -51,11 +50,11 @@ public class InputLockUI implements Input {
             if ( ixCall != iCall.get() || !isActive()) {
                 return;
             }
-            FThreads.invokeInEdtLater(showMessageFromEdt);
+            controller.getGui().invokeInInputThread(showLockMessage);
         }
     }
 
-    private final Runnable showMessageFromEdt = new Runnable() {
+    private final Runnable showLockMessage = new Runnable() {
         @Override
         public void run() {
             if (controller.mayAutoPass()) {

@@ -1,4 +1,5 @@
 Name:Tyvar Trait - Tyvar's Beacon
 ManaCost:no cost
 Types:Trait
+Text:Start each match with a Command Beacon on the battlefield.
 Oracle:Start each match with a Command Beacon on the battlefield.

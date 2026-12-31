@@ -1,6 +1,13 @@
 [metadata]
 Name=Subjective Reality [C18] [2018]
 Set=C18
+Description=Aminatou may be a child, but she possesses the wisdom of many lifetimes and the power to manipulate reality itself. She can effortlessly alter a person's entire destiny – for better or for worse – and leave no trace of her interference.
+Image=subjective_reality.jpg
+[shop]
+WinsToUnlock=0
+Credits=3600
+MinDifficulty=0
+MaxDifficulty=5
 [Commander]
 1 Aminatou, the Fateshifter|C18|1
 [Main]

@@ -27,6 +27,8 @@
     - [Create Creature Sprites](Adventure/Create-New-Creature-Sprites.md)
     - [Create Rewards](Adventure/Create-Rewards.md)
     - [Create Maps](Adventure/Create-new-Maps.md)
+    - [Create Dialogs](Adventure/Create-Dialogs.md)
+    - [Create Quests](Adventure/Create-Quests.md)
     - [Configure Planes](Adventure/Configure-Planes.md)
     - [Configure Starting Sets](Adventure/Configure-Sets.md)
 

@@ -22,6 +22,8 @@ import forge.deck.DeckFormat;
 import forge.util.FileSection;
 import org.apache.commons.lang3.StringUtils;
 
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -40,6 +42,8 @@ public class DeckFileHeader {
     /** The Constant DECK_TYPE. */
     public static final String DECK_TYPE = "Deck Type";
     public static final String SOURCE_URL = "Source URL";
+    public static final String SET = "Set";
+    public static final String DATE = "Date";
     public static final String TAGS = "Tags";
 
     public static final String TAGS_SEPARATOR = ",";
@@ -58,6 +62,8 @@ public class DeckFileHeader {
 
     private final DeckFormat deckType;
     private final String sourceUrl;
+    private final String releaseSet;
+    private final LocalDate releaseDate;
     private final boolean customPool;
 
     private final String name;
@@ -87,6 +93,8 @@ public class DeckFileHeader {
         this.comment = kvPairs.get(DeckFileHeader.COMMENT);
         this.deckType = DeckFormat.smartValueOf(kvPairs.get(DeckFileHeader.DECK_TYPE), DeckFormat.Constructed);
         this.sourceUrl = kvPairs.get(DeckFileHeader.SOURCE_URL);
+        this.releaseSet = kvPairs.get(DeckFileHeader.SET);
+        this.releaseDate = parseDate(kvPairs.get(DeckFileHeader.DATE));
         this.customPool = kvPairs.getBoolean(DeckFileHeader.CSTM_POOL);
         this.intendedForAi = "computer".equalsIgnoreCase(kvPairs.get(DeckFileHeader.PLAYER)) || "ai".equalsIgnoreCase(kvPairs.get(DeckFileHeader.PLAYER_TYPE));
         this.aiHints = kvPairs.get(DeckFileHeader.AI_HINTS);
@@ -159,6 +167,25 @@ public class DeckFileHeader {
 
     public String getSourceUrl() {
         return sourceUrl;
+    }
+
+    public String getReleaseSet() {
+        return releaseSet;
+    }
+
+    public LocalDate getReleaseDate() {
+        return releaseDate;
+    }
+
+    private static LocalDate parseDate(final String date) {
+        if (StringUtils.isBlank(date)) {
+            return null;
+        }
+        try {
+            return LocalDate.parse(date.trim());
+        } catch (final DateTimeParseException e) {
+            return null;
+        }
     }
 
     public final Set<String> getTags() {

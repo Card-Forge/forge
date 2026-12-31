@@ -22,6 +22,9 @@ import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
 
+import com.google.common.collect.Iterables;
+
+import forge.PlayerIdentity;
 import forge.deck.Deck;
 import forge.deck.DeckGroup;
 import forge.game.GameType;
@@ -47,6 +50,8 @@ public class LimitedMatch {
     private int losses;
     private boolean gauntlet;
     private GameType gameType;
+    /** The AI decks saved with the human deck. An opponent's place among them decides who they are. */
+    private List<Deck> aiDecks;
     private final List<Deck> aiOpponents = new ArrayList<>();
 
     public LimitedMatch() {
@@ -107,7 +112,9 @@ public class LimitedMatch {
         return resolveGameType(mode, deck).getDeckFormat().getDeckConformanceProblem(deck);
     }
 
+    /** opponents are decks from {@link #getAiDecks}. */
     public void startMatch(final GameType mode, final Deck humanDeck0, final List<Deck> opponents) {
+        aiDecks = getAiDecks(mode, humanDeck0);
         humanDeck = humanDeck0;
         gameType = resolveGameType(mode, humanDeck0);
         gauntlet = false;
@@ -119,7 +126,7 @@ public class LimitedMatch {
      * A single round is played against a random AI deck.
      */
     public void launchGauntlet(final GameType mode, final Deck humanDeck0, final int rounds0) {
-        final List<Deck> aiDecks = getAiDecks(mode, humanDeck0);
+        aiDecks = getAiDecks(mode, humanDeck0);
         humanDeck = humanDeck0;
         gameType = resolveGameType(mode, humanDeck0);
         gauntlet = true;
@@ -145,8 +152,9 @@ public class LimitedMatch {
         final List<RegisteredPlayer> players = new ArrayList<>();
         final RegisteredPlayer human = register(humanDeck).setPlayer(GamePlayerUtil.getGuiPlayer());
         players.add(human);
+        final List<PlayerIdentity> identities = GamePlayerUtil.poolOpponents(humanDeck.getName(), aiDecks.size());
         for (final Deck aiDeck : opponents) {
-            players.add(register(aiDeck).setPlayer(GamePlayerUtil.createAiPlayer()));
+            players.add(register(aiDeck).setPlayer(GamePlayerUtil.createAiPlayer(identities.get(Iterables.indexOf(aiDecks, d -> d == aiDeck)), null)));
         }
 
         hostedMatch = GuiBase.getInterface().hostMatch();
@@ -161,7 +169,8 @@ public class LimitedMatch {
         return player;
     }
 
-    private static GameType resolveGameType(final GameType mode, final Deck deck) {
+    /** The game type a pool is played as. A draft pool is a Commander Draft when its deck is one. */
+    public static GameType resolveGameType(final GameType mode, final Deck deck) {
         return mode == GameType.Draft && CommanderDraftUtil.isCommanderDraftDeck(deck) ? GameType.CommanderDraft : mode;
     }
 

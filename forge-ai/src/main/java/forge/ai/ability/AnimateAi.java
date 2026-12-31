@@ -198,7 +198,8 @@ public class AnimateAi extends SpellAbilityAi {
     /**
      * A permanent "{X}: CARDNAME has base power and toughness X/X" (Gigantoplasm, or a copy of it) that, with all the mana
      * that can be spared as X, would not make the creature any bigger: it changes nothing and, being permanent, is allowed
-     * at any time, so the AI would otherwise repeat it at every priority pass.
+     * at any time, so the AI would otherwise repeat it at every priority pass. Also one on a permanent that is no
+     * creature (Gigantoplasm copying an animated artifact), unless it is a Vehicle.
      */
     public static boolean isRedundantPermanentPtSet(final Player ai, SpellAbility sa) {
         sa = sa.getRootAbility();
@@ -214,15 +215,20 @@ public class AnimateAi extends SpellAbilityAi {
             return false; // might be worth it for what it grants
         }
         final Card host = sa.getHostCard();
-        if (host == null || !host.isInZone(ZoneType.Battlefield) || !host.isCreature()) {
+        if (host == null || !host.isInZone(ZoneType.Battlefield)) {
             return false;
         }
         if (sa.costHasManaX() && sa.getSVar("X").equals("Count$xPaid")) {
             final int x = ComputerUtilMana.determineLeftoverMana(sa, ai, false);
             if (x <= 0) {
-                return true; // nothing to size it with
+                return true; // nothing to size it with: also for a permanent that is no creature (X=0 at every priority pass)
             }
             sa.setXManaCostPaid(x);
+        }
+        if (!host.isCreature() && !host.getType().hasSubtype("Vehicle")) {
+            // a copy of an animated artifact is no creature: its base power and toughness change nothing, and a free (X=0)
+            // or repeated activation is wasted. A Vehicle is the exception, it is a creature once crewed (compared below).
+            return true;
         }
         final Card animated = becomeAnimated(host, sa);
         return animated.getCurrentPower() + animated.getCurrentToughness() <= host.getCurrentPower() + host.getCurrentToughness();

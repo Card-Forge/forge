@@ -227,7 +227,8 @@ public class DeckImportController {
         if (this.currentGameFormat != null){
             recognizer.setGameFormatConstraint(this.currentGameFormat.getAllowedSetCodes(),
                                                this.currentGameFormat.getBannedCardNames(),
-                                               this.currentGameFormat.getRestrictedCards());
+                                               this.currentGameFormat.getRestrictedCards(),
+                                               this.currentGameFormat.getAdditionalCards());
         }
         // Deck Format Constraint
         if (this.currentDeckFormat != null)

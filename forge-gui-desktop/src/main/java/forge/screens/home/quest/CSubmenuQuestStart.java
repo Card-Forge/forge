@@ -170,7 +170,7 @@ public enum CSubmenuQuestStart implements ICDoc {
                     break;
 
                 case Precon:
-                    dckStartPool = QuestController.getPrecons().get(view.getSelectedPrecon()).getDeck();
+                    dckStartPool = QuestController.getShopPrecon(view.getSelectedPrecon()).getDeck();
                     break;
 
                 case Complete:

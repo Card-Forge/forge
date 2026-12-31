@@ -15,6 +15,7 @@ import forge.gui.FThreads;
 import forge.model.FModel;
 import forge.screens.home.LoadGameMenu.LoadGameScreen;
 import forge.toolbox.FOptionPane;
+import forge.util.storage.IStorage;
 
 import java.util.function.Consumer;
 
@@ -119,7 +120,12 @@ public class DraftingProcessScreen extends FDeckEditor {
         finishedDraft.addAiDecks(computer);
 
         if(!isQuestDraft()) {
-            FModel.getDecks().getDraft().add(finishedDraft);
+            final IStorage<DeckGroup> drafts = FModel.getDecks().getDraft();
+            // A replaced draft's folder can hold more than the new one writes over
+            if (drafts.contains(name)) {
+                drafts.delete(name);
+            }
+            drafts.add(finishedDraft);
             FDeckEditor.DECK_CONTROLLER_DRAFT.load("", name);
             DeckPreferences.setDraftDeck(name);
 

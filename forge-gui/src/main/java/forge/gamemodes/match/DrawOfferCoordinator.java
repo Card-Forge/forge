@@ -98,10 +98,6 @@ public final class DrawOfferCoordinator {
         if (!accepted) {
             return;
         }
-        // Atomic: only now do we touch outcomes. Apply to every alive player, then end directly.
-        for (final Player p : game.getPlayers()) {
-            p.intentionalDraw();
-        }
         game.setGameOver(GameEndReason.Draw);
         releaseInputQueues(game);
     }

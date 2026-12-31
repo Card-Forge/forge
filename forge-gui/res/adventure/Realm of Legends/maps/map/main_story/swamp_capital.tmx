@@ -205,7 +205,7 @@
 				{
 					&quot;name&quot;: &quot;Sengir has been slain.&quot;,
                     &quot;text&quot;: &quot;The vampiric attendants rush inside with the bowl. An intimidating vampire woman with a fearsome aura strides out soon after. 'I must thank you for reviving me. Slaying the Baron was no easy feat, I'm certain. Now I can continue my eternal vigil over this city, as I swore to do so very long ago.'&quot;,
-					&quot;action&quot;: [ { &quot;deleteMapObject&quot;: -1 },
+					&quot;action&quot;: [{&quot;setQuestFlag&quot;: {&quot;key&quot;: &quot;RoL_Quest122_TurnedIn&quot;, &quot;val&quot;: 1}},  { &quot;deleteMapObject&quot;: -1 },
                     {&quot;grantRewards&quot;: [
 						{&quot;type&quot;: &quot;life&quot;, &quot;count&quot;: 1},
 						{ &quot;type&quot;: &quot;card&quot;, &quot;cardName&quot;: &quot;Blood Money&quot;, &quot;count&quot;: 1 },
@@ -226,7 +226,7 @@
 					&quot;text&quot;: &quot;'Not all vampires are solely devoted to cruelty. One such ancient protected our city until recently. But the bowl of ancient blood she supped upon so as not to need to slake her thirst upon our people has been stolen by a rival, the Dark Baron Sengir.'&quot;,
 					&quot;options&quot;: [ { &quot;name&quot;: &quot;Truly worthy of the title legend, that one.&quot;,
 					&quot;text&quot;: &quot;'Certainly. He dwells in his castle elsewhere within the swamps, which looks quite similar to this one. Slay him and retrieve the bowl and you shall have the favor of our patroness and a fitting reward as well.'&quot;,
-					&quot;options&quot;: [ { &quot;name&quot;: &quot;Time to put an end to an elder vampire.&quot; } ]
+					&quot;options&quot;: [ { &quot;name&quot;: &quot;Time to put an end to an elder vampire.&quot;, &quot;action&quot;: [{&quot;issueQuest&quot;: &quot;122&quot;}] } ]
 					 }]
 				},
                 {
@@ -250,7 +250,7 @@
 				{
 					&quot;name&quot;: &quot;Sheoldred is slain.&quot;,
                     &quot;text&quot;: &quot;'Your power was great indeed. Perhaps we may have future use for you, but for now, you have the reward you were promised, and our gratitude, though it may pain some of us to give it.'&quot;,
-					&quot;action&quot;: [ { &quot;deleteMapObject&quot;: -1 },
+					&quot;action&quot;: [{&quot;setQuestFlag&quot;: {&quot;key&quot;: &quot;RoL_Quest123_TurnedIn&quot;, &quot;val&quot;: 1}},  { &quot;deleteMapObject&quot;: -1 },
                     {&quot;grantRewards&quot;: [
 						{&quot;type&quot;: &quot;life&quot;, &quot;count&quot;: 1},
 						{ &quot;type&quot;: &quot;card&quot;, &quot;cardName&quot;: &quot;Avenger of the Fallen&quot;, &quot;count&quot;: 1 },
@@ -267,7 +267,7 @@
 					&quot;text&quot;: &quot;'Excellent. We will not dither - the one that must die is the phyrexian praetor Sheoldred herself. The Whispering One. The Apocalypse. These eipthets are well-earned, but die she must. If you can make that happen, you will receive great favor from our city and a large sum of gold.'&quot;,
 					&quot;options&quot;: [ { &quot;name&quot;: &quot;Seems straightfoward enough, if difficult.&quot;,
 					&quot;text&quot;: &quot;'Indeed. One more thing. Sheoldred has hidden the location of her stronghold from our scrying methods. but it is easy to spot should you come across it in your travels - it is a feastering wound on the land in the shape of the phyrexian sigil.'&quot;,
-					&quot;options&quot;: [ { &quot;name&quot;: &quot;Sheoldred shall fall by my hand.&quot; } ]
+					&quot;options&quot;: [ { &quot;name&quot;: &quot;Sheoldred shall fall by my hand.&quot;, &quot;action&quot;: [{&quot;issueQuest&quot;: &quot;123&quot;}] } ]
 					 }]
 				},
                 {
@@ -291,7 +291,7 @@
 				{
 					&quot;name&quot;: &quot;All three pieces of your magic statue, just like you wanted.&quot;,
                     &quot;text&quot;: &quot;The gravediggers slot the pieces back together and with the careful application of some foul-smelling black goo, they're held back in place surprisingly well. 'Good as new! Thank ya mightily for yer service!'&quot;,
-					&quot;action&quot;: [ { &quot;deleteMapObject&quot;: -1 },
+					&quot;action&quot;: [{&quot;setQuestFlag&quot;: {&quot;key&quot;: &quot;RoL_Quest124_TurnedIn&quot;, &quot;val&quot;: 1}},  { &quot;deleteMapObject&quot;: -1 },
                     {&quot;grantRewards&quot;: [
 						{&quot;type&quot;: &quot;life&quot;, &quot;count&quot;: 1},
 						{ &quot;type&quot;: &quot;card&quot;, &quot;cardName&quot;: &quot;Orbs of Warding&quot;, &quot;count&quot;: 1 },
@@ -315,7 +315,7 @@
 					&quot;text&quot;: &quot;'As you can see, our precious warding statue, that keeps all'a these here dead folk in our graveyard sleepin' all peaceful got shattered! Pieces got stolen too! Without it, there's gonna be a real crisis come the next new moon.'&quot;,
 					&quot;options&quot;: [ { &quot;name&quot;: &quot;So who took the pieces?&quot;,
 					&quot;text&quot;: &quot;'Buncha nasty folks from Innistrad. Pretty but crazy lady by the name'a Gisa, mean science type called Geralf, and some zombie-looking dude goes by Wilhelt. They're over in a big graveyard of their own somewhere. Pretty sure they each got a piece. Get us back all three and you'll have our sincere gratitude, and I'm pretty sure we can dig up some kinda monetary reward ta boot.'&quot;,
-					&quot;options&quot;: [ { &quot;name&quot;: &quot;Your statue is as good as fixed.&quot; } ]
+					&quot;options&quot;: [ { &quot;name&quot;: &quot;Your statue is as good as fixed.&quot;, &quot;action&quot;: [{&quot;issueQuest&quot;: &quot;124&quot;}] } ]
 					 }]
 				},
                 {
@@ -339,7 +339,7 @@
 				{
 					&quot;name&quot;: &quot;The three great threats are ended.&quot;,
                     &quot;text&quot;: &quot;'The dark ones are pleased! Their worshippers are now free to continue their supplication! You have the city's gratitude.'&quot;,
-					&quot;action&quot;: [ { &quot;deleteMapObject&quot;: -1 },
+					&quot;action&quot;: [{&quot;setQuestFlag&quot;: {&quot;key&quot;: &quot;RoL_Quest125_TurnedIn&quot;, &quot;val&quot;: 1}},  { &quot;deleteMapObject&quot;: -1 },
                     {&quot;grantRewards&quot;: [
 	               {&quot;type&quot;: &quot;item&quot;, &quot;count&quot;: 1, &quot;itemName&quot;: &quot;Massacre Helm&quot;},
                         {&quot;type&quot;: &quot;card&quot;, &quot;count&quot;: 1, &quot;cardName&quot;: &quot;Vampiric Tutor&quot;},
@@ -355,7 +355,7 @@
 					&quot;text&quot;: &quot;'There are many horrifically powerful legends that threaten the swamps. I offer three sacred treasures to any who can defeat the three worst.'&quot;,
 					&quot;options&quot;: [ { &quot;name&quot;: &quot;Which three are we speaking of?&quot;,
 					&quot;text&quot;: &quot;'The vampiric progenitor, Edgar Markov. The terror eater Valgavoth. And the horror of Zhava, the Gitrog Monster. Slay them all and show me the relics they once possessed to receive the blessings of my dark god.'&quot;,
-					&quot;options&quot;: [ { &quot;name&quot;: &quot;I will see what I can do.&quot; } ]
+					&quot;options&quot;: [ { &quot;name&quot;: &quot;I will see what I can do.&quot;, &quot;action&quot;: [{&quot;issueQuest&quot;: &quot;125&quot;}] } ]
 					 }]
 				},
                 {

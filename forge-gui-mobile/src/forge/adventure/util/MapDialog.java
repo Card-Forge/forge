@@ -35,8 +35,10 @@ import forge.util.Localizer;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
+import java.util.function.Predicate;
 
 /**
  * MapDialog
@@ -509,6 +511,56 @@ public class MapDialog {
         return false;
     }
 
+    /** True when this dialogue shows in place of a duel right now, and no branch of it fights or removes its own actor. */
+    public boolean isTalkOnly() {
+        return canShow() && !anyBranch(data, branch -> anyAction(branch,
+                action -> isSelf(action.battleWithActorID, parentID) || isSelf(action.deleteMapObject, parentID)));
+    }
+
+    public boolean removesSelf() {
+        return anyBranch(data, branch -> anyAction(branch, action -> isSelf(action.deleteMapObject, parentID)));
+    }
+
+    /** True when some branch of a map object's dialogue gives loot at no cost and removes the object. Paid stock is a shop, not loot. */
+    public static boolean isFreeLoot(String json, int objectID) {
+        Array<DialogData> dialogs = JSONStringLoader.parse(Array.class, DialogData.class, json, "[]");
+        return anyBranch(dialogs, branch -> anyAction(branch, MapDialog::givesLoot)
+                && anyAction(branch, action -> isSelf(action.deleteMapObject, objectID))
+                && !anyAction(branch, MapDialog::costsSomething));
+    }
+
+    private static boolean givesLoot(DialogData.ActionData action) {
+        return action.addItem != null && !action.addItem.isEmpty() || action.addGold > 0 || action.addShards > 0
+                || action.grantRewards != null && action.grantRewards.length > 0
+                || action.grantRewardsChoice != null && action.grantRewardsChoice.length > 0;
+    }
+
+    private static boolean costsSomething(DialogData.ActionData action) {
+        return action.addGold < 0 || action.addShards < 0 || action.removeItem != null && !action.removeItem.isEmpty();
+    }
+
+    private static boolean anyBranch(Iterable<DialogData> dialogs, Predicate<DialogData> test) {
+        if (dialogs == null) return false;
+        for (DialogData dialog : dialogs) {
+            if (test.test(dialog) || dialog.options != null && anyBranch(Arrays.asList(dialog.options), test))
+                return true;
+        }
+        return false;
+    }
+
+    private static boolean anyAction(DialogData dialog, Predicate<DialogData.ActionData> test) {
+        if (dialog.action == null) return false;
+        for (DialogData.ActionData action : dialog.action) {
+            if (action != null && test.test(action))
+                return true;
+        }
+        return false;
+    }
+
+    private static boolean isSelf(int actorID, int ownerID) {
+        return actorID < 0 || actorID == ownerID;
+    }
+
     public boolean isConditionOk(DialogData.ConditionData[] data) {
         if (data == null) return true;
         AdventurePlayer player = Current.player();
@@ -609,7 +661,7 @@ public class MapDialog {
         return true;
     }
 
-    private boolean checkFlagCondition(int flag, String condition, int value) {
+    public static boolean checkFlagCondition(int flag, String condition, int value) {
         if (condition == null) return false;
 
         String upperCondition = upperCaseMap.get(condition);
@@ -623,6 +675,9 @@ public class MapDialog {
             case "EQUAL":
             case "=":
                 return flag == value;
+            case "NOTEQUAL":
+            case "!=":
+                return flag != value;
             case "LESSTHAN":
             case "<":
                 return flag < value;

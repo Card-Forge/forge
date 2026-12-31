@@ -99,7 +99,7 @@ public class ChooseCardNameEffect extends SpellAbilityEffect {
                 Predicate<ICardFace> cpp = x -> true;
                 if (sa.hasParam("ValidCards")) {
                     List<String> newValid = Lists.newArrayList();
-                    for (String v: valid.split(",")) {
+                    for (String v : valid.split(",")) {
                         //Calculating/replacing this must happen before running valid in CardFacePredicates
                         if (v.contains("cmcEQ") && !StringUtils.isNumeric(v.split("cmcEQ")[1])) {
                             String s = v.split("cmcEQ")[1];
@@ -117,7 +117,7 @@ public class ChooseCardNameEffect extends SpellAbilityEffect {
                         newValid.add(v);
                     }
                     valid = String.join(",", newValid);
-                    cpp = IterableUtil.or(newValid.stream().map(v -> CardFacePredicates.valid(v)).collect(Collectors.toList()));
+                    cpp = IterableUtil.or(newValid.stream().map(CardFacePredicates::valid).collect(Collectors.toList()));
                     if (sa.hasParam("ExcludeChosen")) {
                         final Predicate<ICardFace> innerCpp = cpp;
                         cpp = face -> innerCpp.test(face) && !host.getNamedCards().contains(face.getName());

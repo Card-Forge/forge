@@ -8,6 +8,7 @@ import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -86,6 +87,27 @@ public class RoguePath {
                 updater.accept(planebound);
             }
         }
+    }
+
+    public Set<String> getAssignedPlaneNamesBefore(int nodeIndex) {
+        return getAssignedPlaneNames(nodeIndex, null);
+    }
+
+    public Set<String> getAssignedPlaneNamesExcept(NodePlanebound excluded) {
+        return getAssignedPlaneNames(nodes.size(), excluded);
+    }
+
+    private Set<String> getAssignedPlaneNames(int endExclusive, NodePlanebound excluded) {
+        Set<String> names = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        for (int i = 0; i < endExclusive; i++) {
+            if (nodes.get(i) instanceof NodePlanebound node && node != excluded) {
+                String planeName = node.getRoguePlanebound().planeName();
+                if (planeName != null) {
+                    names.add(planeName);
+                }
+            }
+        }
+        return names;
     }
 
     public void updateNextPlaneboundRows(int startRowExclusive, int planeboundRowCount,

@@ -5,6 +5,8 @@ import java.awt.Dimension;
 import java.awt.FontMetrics;
 import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.FutureTask;
@@ -49,6 +51,11 @@ public class FOptionPane extends FDialog {
         showOptionDialog(message, title, icon, ImmutableList.of(Localizer.getInstance().getMessage("lblOK")), 0);
     }
 
+    public static boolean showTimedMessageDialog(final String message, final String title, final int autoDismissMillis) {
+        return showOptionDialog(message, title, INFORMATION_ICON, null,
+                ImmutableList.of(Localizer.getInstance().getMessage("lblOK")), 0, autoDismissMillis) == 0;
+    }
+
     public static boolean showConfirmDialog(final String message) {
         return showConfirmDialog(message, "Forge");
     }
@@ -81,12 +88,35 @@ public class FOptionPane extends FDialog {
         return showOptionDialog(message, title, icon, null, options, defaultOption);
     }
     public static int showOptionDialog(final String message, final String title, final SkinImage icon, final Component comp, final List<String> options, final int defaultOption) {
+        return showOptionDialog(message, title, icon, comp, options, defaultOption, 0);
+    }
+
+    private static int showOptionDialog(final String message, final String title, final SkinImage icon,
+            final Component comp, final List<String> options, final int defaultOption, final int autoDismissMillis) {
         final Callable<Integer> showChoice = () -> {
             final FOptionPane optionPane = new FOptionPane(message, title, icon, comp, options, defaultOption);
-            optionPane.setVisible(true);
-            final int dialogResult = optionPane.result;
-            optionPane.dispose();
-            return dialogResult;
+            final Timer autoDismiss = autoDismissMillis > 0
+                    ? new Timer(autoDismissMillis, e -> optionPane.buttons[defaultOption].doClick(0)) : null;
+            if (autoDismiss != null) {
+                autoDismiss.setRepeats(false);
+                optionPane.addWindowListener(new WindowAdapter() {
+                    @Override
+                    public void windowOpened(final WindowEvent e) {
+                        if (optionPane.isShowing()) {
+                            autoDismiss.start();
+                        }
+                    }
+                });
+            }
+            try {
+                optionPane.setVisible(true);
+                return optionPane.result;
+            } finally {
+                if (autoDismiss != null) {
+                    autoDismiss.stop();
+                }
+                optionPane.dispose();
+            }
         };
         final FutureTask<Integer> future = new FutureTask<>(showChoice);
         FThreads.invokeInEdtAndWait(future);

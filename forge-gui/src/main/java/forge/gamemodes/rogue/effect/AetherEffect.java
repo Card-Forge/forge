@@ -91,15 +91,19 @@ public enum AetherEffect implements RogueEffect {
     },
 
     SPECTRAL_EXPANDER("spectral_expander", "Spectral Expander",
-        "Gain %s free reroll(s) in Card Rewards and Bazaar.",
+        "Gain %s additional reroll(s) per Card Reward or Bazaar. The first reroll in each is free.",
         new EffectRankContext(
-            new int[]{2, 4, 8, 12}, // Echo costs (rank 1-3)
-            new int[]{1, 2, 3, 4},  // Effect values: 1/2/3 free rerolls
+            new int[]{2, 4, 8, 12}, // Echo costs (rank 1-4)
+            new int[]{1, 2, 3, 4},  // Effect values: 1/2/3/4 additional rerolls
             3, 0),
         EffectType.PERMANENT, null) {
         @Override
         public void onCardSelection(CardSelectionContext ctx, RogueRun run) {
-            ctx.freeRerolls += getEffectValueAtRank(run.getRunEffectRank(getId()));
+            int additionalRerolls = getEffectValueAtRank(run.getRunEffectRank(getId()));
+            if (ctx.maxRerolls > 0 && additionalRerolls > 0) {
+                ctx.maxRerolls += additionalRerolls;
+                ctx.firstRerollFree = true;
+            }
         }
     },
 
@@ -219,7 +223,7 @@ public enum AetherEffect implements RogueEffect {
     },
 
     SPELLWRIGHTS_PRESS("spellwrights_press", "Spellwright's Press",
-        "Scrolls you cast cannot be countered. "
+        "Whenever you cast a Scroll, copy the spell. You may choose new targets for the copy. "
             + "Start each Run by choosing %s from up to 20 rare Scrolls.",
         new EffectRankContext(
             new int[]{10, 15, 20, 25}, // Echo costs (rank 1-4)

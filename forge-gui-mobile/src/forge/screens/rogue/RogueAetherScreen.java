@@ -42,23 +42,28 @@ public class RogueAetherScreen extends RogueScreen {
     private final RogueButton toggle;
     private final RogueButton upgrade;
     private final List<RogueButton> tabs;
-    private final List<RogueButton> dev = new ArrayList<>();
+    private final RogueButton devMenu;
 
     public RogueAetherScreen() {
         super(null);
         Localizer localizer = Localizer.getInstance();
         list = add(new Content());
-        reset = add(new RogueButton(localizer.getMessage("lblReset"), null, RogueButton.State.NORMAL, this::confirmReset));
+        reset = add(new RogueButton(localizer.getMessage("lblRogueResetAether"), null, RogueButton.State.NORMAL, this::confirmReset));
         toggle = add(new RogueButton("", null, RogueButton.State.NORMAL, this::toggleSelected));
-        upgrade = add(new RogueButton("", null, RogueButton.State.MAIN, this::upgradeSelected));
+        upgrade = add(new RogueButton("", null, RogueButton.State.MAIN, this::upgradeSelected).uprightWeight(1.3f));
         tabs = RogueHomeTabs.add(this, RogueHomeTabs.AETHER);
-        if (FModel.getPreferences().getPrefBoolean(FPref.DEV_MODE_ENABLED)) {
-            dev.add(add(new RogueButton(localizer.getMessage("lblRogueDevMaxAether"), null, RogueButton.State.NORMAL, this::devMaxAether)));
-            dev.add(add(new RogueButton(localizer.getMessage("lblRogueDevGainEchoes"), null, RogueButton.State.NORMAL,
-                () -> act(() -> RogueMetaProgress.getInstance().addEchoes(10)))));
-            dev.add(add(new RogueButton(localizer.getMessage("lblRogueDevGainSparks"), null, RogueButton.State.NORMAL,
-                () -> act(() -> RogueMetaProgress.getInstance().addSparks(10)))));
-        }
+        devMenu = FModel.getPreferences().getPrefBoolean(FPref.DEV_MODE_ENABLED)
+            ? add(new RogueButton("", "Menu", RogueButton.State.NORMAL, this::openDevMenu)) : null;
+    }
+
+    private void openDevMenu() {
+        Localizer localizer = Localizer.getInstance();
+        boolean maxed = progress().getAetherUpgradeLevel() >= AetherUpgrade.getMaxLevel();
+        List<RogueRunMenu.Item> items = List.of(
+            new RogueRunMenu.Item(localizer.getMessage(maxed ? "lblRogueDevResetAether" : "lblRogueDevMaxAether"), this::devMaxAether),
+            new RogueRunMenu.Item(localizer.getMessage("lblRogueDevGainEchoes"), () -> act(() -> progress().addEchoes(10))),
+            new RogueRunMenu.Item(localizer.getMessage("lblRogueDevGainSparks"), () -> act(() -> progress().addSparks(10))));
+        RogueRunMenu.showBelow(items, devMenu);
     }
 
     @Override
@@ -92,6 +97,7 @@ public class RogueAetherScreen extends RogueScreen {
         if (selected == null) {
             toggle.setState(RogueButton.State.DISABLED);
             upgrade.setState(RogueButton.State.DISABLED);
+            upgrade.after(null);
         } else {
             boolean on = progress.getActiveAetherEffects().contains(selected);
             toggle.setText(localizer.getMessage(on ? "lblRogueSwitchOff" : "lblRogueSwitchOn"));
@@ -99,15 +105,14 @@ public class RogueAetherScreen extends RogueScreen {
             int cost = progress.nextRankCost(selected);
             if (cost < 0) {
                 upgrade.setText(localizer.getMessage("lblRogueMaxRank"));
+                upgrade.after(null);
                 upgrade.setState(RogueButton.State.DISABLED);
             } else {
                 int rank = progress.getAetherEffectRank(selected);
                 upgrade.setText(localizer.getMessage(rank == 0 ? "lblRogueBuildCost" : "lblRogueUpgradeCost", cost));
+                upgrade.after(FSkinImage.QUEST_GOLD);
                 upgrade.setState(progress.canAffordNextRank(selected) ? RogueButton.State.MAIN : RogueButton.State.DISABLED);
             }
-        }
-        if (!dev.isEmpty()) {
-            dev.get(0).setText(localizer.getMessage(level >= AetherUpgrade.getMaxLevel() ? "lblRogueDevResetAether" : "lblRogueDevMaxAether"));
         }
         list.fill();
         revalidate();
@@ -228,29 +233,12 @@ public class RogueAetherScreen extends RogueScreen {
 
     @Override
     protected List<List<RogueButton>> buttonRows() {
-        for (RogueButton tab : tabs) {
-            tab.setVisible(true);
-        }
-        List<List<RogueButton>> rows = new ArrayList<>();
-        if (!dev.isEmpty()) {
-            rows.add(dev);
-        }
-        rows.add(List.of(toggle, upgrade));
-        rows.add(tabs);
-        return rows;
+        return List.of(List.of(reset, toggle, upgrade), tabs);
     }
 
     @Override
-    protected List<RogueButton> wideRow() {
-        List<RogueButton> row = new ArrayList<>();
-        row.add(tabs.get(0));
-        row.addAll(dev);
-        row.add(toggle);
-        row.add(upgrade.weight(1.5f));
-        for (RogueButton tab : tabs.subList(1, tabs.size())) {
-            tab.setVisible(false);
-        }
-        return row;
+    protected boolean stackButtonsInLandscape() {
+        return true;
     }
 
     private float detailHeight() {
@@ -266,7 +254,9 @@ public class RogueAetherScreen extends RogueScreen {
         boolean wide = Forge.isLandscapeMode();
         float pw = wide ? 330 * u : w - 6 * u;
         float ph = wide ? h - 6 * u : h - 6 * u - detailHeight() - 4 * u;
-        reset.setBounds(3 * u + pw - 66 * u, 8 * u, 58 * u, 22 * u);
+        if (devMenu != null) {
+            devMenu.setBounds(w - 33 * u, 5 * u, 28 * u, 28 * u);
+        }
         list.setBounds(9 * u, 34 * u, pw - 12 * u, ph - 34 * u);
     }
 
@@ -310,7 +300,8 @@ public class RogueAetherScreen extends RogueScreen {
         }
         int rank = progress.getAetherEffectRank(selected);
         int level = progress.getAetherUpgradeLevel();
-        RogueLook.fit(g, selected.getDisplayName(), dx + 12 * u, dy + 8 * u, 1.3f, RogueLook.INK, dw - 24 * u, Align.left);
+        float titleWidth = dw - (wide && devMenu != null ? 60 : 24) * u;
+        RogueLook.fit(g, selected.getDisplayName(), dx + 12 * u, dy + 8 * u, 1.3f, RogueLook.INK, titleWidth, Align.left);
         float pop = raising(selected, 0.4f, 0.65f);
         float rankScale = 1 + 0.35f * (float) Math.sin(Math.PI * pop);
         RogueLook.text(g, localizer.getMessage("lblRogueRank", rank, selected.getEffectiveMaxRank(level)), dx + 12 * u, dy + 26 * u, rankScale,

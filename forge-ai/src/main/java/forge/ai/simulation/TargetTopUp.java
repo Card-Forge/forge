@@ -1,6 +1,7 @@
 package forge.ai.simulation;
 
 import forge.game.GameEntity;
+import forge.game.ability.ApiType;
 import forge.game.card.Card;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
@@ -16,6 +17,7 @@ public final class TargetTopUp {
     }
 
     public static void apply(final Player ai, final SpellAbility sa) {
+        aimTapOrUntapAll(ai, sa);
         if (ai == null || sa == null || !sa.usesTargeting() || sa.getTargets() == null || sa.getTargets().isEmpty()) {
             return;
         }
@@ -33,6 +35,27 @@ public final class TargetTopUp {
                 }
                 if (!sa.getTargets().contains(e) && sa.canTarget(e)) {
                     sa.getTargets().add(e);
+                }
+            }
+        } catch (final RuntimeException e) {
+            // the cast fails as it did before
+        }
+    }
+
+    /**
+     * Turnabout's "tap or untap all permanents of the chosen type target player controls" is on the sub ability, and no one
+     * aimed it ("Couldn't add to stack, failed to target", 122 times in a sweep). It is aimed at the AI itself: the player it
+     * is aimed at decides, and the AI untaps its own and taps an opponent's, so its own lands are the use of it.
+     */
+    private static void aimTapOrUntapAll(final Player ai, final SpellAbility sa) {
+        if (ai == null || sa == null) {
+            return;
+        }
+        try {
+            for (SpellAbility a = sa; a != null; a = a.getSubAbility()) {
+                if (a.getApi() == ApiType.TapOrUntapAll && a.usesTargeting() && a.getTargets() != null && a.getTargets().isEmpty()
+                        && a.getTargetRestrictions().canTgtPlayer() && a.canTarget(ai)) {
+                    a.getTargets().add(ai);
                 }
             }
         } catch (final RuntimeException e) {

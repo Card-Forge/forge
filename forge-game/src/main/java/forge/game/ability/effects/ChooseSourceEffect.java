@@ -12,6 +12,7 @@ import forge.game.card.CardLists;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
 import forge.game.spellability.SpellAbilityStackInstance;
+import forge.game.spellability.TargetChoices;
 import forge.game.zone.ZoneType;
 import forge.util.Lang;
 import forge.util.Localizer;
@@ -61,10 +62,12 @@ public class ChooseSourceEffect extends SpellAbilityEffect {
                     if (!stackSources.contains(c)) {
                         referencedSources.add((Card) c);
                     }
+                } else if (c instanceof CardCollectionView group) { // e.g. all attackers
+                    referencedSources.addAll(group);
                 }
             }
-            if (siSpellAbility.getTargetCard() != null) {
-                referencedSources.add(siSpellAbility.getTargetCard());
+            for (TargetChoices targets : siSpellAbility.getAllTargetChoices()) {
+                referencedSources.addAll(targets.getTargetCards());
             }
             for (Object c : siSpellAbility.getReplacingObjects().values()) {
                 if (c instanceof Card) {

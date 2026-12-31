@@ -1,9 +1,7 @@
 package forge.gamemodes.rogue.effect;
 
 import com.google.common.collect.ImmutableList;
-import forge.card.CardSplitType;
 import forge.game.player.RegisteredPlayer;
-import forge.gamemodes.rogue.CardReference;
 import forge.gamemodes.rogue.RogueConfig;
 import forge.gamemodes.rogue.RogueRun;
 import forge.gamemodes.rogue.RogueRun.CarryCardType;
@@ -14,8 +12,6 @@ import forge.util.MyRandom;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Objects;
-import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 /**
@@ -215,40 +211,20 @@ public enum NPCEffect implements RogueEffect {
     },
 
     // Narset effects
-    NARSET_LANDS_OF_LEGENDS("npc_narset_lands_of_legends", "Lands Of Legends",
-        "Choose up to 3 out of 20 legendary lands to add to your deck.", NPC.NARSET,
+    NARSET_SINS("npc_narset_sins", "Narset's Sins",
+        "Gain the {{Item}}s **Corrupted Powerstone** and **Chaos Capsule**. " +
+            "![[Narset Item - Corrupted Powerstone]] ![[Narset Item - Chaos Capsule]]", NPC.NARSET,
         EffectType.ONESHOT, null) {
-        @Override
-        public Predicate<PaperCard> getDBCardsFilter() {
-            return PaperCardPredicates.fromRules(rules -> rules.getType().isLand()
-                && rules.getType().isLegendary()
-                && rules.getSplitType() == CardSplitType.None);
-        }
+        private final List<String> items = ImmutableList.of("Narset Item - Corrupted Powerstone", "Narset Item - Chaos Capsule");
 
         @Override
         public void applyEffect(RogueRun run, EffectResultContext ctx) {
-            List<PaperCard> candidateCards = run.getAllCardsForActiveCommander(getDBCardsFilter()).stream()
-                .map(RogueConfig::getRulesNamePrint)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toList());
-            candidateCards = run.filterDuplicateCards(candidateCards);
-            if (candidateCards.isEmpty()) {
-                return;
-            }
+            addCarryCards(run, ctx, items, CarryCardType.ITEM);
+        }
 
-            List<CardReference> landsOfLegendsPrintOverrides = ImmutableList.of(
-                new CardReference("Gemstone Caverns", "PLST", 1),
-                new CardReference("Inventors' Fair", "KLD", 1),
-                new CardReference("Urborg, Tomb of Yawgmoth", "UMA", 1),
-                new CardReference("Miren, the Moaning Well", "SOK", 1),
-                new CardReference("Eye of Ugin", "MM2", 1),
-                new CardReference("Boseiju, Who Shelters All", "CHK", 1),
-                new CardReference("Urborg, Tomb of Yawgmoth", "UMA", 1)
-            );
-            candidateCards = applyCardPrintOverrides(candidateCards, landsOfLegendsPrintOverrides);
-            Collections.shuffle(candidateCards, MyRandom.getRandom());
-            candidateCards = new ArrayList<>(candidateCards.subList(0, Math.min(20, candidateCards.size())));
-            selectCardsForDeck(ctx, candidateCards, 0, 3);
+        @Override
+        public boolean isChoiceAvailable(RogueRun run) {
+            return canAddAllCarryCards(run, items);
         }
     },
     NARSET_UTENSILS("npc_narset_utensils", "Narset's Utensils",
@@ -434,6 +410,47 @@ public enum NPCEffect implements RogueEffect {
     NARSET_MINDWALKER("npc_narset_mindwalker", "Mindwalker",
         TRAIT_GAIN_DESCRIPTION, NPC.NARSET,
         EffectType.PERMANENT, "Narset Trait - Mindwalker") {
+        @Override
+        public void onMatchStart(RegisteredPlayer human, RegisteredPlayer opponent, RogueRun run) {
+            addEffectCardToCommandZone(human);
+        }
+    },
+
+    NARSET_CHAOSS_PROTECTION("npc_narset_chaoss_protection", "Chaos's Protection",
+        TRAIT_GAIN_DESCRIPTION, NPC.NARSET,
+        EffectType.PERMANENT, "Narset Trait - Chaos's Protection") {
+        @Override
+        public void onMatchStart(RegisteredPlayer human, RegisteredPlayer opponent, RogueRun run) {
+            addEffectCardToCommandZone(human);
+        }
+    },
+    NARSET_CHAOTIC_TITHE("npc_narset_chaotic_tithe", "Chaotic Tithe",
+        TRAIT_GAIN_DESCRIPTION, NPC.NARSET,
+        EffectType.PERMANENT, "Narset Trait - Chaotic Tithe") {
+        @Override
+        public void onMatchStart(RegisteredPlayer human, RegisteredPlayer opponent, RogueRun run) {
+            addEffectCardToCommandZone(human);
+        }
+    },
+    NARSET_CHAOTIC_TUTOR("npc_narset_chaotic_tutor", "Chaotic Tutor",
+        TRAIT_GAIN_DESCRIPTION, NPC.NARSET,
+        EffectType.PERMANENT, "Narset Trait - Chaotic Tutor") {
+        @Override
+        public void onMatchStart(RegisteredPlayer human, RegisteredPlayer opponent, RogueRun run) {
+            addEffectCardToCommandZone(human);
+        }
+    },
+    NARSET_NEGATION_OF_CHAOS("npc_narset_negation_of_chaos", "Negation of Chaos",
+        TRAIT_GAIN_DESCRIPTION, NPC.NARSET,
+        EffectType.PERMANENT, "Narset Trait - Negation of Chaos") {
+        @Override
+        public void onMatchStart(RegisteredPlayer human, RegisteredPlayer opponent, RogueRun run) {
+            addEffectCardToCommandZone(human);
+        }
+    },
+    NARSET_WRATH_OF_CHAOS("npc_narset_wrath_of_chaos", "Wrath of Chaos",
+        TRAIT_GAIN_DESCRIPTION, NPC.NARSET,
+        EffectType.PERMANENT, "Narset Trait - Wrath of Chaos") {
         @Override
         public void onMatchStart(RegisteredPlayer human, RegisteredPlayer opponent, RogueRun run) {
             addEffectCardToCommandZone(human);

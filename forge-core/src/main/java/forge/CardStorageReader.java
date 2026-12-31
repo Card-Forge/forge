@@ -295,6 +295,14 @@ public class CardStorageReader {
             sw.stop();
             final long timeOnParse = sw.getTime(TimeUnit.SECONDS);
             System.out.printf("Read cards: %s archived files in %d ms (%d parts) %s%n", this.zip.size(), timeOnParse, taskZip.size(), useThreadPool ? "using thread pool" : "in same thread");
+            if (!loadCardsLazily) {
+                // Windows cannot replace the file in an update while it is open
+                try {
+                    this.zip.close();
+                } catch (final IOException ex) {
+                    System.err.printf("Error closing zip file \"%s\": %s%n", this.zip.getName(), ex);
+                }
+            }
         }
 
         return result;

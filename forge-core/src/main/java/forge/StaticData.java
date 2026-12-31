@@ -14,6 +14,7 @@ import forge.util.TextUtil;
 import forge.util.ThreadUtil;
 import forge.util.storage.IStorage;
 import forge.util.storage.StorageBase;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.io.File;
@@ -43,6 +44,7 @@ public class StaticData {
     private final Map<String, CardRules> variantRules = new ConcurrentSkipListMap<>(String.CASE_INSENSITIVE_ORDER);
     private final Set<String> placeholderFacesInProgress = new HashSet<>();
     private final Set<String> missingLazyCards = new HashSet<>();
+    private Map<String, String> flavorNamedCards;
     private final Object lazyLoadLock = new Object();
     private int lazyLoadDepth = 0;
     private volatile boolean allCardsLoaded = false;
@@ -374,13 +376,44 @@ public class StaticData {
         }
     }
 
-    private void attemptToLoadCardInner(String cardName, String setCode) {
+    /** Real card names by the flavor names that editions give them, which no card script holds. */
+    private Map<String, String> getFlavorNamedCards() {
+        if (flavorNamedCards == null) {
+            flavorNamedCards = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+            for (CardEdition edition : editions) {
+                for (CardEdition.EditionEntry entry : edition.getAllCardsInSet()) {
+                    final String flavorName = entry.getFlavorName();
+                    if (flavorName == null) {
+                        continue;
+                    }
+                    flavorNamedCards.put(StringUtils.stripAccents(flavorName), entry.name());
+                    for (String faceName : flavorName.split("\\s*//\\s*")) {
+                        flavorNamedCards.put(StringUtils.stripAccents(faceName), entry.name());
+                    }
+                }
+            }
+        }
+        return flavorNamedCards;
+    }
+
+    private CardRules getOrReadRules(String cardName) {
         CardRules rules = commonCards.getRules(cardName, true);
         if (rules == null) {
             rules = variantCards.getRules(cardName, true);
         }
-        if (rules == null) {
-            rules = cardReader.attemptToLoadCard(cardName);
+        return rules != null ? rules : cardReader.attemptToLoadCard(cardName);
+    }
+
+    private void attemptToLoadCardInner(String cardName, String setCode) {
+        CardRules rules = getOrReadRules(cardName);
+        if (rules == null && cardReader.isLoadingCardsLazily()) {
+            cardName = getFlavorNamedCards().get(StringUtils.stripAccents(cardName));
+            if (cardName == null) {
+                return;
+            }
+            // Loading every edition registers the flavor name, whichever set was asked for
+            setCode = null;
+            rules = getOrReadRules(cardName);
         }
         if (rules == null) {
             return;
