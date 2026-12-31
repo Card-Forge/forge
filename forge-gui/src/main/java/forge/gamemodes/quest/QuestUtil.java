@@ -217,7 +217,7 @@ public class QuestUtil {
 
                 if (!SOptionPane.showConfirmDialog(
                         localizer.getMessage("lblUncompleteChallengesDesc"),
-                        localizer.getMessage("lblUncompleteChallengesWarning"))) {
+                        localizer.getMessage("lblUncompleteChallengesWarning"), false)) {
                     return;
                 }
             }
