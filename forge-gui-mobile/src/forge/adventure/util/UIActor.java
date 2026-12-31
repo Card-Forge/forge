@@ -159,9 +159,7 @@ public class UIActor extends Group {
     public void fitToUICanvas() {
         float canvasWidth = Scene.getUIWidth();
         float canvasHeight = Scene.getUIHeight();
-        if (canvasWidth == getWidth() && canvasHeight == getHeight())
-            return;
-        placeOnCanvas(canvasWidth, canvasHeight);
+        placeOnCanvas(canvasWidth, canvasHeight); //does nothing if the canvas size is unchanged
         Viewport viewport = getStage().getViewport();
         viewport.setWorldSize(canvasWidth, canvasHeight);
         viewport.update(Gdx.graphics.getWidth(), Gdx.graphics.getHeight(), true);

@@ -14,7 +14,6 @@ import forge.gamemodes.match.HostedMatch;
 import forge.gamemodes.puzzle.Puzzle;
 import forge.gamemodes.puzzle.PuzzleIO;
 import forge.gui.GuiBase;
-import forge.localinstance.properties.ForgeConstants;
 import forge.player.GamePlayerUtil;
 import forge.screens.LaunchScreen;
 import forge.screens.LoadingOverlay;
@@ -52,7 +51,7 @@ public class PuzzleScreen extends LaunchScreen {
 
     @Override
     protected void startMatch() {
-        final ArrayList<Puzzle> puzzles = PuzzleIO.loadPuzzles(ForgeConstants.PUZZLE_DIR);
+        final ArrayList<Puzzle> puzzles = PuzzleIO.loadPuzzles();
         Collections.sort(puzzles);
 
         GuiChoose.oneOrNone(Forge.getLocalizer().getMessage("lblChooseAPuzzle"), puzzles, chosen -> {

@@ -135,6 +135,7 @@ html[data-form="portrait"] {
   /* Counters, emblems and floating mana get their own line, but only when there are any */
   #match .seat .player-extra { position: static; order: 3; flex: 1 0 100%; flex-direction: row; align-items: center; gap: 6px; min-height: 24px; overflow-x: auto; scrollbar-width: none; }
   #match #me .player-extra { order: -1; }
+  #match #me .player-extra .mana { order: 0; }
   #match .seat .player-extra :is(.player-counter, .emblem, .cmd-tile, .mana-chips > *) { position: relative; }
   #match .seat .player-extra :is(.player-counter, .emblem, .cmd-tile, .mana-chips > *)::after { content: ''; position: absolute; inset: -10px -3px; }
   #match .seat .battlefield { --row-gap-0: 12px; --row-gap-1: 16px; --fit-spare: 18px; gap: 0; padding: 9px 5px 12px; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none; }

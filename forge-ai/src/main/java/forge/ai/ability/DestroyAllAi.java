@@ -17,7 +17,7 @@ import java.util.function.Predicate;
 
 public class DestroyAllAi extends SpellAbilityAi {
 
-    private static final Predicate<Card> predicate = c -> !(c.hasKeyword(Keyword.INDESTRUCTIBLE) || c.getCounters(CounterEnumType.SHIELD) > 0 || c.hasSVar("SacMe"));
+    private static final Predicate<Card> goodToDestroy = c -> !(c.hasKeyword(Keyword.INDESTRUCTIBLE) || c.getCounters(CounterEnumType.SHIELD) > 0 || c.hasSVar("SacMe"));
 
     /* (non-Javadoc)
      * @see forge.card.abilityfactory.SpellAiLogic#doTriggerAINoCost(forge.game.player.Player, java.util.Map, forge.card.spellability.SpellAbility, boolean)
@@ -71,8 +71,8 @@ public class DestroyAllAi extends SpellAbilityAi {
             CardCollection opplist = CardLists.getValidCards(opponent.getCardsIn(ZoneType.Battlefield), valid, source.getController(), source, sa);
             CardCollection ailist = CardLists.getValidCards(ai.getCardsIn(ZoneType.Battlefield), valid, source.getController(), source, sa);
 
-            opplist = CardLists.filter(opplist, predicate);
-            ailist = CardLists.filter(ailist, predicate);
+            opplist = CardLists.filter(opplist, goodToDestroy);
+            ailist = CardLists.filter(ailist, goodToDestroy);
             if (opplist.isEmpty()) {
                 return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
             }
@@ -124,7 +124,6 @@ public class DestroyAllAi extends SpellAbilityAi {
             if (CardLists.getNotType(opplist, "Creature").isEmpty() && CardLists.getNotType(ailist, "Creature").isEmpty()) {
                 if (ComputerUtilCard.evaluateCreatureList(ailist) + CREATURE_EVAL_THRESHOLD < ComputerUtilCard.evaluateCreatureList(opplist)) {
                     return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
-
                 }
 
                 if (ai.getGame().getPhaseHandler().getPhase().isBefore(PhaseType.MAIN2)) {
@@ -170,15 +169,13 @@ public class DestroyAllAi extends SpellAbilityAi {
                     return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
                 }
             } // otherwise evaluate both lists by CMC and pass only if human permanents are more valuable
-            else if ((ComputerUtilCard.evaluatePermanentList(ailist) + 3) >= ComputerUtilCard.evaluatePermanentList(opplist)) {
+            else if (ComputerUtilCard.evaluatePermanentList(ailist) + 3 >= ComputerUtilCard.evaluatePermanentList(opplist)) {
                 return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
             }
             return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
-
         }
         return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
     }
-    
 
     @Override
     public boolean willPayUnlessCost(Player payer, SpellAbility sa, Cost cost, boolean alreadyPaid, FCollectionView<Player> payers) {
@@ -191,7 +188,7 @@ public class DestroyAllAi extends SpellAbilityAi {
         String valid = sa.getParamOrDefault("ValidCards", "");
 
         CardCollection ailist = CardLists.getValidCards(payer.getCardsIn(ZoneType.Battlefield), valid, source.getController(), source, sa);
-        ailist = CardLists.filter(ailist, predicate);
+        ailist = CardLists.filter(ailist, goodToDestroy);
 
         if (ailist.isEmpty()) {
             return false;

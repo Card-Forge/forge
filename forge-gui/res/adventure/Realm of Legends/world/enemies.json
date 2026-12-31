@@ -58558,7 +58558,7 @@
     "name": "Perrie",
     "sprite": "sprites/enemy/beast/largemammals/rhino.atlas",
     "deck": [
-      "decks/legends/perrie.dck"
+      "decks/legends/perrie_the_pulverizer.dck"
     ],
     "ai": "",
     "speed": 45,

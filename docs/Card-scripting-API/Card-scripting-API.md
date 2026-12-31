@@ -1,7 +1,6 @@
 A reference guide for scripting cards using the API parsed by the Forge engine.
 
 # Base Structure
-By opening any file in the */res/cardsfolder* directory you can see the basic syntax of how the data is created.  
 Here's an example of a vanilla creature:
 ```
 Name:Vanilla Creature
@@ -148,10 +147,6 @@ CARDNAME is replaced by the card's name ingame.
 - You may choose not to untap CARDNAME during your untap step.
 
 # General SVars
-* `SoundEffect:<file.mp3>`
-
-The sound system supports a special SVar that defines the sound that should be played when the spell is cast.
-
 * `<Name>:Count$<Parameters>`
 
 Count is our general value computation function. It's quite varied with a lot of different things it can calculate and is often being updated. There are way too many parameters that introducing all here doesn't really help. Refer to the `AbilityUtils.xCount` method in the code if you're looking for a specific case.
@@ -191,7 +186,7 @@ Creatures with "Multiple" in this SVar will always be preferred when the AI equi
 * `DiscardMe`
 
 * `SacMe:{1-6}`
-The AI will sacrifice these cards to pay costs. The higher the number the higher the priority. Example: *Hatching Plans* has `SVar:SacMe:5`.
+The AI will prefer sacrificing these cards and plays against them get penalized instead if an opponent controls them. A higher number means the priority would even justify no other benefit is needed, so only use 6 when having it on your board actively hurts you. Example: *Hatching Plans* has `SVar:SacMe:5`.
 
 * `EndOfTurnLeavePlay:True`
 

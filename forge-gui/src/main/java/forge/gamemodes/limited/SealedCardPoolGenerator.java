@@ -37,7 +37,6 @@ import forge.localinstance.skin.FSkinProp;
 import forge.model.CardBlock;
 import forge.model.FModel;
 import forge.model.UnOpenedMeta;
-import forge.util.FileUtil;
 import forge.util.Localizer;
 import forge.util.MyRandom;
 import forge.util.TextUtil;
@@ -401,31 +400,10 @@ public class SealedCardPoolGenerator {
     }
 
     public static List<CustomLimited> loadCustomSealed() {
-        String[] dList;
-        final List<CustomLimited> customs = new ArrayList<>();
-
-        // get list of custom draft files
-        final File dFolder = new File(ForgeConstants.SEALED_DIR);
-        if (!dFolder.exists()) {
-            throw new RuntimeException("GenerateSealed : folder not found -- folder is "
-                    + dFolder.getAbsolutePath());
-        }
-
-        if (!dFolder.isDirectory()) {
-            throw new RuntimeException("GenerateSealed : not a folder -- " + dFolder.getAbsolutePath());
-        }
-
-        dList = dFolder.list();
-
-        for (final String element : dList) {
-            if (element.endsWith(FILE_EXT)) {
-                final List<String> dfData = FileUtil.readFile(ForgeConstants.SEALED_DIR + element);
-                final CustomLimited cs = CustomLimited.parse(dfData, FModel.getDecks().getCubes());
-                if (cs.getSealedProductTemplate().getNumberOfCardsExpected() > 5) { // Do not allow too small cubes to be played as 'stand-alone'!
-                    customs.add(cs);
-                }
-            }
-        }
+        final List<CustomLimited> customs = CustomLimited.loadAll(new File(ForgeConstants.SEALED_DIR),
+                new File(ForgeConstants.USER_CUSTOM_SEALED_DIR), FILE_EXT, FModel.getDecks().getCubes());
+        // Do not allow too small cubes to be played as 'stand-alone'!
+        customs.removeIf(cs -> cs.getSealedProductTemplate().getNumberOfCardsExpected() <= 5);
         return customs;
     }
 

@@ -3,7 +3,6 @@ package forge.screens.home.quest;
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.event.MouseEvent;
-import java.io.File;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -17,7 +16,6 @@ import javax.swing.border.Border;
 import forge.gamemodes.quest.QuestUtil;
 import forge.gamemodes.quest.data.QuestData;
 import forge.gui.UiCommand;
-import forge.localinstance.properties.ForgeConstants;
 import forge.localinstance.skin.FSkinProp;
 import forge.model.FModel;
 import forge.toolbox.FLabel;
@@ -350,20 +348,9 @@ public class QuestFileLister extends JPanel {
             questName = QuestUtil.cleanString(questName);
             if (questName.equals(oldQuestName)) { return; } //quit if chose same name
 
-            if (questName.isEmpty()) {
-                FOptionPane.showMessageDialog(Localizer.getInstance().getMessage("lblQuestNameEmpty"));
-                continue;
-            }
-
-            boolean exists = false;
-            for (RowPanel r : rows) {
-                if (r.getQuestData().getName().equalsIgnoreCase(questName)) {
-                    exists = true;
-                    break;
-                }
-            }
-            if (exists) {
-                FOptionPane.showMessageDialog(Localizer.getInstance().getMessage("lblQuestExists"));
+            final String problem = QuestUtil.getNameProblem(questName);
+            if (problem != null) {
+                FOptionPane.showMessageDialog(problem);
                 continue;
             }
             break;
@@ -383,8 +370,7 @@ public class QuestFileLister extends JPanel {
             return;
         }
 
-        new File(ForgeConstants.QUEST_SAVE_DIR, r0.getQuestData().getName() + ".dat").delete();
-        new File(ForgeConstants.QUEST_SAVE_DIR, r0.getQuestData().getName() + ".dat.bak").delete();
+        qd.delete();
 
         if (cmdRowDelete != null) { cmdRowDelete.run(); }
 

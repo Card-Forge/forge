@@ -24,6 +24,7 @@ import java.util.Map;
 
 import forge.game.GameFormat;
 import forge.gamemodes.quest.QuestMode;
+import forge.gamemodes.quest.data.QuestPreferences.QPref;
 import forge.gamemodes.quest.io.QuestDataIO;
 import forge.localinstance.properties.ForgeConstants;
 import forge.model.FModel;
@@ -180,6 +181,7 @@ public class QuestData {
      *            the new name to set
      */
     public void rename(final String newName) {
+        final boolean current = FModel.getQuestPreferences().getPref(QPref.CURRENT_QUEST).equals(this.name + ".dat");
         File newpath = new File(ForgeConstants.QUEST_SAVE_DIR, newName + ".dat");
         File oldpath = new File(ForgeConstants.QUEST_SAVE_DIR, this.name + ".dat");
         oldpath.renameTo(newpath);
@@ -190,6 +192,21 @@ public class QuestData {
 
         this.name = newName;
         QuestDataIO.saveData(this);
+        if (current) {
+            setAsCurrent();
+        }
+    }
+
+    /** Makes this the quest that is opened next time. */
+    public void setAsCurrent() {
+        final QuestPreferences prefs = FModel.getQuestPreferences();
+        prefs.setPref(QPref.CURRENT_QUEST, name + ".dat");
+        prefs.save();
+    }
+
+    public void delete() {
+        new File(ForgeConstants.QUEST_SAVE_DIR, name + ".dat").delete();
+        new File(ForgeConstants.QUEST_SAVE_DIR, name + ".dat.bak").delete();
     }
 
     public QuestAssets getAssets() {
