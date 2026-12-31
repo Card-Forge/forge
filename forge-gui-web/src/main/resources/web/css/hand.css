@@ -1,9 +1,12 @@
 /* The hand is placed low, so the bottom of each card is below the screen edge. A hovered card rises fully into view. */
+/* The 56px on the left keeps the cog clear of your piles (hand.ts) */
 /* The room above the hand holds the cards' costs, which are drawn above their top edge, so they stay clear of the battlefield */
 #match { --hand-room: calc(var(--hand-w) * .12); }
-#hand { display: flex; justify-content: center; align-items: flex-start; align-self: end; height: calc(var(--hand-h) * .8); margin-top: var(--hand-room); padding-left: var(--line-w, 0px); }
+#hand { display: flex; justify-content: center; align-items: flex-start; align-self: end; height: calc(var(--hand-h) * .8); margin-top: var(--hand-room); padding-left: calc(var(--line-w, 0px) + 56px); }
 /* When the log panel is folded, the hand uses the full width. It leaves space on the right for the prompt console. */
 #match.side-folded #hand { padding-right: calc(var(--prompt-w) + 16px); }
+/* With three others in quadrants the prompt is over the quarter beside yours */
+#match.quads[data-opponents="3"] #hand { padding-right: 0; }
 #hand .card { width: var(--hand-w); height: var(--hand-h); }
 /* A dark gradient behind the hand runs up from the bottom of the window. The cards are drawn against it, not against the playmat. */
 #hand::before { content: ''; position: fixed; left: 0; right: 0; bottom: 0; height: calc(var(--hand-h) * 1.05); z-index: -1; pointer-events: none;
@@ -72,8 +75,8 @@ body:has(#zoom.over-hand.placed:not([hidden], .settling)) #hand .card:hover { op
 /* These cards come first in the hand, and a gap sets them apart from the cards in it */
 #hand .card.elsewhere + .card:not(.elsewhere) { margin-left: calc(var(--step, 0px) + 28px); }
 /* Light rising from an edge just outside the card (index.html's rise filters). The box reaches past the card, because the light stops at the box */
-#hand .card.elsewhere .halo { inset: -30px; filter: url(#rise-a); }
-#hand .card.elsewhere .halo::before { content: ''; position: absolute; inset: 28.5px; border: 1.5px solid color-mix(in srgb, var(--rise) 65%, #fff);
+.rise, #hand .card.elsewhere .halo { inset: -30px; filter: url(#rise-a); }
+.rise::before, #hand .card.elsewhere .halo::before { content: ''; position: absolute; inset: 28.5px; border: 1.5px solid color-mix(in srgb, var(--rise) 65%, #fff);
   border-radius: calc(var(--radius, 6px) + 1.5px); }
 /* Three copies of the filter start at different points in the loop, so neighbouring cards never move in step */
 #hand .card.elsewhere:nth-child(3n+2) .halo { filter: url(#rise-b); }

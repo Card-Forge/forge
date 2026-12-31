@@ -16,6 +16,7 @@ import forge.game.trigger.TriggerType;
 import org.apache.commons.lang3.tuple.ImmutablePair;
 import org.apache.commons.lang3.tuple.Pair;
 
+import forge.game.GameEntity;
 import forge.game.GameObject;
 import forge.game.GameObjectPredicates;
 import forge.game.ability.SpellAbilityEffect;
@@ -24,6 +25,7 @@ import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
 import forge.game.spellability.SpellAbilityStackInstance;
 import forge.game.spellability.TargetChoices;
+import forge.game.spellability.TargetRestrictions;
 import forge.game.zone.MagicStack;
 import forge.game.zone.ZoneType;
 import forge.util.Aggregates;
@@ -178,7 +180,19 @@ public class ChangeTargetsEffect extends SpellAbilityEffect {
                             }
                             Predicate<GameObject> filter = sa.hasParam("TargetRestriction") ? GameObjectPredicates.restriction(sa.getParam("TargetRestriction").split(","), activator, source, sa) : null;
                             TargetChoices oldTarget = changingTgtSA.getTargets();
+                            final TargetRestrictions tgt = changingTgtSA.getTargetRestrictions();
+                            final boolean mandatory = tgt.isMandatory();
+                            if (sa.hasParam("Different")) {
+                                // CR 115.7a: "change the target" takes another legal target, if there is one
+                                final Card host = changingTgtSA.getHostCard();
+                                final boolean aura = changingTgtSA.isSpell() && host.isAura();
+                                final Predicate<GameObject> other = o -> !oldTarget.contains(o)
+                                        && !(aura && o instanceof GameEntity e && !e.canBeAttached(host, changingTgtSA));
+                                filter = filter == null ? other : filter.and(other);
+                                tgt.setMandatory(true);
+                            }
                             chooser.getController().chooseNewTargetsFor(changingTgtSA, filter, false);
+                            tgt.setMandatory(mandatory);
                             changingTgtSI.updateTarget(oldTarget, distinctObjects);
                         }
                     }

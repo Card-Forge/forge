@@ -1,12 +1,13 @@
 // The Draft and Sealed setup questions. Desktop asks them as a chain of dialogs. Here, as on desktop, the answers decide which questions come next
 
 import { useState } from 'preact/hooks';
-import type { DoublePick, LimitedOptions, LimitedPoolType, SealedBlock } from '../protocol';
+import type { DoublePick, LimitedOptions, LimitedPoolType, SealedBlock, TourneyChoices } from '../protocol';
 import { t, shortDay, type TextKey } from '../text';
 import { Pick, type Step, type Ticket } from '../stepform';
 import { Select } from '../select';
+import { tourneyRows, tourneySteps, type TourneyValue } from './tourneysetup';
 
-export interface SealedValue {
+export interface SealedValue extends TourneyValue {
   product?: LimitedPoolType;
   block?: string;
   combo?: string;
@@ -15,8 +16,6 @@ export interface SealedValue {
   cubeId?: string;
   packs?: number;
   name?: string;
-  /** At a table, the pod's seats. The seats its players leave empty get AI players. */
-  podSize?: number;
 }
 
 /** The sealed products desktop offers, each with a one-line description. The ids are LimitedPoolType's names. */
@@ -33,7 +32,7 @@ const productName = (id?: string) => {
   const key = PRODUCTS.find(p => p[0] === id)?.[1];
   return key ? t(key) : '';
 };
-const isBlock = (v: SealedValue) => v.product === 'Block' || v.product === 'FantasyBlock';
+const isBlock = (v: { product?: LimitedPoolType }) => v.product === 'Block' || v.product === 'FantasyBlock';
 /** A block's name with its set codes, so a player can find it by either. */
 const withCodes = (b: { name: string; codes: string[] }) => b.codes.length ? `${b.name} (${b.codes.join(', ')})` : b.name;
 const blocksFor = (options: LimitedOptions, product?: LimitedPoolType) => product === 'FantasyBlock' ? options.fantasyBlocks : options.blocks;
@@ -49,8 +48,26 @@ function sealedBlockChoice(options: LimitedOptions, product: LimitedPoolType, na
   return combos.length === 1 ? { block: name, combo: combos[0] } : { block: name };
 }
 
-/** The sealed event's questions. At a table they end with the pod's seats, which desktop's host also chooses. */
-export function sealedSteps(options: LimitedOptions, table?: DraftTable): Step<SealedValue>[] {
+/**
+ * The sealed event's questions. At a table they end with the pod's seats, which desktop's host also chooses. Offline they end with the
+ * pool's name, its players and its tournament. taken are the names in use.
+ */
+export function sealedSteps(options: LimitedOptions, table?: DraftTable, taken: string[] = []): Step<SealedValue>[] {
+  // At a table, the pool is named after its event, as on desktop, and has no tournament
+  const last: Step<SealedValue>[] = table ? [{
+    id: 'seats', label: t('lblWebSetupSeats'), hint: t('lblWebSetupHintSeats'), fields: ['podSize'],
+    answer: v => v.podSize === undefined ? null : t('lblWebSetupNSeats', v.podSize),
+    render: (v, set) => <Seats label={t('lblWebSetupSeats')} seated={table.seated} from={podStart(v.podSize ?? 8, table.seated)} hint={t('lblWebSetupComputersFill')} done={podSize => set({ podSize })} />,
+  }] : [
+    {
+      id: 'name', label: t('lblName'), hint: t('lblWebSetupHintPoolName'), fields: ['name'],
+      preset: v => ({ name: freeName(v, taken) }), keep: (_, was) => was.name !== freeName(was, taken),
+      answer: v => v.name ?? null,
+      render: (v, set) => <TextStep placeholder={t('lblWebSetupPoolName')} initial={v.name ?? freeName(v, taken)} done={name => set({ name })} />,
+    },
+    playersStep(t('lblPlayers'), () => 8),
+    ...tourneySteps(v => fieldChoices(options, v)),
+  ];
   return [
     {
       id: 'product', label: t('lblProduct'), hint: t('lblWebSetupHintWhichPacks'), fields: ['product'],
@@ -71,7 +88,7 @@ export function sealedSteps(options: LimitedOptions, table?: DraftTable): Step<S
     },
     {
       id: 'combo', label: t('lblDraftOverlayPacks'), hint: t('lblWebSetupHintWhichSets'), fields: ['combo'],
-      applies: v => isBlock(v) && !!v.block && (blockOf(options, v)?.combos.length ?? 0) > 1,
+      applies: v => (blockOf(options, v)?.combos.length ?? 0) > 1,
       answer: v => v.combo ?? null,
       render: (v, set) => (
         <div class="tiles">
@@ -95,40 +112,44 @@ export function sealedSteps(options: LimitedOptions, table?: DraftTable): Step<S
     {
       id: 'cubeId', label: t('lblWebSetupCube'), hint: t('lblWebSetupCubeCobraField'), fields: ['cubeId'], applies: v => v.product === 'Import',
       answer: v => v.cubeId ?? null,
-      render: (_, set) => <TextStep placeholder={t('lblWebSetupCubeCobraField')} initial="" done={id => set({ cubeId: id })} />,
+      render: (v, set) => <TextStep placeholder={t('lblWebSetupCubeCobraField')} initial={v.cubeId ?? ''} done={id => set({ cubeId: id })} />,
     },
     {
       id: 'packs', label: t('lblDraftOverlayPacks'), hint: t('lblWebSetupHintHowMany'), fields: ['packs'], applies: hasPackCount,
+      preset: () => ({ packs: 6 }),
       answer: v => v.packs === undefined ? null : t('lblWebSetupNPacks', v.packs),
-      render: (v, set) => <PackCount extra={v.product === 'Import'} done={n => set({ packs: n })} />,
+      render: (v, set) => <PackCount from={v.packs ?? 6} extra={v.product === 'Import'} done={n => set({ packs: n })} />,
     },
-    {
-      id: 'name', label: t('lblName'), hint: t('lblWebSetupHintPoolName'), fields: ['name'],
-      answer: v => v.name ?? null,
-      render: (v, set) => <TextStep placeholder={t('lblWebSetupPoolName')} initial={defaultName(v)} done={name => set({ name })} />,
-    },
-    {
-      id: 'seats', label: t('lblWebSetupSeats'), hint: t('lblWebSetupHintSeats'), fields: ['podSize'], applies: () => !!table,
-      answer: v => v.podSize === undefined ? null : t('lblWebSetupNSeats', v.podSize),
-      render: (_, set) => <SealedSeats seated={table?.seated ?? 2} done={podSize => set({ podSize })} />,
-    },
+    ...last,
   ];
 }
 
-/** A sealed pod starts full, as desktop's does. */
-function SealedSeats({ seated, done }: { seated: number; done: (pod: number) => void }) {
-  const [pod, setPod] = useState(8);
+/** Offline, how many AI players to play against. It starts at the product's own pod, and again when the product's pod changes. */
+function playersStep(label: string, start: (v: TourneyValue) => number): Step<TourneyValue> {
+  return {
+    id: 'players', label, hint: t('lblWebSetupHintPlayers'), fields: ['podSize'],
+    preset: v => ({ podSize: start(v) }),
+    answer: v => (v.podSize ? t('lblWebTourneyYouAndAi', v.podSize - 1) : null),
+    render: (v, set) => <Seats label={label} seated={1} from={v.podSize ?? start(v)} done={podSize => set({ podSize })} />,
+  };
+}
+
+/** The tournaments that the chosen number of players can play. The server lists them from two players up. */
+const fieldChoices = (options: LimitedOptions, v: TourneyValue): TourneyChoices | undefined => (v.podSize ? options.tourneys[v.podSize - 2] : undefined);
+
+function Seats({ label, seated, from, hint, done }: { label: string; seated: number; from: number; hint?: string; done: (pod: number) => void }) {
+  const [pod, setPod] = useState(from);
   return (
     <div class="table-rules">
-      <span class="tr-label">{t('lblWebSetupSeats')}</span>
-      <PodField pods={podChoices(seated)} pod={pod} setPod={setPod} />
+      <span class="tr-label">{label}</span>
+      <PodField pods={podChoices(seated)} pod={pod} setPod={setPod} hint={hint} />
       <button class="primary" onClick={() => done(pod)}>{t('lblContinue')}</button>
     </div>
   );
 }
 
-/** The pod's seats, never fewer than the players at the table. Computers take the seats they leave empty. */
-function PodField({ pods, pod, setPod }: { pods: number[]; pod: number; setPod: (pod: number) => void }) {
+/** The pod's seats, never fewer than the players at the table. */
+function PodField({ pods, pod, setPod, hint }: { pods: number[]; pod: number; setPod: (pod: number) => void; hint?: string }) {
   const at = pods.indexOf(pod);
   return (
     <div class="tr-field">
@@ -137,7 +158,7 @@ function PodField({ pods, pod, setPod }: { pods: number[]; pod: number; setPod: 
         <span class="n">{pod}</span>
         <button class="step" disabled={at >= pods.length - 1} aria-label={t('lblWebSetupMoreSeats')} onClick={() => setPod(pods[at + 1])}>+</button>
       </span>
-      <span class="hint">{t('lblWebSetupComputersFill')}</span>
+      {hint && <span class="hint">{hint}</span>}
     </div>
   );
 }
@@ -145,6 +166,14 @@ function PodField({ pods, pod, setPod }: { pods: number[]; pod: number; setPod: 
 function defaultName(v: SealedValue): string {
   const what = v.product === 'Prerelease' ? t('lblLimitedPrerelease') : isBlock(v) ? v.block ?? '' : productName(v.product);
   return `${what} ${shortDay()}`;
+}
+
+/** The default name, numbered if it is taken. */
+function freeName(v: SealedValue, taken: string[]): string {
+  const name = defaultName(v);
+  let free = name;
+  for (let n = 2; taken.includes(free); n++) free = `${name} (${n})`;
+  return free;
 }
 
 export function sealedSentence(options: LimitedOptions, v: SealedValue): string {
@@ -178,7 +207,7 @@ function sealedPacks(v: SealedValue): string | null {
   return n === undefined ? null : String(n);
 }
 
-/** The summary of the offline sealed event, shown beside its questions. Desktop builds seven opponents from the same packs. */
+/** The summary of the offline sealed event, shown beside its questions. */
 export function sealedTicket(options: LimitedOptions): Ticket<SealedValue> {
   return {
     title: t('lblSealed'),
@@ -186,8 +215,9 @@ export function sealedTicket(options: LimitedOptions): Ticket<SealedValue> {
       [t('lblProduct'), sealedProduct(options, v)],
       [t('lblDraftOverlayPacks'), sealedPacks(v)],
       [t('lblName'), v.name ?? null],
+      ...tourneyRows(v, fieldChoices(options, v)),
       [t('lblWebSetupYourDeck'), t('lblWebSetupFortyOrMore')],
-      [t('lblWebSetupOpponents'), t('lblWebSetupSevenSamePacks')],
+      [t('lblWebSetupOpponents'), v.podSize ? t('lblWebSetupSamePacks', v.podSize - 1) : null],
     ],
     note: t('lblWebSetupSealedNote'),
   };
@@ -198,7 +228,7 @@ export function sealedAction(v: SealedValue): string {
   return n ? t('lblWebSetupOpenNPacks', n) : v.product === 'Prerelease' ? t('lblWebSetupOpenKit') : t('lblWebSetupOpenPacks');
 }
 
-export interface DraftValue {
+export interface DraftValue extends TourneyValue {
   product?: LimitedPoolType;
   block?: string;
   /** A preset combination, or a single set's code. */
@@ -208,9 +238,8 @@ export interface DraftValue {
   cube?: string;
   theme?: string;
   cubeId?: string;
-  /** The pick rule, offline or at a table. A table's other rules: pod seats (0 for the set's own), and the timer and grace in seconds. */
-  podSize?: number;
   pickRule?: DoublePick;
+  /** A table's pick timer and the time it gives a player to rejoin, in seconds. */
   timer?: number;
   grace?: number;
 }
@@ -231,9 +260,9 @@ function podStart(recommended: number, seated: number): number {
   return Math.min(8, Math.max(recommended, Math.max(2, seated)));
 }
 
-/** The pick rule the product starts with: a single set's own rule, or one pick. The engine works it out the same way. */
-function productPicks(options: LimitedOptions, v: DraftValue): DoublePick {
-  return (v.product === 'Block' || v.product === 'FantasyBlock') ? draftBlockOf(options, v)?.picks ?? 'NEVER' : 'NEVER';
+/** The pick rule the product starts with for a number of drafters: a single set's own rule, or one pick. The engine works it out the same way. */
+function productPicks(options: LimitedOptions, v: DraftValue, pod = v.podSize ?? productPod(options, v)): DoublePick {
+  return draftBlockOf(options, v)?.picks[pod - 2] ?? 'NEVER';
 }
 
 /** The pick rules, with the set's own marked as desktop marks it. */
@@ -242,7 +271,7 @@ function pickChoices(own: DoublePick): { value: DoublePick; label: string }[] {
 }
 
 function productPod(options: LimitedOptions, v: DraftValue): number {
-  return (v.product === 'Block' || v.product === 'FantasyBlock') ? draftBlockOf(options, v)?.podSize ?? 8 : 8;
+  return (options.cubes.find(c => c.name === v.cube) ?? draftBlockOf(options, v))?.podSize ?? 8;
 }
 
 /** Each pick rule's name, on its own and in the form used in the middle of a line. */
@@ -286,7 +315,27 @@ export function draftCombo(v: DraftValue): string | undefined {
 
 /** The draft's questions. An online draft adds the table rules that desktop's host sets before dealing. */
 export function draftSteps(options: LimitedOptions, table?: DraftTable): Step<DraftValue>[] {
-  const isBlock = (v: DraftValue) => (v.product === 'Block' || v.product === 'FantasyBlock') && !!v.block;
+  const last: Step<DraftValue>[] = table ? [{
+    id: 'rules', label: t('lblWebOptionsSectionTable'), hint: t('lblWebSetupHintRules'), fields: ['podSize', 'pickRule', 'timer', 'grace'],
+    answer: v => v.timer === undefined ? null : rulesLine(v),
+    render: (v, set) => <TableRules seated={table.seated} recommended={productPod(options, v)} own={productPicks(options, v, productPod(options, v))} now={v} done={set} />,
+  }] : [
+    playersStep(t('lblWebSetupDrafters'), v => podStart(productPod(options, v), 1)),
+    {
+      // Offline, the picks are the only table rule. A set's own rule can depend on the number of drafters
+      id: 'picks', label: t('lblWebEventPicks'), hint: t('lblDraftPicksHelp'), fields: ['pickRule'],
+      preset: v => ({ pickRule: productPicks(options, v) }),
+      answer: v => v.pickRule ? pickRuleName(v.pickRule) : null,
+      render: (v, set) => (
+        <div class="tiles">
+          {pickChoices(productPicks(options, v)).map(c => (
+            <button key={c.value} class="tile-choice" aria-pressed={c.value === v.pickRule} onClick={() => set({ pickRule: c.value })}><b>{c.label}</b></button>
+          ))}
+        </div>
+      ),
+    },
+    ...tourneySteps(v => fieldChoices(options, v)),
+  ];
   return [
     {
       id: 'product', label: t('lblProduct'), hint: t('lblWebSetupHintWhichPacks'), fields: ['product'],
@@ -300,14 +349,14 @@ export function draftSteps(options: LimitedOptions, table?: DraftTable): Step<Dr
       ),
     },
     {
-      id: 'block', label: t('lblLimitedBlock'), hint: t('lblWebSetupHintWhichBlock'), fields: ['block'], applies: v => v.product === 'Block' || v.product === 'FantasyBlock',
+      id: 'block', label: t('lblLimitedBlock'), hint: t('lblWebSetupHintWhichBlock'), fields: ['block'], applies: isBlock,
       answer: v => v.block ?? null,
       render: (v, set) => <Pick items={draftBlocksFor(options, v.product).map(b => [b.name, withCodes(b)])} placeholder={t('lblWebSetupFindBlock')}
         pick={name => set(draftBlockChoice(options, v.product!, name))} />,
     },
     {
       id: 'combo', label: t('lblDraftOverlayPacks'), hint: t('lblWebSetupHintWhichSets'), fields: ['combo'],
-      applies: v => isBlock(v) && (draftBlockOf(options, v)?.combos.length ?? 0) > 0,
+      applies: v => (draftBlockOf(options, v)?.combos.length ?? 0) > 0,
       answer: v => v.combo ?? null,
       render: (v, set) => (
         <div class="tiles">
@@ -317,18 +366,18 @@ export function draftSteps(options: LimitedOptions, table?: DraftTable): Step<Dr
     },
     {
       id: 'packs', label: t('lblDraftOverlayPacks'), hint: t('lblWebSetupHintSetEachPack'), fields: ['packs'],
-      applies: v => isBlock(v) && (draftBlockOf(options, v)?.sets.length ?? 0) > 1 && (draftBlockOf(options, v)?.combos.length ?? 0) === 0,
+      applies: v => (draftBlockOf(options, v)?.sets.length ?? 0) > 1 && (draftBlockOf(options, v)?.combos.length ?? 0) === 0,
       answer: v => v.packs?.join(' / ') ?? null,
       render: (v, set) => {
         const block = draftBlockOf(options, v)!;
-        return <PackSets sets={block.sets} packs={block.packs} done={packs => set({ packs })} />;
+        return <PackSets sets={block.sets} from={v.packs ?? Array.from({ length: block.packs }, () => block.sets[0])} done={packs => set({ packs })} />;
       },
     },
     {
       id: 'cube', label: t('lblWebSetupCube'), hint: t('lblWebSetupHintWhichCube'), fields: ['cube'], applies: v => v.product === 'Custom',
       answer: v => v.cube ?? null,
       render: (_, set) => options.cubes.length
-        ? <Pick items={options.cubes.map(c => [c, c])} placeholder={t('lblWebSetupFindCube')} pick={c => set({ cube: c })} />
+        ? <Pick items={options.cubes.map(c => [c.name, c.name])} placeholder={t('lblWebSetupFindCube')} pick={c => set({ cube: c })} />
         : <p class="hint">{t('lblWebSetupNoCubes')}</p>,
     },
     {
@@ -339,26 +388,9 @@ export function draftSteps(options: LimitedOptions, table?: DraftTable): Step<Dr
     {
       id: 'cubeId', label: t('lblWebSetupCube'), hint: t('lblWebSetupCubeCobraField'), fields: ['cubeId'], applies: v => v.product === 'Import',
       answer: v => v.cubeId ?? null,
-      render: (_, set) => <TextStep placeholder={t('lblWebSetupCubeCobraField')} initial={options.lastCube ?? ''} done={id => set({ cubeId: id })} />,
+      render: (v, set) => <TextStep placeholder={t('lblWebSetupCubeCobraField')} initial={v.cubeId ?? options.lastCube ?? ''} done={id => set({ cubeId: id })} />,
     },
-    {
-      // Offline, the picks are the only table rule. Desktop and mobile ask for them once the product is chosen
-      id: 'picks', label: t('lblWebEventPicks'), hint: t('lblDraftPicksHelp'), fields: ['pickRule'], applies: () => !table,
-      answer: v => v.pickRule ? pickChoices(productPicks(options, v)).find(c => c.value === v.pickRule)?.label ?? null : null,
-      render: (v, set) => (
-        <div class="tiles">
-          {pickChoices(productPicks(options, v)).map(c => (
-            <button key={c.value} class="tile-choice" onClick={() => set({ pickRule: c.value })}><b>{c.label}</b></button>
-          ))}
-        </div>
-      ),
-    },
-    {
-      id: 'rules', label: t('lblWebOptionsSectionTable'), hint: t('lblWebSetupHintRules'), fields: ['podSize', 'pickRule', 'timer', 'grace'],
-      applies: () => !!table,
-      answer: v => v.timer === undefined ? null : rulesLine(v),
-      render: (v, set) => <TableRules seated={table?.seated ?? 2} recommended={productPod(options, v)} own={productPicks(options, v)} done={set} />,
-    },
+    ...last,
   ];
 }
 
@@ -374,17 +406,17 @@ function rulesLine(v: DraftValue): string {
   return t('lblWebSetupRulesLine', v.podSize ?? 0, picks, v.timer ? t('lblWebSetupSecondsToPick', v.timer) : t('lblWebEventNoPickTimer'));
 }
 
-/** own is the set's own pick rule. It starts chosen and is marked, as on desktop. */
-function TableRules({ seated, recommended, own, done }: { seated: number; recommended: number; own: DoublePick; done: (v: Partial<DraftValue>) => void }) {
+/** own is the set's own pick rule. It starts chosen and is marked, as on desktop. now holds the rules set before, if any. */
+function TableRules({ seated, recommended, own, now, done }: { seated: number; recommended: number; own: DoublePick; now: DraftValue; done: (v: Partial<DraftValue>) => void }) {
   const pods = podChoices(seated);
-  const [pod, setPod] = useState(() => podStart(recommended, seated));
-  const [pickRule, setPickRule] = useState(own);
-  const [timer, setTimer] = useState(60);
-  const [grace, setGrace] = useState(120);
+  const [pod, setPod] = useState(() => podStart(now.podSize ?? recommended, seated));
+  const [pickRule, setPickRule] = useState(now.pickRule ?? own);
+  const [timer, setTimer] = useState(now.timer ?? 60);
+  const [grace, setGrace] = useState(now.grace ?? 120);
   return (
     <div class="table-rules">
       <span class="tr-label">{t('lblWebSetupSeats')}</span>
-      <PodField pods={pods} pod={pod} setPod={setPod} />
+      <PodField pods={pods} pod={pod} setPod={setPod} hint={t('lblWebSetupComputersFill')} />
       <label class="tr-label" for="tr-picks">{t('lblWebEventPicks')}</label>
       <Select id="tr-picks" pill label={t('lblWebEventPicks')} value={pickRule} change={setPickRule} choices={pickChoices(own)} />
       <label class="tr-label" for="tr-timer">{t('lblNetworkPickTimerCaption')}</label>
@@ -401,10 +433,10 @@ function TableRules({ seated, recommended, own, done }: { seated: number; recomm
   );
 }
 
-/** What the draft is. Online, the table rules say who drafts, so the computer drafters are not counted here. */
-export function draftSentence(v: DraftValue, online = false): string {
+/** What the draft is. The table rules say who drafts, so the computer drafters are not counted here. */
+export function draftSentence(v: DraftValue): string {
   switch (v.product) {
-    case 'Full': return online ? t('lblWebSetupDraftFullSentence') : t('lblWebSetupDraftFullSentenceAi');
+    case 'Full': return t('lblWebSetupDraftFullSentence');
     case 'Custom': return t('lblWebSetupDraftOf', v.cube ?? '');
     case 'Chaos': return t('lblWebSetupChaosSentence', v.theme ?? '');
     case 'Import': return t('lblWebSetupDraftCubeCobraSentence', v.cubeId ?? '');
@@ -427,23 +459,24 @@ function draftProduct(v: DraftValue): string | null {
   }
 }
 
-/** The summary of the offline draft, shown beside its questions. Seven computers draft with you, and their decks are your opponents. */
-export function draftTicket(): Ticket<DraftValue> {
+/** The summary of the offline draft, shown beside its questions. The computers that draft with you are your opponents. */
+export function draftTicket(options: LimitedOptions): Ticket<DraftValue> {
   return {
     title: t('lblBoosterDraft'),
     rows: v => [
       [t('lblProduct'), draftProduct(v)],
+      [t('lblWebSetupDrafters'), v.podSize ? t('lblWebTourneyYouAndAi', v.podSize - 1) : null],
       [t('lblWebEventPicks'), v.pickRule ? pickRuleName(v.pickRule) : null],
-      [t('lblWebSetupDrafters'), t('lblWebSetupYouAndSevenAi')],
+      ...tourneyRows(v, fieldChoices(options, v)),
       [t('lblWebSetupYourDeck'), t('lblWebSetupFortyOrMore')],
-      [t('lblWebSetupOpponents'), t('lblWebSetupSevenAiDrafters')],
+      [t('lblWebSetupOpponents'), !v.podSize ? null : v.podSize === 2 ? t('lblWebSetupOneAiDrafter') : t('lblWebSetupAiDrafters', v.podSize - 1)],
     ],
     note: t('lblWebSetupDraftNote'),
   };
 }
 
-function PackSets({ sets, packs, done }: { sets: string[]; packs: number; done: (packs: string[]) => void }) {
-  const [chosen, setChosen] = useState<string[]>(() => Array.from({ length: packs }, () => sets[0]));
+function PackSets({ sets, from, done }: { sets: string[]; from: string[]; done: (packs: string[]) => void }) {
+  const [chosen, setChosen] = useState(from);
   return (
     <div class="rows">
       {chosen.map((code, i) => (
@@ -456,8 +489,8 @@ function PackSets({ sets, packs, done }: { sets: string[]; packs: number; done: 
   );
 }
 
-function PackCount({ extra, done }: { extra: boolean; done: (n: number) => void }) {
-  const [n, setN] = useState(6);
+function PackCount({ from, extra, done }: { from: number; extra: boolean; done: (n: number) => void }) {
+  const [n, setN] = useState(from);
   return (
     <div class="rows">
       <span class="stepper">

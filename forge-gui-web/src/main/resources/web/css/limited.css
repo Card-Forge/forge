@@ -31,7 +31,7 @@
 .limited-page .muted { color: var(--muted); font-size: 12.5px; }
 /* The current view is placed under the setup trail. Like the lobby, it is centred with a maximum width of 960px. */
 .limited-page > .setup-head { grid-row: 3; justify-self: center; width: min(100% - 40px, 960px); margin-top: 40px; }
-.limited-page > :is(.event-shelf, .setup, .opponents, .pools-wait) { grid-row: 4; align-self: start; justify-self: center; width: min(100% - 40px, 960px); margin: 4px 0 28px; }
+.limited-page > :is(.event-shelf, .setup, .pool-page, .pools-wait, .tourney) { grid-row: 4; align-self: start; justify-self: center; width: min(100% - 40px, 960px); margin: 4px 0 28px; }
 .pools-wait { padding: 20px; }
 
 /* The player's events are shown as a grid of cards. Each card is shaped like a ticket, with a dashed tear line and side notches above its buttons. */
@@ -56,6 +56,7 @@
 .ev-more .more { width: 32px; padding: 6px 0; text-align: center; }
 .ev-menu { position: absolute; right: 0; bottom: calc(100% + 6px); z-index: 5; min-width: 150px; padding: 5px; display: grid; background: var(--surface-3); border: 1px solid var(--line-bright); border-radius: 8px; box-shadow: 0 10px 28px #000a; }
 .ev-menu button { text-align: left; background: none; border: 0; color: var(--concede); }
+.ev-menu button.plain { color: var(--text); }
 .ev-menu button:hover { background: var(--surface-2); }
 .ev.new { border: 1.5px dashed color-mix(in srgb, var(--accent-2) 55%, #000); background: color-mix(in srgb, var(--accent-2) 4%, transparent);
   display: grid; grid-template-rows: none; place-content: center; justify-items: center; text-align: center; gap: 8px; padding: 24px 18px; font: inherit; color: var(--text); min-height: 190px; }
@@ -86,7 +87,18 @@
 html[data-motion="reduced"] .ticket-foot .big { transition: none; }
 .ticket-foot small { font-size: 11.5px; color: var(--muted); text-align: center; }
 .ticket-foot .sentence.taken { display: grid; gap: 8px; font-size: 12.5px; color: var(--muted); }
-@media (max-width: 800px) { .wiz-ticket { grid-template-columns: 1fr; } .ticket { position: static; } }
+@media (max-width: 800px) {
+  /* A sticky item in a grid stays in its own row, so this is not one */
+  .wiz-ticket { display: flex; flex-direction: column; align-items: stretch; }
+  .ticket { position: static; }
+  .wiz-steps .stp .val { white-space: normal; }
+  /* The folded lines already say what the ticket would, so an event's ticket is only its button, always in reach */
+  :is(.setup:not(.cq-new), .tourney-setup) .ticket { position: sticky; top: auto; bottom: env(safe-area-inset-bottom); z-index: 1; }
+  :is(.setup:not(.cq-new), .tourney-setup) .ticket > :is(.ticket-head, dl) { display: none; }
+  :is(.setup:not(.cq-new), .tourney-setup) .ticket-foot { border-top: 0; }
+  .dialog.tourney-setup { padding-bottom: 0; }
+  :is(.setup:not(.cq-new), .tourney-setup) .ticket-foot::before, :is(.setup:not(.cq-new), .tourney-setup) .ticket-foot::after { display: none; }
+}
 .wiz { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px 20px; display: grid; gap: 6px; }
 .wiz-title { margin: 0 0 8px; font-size: 17px; }
 .stp { display: grid; grid-template-columns: 26px 128px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 7px 4px; border-bottom: 1px solid var(--line); font-size: 13px; }
@@ -100,6 +112,7 @@ html[data-motion="reduced"] .ticket-foot .big { transition: none; }
 .stp-open .q { display: flex; align-items: center; gap: 10px; }
 .stp-open .q .num { border-color: var(--accent-2); color: var(--accent-2); }
 .stp-open .q b { font-size: 15px; }
+.stp-open .q .link { margin-left: auto; font-size: 13px; }
 .stp-open .hint { color: var(--faint); font-size: 12px; margin: 0; }
 /* The moment between a pick and the fold. The picked choice keeps its gold edge and the others dim */
 .stp-open.choosing button:not(.picked) { opacity: .45; transition: opacity .15s; }
@@ -108,7 +121,7 @@ html[data-motion="reduced"] .ticket-foot .big { transition: none; }
 .wiz-steps .tiles { grid-template-columns: minmax(0, 1fr); gap: 6px; }
 .tile-choice { display: grid; gap: 3px; align-content: start; text-align: left; padding: 10px 12px; border-radius: 8px; }
 .tile-choice span { color: var(--muted); font-size: 12px; line-height: 1.35; }
-.tile-choice:hover { border-color: var(--accent-2); }
+.tile-choice:hover, .tile-choice[aria-pressed="true"] { border-color: var(--accent-2); }
 .pick { display: grid; gap: 8px; }
 .pick-list { display: grid; gap: 1px; max-height: 320px; overflow-y: auto; padding-right: 12px; }
 .pick-list button { text-align: left; background: none; border: 0; border-radius: 7px; padding: 7px 10px; }
@@ -121,7 +134,8 @@ html[data-motion="reduced"] .ticket-foot .big { transition: none; }
 .wfoot .sentence { flex: 1; color: var(--muted); font-size: 13px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .wfoot .sentence b { color: var(--text); font-weight: 600; }
 
-/* The numbered list of opponents shown before a match. Each row starts a match against that opponent. The gauntlet plays them all in order. */
+/* The numbered list of opponents shown before a match. Each row starts a match against that opponent. */
+.pool-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .opponents { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
 .opp-head { display: flex; align-items: center; gap: 12px; padding: 12px 18px; border-bottom: 1px solid var(--line); }
 .opp-head .kicker:first-child { flex: 1; }
@@ -168,3 +182,214 @@ button.outline:hover { background: var(--accent-soft); }
 .pi-face, .pi-back { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 4.75% / 3.4%; backface-visibility: hidden; box-shadow: 0 3px 10px #0007; }
 .pi-face { object-fit: cover; }
 .pi-back { transform: rotateY(180deg); background: center / 100% 100% no-repeat; }
+
+/* Tournaments: the setup dialog, then the tournament page. A match's state shows by shape and brightness, never by colour alone */
+.tourney-setup { width: min(940px, 100%); }
+.tourney-setup .wiz-ticket { padding: 22px 24px 24px; }
+.tiles.ty-tiles { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); }
+.tourney-setup .tiles .hint { margin: 2px 0 0; color: var(--faint); font-size: 12px; }
+.ev-line.ty-underway { color: var(--accent-2); font-weight: 600; }
+/* A saved tournament's card has a band over it: the round of a running one, or how a finished one ended */
+.ev.ty-save { grid-template-rows: auto auto 1fr auto; }
+.ty-save-band { display: flex; align-items: center; justify-content: space-between; gap: 9px; min-height: 49px; padding: 7px 10px 7px 18px; border-radius: 11px 11px 0 0; border-bottom: 1px solid var(--line); font-size: 15px; font-weight: 700; }
+.ty-save.active .ty-save-band { background: var(--surface-3); }
+.ty-save-band span { display: grid; place-items: center; min-width: 46px; height: 34px; padding: 0 8px; border: 1px solid var(--line-bright); border-radius: 8px; font-variant-numeric: tabular-nums; }
+.ty-save-band span:has(svg) { border-color: var(--text); }
+.ty-save-band svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.ty-save-rounds { display: flex; gap: 4px; margin: 1px 0; }
+.ty-save-rounds i { flex: 1; max-width: 48px; height: 5px; border-radius: 3px; background: var(--line); }
+.ty-save-rounds .done { background: var(--text); }
+.ty-save-rounds .now { background: none; border: 1px solid var(--text); }
+
+.tourney { display: grid; gap: 16px; }
+.ty-title { display: flex; align-items: center; gap: 16px; }
+.ty-title > div { flex: 1; }
+.ty-title > button { white-space: nowrap; }
+.ty-title h2 { margin: 0; font-size: 18px; }
+.ty-title p { margin: 4px 0 0; }
+.tourney .short { display: none; }
+.ty-you { margin-left: 6px; padding: 0 4px; border: 1px solid currentColor; border-radius: 4px; font-size: 9.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; vertical-align: 1px; }
+.ty-tabs { display: flex; align-items: flex-end; gap: 2px; margin-bottom: -4px; border-bottom: 1px solid var(--line); }
+.ty-tabs [role="tab"] { display: flex; align-items: baseline; gap: 6px; padding: 8px 14px 7px; background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 6px 6px 0 0; margin-bottom: -1px; min-height: 0; font-weight: 600; font-size: 13.5px; color: var(--muted); }
+/* A tab covers the line under the row, so a hovered one draws it again over its fill */
+.ty-tabs [role="tab"]:hover { background: linear-gradient(var(--line) 0 0) bottom / 100% 1px no-repeat border-box, var(--surface-2); }
+.ty-tabs [role="tab"][aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent-2); }
+.ty-tab-sub { font-weight: 400; font-size: 12px; color: var(--faint); }
+.ty-tabs .ty-end { margin-left: auto; align-self: center; }
+.ty-panel { view-transition-name: page; display: grid; gap: 14px; }
+.ty-error .dialog { width: min(90vw, 440px); box-sizing: border-box; }
+.ty-rounds { border-bottom: 1px solid var(--line); }
+.ty-round-row { display: flex; gap: 6px; padding: 10px 14px; overflow-x: auto; }
+.ty-round-row button { display: grid; gap: 1px; min-width: 96px; padding: 5px 12px; text-align: left; background: none; border: 1px solid transparent; border-radius: 8px; font-size: 12px; }
+.ty-round-row button b { font-size: 13px; }
+.ty-round-row button span { color: var(--muted); }
+.ty-round-row button.now b { color: var(--accent-2); }
+.ty-round-row button[aria-pressed="true"] { background: var(--surface-3); }
+.ty-round-row button:not([aria-pressed="true"]):not(:disabled):hover { background: var(--surface-2); }
+.ty-round-row button:disabled { opacity: .45; }
+.ty-round-step { display: none; align-items: center; gap: 10px; padding: 10px 18px; }
+.ty-round-step button { padding: 2px 10px; min-height: 0; }
+.ty-rounds.compact .ty-round-row { display: none; }
+.ty-rounds.compact .ty-round-step { display: flex; }
+.ty-over { display: grid; gap: 4px; padding: 14px 20px; border: 1px solid var(--line-bright); border-radius: 12px; background: var(--surface); }
+.ty-over b { font-size: 17px; }
+.ty-over.you { position: relative; overflow: hidden; grid-template-columns: auto 1fr; column-gap: 16px; align-items: center; border-color: var(--accent-2);
+  background: linear-gradient(100deg, var(--accent-soft), var(--surface) 55%); }
+.ty-over.you > :is(.kicker, b) { grid-column: 2; }
+.ty-cup { grid-row: 1 / span 2; position: relative; width: 44px; height: 44px; display: grid; place-items: center; }
+.ty-cup-icon { position: relative; z-index: 1; width: 34px; height: 34px; fill: none; stroke: var(--accent-2); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.ty-cup .win-rays { width: 220px; }
+.ty-over:not(.fresh) .win-rays { animation: none; opacity: .55; }
+.ty-over.fresh { animation: ty-banner 1s cubic-bezier(.2,.7,.3,1) both; }
+@keyframes ty-banner { from { opacity: 0; translate: 0 12px; } 40% { opacity: 1; box-shadow: 0 0 0 6px rgba(242,195,68,.25); } to { translate: 0 0; box-shadow: 0 0 0 0 transparent; } }
+.ty-over.fresh .ty-cup-icon { animation: ty-cup-pop .7s .35s cubic-bezier(.3,1.6,.5,1) both; }
+@keyframes ty-cup-pop { from { scale: 0; rotate: -25deg; } }
+.ty-sweep { position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, rgba(255,233,176,.28) 50%, transparent 70%); translate: -100% 0; pointer-events: none;
+  animation: ty-sweep 1.1s .8s ease-in-out both; }
+@keyframes ty-sweep { to { translate: 100% 0; } }
+
+/* A player who is out while the tournament goes on */
+.ty-mine.ty-out { border-color: var(--line); background: var(--surface); }
+.ty-out .ty-mine-who .kicker { color: var(--faint); }
+.ty-out .ty-mine-who b { color: var(--muted); }
+.ty-out.fresh { animation: ty-out-in .5s cubic-bezier(.2,.7,.3,1) both; }
+@keyframes ty-out-in { from { opacity: 0; translate: 0 -10px; } }
+
+/* The player's portrait over the dimmed page when they win the tournament or are eliminated, as a won game ends (board.css) */
+.ty-moment { position: fixed; inset: 0; z-index: 55; display: grid; place-items: center; background: rgba(7,9,16,.78); backdrop-filter: blur(3px); cursor: pointer;
+  animation: ty-fade-in .4s ease-out both; }
+.ty-moment.leaving { animation: ty-fade-out .48s ease-in both; }
+@keyframes ty-fade-in { from { opacity: 0; } }
+@keyframes ty-fade-out { to { opacity: 0; } }
+.ty-moment-stage { position: relative; display: grid; justify-items: center; gap: 6px; text-align: center; padding: 0 16px; }
+.ty-moment-face { position: relative; width: 132px; height: 132px; border-radius: 50%; background: center / cover; border: 3px solid var(--accent-2);
+  box-shadow: 0 0 30px rgba(242,195,68,.45); animation: ty-face-in .7s .15s cubic-bezier(.3,1.5,.5,1) both; }
+.ty-moment.out .ty-moment-face { border-color: var(--line-bright); box-shadow: none; filter: grayscale(1) brightness(.75);
+  animation: ty-face-in .6s .1s ease-out both, ty-face-dim 1.2s .8s ease-in both; }
+@keyframes ty-face-in { from { scale: .4; opacity: 0; } }
+@keyframes ty-face-dim { to { filter: grayscale(1) brightness(.45); } }
+.ty-moment-stage .kicker { margin-top: 14px; animation: ty-rise .5s .6s ease-out both; }
+.ty-moment-stage h1 { margin: 0; font-size: 34px; animation: ty-rise .5s .75s ease-out both; }
+.ty-moment-stage p { margin: 0; color: var(--muted); animation: ty-rise .5s .9s ease-out both; }
+@keyframes ty-rise { from { opacity: 0; translate: 0 10px; } }
+.ty-moment-go { position: absolute; bottom: 28px; left: 50%; translate: -50% 0; }
+.ty-moment-stage > .win-rays { top: 66px; width: 520px; }
+.ty-motes { position: absolute; left: 50%; top: 50%; pointer-events: none; }
+.ty-moment-stage > .ty-motes { top: 66px; }
+.ty-motes i { position: absolute; width: 4px; height: 4px; border-radius: 50%; background: #ffe9b0; box-shadow: 0 0 6px var(--accent-2); opacity: 0;
+  animation: ty-mote 2.4s var(--wait) ease-out both; }
+@keyframes ty-mote { from { opacity: 0; translate: var(--x) 30px; } 20% { opacity: 1; } to { opacity: 0; translate: calc(var(--x) + var(--drift)) -170px; } }
+html[data-motion="reduced"] :is(.ty-moment, .ty-moment *, .ty-over.fresh, .ty-over.fresh *, .ty-out.fresh) { animation: none; }
+html[data-motion="reduced"] .ty-motes { display: none; }
+.ty-card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.ty-card-head { display: flex; align-items: center; gap: 10px; padding: 11px 18px; border-bottom: 1px solid var(--line); }
+.ty-card-head .kicker { flex: 1; }
+.ty-mine { display: flex; flex-wrap: wrap; align-items: center; gap: 18px; padding: 16px 20px; border-color: var(--accent-2); background: linear-gradient(100deg, var(--accent-soft), var(--surface) 50%); }
+.ty-mine-who { flex: 1; min-width: 240px; display: grid; gap: 3px; }
+.ty-mine-who .kicker { color: var(--accent-2); }
+.ty-mine-who b { font-size: 18px; }
+.ty-mine-act { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: flex-end; }
+.ty-mine-live { flex: 0 1 300px; display: grid; gap: 5px; }
+.ty-row { display: grid; grid-template-columns: 22px minmax(0, 1fr) minmax(200px, 240px) 176px; gap: 12px; align-items: center; min-height: 50px; box-sizing: border-box; padding: 8px 18px; border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent); font-size: 13.5px; }
+.ty-row:nth-child(even of .ty-row) { background: rgb(255 255 255 / .045); }
+.ty-row.mine { box-shadow: inset 3px 0 0 var(--accent-2); }
+.ty-row .act { display: flex; justify-content: flex-end; gap: 8px; }
+.ty-row .act button { display: inline-flex; align-items: center; gap: 6px; height: 28px; min-height: 0; padding: 0 12px 0 10px; border: 0; border-radius: 14px; font-size: 12.5px; font-weight: 600; }
+.ty-row .act button.sim { background: var(--surface-3); color: var(--text); }
+.ty-row .act button.watch { background: none; box-shadow: inset 0 0 0 1px var(--line-bright); color: var(--muted); }
+.ty-row .act button:hover { color: var(--text); box-shadow: inset 0 0 0 1px var(--text); }
+.ty-sim-all { display: inline-flex; align-items: center; gap: 6px; }
+:is(.ty-row .act, .ty-sim-all) svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.ty-row .n { color: var(--faint); font-size: 12px; font-variant-numeric: tabular-nums; }
+.ty-row .you { font-weight: 650; }
+.ty-row .rec { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.ty-row .st { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ty-status { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; white-space: nowrap; }
+.ty-live { flex: 1; min-width: 0; }
+.ty-status i { flex: none; width: 12px; height: 12px; border-radius: 50%; box-sizing: border-box; }
+.ty-status.waiting i { border: 2px solid var(--line-bright); }
+.ty-status.next i { border: 2px solid var(--accent-2); }
+.ty-status.next b { color: var(--accent-2); }
+.ty-status.running i { background: var(--accent-2); box-shadow: 0 0 0 3px var(--accent-glow); }
+.ty-status svg { flex: none; width: 13px; height: 13px; fill: none; stroke: var(--muted); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.ty-row.mine .ty-status svg { stroke: var(--text); }
+.ty-tag { font-size: 10.5px; border: 1px solid var(--line-bright); border-radius: 4px; padding: 0 5px; color: var(--muted); white-space: nowrap; }
+.ty-bar { display: block; height: 3px; margin: 5px 0 0 20px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.ty-bar i { display: block; height: 100%; background: var(--accent-2); transition: width .4s; }
+.ty-host { display: flex; align-items: center; justify-content: flex-end; gap: 12px; padding: 12px 18px; flex-wrap: wrap; }
+.ty-host .muted { flex: 1; min-width: 220px; }
+
+.ty-box { width: 170px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); font-size: 12.5px; overflow: hidden; box-sizing: border-box; }
+.ty-box > div { display: flex; justify-content: space-between; gap: 8px; padding: 5px 9px; }
+.ty-box > div + div { border-top: 1px solid var(--line); }
+.ty-box > div > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ty-box .w { font-weight: 700; }
+.ty-box .l { color: var(--faint); }
+/* A bracket's loser is out of the tournament */
+.ty-bracket .ty-box .l > span:first-child { text-decoration: line-through; }
+.ty-box .g { font-variant-numeric: tabular-nums; color: var(--muted); }
+.ty-box .w .g { color: var(--text); }
+.ty-box.you { border-color: var(--accent-2); }
+.ty-columns .ty-box.you { border: 1.5px solid var(--text); }
+.ty-box.running { border-color: var(--accent-2); box-shadow: 0 0 0 3px var(--accent-glow); }
+.ty-box.future { border-style: dashed; background: transparent; }
+.ty-box.empty { height: 56px; border-style: dashed; background: transparent; }
+.ty-columns { display: flex; gap: 12px; padding: 16px 18px; overflow-x: auto; }
+.ty-col { display: flex; flex-direction: column; gap: 8px; }
+.ty-col.future { opacity: .5; }
+.ty-col.now > .kicker { color: var(--accent-2); }
+.ty-bracket { position: relative; display: flex; gap: 34px; padding: 16px 18px; overflow-x: auto; }
+/* The links draw past the svg's box. An svg sized to the content kept the bracket's scrollbars showing */
+.ty-links { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.ty-links path { fill: none; stroke: var(--line-bright); stroke-width: 1.5; }
+.ty-links path.you { stroke: var(--accent-2); stroke-width: 2; }
+/* A new result: the winner's row lights, the line to the next match draws, and the winner's name arrives there */
+.ty-box.just .w { animation: ty-lit 1.2s var(--d, 0s) ease-out; }
+.ty-box.just .l > span:first-child { animation: ty-lose .6s var(--d, 0s) ease-in both; }
+.ty-links path.just { stroke-dasharray: 1; animation: ty-draw .5s calc(var(--d, 0s) + .35s) ease-out both, ty-line 1.4s calc(var(--d, 0s) + .35s) ease-out; }
+.ty-box .arrive, .ty-champ.arrive { animation: ty-lit 1.2s calc(var(--d, 0s) + .8s) ease-out; }
+:is(.ty-box .arrive, .ty-champ.arrive) > span:first-child { display: inline-block; animation: ty-arrive .45s calc(var(--d, 0s) + .8s) ease-out both; }
+@keyframes ty-lit { from { background: rgba(255,255,255,.16); } }
+@keyframes ty-lose { from { color: var(--text); text-decoration-color: transparent; } }
+@keyframes ty-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes ty-line { from { stroke: var(--text); stroke-width: 2.5; } }
+@keyframes ty-arrive { from { opacity: 0; translate: -10px 0; } }
+html[data-motion="reduced"] :is(.ty-box.just .w, .ty-box.just .l > span, .ty-links path.just, .ty-box .arrive, .ty-champ.arrive, .ty-box .arrive > span, .ty-champ.arrive > span) { animation: none; }
+.ty-bcol { position: relative; display: flex; flex-direction: column; gap: 8px; }
+.ty-bslots { flex: 1; display: flex; flex-direction: column; justify-content: space-around; gap: 10px; }
+.ty-bslot { display: flex; align-items: center; }
+.ty-champ { width: 150px; min-height: 30px; padding: 8px 10px; border: 1px dashed var(--accent); border-radius: 8px; text-align: center; font-weight: 700; box-sizing: border-box; }
+.ty-champ.won { border-style: solid; border-color: var(--accent-2); background: var(--accent-soft); }
+.ty-run { display: flex; flex-wrap: wrap; gap: 0; margin: 0; padding: 16px 18px; list-style: none; }
+.ty-run li { position: relative; width: 104px; display: grid; justify-items: center; gap: 4px; text-align: center; font-size: 12px; }
+.ty-run li + li::before { content: ''; position: absolute; top: 13px; right: calc(50% + 15px); width: calc(100% - 30px); height: 2px; background: var(--line); }
+.ty-run li.won + li::before { background: var(--muted); }
+.ty-run i { width: 26px; height: 26px; border-radius: 50%; border: 2px dashed var(--line-bright); box-sizing: border-box; }
+.ty-run .won i { background: var(--muted); border: 2px solid var(--muted); }
+.ty-run .lost i { border: 2px solid var(--faint); background: repeating-linear-gradient(45deg, var(--faint) 0 2px, transparent 2px 6px); }
+.ty-run .running i { background: var(--accent-2); border: 2px solid var(--accent-2); box-shadow: 0 0 0 4px var(--accent-glow); }
+.ty-run .next i { border: 2px solid var(--accent-2); }
+.ty-run .running b, .ty-run .next b { color: var(--accent-2); }
+.ty-run .todo { color: var(--muted); }
+.ty-run span { color: var(--muted); }
+
+.ty-standings table { width: 100%; border-collapse: collapse; }
+.ty-standings :is(th, td) { white-space: nowrap; padding: 7px 8px; text-align: left; font-size: 13px; border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent); font-variant-numeric: tabular-nums; }
+.ty-standings th { font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+.ty-standings tr.you { background: var(--accent-soft); }
+.ty-standings tr.you td:nth-child(2) { font-weight: 700; }
+.ty-standings tr.out td { color: var(--faint); }
+.ty-tb { display: none; }
+.ty-standings .hint { margin: 0; padding: 9px 16px; font-size: 12px; color: var(--muted); }
+.ty-strip { display: inline-flex; gap: 2px; margin-left: 12px; vertical-align: middle; }
+.ty-strip i { width: 15px; height: 15px; border-radius: 4px; display: grid; place-items: center; font-size: 9.5px; font-weight: 700; font-style: normal; box-sizing: border-box; }
+.ty-strip .w { background: #c7d0db; color: var(--bg); }
+.ty-strip .b { background: var(--surface-3); color: var(--text); border: 1px solid var(--line-bright); }
+.ty-strip .l { border: 1px solid var(--line-bright); color: var(--faint); }
+.ty-strip .p { width: 11px; height: 11px; margin: 2px; border-radius: 50%; background: var(--accent-2); box-shadow: 0 0 0 2px var(--accent-glow); }
+.ty-strip .f { border: 1px dashed var(--line-bright); color: var(--muted); }
+.ty-log ol { margin: 0; padding: 0; list-style: none; }
+.ty-log li { display: flex; align-items: center; gap: 8px; padding: 8px 16px; border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent); font-size: 12.5px; }
+.ty-log li.you { background: color-mix(in srgb, var(--accent-2) 8%, transparent); }
+.ty-end { justify-self: end; font-size: 12.5px; background: none; border-color: transparent; color: var(--muted); }
+.ty-end:hover { color: var(--text); background: var(--surface-2); }

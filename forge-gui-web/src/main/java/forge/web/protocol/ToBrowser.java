@@ -21,8 +21,13 @@ import forge.gamemodes.match.DeclineScope;
 import forge.gamemodes.match.LobbySlotType;
 import forge.gamemodes.net.EventPhase;
 import forge.gamemodes.net.EventFormat;
+import forge.gamemodes.tournament.Tournament.MatchShape;
+import forge.gamemodes.tournament.Tournament.Settings;
+import forge.gamemodes.tournament.Tournament.Structure;
+import forge.gamemodes.tournament.TournamentView;
 import forge.player.AutoYieldStore.TriggerDecision;
 import forge.web.protocol.FromBrowser.DeckQueryKind;
+import forge.web.protocol.FromBrowser.TableTourney;
 import forge.web.protocol.MessageJson.Event;
 import forge.web.protocol.MessageJson.Message;
 import forge.web.protocol.MessageJson.Nullable;
@@ -41,12 +46,13 @@ public final class ToBrowser {
     public record Ref(int ref) {
     }
 
-    /** The page the browser shows: the start page, a seat being taken, match setup, the Limited pages, a campaign page, or a match. */
-    public enum Screen { menu, opening, setup, event, campaign, playing }
+    /** The page the browser shows: the start page, a seat being taken, match setup, the Limited pages, a campaign page, a table's tournament, or a match. */
+    public enum Screen { menu, opening, setup, event, campaign, tourney, playing }
 
     /**
      * eventKind is set on the event screen, and campaign on the campaign screen.
      * hostPassword says the host's seat needs the password from this browser.
+     * newTourney is what a new tournament starts with.
      * protocol is an epoch and a hash of protocol.gen.ts, so a program can refuse a server whose protocol it was not built for.
      */
     @Message("hello")
@@ -54,7 +60,7 @@ public final class ToBrowser {
             boolean canClaimHost, boolean hostPassword, boolean networked, @Nullable String playerName, List<Integer> avatars, List<Integer> sleeves, int avatarCount,
             int sleeveCount, List<SavedSleeveArt> sleeveArt, @Nullable String eventPool,
             @Nullable EventFormat eventKind, boolean drafting, @Nullable String campaign, @Nullable String campaignSave,
-            @Nullable String version, @Nullable String protocol, ServerSettings settings, int session) {
+            @Nullable String version, @Nullable String protocol, ServerSettings settings, Settings newTourney, int session) {
     }
 
     public record SavedSleeveArt(String key, int offset) {
@@ -142,11 +148,13 @@ public final class ToBrowser {
     public record LobbyMessage(@Nullable LobbyTable table) {
     }
 
+    /** tourney is set while the host's own table, which no one else can join, plays a tournament in place of one match. */
     public record LobbyTable(boolean host, int mySeat, boolean shareable, GameType format,
             @Nullable String cardPool, List<Format> casualVariants, List<GameType> variantsOn,
             int maxSeats, int gamesPerMatch, List<Seat> seats, List<String> problems, boolean canStart,
             List<String> illegalDecks, boolean legalityEnforced, @Nullable LimitedTable limited, int maxBracket,
-            List<String> overBracket, int teams, boolean fixedPairs, List<Integer> teamChoices, List<String> aiProfiles) {
+            List<String> overBracket, int teams, boolean fixedPairs, List<Integer> teamChoices, List<String> aiProfiles,
+            @Nullable TableTourneyState tourney) {
     }
 
     /** A Limited table's event. */
@@ -240,18 +248,26 @@ public final class ToBrowser {
     /**
      * inBrowser says the deck is saved in a guest's browser, not in the host's decks. copyOf names a read-only deck that the first change will copy.
      * commanderZone says the format has a commander. anyPartner says any card may join the commander, as deck legality is off. copyLimit is the most copies allowed of a card other than a basic land, or null for no limit.
+     * fixed says a collection, a game mode or a tournament owns the deck, so its name and check cannot change and it cannot be deleted.
      */
     public record EditorState(String name, String check, GameType format, @Nullable String cardPool, boolean unrestricted,
             boolean inBrowser, @Nullable String copyOf, List<EditorCard> commanders, boolean commanderZone, boolean commanderWanted, boolean anyPartner,
             @Nullable Integer copyLimit, String identity,
             List<EditorGroup> main, List<EditorCard> sideboard, List<EditorLand> lands, DeckStats stats,
             @Nullable String verdict, boolean canUndo, @Nullable String landed,
-            boolean limited, @Nullable String landSet, List<Edition> landSets, @Nullable String collection,
-            List<EditorSection> sections, List<FormatCheck> formats) {
+            boolean limited, @Nullable String landSet, List<Edition> landSets, @Nullable String collection, boolean fixed,
+            List<EditorSection> sections, @Nullable EditorRemovals removals, List<FormatCheck> formats) {
     }
 
     /** The deck checked against one entry of the format menu: its problem count and the verdict. noCommander marks a commander format's deck that has none. */
     public record FormatCheck(String id, int problems, @Nullable String verdict, boolean noCommander) {
+    }
+
+    /**
+     * What taking cards out of a collection's main deck costs: the credits left, and the cards in it that cost none.
+     * Such a deck adds only basic lands, from the lands bar.
+     */
+    public record EditorRemovals(int credits, List<String> free) {
     }
 
     /** A section a deck may have beyond the main deck, sideboard and commander, such as planes or schemes. */
@@ -315,7 +331,7 @@ public final class ToBrowser {
      * It is Integer.MAX_VALUE for a card a deck may hold any number of.
      */
     public record CatalogueRow(String name, String image, String cost, int mv, String colors, String type, @Nullable String pt,
-            String heading, int inDeck, @Nullable String problem, @Nullable Boolean isNew, @Nullable Integer value, @Nullable Integer ownLimit) {
+            String heading, int inDeck, @Nullable String problem, @Nullable Boolean isNew, @Nullable Integer value, @Nullable String key, @Nullable Integer ownLimit) {
     }
 
     @Message("cardSearch")
@@ -496,7 +512,25 @@ public final class ToBrowser {
             String autoYieldMode, GameLogVerbosity logDetail, boolean devMode,
             String highlightColor, int soundVolume, int musicVolume, String soundSet, List<String> soundSets,
             boolean filteredHands, MulliganRule mulliganRule, List<MulliganRule> mulliganRules,
-            String aiProfile, List<String> aiProfiles, boolean ante, String undoMode, boolean draftRanking, List<ShortcutPref> shortcuts) {
+            String aiProfile, List<String> aiProfiles, boolean ante, String undoMode, boolean draftRanking, List<ShortcutPref> shortcuts,
+            int excludedSets) {
+    }
+
+    /** The host's Excluded Sets list for its picker: every category and set, and the sets excluded whole or in part now. */
+    @Message("excludedSets")
+    public record ExcludedSets(List<ExclusionTag> tags, List<ExclusionGroup> groups, List<String> ticked, List<String> partly) {
+    }
+
+    /** A category of the Excluded Sets list, by its tag, its shown name, and whether it is excluded. */
+    public record ExclusionTag(String id, String name, boolean excluded) {
+    }
+
+    /** The sets of one edition type, as desktop groups them. */
+    public record ExclusionGroup(String name, List<ExclusionSet> sets) {
+    }
+
+    /** A set, the tags it carries as a whole, and the tags only some of its prints carry. */
+    public record ExclusionSet(String code, String name, List<String> tags, List<String> printTags) {
     }
 
     /** One of Forge's keyboard shortcut preferences: its name, its label, and its keys and default keys as Java key codes separated by spaces. */
@@ -623,15 +657,19 @@ public final class ToBrowser {
             @SerializedName("default") List<Integer> defaultAnswer) {
     }
 
-    /** What the sealed setup form can offer, as desktop's sealed dialogs list it. */
+    /** What the setup forms can offer, as desktop's dialogs list it. tourneys has the tournaments for 2 players first, then for each count up to a full pod. */
     @Message("limitedOptions")
     public record LimitedOptions(List<SealedBlock> blocks, List<SealedBlock> fantasyBlocks, List<Edition> prereleases,
-            List<String> templates, List<DraftBlockOption> draftBlocks, List<DraftBlockOption> draftFantasyBlocks, List<String> cubes,
-            List<String> themes, @Nullable String lastCube) {
+            List<String> templates, List<DraftBlockOption> draftBlocks, List<DraftBlockOption> draftFantasyBlocks, List<DraftCube> cubes,
+            List<String> themes, @Nullable String lastCube, List<TourneyChoices> tourneys) {
     }
 
-    /** A draftable block. It has no combos when the set of each pack is chosen. podSize is the pod size a draft of it starts with, and picks the pick rule, a DoublePick name. */
-    public record DraftBlockOption(String name, int packs, List<String> sets, List<String> codes, List<String> combos, int podSize, DoublePick picks) {
+    /** A draftable block. It has no combos when the set of each pack is chosen. podSize is the pod size a draft of it starts with. picks has its own pick rule for 2 drafters first, then for each count up to a full pod. */
+    public record DraftBlockOption(String name, int packs, List<String> sets, List<String> codes, List<String> combos, int podSize, List<DoublePick> picks) {
+    }
+
+    /** A cube to draft, with the pod size a draft of it starts with. */
+    public record DraftCube(String name, int podSize) {
     }
 
     /** A block's sealed product: how many packs, and the set combinations desktop offers for them. */
@@ -647,8 +685,14 @@ public final class ToBrowser {
     public record LimitedPools(List<PoolRow> sealed, List<PoolRow> draft) {
     }
 
-    /** One saved pool. changed is the day it was last saved or played, as yyyy-MM-dd. */
-    public record PoolRow(String name, boolean built, int deckSize, String colors, @Nullable String changed, List<Opponent> opponents) {
+    /** One saved pool. changed is the day it was last saved or played, as yyyy-MM-dd. choices are the tournaments its
+     *  players can play, and tourney is the one chosen for it, or null. run is the unfinished one saved for it, which opening the pool loads. */
+    public record PoolRow(String name, boolean built, int deckSize, String colors, @Nullable String changed, List<Opponent> opponents,
+            TourneyChoices choices, @Nullable Settings tourney, @Nullable PoolRun run) {
+    }
+
+    /** How far the tournament being played with a pool is. */
+    public record PoolRun(Structure structure, int round, int rounds) {
     }
 
     public record Opponent(String name, String colors) {
@@ -683,9 +727,42 @@ public final class ToBrowser {
             CardRarity rarity, @Nullable Integer rank, int pack, int pick, boolean sideboard) {
     }
 
-    /** A gauntlet game's result. nextRound means the match was won and rounds are still left to play. */
-    @Message("limitedResult")
-    public record LimitedResult(int round, int rounds, int wins, int losses, boolean matchOver, boolean nextRound) {
+    /** The session's tournament, or null when it has none. */
+    @Message("tourney")
+    public record TourneyMessage(@Nullable TourneyState tourney) {
+    }
+
+    /**
+     * kind and pool name the saved pool the tournament is played with, and are null when it was started from a table. inMatch is true
+     * while one of its matches is open, the player's own or one they watch. avatar is the player's.
+     */
+    public record TourneyState(String id, @Nullable EventFormat kind, @Nullable String pool, TournamentView view, boolean inMatch, int avatar) {
+    }
+
+    /** A structure, the rounds a field plays it in, and why the field cannot play it, or null. */
+    public record StructureChoice(Structure structure, int rounds, @Nullable String blocked) {
+    }
+
+    /** A match shape, and why the table's seats cannot be split into its teams, or null. */
+    public record ShapeChoice(MatchShape shape, @Nullable String blocked) {
+    }
+
+    /** The tournaments a field can play: each structure and shape, and the Swiss round counts open to it. */
+    public record TourneyChoices(List<StructureChoice> structures, List<ShapeChoice> shapes, List<Integer> swissRounds) {
+    }
+
+    /** The tournament a table plays in place of one match: the host's pick, its entrants, the rounds it plays, and the choices open to the table. */
+    public record TableTourneyState(TableTourney pick, int entrants, int rounds, TourneyChoices choices) {
+    }
+
+    /** A table's saved tournament. place is the player's finishing place, or 0 while it runs. saved is an ISO date. */
+    public record TourneySave(String id, String name, Structure structure, int round, int rounds,
+            boolean over, int wins, int losses, int place, String saved) {
+    }
+
+    /** The tables' saved tournaments, running ones first, then the most recently saved. */
+    @Message("tourneySaves")
+    public record TourneySaves(List<TourneySave> saves) {
     }
 
     /** Every message record. The TypeScript is generated from these. */

@@ -9,6 +9,12 @@ import forge.gamemodes.match.DrawOfferMessage;
 import forge.gamemodes.match.NextGameDecision;
 import forge.gamemodes.limited.LimitedPoolType;
 import forge.gamemodes.net.EventFormat;
+import forge.gamemodes.tournament.Tournament.AiMatches;
+import forge.gamemodes.tournament.Tournament.BetweenRounds;
+import forge.gamemodes.tournament.Tournament.GauntletLoss;
+import forge.gamemodes.tournament.Tournament.MatchShape;
+import forge.gamemodes.tournament.Tournament.Settings;
+import forge.gamemodes.tournament.Tournament.Structure;
 import forge.web.protocol.MessageJson.Command;
 import forge.web.protocol.MessageJson.Nullable;
 import forge.web.protocol.MessageJson.Ts;
@@ -21,7 +27,8 @@ public final class FromBrowser {
     }
 
     /** Messages that are only a name. */
-    public enum Plain { decks, join, lobby, leaveLobby, addresses, cardSets, netDecks, leave, limitedLeave, poolClose, draftDiscard, gauntletNext, gauntletRestart, eventStart, eventNew,
+    public enum Plain { decks, join, lobby, leaveLobby, addresses, cardSets, excludedSets, netDecks, limitedLeave, poolClose, draftDiscard,
+        tourneyReady, tourneyNext, tourneyEdit, tourneyWeighted, tourneySimulateAll, tourneyEnd, tourneySaves, eventStart, eventNew,
         ok, cancel, endTurn, stopYield, autoPass, undo, concede, macroRepeat,
         editorClose, editorUndo }
 
@@ -117,6 +124,15 @@ public final class FromBrowser {
     public record SetTeam(int index, int team) {
     }
 
+    /** The tournament a table plays in place of one match. rounds is used only by Swiss; 0 means the field's default. */
+    public record TableTourney(Structure structure, int rounds, AiMatches ai, BetweenRounds between, MatchShape shape, GauntletLoss loss) {
+    }
+
+    /** Makes the table play a tournament between its seats, or with null, one match. */
+    @Command("setTableTourney")
+    public record SetTableTourney(@Nullable TableTourney tourney) {
+    }
+
     /** A seat's planar deck, scheme deck or avatar: the section's name and a choice key from its list. */
     @Command("setSeatExtra")
     public record SetSeatExtra(int index, String section, String choice) {
@@ -183,15 +199,15 @@ public final class FromBrowser {
     public record EditorOpen(@Nullable String key, @Nullable GameType newFormat, @Nullable Integer seat, boolean copy) {
     }
 
-    public enum EditOp { add, remove, move, commander, partner, printings, lands, landSet, suggestLands, foil, randomPlanes, fix }
+    public enum EditOp { add, remove, removeCards, move, commander, partner, printings, lands, landSet, suggestLands, foil, randomPlanes, fix }
 
-    /** A name and a count. The name is a card printing's image key in a printings change, or a basic land's name in a lands change. */
+    /** A name and a count. The name is a card printing's image key in a printings change, a basic land's name in a lands change, or a card's name in a removeCards change. */
     public record CountedName(String name, int count) {
     }
 
     @Command("editorEdit")
     public record EditorEdit(EditOp op, @Nullable String name, @Nullable DeckSection from, @Nullable DeckSection to, int count,
-            @Nullable List<CountedName> printings, @Nullable List<CountedName> lands) {
+            @Nullable List<CountedName> printings, @Nullable List<CountedName> lands, @Nullable List<CountedName> cards) {
     }
 
     @Command("editorRename")
@@ -312,6 +328,11 @@ public final class FromBrowser {
     public record SetSetting(String key, String value) {
     }
 
+    /** The marks in the Excluded Sets picker: the sets ticked whole, the sets marked as partly excluded, and the ticked categories. */
+    @Command("setExcludedSets")
+    public record SetExcludedSets(List<String> ticked, List<String> partly, List<String> tags) {
+    }
+
     /** Forge's developer cheats, by their names in IDevModeCheats. state only asks for the current values of the two switches. */
     public enum DevAction { state, unlimitedLands, viewAll, generateMana, tutorForCard, addCardToHand, addCardToBattlefield,
         addTokenToBattlefield, addCardToLibrary, addCardToGraveyard, addCardToExile, repeatLastAddition, castASpell,
@@ -322,6 +343,11 @@ public final class FromBrowser {
     /** A cheat for the host's own seat. text is the game state to set up, for setupGameState. */
     @Command("dev")
     public record Dev(DevAction action, @Nullable String text) {
+    }
+
+    /** Leaves the match. choice is the action of the campaign result's button that was pressed, when the button has an action of its own. */
+    @Command("leave")
+    public record Leave(@Nullable String choice) {
     }
 
     @Command("nextGame")
@@ -345,16 +371,17 @@ public final class FromBrowser {
     public record LimitedOpen(EventFormat kind) {
     }
 
-    /** Opens a sealed pool. The fields that product does not need are null. */
+    /** Opens a sealed pool. The fields that product does not need are null. players counts the player and the AI decks. tourney is the tournament to play with them, or null for none. */
     @Command("sealedCreate")
     public record SealedCreate(LimitedPoolType product, @Nullable String block, @Nullable String combo, @Nullable String edition,
-            @Nullable String template, @Nullable String cubeId, int packs, String name, boolean replace) {
+            @Nullable String template, @Nullable String cubeId, int packs, String name, boolean replace,
+            int players, @Nullable Settings tourney) {
     }
 
-    /** Starts an offline booster draft. The fields that product needs are set. combo is "A/B/C". pickRule is null for the set's own. */
+    /** Starts an offline booster draft. The fields that product needs are set. combo is "A/B/C". pickRule is null for the set's own, and players is 0 for the product's own pod size. tourney is as in SealedCreate. */
     @Command("draftStart")
     public record DraftStart(LimitedPoolType product, @Nullable String block, @Nullable String combo, @Nullable String cube, @Nullable String theme,
-            @Nullable String cubeId, @Nullable DoublePick pickRule) {
+            @Nullable String cubeId, @Nullable DoublePick pickRule, int players, @Nullable Settings tourney) {
     }
 
     /** Picks the card at index from the pack. step is the draft state the click was made on, and a pick with an old step is ignored. */
@@ -386,12 +413,42 @@ public final class FromBrowser {
     public record PoolDelete(String name) {
     }
 
-    /** Against one opponent, against count opponents at once, or against each in turn. */
-    public enum PoolPlayMode { one, several, gauntlet }
+    public enum MatchAction { SIMULATE, WATCH, STOP }
+
+    /** Simulates, watches or stops one AI match of a tournament. round is from 1; match is its place in the round's list, from 0. */
+    @Command("tourneyMatch")
+    public record TourneyMatch(int round, int match, MatchAction action) {
+    }
+
+    /** Against one opponent, or against count opponents at once. */
+    public enum PoolPlayMode { one, several }
 
     /** Plays a pool's deck against one of its opponents. opponent is 0-based. games is the number of games in the match. */
     @Command("poolPlay")
     public record PoolPlay(String name, @Nullable PoolPlayMode mode, int opponent, int count, int games) {
+    }
+
+    /** Chooses the tournament a pool will play, or with null, none. rounds is used only by Swiss; 0 means the field's default. */
+    @Command("poolTourney")
+    public record PoolTourney(String name, @Nullable Settings tourney) {
+    }
+
+    /** Starts the tournament chosen for a pool. A table's tournament starts from the table's Play instead. */
+    @Command("tourneyStart")
+    public record TourneyStart(String pool) {
+    }
+
+    /** Opens a saved tournament: a table's from the table the browser is at, which is set up again when the player leaves, or a pool's from its pool page. */
+    @Command("tourneyLoad")
+    public record TourneyLoad(String id) {
+    }
+
+    @Command("tourneyRename")
+    public record TourneyRename(String id, String name) {
+    }
+
+    @Command("tourneyDelete")
+    public record TourneyDelete(String id) {
     }
 
     /** The table's Limited switch, which only the host sets. It is the kind of event, or null for Constructed. */

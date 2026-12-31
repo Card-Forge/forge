@@ -116,8 +116,8 @@ public class AiCostDecision extends CostDecisionMakerBase {
             return PaymentDecision.card(fitting);
         }
         if (type.equals("Hand")) {
-            if (hand.size() > 1 && ability.getActivatingPlayer() != null) {
-                hand = ability.getActivatingPlayer().getController().orderMoveToZoneList(hand, ZoneType.Graveyard, ability);
+            if (hand.size() > 1) {
+                hand = player.getController().orderMoveToZoneList(hand, ZoneType.Graveyard, ability);
             }
             return PaymentDecision.card(hand);
         }
@@ -129,8 +129,8 @@ public class AiCostDecision extends CostDecisionMakerBase {
 
         if (type.equals("Random")) {
             CardCollectionView randomSubset = CardLists.getRandomSubList(new CardCollection(hand), c);
-            if (randomSubset.size() > 1 && ability.getActivatingPlayer() != null) {
-                randomSubset = ability.getActivatingPlayer().getController().orderMoveToZoneList(randomSubset, ZoneType.Graveyard, ability);
+            if (randomSubset.size() > 1) {
+                randomSubset = player.getController().orderMoveToZoneList(randomSubset, ZoneType.Graveyard, ability);
             }
             return PaymentDecision.card(randomSubset);
         }

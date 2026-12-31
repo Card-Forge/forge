@@ -1169,6 +1169,12 @@ public class PlayArea extends CardPanelContainer implements CardPanelMouseListen
         for (final CardView exiled : card.getUntilLeavesBattlefield()) {
             linked.add(exiled);
         }
+        // Imprinted cards can be in any zone, so only those still in exile are shown
+        for (final CardView imprinted : card.getImprintedCards()) {
+            if (imprinted.getZone() == ZoneType.Exile && !linked.contains(imprinted)) {
+                linked.add(imprinted);
+            }
+        }
         return linked.size() > cap ? linked.subList(0, cap) : linked;
     }
 

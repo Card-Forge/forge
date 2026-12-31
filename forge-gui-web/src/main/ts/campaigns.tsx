@@ -10,12 +10,15 @@ export interface CampaignEnding {
   /** Identifies the result, so a panel drawn before the result arrived is drawn again. Null until the result arrives. */
   key: string | null;
   line: string | null;
+  /** A second line under it. */
+  detail: string | null;
   buttons(panel: EndingPanel): void;
 }
 
 /** The bottom of the result panel, where an ending adds its buttons. */
 export interface EndingPanel {
-  add(label: string, primary: boolean, onClick: () => void): void;
+  /** disabled is why the button cannot be pressed. */
+  add(label: string, primary: boolean, onClick: () => void, disabled?: string): void;
   /** Shows the battlefield in place of the result. */
   view(): void;
 }

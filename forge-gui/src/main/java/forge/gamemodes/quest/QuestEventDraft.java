@@ -43,13 +43,13 @@ import forge.gamemodes.quest.io.ReadPriceList;
 import forge.gamemodes.tournament.Tournament;
 import forge.gamemodes.tournament.Tournament.AiMatches;
 import forge.gamemodes.tournament.Tournament.BetweenRounds;
+import forge.gamemodes.tournament.Tournament.GauntletLoss;
 import forge.gamemodes.tournament.Tournament.Decided;
 import forge.gamemodes.tournament.Tournament.MatchShape;
 import forge.gamemodes.tournament.Tournament.Structure;
 import forge.gamemodes.tournament.TournamentView.LogKind;
 import forge.gamemodes.tournament.TournamentView.LogLine;
 import forge.gamemodes.tournament.TournamentView.Match;
-import forge.gamemodes.tournament.system.TournamentPairing;
 import forge.gui.GuiBase;
 import forge.item.BoosterPack;
 import forge.item.PaperCard;
@@ -100,7 +100,7 @@ public class QuestEventDraft implements IQuestEvent {
     public static final String HUMAN = "quest_draft_human_place";
     public static final String DECK_NAME = "Tournament Deck";
     private static final Tournament.Settings TOURNAMENT_SETTINGS = new Tournament.Settings(Structure.SINGLE_ELIMINATION, 0, 3,
-            AiMatches.WEIGHTED, BetweenRounds.SIDEBOARD, MatchShape.ONE_V_ONE);
+            AiMatches.WEIGHTED, BetweenRounds.FREE, MatchShape.ONE_V_ONE, GauntletLoss.ENDS);
 
     private static transient final ReadPriceList PRICE_LIST_READER = new ReadPriceList();
     private static transient final Map<String, Integer> MAP_PRICES = PRICE_LIST_READER.getPriceList();
@@ -172,7 +172,7 @@ public class QuestEventDraft implements IQuestEvent {
                 places.set(place, -1);
             } else {
                 // The standings hold no scores
-                results.add(new LogLine(LogKind.RESULT, round, players, List.of(0, 0), winner, Decided.PLAYED));
+                results.add(new LogLine(LogKind.RESULT, round, players, Arrays.asList(0, 0), winner, Decided.PLAYED));
             }
         }
         tournament = Tournament.fromSaved(new Tournament.Saved(title, TOURNAMENT_SETTINGS, MyRandom.getRandom().nextLong(), entrantNames(), 1,
@@ -284,15 +284,6 @@ public class QuestEventDraft implements IQuestEvent {
 
     private static Deck copyDeck(final Deck deck, final String deckName) {
         return new Deck(deck, deckName);
-    }
-
-    /** Records the winner of the match they are in. A name that is not an AI's is the player's. */
-    public void setWinner(final String playerName) {
-        final int entrant = Arrays.asList(aiNames).indexOf(playerName) + 1;
-        final TournamentPairing pairing = tournament.pairingOf(entrant);
-        if (pairing != null) {
-            tournament.report(pairing, Tournament.entrants(pairing).indexOf(entrant), new int[] {0, 0}, Decided.PLAYED);
-        }
     }
 
     /**

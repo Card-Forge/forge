@@ -55,6 +55,8 @@ public interface IGuiGame {
         return GuiBase.getInterface().isLibgdxPort();
     }
 
+    boolean isLocalPlayer(PlayerView player);
+
     /**
      * Set the game view with a sequence number for delta sync baseline.
      * Local games ignore the sequence number.
@@ -106,9 +108,6 @@ public interface IGuiGame {
     default void updateTurn(PlayerView player) {}
 
     default void updatePlayerControl() {}
-
-    default void enableOverlay() {}
-    default void disableOverlay() {}
 
     void finishGame();
 

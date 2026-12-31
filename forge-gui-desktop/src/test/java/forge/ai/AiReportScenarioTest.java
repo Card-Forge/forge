@@ -30,6 +30,7 @@ import org.testng.annotations.Test;
 import forge.ai.simulation.ActivationGuard;
 import forge.ai.simulation.DeckPlan;
 import forge.ai.simulation.FlatMonteCarloPicker;
+import forge.ai.simulation.GameStateEvaluator;
 import forge.ai.simulation.OpeningHand;
 import forge.ai.simulation.PossibleTargetSelector;
 import forge.ai.simulation.SpellAbilityPicker;
@@ -45,6 +46,8 @@ import forge.game.keyword.Keyword;
 import forge.game.keyword.KeywordInterface;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
+import forge.game.replacement.ReplacementHandler;
+import forge.game.trigger.TriggerHandler;
 import forge.game.spellability.AbilitySub;
 import forge.game.spellability.SpellAbility;
 import forge.game.zone.ZoneType;
@@ -6597,6 +6600,449 @@ public class AiReportScenarioTest extends AITest {
         final Game game = magistrateGame(true);
         playUntilNextTurn(game);
         AssertJUnit.assertEquals(0, countCardsWithName(game, "Lightning Bolt", ZoneType.Hand));
+    }
+
+    /** Without a threat Akiri keeps the mana. */
+    @Test(timeOut = 120000)
+    public void akiriHoldsWithoutThreat() {
+        Game game = initAndCreateGame();
+        Player ai = game.getPlayers().get(1);
+        Card akiri = addCard("Akiri, Fearless Voyager", ai);
+        addCard("Plains", ai);
+        equipSplitter(addCard("Runeclaw Bear", ai), ai);
+        game.getAction().checkStateEffects(true);
+
+        AssertJUnit.assertNotSame(AiPlayDecision.WillPlay, choiceDecision(ai, choiceAbility(akiri, ai)));
+    }
+
+    /** The creature chosen is the one a destroy spell targets, not the best one. */
+    @Test(timeOut = 120000)
+    public void akiriSavesTheTargetedCreature() {
+        Game game = initAndCreateGame();
+        Player ai = game.getPlayers().get(1);
+        Player opp = game.getPlayers().get(0);
+        Card akiri = addCard("Akiri, Fearless Voyager", ai);
+        addCard("Plains", ai);
+        Card bear = addCard("Runeclaw Bear", ai);
+        Card dreadmaw = addCard("Colossal Dreadmaw", ai);
+        equipSplitter(bear, ai);
+        equipSplitter(dreadmaw, ai);
+        Card murder = addCardToZone("Murder", opp, ZoneType.Hand);
+        game.getAction().checkStateEffects(true);
+        SpellAbility kill = murder.getFirstSpellAbility();
+        kill.setActivatingPlayer(opp);
+        kill.getTargets().add(bear);
+        game.getStack().add(kill);
+
+        SpellAbility save = choiceAbility(akiri, ai);
+        AssertJUnit.assertEquals(AiPlayDecision.WillPlay, choiceDecision(ai, save));
+        AssertJUnit.assertEquals(bear, choiceMade(ai, save, bear, dreadmaw));
+    }
+
+    /** A creature about to die blocking is saved as well. */
+    @Test(timeOut = 120000)
+    public void akiriSavesFromCombat() {
+        Game game = initAndCreateGame();
+        Player ai = game.getPlayers().get(1);
+        Player opp = game.getPlayers().get(0);
+        Card akiri = addCard("Akiri, Fearless Voyager", ai);
+        addCard("Plains", ai);
+        Card bear = addCard("Runeclaw Bear", ai);
+        equipSplitter(bear, ai);
+        Card attacker = addCard("Colossal Dreadmaw", opp);
+        game.getPhaseHandler().devModeSet(PhaseType.COMBAT_DECLARE_BLOCKERS, opp);
+        game.getAction().checkStateEffects(true);
+        Combat combat = new Combat(opp);
+        combat.addAttacker(attacker, ai);
+        combat.addBlocker(attacker, bear);
+        game.getPhaseHandler().setCombat(combat);
+
+        SpellAbility save = choiceAbility(akiri, ai);
+        AssertJUnit.assertEquals(AiPlayDecision.WillPlay, choiceDecision(ai, save));
+        AssertJUnit.assertEquals(bear, choiceMade(ai, save, bear));
+    }
+
+    /** Six lands against twelve: the opponent alone loses lands. */
+    @Test(timeOut = 120000)
+    public void sylexCountsExcessLands() {
+        Game game = initAndCreateGame();
+        Player ai = game.getPlayers().get(1);
+        Card sylex = addCard("Urza's Sylex", ai);
+        addCards("Plains", 6, ai);
+        addCards("Forest", 12, game.getPlayers().get(0));
+        game.getAction().checkStateEffects(true);
+
+        AssertJUnit.assertEquals(AiPlayDecision.WillPlay, choiceDecision(ai, choiceAbility(sylex, ai)));
+    }
+
+    /** An even board is left alone. */
+    @Test(timeOut = 120000)
+    public void sylexHoldsOnEvenBoard() {
+        Game game = initAndCreateGame();
+        Player ai = game.getPlayers().get(1);
+        Card sylex = addCard("Urza's Sylex", ai);
+        addCards("Plains", 6, ai);
+        addCards("Forest", 6, game.getPlayers().get(0));
+        game.getAction().checkStateEffects(true);
+
+        AssertJUnit.assertNotSame(AiPlayDecision.WillPlay, choiceDecision(ai, choiceAbility(sylex, ai)));
+    }
+
+    /** What a teammate would lose counts against activating. */
+    @Test(timeOut = 120000)
+    public void sylexCountsAllies() {
+        Game game = initAndCreateThreePlayerGame();
+        Player opp = game.getPlayers().get(0);
+        Player ai = game.getPlayers().get(1);
+        Player ally = game.getPlayers().get(2);
+        opp.setTeam(0);
+        ai.setTeam(1);
+        ally.setTeam(1);
+        Card sylex = addCard("Urza's Sylex", ai);
+        addCards("Plains", 6, ai);
+        addCards("Forest", 12, opp);
+        addCards("Colossal Dreadmaw", 2, ally);
+        game.getAction().checkStateEffects(true);
+
+        AssertJUnit.assertNotSame(AiPlayDecision.WillPlay, choiceDecision(ai, choiceAbility(sylex, ai)));
+    }
+
+    /** Koh takes the creature with an ability, not the biggest one. */
+    @Test(timeOut = 120000)
+    public void kohChoosesUsableAbility() {
+        Game game = initAndCreateGame();
+        Player ai = game.getPlayers().get(1);
+        Card koh = addCard("Koh, the Face Stealer", ai);
+        Card big = exiledBy("Colossal Dreadmaw", koh, ai);
+        Card useful = exiledBy("Prodigal Sorcerer", koh, ai);
+        game.getAction().checkStateEffects(true);
+
+        SpellAbility pick = choiceAbility(koh, ai);
+        AssertJUnit.assertEquals(AiPlayDecision.WillPlay, choiceDecision(ai, pick));
+        AssertJUnit.assertEquals(useful, choiceMade(ai, pick, big, useful));
+    }
+
+    /** An enters trigger gives Koh nothing. */
+    @Test(timeOut = 120000)
+    public void kohIgnoresEntersTrigger() {
+        Game game = initAndCreateGame();
+        Player ai = game.getPlayers().get(1);
+        Card koh = addCard("Koh, the Face Stealer", ai);
+        exiledBy("Elvish Visionary", koh, ai);
+        game.getAction().checkStateEffects(true);
+
+        AssertJUnit.assertNotSame(AiPlayDecision.WillPlay, choiceDecision(ai, choiceAbility(koh, ai)));
+    }
+
+    /** A haste warp creature is cast for its attack, but not when combat is skipped. */
+    @Test(timeOut = 120000)
+    public void warpHonorsSkippedCombat() {
+        for (boolean skipped : new boolean[] {false, true}) {
+            Game game = initAndCreateGame();
+            Player ai = game.getPlayers().get(1);
+            addCards("Mountain", 2, ai);
+            Card mechan = addCardToZone("Red Tiger Mechan", ai, ZoneType.Hand);
+            if (skipped) {
+                Card blocker = addCard("Plains", ai);
+                blocker.addReplacementEffect(ReplacementHandler.parseReplacement(
+                        "Event$ BeginPhase | ActiveZones$ Battlefield | ValidPlayer$ You | Phase$ BeginCombat | Skip$ True",
+                        blocker, true));
+            }
+            game.getAction().checkStateEffects(true);
+
+            AssertJUnit.assertEquals(!skipped, choiceDecision(ai, warpCast(mechan, ai)) == AiPlayDecision.WillPlay);
+        }
+    }
+
+    /** Loading Zone does nothing in the one turn it would stay. */
+    @Test(timeOut = 120000)
+    public void warpHoldsIdleEnchantment() {
+        Game game = initAndCreateGame();
+        Player ai = game.getPlayers().get(1);
+        addCards("Forest", 1, ai);
+        Card zone = addCardToZone("Loading Zone", ai, ZoneType.Hand);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN2, ai);
+        game.getAction().checkStateEffects(true);
+
+        AssertJUnit.assertNotSame(AiPlayDecision.WillPlay, choiceDecision(ai, warpCast(zone, ai)));
+    }
+
+    /** Eusocial Engineering is worth warping while a land drop is left. */
+    @Test(timeOut = 120000)
+    public void warpPlaysLandfallWithLandDrop() {
+        Game game = initAndCreateGame();
+        Player ai = game.getPlayers().get(1);
+        addCards("Forest", 2, ai);
+        addCardToZone("Forest", ai, ZoneType.Hand);
+        Card engineering = addCardToZone("Eusocial Engineering", ai, ZoneType.Hand);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN2, ai);
+        game.getAction().checkStateEffects(true);
+
+        AssertJUnit.assertEquals(AiPlayDecision.WillPlay, choiceDecision(ai, warpCast(engineering, ai)));
+    }
+
+    /** A temporary noncreature permanent adds nothing to the board score. */
+    @Test(timeOut = 120000)
+    public void evaluatorIgnoresWarpedEnchantment() {
+        Game game = initAndCreateGame();
+        Player ai = game.getPlayers().get(1);
+        Card zone = addCard("Loading Zone", ai);
+        zone.addChangedSVars(Collections.singletonMap("EndOfTurnLeavePlay", "Warp"), game.getNextTimestamp(), 0);
+
+        AssertJUnit.assertEquals(0, new GameStateEvaluator().evalCard(game, ai, zone));
+    }
+
+    private void equipSplitter(Card creature, Player p) {
+        Card splitter = addCard("Bonesplitter", p);
+        splitter.attachToEntity(creature, null);
+        AssertJUnit.assertTrue(creature.isEquipped());
+    }
+
+    private Card exiledBy(String name, Card source, Player p) {
+        Card card = addCardToZone(name, p, ZoneType.Exile);
+        card.setExiledWith(source);
+        source.addExiledCard(card);
+        return card;
+    }
+
+    private static SpellAbility choiceAbility(Card card, Player p) {
+        for (SpellAbility sa : card.getSpellAbilities()) {
+            if (sa.isActivatedAbility() && !sa.isManaAbility()) {
+                sa.setActivatingPlayer(p);
+                return sa;
+            }
+        }
+        throw new AssertionError("no ability on " + card);
+    }
+
+    private static SpellAbility warpCast(Card card, Player p) {
+        for (SpellAbility sa : card.getSpellAbilities()) {
+            if (sa.isWarp()) {
+                sa.setActivatingPlayer(p);
+                return sa;
+            }
+        }
+        throw new AssertionError("no warp on " + card);
+    }
+
+    private static AiPlayDecision choiceDecision(Player p, SpellAbility sa) {
+        return ((PlayerControllerAi) p.getController()).getAi().canPlaySa(sa);
+    }
+
+    private static Card choiceMade(Player p, SpellAbility sa, Card... options) {
+        CardCollection list = new CardCollection();
+        Collections.addAll(list, options);
+        return p.getController().chooseSingleEntityForEffect(list, sa, "", true, null);
+    }
+
+    /** Akiri leaves a creature alone that would have no toughness without its only Equipment. */
+    @Test(timeOut = 120000)
+    public void akiriKeepsTheEquipmentKeepingACreatureAlive() {
+        Game game = initAndCreateGame();
+        Player ai = game.getPlayers().get(1);
+        Card akiri = addCard("Akiri, Fearless Voyager", ai);
+        addCard("Plains", ai);
+        Card germ = addCard("Walking Ballista", ai);
+        addCard("Batterskull", ai).attachToEntity(germ, null);
+        game.getAction().checkStateEffects(true);
+        murderOnStack(game, germ);
+
+        AssertJUnit.assertNotSame(AiPlayDecision.WillPlay, choiceDecision(ai, choiceAbility(akiri, ai)));
+    }
+
+    /** With two Equipment Akiri takes off the one the creature survives without. */
+    @Test(timeOut = 120000)
+    public void akiriUnattachesTheSafeEquipment() {
+        Game game = initAndCreateGame();
+        Player ai = game.getPlayers().get(1);
+        Card akiri = addCard("Akiri, Fearless Voyager", ai);
+        addCard("Plains", ai);
+        Card germ = addCard("Walking Ballista", ai);
+        Card skull = addCard("Batterskull", ai);
+        skull.attachToEntity(germ, null);
+        equipSplitter(germ, ai);
+        game.getAction().checkStateEffects(true);
+        murderOnStack(game, germ);
+
+        SpellAbility save = choiceAbility(akiri, ai);
+        AssertJUnit.assertEquals(AiPlayDecision.WillPlay, choiceDecision(ai, save));
+        Card splitter = germ.getEquippedBy().stream().filter(e -> !e.equals(skull)).findFirst().get();
+        AssertJUnit.assertEquals(splitter, choiceMade(ai, save.getSubAbility(), skull, splitter));
+    }
+
+    /** Weftstalker Ardent is warped when an artifact can follow it. */
+    @Test(timeOut = 120000)
+    public void warpCountsATriggerOnLaterPermanents() {
+        AssertJUnit.assertEquals(AiPlayDecision.WillPlay, warpDecision("Weftstalker Ardent", "Mountain", 2, null, "Bonesplitter"));
+        AssertJUnit.assertNotSame(AiPlayDecision.WillPlay, warpDecision("Weftstalker Ardent", "Mountain", 2, null, null));
+        AssertJUnit.assertNotSame(AiPlayDecision.WillPlay, warpDecision("Weftstalker Ardent", "Mountain", 1, null, "Bonesplitter"));
+    }
+
+    /** Loading Zone is warped when counters are about to be put on a creature. */
+    @Test(timeOut = 120000)
+    public void warpCountsACounterDoubler() {
+        AssertJUnit.assertEquals(AiPlayDecision.WillPlay, warpDecision("Loading Zone", "Forest", 2, "Runeclaw Bear", "Battlegrowth"));
+        AssertJUnit.assertNotSame(AiPlayDecision.WillPlay, warpDecision("Loading Zone", "Forest", 2, "Runeclaw Bear", null));
+    }
+
+    /** Exalted Sunborn is warped when a token maker can follow it. */
+    @Test(timeOut = 120000)
+    public void warpCountsATokenDoubler() {
+        AssertJUnit.assertEquals(AiPlayDecision.WillPlay, warpDecision("Exalted Sunborn", "Plains", 4, null, "Raise the Alarm"));
+        AssertJUnit.assertNotSame(AiPlayDecision.WillPlay, warpDecision("Exalted Sunborn", "Plains", 4, null, null));
+    }
+
+    /** Memorial Team Leader is warped for its bonus when another creature can attack. */
+    @Test(timeOut = 120000)
+    public void warpCountsABonusForAttackers() {
+        AssertJUnit.assertEquals(AiPlayDecision.WillPlay, warpDecision("Memorial Team Leader", "Mountain", 2, "Runeclaw Bear", null));
+        AssertJUnit.assertNotSame(AiPlayDecision.WillPlay, warpDecision("Memorial Team Leader", "Mountain", 2, null, null));
+    }
+
+    /** Anticausal Vestige is warped for what it does as it leaves. */
+    @Test(timeOut = 120000)
+    public void warpCountsALeavesTrigger() {
+        AssertJUnit.assertEquals(AiPlayDecision.WillPlay, warpDecision("Anticausal Vestige", "Wastes", 4, null, null));
+    }
+
+    private AiPlayDecision warpDecision(String name, String land, int lands, String onBattlefield, String alsoInHand) {
+        Game game = initAndCreateGame();
+        Player ai = game.getPlayers().get(1);
+        addCards(land, lands, ai);
+        if (onBattlefield != null) {
+            addCard(onBattlefield, ai).setSickness(false);
+        }
+        if (alsoInHand != null) {
+            addCardToZone(alsoInHand, ai, ZoneType.Hand);
+        }
+        Card card = addCardToZone(name, ai, ZoneType.Hand);
+        game.getAction().checkStateEffects(true);
+        return choiceDecision(ai, warpCast(card, ai));
+    }
+
+    private void murderOnStack(Game game, Card target) {
+        Player opp = game.getPlayers().get(0);
+        SpellAbility kill = addCardToZone("Murder", opp, ZoneType.Hand).getFirstSpellAbility();
+        kill.setActivatingPlayer(opp);
+        kill.getTargets().add(target);
+        game.getStack().add(kill);
+    }
+
+    /** With power and toughness switched, Bonesplitter is what gives a 0/3 its toughness. */
+    @Test(timeOut = 120000)
+    public void akiriHandlesSwitchedPowerAndToughness() {
+        Game game = initAndCreateGame();
+        Player ai = game.getPlayers().get(1);
+        Card akiri = addCard("Akiri, Fearless Voyager", ai);
+        addCard("Plains", ai);
+        Card wall = addCard("Wall of Wood", ai);
+        equipSplitter(wall, ai);
+        wall.addChangedCardKeywords(Collections.singletonList("CARDNAME's power and toughness are switched"), null, false,
+                game.getNextTimestamp(), null);
+        game.getAction().checkStateEffects(true);
+        AssertJUnit.assertEquals(2, wall.getNetToughness());
+        murderOnStack(game, wall);
+
+        AssertJUnit.assertNotSame(AiPlayDecision.WillPlay, choiceDecision(ai, choiceAbility(akiri, ai)));
+        // the check leaves the Equipment where it was
+        AssertJUnit.assertTrue(wall.isEquipped());
+        AssertJUnit.assertEquals(2, wall.getNetToughness());
+    }
+
+    /** Sliver Weftwinder is a Sliver, so warping it gets its own granted enters ability. */
+    @Test(timeOut = 120000)
+    public void warpCountsAGrantedTrigger() {
+        AssertJUnit.assertEquals(AiPlayDecision.WillPlay, warpDecision("Sliver Weftwinder", "Wastes", 3, null, null));
+        AssertJUnit.assertEquals(AiPlayDecision.WillPlay, warpDecision("Sliver Weftwinder", "Wastes", 5, null, "Muscle Sliver"));
+    }
+
+    /** The premise of the test above: the granted ability triggers as Weftwinder itself enters. */
+    @Test(timeOut = 120000)
+    public void sliverWeftwinderTriggersOnItsOwnEntry() {
+        Game game = initAndCreateGame();
+        Player ai = game.getPlayers().get(1);
+        Card weftwinder = addCardToZone("Sliver Weftwinder", ai, ZoneType.Hand);
+        game.getAction().checkStateEffects(true);
+
+        game.getAction().moveToPlay(weftwinder, null, AbilityKey.newMap());
+        game.getTriggerHandler().runWaitingTriggers();
+        game.getStack().addAllTriggeredAbilitiesToStack();
+
+        AssertJUnit.assertEquals(1, game.getStack().size());
+    }
+
+    /** A bonus that only equipped creatures get is lost with the last Equipment (Kemba, Kha Enduring). */
+    @Test(timeOut = 120000)
+    public void akiriCountsBonusesThatNeedEquipment() {
+        Game game = initAndCreateGame();
+        Player ai = game.getPlayers().get(1);
+        Card akiri = addCard("Akiri, Fearless Voyager", ai);
+        addCard("Plains", ai);
+        addCard("Kemba, Kha Enduring", ai);
+        Card ballista = addCard("Walking Ballista", ai);
+        equipSplitter(ballista, ai);
+        game.getAction().checkStateEffects(true);
+        AssertJUnit.assertEquals(1, ballista.getNetToughness());
+        murderOnStack(game, ballista);
+
+        AssertJUnit.assertNotSame(AiPlayDecision.WillPlay, choiceDecision(ai, choiceAbility(akiri, ai)));
+    }
+
+    /** Deciding on Akiri does not set off state triggers. */
+    @Test(timeOut = 120000)
+    public void akiriDecisionRunsNoStateTriggers() {
+        Game game = initAndCreateGame();
+        Player ai = game.getPlayers().get(1);
+        Card akiri = addCard("Akiri, Fearless Voyager", ai);
+        addCard("Plains", ai);
+        Card bear = addCard("Runeclaw Bear", ai);
+        equipSplitter(bear, ai);
+        game.getAction().checkStateEffects(true);
+        murderOnStack(game, bear);
+        // holds only while nothing is equipped
+        Card watcher = addCard("Wastes", ai);
+        watcher.setSVar("Fired", "DB$ GainLife | LifeAmount$ 1");
+        watcher.addTrigger(TriggerHandler.parseTrigger(
+                "Mode$ Always | TriggerZones$ Battlefield | IsPresent$ Card.equipped+YouCtrl | PresentCompare$ EQ0 | Execute$ Fired",
+                watcher, true));
+        game.getTriggerHandler().resetActiveTriggers();
+
+        AssertJUnit.assertEquals(AiPlayDecision.WillPlay, choiceDecision(ai, choiceAbility(akiri, ai)));
+        game.getStack().addAllTriggeredAbilitiesToStack();
+        AssertJUnit.assertEquals(1, game.getStack().size());
+    }
+
+    /** A bonus for flyers is lost with the Equipment that grants flying (Favorable Winds). */
+    @Test(timeOut = 120000)
+    public void akiriCountsBonusesThatNeedAGrantedKeyword() {
+        Game game = initAndCreateGame();
+        Player ai = game.getPlayers().get(1);
+        Card akiri = addCard("Akiri, Fearless Voyager", ai);
+        addCard("Plains", ai);
+        addCard("Favorable Winds", ai);
+        Card ballista = addCard("Walking Ballista", ai);
+        addCard("Fleetfeather Sandals", ai).attachToEntity(ballista, null);
+        game.getAction().checkStateEffects(true);
+        AssertJUnit.assertEquals(1, ballista.getNetToughness());
+        murderOnStack(game, ballista);
+
+        AssertJUnit.assertNotSame(AiPlayDecision.WillPlay, choiceDecision(ai, choiceAbility(akiri, ai)));
+    }
+
+    /** A creature with toughness of its own is still saved when only the flying bonus goes. */
+    @Test(timeOut = 120000)
+    public void akiriStillSavesACreatureThatOutlivesTheFlyingBonus() {
+        Game game = initAndCreateGame();
+        Player ai = game.getPlayers().get(1);
+        Card akiri = addCard("Akiri, Fearless Voyager", ai);
+        addCard("Plains", ai);
+        addCard("Favorable Winds", ai);
+        Card bear = addCard("Runeclaw Bear", ai);
+        addCard("Fleetfeather Sandals", ai).attachToEntity(bear, null);
+        game.getAction().checkStateEffects(true);
+        murderOnStack(game, bear);
+
+        AssertJUnit.assertEquals(AiPlayDecision.WillPlay, choiceDecision(ai, choiceAbility(akiri, ai)));
     }
 
     @AfterClass

@@ -15,6 +15,7 @@ import org.testng.Assert;
 import org.testng.annotations.Test;
 
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
@@ -28,22 +29,31 @@ public class GuestPermissionsTest extends WebHubTest {
         return ui;
     }
 
-    // Fails if a guest can change the host's deck generation, open the host's Limited pages, or change the host's preferences through a setting
+    // Fails if a guest can change the host's deck generation, open the host's Limited pages, or change the host's preferences through a setting or the Excluded Sets picker
     @Test(timeOut = 60_000)
     public void aGuestCannotUseTheHostsProfile() throws Exception {
         final String singletons = FModel.getPreferences().getPref(FPref.DECKGEN_SINGLETONS);
         final String artifacts = FModel.getPreferences().getPref(FPref.DECKGEN_ARTIFACTS);
         final String volume = FModel.getPreferences().getPref(FPref.UI_VOL_SOUNDS);
+        final Set<String> excluded = FModel.getExcludedEditionCodes();
         final TestBrowser guest = connect("guest");
         guest.awaitNewest("hello", "the guest was never greeted");
         sessions.onMessage(guest, message("setDeckGen", "singletons", !Boolean.parseBoolean(singletons), "noArtifacts", !Boolean.parseBoolean(artifacts)));
         sessions.onMessage(guest, message("limitedOpen", "kind", "SEALED"));
         sessions.onMessage(guest, message("setSetting", "key", "soundVolume", "value", "37".equals(volume) ? "38" : "37"));
+        final JsonObject exclusions = message("setExcludedSets");
+        final JsonArray ticked = new JsonArray();
+        ticked.add(excluded.contains("LEA") ? "LEB" : "LEA");
+        exclusions.add("ticked", ticked);
+        exclusions.add("partly", new JsonArray());
+        exclusions.add("tags", new JsonArray());
+        sessions.onMessage(guest, exclusions);
         // The host writes its preferences on its UI thread, so any write a guest caused has happened once that thread is idle
         onUi(() -> { });
         Assert.assertEquals(FModel.getPreferences().getPref(FPref.DECKGEN_SINGLETONS), singletons);
         Assert.assertEquals(FModel.getPreferences().getPref(FPref.DECKGEN_ARTIFACTS), artifacts);
         Assert.assertEquals(FModel.getPreferences().getPref(FPref.UI_VOL_SOUNDS), volume, "a guest's setting changed the host's preferences");
+        Assert.assertEquals(FModel.getExcludedEditionCodes(), excluded, "a guest changed the host's excluded sets");
         Assert.assertNotEquals(guest.hello.get("screen").getAsString(), "event", "a guest opened the host's Limited pages");
     }
 

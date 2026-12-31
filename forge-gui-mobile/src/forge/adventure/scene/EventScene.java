@@ -43,6 +43,7 @@ import forge.sound.SoundSystem;
 import forge.util.Localizer;
 import forge.util.ScreenUtil;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -629,11 +630,13 @@ public class EventScene extends MenuScene implements IAfterMatch {
         Tournament tournament = currentEvent.tournament();
         TournamentPairing humanMatch = tournament.pairingOf(0);
         int side = Tournament.entrants(humanMatch).indexOf(0);
-        int[] score = DuelScene.instance().score();
-        int[] games = side == 0 ? score : new int[] {score[1], score[0]};
+        List<Integer> games = DuelScene.instance().score();
+        if (side == 1) {
+            Collections.reverse(games);
+        }
         int winningSide = winner ? side : 1 - side;
         // A player who quits the match loses it, so the opponent gets the games they still needed
-        games[winningSide] = currentEvent.eventRules.gamesPerMatch / 2 + 1;
+        games.set(winningSide, currentEvent.eventRules.gamesPerMatch / 2 + 1);
         tournament.report(humanMatch, winningSide, games, Tournament.Decided.PLAYED);
 
 //        if (winner) {

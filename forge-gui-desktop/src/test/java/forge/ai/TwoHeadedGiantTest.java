@@ -14,6 +14,7 @@ import forge.deck.Deck;
 import forge.game.GameEntity;
 import forge.game.GameEntityCounterTable;
 import forge.game.Game;
+import forge.game.GameEndReason;
 import forge.game.GameRules;
 import forge.game.GameStage;
 import forge.game.GameType;
@@ -658,4 +659,27 @@ public class TwoHeadedGiantTest extends AITest {
         assertEquals(game.getPhaseHandler().getPlayerTurn(), a2, "the teammate did not take their own turn");
     }
 
+    @Test
+    public void teamWinsMatchWithGamesWonByDifferentTeammates() {
+        Match match = teamGame(false).getMatch();
+        // Team A wins both games, the first by a1 alone and the second by a2 alone
+        for (int winner = 0; winner < 2; winner++) {
+            Game game = match.createGame();
+            for (Player p : game.getPlayers()) {
+                if (p.getRegisteredPlayer() != match.getPlayers().get(winner)) {
+                    p.concede();
+                }
+            }
+            game.setGameOver(GameEndReason.AllOpposingTeamsLost);
+        }
+        assertTrue(match.isMatchOver());
+        assertEquals(match.getGamesWonBy(match.getPlayers().get(0).getPlayer()), 2);
+    }
+
+    @Test
+    public void gameEndedAsADrawHasNoWinner() {
+        Game game = teamGame(false);
+        game.setGameOver(GameEndReason.Draw);
+        assertTrue(game.getOutcome().isDraw());
+    }
 }

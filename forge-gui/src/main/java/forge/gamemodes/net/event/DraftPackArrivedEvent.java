@@ -1,6 +1,5 @@
 package forge.gamemodes.net.event;
 
-import forge.gamemodes.net.server.RemoteClient;
 import forge.item.PaperCard;
 import java.util.List;
 
@@ -30,9 +29,6 @@ public final class DraftPackArrivedEvent implements NetEvent {
     public int getPackNumber() { return packNumber; }
     public int getPickNumber() { return pickNumber; }
     public int getTimerDurationSeconds() { return timerDurationSeconds; }
-
-    @Override
-    public void updateForClient(RemoteClient client) { }
 
     @Override
     public String toString() {

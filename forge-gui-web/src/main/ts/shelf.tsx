@@ -5,7 +5,8 @@ import { useState } from 'preact/hooks';
 import { Dropdown } from './dialog';
 import { t } from './text';
 
-export function Shelf<Row extends { name: string }>({ rows, create, createLast, cls, art, sub, mid, foot, rename, remove }: {
+/** A row whose name need not be unique has an id. */
+export function Shelf<Row extends { name: string; id?: string }>({ rows, create, createLast, cls, art, sub, mid, foot, rename, remove }: {
   rows: Row[];
   create?: { title: string; line?: string; go: () => void };
   /** Puts the card that starts a new one after the saved items, where it is first by default. */
@@ -21,6 +22,7 @@ export function Shelf<Row extends { name: string }>({ rows, create, createLast, 
 }) {
   const [renaming, setRenaming] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
+  const key = (r: Row) => r.id ?? r.name;
   const newCard = create && (
     <button class="ev new" onClick={create.go}>
       <span class="plus" aria-hidden="true">+</span>
@@ -32,10 +34,10 @@ export function Shelf<Row extends { name: string }>({ rows, create, createLast, 
     <div class="event-shelf">
       {!createLast && newCard}
       {rows.map(r => (
-        <article key={r.name} class={cls(r)}>
+        <article key={key(r)} class={cls(r)}>
           {art?.(r)}
           <div class="ev-top">
-            {rename && renaming === r.name
+            {rename && renaming === key(r)
               ? (
                 <NameForm cls="shelf-rename" initial={r.name} label={rename.field} submit={t('lblRename')} cancel={() => setRenaming(null)}
                   done={to => {
@@ -48,7 +50,7 @@ export function Shelf<Row extends { name: string }>({ rows, create, createLast, 
           </div>
           <div class="ev-mid">{mid(r)}</div>
           <div class="ev-foot">
-            {remove && deleting === r.name
+            {remove && deleting === key(r)
               ? <>
                   <span class="ev-ask">{remove.ask(r)}</span>
                   <span class="sp" />
@@ -65,8 +67,8 @@ export function Shelf<Row extends { name: string }>({ rows, create, createLast, 
                   )}>
                     {close => (
                       <div class="ev-menu" role="menu">
-                        {rename && <button role="menuitem" class="plain" onClick={() => { close(); setRenaming(r.name); }}>{t('lblRename')}</button>}
-                        <button role="menuitem" onClick={() => { close(); setDeleting(r.name); }}>{remove.item}</button>
+                        {rename && <button role="menuitem" class="plain" onClick={() => { close(); setRenaming(key(r)); }}>{t('lblRename')}</button>}
+                        <button role="menuitem" onClick={() => { close(); setDeleting(key(r)); }}>{remove.item}</button>
                       </div>
                     )}
                   </Dropdown>}

@@ -1,10 +1,12 @@
 package forge.web.images;
 
+import forge.ImageKeys;
 import forge.gui.FThreads;
 import forge.gui.GuiBase;
 import forge.localinstance.properties.ForgeConstants;
 import forge.util.IHasForgeLog;
 import forge.util.ImageFetcher;
+import forge.util.ImageUtil;
 import forge.util.ScryfallRateLimiter;
 import forge.util.TextUtil;
 
@@ -74,9 +76,8 @@ public final class WebImageFetcher extends ImageFetcher implements IHasForgeLog 
                 return false;
             }
             // Written to a temporary file first, so nothing reads a partial file
-            final Path target = Paths.get(path);
             final Path tmp = Paths.get(path + ".tmp");
-            Files.createDirectories(target.getParent());
+            Files.createDirectories(tmp.getParent());
             try (InputStream in = c.getInputStream()) {
                 Files.copy(in, tmp, StandardCopyOption.REPLACE_EXISTING);
             }
@@ -84,6 +85,7 @@ public final class WebImageFetcher extends ImageFetcher implements IHasForgeLog 
                 Files.delete(tmp);
                 return false;
             }
+            final Path target = Paths.get(ImageUtil.isWebp(tmp.toFile()) ? ImageKeys.withExtension(path, ".webp") : path);
             Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
             return true;
         } finally {

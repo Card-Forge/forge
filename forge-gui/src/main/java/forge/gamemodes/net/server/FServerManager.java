@@ -1,6 +1,6 @@
 package forge.gamemodes.net.server;
 
-import forge.ai.LobbyPlayerAi;
+import forge.LobbyPlayer;
 import forge.ai.PlayerControllerAi;
 import forge.game.Game;
 import forge.game.player.Player;
@@ -27,6 +27,7 @@ import forge.interfaces.IGameController;
 import forge.interfaces.ILobbyListener;
 import forge.localinstance.properties.ForgePreferences.FPref;
 import forge.model.FModel;
+import forge.player.GamePlayerUtil;
 import forge.player.PlayerControllerHuman;
 import forge.util.BuildInfo;
 import forge.util.IterableUtil;
@@ -972,7 +973,13 @@ public final class FServerManager implements IHasForgeLog, HostingServer.Server 
         if (game == null) { return; }
         final Player p = pch.getPlayer();
 
-        final LobbyPlayerAi aiLobbyPlayer = new LobbyPlayerAi(p.getName(), null);
+        // getLobbyPlayer would be the player controlling this one, if another does
+        final LobbyPlayer was = p.getOriginalLobbyPlayer();
+        final LobbyPlayer aiLobbyPlayer = GamePlayerUtil.createAiPlayer(p.getName(), was.getAvatarIndex(), was.getSleeveIndex(), null,
+                localLobby.getSlot(slotIndex).getAiProfile());
+        aiLobbyPlayer.setAvatarCardImageKey(was.getAvatarCardImageKey());
+        aiLobbyPlayer.setSleeveArtKey(was.getSleeveArtKey());
+        aiLobbyPlayer.setSleeveArtOffset(was.getSleeveArtOffset());
         final PlayerControllerAi aiCtrl = new PlayerControllerAi(game, p, aiLobbyPlayer);
         p.dangerouslySetController(aiCtrl);
         // The match's later games seat players from here

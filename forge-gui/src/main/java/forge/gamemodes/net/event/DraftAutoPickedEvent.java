@@ -1,6 +1,5 @@
 package forge.gamemodes.net.event;
 
-import forge.gamemodes.net.server.RemoteClient;
 import forge.item.PaperCard;
 
 public final class DraftAutoPickedEvent implements NetEvent {
@@ -21,9 +20,6 @@ public final class DraftAutoPickedEvent implements NetEvent {
     public PaperCard getCard() { return card; }
     public int getPackNumber() { return packNumber; }
     public int getPickInPack() { return pickInPack; }
-
-    @Override
-    public void updateForClient(RemoteClient client) { }
 
     @Override
     public String toString() {

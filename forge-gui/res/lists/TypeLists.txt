@@ -73,6 +73,7 @@ Caribou:Caribous
 Carrier:Carriers
 Cat:Cats
 Centaur:Centaurs
+Child:Children
 Chimera:Chimeras
 Citizen:Citizens
 Cleric:Clerics

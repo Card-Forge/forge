@@ -7,11 +7,13 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiFunction;
 import java.util.function.Consumer;
 
 public interface IDeviceAdapter {
@@ -47,6 +49,12 @@ public interface IDeviceAdapter {
     default String getUpdateDownloadDir() {
         return getDownloadsDir();
     }
+
+    /**
+     * Decodes a WebP image, which libGDX cannot read, into the buffer {@code rgba} returns for its width and
+     * height: four bytes per pixel in R, G, B, A order, rows from the top.
+     */
+    void decodeWebp(File file, BiFunction<Integer, Integer, ByteBuffer> rgba) throws IOException;
 
     /** Confine the mouse cursor to the window (desktop LibGDX only). Default no-op. */
     default void setMouseConfined(boolean confined) {

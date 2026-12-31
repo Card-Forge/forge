@@ -183,12 +183,13 @@ public class TrackerLifecycleShould {
     }
 
     // Fails if delta sync stops registering the copy of a card it sends, or the client stops keeping the copy a move
-    // replaces, because an event about the card before its move then reaches the client without the card's state
+    // replaces, because an event about the card before its move then reaches the client without the card's state.
+    // Also fails if that copy stays in the hidden zone the card left, because the event then shows a card back
     @Test
     public void giveAnEventTheClientsCopyOfACardFromBeforeItMoved() throws Exception {
         final HumanControlledGame g = new HumanControlledGame();
         final Card bears = g.card(g.human, "Grizzly Bears", "Types:Creature Bear", "PT:2/2");
-        g.human.getZone(ZoneType.Battlefield).add(bears);
+        g.human.getZone(ZoneType.Library).add(bears);
         final GameView view = g.game.getView();
         final List<GuiGameEvent> sent = new ArrayList<>();
         final ProtocolGuiGame host = new ProtocolGuiGame(new IRemote() {
@@ -237,6 +238,7 @@ public class TrackerLifecycleShould {
 
             assertThat(received).singleElement().extracting(e -> ((GameEventCardTapped) e).card()).isSameAs(beforeTheMove);
             assertThat(beforeTheMove.getCurrentState().isCreature()).isTrue();
+            assertThat(beforeTheMove.canBeShownTo(gui.getGameView().getPlayers().get(0))).isTrue();
         } finally {
             channel.finishAndReleaseAll();
         }

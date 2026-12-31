@@ -1,28 +1,25 @@
 package forge.sound;
 
-import forge.LobbyPlayer;
-import forge.game.card.Card;
 import forge.game.card.CardView;
 import forge.game.card.CardView.CardStateView;
 import forge.game.event.*;
+import forge.game.player.PlayerView;
 import forge.game.zone.ZoneType;
-import forge.gui.events.IUiEventVisitor;
-import forge.gui.events.UiEventAttackerDeclared;
-import forge.gui.events.UiEventBlockerAssigned;
-import forge.gui.events.UiEventNextGameDecision;
 import forge.util.TextUtil;
 
-import java.util.Objects;
+import java.util.function.Predicate;
 
 /**
  * This class is in charge of converting any forge.game.event.Event to a SoundEffectType.
  *
  */
-public class EventVisualizer extends IGameEventVisitor.Base<SoundEffectType> implements IUiEventVisitor<SoundEffectType> {
+public class EventVisualizer implements IGameEventVisitor<SoundEffectType> {
 
-    final LobbyPlayer player;
-    public EventVisualizer(final LobbyPlayer lobbyPlayer) {
-        this.player = lobbyPlayer;
+    /** Matches the seat, because players in a network game can share a lobby name. */
+    private final Predicate<PlayerView> isLocalPlayer;
+
+    public EventVisualizer(final Predicate<PlayerView> isLocalPlayer) {
+        this.isLocalPlayer = isLocalPlayer;
     }
 
     @Override
@@ -93,13 +90,10 @@ public class EventVisualizer extends IGameEventVisitor.Base<SoundEffectType> imp
     }
     @Override
     public SoundEffectType visit(final GameEventBlockersDeclared event) {
-        final boolean isLocalHuman = event.defendingPlayer().isLobbyPlayer(player);
-        if (isLocalHuman) {
-            return null; // already played sounds in interactive mode
-        }
-
+        // The local player already heard a sound for each of their own blockers
         if (event.blockers().values().stream().anyMatch(
-                e -> e.entries().stream().anyMatch(block -> !block.getKey().equals(block.getValue()))
+                e -> e.entries().stream().anyMatch(block -> !block.getKey().equals(block.getValue())
+                        && !isLocalPlayer.test(block.getValue().getController()))
         )) {
             // hasAnyBlocker = true;
             return SoundEffectType.Block;
@@ -112,7 +106,7 @@ public class EventVisualizer extends IGameEventVisitor.Base<SoundEffectType> imp
      */
     @Override
     public SoundEffectType visit(final GameEventGameOutcome event) {
-        final boolean humanWonTheDuel = Objects.equals(event.winningPlayerName(), player.getName());
+        final boolean humanWonTheDuel = event.winners().stream().anyMatch(isLocalPlayer);
         return humanWonTheDuel ? SoundEffectType.WinDuel : SoundEffectType.LoseDuel;
     }
 
@@ -167,19 +161,6 @@ public class EventVisualizer extends IGameEventVisitor.Base<SoundEffectType> imp
         return event.tapped() ? SoundEffectType.Tap : SoundEffectType.Untap;
     }
 
-    /**
-     * Plays the sound corresponding to the land type when the land is played.
-     *
-     * @param event the land card that was played
-     * @return the sound effect type
-     */
-    @Override
-    public SoundEffectType visit(final GameEventLandPlayed event) {
-        SoundEffectType resultSound = null;
-        return resultSound;
-    }
-
-
     @Override
     public SoundEffectType visit(GameEventZone event) {
         CardView card = event.card();
@@ -229,82 +210,9 @@ public class EventVisualizer extends IGameEventVisitor.Base<SoundEffectType> imp
         return resultSound;
     }
 
-    /**
-     * Play a specific sound effect based on card's name.
-     *
-     * @param c the card to play the sound effect for.
-     * @return the sound effect type
-     */
-    private static boolean hasSpecificCardEffect(final Card c) {
-        // Implement sound effects for specific cards here, if necessary.
-        String effect = "";
-        if (null != c) {
-            if (c.hasSVar("SoundEffect")) {
-                effect = c.getSVar("SoundEffect");
-            } else {
-                effect = soundEffectNameFromCardName(c.getName());
-            }
-        }
-
-        // Only proceed if the file actually exists
-        return SoundSystem.instance.getSoundResource(effect) != null;
-    }
-
-    private static boolean hasSpecificCardEffect(final CardView c) {
-        if (null == c) { return false; }
-        // CardView doesn't have SVar access, so check by card name only
-        String effect = soundEffectNameFromCardName(c.getName());
-        return SoundSystem.instance.getSoundResource(effect) != null;
-    }
-
-    private static String soundEffectNameFromCardName(String name) {
-        return TextUtil.fastReplace(TextUtil.fastReplace(
-                TextUtil.fastReplace(name, ",", ""),
-                " ", "_"), "'", "").toLowerCase();
-    }
-
-
-    /**
-     * Returns the value of the SoundEffect SVar of the card that triggered
-     * the event, otherwise returns an empty string.
-     *
-     * @param evt the event which is the source of the sound effect
-     * @return a string containing the SoundEffect SVar, or empty string if
-     * SVar:SoundEffect does not exist.
-     */
-    public String getScriptedSoundEffectName(final GameEvent evt) {
-        String cardName = null;
-
-        if (evt instanceof GameEventSpellResolved evSpell) {
-            CardView hostCard = evSpell.spell().getHostCard();
-            if (hostCard != null) {
-                cardName = hostCard.getName();
-            }
-        } else if (evt instanceof GameEventZone evZone) {
-            if (evZone.zoneType() == ZoneType.Battlefield && evZone.mode() == EventValueChangeType.Added
-                    && evZone.card() != null && evZone.card().getCurrentState().isLand()) {
-                cardName = evZone.card().getName();
-            }
-        }
-
-        if (cardName != null) {
-            return soundEffectNameFromCardName(cardName);
-        }
-        return "";
-    }
-
-
     @Override
-    public SoundEffectType visit(final UiEventBlockerAssigned event) {
-        return event.attackerBeingBlocked() == null ? null : SoundEffectType.Block;
-    }
-    @Override
-    public SoundEffectType visit(final UiEventAttackerDeclared event) {
-        return null;
-    }
-    @Override
-    public SoundEffectType visit(final UiEventNextGameDecision event) {
-        return null;
+    public SoundEffectType visit(final GameEventCombatChanged event) {
+        return event.blockingPlayer() != null && isLocalPlayer.test(event.blockingPlayer()) ? SoundEffectType.Block : null;
     }
     @Override
     public SoundEffectType visit(final GameEventCardPhased event) {
@@ -318,4 +226,43 @@ public class EventVisualizer extends IGameEventVisitor.Base<SoundEffectType> imp
         // How often do people cancel/undo is a rewind noise too repetitive?
         return SoundEffectType.SnapshotRestored;
     }
+
+    private static boolean hasSpecificCardEffect(final CardView c) {
+        if (null == c) { return false; }
+        return SoundSystem.instance.getSoundResource(specificSoundEffectName(c)) != null;
+    }
+
+    private static String specificSoundEffectName(final CardView c) {
+        final String effect = c.getCurrentState().getSoundEffect();
+        return effect.isEmpty() ? soundEffectNameFromCardName(c.getName()) : effect;
+    }
+
+    private static String soundEffectNameFromCardName(String name) {
+        return TextUtil.fastReplace(TextUtil.fastReplace(
+                TextUtil.fastReplace(name, ",", ""),
+                " ", "_"), "'", "").toLowerCase();
+    }
+
+    /**
+     * Returns the value of the SoundEffect SVar of the card that triggered
+     * the event, or a name made from the card name if it has no such SVar.
+     *
+     * @param evt the event which is the source of the sound effect
+     * @return the sound effect name, or empty string if no card triggered the event.
+     */
+    public String getScriptedSoundEffectName(final GameEvent evt) {
+        CardView card = null;
+
+        if (evt instanceof GameEventSpellResolved evSpell) {
+            card = evSpell.spell().getHostCard();
+        } else if (evt instanceof GameEventZone evZone) {
+            if (evZone.zoneType() == ZoneType.Battlefield && evZone.mode() == EventValueChangeType.Added
+                    && evZone.card() != null && evZone.card().getCurrentState().isLand()) {
+                card = evZone.card();
+            }
+        }
+
+        return card != null ? specificSoundEffectName(card) : "";
+    }
+
 }

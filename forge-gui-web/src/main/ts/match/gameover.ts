@@ -7,7 +7,9 @@ import { byId, make, q } from '../dom';
 import { t } from '../text';
 import type { Actions } from '../actions';
 import { campaigns } from '../campaigns';
-import type { GameView, PlayerView } from '../protocol';
+import { announcedInMatch } from '../limited/tourney';
+import { beatLine, hasYou, nameOf, YOU } from '../limited/tourneyview';
+import type { GameView, PlayerView, TournamentView } from '../protocol';
 
 /** Players whose portrait has broken this game, so each breaks once. Null until the table is first drawn. */
 let broken: Set<number> | null = null;
@@ -118,6 +120,25 @@ function view(board: boolean): void {
 /** Brings the result back after the player chose to view the battlefield. The result has the buttons that leave the match */
 export const showResult = (): void => view(false);
 
+const yourLast = (view: TournamentView) => view.log.filter(l => hasYou(l) && l.kind === 'RESULT' && l.decided !== 'BYE').pop();
+
+/** How far the player is through their tournament: their last match's round, whether their side won it, and their record. Null before their first result. */
+function yourProgress(view: TournamentView): { won: boolean; round: number; rounds: number; wins: number; losses: number } | null {
+  const last = yourLast(view);
+  const you = view.standings.find(s => s.entrant === YOU);
+  return last && you ? { won: last.players[last.winner] === YOU, round: last.round, rounds: view.rounds, wins: you.wins - you.byes, losses: you.losses } : null;
+}
+
+/** What the end screen says when the player's match won them the tournament or eliminated them. Null when the tournament goes on for them. */
+function yourFate(view: TournamentView): { stage: string; word: string; sub: string } | null {
+  if (view.over && view.champion === YOU) {
+    return { stage: t('lblWebTourneyOver'), word: t('lblWebTourneyChampionCol'), sub: t('lblWebTourneyChampion', nameOf(view, YOU)) };
+  }
+  const last = yourLast(view);
+  return last && view.entrants[YOU]?.out
+    ? { stage: t('lblWebTourneyYourMatch', last.round), word: t('lblWebTourneyEliminated'), sub: beatLine(view, last) } : null;
+}
+
 /** Shows the result once the losing portrait has broken. It is drawn once per ending, so its fade-in plays only once. */
 export function renderGameOver(model: Model, g: GameView, actions: Actions): void {
   const root = byId('game-over');
@@ -132,12 +153,12 @@ export function renderGameOver(model: Model, g: GameView, actions: Actions): voi
     }
     return;
   }
-  // A gauntlet's result and the match's score arrive after the game's end. So a panel drawn before they arrive is drawn again
-  const limited = model.limitedResult;
+  // The match's score, and a tournament match's result, arrive after the game's end. So a panel drawn before they arrive is drawn again
+  const tourney = model.tourney?.inMatch ? model.tourney.view : null;
   // A campaign's mode decides how its match ends. The panel waits until the mode has answered
   const ending = campaigns()?.ending(model, actions) ?? null;
   if (ending && ending.key === null) return;
-  const drawnFor = `${!!limited}/${ending?.key ?? ''}/${model.matchScore.map(s => `${s.player.ref}:${s.won}`).join(',')}`;
+  const drawnFor = `${tourney?.log.length ?? ''}/${ending?.key ?? ''}/${model.matchScore.map(s => `${s.player.ref}:${s.won}`).join(',')}`;
   if (!root.hidden && root.dataset.drawnFor === drawnFor) return;
   root.dataset.drawnFor = drawnFor;
   root.hidden = false;
@@ -152,7 +173,9 @@ export function renderGameOver(model: Model, g: GameView, actions: Actions): voi
   const games = g.NumGamesInMatch ?? 1;
   const inMatch = games > 1;
   const midMatch = inMatch && !matchOver;
-  const word = t(midMatch
+  const fate = tourney && matchOver && !model.spectating ? yourFate(tourney) : null;
+  if (fate) announcedInMatch(model.tourney!.id);
+  const word = fate?.word ?? t(midMatch
     ? ({ draw: 'lblWebBoardDraw', watched: 'lblWebBoardGameOver', win: 'lblWebBoardGameWon', lose: 'lblWebBoardGameLost' } as const)[outcome]
     : ({ draw: 'lblWebBoardDraw', watched: 'lblWebBoardGameOver', win: 'lblWebBoardVictory', lose: 'lblWebBoardDefeat' } as const)[outcome]);
   const wins = (p: PlayerView) => model.matchScore.find(s => s.player.ref === p.$key)?.won;
@@ -173,13 +196,13 @@ export function renderGameOver(model: Model, g: GameView, actions: Actions): voi
     + '<div class="tally"></div><div class="actions"></div></div>'
     + '<div class="to-result"><span class="bar-word"></span><span class="bar-rule"></span><span class="bar-stage"></span><button class="primary"></button></div>';
   const stage = q(root, '.stage');
-  stage.hidden = !inMatch;
-  stage.textContent = matchOver ? t('lblWebBoardMatchOverBestOf', games) : t('lblWebBoardGameBestOf', gameNumber, games);
+  stage.hidden = !inMatch && !fate;
+  stage.textContent = fate?.stage ?? (matchOver ? t('lblWebBoardMatchOverBestOf', games) : t('lblWebBoardGameBestOf', gameNumber, games));
   drawTally(q(root, '.tally'), inMatch ? everyone : [], wins, matchOver ? winner : undefined);
   const bar = q(root, '.to-result');
   bar.classList.add(outcome);
   q(bar, '.bar-word').textContent = word;
-  q(bar, '.bar-stage').textContent = inMatch ? stage.textContent : '';
+  q(bar, '.bar-stage').textContent = inMatch || fate ? stage.textContent : '';
   const back = q(bar, 'button');
   back.textContent = t('lblWebBoardShowResult');
   back.onclick = () => view(false);
@@ -199,15 +222,24 @@ export function renderGameOver(model: Model, g: GameView, actions: Actions): voi
   if (winner) face.style.backgroundImage = cssUrl(playerAvatarUrl(winner));
   face.hidden = !winner;
   q(root, '.word').textContent = word;
-  q(root, '.sub').textContent = limited
-    ? t('lblWebBoardGauntletResult', sub, limited.round, limited.rounds, limited.wins, limited.losses)
+  const progress = tourney && matchOver && !model.spectating ? yourProgress(tourney) : null;
+  q(root, '.sub').textContent = fate ? fate.sub : progress ? t('lblWebBoardGauntletResult', sub, progress.round, progress.rounds, progress.wins, progress.losses)
     : ending?.line ?? sub;
+  if (ending?.detail) {
+    const detail = make('p', 'stage');
+    detail.textContent = ending.detail;
+    q(root, '.sub').after(detail);
+  }
   const buttons = q(root, '.actions');
-  const add = (label: string, primary: boolean, onClick: () => void) => {
+  const add = (label: string, primary: boolean, onClick: () => void, disabled?: string) => {
     const b = document.createElement('button');
     b.textContent = label;
     if (primary) b.className = 'primary';
     b.onclick = onClick;
+    if (disabled) {
+      b.disabled = true;
+      b.title = disabled;
+    }
     buttons.append(b);
   };
   // The player can view the battlefield whatever buttons the campaign offers
@@ -215,11 +247,20 @@ export function renderGameOver(model: Model, g: GameView, actions: Actions): voi
     ending.buttons({ add, view: () => view(true) });
     return;
   }
-  if (limited?.nextRound) add(t('lblWebBoardNextRound', limited.round + 1, limited.rounds), true, () => actions.gauntletNext());
+  // Leaving a tournament match before it is over loses it
+  if (tourney) {
+    // Nothing else holds up a gauntlet, so its next match can start from here
+    const onward = progress && tourney.settings.structure === 'GAUNTLET' && !tourney.over;
+    if (onward) add(progress.won ? t('lblWebBoardNextRound', tourney.round, tourney.rounds) : t('btnRestartRound'), true, () => actions.tourneyNext());
+    if (matchOver) add(t('lblWebTourneyBackTo'), !onward, () => actions.leave());
+    else add(t('btnNextGame'), true, () => actions.nextGame());
+    add(t('lblReconnectViewBattlefield'), false, () => view(true));
+    if (!matchOver) add(t('btnQuitMatch'), false, () => { actions.quitMatch(); actions.leave(); });
+    return;
+  }
   if (!matchOver) add(t('btnNextGame'), true, () => actions.nextGame());
   add(t('lblReconnectViewBattlefield'), false, () => view(true));
-  if (limited) add(t('btnRestartRound'), false, () => actions.gauntletRestart());
-  add(t(limited ? 'lblQuit' : matchOver ? 'lblWebBoardReturnToLobby' : 'btnQuitMatch'), matchOver && !limited?.nextRound, () => {
+  add(t(matchOver ? 'lblWebBoardReturnToLobby' : 'btnQuitMatch'), matchOver, () => {
     if (!matchOver) actions.quitMatch();
     actions.leave();
   });

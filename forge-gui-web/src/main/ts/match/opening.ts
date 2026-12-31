@@ -17,7 +17,7 @@ import type { GameEvent, Prompt, PromptButton } from '../protocol';
 const mulligans = new Map<number, number>();
 /** The panel was open in the last frame. While the other players decide, it stays open with nothing to answer. */
 let open = false;
-/** The hand's cards at the end of the last frame. A card dealt since then is flown by its deal, not slid (motion.ts). */
+/** The hand's cards at the end of the last frame. A card dealt since then is flown by its deal, not slid (cardmotion.ts). */
 let lastHand = new Set<string>();
 /** The opening question the player last answered, and whether another follows: a mulligan deals a new hand, and the cards a London mulligan puts on the bottom are chosen before its next keep question. */
 let answered: { prompt: Prompt; more: boolean } | null = null;
@@ -47,7 +47,7 @@ export function resetOpening(): void {
 
 /**
  * Run after the hand is drawn, so a change of layout slides the hand's cards from where they were. A hand that was hidden
- * while who goes first was shown has not been seen anywhere, so it is not slid: its deal flies the cards into the panel (motion.ts).
+ * while who goes first was shown has not been seen anywhere, so it is not slid: its deal flies the cards into the panel (cardmotion.ts).
  */
 export function renderOpening(model: Model, actions: Actions, events: readonly GameEvent[], wasHidden: boolean): void {
   for (const e of events) {

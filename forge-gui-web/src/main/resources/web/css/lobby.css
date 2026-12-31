@@ -847,6 +847,21 @@ html[data-motion="reduced"] .dock-new { animation: none; }
 
 .match-bar { margin-bottom: 14px; width: min(100%, 960px); background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
 .match-bar .fields { display: flex; flex-wrap: wrap; }
+/* A field the table's tournament does not use */
+.match-bar .field.off { opacity: .45; }
+/* What the table plays, over its settings. The heading is the menu that changes it */
+.play-head { display: flex; align-items: center; gap: 14px; width: min(100%, 960px); margin: 0 0 14px; }
+.play-head::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+/* The margin takes back the padding, so the icon lines up with the bars under it */
+.play-kind { display: inline-flex; align-items: center; gap: 10px; margin: 0 -10px; padding: 4px 10px; border: 0; background: none; font-size: 17px; font-weight: 700; }
+.play-kind:hover, .play-kind[aria-expanded="true"] { background: var(--surface-2); }
+.play-kind svg { flex: none; width: 19px; height: 19px; fill: none; stroke: var(--accent-2); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.play-kind .chevron { width: 16px; height: 16px; margin-left: -3px; stroke: var(--muted); stroke-width: 2; }
+.play-head .kind-menu button { font-size: 14px; font-weight: 600; }
+.play-head .count { font-weight: 400; }
+.table-saves { width: min(100%, 960px); }
+.table-saves h4 { margin: 0 0 12px; font-size: 15px; }
+.table-saves section + section { margin-top: 30px; }
 /* The event header of a Draft or Sealed table. It replaces the match bar at the top of the table. */
 .event-head { margin-bottom: 14px; width: min(100%, 960px); background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
 .eh-main { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 190px; gap: 10px 24px; padding: 16px 22px 16px;
@@ -940,7 +955,8 @@ html[data-motion="reduced"] .dock-new { animation: none; }
 .game-card .desc { margin: 0; font-size: 13px; line-height: 1.5; color: var(--muted); }
 .game-card .fact { font-size: 12px; padding: 2px 9px; }
 .variant-menu { width: min(300px, calc(100vw - 32px)); }
-.variant-menu button:disabled { opacity: .55; }
+.variant-menu button:disabled { margin-top: 4px; opacity: 1; color: var(--muted); background: repeating-linear-gradient(135deg, transparent 0 7px, #ffffff09 7px 9px), var(--bg); }
+.variant-menu button:disabled svg { color: var(--faint); }
 /* On a phone the card would sit below the whole list, so only the deck size beside each name is shown */
 @media (max-width: 560px) { .game-menu-list { grid-template-columns: 1fr; min-height: 0; } .game-card { display: none; } }
 

@@ -43,7 +43,7 @@ public final class CardThumbnails {
     private CardThumbnails() {
     }
 
-    /** The image in its own format. It is shrunk to WIDTH when small is true, and painted as a foil when foil is a seed above 0. An image that needs neither is returned unchanged. */
+    /** The image, as a PNG if it is one and otherwise as a JPEG. It is shrunk to WIDTH when small is true, and painted as a foil when foil is a seed above 0. An image that needs neither is returned unchanged. */
     public static CompletableFuture<byte[]> of(final File file, final boolean small, final int foil) {
         final String key = file.getAbsolutePath() + ':' + file.lastModified() + ':' + small + ':' + foil;
         final CompletableFuture<byte[]> made = KEPT.computeIfAbsent(key, k -> CompletableFuture.supplyAsync(() -> {
@@ -86,6 +86,10 @@ public final class CardThumbnails {
         if (png) {
             ImageIO.write(image, "png", out);
             return out.toByteArray();
+        }
+        // Scryfall's WebP cards have transparent corners, and the JPEG writer refuses an image with alpha
+        if (image.getColorModel().hasAlpha()) {
+            image = scaled(image, image.getWidth(), image.getHeight(), false);
         }
         final ImageWriter writer = ImageIO.getImageWritersByFormatName("jpeg").next();
         final ImageWriteParam param = writer.getDefaultWriteParam();

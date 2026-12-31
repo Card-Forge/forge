@@ -1,7 +1,8 @@
 // The browser's copy of the game. Server messages update it here, and everything on the page is drawn from it
 
-import type { EventFormat, Screen, Format, DeckGenOptions, Edition, DeckMatches, DevState, MatchScore, Address, CataloguePage, EditorState, ImportResult, CardStateView, AutoDecisions, ChoicesRequest, CardView, Controls, DeckDetails, DrawOffer, DeckSummary, Detail, GameEvent, GameView, HostChoice, LobbyTable, Notice, Person, PlayerDetail, Playable, PlayerView, PlayerZone, Printing, Prompt, Ref, Refs, Request, SavedSleeveArt, ShownZone, StackMenu, StateMessage, TrackedObject, ZoneType, ExtraChoices, LimitedOptions, LimitedPools, DraftState, LimitedResult } from './protocol';
+import type { EventFormat, Screen, Format, DeckGenOptions, Edition, DeckMatches, DevState, MatchScore, Address, CataloguePage, EditorState, ImportResult, CardStateView, AutoDecisions, ChoicesRequest, CardView, Controls, DeckDetails, DrawOffer, DeckSummary, Detail, GameEvent, GameView, HostChoice, LobbyTable, Notice, Person, PlayerDetail, Playable, PlayerView, PlayerZone, Printing, Prompt, Ref, Refs, Request, SavedSleeveArt, ShownZone, StackMenu, StateMessage, TrackedObject, ZoneType, ExtraChoices, LimitedOptions, LimitedPools, DraftState, TourneyState, TourneySave, ExcludedSets } from './protocol';
 import { campaigns } from './campaigns';
+import type { UiState } from './ui';
 
 /** How many avatars and sleeves the skin's sprite sheets hold. */
 interface Looks {
@@ -92,13 +93,17 @@ export interface Model {
   /** Whether a draft is running. draft holds its latest state. */
   drafting: boolean;
   draft: DraftState | null;
-  /** The state of a limited gauntlet after its last game. It is null outside a gauntlet. */
-  limitedResult: LimitedResult | null;
+  /** The session's tournament, a pool's or a table's, or null when there is none. */
+  tourney: TourneyState | null;
+  /** The saved tournaments, pools' and tables', as the server last listed them. */
+  tourneySaves: TourneySave[];
   limitedOptions: LimitedOptions | null;
   /** Every entry of the Format menu, in its order. They do not change while the server runs, so they are sent once per connection. */
   formats: Format[];
   /** Every edition, newest first. They are requested the first time the catalogue's set filter opens. */
   cardSets: Edition[] | null;
+  /** The host's Excluded Sets list, requested each time its picker opens. */
+  excludedSets: ExcludedSets | null;
   limitedPools: LimitedPools | null;
   /** The campaign mode whose pages are shown, and the save open in it. Its matches also name this save. */
   campaign: string | null;
@@ -158,10 +163,12 @@ export function createModel(): Model {
     eventKind: null,
     drafting: false,
     draft: null,
-    limitedResult: null,
+    tourney: null,
+    tourneySaves: [],
     limitedOptions: null,
     formats: [],
     cardSets: null,
+    excludedSets: null,
     limitedPools: null,
     campaign: null,
     campaignSave: null,
@@ -276,6 +283,10 @@ export function stackPick(model: Model): ChoicesRequest | null {
   const oldest = oldestRequest(model);
   return oldest?.kind === 'choices' && oldest.stackKeys ? oldest : null;
 }
+
+/** The saved tournaments a table that plays a tournament can open. One saved for a pool is opened from the pool. */
+export const tableSaves = (model: Model): TourneySave[] => (model.lobby?.tourney ? model.tourneySaves : []);
+export const savesShown = (model: Model, ui: UiState): boolean => ui.savedTourneys && tableSaves(model).length > 0;
 
 export const deref = (model: Model, v: Ref | null | undefined): TrackedObject | undefined =>
   (v && typeof v === 'object' && 'ref' in v) ? model.objects.get(v.ref) : undefined;
