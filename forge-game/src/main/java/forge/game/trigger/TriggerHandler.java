@@ -29,6 +29,7 @@ import forge.game.ability.AbilityFactory;
 import forge.game.ability.AbilityKey;
 import forge.game.ability.AbilityUtils;
 import forge.game.card.*;
+import forge.game.combat.CombatDamageAbility;
 import forge.game.player.Player;
 import forge.game.spellability.AbilitySub;
 import forge.game.spellability.SpellAbility;
@@ -37,6 +38,7 @@ import forge.game.staticability.StaticAbilityPanharmonicon;
 import forge.game.zone.Zone;
 import forge.game.zone.ZoneType;
 import forge.util.FileSection;
+import forge.util.IterableUtil;
 import io.sentry.Breadcrumb;
 import io.sentry.Sentry;
 
@@ -324,6 +326,10 @@ public class TriggerHandler {
         // Static ones should happen first
         for (final Trigger t : getActiveTriggersSnapshot()) {
             if (t.isStatic() && canRunTrigger(t, wt)) {
+                if (IterableUtil.any(game.getStack(), si -> si.getSpellAbility() instanceof CombatDamageAbility damage
+                        && damage.delays(t, runParams.get(AbilityKey.Card), () -> runSingleTrigger(t, wt, null)))) {
+                    continue;
+                }
                 int trigAmt = 1 + StaticAbilityPanharmonicon.handlePanharmonicon(game, t, runParams);
                 for (int i = 0; i < trigAmt; ++i) {
                     runSingleTrigger(t, wt, null);

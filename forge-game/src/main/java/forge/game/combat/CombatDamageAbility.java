@@ -13,11 +13,15 @@ import forge.game.card.CardCopyService;
 import forge.game.card.CardDamageTable;
 import forge.game.cost.Cost;
 import forge.game.player.Player;
+import forge.game.replacement.ReplacementType;
 import forge.game.spellability.Ability;
 import forge.game.spellability.SpellAbility;
+import forge.game.trigger.Trigger;
 import forge.game.zone.ZoneType;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -27,6 +31,7 @@ import java.util.Map;
 public class CombatDamageAbility extends Ability implements Cloneable {
     private final CardDamageTable assigned;
     private final Map<Card, Card> sourceLKI = new HashMap<>();
+    private final List<Runnable> afterDealt = new ArrayList<>();
 
     public CombatDamageAbility(final Game game, final Player attacker, final CardDamageTable assigned) {
         super(host(game, attacker), new Cost(ManaCost.ZERO, true));
@@ -100,6 +105,15 @@ public class CombatDamageAbility extends Ability implements Cloneable {
         game.getAction().dealDamage(true, dealt, new CardDamageTable(), new GameEntityCounterTable(), null);
         // copy last state again for dying replacement effects
         game.copyLastState();
+        afterDealt.forEach(Runnable::run);
+    }
+
+    /** An effect on the damage of a creature that assigned some lasts until it's dealt, even if the creature leaves first. */
+    public boolean delays(final Trigger ending, final Object moved, final Runnable run) {
+        final Card effect = ending.getHostCard();
+        return assigned.containsRow(moved) && effect.isImmutable() && effect.getGame().getStack().getResolvingAbility() != this
+                && effect.getReplacementEffects().anyMatch(re -> re.getMode() == ReplacementType.DamageDone)
+                && afterDealt.add(run);
     }
 
     // 310.4c: a creature (or planeswalker or battle) that has left play, or isn't one any more, is dealt none
