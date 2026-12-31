@@ -1247,4 +1247,25 @@ public class GameCopierFidelityTest extends AITest {
         copy.getCleanup().executeUntil(copyAi);
         AssertJUnit.assertEquals("its controller's turn ends it", 0, copyAi.getCardsIn(ZoneType.Command).size());
     }
+
+    @Test
+    public void aCloneThatLeftTheBattlefieldIsRememberedAsWhatItCopiedInTheCopy() {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        final Card bears = addCard("Grizzly Bears", ai);
+        final Card clone = addCard("Clone", ai);
+        clone.addRemembered(bears);
+        final SpellAbility copyEffect = AbilityFactory.getAbility("DB$ Clone | Defined$ Remembered", clone);
+        copyEffect.setActivatingPlayer(ai);
+        AbilityUtils.resolve(copyEffect);
+        AssertJUnit.assertEquals("it is a copy of the bears", "Grizzly Bears", clone.getName());
+        game.getAction().destroy(clone, null, false, null);
+        AssertJUnit.assertEquals("it left as the bears", "Grizzly Bears", game.getLeftBattlefieldThisTurn().get(0).getName());
+
+        final GameCopier copier = new GameCopier(game);
+        final Game copy = copier.makeCopy();
+        AssertJUnit.assertEquals("and the copy remembers that", "Grizzly Bears", copy.getLeftBattlefieldThisTurn().get(0).getName());
+        final List<String> differences = CopyEquivalence.diff(game, copy, copier);
+        AssertJUnit.assertTrue(describe(differences), differences.isEmpty());
+    }
 }

@@ -1059,6 +1059,19 @@ public class GameCopier {
                         }
                     }
                     final Card copy = CardCopyService.getLKICopy(base);
+                    // it left as a copy of another card (a Metamorph that was Cloud) and is its own card now: the copy effects
+                    // it had then are part of what it was
+                    if (!copy.getCloneStates().keySet().equals(lki.getCloneStates().keySet())) {
+                        copy.removeCloneStates();
+                        for (final Map.Entry<Long, CardCloneStates> e : lki.getCloneStates().entrySet()) {
+                            copy.addCloneState(e.getValue().copy(copy, true), e.getKey());
+                        }
+                    }
+                    // the last known information of a copy effect holds the copied characteristics in its own face, not as
+                    // copy states, so what it was is carried over face to face
+                    if (!lki.getName().equals(copy.getName())) {
+                        copy.getCurrentState().copyFrom(lki.getCurrentState(), true);
+                    }
                     final Player controller = lki.getController() == null ? null : playerMap.get(lki.getController());
                     if (controller != null && !controller.equals(copy.getController())) {
                         copy.setController(controller, copy.getGameTimestamp());
