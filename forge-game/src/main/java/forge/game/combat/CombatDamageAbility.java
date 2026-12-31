@@ -77,6 +77,11 @@ public class CombatDamageAbility extends Ability implements Cloneable {
     }
 
     @Override
+    public String yieldKey() {
+        return getHostCard().getName();
+    }
+
+    @Override
     public boolean canPlay() {
         return false;
     }

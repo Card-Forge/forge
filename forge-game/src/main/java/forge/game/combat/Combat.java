@@ -987,8 +987,8 @@ public class Combat {
         final Game game = playerWhoAttacks.getGame();
         CardDamageTable assigned = new CardDamageTable(damageMap.get());
         damageMap.get().clear();
-        // e.g. a blocked attacker whose blocker is gone, a 0-power creature
-        assigned.values().removeIf(dmg -> dmg <= 0);
+        // e.g. a blocked attacker whose blocker is gone, a 0-power creature, an attacked planeswalker that has left
+        assigned.cellSet().removeIf(cell -> cell.getValue() <= 0 || cell.getColumnKey() instanceof Card c && !c.isInPlay());
         if (assigned.isEmpty()) {
             return;
         }
