@@ -27,15 +27,7 @@ K:Haste
 Oracle:Haste
 ```
 
-Let's break our card down:
- - Name - The name as it appears on the card.
- - ManaCost - The card's cost with colorless mana first and spaces between different mana symbols.  
- - Types - The card's type and then any subtypes separated by spaces. 
- - PT - Power and Toughness, which is only used for Creatures (or some cards that turn into creatures like Vehicles)
- - K - A Keyword that gives our creature an ability. 
- - Oracle - The actual text that appears on that card. 
-
-For a reference of possible fields and their descriptions please see the [Card Scripting API](Card-scripting-API) document. Note that maintaining an up to date list of every ability of every Magic Card ever printed is not feasible. The API is meant to serve as a guide and includes most common used information. 
+For a reference of possible fields and their descriptions please see the [Card Scripting API](Card-scripting-API) document.
 
 3. Add Card to a Set
 
@@ -162,13 +154,13 @@ Simply save and rename the image to "Goblin Card Guide.fullborder.jpg" then over
 
 7. Next Steps
 
-You can check the [Abilities](AbilityFactory) and [Triggers](Triggers) documentation for more information on this topic. These documents are meant as a guide and are unlikely to contain information about every ability in the game.
+The sound system supports a special SVar (`SoundEffect:<file.mp3>`) to override what to play when this card is cast or enters the battlefield. If you instead want some official cards to have unique sounds giving the files the same name is enough.
 
 The simplest method for creating an effect on your card is to find another card that does the same thing and copying the ability. These can be found in your Forge folder:
 
 >./Forge/res/cardsfolder/cardsfolder.zip
 
-Unzipping this file will sllow you to search for any card in the containing subfolders. 
+Unzipping this file will allow you to search for any card in the containing subfolders. 
 
 # Custom mechanics
 We don't accept new mechanics from outside of official Cards into the main repository. This restriction is needed to keep the engine healthy.  

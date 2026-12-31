@@ -350,7 +350,8 @@ public final class StaticAbilityContinuous {
 
         if (layer == StaticAbilityLayer.ABILITIES) {
             if (params.containsKey("RemoveAllAbilities")) {
-                removeAbilities = e -> true;
+                // need to keep rules-based SA so play permissions can still apply
+                removeAbilities = e -> !(e instanceof SpellAbility sa) || (!sa.isLandAbility() && (!sa.isSpell() || sa.isBasicSpell()));
             } else if (params.containsKey("RemoveNonManaAbilities")) {
                 removeAbilities = Predicate.not(CardTraitBase::isManaAbility);
             }
