@@ -117,7 +117,8 @@ public class CombatDamageAbility extends Ability implements Cloneable {
     public boolean delays(final Trigger ending, final Object moved, final Runnable run) {
         final Card effect = ending.getHostCard();
         return assigned.containsRow(moved) && effect.isImmutable() && effect.getGame().getStack().getResolvingAbility() != this
-                && effect.getReplacementEffects().anyMatch(re -> re.getMode() == ReplacementType.DamageDone)
+                && effect.getReplacementEffects().anyMatch(re -> re.getMode() == ReplacementType.DamageDone
+                        && re.getParamOrDefault("ValidSource", "").matches(".*Is(Remembered|Imprinted).*"))
                 && afterDealt.add(run);
     }
 
