@@ -25,8 +25,8 @@ import forge.game.zone.ZoneType;
  * Opt-in micro benchmark of what making the copy of a game costs, which is what every FlatMC rollout pays first (and what a
  * phone pays most dearly). It does nothing unless {@code -Dflatmc.copybench=true} is set.
  * <p>
- * It builds a synthetic board for a number of players and a size (the scale: every player has 84 cards at scale 1, 168 at 2,
- * 336 at 4, in all their zones, and three spells are on the stack), copies it many times and prints the {@code FLATMC-COPY} line of {@link FlatMonteCarloStats}: the time of a copy
+ * It builds a synthetic board for a number of players and a size (the scale: every player has 84 cards at scale 1, 161 at 2,
+ * 315 at 4 (the hand stays at seven), in all their zones, and three spells are on the stack), copies it many times and prints the {@code FLATMC-COPY} line of {@link FlatMonteCarloStats}: the time of a copy
  * (average and percentiles), the cards copied, microseconds per card and the share of the time that went into copying the
  * cards. The same line ends the A/B benchmark's summary, there for the copies of real games.
  *

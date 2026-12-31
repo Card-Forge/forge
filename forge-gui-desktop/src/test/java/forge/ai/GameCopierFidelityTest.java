@@ -1085,6 +1085,31 @@ public class GameCopierFidelityTest extends AITest {
     }
 
     @Test
+    public void aSpellPaidWithWhenSpentManaDoesNotSetUpAnotherTriggerInTheCopy() {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        final Card orb = addCard("Jade Orb of Dragonkind", ai);
+        final Card spell = addCardToZone("Divination", ai, ZoneType.Hand);
+        final SpellAbility sa = spell.getFirstSpellAbility();
+        sa.setActivatingPlayer(ai);
+        sa.getPayingMana().add(new forge.game.mana.Mana(forge.card.MagicColor.GREEN, orb, orb.getManaAbilities().get(0).getManaPart(), ai));
+        orb.getManaAbilities().get(0).setActivatingPlayer(ai);
+        final Card onStack = game.getAction().moveToStack(spell, sa);
+        sa.setHostCard(onStack);
+        // adding the spell applies what its mana does, as when it was cast: the trigger that waits for a Dragon spell
+        game.getStack().add(sa);
+        AssertJUnit.assertEquals("setup: the game has the one trigger", 1, game.getTriggerHandler().getPendingDelayedTriggers().size());
+
+        final GameCopier copier = new GameCopier(game).withStack(true);
+        final Game copy = copier.makeCopy();
+        AssertJUnit.assertEquals("the copy has the same one, not two", 1, copy.getTriggerHandler().getPendingDelayedTriggers().size());
+        final forge.game.trigger.Trigger trigger = copy.getTriggerHandler().getPendingDelayedTriggers().get(0);
+        AssertJUnit.assertSame("set up by the copy's player", copy.getPlayers().get(1), trigger.getSpawningAbility().getActivatingPlayer());
+        final List<String> differences = CopyEquivalence.diff(game, copy, copier);
+        AssertJUnit.assertTrue("the copy differs:\n" + describe(differences), differences.isEmpty());
+    }
+
+    @Test
     public void aSkipPhaseEffectEndsWithTheTurnInTheCopy() {
         final Game game = initAndCreateGame();
         final Player ai = game.getPlayers().get(1);

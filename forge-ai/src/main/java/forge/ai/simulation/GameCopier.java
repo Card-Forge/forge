@@ -160,6 +160,7 @@ public class GameCopier {
 
     private Game makeCopyUntimed(PhaseType advanceToPhase, Player aiPlayer) {
         issues.clear();
+        stackDetached.clear();
         if (origGame.EXPERIMENTAL_RESTORE_SNAPSHOT) {
             // How do we advance to phase when using restores?
             return snapshot.makeCopy();
@@ -227,8 +228,11 @@ public class GameCopier {
         for (Player p : newGame.getPlayers()) {
             ((PlayerZoneBattlefield) p.getZone(ZoneType.Battlefield)).setTriggers(false);
         }
-
+        final long stateStart = TIME_COPIES ? System.nanoTime() : 0;
         copyGameState(newGame, aiPlayer);
+        if (TIME_COPIES) {
+            copyStateNanos = System.nanoTime() - stateStart;
+        }
         final IEntityMap lenient = lenientMap(newGame);
 
         for (Player origPlayer : origGame.getPlayers()) {
@@ -267,7 +271,13 @@ public class GameCopier {
                         if (o instanceof Card) {
                             final Card counterpart = counterpartById((Card) o);
                             if (counterpart == null) {
-                                issue("unmapped-remembered", String.valueOf(o));
+                                // a card the game no longer has (a token that ceased to exist, which still names a zone): what
+                                // it was stands in for it, as for the cards a stack entry names
+                                try {
+                                    c.addRemembered(mapOrDetach((Card) o, gameObjectMap, newGame));
+                                } catch (final RuntimeException e) {
+                                    issue("unmapped-remembered", o + ": " + e);
+                                }
                             } else {
                                 c.addRemembered(counterpart);
                             }
@@ -322,8 +332,7 @@ public class GameCopier {
             newGame.getPhaseHandler().setCombat(new Combat(origPhaseHandler.getCombat(), gameObjectMap));
         }
 
-        // the cards that stack entries and delayed triggers need and the game no longer has are copied once, for both
-        stackDetached.clear();
+        // the cards that remembering cards, stack entries and delayed triggers need and the game no longer has are copied once
         copyDelayedTriggers(origGame, newGame, gameObjectMap);
 
         if (copyStack) {
@@ -390,12 +399,21 @@ public class GameCopier {
             }
             copy.setTriggerRemembered(remembered);
             final Player activator = spawning.getActivatingPlayer() == null ? null : map.map(spawning.getActivatingPlayer());
+            if (spawning.getActivatingPlayer() != null && (activator == null || !newGame.getPlayers().contains(activator))) {
+                // a copy would keep the player of the other game, and the trigger's controller is the player who spawned it
+                return failTrigger("the player who set it up is not in the copy: " + spawning.getActivatingPlayer());
+            }
             final SpellAbility newSpawning = spawning.copy(newHost, activator, true);
+            newSpawning.setActivatingPlayer(activator);
             copy.setSpawningAbility(newSpawning);
             final SpellAbility overriding = copy.getOverridingAbility();
             if (overriding != null) {
                 final Player overridingActivator = orig.getOverridingAbility().getActivatingPlayer();
-                overriding.setActivatingPlayer(overridingActivator == null ? null : map.map(overridingActivator));
+                final Player mappedOverriding = overridingActivator == null ? null : map.map(overridingActivator);
+                if (overridingActivator != null && (mappedOverriding == null || !newGame.getPlayers().contains(mappedOverriding))) {
+                    return failTrigger("the player of its ability is not in the copy: " + overridingActivator);
+                }
+                overriding.setActivatingPlayer(mappedOverriding);
             }
             return copy;
         } catch (final RuntimeException e) {
@@ -481,7 +499,6 @@ public class GameCopier {
                 if (origSa.getXManaCostPaid() != null) {
                     newSa.setXManaCostPaid(origSa.getXManaCostPaid());
                 }
-                copyPayingMana(origSa, newSa, newGame);
                 try {
                     SpellAbilityChoiceCopier.copyTargets(origSa, newSa, map::map);
                 } catch (final RuntimeException e) {
@@ -500,6 +517,9 @@ public class GameCopier {
                 if (countsAsActivated) {
                     newSa.setCopied(false);
                 }
+                // after it is on the stack: adding a spell applies what the mana that paid for it does (a "when this mana is
+                // spent" trigger, counters), which the copy already has, as the game applied it once when it was cast
+                copyPayingMana(origSa, newSa, newGame);
                 stackMap.put(origSa, newSa);
             }
         } 
@@ -1750,15 +1770,24 @@ public class GameCopier {
         // (a charm too: its chosen modes are chained to the one found, copyChosenModes)
         if (sa.isSpell()) {
             SpellAbility only = null;
+            boolean several = false;
+            SpellAbility sameKind = null;
+            boolean severalOfKind = false;
             for (SpellAbility cardSa : c.getAllSpellAbilities()) {
                 if (cardSa.isSpell() && cardSa.getApi() == sa.getApi()) {
-                    if (only != null) {
-                        return null;
-                    }
+                    several |= only != null;
                     only = cardSa;
+                    // the spell of the card itself has no keyword, one a keyword gives (an Overload) has: told apart by that
+                    if ((cardSa.getKeyword() == null) == (sa.getKeyword() == null)) {
+                        severalOfKind |= sameKind != null;
+                        sameKind = cardSa;
+                    }
                 }
             }
-            return only;
+            if (!several) {
+                return only;
+            }
+            return severalOfKind ? null : sameKind;
         }
         return null;
     }
