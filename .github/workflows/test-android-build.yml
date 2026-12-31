@@ -55,3 +55,7 @@ jobs:
           export DISPLAY=":1"
           Xvfb :1 -screen 0 800x600x8 &
           mvn -U -B -P android-test-build verify -e -T 1C -Dandroid.sdk.path=$ANDROID_SDK_ROOT -Dandroid.buildToolsVersion=36.0.0 -Dmaven.test.skip=true
+
+      - name: Check debug APK was built
+        run: |
+          ls -lh forge-gui-android/target/*debugSigned*.apk
