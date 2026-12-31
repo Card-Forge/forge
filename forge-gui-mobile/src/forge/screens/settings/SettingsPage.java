@@ -581,16 +581,7 @@ public class SettingsPage extends TabPage<SettingsScreen> {
                 @Override
                 public void select() {
                     super.select();
-                    FOptionPane.showConfirmDialog(
-                        Forge.getLocalizer().getMessage("lblRestartForgeDescription"),
-                        Forge.getLocalizer().getMessage("lblRestartForge"),
-                        Forge.getLocalizer().getMessage("lblRestart"),
-                        Forge.getLocalizer().getMessage("lblLater"), result -> {
-                            if (result) {
-                                Forge.restart(true);
-                            }
-                        }
-                    );
+                    StaticData.instance().setAllowCustomCardsInDecksConformance(FModel.getPreferences().getPrefBoolean(FPref.ALLOW_CUSTOM_CARDS_IN_DECKS_CONFORMANCE));
                }
             }, 3);
         lstSettings.addItem(new BooleanSetting(FPref.UI_ENABLE_DISPOSE_TEXTURES,
