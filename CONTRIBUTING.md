@@ -38,8 +38,8 @@ Add `-DskipTests` for a faster build. The [IntelliJ setup guide](https://github.
 
 Install these through the Android SDK Manager (in IntelliJ: Tools > Android > Android SDK Manager):
 
-- Android SDK Build-tools 35.0.0
-- Android 15 (API 35) SDK Platform
+- Android SDK Build-tools 36.0.0
+- Android 16 (API 36) SDK Platform
 
 Proguard 7.6.0 is included under `forge-gui-android/tools` (`proguard.jar`). It supports up to Java 23.
 

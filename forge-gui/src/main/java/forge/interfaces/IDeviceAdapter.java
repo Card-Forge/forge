@@ -60,6 +60,10 @@ public interface IDeviceAdapter {
     default void setMouseConfined(boolean confined) {
     }
 
+    // whether a fullscreen window minimizes when it loses focus (desktop only)
+    default void setAutoIconify(boolean autoIconify) {
+    }
+
     /** The font families installed on the device, each with its font file. Empty where none can be offered. */
     default Map<String, String> getSystemFonts() {
         return Collections.emptyMap();
