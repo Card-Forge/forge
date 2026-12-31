@@ -2077,7 +2077,9 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
 
     @Override
     public void notifyOfValue(final SpellAbility sa, final GameObject realtedTarget, final String value) {
-        getGame().getUndoManager().barrier("Information revealed");
+        if (sa == null || !sa.getRootAbility().isManaAbility()) {
+            getGame().getUndoManager().barrier("Information revealed");
+        }
         yieldController.maybeInterruptOnReveal();
         final IGuiGame gui = getGui();
         final boolean planarRoll = sa != null && sa.getApi() == ApiType.RollPlanarDice;
