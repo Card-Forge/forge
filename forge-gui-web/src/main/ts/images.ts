@@ -107,6 +107,8 @@ export function hideOnError(img: HTMLImageElement): void {
 export const hideBroken = (e: Event): void => {
   const img = e.currentTarget as HTMLImageElement;
   img.hidden = true;
+  // A browser never loads a hidden picture that is lazy
+  img.loading = 'eager';
   // The picture can arrive later under a new address
   img.addEventListener('load', () => { img.hidden = false; }, { once: true });
 };

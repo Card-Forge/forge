@@ -5,6 +5,7 @@ import { createModel, applyState, cardMenu, concedingEndsGame, isLocal, oldestRe
 // The campaigns and their modes. A build without a mode removes its line
 import './campaign/register';
 import './planarconquest/register';
+import './quest/register';
 import './rogue/register';
 import { campaigns } from './campaigns';
 import { asked, createActions, type Actions } from './actions';
@@ -243,7 +244,7 @@ function runKey(command: KeyCommand): void {
     case 'back': if (!ui.volumeOpen && !covered()) goBack(); break;
     case 'continueScene': if (!covered()) pressScene(null); break;
     case 'editorUndo': actions.editorUndo(); break;
-    case 'declineHostChoice': if (model.hostChoice) actions.answerHostChoice(model.hostChoice.id, []); break;
+    case 'declineHostChoice': if (model.hostChoice && (model.hostChoice.kind === 'confirm' || model.hostChoice.min === 0)) actions.answerHostChoice(model.hostChoice.id, []); break;
     case 'ok': pressPromptButton('ok'); actions.ok(); break;
     case 'cancel': {
       pressPromptButton('cancel');

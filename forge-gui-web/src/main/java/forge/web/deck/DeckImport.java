@@ -52,7 +52,7 @@ public final class DeckImport {
         return read(text, check, null);
     }
 
-    /** With a collection, a card that is not owned is a problem, and only the main deck is imported, because a collection's deck changes nowhere else. */
+    /** With a collection, a card that is not owned is a problem, and one whose decks change only in the main deck imports only that. */
     public static Read read(final String text, final LegalityScope check, final DeckEditor.Collection collection) {
         final Set<String> owned = new HashSet<>();
         if (collection != null) {
@@ -147,7 +147,7 @@ public final class DeckImport {
                     }
                 }
             }
-            if (collection != null && to != DeckSection.Main) {
+            if (collection != null && collection.mainOnly() && to != DeckSection.Main) {
                 kinds[i] = ImportLineKind.ignored;
                 continue;
             }

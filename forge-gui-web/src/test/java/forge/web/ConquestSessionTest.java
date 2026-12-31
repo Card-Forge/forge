@@ -1,7 +1,5 @@
 package forge.web;
 
-import com.google.gson.JsonArray;
-import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import forge.deck.Deck;
 import forge.game.Game;
@@ -96,16 +94,6 @@ public class ConquestSessionTest extends WebHubTest {
         return host;
     }
 
-    /** The amount the bar shows for the balance with this icon. */
-    private static int balance(final JsonObject bar, final String icon) {
-        for (final JsonElement b : bar.getAsJsonArray("balances")) {
-            if (icon.equals(b.getAsJsonObject().get("icon").getAsString())) {
-                return b.getAsJsonObject().get("amount").getAsInt();
-            }
-        }
-        throw new AssertionError("The bar has no balance of " + icon);
-    }
-
     // Fails if Battle starts a match with a deck Conquest does not allow
     @Test(timeOut = 120_000)
     public void anIllegalDeckDoesNotBattle() throws Exception {
@@ -177,7 +165,8 @@ public class ConquestSessionTest extends WebHubTest {
         host.forget();
         sessions.onMessage(reloaded, TestBrowser.action("leave"));
         final JsonObject reward = reloaded.awaitMatching("reward", r -> true, "the reward was not sent with the map");
-        Assert.assertEquals(reward.getAsJsonArray("steps").size(), 3);
+        Assert.assertEquals(reward.getAsJsonArray("steps").asList().stream().map(s -> str(s.getAsJsonObject(), "kind") + " " + s.getAsJsonObject().get("amount")).toList(),
+                List.of("WHEEL " + emblems, "AMOUNT " + wheelShards), "the first conquest's emblems are not shown with the wheel");
 
         final TestBrowser again = connect("host");
         final JsonObject resent = again.awaitMatching("reward", r -> true, "a reload lost the reward");
@@ -232,42 +221,10 @@ public class ConquestSessionTest extends WebHubTest {
         Assert.assertFalse(names.contains(halfRead), "a save with no planes is listed");
     }
 
-    private TestBrowser editor;
-
     // The session lives longer than a test. Without this, the next test's browser would see an open editor or a removed conquest
     @AfterMethod(alwaysRun = true)
     public void leaveTheConquest() throws InterruptedException {
-        if (editor != null) {
-            sessions.onMessage(editor, TestBrowser.action("editorClose"));
-            editor = null;
-        }
-        // After a reconnect two browsers have held the host's seat. Only the later one's messages are handled
-        TestBrowser host = null;
-        for (final TestBrowser browser : browsers) {
-            if (browser.hello != null && browser.hello.get("host").getAsBoolean()) {
-                host = browser;
-            }
-        }
-        if (host == null) {
-            return;
-        }
-        if ("playing".equals(host.hello.get("screen").getAsString())) {
-            send(host, TestBrowser.action("leave"));
-            if (host.awaitMatching("hello", h -> !"playing".equals(h.get("screen").getAsString())) == null) {
-                return;
-            }
-        }
-        if (str(host.hello, "campaignSave") != null) {
-            send(host, TestBrowser.action("campaignLeave"));
-            // The shelf reads every save when it opens. The cleanup must not remove a save during that read
-            if (host.awaitMatching("conquestSaves", saves -> true) == null) {
-                return;
-            }
-        }
-        if ("planarconquest".equals(str(host.hello, "campaign"))) {
-            send(host, TestBrowser.action("campaignLeave"));
-            host.awaitMatching("hello", h -> !"planarconquest".equals(str(h, "campaign")));
-        }
+        leaveCampaign("planarconquest", "conquestSaves");
     }
 
     /** Opens the selected commander's deck in the editor and returns the editor's state. */
@@ -413,14 +370,6 @@ public class ConquestSessionTest extends WebHubTest {
         Assert.assertEquals(stored.getMain().countByName("Forest"), forests + 5);
     }
 
-    private static JsonObject exile(final PaperCard card, final boolean retrieve) {
-        final JsonObject m = message("trade", "source", retrieve ? "exile" : "collection");
-        final JsonArray keys = new JsonArray();
-        keys.add(card.getImageKey(false));
-        m.add("keys", keys);
-        return m;
-    }
-
     // Fails if a session's campaign thread stays alive after its work. Every session that ever used one would then keep a thread
     @Test(timeOut = 120_000)
     public void campaignWorkLeavesNoThreadBehind() throws Exception {
@@ -444,16 +393,8 @@ public class ConquestSessionTest extends WebHubTest {
         Assert.assertTrue(types.indexOf("catalogue") < types.indexOf("trading"), "the later message was answered first: " + types);
     }
 
-    /** Connects the host and opens the list of saved conquests, whatever state the last test left the session in. */
     private TestBrowser onTheShelf() throws InterruptedException {
-        final TestBrowser host = connect("host");
-        sessions.onMessage(host, TestBrowser.action("claimHost"));
-        host.awaitMatching("hello", h -> h.get("host").getAsBoolean(), "the host's seat was not given");
-        sessions.onMessage(host, message("setName", "name", "Host"));
-        send(host, message("campaignOpen", "mode", "planarconquest"));
-        host.awaitMatching("hello", h -> "planarconquest".equals(str(h, "campaign")) && str(h, "campaignSave") == null, "the shelf did not open");
-        host.awaitMatching("conquestSaves", s -> true, "the conquests were not listed");
-        return host;
+        return onTheShelf("planarconquest", "conquestSaves");
     }
 
     // Fails if a plane can be unlocked without the emblems or entered while locked, an unlock does not charge exactly once, or going back costs anything

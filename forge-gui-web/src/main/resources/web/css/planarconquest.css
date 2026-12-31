@@ -1,10 +1,8 @@
 /* Planar Conquest. The bar, side panel and reveal reuse the campaign styles in campaign.css, and the shelves the Limited shelf (limited.css). */
 
-.cq-save .ev-line .camp-coin { margin-left: 6px; }
-
 .cq-reward-line { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 
-.cq-stage { position: relative; min-width: 0; overflow: hidden; display: flex; flex-direction: column; background: radial-gradient(100% 80% at 50% 40%, #131a26 0%, #080b11 100%); }
+.cq-stage { position: relative; min-width: 0; overflow: hidden; display: flex; flex-direction: column; background: var(--camp-stage); }
 .cq-map-head { display: flex; align-items: baseline; gap: 14px; padding: 18px 28px 12px; }
 .cq-map-head h2 { margin: 0; font-size: 22px; font-family: Georgia, "Times New Roman", serif; letter-spacing: .02em; }
 .cq-map-head .muted { font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -119,16 +117,12 @@ html[data-motion="reduced"] .cq-trail-in.moving * { transition: none; }
 .cq-sec-row b { display: block; font-size: 14px; line-height: 1.3; }
 .cq-sec-row p { margin: 2px 0 0; font-size: 12.5px; color: var(--muted); line-height: 1.45; }
 .cq-sec-tag { margin-left: 6px; font-size: 10.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--accent-2); }
-/* The chat dock covers the bottom of the page, so the panel stops above it */
 
 .cq-save { grid-template-rows: auto auto 1fr auto; }
-.cq-save.current { border-color: color-mix(in srgb, var(--accent-2) 60%, #000); }
 .cq-save-art { position: relative; height: 92px; border-radius: 11px 11px 0 0; background: #111 center 30% / cover; }
 .cq-save-art::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(180deg, transparent 35%, var(--surface) 100%); }
 .cq-medal { position: absolute; right: 14px; top: 18px; z-index: 1; width: 46px; height: 46px; border-radius: 50%; object-fit: cover; object-position: 50% 18%; border: 2px solid var(--accent-2); box-shadow: 0 0 0 3px #0b0e14, 0 6px 14px #000a; background: var(--surface-2); }
 .cq-save .ev-top { padding-top: 6px; }
-.cq-save .ev-line .sp { flex: 1; }
-.cq-save .pct { font-variant-numeric: tabular-nums; color: var(--text); }
 
 /* Starting a conquest. Planes are tiles, and commanders and planeswalkers are rows. The ticket shows a picture. */
 .cq-plane-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: max-content; gap: 8px; max-height: 372px; overflow-y: auto; padding: 2px; }
@@ -150,7 +144,6 @@ html[data-motion="reduced"] .cq-trail-in.moving * { transition: none; }
 .cq-pick-row b { font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cq-pick-row:hover, .cq-pick-row:focus-visible { border-color: var(--accent-2); background: var(--accent-soft); }
 .cq-pick-row:hover b { color: var(--accent-2); }
-.cq-ticket-art { margin: 0 18px 10px; height: 120px; border-radius: 9px; border: 1px solid var(--line); background: #111 center 35% / cover; }
 .cq-ticket-cards { margin: 0 18px 10px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .cq-ticket-cards .camp-pic { position: relative; aspect-ratio: 63 / 88; border-radius: 6px; background: var(--surface-2); overflow: hidden; }
 .cq-ticket-cards .camp-pic .nm { position: absolute; left: 8px; right: 8px; top: 8px; font-size: 11.5px; color: var(--muted); }
@@ -229,15 +222,76 @@ html[data-motion="reduced"] .cq-ae-card * { animation: none; }
 .cq-plane-art::before { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 35%, var(--surface) 100%); }
 .cq-plane-art h3 { position: relative; margin: 0; font: 700 26px/1.1 Georgia, "Times New Roman", serif; text-shadow: 0 2px 8px #000; }
 
-/* The setup ticket's buttons and the Random roll (planarconquest/new.tsx) */
-.ticket-foot .ticket-prefs { justify-self: center; display: flex; align-items: center; gap: 6px; background: none; border-color: transparent; color: var(--muted); font-size: 12.5px; }
-.ticket-foot .ticket-prefs:hover { color: var(--text); background: var(--surface-2); }
-.ticket-foot .ticket-prefs svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-/* Random is a question mark on a faint crosshatch until it rolls. A rolled face's art covers the hatch (useRoll) */
-.roll-mark { position: relative; overflow: hidden; display: grid; place-items: center; font: normal 700 26px/1 Georgia, "Times New Roman", serif; color: var(--text);
-  text-shadow: 0 1px 6px #000; background-color: var(--surface-3); background-image: var(--hatch);
-  --hatch: repeating-linear-gradient(45deg, #ffffff10 0 1px, transparent 1px 7px), repeating-linear-gradient(-45deg, #ffffff10 0 1px, transparent 1px 7px); }
-.tile-choice .roll-mark { flex: none; width: 22px; height: 22px; border-radius: 4px; font-size: 15px; }
-/* Each face fades in over the one before */
-.roll-face { position: absolute; inset: 0; background-position: inherit; background-size: cover; animation: roll-face .12s ease-out both; }
-@keyframes roll-face { from { opacity: 0; } }
+/* The Chaos Wheel is drawn as a dial of engraved brass around dark glass. When the spin stops, the flare behind the result pulses slowly. */
+.cq-wheel-stop { display: grid; justify-items: center; gap: 18px; }
+.cq-wheel-first { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--gold-hi); }
+.cq-wheel-first img { width: 22px; height: 22px; }
+.cq-wheel-host { --d: min(440px, 56vh); padding: 40px 36px 32px; }
+.cq-dl { position: relative; width: var(--d); height: var(--d); }
+.cq-dl-glow { position: absolute; inset: -22%; border-radius: 50%; pointer-events: none; background: radial-gradient(circle, #7a5cff33 38%, #3bd0e014 56%, transparent 70%); animation: camp-breathe 5s ease-in-out infinite; }
+.cq-dl-rim { position: absolute; inset: -26px; border-radius: 50%;
+  background: conic-gradient(from 30deg, #4a380f, #d9b85c 10%, #8a6a1e 22%, #3d2e0c 38%, #c9a544 52%, #6f5416 66%, #e8cd7d 78%, #5a4412 90%, #4a380f);
+  box-shadow: 0 0 0 1px #000, 0 24px 60px #000c; }
+.cq-dl-rim::before { content: ''; position: absolute; inset: 3px; border-radius: 50%; background: repeating-conic-gradient(from -.25deg, #0b0e14cc 0 .5deg, transparent .5deg 5deg);
+  -webkit-mask: radial-gradient(circle, transparent calc(50% - 12px), #000 calc(50% - 11px)); mask: radial-gradient(circle, transparent calc(50% - 12px), #000 calc(50% - 11px)); }
+.cq-dl-rim::after { content: ''; position: absolute; inset: 21px; border-radius: 50%; background: #05070b; box-shadow: inset 0 0 0 1px #000, 0 0 0 1px #2a2008; }
+.cq-dl-spin { position: absolute; inset: 0; border-radius: 50%; }
+.cq-dl-disc { position: absolute; inset: 0; border-radius: 50%; box-shadow: inset 0 0 0 1px #c9a54466, inset 0 0 50px #000; }
+.cq-dl-disc::before { content: ''; position: absolute; inset: 0; border-radius: 50%; background: repeating-conic-gradient(from -22.7deg, #c9a544aa 0 .4deg, transparent .4deg 45deg); }
+.cq-dl-disc::after { content: ''; position: absolute; inset: 0; border-radius: 50%;
+  background: radial-gradient(circle at 32% 22%, #ffffff14 0, transparent 40%), radial-gradient(circle, transparent 0 27%, #c9a54433 27.4% 27.8%, transparent 28.2% 62%, #00000066 100%); }
+/* Each wedge's icon and label scale with the dial and sit in from its edge. The label's letters follow the dial's curve (wheel.ts) */
+.cq-dl-wedge { position: absolute; left: 50%; top: 0; width: 34%; margin-left: -17%; height: 50%; transform-origin: 50% 100%; display: grid; justify-items: center; align-content: start; padding-top: calc(var(--d) * .075);
+  font: 600 calc(var(--d) * .025)/1.15 Georgia, "Times New Roman", serif; letter-spacing: .14em; text-transform: uppercase; color: #dfe5ee; text-align: center; transition: opacity .8s .15s; }
+.cq-dl-face { display: grid; justify-items: center; }
+.cq-dl-word { position: absolute; inset: 0; pointer-events: none; }
+.cq-dl-word span { position: absolute; display: grid; place-items: center; text-align: center; white-space: pre; letter-spacing: 0; }
+.cq-dl-ic { height: calc(var(--d) * .072); display: flex; align-items: center; gap: 3px; color: #e6cf8e; }
+.cq-dl-ic svg { height: calc(var(--d) * .062); width: auto; }
+.cq-dl-ic img { height: calc(var(--d) * .062); width: calc(var(--d) * .062); }
+.cq-dl-hub { position: absolute; inset: 41%; z-index: 2; border-radius: 50%; display: grid; place-items: center; color: #e6cf8e; transition: color 1s;
+  background: radial-gradient(circle at 35% 28%, #2a3142, #0b0e14 70%); box-shadow: 0 0 0 1.5px #c9a544, 0 0 0 5px #0b0e14, 0 0 0 6px #6f5416, 0 8px 18px #000c; }
+.cq-dl-hub svg { width: 52%; height: 52%; stroke-width: 3; }
+/* Brass pegs on the rim at each wedge edge. The needle drags on each one as it passes, and the shadow deepens while the dial turns */
+.cq-dl-pegs { position: absolute; inset: -10px; border-radius: 50%; z-index: 3; pointer-events: none; }
+.cq-dl-pegs i { position: absolute; left: 50%; top: 0; width: 7px; height: 7px; margin-left: -3.5px; border-radius: 50%; transform-origin: 3.5px calc(var(--d) / 2 + 10px);
+  background: radial-gradient(circle at 35% 30%, var(--gold-hi), #8a6a1e); box-shadow: 0 1px 2px #000; }
+.cq-dl.spinning .cq-dl-rim { box-shadow: 0 0 0 1px #000, 0 34px 80px #000f; }
+.cq-dl-needle { position: absolute; left: 50%; top: -30px; width: 16px; height: 46px; margin-left: -8px; z-index: 4; transform-origin: 50% 8px; clip-path: polygon(50% 100%, 0 18%, 50% 0, 100% 18%);
+  background: linear-gradient(90deg, #7a5a16, #fbe9bd 48%, #c9a544 60%, #5a4412); filter: drop-shadow(0 3px 4px #000c); }
+.cq-dl-needle.drag { animation: cq-drag .22s cubic-bezier(.3,.6,.4,1); }
+@keyframes cq-drag { 35% { transform: rotate(-9deg); } }
+/* When the dial stops, a faint shimmer of aether rolls out from the hub to the rim. Then a violet light fills the wedge under the needle and stays, the hub's mark turns violet, and the other wedges fade */
+.cq-dl-wave { position: absolute; inset: -14%; z-index: 3; border-radius: 50%; pointer-events: none; opacity: 0; scale: .12; mix-blend-mode: screen;
+  background: radial-gradient(circle, transparent 60%, #9a85ff00 63%, #b8a8ff59 66%, #9a85ff00 69%, transparent 72%); filter: blur(1px); }
+.cq-dl.done .cq-dl-wave { animation: cq-wave 1.6s cubic-bezier(.25,.6,.3,1) forwards; }
+@keyframes cq-wave { 0% { opacity: 0; scale: .12; } 20% { opacity: .9; } 100% { opacity: 0; scale: 1.02; } }
+.cq-dl-flare { position: absolute; inset: 0; z-index: 1; border-radius: 50%; pointer-events: none; opacity: 0; mask: conic-gradient(from -22.5deg, #000 0 45deg, transparent 0);
+  background: radial-gradient(circle closest-side, #7a5cff70, #7a5cff40 65%, #7a5cff2e); }
+.cq-dl.done .cq-dl-flare { animation: cq-vein 1.2s .25s ease-out forwards; }
+@keyframes cq-vein { 0% { opacity: 0; scale: .15; } 50% { opacity: 1; } 100% { opacity: .9; scale: 1; } }
+.cq-dl.done .cq-dl-hub { color: #b8a8ff; }
+.cq-dl.done .cq-dl-wedge:not(.hit) { opacity: .5; }
+.cq-wheel-name { margin: -6px 0 0; min-height: 1.2em; font: 400 26px/1.2 Georgia, "Times New Roman", serif; letter-spacing: .22em; text-transform: uppercase; color: #e9e2ff; text-shadow: 0 0 22px #7a5cff77; }
+.cq-wheel-name:not(:empty) { animation: cq-wheel-name-in .9s .3s ease-out both; }
+@keyframes cq-wheel-name-in { from { opacity: 0; letter-spacing: .45em; } }
+html[data-motion="reduced"] :is(.cq-dl-needle.drag, .cq-dl.done .cq-dl-wave, .cq-wheel-name) { animation: none; }
+html[data-motion="reduced"] .cq-dl.done .cq-dl-flare { animation: none; opacity: .9; }
+/* The wheel arrives in steps: the screen darkens, light gathers, the dial rises and turns into place, a glint runs round its rim, then the button comes in */
+.backdrop.camp-reveal:has(> .cq-wheel-stop) { animation-duration: .4s; }
+.cq-wheel-stop .cq-dl { animation: cq-wheel-in .9s .4s cubic-bezier(.25,.6,.3,1) both; }
+@keyframes cq-wheel-in { from { opacity: 0; transform: translateY(18px) scale(.94) rotate(-24deg); filter: blur(3px); } }
+.cq-wheel-stop .cq-dl-glow { animation: cq-glow-in 1.15s .15s ease-out both, camp-breathe 5s 1.3s ease-in-out infinite; }
+@keyframes cq-glow-in { from { opacity: 0; transform: scale(.6); } }
+.cq-wheel-stop .cq-dl::after { content: ''; position: absolute; inset: -26px; border-radius: 50%; pointer-events: none; opacity: 0;
+  background: conic-gradient(transparent 0deg, #fff6d8cc 8deg, transparent 22deg); mask: radial-gradient(circle, transparent calc(50% - 13px), #000 calc(50% - 12px));
+  animation: cq-glint .8s 1.3s ease-in-out; }
+@keyframes cq-glint { from { opacity: 0; transform: rotate(-60deg); } 20% { opacity: .5; } to { opacity: 0; transform: rotate(300deg); } }
+.cq-wheel-stop > :is(.cq-wheel-first, .camp-reveal-foot) { animation: cq-rise-in .35s 1.4s ease-out both; }
+@keyframes cq-rise-in { from { opacity: 0; transform: translateY(8px); } }
+html[data-motion="reduced"] .cq-wheel-stop :is(.cq-dl, .cq-dl-glow, .cq-wheel-first, .camp-reveal-foot) { animation: none; }
+html[data-motion="reduced"] .cq-wheel-stop .cq-dl::after { display: none; }
+
+.cq-dup-line { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); }
+.cq-dup-line img { width: 18px; height: 18px; }
+.cq-dup-line b { color: var(--gold); font-size: 15px; }

@@ -21,6 +21,7 @@ import { make, reducedMotion } from '../dom';
 import { isPortrait } from '../form';
 import { setting } from '../settings';
 import { Backdrop, Confirm, Dropdown } from '../dialog';
+import { campaigns } from '../campaigns';
 import { Select } from '../select';
 import { playPackIntro } from './packintro';
 
@@ -110,6 +111,7 @@ export function Drafting({ model, actions }: { model: Model; actions: Actions })
   const [picksOpen, setPicksOpen] = useState(false);
   // An online draft belongs to the table and continues without this browser. So leaving only goes back to the table
   const online = model.screen === 'setup';
+  const owned = campaigns()?.draft(model) ?? null;
   const faces = state ? seatFaces(model, state.seats) : [];
   return (
     <div class="drafting-page">
@@ -132,9 +134,9 @@ export function Drafting({ model, actions }: { model: Model; actions: Actions })
         </div>
       )}
       {picksOpen && isPortrait() && <div class="picks-scrim" onClick={() => setPicksOpen(false)} />}
-      {state?.done && <SaveDraft model={model} state={state} actions={actions} />}
+      {state?.done && (owned ? <owned.Done state={state} actions={actions} /> : <SaveDraft model={model} state={state} actions={actions} />)}
       {leaving && <Confirm title={t('lblWebDraftLeaveTheDraftQ')} label={t('lblLeaveDraft')}
-        text={t('lblWebDraftPicksNotSaved')}
+        text={t(owned?.leaveText ?? 'lblWebDraftPicksNotSaved')}
         back={() => setLeaving(false)} backLabel={t('lblWebDraftKeepDrafting')} go={() => actions.draftDiscard()} goLabel={t('lblLeave')} danger />}
     </div>
   );

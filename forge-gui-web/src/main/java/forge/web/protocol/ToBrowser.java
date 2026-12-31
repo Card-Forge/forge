@@ -249,13 +249,14 @@ public final class ToBrowser {
      * inBrowser says the deck is saved in a guest's browser, not in the host's decks. copyOf names a read-only deck that the first change will copy.
      * commanderZone says the format has a commander. anyPartner says any card may join the commander, as deck legality is off. copyLimit is the most copies allowed of a card other than a basic land, or null for no limit.
      * fixed says a collection, a game mode or a tournament owns the deck, so its name and check cannot change and it cannot be deleted.
+     * mainOnly says only the main deck can change.
      */
     public record EditorState(String name, String check, GameType format, @Nullable String cardPool, boolean unrestricted,
             boolean inBrowser, @Nullable String copyOf, List<EditorCard> commanders, boolean commanderZone, boolean commanderWanted, boolean anyPartner,
             @Nullable Integer copyLimit, String identity,
             List<EditorGroup> main, List<EditorCard> sideboard, List<EditorLand> lands, DeckStats stats,
             @Nullable String verdict, boolean canUndo, @Nullable String landed,
-            boolean limited, @Nullable String landSet, List<Edition> landSets, @Nullable String collection, boolean fixed,
+            boolean limited, @Nullable String landSet, List<Edition> landSets, @Nullable String collection, boolean fixed, boolean mainOnly,
             List<EditorSection> sections, @Nullable EditorRemovals removals, List<FormatCheck> formats) {
     }
 
@@ -326,12 +327,14 @@ public final class ToBrowser {
     }
 
     /**
-     * In a collection, value is what exiling or retrieving the card is worth. problem is why it can't be exiled.
+     * In a collection, value is what exiling, retrieving, buying or selling the card is worth. problem is why it can't be exiled.
+     * count is how many copies the list holds, owned how many the player has of a card for sale, and note a line under the card.
      * ownLimit is the most copies the card's own rules allow in any deck, in place of the format's limit, or null when its rules set none.
      * It is Integer.MAX_VALUE for a card a deck may hold any number of.
      */
     public record CatalogueRow(String name, String image, String cost, int mv, String colors, String type, @Nullable String pt,
-            String heading, int inDeck, @Nullable String problem, @Nullable Boolean isNew, @Nullable Integer value, @Nullable String key, @Nullable Integer ownLimit) {
+            String heading, int inDeck, @Nullable String problem, @Nullable Boolean isNew, @Nullable Integer value,
+            @Nullable Integer count, @Nullable Integer owned, @Nullable String note, @Nullable String key, @Nullable Integer ownLimit) {
     }
 
     @Message("cardSearch")
@@ -359,10 +362,24 @@ public final class ToBrowser {
     /** A few buttons, or a list. */
     public enum HostChoiceKind { confirm, choices }
 
-    /** A question outside a match, answered with the indices chosen. */
+    /** How a question's options are drawn: as a list of names, or as cards, set packs, quest worlds or formats. */
+    public enum HostLook { text, card, pack, world, format }
+
+    /** An option of a question. line says a few words about it. sets and generated describe a quest world, where generated is as in QuestWorldRow. */
+    public record HostOption(String name, List<String> images, @Nullable String line, List<String> sets, boolean generated) {
+        public static HostOption named(final String name) {
+            return new HostOption(name, List.of(), null, List.of(), false);
+        }
+
+        public static HostOption pictured(final String name, final String image) {
+            return new HostOption(name, List.of(image), null, List.of(), false);
+        }
+    }
+
+    /** A question outside a match, answered with the indices chosen. chosen is the option selected when it opens. */
     @Message("hostChoice")
-    public record HostChoice(int id, HostChoiceKind kind, @Nullable String title, @Nullable String message, int min, int max, List<String> options,
-            @Nullable List<String> images, @Nullable String pictured) {
+    public record HostChoice(int id, HostChoiceKind kind, @Nullable String title, @Nullable String message, int min, int max, HostLook look,
+            List<HostOption> options, @Nullable Integer chosen) {
     }
 
     /** A property set to null in a delta has returned to its default. events are in the order the game fired them. */

@@ -119,17 +119,14 @@ function useArt(key: string | undefined): string | null {
   return loaded;
 }
 
-/**
- * A kind of game, drawn as a plaque like the start page's. It is greyed when onClick is missing. icon and artKey replace the kind's own icon and art.
- * soon is the ribbon on a kind that is not playable yet.
- */
-export function Kind({ id, icon, artKey, name, blurb, soon, onClick }: {
-  id: string; icon?: ComponentChildren; artKey?: string; name: string; blurb: string; soon?: string; onClick?: () => void;
+/** A kind of game, drawn as a plaque like the start page's. It is greyed when onClick is missing. icon and artKey replace the kind's own icon and art. */
+export function Kind({ id, icon, artKey, name, blurb, onClick }: {
+  id: string; icon?: ComponentChildren; artKey?: string; name: string; blurb: string; onClick?: () => void;
 }) {
   const art = useArt(artKey ?? MENU_ART[id]);
   const drawn = <svg viewBox="0 0 48 48">{icon ?? KIND_ICONS[id]}</svg>;
   return (
-    <div class={`kind-card plaque${art ? ' has-art' : ''}${soon ? ' soon' : ''}`} style={art ? { '--art': art } : undefined}>
+    <div class={`kind-card plaque${art ? ' has-art' : ''}`} style={art ? { '--art': art } : undefined}>
       <span class="plaque-rim" aria-hidden="true" />
       <span class="plaque-mark" aria-hidden="true">{drawn}</span>
       <button class="kind-main" data-kind={id} disabled={!onClick} onClick={onClick}>
@@ -139,7 +136,6 @@ export function Kind({ id, icon, artKey, name, blurb, soon, onClick }: {
           <span class="mode-blurb">{blurb}</span>
         </span>
       </button>
-      {soon && <span class="kind-soon">{soon}</span>}
     </div>
   );
 }

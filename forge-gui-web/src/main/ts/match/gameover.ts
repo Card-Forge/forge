@@ -231,16 +231,25 @@ export function renderGameOver(model: Model, g: GameView, actions: Actions): voi
     q(root, '.sub').after(detail);
   }
   const buttons = q(root, '.actions');
-  const add = (label: string, primary: boolean, onClick: () => void, disabled?: string) => {
+  const add = (label: string, primary: boolean, onClick: () => void, disabled?: string, confirm?: string) => {
     const b = document.createElement('button');
     b.textContent = label;
     if (primary) b.className = 'primary';
-    b.onclick = onClick;
+    b.onclick = confirm ? () => ask(confirm, label, onClick) : onClick;
     if (disabled) {
       b.disabled = true;
       b.title = disabled;
     }
     buttons.append(b);
+  };
+  /** Asks a question in place of the buttons. Cancel brings them back. */
+  const ask = (question: string, label: string, yes: () => void) => {
+    const shown = [...buttons.children];
+    const text = make('p', 'ask');
+    text.textContent = question;
+    buttons.replaceChildren(text);
+    add(t('lblCancel'), true, () => buttons.replaceChildren(...shown));
+    add(label, false, yes);
   };
   // The player can view the battlefield whatever buttons the campaign offers
   if (ending) {

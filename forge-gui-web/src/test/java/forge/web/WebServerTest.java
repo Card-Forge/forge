@@ -187,6 +187,21 @@ public class WebServerTest {
         }
     }
 
+    // Fails if a pack's downloaded picture is not served. Forge saves it without an extension
+    @Test
+    public void aPackPictureWithoutAnExtensionIsServed() throws Exception {
+        final File file = new File(ForgeConstants.CACHE_BOOSTER_PICS_DIR, "web_test_pack");
+        file.getParentFile().mkdirs();
+        ImageIO.write(new BufferedImage(10, 10, BufferedImage.TYPE_INT_RGB), "png", file);
+        try {
+            final HttpResponse<String> pack = get("/img?key=b:web_test_pack&token=secret", null);
+            Assert.assertEquals(pack.statusCode(), 200);
+            Assert.assertEquals(pack.headers().firstValue("content-type").orElse(""), "image/png");
+        } finally {
+            file.delete();
+        }
+    }
+
     private int imageWidth(final String size) throws Exception {
         final HttpResponse<byte[]> r = http.send(HttpRequest.newBuilder(URI.create(origin() + "/img?key=t:web_test_thumbnail" + size + "&token=secret")).build(),
                 HttpResponse.BodyHandlers.ofByteArray());

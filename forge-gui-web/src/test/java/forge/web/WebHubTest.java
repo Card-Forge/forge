@@ -1,6 +1,7 @@
 package forge.web;
 
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import forge.game.Game;
 import forge.game.player.Player;
@@ -135,6 +136,70 @@ abstract class WebHubTest {
             return false;
         }, "the web seat never had priority with an empty stack");
         sessions.onMessage(host, message("dev", "action", "winGame"));
+    }
+
+    /** The amount the bar shows for the balance with this icon. */
+    static int balance(final JsonObject bar, final String icon) {
+        for (final JsonElement b : bar.getAsJsonArray("balances")) {
+            if (icon.equals(b.getAsJsonObject().get("icon").getAsString())) {
+                return b.getAsJsonObject().get("amount").getAsInt();
+            }
+        }
+        throw new AssertionError("The bar has no balance of " + icon);
+    }
+
+    /** Connects the host and opens a mode's list of saves, whatever state the last test left the session in. saves is the message that lists them. */
+    TestBrowser onTheShelf(final String mode, final String saves) throws InterruptedException {
+        final TestBrowser host = connect("host");
+        sessions.onMessage(host, TestBrowser.action("claimHost"));
+        host.awaitMatching("hello", h -> h.get("host").getAsBoolean(), "the host's seat was not given");
+        sessions.onMessage(host, message("setName", "name", "Host"));
+        send(host, message("campaignOpen", "mode", mode));
+        host.awaitMatching("hello", h -> mode.equals(str(h, "campaign")) && str(h, "campaignSave") == null, "the shelf did not open");
+        host.awaitMatching(saves, s -> true, "the saves were not listed");
+        return host;
+    }
+
+    /** The browser with a deck open in the editor, which leaveCampaign closes. */
+    TestBrowser editor;
+
+    /** Takes the host back to the menu from wherever a test left it in a campaign mode. */
+    void leaveCampaign(final String mode, final String saves) throws InterruptedException {
+        if (editor != null) {
+            sessions.onMessage(editor, TestBrowser.action("editorClose"));
+            editor = null;
+        }
+        // After a reconnect two browsers have held the host's seat. Only the later one's messages are handled
+        TestBrowser host = null;
+        for (final TestBrowser browser : browsers) {
+            if (browser.hello != null && browser.hello.get("host").getAsBoolean()) {
+                host = browser;
+            }
+        }
+        if (host == null) {
+            return;
+        }
+        if ("playing".equals(host.hello.get("screen").getAsString())) {
+            send(host, TestBrowser.action("leave"));
+            if (host.awaitMatching("hello", h -> !"playing".equals(h.get("screen").getAsString())) == null) {
+                return;
+            }
+        }
+        if (host.hello.get("drafting").getAsBoolean()) {
+            send(host, TestBrowser.action("draftDiscard"));
+            host.awaitMatching("hello", h -> !h.get("drafting").getAsBoolean());
+        }
+        if (str(host.hello, "campaignSave") != null) {
+            send(host, TestBrowser.action("campaignLeave"));
+            // The shelf reads every save when it opens. The cleanup must not remove a save during that read
+            if (host.awaitMatching(saves, s -> true) == null) {
+                return;
+            }
+        }
+        if (mode.equals(str(host.hello, "campaign"))) {
+            send(host, TestBrowser.action("campaignLeave"));
+            host.awaitMatching("hello", h -> !mode.equals(str(h, "campaign")));
+        }
     }
 
     /** The named person in a presence message, or null if they are not listed. */

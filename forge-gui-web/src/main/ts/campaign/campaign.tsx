@@ -5,7 +5,7 @@ import { artUrl } from '../sleeves';
 import type { Actions } from '../actions';
 import type { Model } from '../model';
 import type { Balance, CampaignBar as Bar, Figure, PrefRow, Reward } from '../protocol';
-import { t, formatNumber, type TextKey } from '../text';
+import { t, formatNumber, shortDay, type TextKey } from '../text';
 import { backStep, HeadControls, PageHeader, PhoneHead, SetupHead, WAY_NAMES } from '../header';
 import { isPortrait } from '../form';
 import { ICONS, Icon } from '../icons';
@@ -13,6 +13,7 @@ import { changeUi, eased, type UiState } from '../ui';
 import { Backdrop } from '../dialog';
 import { easeOut, reducedMotion } from '../dom';
 import { useDismiss } from '../hooks';
+import { Shelf as Cards } from '../shelf';
 
 /** The amounts a reveal has not shown yet, by the icon of the balance they were paid into. */
 export type Owed = Record<string, number>;
@@ -138,8 +139,34 @@ export function capBalance(icon: string, most: number | null): void {
   redrawBar();
 }
 
+/** Pulses the bar's balance with that icon. A loss also dims it, so the pulse does not read as a gain. */
+export function pulseBalance(icon: string, gain: boolean): void {
+  if (reducedMotion()) return;
+  const frame = gain ? { transform: 'scale(1.14)' } : { transform: 'scale(1.12)', filter: 'brightness(.55)' };
+  document.querySelector(`.camp-purse .camp-coin[data-icon="${icon}"]`)?.animate([{}, frame, {}], { duration: 300, easing: 'ease-out' });
+}
+
+/** Holds the bar's balance at an amount while payments fly to it. The returned function adds a payment as it lands, and the last one releases the balance. */
+export function holdBalance(icon: string, from: number, payments: number): (amount: number) => void {
+  let shown = from;
+  let flying = payments;
+  capBalance(icon, shown);
+  return amount => {
+    shown += amount;
+    capBalance(icon, --flying ? shown : null);
+  };
+}
+
+/** The c-th of the equal shares an amount is paid in. They add up to the amount. */
+export const shareOf = (amount: number, shares: number, c: number): number => Math.round(amount * (c + 1) / shares) - Math.round(amount * c / shares);
+
+/** Flies an amount to the bar's balance with that icon in shares, one shortly after another. land gets each share as it arrives. It returns the timers. */
+export function flyShares(from: DOMRect, amount: number, shares: number, icon: string, land: (share: number) => void): number[] {
+  return Array.from({ length: shares }, (_, c) => window.setTimeout(() => flyCoin(from, () => land(shareOf(amount, shares, c)), icon), c * 70));
+}
+
 /** Animates an amount from a card to the bar's balance with that icon. The bar counts the amount when it arrives. */
-export function flyShards(from: DOMRect, arrived: () => void, icon: string): void {
+export function flyCoin(from: DOMRect, arrived: () => void, icon: string): void {
   const coin = document.querySelector(`.camp-purse .camp-coin[data-icon="${icon}"]`);
   const to = coin?.getBoundingClientRect();
   if (!to || reducedMotion()) {
@@ -303,7 +330,7 @@ export function Figures({ figures }: { figures: Figure[] }) {
   );
 }
 
-/** A campaign's statistics. first is the scope requested when the page opens. */
+/** A campaign's statistics. It shows figures and any tables the mode sends. first is the scope requested when the page opens. */
 export function Stats({ model, actions, first }: { model: Model; actions: Actions; first?: string }) {
   const s = model.campaignStats;
   useEffect(() => { actions.campaignStats(first); }, []);
@@ -320,6 +347,16 @@ export function Stats({ model, actions, first }: { model: Model; actions: Action
         )}
       </div>
       <Figures figures={s.figures} />
+      <div class="camp-tables">
+        {s.tables.map(table => (
+          <table key={table.headers[0]}>
+            <thead><tr>{table.headers.map(h => <th key={h}>{h}</th>)}</tr></thead>
+            <tbody>
+              {table.rows.map(row => <tr key={row[0]}>{row.map((cell, i) => <td key={i}>{cell}</td>)}</tr>)}
+            </tbody>
+          </table>
+        ))}
+      </div>
     </div>
   );
 }
@@ -336,7 +373,10 @@ export function Prefs({ model, actions, close }: { model: Model; actions: Action
     if (p && !p.problem && last) setTyped(({ [last]: _, ...rest }) => rest);
   }, [p]);
   if (!p) return null;
-  const groups = [...new Set(p.rows.map(r => r.group))];
+  // A group drawn as a table spans both columns of the dialog, so it is placed after the other groups
+  const tabled = (g: string) => p.rows.some(r => r.group === g && r.column);
+  const named = [...new Set(p.rows.map(r => r.group))];
+  const groups = [...named.filter(g => !tabled(g)), ...named.filter(tabled)];
   // save takes the field's own text, because a blur can happen before the typed text has been rendered
   const save = (key: string, text: string, was: string) => {
     // The mode decides which values are allowed. A refused value comes back as the problem line
@@ -345,8 +385,8 @@ export function Prefs({ model, actions, close }: { model: Model; actions: Action
     actions.campaignPref(key, text.trim());
   };
   // A value written as a decimal can be entered as any decimal. The mode still decides whether the value is allowed
-  const field = (r: PrefRow) => (
-    <input type="number" min={0} step={r.value.includes('.') ? 'any' : 1} value={typed[r.key] ?? r.value}
+  const field = (r: PrefRow, label?: string) => (
+    <input type="number" min={0} step={r.value.includes('.') ? 'any' : 1} value={typed[r.key] ?? r.value} aria-label={label}
       onInput={e => setTyped({ ...typed, [r.key]: e.currentTarget.value })}
       onBlur={e => save(r.key, e.currentTarget.value, r.value)}
       onKeyDown={e => { if (e.key === 'Enter') save(r.key, e.currentTarget.value, r.value); }} />
@@ -358,10 +398,30 @@ export function Prefs({ model, actions, close }: { model: Model; actions: Action
         <header><h3>{p.title}</h3><button aria-label={t('lblClose')} onClick={close}>×</button></header>
         <div class="camp-prefs-body">
           {groups.map(g => {
+            const rows = p.rows.filter(r => r.group === g);
+            // Rows with a column are cells of a row that holds several values. They are drawn as a table with one column per name
+            const columns = [...new Set(rows.flatMap(r => (r.column ? [r.column] : [])))];
+            const lines = [...new Set(rows.filter(r => r.column).map(r => r.label))];
             return (
-              <section key={g}>
+              <section key={g} class={columns.length ? 'wide' : undefined}>
                 <h4>{g}</h4>
-                {p.rows.filter(r => r.group === g).map(r => (
+                {columns.length > 0 && (
+                  <table class="camp-pref-table">
+                    <thead><tr><th />{columns.map(c => <th key={c}>{c}</th>)}</tr></thead>
+                    <tbody>
+                      {lines.map(label => (
+                        <tr key={label}>
+                          <th>{label}</th>
+                          {columns.map(c => {
+                            const r = rows.find(x => x.label === label && x.column === c);
+                            return <td key={c} class={r && bad(r) ? 'bad' : undefined}>{r && field(r, `${label}, ${c}`)}</td>;
+                          })}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+                {rows.filter(r => !r.column).map(r => (
                   <label key={r.key} class={bad(r) ? 'camp-pref bad' : 'camp-pref'}>
                     <span>{r.label}</span>
                     {field(r)}
@@ -427,6 +487,27 @@ export function CampaignShelf({ model, actions, creating, setCreating, words, fo
     {model.error && !creating && <p class="limited-error">{model.error}</p>}
     {creating ? form : saves ?? <p class="muted pools-wait">{words.reading}</p>}
   </>;
+}
+
+/** The saved games as shelf cards. The mode gives what a card shows, and each card can be played, renamed and deleted. */
+export function Saves<Row extends { name: string; saved?: string }>({ rows, current, cls, actions, create, art, sub, mid, words, play }: {
+  rows: Row[]; current?: string; cls?: string; actions: Actions; create: { title: string; line?: string; go: () => void };
+  art?: (row: Row) => ComponentChildren; sub: (row: Row) => ComponentChildren; mid: (row: Row) => ComponentChildren;
+  /** The name field's label, and the question before a save is deleted. */
+  words: { name: string; ask: (row: Row) => string };
+  /** Runs before a save opens. */
+  play?: () => void;
+}) {
+  return (
+    <Cards rows={rows} createLast cls={s => ['ev camp-save', cls, s.name === current && 'current'].filter(Boolean).join(' ')} create={create}
+      art={art} sub={s => <span class="sub">{sub(s)}</span>} mid={mid}
+      foot={s => <>
+        <button class="primary" onClick={() => { play?.(); actions.campaignLoad(s.name); }}>{t('lblPlay')}</button>
+        {s.saved && <span class="ev-ask">{t('lblWebLimitedSaved', shortDay(s.saved))}</span>}
+      </>}
+      rename={{ field: words.name, go: (s, to) => actions.campaignRename(s.name, to) }}
+      remove={{ item: t('lblDelete'), ask: words.ask, keep: t('lblCancel'), go: s => actions.campaignDelete(s.name) }} />
+  );
 }
 
 /** A tab change slides the page in the direction of the new tab in the tab order (dialogs.css). */

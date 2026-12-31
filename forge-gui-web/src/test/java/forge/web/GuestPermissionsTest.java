@@ -10,7 +10,6 @@ import forge.localinstance.properties.ForgePreferences.FPref;
 import forge.model.FModel;
 import forge.util.Localizer;
 import forge.util.storage.IStorage;
-import forge.web.protocol.ToBrowser.HostChoiceKind;
 import org.testng.Assert;
 import org.testng.annotations.Test;
 
@@ -65,7 +64,7 @@ public class GuestPermissionsTest extends WebHubTest {
         host.awaitMatching("hello", h -> h.get("host").getAsBoolean(), "the host's seat was not taken");
         final TestBrowser guest = connect("guest");
         final CompletableFuture<List<Integer>> waiting = CompletableFuture.supplyAsync(() ->
-                ui.hostQuestions().ask(HostChoiceKind.confirm, "Title", "Keep going?", List.of("Yes", "No"), 1, 1, null, null));
+                ui.hostQuestions().confirm("Title", "Keep going?", List.of("Yes", "No"), 0));
         final int id = host.awaitMatching("hostChoice", m -> true, "the question never reached the host").get("id").getAsInt();
         sessions.onMessage(guest, answer(id, 1));
         sessions.onMessage(host, answer(id, 0));
