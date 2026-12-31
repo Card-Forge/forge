@@ -396,6 +396,7 @@ public class BoosterDraft implements IBoosterDraft {
             }
         }
 
+        draft.productName = block.getName();
         draft.shouldShowDraftLog = block.getName().contains("Conspiracy"); //TODO: Make this an actual property on the block and/or edition data.
 
         IBoosterDraft.LAND_SET_CODE[0] = block.getLandSet();
