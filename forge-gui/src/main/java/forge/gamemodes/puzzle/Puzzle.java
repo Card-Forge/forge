@@ -112,7 +112,8 @@ public class Puzzle extends GameState implements InventoryItem, Comparable<Puzzl
         desc.append("\n\nGoal: ");
         desc.append(goal);
         desc.append("\nTurns Limit: ");
-        desc.append(this.turns);
+        // Some puzzles set a limit earlier than the turn they start on
+        desc.append(Math.max(1, getTurnsLeft()));
 
         if (getAIName() != null) {
             desc.append("\nOpponent: ");
@@ -268,6 +269,9 @@ public class Puzzle extends GameState implements InventoryItem, Comparable<Puzzl
     public String getName() {
         return name;
     }
+
+    /** Turns counts from the start of the game, and a puzzle can start on a later turn. */
+    public int getTurnsLeft() { return turns - getTurn() + 1; }
 
     public boolean getCompleted() { return completed; }
 

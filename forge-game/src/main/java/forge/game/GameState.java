@@ -544,6 +544,10 @@ public class GameState {
         }
     }
 
+    protected int getTurn() {
+        return turn;
+    }
+
     protected void parseLine(String line) {
         String[] keyValue = splitLine(line);
         if (keyValue == null) return;
