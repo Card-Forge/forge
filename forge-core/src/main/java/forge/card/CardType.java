@@ -582,7 +582,20 @@ public final class CardType implements Comparable<CardType>, CardTypeView {
 
     @Override
     public boolean isSaga() {
-        return hasSubtype("Saga");
+        return hasNonCreatureSubtype("Saga");
+    }
+
+    public boolean isAdventure() {
+        return hasNonCreatureSubtype("Adventure");
+    }
+
+    public boolean isOmen() {
+        return hasNonCreatureSubtype("Omen");
+    }
+
+    /** Only for subtypes that are not creature types: skips the creature type rules of hasSubtype. */
+    private boolean hasNonCreatureSubtype(final String subtype) {
+        return subtypes.contains(subtype);
     }
 
     @Override
