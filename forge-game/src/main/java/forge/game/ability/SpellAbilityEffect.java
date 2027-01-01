@@ -1075,6 +1075,15 @@ public abstract class SpellAbilityEffect implements IHasForgeParams {
         return combatChanged;
     }
 
+    /** Re-register an already-resolved, simple battlefield exile in a copied game. */
+    public static void restoreSimpleBattlefieldExile(final Iterable<Card> cards, final SpellAbility copiedCause) {
+        final CardZoneTable table = new CardZoneTable();
+        for (final Card card : cards) {
+            table.put(ZoneType.Battlefield, ZoneType.Exile, card);
+        }
+        changeZoneUntilCommand(table, copiedCause);
+    }
+
     protected static void changeZoneUntilCommand(final CardZoneTable triggerList, final SpellAbility sa) {
         if (!sa.hasParam("Duration")) {
             return;

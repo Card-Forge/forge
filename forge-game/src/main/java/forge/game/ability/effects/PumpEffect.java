@@ -93,6 +93,10 @@ public class PumpEffect extends SpellAbilityEffect {
         }
 
         if (!"Permanent".equals(duration) && !perpetual) {
+            if (duration == null && (a != 0 || d != 0 || !kws.isEmpty()) && hiddenKws.isEmpty()
+                    && !sa.hasParam("CanBlockAny") && !sa.hasParam("CanBlockAmount") && !sa.hasParam("LeaveBattlefield")) {
+                gameCard.rememberSimpleEndOfTurnPump(timestamp);
+            }
             // If not Permanent, remove Pumped at EOT
             final GameCommand untilEOT = new GameCommand() {
                 private static final long serialVersionUID = -42244224L;
@@ -102,6 +106,7 @@ public class PumpEffect extends SpellAbilityEffect {
                     host.removeGainControlTargets(gameCard);
 
                     gameCard.removePTBoost(timestamp, 0);
+                    gameCard.forgetSimpleEndOfTurnPump(timestamp);
                     boolean updateText = gameCard.removeCanBlockAny(timestamp);
                     updateText |= gameCard.removeCanBlockAdditional(timestamp);
 
