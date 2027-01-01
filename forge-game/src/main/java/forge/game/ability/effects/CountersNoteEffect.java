@@ -39,7 +39,7 @@ public class CountersNoteEffect extends SpellAbilityEffect {
             if (key.startsWith(NOTE_COUNTERS)) {
                 CounterType cType = CounterType.getType(key.substring(NOTE_COUNTERS.length()));
                 int cAmount = Integer.parseInt(svar.getValue());
-                table.put(sa.getActivatingPlayer(), notee, cType, cAmount);
+                table.put(p, notee, cType, cAmount);
             }
             // TODO Probably should "remove" the svars that were temporarily used
         }
