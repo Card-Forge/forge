@@ -49,8 +49,15 @@ public class CardZoneTable extends ForwardingTable<ZoneType, ZoneType, CardColle
         if (sa.isReplacementAbility() && sa.getReplacementEffect().getMode() == ReplacementType.Moved
                 && sa.getReplacingObject(AbilityKey.InternalTriggerTable) != null) {
             // if a RE changes the destination zone try to make it simultaneous
-            return (CardZoneTable) sa.getReplacingObject(AbilityKey.InternalTriggerTable);    
+            return (CardZoneTable) sa.getReplacingObject(AbilityKey.InternalTriggerTable);
         }
+        return createWithLastState(sa);
+    }
+
+    /**
+     * new table with the current last state, e.g. shared by all sub-abilities of a "ChangeZoneTable$ True" effect
+     */
+    public static CardZoneTable createWithLastState(SpellAbility sa) {
         GameAction ga = sa.getHostCard().getGame().getAction();
         return new CardZoneTable(
                 ga.getLastState(AbilityKey.LastStateBattlefield, sa, null, true),
