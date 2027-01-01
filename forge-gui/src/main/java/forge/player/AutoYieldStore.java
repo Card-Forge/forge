@@ -9,7 +9,12 @@ import java.util.Set;
 
 public class AutoYieldStore {
     public enum Tier { GAME, MATCH, SESSION }
-    public enum TriggerDecision { ASK, ACCEPT, DECLINE }
+    /**
+     * How an optional trigger is answered. ACCEPT and DECLINE answer it without asking. SUGGEST still asks, but
+     * focuses the button the AI would pick in the player's place, so a quick confirm follows the AI's advice
+     * (e.g. declining Mana Vault's untap payment while it is already untapped).
+     */
+    public enum TriggerDecision { ASK, ACCEPT, DECLINE, SUGGEST }
 
     private final EnumMap<Tier, Set<String>> yieldsByTier = new EnumMap<>(Tier.class);
     private final EnumMap<Tier, Map<String, TriggerDecision>> triggerDecisionsByTier = new EnumMap<>(Tier.class);

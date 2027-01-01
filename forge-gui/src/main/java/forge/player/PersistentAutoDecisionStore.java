@@ -29,11 +29,13 @@ import java.util.Set;
  *   yield.<urlencoded-key>=true
  *   trigger.accept.<urlencoded-key>=true
  *   trigger.decline.<urlencoded-key>=true
+ *   trigger.suggest.<urlencoded-key>=true
  */
 public class PersistentAutoDecisionStore {
     private static final String YIELD_PREFIX = "yield.";
     private static final String TRIGGER_ACCEPT_PREFIX = "trigger.accept.";
     private static final String TRIGGER_DECLINE_PREFIX = "trigger.decline.";
+    private static final String TRIGGER_SUGGEST_PREFIX = "trigger.suggest.";
 
     private static volatile PersistentAutoDecisionStore instance;
 
@@ -102,6 +104,9 @@ public class PersistentAutoDecisionStore {
                 } else if (name.startsWith(TRIGGER_DECLINE_PREFIX) && "true".equals(value)) {
                     triggerDecisions.put(URLDecoder.decode(name.substring(TRIGGER_DECLINE_PREFIX.length()), "UTF-8"),
                             AutoYieldStore.TriggerDecision.DECLINE);
+                } else if (name.startsWith(TRIGGER_SUGGEST_PREFIX) && "true".equals(value)) {
+                    triggerDecisions.put(URLDecoder.decode(name.substring(TRIGGER_SUGGEST_PREFIX.length()), "UTF-8"),
+                            AutoYieldStore.TriggerDecision.SUGGEST);
                 }
             }
         } catch (IOException ignored) {
@@ -117,8 +122,11 @@ public class PersistentAutoDecisionStore {
                 p.setProperty(YIELD_PREFIX + URLEncoder.encode(key, "UTF-8"), "true");
             }
             for (Map.Entry<String, AutoYieldStore.TriggerDecision> e : triggerDecisions.entrySet()) {
-                String prefix = e.getValue() == AutoYieldStore.TriggerDecision.ACCEPT
-                        ? TRIGGER_ACCEPT_PREFIX : TRIGGER_DECLINE_PREFIX;
+                String prefix = switch (e.getValue()) {
+                    case ACCEPT -> TRIGGER_ACCEPT_PREFIX;
+                    case SUGGEST -> TRIGGER_SUGGEST_PREFIX;
+                    default -> TRIGGER_DECLINE_PREFIX;
+                };
                 p.setProperty(prefix + URLEncoder.encode(e.getKey(), "UTF-8"), "true");
             }
             Path parent = persistFile.getParent();

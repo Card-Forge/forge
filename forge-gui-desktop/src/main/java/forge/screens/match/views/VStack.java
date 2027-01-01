@@ -325,6 +325,7 @@ public class VStack implements IVDoc<CStack> {
         private final JCheckBoxMenuItem jmiAutoYield;
         private final JCheckBoxMenuItem jmiAlwaysYes;
         private final JCheckBoxMenuItem jmiAlwaysNo;
+        private final JCheckBoxMenuItem jmiSuggest;
         private final JMenuItem jmiYieldToStack;
         private final JMenuItem jmiYieldToEntireStack;
         private String yieldKey = "";
@@ -356,6 +357,16 @@ public class VStack implements IVDoc<CStack> {
             });
             add(jmiAlwaysNo);
 
+            jmiSuggest = new JCheckBoxMenuItem(Localizer.getInstance().getMessage("lblSuggestDefault"));
+            jmiSuggest.setToolTipText(Localizer.getInstance().getMessage("nlSuggestDefault"));
+            jmiSuggest.addActionListener(arg0 -> {
+                if (yieldKey.isEmpty()) return;
+                IGameController gc = controller.getMatchUI().getGameController();
+                TriggerDecision next = gc.getTriggerDecision(yieldKey) == TriggerDecision.SUGGEST ? TriggerDecision.ASK : TriggerDecision.SUGGEST;
+                gc.setTriggerDecision(yieldKey, next, abilityScope);
+            });
+            add(jmiSuggest);
+
             jmiYieldToStack = new JMenuItem(Localizer.getInstance().getMessage("lblYieldToStack"));
             jmiYieldToStack.addActionListener(arg0 -> {
                 final PlayerView local = controller.getMatchUI().getCurrentPlayer();
@@ -385,11 +396,14 @@ public class VStack implements IVDoc<CStack> {
                 TriggerDecision decision = controller.getMatchUI().getGameController().getTriggerDecision(yieldKey);
                 jmiAlwaysYes.setSelected(decision == TriggerDecision.ACCEPT);
                 jmiAlwaysNo.setSelected(decision == TriggerDecision.DECLINE);
+                jmiSuggest.setSelected(decision == TriggerDecision.SUGGEST);
                 jmiAlwaysYes.setVisible(true);
                 jmiAlwaysNo.setVisible(true);
+                jmiSuggest.setVisible(true);
             } else {
                 jmiAlwaysYes.setVisible(false);
                 jmiAlwaysNo.setVisible(false);
+                jmiSuggest.setVisible(false);
             }
         }
     }
