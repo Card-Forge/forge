@@ -362,7 +362,14 @@ public class StaticAbility extends CardTraitBase implements IIdentifiable, Clone
      * @return true, if the static ability is applicable.
      */
     public final boolean checkConditions() {
-        final Player controller = getHostCard().getController();
+        return checkConditions(getHostCard().getController());
+    }
+
+    /**
+     * Check conditions, with "you" being the given player instead of the host's controller,
+     * e.g. the caster of a spell that has this static (CR 601.2a).
+     */
+    public final boolean checkConditions(final Player controller) {
         final Game game = getHostCard().getGame();
         final PhaseHandler ph = game.getPhaseHandler();
 
