@@ -153,7 +153,8 @@ public final class InputSelectTargets extends InputSyncronizedBase {
                 // Player has to click on a target
                 getController().getGui().updateButtons(getOwner(), false, false, false);
             } else {
-                getController().getGui().updateButtons(getOwner(), false, true, false);
+                // Cancel stays clickable but isn't the default, so Space doesn't abandon the spell
+                getController().getGui().updateButtons(getOwner(), false, true, true);
             }
         } else {
             if (mandatory && tgt.hasCandidates(sa)) {
