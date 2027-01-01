@@ -15,15 +15,12 @@ import forge.gamemodes.quest.io.QuestDataIO;
 import forge.gui.GuiBase;
 import forge.item.PaperCard;
 import forge.localinstance.properties.ForgeConstants;
-import forge.localinstance.properties.ForgePreferences.FPref;
 import forge.model.FModel;
 import forge.util.ImageUtil;
 import forge.util.Localizer;
 import forge.web.campaign.quest.QuestGame;
 import org.testng.Assert;
-import org.testng.annotations.AfterClass;
 import org.testng.annotations.AfterMethod;
-import org.testng.annotations.BeforeClass;
 import org.testng.annotations.Test;
 
 import java.io.File;
@@ -77,20 +74,6 @@ public class QuestSessionTest extends WebHubTest {
     /** The save on disk, read the same way desktop reads it. */
     private static QuestData saved(final QuestData data) throws IOException {
         return QuestDataIO.loadData(new File(ForgeConstants.QUEST_SAVE_DIR, data.getName() + ".dat"));
-    }
-
-    private boolean devModeBefore;
-
-    @BeforeClass
-    public void allowTheGameToBeWon() {
-        WebTestSupport.initModel();
-        devModeBefore = FModel.getPreferences().getPrefBoolean(FPref.DEV_MODE_ENABLED);
-        FModel.getPreferences().setPref(FPref.DEV_MODE_ENABLED, true);
-    }
-
-    @AfterClass(alwaysRun = true)
-    public void restoreDevMode() {
-        FModel.getPreferences().setPref(FPref.DEV_MODE_ENABLED, devModeBefore);
     }
 
     private static List<String> buttons(final JsonObject result) {

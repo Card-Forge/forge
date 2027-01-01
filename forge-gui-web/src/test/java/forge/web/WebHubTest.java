@@ -5,6 +5,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import forge.game.Game;
 import forge.game.player.Player;
+import forge.gamemodes.match.DrawOfferCoordinator;
 import forge.gamemodes.match.input.InputPassPriority;
 import forge.gamemodes.net.server.ServerGameLobby;
 import forge.gui.GuiBase;
@@ -116,26 +117,17 @@ abstract class WebHubTest {
         return o.has(field) && !o.get(field).isJsonNull() ? o.get(field).getAsString() : null;
     }
 
-    /** Wins the game for the web seat with the dev mode cheat, as a player does to check a reward by hand. */
+    /** Wins the game for the web seat. The computer concedes, so nothing on the stack can change the result. */
     void computerLoses(final TestBrowser host) {
-        // The cheat sets life to 0 and passes priority. A life gain that resolves on that pass would save the computer, so wait for an empty stack
-        final Object[] passed = { null };
-        awaitTrue(() -> {
-            awaitPriority(host);
-            final Game game = sessions.hostLobby().getHostedMatch().getGame();
-            for (final Player p : game.getPlayers()) {
-                if (p.getController() instanceof PlayerControllerHuman human
-                        && human.getInputQueue().getInput() instanceof InputPassPriority input && input != passed[0]) {
-                    if (game.getStack().isEmpty()) {
-                        return true;
-                    }
-                    passed[0] = input;
-                    sessions.onMessage(host, TestBrowser.action("ok"));
-                }
+        awaitPriority(host);
+        final Game game = sessions.hostLobby().getHostedMatch().getGame();
+        for (final Player p : List.copyOf(game.getPlayers())) {
+            if (!(p.getController() instanceof PlayerControllerHuman)) {
+                p.concede();
             }
-            return false;
-        }, "the web seat never had priority with an empty stack");
-        sessions.onMessage(host, message("dev", "action", "winGame"));
+        }
+        game.getAction().checkGameOverCondition();
+        DrawOfferCoordinator.releaseInputQueues(game);
     }
 
     /** The amount the bar shows for the balance with this icon. */
@@ -220,7 +212,8 @@ abstract class WebHubTest {
         awaitTrue(() -> {
             final ServerGameLobby lobby = sessions.hostLobby();
             final Game game = lobby == null || lobby.getHostedMatch() == null ? null : lobby.getHostedMatch().getGame();
-            if (game == null) {
+            // A finished game keeps its last input until the match's next game starts
+            if (game == null || game.isGameOver()) {
                 return false;
             }
             for (final JsonObject m : host.got) {
