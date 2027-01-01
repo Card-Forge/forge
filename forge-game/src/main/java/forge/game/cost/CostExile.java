@@ -56,6 +56,17 @@ public class CostExile extends CostPartWithList {
         return this.from;
     }
 
+    public int getMinimumCardTypes() {
+        final String type = getType();
+        return type.contains("+withTypesGE")
+                ? Integer.parseInt(type.split("withTypesGE")[1]) : -1;
+    }
+
+    public String getTypeWithoutCardTypeCount() {
+        final int count = getMinimumCardTypes();
+        return count < 0 ? getType() : TextUtil.fastReplace(getType(), "+withTypesGE" + count, "");
+    }
+
     public CostExile(final String amount, final String type, final String description, final ZoneType from) {
         this(amount, type, description, from, Lists.newArrayList(), 1);
     }
@@ -212,11 +223,9 @@ public class CostExile extends CostPartWithList {
             type = TextUtil.fastReplace(type, "+withSharedCardType", "");
         }
 
-        int nTypes = -1;
-        if (type.contains("+withTypesGE")) {
-            String num = type.split("withTypesGE")[1];
-            type = TextUtil.fastReplace(type, TextUtil.concatNoSpace("+withTypesGE", num), "");
-            nTypes = Integer.parseInt(num);
+        final int nTypes = getMinimumCardTypes();
+        if (nTypes >= 0) {
+            type = TextUtil.fastReplace(type, "+withTypesGE" + nTypes, "");
         }
 
         if (!type.contains("X") || ability.getXManaCostPaid() != null) {

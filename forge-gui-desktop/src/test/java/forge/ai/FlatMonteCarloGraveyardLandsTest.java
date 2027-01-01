@@ -77,6 +77,15 @@ public class FlatMonteCarloGraveyardLandsTest extends AITest {
     }
 
     @Test
+    public void graveyardPlanningRecognizesMoreReusableKeywords() {
+        final Player p = initAndCreateGame().getPlayers().get(1);
+        for (String name : new String[] { "Radical Idea", "Raven's Crime", "Amphin Mutineer",
+                "Angel of Sanctions", "Champion of Wits", "Malevolent Hermit", "Farm" }) {
+            AssertJUnit.assertTrue(name, ComboPlan.worksFromGraveyard(addCardToZone(name, p, ZoneType.Hand)));
+        }
+    }
+
+    @Test
     public void dredgeDeckThrowsAwayItsDredgerAndKeepsTheLand() {
         final Game game = initAndCreateGame();
         final Player p = deal(game, DREDGE_DECK);
