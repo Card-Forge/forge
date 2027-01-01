@@ -19,10 +19,6 @@ jobs:
       with:
         java-version: '17'
         distribution: 'temurin'
-        cache: 'maven'
-        cache-dependency-path: |
-          **/pom.xml
-          .github/workflows/test-maven-settings.yml
         server-id: cardforge-repo
         server-username: ${{ secrets.FTP_USERNAME }}
         server-password: ${{ secrets.FTP_PASSWORD }}

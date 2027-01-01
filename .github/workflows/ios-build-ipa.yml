@@ -30,7 +30,9 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '17'
-          cache: 'maven'
+
+      - name: Cache Maven dependencies
+        uses: ./.github/actions/maven-cache
 
       - name: Cache pipeline tool jars
         uses: actions/cache@v5

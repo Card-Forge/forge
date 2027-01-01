@@ -1,0 +1,35 @@
+name: Maven cache
+description: Restores the Maven dependencies this workflow saved, or the closest older set, and saves them again when they change.
+
+runs:
+  using: composite
+  steps:
+    # Each workflow has its own key, because they need different dependencies and a saved cache is never added to.
+    # With no exact match, the newest older cache is used and Maven downloads only what is missing:
+    # first this workflow's own, then Test build's, which has many of the same dependencies.
+    - name: Restore and save
+      if: github.event_name != 'pull_request'
+      uses: actions/cache@v5
+      with:
+        # Forge's own modules are left out, because every build makes them again
+        path: |
+          ~/.m2/repository/*
+          !~/.m2/repository/forge
+        key: maven-${{ runner.os }}-${{ github.workflow }}-${{ hashFiles('**/pom.xml', '.github/workflows/**') }}
+        restore-keys: |
+          maven-${{ runner.os }}-${{ github.workflow }}-
+          maven-${{ runner.os }}-Test build-
+
+    # Other branches cannot read a cache that a pull request saves, and it uses up the repository's limited space
+    - name: Restore only
+      if: github.event_name == 'pull_request'
+      uses: actions/cache/restore@v5
+      with:
+        # GitHub finds a cache only if these paths are the same as when it was saved
+        path: |
+          ~/.m2/repository/*
+          !~/.m2/repository/forge
+        key: maven-${{ runner.os }}-${{ github.workflow }}-${{ hashFiles('**/pom.xml', '.github/workflows/**') }}
+        restore-keys: |
+          maven-${{ runner.os }}-${{ github.workflow }}-
+          maven-${{ runner.os }}-Test build-
