@@ -115,6 +115,10 @@ public abstract class PaperCardPredicates {
         );
     }
 
+    public static Predicate<PaperCard> hasTag(String tag) {
+        return card -> StaticData.instance().getCardEdition(card.getEdition()).hasTag(tag, card.getCollectorNumber());
+    }
+
     private static final class PredicatePrintedWithRarity implements Predicate<PaperCard> {
         private final CardRarity matchingRarity;
 

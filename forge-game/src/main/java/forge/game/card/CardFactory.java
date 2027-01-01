@@ -178,6 +178,7 @@ public class CardFactory {
 
         c.setSetCode(cp.getEdition());
         c.setRarity(cp.getRarity());
+        c.setCollectorsNumber(cp.getCollectorNumber());
 
         // Would like to move this away from in-game entities
         String originalPicture = cp.getImageKey(false);
@@ -204,6 +205,7 @@ public class CardFactory {
                 c.setImageKey(originalPicture);
                 c.setSetCode(cp.getEdition());
                 c.setRarity(cp.getRarity());
+                c.setCollectorsNumber(cp.getCollectorNumber());
                 c.setState(CardStateName.RightSplit, false);
                 c.setImageKey(originalPicture);
             } else if (c.hasState(CardStateName.Secondary)) {
@@ -216,26 +218,32 @@ public class CardFactory {
                 c.setState(CardStateName.SpecializeW, false);
                 c.setImageKey(cp.getImageKey(false) + ImageKeys.SPECFACE_W);
                 c.setSetCode(cp.getEdition());
+                c.setCollectorsNumber(cp.getCollectorNumber());
                 c.setRarity(cp.getRarity());
                 c.setState(CardStateName.SpecializeU, false);
                 c.setImageKey(cp.getImageKey(false) + ImageKeys.SPECFACE_U);
                 c.setSetCode(cp.getEdition());
+                c.setCollectorsNumber(cp.getCollectorNumber());
                 c.setRarity(cp.getRarity());
                 c.setState(CardStateName.SpecializeB, false);
                 c.setImageKey(cp.getImageKey(false) + ImageKeys.SPECFACE_B);
                 c.setSetCode(cp.getEdition());
+                c.setCollectorsNumber(cp.getCollectorNumber());
                 c.setRarity(cp.getRarity());
                 c.setState(CardStateName.SpecializeR, false);
                 c.setImageKey(cp.getImageKey(false) + ImageKeys.SPECFACE_R);
                 c.setSetCode(cp.getEdition());
+                c.setCollectorsNumber(cp.getCollectorNumber());
                 c.setRarity(cp.getRarity());
                 c.setState(CardStateName.SpecializeG, false);
                 c.setImageKey(cp.getImageKey(false) + ImageKeys.SPECFACE_G);
                 c.setSetCode(cp.getEdition());
+                c.setCollectorsNumber(cp.getCollectorNumber());
                 c.setRarity(cp.getRarity());
             }
 
             c.setSetCode(cp.getEdition());
+            c.setCollectorsNumber(cp.getCollectorNumber());
             c.setRarity(cp.getRarity());
             c.setState(CardStateName.Original, false);
         }
@@ -719,6 +727,7 @@ public class CardFactory {
             if (cause.hasParam("GainTextOf") && originalState != null) {
                 state.setSetCode(originalState.getSetCode());
                 state.setRarity(originalState.getRarity());
+                state.setCollectorNumber(originalState.getCollectorNumber());
                 state.setImageKey(originalState.getImageKey());
             }
 

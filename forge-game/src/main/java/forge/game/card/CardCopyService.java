@@ -130,6 +130,7 @@ public class CardCopyService {
 
         c.setOwner(newOwner);
         c.setSetCode(in.getSetCode());
+        c.setCollectorsNumber(in.getCollectorsNumber());
 
         for (final CardStateName state : in.getStates()) {
             copyState(in, state, c, state, false);
@@ -245,6 +246,7 @@ public class CardCopyService {
             newCopy = new Card(copyFrom.getId(), copyFrom.getPaperCard(), copyFrom.getGame(), null, true);
         cachedMap.put(copyFrom.getId(), newCopy);
         newCopy.setSetCode(copyFrom.getSetCode());
+        newCopy.setCollectorsNumber(copyFrom.getCollectorsNumber());
         newCopy.setOwner(copyFrom.getOwner());
         newCopy.setController(copyFrom.getController(), 0);
         newCopy.setCommander(copyFrom.isCommander());

@@ -16,6 +16,7 @@ import java.util.stream.Collectors;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.Lists;
 
+import forge.StaticData;
 import forge.card.CardEdition;
 import forge.card.CardRarity;
 import forge.card.CardRules;
@@ -313,6 +314,11 @@ public class AdvancedSearch {
                 return input.getArtist();
             }
         }),
+        CATEGORY_TAG("lblCategory", PaperCard.class, FilterOperator.COLLECTION_OPS, new TagEvaluator<PaperCard>("Category")),
+        PRINTING_TAG("lblPrinting", PaperCard.class, FilterOperator.COLLECTION_OPS, new TagEvaluator<PaperCard>("Printing")),
+        FRAME_TAG("lblFrame", PaperCard.class, FilterOperator.SINGLE_LIST_OPS,  new TagEvaluator<PaperCard>("Frame")),
+        BORDER_TAG("lblBorderColor", PaperCard.class, FilterOperator.SINGLE_LIST_OPS,  new TagEvaluator<PaperCard>("BorderColor")),
+        WATERMARK_TAG("lblWatermark", PaperCard.class, FilterOperator.SINGLE_LIST_OPS,  new TagEvaluator<PaperCard>("Watermark")),
         INVITEM_NAME("lblName", InventoryItem.class, FilterOperator.STRING_OPS, new StringEvaluator<InventoryItem>() {
             @Override
             protected String getItemValue(InventoryItem input) {
@@ -1396,6 +1402,31 @@ public class AdvancedSearch {
                 return String.format(operator.formatStr, option.name, formatValues(values, "", ""));
             }
             return super.getCaption(values, option, operator);
+        }
+    }
+
+    private static class TagEvaluator<T extends PaperCard> extends CustomListEvaluator<T, String> {
+        private final String tagGroup;
+
+        public TagEvaluator(String tagGroup) {
+            super(StaticData.instance().getTagsOfGroup(tagGroup), FModel::getTagName, FModel::getTagName);
+            this.tagGroup = tagGroup;
+        }
+
+        @Override
+        protected String getItemValue(T input) {
+            return getItemValues(input).stream().findFirst().orElse("");
+        }
+
+        @Override
+        protected Set<String> getItemValues(T input) {
+            final CardEdition edition = StaticData.instance().getEditions().get(input.getEdition());
+            if (edition != null) {
+                Set<String> tags = edition.getTags(input.getCollectorNumber());
+                tags.retainAll(StaticData.instance().getTagsOfGroup(tagGroup));
+                return tags;
+            }
+            else return Set.of();
         }
     }
 

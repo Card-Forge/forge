@@ -456,7 +456,20 @@ public abstract class AdvancedSearchParser {
                         case "nonfoil":
                             predicate = PaperCardPredicates.isFoil(false);
                             break;
+
+                        default:
+                            predicate = PaperCardPredicates.hasTag(valueStr.toLowerCase());
                     }
+                }
+                break;
+            case "border":
+                if (opUsed.equals(":") || opUsed.equals("=")) {
+                    predicate = PaperCardPredicates.hasTag("BorderColor:" + valueStr.toLowerCase());
+                }
+                break;
+            case "watermark":
+                if (opUsed.equals(":") || opUsed.equals("=")) {
+                    predicate = PaperCardPredicates.hasTag("Watermark:" + valueStr.toLowerCase());
                 }
                 break;
         }

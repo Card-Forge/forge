@@ -8,6 +8,7 @@ import forge.card.PrintSheet;
 import forge.item.*;
 import forge.item.generation.BoosterGenerator;
 import forge.token.TokenDb;
+import forge.util.FileSection;
 import forge.util.FileUtil;
 import forge.util.ImageUtil;
 import forge.util.TextUtil;
@@ -45,6 +46,7 @@ public class StaticData {
     private final Set<String> placeholderFacesInProgress = new HashSet<>();
     private final Set<String> missingLazyCards = new HashSet<>();
     private Map<String, String> flavorNamedCards;
+    private Map<String, Set<String>> printTagGroups;
     private final Object lazyLoadLock = new Object();
     private int lazyLoadDepth = 0;
     private volatile boolean allCardsLoaded = false;
@@ -91,6 +93,7 @@ public class StaticData {
         this.customCardReader = customCardReader;
         this.tokenReader = tokenReader;
         this.editions = new CardEdition.Collection(new CardEdition.Reader(new File(editionFolder)));
+        loadPrintTagGroups(new File(blockDataFolder, "printtag_groups.txt"));
         editions.loadPrintTags(new File(blockDataFolder, "printtags.txt"));
         this.blockDataFolder = blockDataFolder;
         this.allowCustomCardsInDecksConformance = allowCustomCardsInDecksConformance;
@@ -100,6 +103,7 @@ public class StaticData {
 
         editions.append(new CardEdition.Collection(new CardEdition.Reader(new File(customEditionsFolder), true)));
         // a player's own tags sit beside their custom editions, so they survive updates and can tag those editions
+        loadPrintTagGroups(new File(new File(customEditionsFolder).getParentFile(), "printtag_groups.txt"));
         editions.loadPrintTags(new File(new File(customEditionsFolder).getParentFile(), "printtags.txt"));
 
         {
@@ -394,6 +398,21 @@ public class StaticData {
             }
         }
         return flavorNamedCards;
+    }
+
+    private void loadPrintTagGroups(File file) {
+        if (this.printTagGroups == null) {
+            this.printTagGroups = new HashMap<>();
+        }
+        Map<String, List<String>> groups = FileSection.parseSections(FileUtil.readFile(file));
+        for (String group: groups.keySet()) {
+            this.printTagGroups.computeIfAbsent(group, k -> new LinkedHashSet<>());
+            this.printTagGroups.get(group).addAll(groups.get(group));
+        }
+    }
+
+    public Set<String> getTagsOfGroup(String group) {
+        return this.printTagGroups.get(group);
     }
 
     private CardRules getOrReadRules(String cardName) {
@@ -861,7 +880,7 @@ public class StaticData {
         CardEdition ed = editions.get(card.getEdition());
         if (ed == null)
             return false;
-        CardEdition.BorderColor border = ed.getBorderColor();
+        CardEdition.BorderColor border = ed.getBorderColor(card.getCollectorNumber());
         return (border == CardEdition.BorderColor.BLACK || border == CardEdition.BorderColor.WHITE)
                 && border != preferredBorder;
     }
@@ -881,7 +900,7 @@ public class StaticData {
             if (pc.getRarity() == CardRarity.Special || commonCards.isPrintExcluded(pc))
                 continue;
             CardEdition ed = editions.get(pc.getEdition());
-            if (ed == null || ed.getDate() == null || (border != null && ed.getBorderColor() != border))
+            if (ed == null || ed.getDate() == null || (border != null && ed.getBorderColor(card.getCollectorNumber()) != border))
                 continue;
             if (legal != null && !legal.test(pc))
                 continue;
@@ -1012,7 +1031,7 @@ public class StaticData {
                 final int rankLimit = maxRank;
                 Predicate<PaperCard> rankFilter = pc -> {
                     CardEdition ed = editions.get(pc.getEdition());
-                    return ed != null && ed.getBorderColor() == CardEdition.BorderColor.BLACK
+                    return ed != null && ed.getBorderColor(card.getCollectorNumber()) == CardEdition.BorderColor.BLACK
                             && userPreference.getEditionRank(ed) <= rankLimit;
                 };
                 PaperCard altCard = searchAlternativeCardCandidateWithFilter(card, isCardArtPreferenceLatestArt,

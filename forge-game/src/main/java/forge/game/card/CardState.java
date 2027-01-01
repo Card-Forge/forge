@@ -100,6 +100,7 @@ public class CardState implements GameObject, IHasSVars, ITranslatable {
 
     private CardRarity rarity = CardRarity.Unknown;
     private String setCode = CardEdition.UNKNOWN_CODE;
+    private String collectorNumber = "";
 
     private final CardStateView view;
     private final Card card;
@@ -1089,6 +1090,7 @@ public class CardState implements GameObject, IHasSVars, ITranslatable {
         setImageKey(source.getImageKey());
         setRarity(source.rarity);
         setSetCode(source.setCode);
+        setCollectorNumber(source.collectorNumber);
 
         Trigger dontCopyTr = null;
         if (ctb != null && ctb.hasParam("DoesntHaveThisAbility")) {
@@ -1230,6 +1232,14 @@ public class CardState implements GameObject, IHasSVars, ITranslatable {
     public void setSetCode(String setCode0) {
         setCode = setCode0;
         view.updateSetCode(this);
+    }
+
+    public String getCollectorNumber() {
+        return collectorNumber;
+    }
+
+    public void setCollectorNumber(String collectorNumber0) {
+        this.collectorNumber = collectorNumber0;
     }
 
     public final String getImageKey() {

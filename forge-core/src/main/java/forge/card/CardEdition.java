@@ -128,7 +128,20 @@ public final class CardEdition implements Comparable<CardEdition> {
         WHITE,
         BLACK,
         SILVER,
-        GOLD
+        GOLD,
+        YELLOW;
+
+        public static BorderColor smartValueOf(String border) {
+            if (border.contains(":")) {
+                border = border.split(":")[1];
+            }
+            for (BorderColor bc: BorderColor.values()) {
+                if (bc.name().equalsIgnoreCase(border)) {
+                    return bc;
+                }
+            }
+            return BLACK;
+        }
     }
 
     // reserved names of sections inside edition files, that are not parsed as cards
@@ -546,6 +559,23 @@ public final class CardEdition implements Comparable<CardEdition> {
                 || tagged.contains(number.toLowerCase(Locale.ROOT)));
     }
 
+    public Set<String> getTags(String collectorNumber) {
+        Set<String> tags = new HashSet<>(this.tags);
+        if (collectorNumber != null && !collectorNumber.isEmpty()) {
+            for (String tagKey: taggedCollectorNumbers.keySet()) {
+                Set<String> tagged = taggedCollectorNumbers.get(tagKey);
+                // a back face listed as "123☇" shares the tags of its front, 123
+                String number = collectorNumber.endsWith("☇") ? collectorNumber.substring(0, collectorNumber.length() - 1) : collectorNumber;
+                if (tagged.contains(collectorNumber.toLowerCase(Locale.ROOT))
+                        || tagged.contains(number.toLowerCase(Locale.ROOT))) {
+                    tags.add(tagKey);
+                }
+            }
+        }
+
+        return tags;
+    }
+
     private void addPrintTag(String tag, String collectorNumber) {
         taggedCollectorNumbers.computeIfAbsent(tag, k -> new HashSet<>()).add(collectorNumber.toLowerCase(Locale.ROOT));
     }
@@ -628,6 +658,13 @@ public final class CardEdition implements Comparable<CardEdition> {
 
     public BorderColor getBorderColor() {
         return borderColor;
+    }
+
+    public BorderColor getBorderColor(String collectorNumber) {
+        Set<String> tags = getTags(collectorNumber);
+        tags.retainAll(StaticData.instance().getTagsOfGroup("BorderColor"));
+        String borderTag = tags.stream().findFirst().orElse("Black");
+        return BorderColor.smartValueOf(borderTag);
     }
 
     public boolean isLargeSet() {

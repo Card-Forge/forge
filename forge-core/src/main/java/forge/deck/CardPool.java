@@ -323,8 +323,12 @@ public class CardPool extends ItemPool<PaperCard> {
      */
     public CardEdition.BorderColor getDominantBorderColor() {
         int black = 0, white = 0;
-        for (Map.Entry<CardEdition, Integer> entry : this.getCardEditionStatistics(false).entrySet()) {
-            CardEdition.BorderColor border = entry.getKey().getBorderColor();
+        for (Map.Entry<PaperCard, Integer> entry : this.items.entrySet()) {
+            PaperCard card = entry.getKey();
+            CardEdition edition = StaticData.instance().getCardEdition(card.getEdition());
+            if (edition == null)
+                continue;
+            CardEdition.BorderColor border = edition.getBorderColor(card.getCollectorNumber());
             if (border == CardEdition.BorderColor.BLACK)
                 black += entry.getValue();
             else if (border == CardEdition.BorderColor.WHITE)

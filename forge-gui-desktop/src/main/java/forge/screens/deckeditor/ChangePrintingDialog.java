@@ -4,7 +4,9 @@ import java.awt.BorderLayout;
 import java.awt.CardLayout;
 import java.awt.Dimension;
 import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import javax.swing.JPanel;
@@ -17,6 +19,7 @@ import forge.StaticData;
 import forge.card.CardEdition;
 import forge.gui.FThreads;
 import forge.item.PaperCard;
+import forge.model.FModel;
 import forge.toolbox.FComboBox;
 import forge.toolbox.FLabel;
 import forge.toolbox.FOptionPane;
@@ -61,7 +64,7 @@ public final class ChangePrintingDialog {
         final FTextField txtSearch = new FTextField.Builder()
                 .ghostText(localizer.getMessage("lblChangePrintingSearchHint"))
                 .build();
-        final FComboBox<ArtStyle> cbStyle = new FComboBox<>(ArtStyle.values());
+        final FComboBox<ArtStyle> cbStyle = new FComboBox<>(getAvailableStyles(printings).toArray(new ArtStyle[0]));
 
         final CardLayout centerLayout = new CardLayout();
         final JPanel centerPanel = new JPanel(centerLayout);
@@ -144,34 +147,49 @@ public final class ChangePrintingDialog {
         return edition != null && edition.getName().toLowerCase().contains(lowerQuery);
     }
 
-    /** Edition-section categories the user can filter by. {@code section} = null means no filter (All). */
-    private enum ArtStyle {
-        ALL("lblArtStyleAll", null),
-        STANDARD("lblArtStyleStandard", CardEdition.EditionSectionWithCollectorNumbers.CARDS.getName()),
-        BORDERLESS("lblArtStyleBorderless", CardEdition.EditionSectionWithCollectorNumbers.BORDERLESS.getName()),
-        FULL_ART("lblArtStyleFullArt", CardEdition.EditionSectionWithCollectorNumbers.FULL_ART.getName()),
-        SHOWCASE("lblArtStyleShowcase", CardEdition.EditionSectionWithCollectorNumbers.SHOWCASE.getName()),
-        EXTENDED_ART("lblArtStyleExtendedArt", CardEdition.EditionSectionWithCollectorNumbers.EXTENDED_ART.getName()),
-        RETRO_FRAME("lblArtStyleRetroFrame", CardEdition.EditionSectionWithCollectorNumbers.RETRO_FRAME.getName()),
-        PROMO("lblArtStylePromo", CardEdition.EditionSectionWithCollectorNumbers.PROMO.getName());
+    private static Set<String> acceptedTags() {
+        Set<String> acceptedTags = new LinkedHashSet<>();
+        acceptedTags.addAll(StaticData.instance().getTagsOfGroup("Printing"));
+        acceptedTags.addAll(StaticData.instance().getTagsOfGroup("Frame"));
+        acceptedTags.addAll(StaticData.instance().getTagsOfGroup("BorderColor"));
+        return acceptedTags;
+    }
 
-        private final String labelKey;
-        private final String section;
+    private static Set<ArtStyle> getAvailableStyles(List<PaperCard> printings) {
+        Set<ArtStyle> styles = new LinkedHashSet<>();
+        styles.add(new ArtStyle("All"));
+        styles.add(new ArtStyle("Standard"));
+        Set<String> acceptedTags = acceptedTags();
+        Set<String> availableTags = new LinkedHashSet<>();
 
-        ArtStyle(String labelKey, String section) {
-            this.labelKey = labelKey;
-            this.section = section;
+        for (PaperCard p: printings) {
+            CardEdition edition = StaticData.instance().getCardEdition(p.getEdition());
+            availableTags.addAll(edition.getTags(p.getCollectorNumber()));
+        }
+        acceptedTags.retainAll(availableTags);
+        for (String tag: acceptedTags) {
+            styles.add(new ArtStyle(tag));
+        }
+        return styles;
+    }
+
+    private record ArtStyle(String tag) {
+        public String toString() {
+            if (tag == null || tag.equals("All")) return Localizer.getInstance().getMessage("lblArtStyleAll");
+            if (tag.equals("Standard")) return Localizer.getInstance().getMessage("lblArtStyleStandard");
+            return FModel.getTagName(tag);
         }
 
         boolean matches(PaperCard pc) {
-            if (section == null) return true;
+            if (tag == null || tag.equals("All")) return true;
             final CardEdition edition = StaticData.instance().getEditions().get(pc.getEdition());
-            return edition != null && section.equalsIgnoreCase(edition.getSectionForCollectorNumber(pc.getCollectorNumber()));
-        }
-
-        @Override
-        public String toString() {
-            return Localizer.getInstance().getMessage(labelKey);
+            if (tag.equals("Standard")) {
+                Set<String> cardTags = edition.getTags(pc.getCollectorNumber());
+                cardTags.retainAll(acceptedTags());
+                return edition.getTags().containsAll(cardTags);
+            } else {
+                return edition.hasTag(tag, pc.getCollectorNumber());
+            }
         }
     }
 

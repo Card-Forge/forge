@@ -279,8 +279,10 @@ public class CopyPermanentEffect extends TokenEffectBase {
             copy = original;
             String name = TextUtil.fastReplace(TextUtil.fastReplace(original.getName(), ",", ""), " ", "_").toLowerCase();
             String set = sa.getOriginalHost().getSetCode();
+            String collectorsNumber = sa.getOriginalHost().getCollectorsNumber();
             copy.getCurrentState().setRarity(CardRarity.Token);
             copy.getCurrentState().setSetCode(set);
+            copy.getCurrentState().setCollectorNumber(collectorsNumber);
             copy.getCurrentState().setImageKey(StaticData.instance().getOtherImageKey(name, set));
         } else {
             final Card host = sa.getHostCard();

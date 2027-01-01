@@ -21,6 +21,7 @@ TOOLS_DIR = os.path.dirname(os.path.abspath(__file__))
 RES_DIR = os.path.join(TOOLS_DIR, "..", "res")
 EDITIONS_DIR = os.path.join(RES_DIR, "editions")
 TAGS_FILE = os.path.join(RES_DIR, "blockdata", "printtags.txt")
+TAG_GROUPS_FILE = os.path.join(RES_DIR, "blockdata", "printtag_groups.txt")
 USER_AGENT = "Forge-printtags/1.0"
 
 
@@ -44,6 +45,15 @@ RULES = {
     "NonEnglish": lambda card: card.get("lang", "en") != "en",
     # Future Sight's future-shifted frame, which the mobile card art crop reads
     "FutureShifted": lambda card: card.get("frame") == "future",
+    "Acorn": lambda card: card.get("security_stamp") == "acorn",
+    "Playtest": lambda card: "playtest" in card.get("promo_types", []),
+    "FullArt": lambda card: card.get("full_art", False),
+    "Showcase": lambda card: "showcase" in card.get("frame_effects", []),
+    "ExtendedArt": lambda card: "extendedart" in card.get("frame_effects", []),
+    "RetroFrame": lambda card: card.get("frame") in ["1993", "1997"],
+    "Promo": lambda card: card.get("promo", False),
+    "Boosterfun": lambda card: "boosterfun" in card.get("promo_types", []),
+    "Textless": lambda card: card.get("textless", False),
 }
 
 # Tags Scryfall cannot give, taken from a section of the edition files
@@ -54,6 +64,20 @@ SECTION_RULES = {
 # Tags Scryfall cannot give and no edition section holds, kept here by hand: the numbers each edition lists
 MANUAL_RULES = {
     "ClassicCrop": {"AFR": "350..358"},  # the showcase full art lands, cropped as in the classic module
+}
+
+GROUPS = {
+    "Category": ["UniversesBeyond", "Digital", "Funny", "NonEnglish", "Rebalanced"],
+    "Frame": ["RetroFrame", "FutureShifted"],
+    "Printing": ["FullArt", "ExtendedArt",  "Textless", "Showcase", "Promo", "Boosterfun", "Acorn", "Playtest"],
+    "BorderColor": lambda tag_name: tag_name.startswith("BorderColor:"),
+    "Watermark": lambda tag_name: tag_name.startswith("Watermark:"),
+    "Other": ["ClassicCrop"]
+}
+
+GROUPING = {
+    "BorderColor": lambda card: card.get("border_color") if card.get("border_color") != "black" else None,
+    "Watermark": lambda card: card.get("watermark", None)
 }
 
 # Sections holding card entries, as in CardEdition.EditionSectionWithCollectorNumbers
@@ -140,7 +164,7 @@ def download_bulk():
 
 def read_scryfall(path, wanted):
     """Maps each wanted (set, number) found on Scryfall to the tags RULES give its card, and lists the basic lands."""
-    tags, basics, category = {}, set(), set()
+    tags, basics, group = {}, set(), set()
     with gzip.open(path, "rt", encoding="utf-8") as f:
         for line in f:
             card = json.loads(line)
@@ -149,13 +173,13 @@ def read_scryfall(path, wanted):
                 tags[key] = {tag for tag, rule in RULES.items() if rule(card)}
                 if "Basic Land" in card.get("type_line", ""):
                     basics.add(key)
-                if card.get("watermark", False):
-                    tags[key].add("Watermark:" + card.get("watermark"))
-                    category.add("Watermark:" + card.get("watermark"))
-                for promo in card.get("promo_types", []):
-                    tags[key].add("Promo_Type:" + promo)
-                    category.add("Promo_Type:" + promo)
-    return tags, basics, category
+                for attribute, rule in GROUPING.items():
+                    result = rule(card)
+                    if result:
+                        result = attribute + ":" + result.capitalize()
+                        tags[key].add(result)
+                        group.add(result)
+    return tags, basics, group
 
 
 def main():
@@ -167,6 +191,7 @@ def main():
     card_tags, basics, category = read_scryfall(args.bulk or download_bulk(), wanted)
 
     lines = {tag: [] for tag in [*RULES, *SECTION_RULES, *MANUAL_RULES, *category]}
+    tag_total = {tag: 0 for tag in [*RULES, *SECTION_RULES, *MANUAL_RULES, *category]}
     total = found = 0
     unmatched = []
     for metadata, numbers, section_numbers in editions:
@@ -187,8 +212,9 @@ def main():
         for tag in [*RULES, *category]:
             tagged = [n for n in numbers if n in prints and tag in prints[n]]
             # untagged basic lands, such as an Un-set's legal basics, still let the set be tagged as a whole
-            whole = all(tag in tags or n in basic_numbers for n, tags in prints.items())
+            whole = all(tag in tags or (n in basic_numbers and tag in GROUPS["Category"]) for n, tags in prints.items())
             if tagged:
+                tag_total[tag] += len(tagged)
                 lines[tag].append(code if whole else code + " " + " ".join(with_ranges(tagged)))
         for tag, section in SECTION_RULES.items():
             if section in section_numbers:
@@ -198,6 +224,8 @@ def main():
         lines[tag] = [f"{code} {numbers}" for code, numbers in tagged.items()]
 
     print(f"{found} of {total} edition entries found on Scryfall")
+    for tag, tag_lines in tag_total.items():
+        print(f"{tag}: {tag_lines} cards found")
     if total == 0 or found / total < MIN_MATCHED:
         sys.exit("Too few entries found, leaving the tag file unchanged")
     with open(TAGS_FILE, "w", encoding="utf-8", newline="\n") as f:
@@ -206,6 +234,15 @@ def main():
         for tag, tag_lines in lines.items():
             f.write(f"[{tag}]\n" + "".join(line + "\n" for line in tag_lines))
             print(f"{tag}: {len(tag_lines)} editions")
+    with open(TAG_GROUPS_FILE, "w", encoding="utf-8", newline="\n") as f:
+        f.write(
+            "# Generated by forge-gui/tools/printtags.py from Scryfall and the edition files. Do not edit by hand.\n")
+        for group, grouping in GROUPS.items():
+            if callable(grouping):
+                categories = [c for c in category if grouping(c)]
+            else:
+                categories = grouping
+            f.write(f"[{group}]\n" + "".join(tag + "\n" for tag in categories))
     print(f"Not found on Scryfall ({len(unmatched)}): " + ", ".join(unmatched))
 
 
