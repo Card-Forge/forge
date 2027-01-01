@@ -130,6 +130,8 @@ button.primary:active:not(:disabled) { box-shadow: none; transform: translateY(1
 .forge-links .leaves { margin-left: auto; width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; opacity: .6; }
 /* On the start pages, the two links are shown side by side along the bottom edge */
 .forge-links.foot { position: fixed; left: 0; right: 0; bottom: 16px; z-index: 1; grid-auto-flow: column; justify-content: center; }
+/* The modes against the AI are taller than most windows, so the links come after them instead of covering them */
+.menu-page:has(.chooser-more) .forge-links.foot { position: static; order: 1; }
 .forge-links.foot .leaves { display: none; }
 /* The server's build version, for bug reports. It is shown at the right of the options footer, and after the links in the row at the bottom of the start pages. */
 .forge-links.foot .version, #options footer .version { color: var(--faint); font-size: 11px; line-height: 1.35; overflow-wrap: anywhere; user-select: text; }

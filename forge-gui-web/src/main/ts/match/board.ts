@@ -91,8 +91,9 @@ export function renderMatch(model: Model, actions: Actions, events: readonly Gam
   renderOpponents(byId('opponent'), model, onField, actions, select);
   renderSeat(byId('me'), model, me(model), onField, actions, select);
   renderOut(model);
-  announceTurn(model, g);
+  // The first draw builds the phase pill, which would remove a turn banner already shown in its place
   renderPhaseBar(model, g, actions);
+  announceTurn(model, g);
   renderPlanes(model, actions);
   revealSchemes(model);
   renderHand(model, me(model), select);

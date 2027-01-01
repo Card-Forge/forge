@@ -868,8 +868,12 @@ public abstract class GameLobby implements IHasGameType {
      * It does not read the seats' decks or the lobby's variants.
      */
     public void startPrepared(final PreparedMatch match, final int humanSeat) {
+        startPrepared(GuiBase.getInterface().hostMatch(), match, humanSeat);
+    }
+
+    /** Starts it as a hosted match that the caller has already set hooks on. */
+    public void startPrepared(final HostedMatch started, final PreparedMatch match, final int humanSeat) {
         final RegisteredPlayer human = match.human();
-        final HostedMatch started = GuiBase.getInterface().hostMatch();
         started.startMatch(match.rules(), match.variants(), match.players(), Map.of(human, getGui(humanSeat)), null);
         adopt(started, Map.of(human, getSlot(humanSeat)));
     }

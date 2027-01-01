@@ -770,6 +770,24 @@ html[data-form="portrait"] {
   .ph .camp-tab:last-child { margin-right: 28px; }
   /* Under a phone header the setup pages start near the top */
   .limited-page > .setup-head { margin-top: 12px; }
+  .puzzle-tools input { flex-basis: 100%; }
+  .puzzle-tools .select { flex: 1 1 45%; max-width: none; }
+  .puzzle-tools .select-button { width: 100%; min-height: 40px; }
+  .puzzle-split { grid-template-columns: minmax(0, 1fr); }
+  .puzzle-row { grid-template-columns: 74px minmax(0, 1fr); gap: 2px 12px; padding-right: 50px; }
+  .puzzle-row .brief-pic { grid-row: 1 / 3; }
+  /* The details give the difficulty in words. Special has no pips, so its row keeps the word. */
+  .puzzle-row .brief-level:not(.unscaled) > span:first-child, .puzzle-row .unscaled .pips { display: none; }
+  .puzzle-details { position: relative; top: 0; max-height: none; margin-bottom: 12px; }
+  .brief-banner .brief-pic { aspect-ratio: 16 / 8; }
+  #dialog-layer .dialog.briefing-card { grid-template-columns: minmax(0, 1fr); min-height: 0; padding: 0; border-width: 1px; border-radius: 14px; }
+  /* It covers the prompt bar too, which asks nothing until the match starts */
+  #dialog-layer .backdrop.briefing-layer { inset: 0; align-items: center; padding: 16px; }
+  .briefing-card .brief-pic { height: auto; }
+  .briefing-card .brief-body { padding: 16px 20px; }
+  .menu-body .brief-head { grid-template-columns: 84px minmax(0, 1fr); }
+  .menu-body .brief-head .brief-pic { height: 62px; }
+  .menu-body .brief-head b { font-size: 18px; }
   .tourney .long { display: none; }
   .tourney .short { display: inline; }
   /* The tabs with the count and the End button do not fit in one row */

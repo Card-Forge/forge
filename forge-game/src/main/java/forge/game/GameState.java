@@ -122,7 +122,7 @@ public class GameState {
             sb.append("Name:New Puzzle\n");
             sb.append("URL:https://www.cardforge.org\n");
             sb.append("Goal:Win\n");
-            sb.append("Turns:1\n");
+            sb.append(TextUtil.concatNoSpace("Turns:", String.valueOf(turn), "\n"));
             sb.append("Difficulty:Common\n");
             sb.append("Description:Win this turn.\n");
             sb.append("[state]\n");
@@ -542,6 +542,24 @@ public class GameState {
             System.err.println("Unknown player state key: " + key);
             return new PlayerState();
         }
+    }
+
+    protected int getTurn() {
+        return turn;
+    }
+
+    /** The names of the cards a player starts with in a zone, without tokens. */
+    public List<String> getCardNames(final int player, final ZoneType zone) {
+        final List<String> names = new ArrayList<>();
+        if (player < playerStates.size()) {
+            for (final String card : playerStates.get(player).cardTexts.getOrDefault(zone, "").split(";")) {
+                final String name = card.split("\\|", 2)[0].trim();
+                if (!name.isEmpty() && !name.toLowerCase().startsWith("t:")) {
+                    names.add(name);
+                }
+            }
+        }
+        return names;
     }
 
     protected void parseLine(String line) {

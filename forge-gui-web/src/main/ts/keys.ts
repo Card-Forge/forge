@@ -7,7 +7,7 @@ import type { UiState } from './ui';
 export type KeyCommand =
   | 'closeOptions' | 'closeConcede' | 'closeGameMenu' | 'closeVolume' | 'closeHandSettings' | 'closeStackMenu' | 'closeStops' | 'closeZones' | 'closePicker' | 'declineHostChoice'
   | 'ok' | 'cancel' | 'nextFace' | 'cardText' | 'startMatch'
-  | 'closeCardMenu' | `pickCardMenu${Digit}` | `pickChoice${Digit}` | 'continueScene' | 'castWithoutCost' | 'castWithCost' | 'closeReveal' | 'confirmRequest' | 'foldRequest' | 'unfoldRequest' | 'editorUndo' | 'closeImporter' | 'closeBrowse' | 'back'
+  | 'closeCardMenu' | `pickCardMenu${Digit}` | `pickChoice${Digit}` | 'continueScene' | 'castWithoutCost' | 'castWithCost' | 'closeShown' | 'confirmRequest' | 'foldRequest' | 'unfoldRequest' | 'editorUndo' | 'closeImporter' | 'closeBrowse' | 'back'
   | ShortcutCommand;
 
 /** What each of Forge's shortcut preferences does on the web. Alpha strike is a prompt button, so it is handled with the prompt's keys. */
@@ -208,8 +208,8 @@ export function keyCommand(press: KeyPress, model: Model, ui: UiState, keys: Key
   if (request?.kind === 'costs') {
     return request.options.length !== 1 ? null : key === '1' ? 'castWithoutCost' : key === '2' ? 'castWithCost' : null;
   }
-  if (request?.kind === 'reveal' && (escape || ok)) {
-    return 'closeReveal';
+  if ((request?.kind === 'reveal' || request?.kind === 'briefing') && (escape || ok)) {
+    return 'closeShown';
   }
   // A request about cards is answered on the board. OK confirms it. Escape collapses it so the board is visible, and never declines it
   if (request && cardPrompt(request)) {

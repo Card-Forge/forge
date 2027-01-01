@@ -28,7 +28,7 @@ public final class FromBrowser {
 
     /** Messages that are only a name. */
     public enum Plain { decks, join, lobby, leaveLobby, addresses, cardSets, excludedSets, netDecks, limitedLeave, poolClose, draftDiscard,
-        tourneyReady, tourneyNext, tourneyEdit, tourneyWeighted, tourneySimulateAll, tourneyEnd, tourneySaves, eventStart, eventNew,
+        tourneyReady, tourneyNext, tourneyEdit, tourneyWeighted, tourneySimulateAll, tourneyEnd, tourneySaves, eventStart, eventNew, puzzlesOpen, puzzlesLeave,
         ok, cancel, endTurn, stopYield, autoPass, undo, concede, macroRepeat,
         editorClose, editorUndo }
 
@@ -72,6 +72,11 @@ public final class FromBrowser {
 
     @Command("ready")
     public record Ready(boolean ready) {
+    }
+
+    /** Starts the puzzle with this id, from the list of puzzles. */
+    @Command("puzzleStart")
+    public record PuzzleStart(String id) {
     }
 
     public enum SeatAction { openSeat, aiSeat, removeSeat }
