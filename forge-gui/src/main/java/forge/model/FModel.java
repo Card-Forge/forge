@@ -581,7 +581,8 @@ public final class FModel {
             final List<String> nskwListFile = FileUtil.readFile(ForgeConstants.KEYWORD_LIST_FILE);
 
             if (nskwListFile.size() > 1) {
-                for (final String s : nskwListFile) {
+                for (final String line : nskwListFile) {
+                    final String s = line.trim();
                     if (s.length() > 1) {
                         CardUtil.NON_STACKING_LIST.add(s);
                     }
