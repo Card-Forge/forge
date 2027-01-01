@@ -43,6 +43,14 @@ public abstract class Expressions {
      * @since 1.0.15
      */
     public static boolean compare(final int leftSide, final String comp, final int rightSide) {
+        return compare((long) leftSide, comp, (long) rightSide);
+    }
+
+    /**
+     * Same as the int version, for values that can leave the int range (e.g. power + toughness) and must be
+     * compared exactly instead of being clamped first.
+     */
+    public static boolean compare(final long leftSide, final String comp, final long rightSide) {
         // should this function be somewhere else?
         // leftSide COMPARED to rightSide:
         if (comp.contains("LT")) {

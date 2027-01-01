@@ -47,6 +47,7 @@ import forge.game.staticability.StaticAbilityCantAttach;
 import forge.game.zone.ZoneType;
 import forge.trackable.TrackableProperty;
 import forge.util.Lang;
+import forge.util.SaturatingMath;
 
 public abstract class GameEntity implements GameObject, IIdentifiable {
     protected int id;
@@ -378,7 +379,14 @@ public abstract class GameEntity implements GameObject, IIdentifiable {
         return getAssignedDamage(isCombat, source, false);
     }
     public final int getAssignedDamage(Boolean isCombat, final Card source, final boolean lastTurn) {
-        int num = 0;
+        return SaturatingMath.toInt(getAssignedDamageExact(isCombat, source, lastTurn));
+    }
+    /** the damage total without normalization, for comparisons that must not see two "infinite" totals as equal */
+    public final long getAssignedDamageExact(Boolean isCombat) {
+        return getAssignedDamageExact(isCombat, null, false);
+    }
+    private long getAssignedDamageExact(Boolean isCombat, final Card source, final boolean lastTurn) {
+        long num = 0;
         for (Pair<Integer, Boolean> dmg : (lastTurn ? damageReceivedLastTurn : damageReceivedThisTurn)) {
             if (isCombat != null && dmg.getRight() != isCombat) {
                 continue;

@@ -18,6 +18,7 @@ public enum AbilityKey {
     Affected("Affected"),
     AllVotes("AllVotes"),
     Amount("Amount"),
+    AmountExact("AmountExact"), // exact (long) amount next to Amount, only set when it does not fit an int
     AttachSource("AttachSource"),
     AttachTarget("AttachTarget"),
     Attacked("Attacked"),
@@ -87,6 +88,7 @@ public enum AbilityKey {
     LastStateGraveyard("LastStateGraveyard"),
     LifeAmount("LifeAmount"), //TODO confirm that this and LifeGained can be merged
     LifeGained("LifeGained"),
+    LifeGainedExact("LifeGainedExact"), // exact (long) amount next to LifeGained, only set when it does not fit an int
     LoseReason("LoseReason"),
     Map("Map"),
     Mana("Mana"),
