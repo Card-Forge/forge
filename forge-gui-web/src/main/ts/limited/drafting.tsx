@@ -511,7 +511,7 @@ function typeHeading(type: string): string {
 }
 
 function SaveDraft({ model, state, actions }: { model: Model; state: DraftState; actions: Actions }) {
-  const [name, setName] = useState(() => `${state.product} ${shortDay()}`);
+  const [name, setName] = useState(() => `${state.product.replaceAll('/', '-')} ${shortDay()}`);
   const [discarding, setDiscarding] = useState(false);
   const taken = model.nameTaken !== null && model.nameTaken === name.trim();
   return (
