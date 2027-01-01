@@ -13,6 +13,7 @@ import com.thoughtworks.xstream.security.PrimitiveTypePermission;
 import forge.deck.CardPool;
 import forge.deck.Deck;
 import forge.deck.DeckSection;
+import forge.gamemodes.rogue.RogueIO;
 import forge.gui.error.BugReporter;
 import forge.item.PaperCard;
 import forge.localinstance.properties.ForgeConstants;
@@ -25,7 +26,6 @@ import java.nio.file.Files;
 import java.util.*;
 import java.util.Map.Entry;
 import java.util.zip.GZIPInputStream;
-import java.util.zip.GZIPOutputStream;
 
 public class GauntletIO {
     /** Prompt in text field for new (unsaved) built gauntlets. */
@@ -98,7 +98,6 @@ public class GauntletIO {
     }
 
     public static GauntletData loadGauntlet(final File xmlSaveFile) {
-        boolean isCorrupt = false;
         try (GZIPInputStream zin = new GZIPInputStream(Files.newInputStream(xmlSaveFile.toPath()));
              InputStreamReader reader = new InputStreamReader(zin)) {
             final GauntletData data = (GauntletData)GauntletIO.getSerializer(true).fromXML(reader);
@@ -106,21 +105,10 @@ public class GauntletIO {
             final String filename = xmlSaveFile.getName();
             data.setName(filename.substring(0, filename.length() - SUFFIX_DATA.length()));
             return data;
-        } catch (final IOException e) {
-            e.printStackTrace();
         } catch (final ConversionException e) {
             BugReporter.reportException(e);
-        } catch (final Exception e) { //if there's a non-IO exception, delete the corrupt file
+        } catch (final Exception e) { // keep the file: another version of Forge may be able to load it
             e.printStackTrace();
-            isCorrupt = true;
-        }
-
-        if (isCorrupt) {
-            try {
-                xmlSaveFile.delete();
-            } catch (final Exception e) {
-                System.out.println("error delete corrupt gauntlet file: " + e);
-            }
         }
         return null;
     }
@@ -128,17 +116,9 @@ public class GauntletIO {
     public static void saveGauntlet(final GauntletData gd0) {
         try {
             final XStream xStream = GauntletIO.getSerializer(false);
-            GauntletIO.savePacked(xStream, gd0);
+            RogueIO.savePacked(xStream, gd0, getGauntletFile(gd0));
         } catch (final Exception ex) {
             throw new RuntimeException(ex);
-        }
-    }
-
-    private static void savePacked(final XStream xStream0, final GauntletData gd0) throws IOException {
-        try(final BufferedOutputStream bout = new BufferedOutputStream(Files.newOutputStream(getGauntletFile(gd0).toPath()));
-            final GZIPOutputStream zout = new GZIPOutputStream(bout)) {
-            xStream0.toXML(gd0, zout);
-            zout.flush();
         }
     }
 

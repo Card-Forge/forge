@@ -147,7 +147,8 @@ public class LoadGauntletScreen extends LaunchScreen {
                     continue;
                 }
 
-                boolean exists = false;
+                // a file that failed to load is not in the list
+                boolean exists = GauntletIO.getGauntletFile(gauntletName).exists();
                 for (GauntletData gauntletData : lstGauntlets) {
                     if (gauntletData.getName().equalsIgnoreCase(gauntletName)) {
                         exists = true;
