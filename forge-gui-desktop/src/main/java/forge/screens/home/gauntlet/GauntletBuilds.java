@@ -22,7 +22,6 @@ final class GauntletBuilds {
         // A started contest keeps its name, which can have characters that cleaning removes
         final String name = GauntletIO.list().stream().map(Gauntlet::getName).filter(typed.trim()::equalsIgnoreCase).findFirst()
                 .orElseGet(() -> GauntletIO.cleanName(typed));
-        // Warn if no name
         if (name.isEmpty()) {
             FOptionPane.showMessageDialog(
                     "Please name your gauntlet using the 'Gauntlet Name' box.",
@@ -41,7 +40,6 @@ final class GauntletBuilds {
                             + "All progress and data will be overwritten. Continue?",
                     "Overwrite Gauntlet?")) { return null; }
         }
-        // Confirm if a new gauntlet will be created
         else if (!FOptionPane.showConfirmDialog(
                 "This will create a new gauntlet named '" + name + "'. Continue?",
                 "Create Gauntlet?")) { return null; }

@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.regex.Matcher;
@@ -164,11 +165,11 @@ public class GauntletIO implements IHasForgeLog {
 
     private static String deckFileName(final int number, final Deck deck) {
         final String name = deck.getName().replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "").trim();
-        return String.format("%02d %s", number, StringUtils.left(name, MAX_DECK_FILE_NAME)).trim() + SUFFIX_DECK;
+        return String.format(Locale.ROOT, "%02d %s", number, StringUtils.left(name, MAX_DECK_FILE_NAME)).trim() + SUFFIX_DECK;
     }
 
-    /** Moves a save out of the way of a new run. Called when no run could be read, so a save there is damaged. */
-    static void keepUnreadableRun(final File folder) {
+    /** Keeps a save that is damaged or belongs to another pool as a .bak file, out of the way of a new run. */
+    public static void setRunAside(final File folder) {
         final File save = TournamentSaves.poolSave(folder);
         if (!save.isFile()) {
             return;

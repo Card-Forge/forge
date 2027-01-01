@@ -15,6 +15,7 @@ import forge.deck.FDeckEditor;
 import forge.deck.io.DeckPreferences;
 import forge.game.GameType;
 import forge.gamemodes.limited.CommanderDraftUtil;
+import forge.gamemodes.limited.LimitedGauntlet;
 import forge.gamemodes.limited.LimitedMatch;
 import forge.gamemodes.net.EventFormat;
 import forge.gui.FThreads;
@@ -142,7 +143,12 @@ public class LoadDraftScreen extends LaunchScreen {
 
             // TODO: if booster draft tournaments are supported in the future, add the possibility to choose them here
             final boolean gauntlet = cbMode.getSelectedItem().equals(Forge.getLocalizer().getMessage("lblGauntlet"));
-            final Integer choice = SGuiChoose.getInteger(Forge.getLocalizer().getMessage(
+            final LimitedGauntlet run = gauntlet ? new LimitedGauntlet(GameType.Draft, humanDeck.getDeck()) : null;
+            final LimitedGauntlet.Choice start = gauntlet ? run.choose() : LimitedGauntlet.Choice.NEW;
+            if (start == LimitedGauntlet.Choice.CANCEL) {
+                return;
+            }
+            final Integer choice = start == LimitedGauntlet.Choice.RESUME ? Integer.valueOf(0) : SGuiChoose.getInteger(Forge.getLocalizer().getMessage(
                     gauntlet ? "lblHowManyOpponents" : "lblWhichOpponentWouldYouLikeToFace"), 1, aiDecks.size());
             if (choice == null) {
                 return; // Cancel was pressed
@@ -155,7 +161,7 @@ public class LoadDraftScreen extends LaunchScreen {
 
                 LoadingOverlay.show(Forge.getLocalizer().getMessage("lblLoadingNewGame"), true, () -> {
                     if (gauntlet) {
-                        limitedMatch.launchGauntlet(GameType.Draft, humanDeck.getDeck(), choice);
+                        run.play(start, choice);
                     } else {
                         limitedMatch.startMatch(GameType.Draft, humanDeck.getDeck(), Collections.singletonList(aiDecks.get(choice - 1)));
                     }

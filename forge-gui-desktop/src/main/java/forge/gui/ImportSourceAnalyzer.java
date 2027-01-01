@@ -30,8 +30,8 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
 import forge.card.CardEdition;
-import forge.item.PaperCard;
 import forge.gamemodes.gauntlet.GauntletIO;
+import forge.item.PaperCard;
 import forge.localinstance.properties.ForgeConstants;
 import forge.model.FModel;
 import forge.util.FileUtil;

@@ -148,7 +148,7 @@ public final class TournamentSession implements IHasForgeLog {
         @Override
         public synchronized void save() {
             if (!deleted) {
-                TournamentSaves.write(file, new SaveFile(runner.tournament().save(), runner.field().save()));
+                TournamentSaves.write(file, runner.field());
             }
         }
 

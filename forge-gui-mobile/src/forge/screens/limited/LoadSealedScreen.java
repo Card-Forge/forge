@@ -14,6 +14,7 @@ import forge.deck.FDeckChooser;
 import forge.deck.FDeckEditor;
 import forge.deck.io.DeckPreferences;
 import forge.game.GameType;
+import forge.gamemodes.limited.LimitedGauntlet;
 import forge.gamemodes.limited.LimitedMatch;
 import forge.gamemodes.net.EventFormat;
 import forge.gui.FThreads;
@@ -142,6 +143,11 @@ public class LoadSealedScreen extends LaunchScreen {
             if (!gauntlet && aiIndex == null) {
                 return; // Cancel was pressed
             }
+            final LimitedGauntlet run = gauntlet ? new LimitedGauntlet(GameType.Sealed, humanDeck.getDeck()) : null;
+            final LimitedGauntlet.Choice start = gauntlet ? run.choose() : null;
+            if (start == LimitedGauntlet.Choice.CANCEL) {
+                return;
+            }
 
             FThreads.invokeInEdtLater(() -> {
                 if (!checkDeckLegality(humanDeck)) {
@@ -150,7 +156,7 @@ public class LoadSealedScreen extends LaunchScreen {
 
                 LoadingOverlay.show(Forge.getLocalizer().getMessage("lblLoadingNewGame"), true, () -> {
                     if (gauntlet) {
-                        limitedMatch.launchGauntlet(GameType.Sealed, humanDeck.getDeck(), aiDecks.size());
+                        run.play(start, aiDecks.size());
                     } else {
                         limitedMatch.startMatch(GameType.Sealed, humanDeck.getDeck(), Collections.singletonList(aiDecks.get(aiIndex - 1)));
                     }

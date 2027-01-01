@@ -1,30 +1,49 @@
 package forge.gamemodes.gauntlet;
 
+import forge.game.GameView;
 import forge.gamemodes.match.HostedMatch;
+import forge.gamemodes.tournament.TournamentField;
 import forge.gamemodes.tournament.TournamentRunner;
 import forge.gamemodes.tournament.TournamentView;
 import forge.gamemodes.tournament.system.TournamentPairing;
 import forge.gui.FThreads;
 import forge.gui.GuiBase;
 import forge.gui.util.SOptionPane;
+import forge.player.GamePlayerUtil;
+import forge.util.IHasForgeLog;
 import forge.util.Localizer;
 
 /** Plays a gauntlet's matches on screen, one gauntlet at a time. */
-public final class GauntletRun implements TournamentRunner.Host {
+public final class GauntletRun implements TournamentRunner.Host, IHasForgeLog {
+    /** What holds a run and its save. */
+    public interface Kept {
+        TournamentField getRun();
+        /** Puts any deck the player changed since the last match into the run. */
+        default void updateDeck() { }
+        void save();
+        /** Does what follows the end of a run, if it is over. Returns true if that deleted it. */
+        boolean settle();
+    }
+
     /** The gauntlet whose match is on screen, or null. */
     private static GauntletRun current;
 
-    private final Gauntlet gauntlet;
+    private final Kept gauntlet;
     private final TournamentRunner runner;
     private HostedMatch match;
 
-    private GauntletRun(final Gauntlet gauntlet) {
+    private GauntletRun(final Kept gauntlet) {
         this.gauntlet = gauntlet;
         runner = new TournamentRunner(gauntlet.getRun(), this);
     }
 
     public static GauntletRun current() {
         return current;
+    }
+
+    /** Whether the game is a round of the gauntlet on screen. */
+    public static boolean isRound(final GameView game) {
+        return current != null && current.match != null && current.match.getGameView() == game;
     }
 
     /** Whether no gauntlet match is being played. Tells the player if one is. */
@@ -34,26 +53,27 @@ public final class GauntletRun implements TournamentRunner.Host {
             current.leave();
         }
         if (current != null) {
-            tellPlaying();
+            tell("lblAlreadyMatchPleaseWait");
         }
         return current == null;
     }
 
     /** Whether the gauntlet with this name is being played, so it cannot be changed. Tells the player if it is. */
     public static boolean isPlaying(final String name) {
-        if (current == null || !current.gauntlet.getName().equalsIgnoreCase(name)) {
+        if (current == null || !(current.gauntlet instanceof Gauntlet g) || !g.getName().equalsIgnoreCase(name)) {
             return false;
         }
+        // Unlike a start, a rename or delete must not forfeit a match that is between games
         if (current.match != null && current.match.isMatchOver()) {
             current.leave();
             return false;
         }
-        tellPlaying();
+        tell("lblAlreadyMatchPleaseWait");
         return true;
     }
 
-    private static void tellPlaying() {
-        final Runnable tell = () -> SOptionPane.showErrorDialog(Localizer.getInstance().getMessage("lblAlreadyMatchPleaseWait"));
+    public static void tell(final String messageKey) {
+        final Runnable tell = () -> SOptionPane.showErrorDialog(Localizer.getInstance().getMessage(messageKey));
         // Mobile dialogs wait for an answer, which the GUI thread has to draw
         if (GuiBase.getInterface().isLibgdxPort()) {
             FThreads.invokeInBackgroundThread(tell);
@@ -63,15 +83,15 @@ public final class GauntletRun implements TournamentRunner.Host {
     }
 
     /** Opens the player's next match in a gauntlet they have started. */
-    public static void start(final Gauntlet gauntlet) {
+    public static void start(final Kept gauntlet) {
         if (canStart()) {
             current = new GauntletRun(gauntlet);
             current.runner.ready(0);
         }
     }
 
-    public Gauntlet gauntlet() {
-        return gauntlet;
+    public TournamentField field() {
+        return runner.field();
     }
 
     public TournamentView view() {
@@ -91,7 +111,7 @@ public final class GauntletRun implements TournamentRunner.Host {
         }
     }
 
-    /** Closes a match the player won and opens the next one. */
+    /** Closes a match that is over and opens the next one, which is the same again after a loss that is replayed. */
     public void nextRound() {
         if (current == this) {
             match.endCurrentGame();
@@ -111,13 +131,22 @@ public final class GauntletRun implements TournamentRunner.Host {
             runner.left(pairing, 0);
         }
         current = null;
+        // The match gave the player the deck's sleeve, and other modes do not reset it
+        GamePlayerUtil.getGuiPlayer().setSleeveArtKey("");
         gauntlet.settle();
     }
 
     @Override
     public void open(final TournamentPairing pairing) {
         FThreads.invokeInEdtLater(() -> {
-            match = runner.hostMatch(pairing);
+            try {
+                gauntlet.updateDeck();
+                match = runner.hostMatch(pairing);
+            } catch (final RuntimeException ex) {
+                guiLog.error(ex, "A gauntlet match could not be opened");
+                runner.failedToOpen(pairing);
+                match = null;
+            }
             if (match == null && current == this) {
                 current = null;
             }

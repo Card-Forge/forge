@@ -5,7 +5,9 @@ import forge.deck.Deck;
 import forge.deck.DeckGroup;
 import forge.deck.DeckProxy;
 import forge.game.GameType;
+import forge.gamemodes.gauntlet.GauntletRun;
 import forge.gamemodes.limited.BoosterDraft;
+import forge.gamemodes.limited.LimitedGauntlet;
 import forge.gamemodes.limited.LimitedMatch;
 import forge.gamemodes.limited.LimitedPoolType;
 import forge.gui.GuiChoose;
@@ -123,7 +125,10 @@ public enum CSubmenuDraft implements ICDoc {
         final List<Deck> aiDecks = limitedMatch.getAiDecks(gameType, humanDeck.getDeck());
         if (gauntlet) {
             if ("Gauntlet".equals(duelType)) {
-                limitedMatch.launchGauntlet(gameType, humanDeck.getDeck(), aiDecks.size());
+                if (GauntletRun.canStart()) {
+                    final LimitedGauntlet run = new LimitedGauntlet(gameType, humanDeck.getDeck());
+                    run.play(run.choose(), aiDecks.size());
+                }
             } else if ("Tournament".equals(duelType)) {
                 // TODO Allow for tournament style draft, instead of always a gauntlet
                 // Most of the time this will be a single elimination bracket

@@ -31,7 +31,7 @@ public abstract class GauntletWinLoseController {
         final List<String> lstEventNames = new ArrayList<>();
         final List<String> lstEventRecords = new ArrayList<>();
         for (int i = 0; i < len; i++) {
-            lstEventNames.add(run.gauntlet().getRun().deck(i + 1).getName());
+            lstEventNames.add(run.field().deck(i + 1).getName());
             lstEventRecords.add(gauntlet.schedule().get(i).stream().filter(m -> m.players().size() == 2 && m.players().contains(0)).findFirst()
                     .map(m -> m.games().get(m.players().indexOf(0)) + " - " + m.games().get(1 - m.players().indexOf(0))).orElse(""));
         }

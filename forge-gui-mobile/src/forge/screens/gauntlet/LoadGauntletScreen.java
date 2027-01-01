@@ -1,10 +1,8 @@
 package forge.screens.gauntlet;
 
 import java.text.NumberFormat;
-import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.Date;
 import java.util.List;
 
 import com.badlogic.gdx.utils.Align;
@@ -206,7 +204,7 @@ public class LoadGauntletScreen extends LaunchScreen {
                     y += h;
                     h = totalHeight - h + SettingsScreen.getInsets(w);
 
-                    String timestamp = value.getRun() == null ? "" : new SimpleDateFormat("MM-dd-yy, H:m").format(new Date(value.getLastPlayed()));
+                    String timestamp = value.getLastPlayed();
                     font = FSkinFont.get(12);
                     float timestampWidth = font.getBounds(timestamp).width + SettingsScreen.SETTING_PADDING;
                     g.drawText(value.getUserDeck() == null ? "(none)" : value.getUserDeck().getName(), font, SettingsScreen.DESC_COLOR, x, y, w - timestampWidth, h, false, Align.left, false);

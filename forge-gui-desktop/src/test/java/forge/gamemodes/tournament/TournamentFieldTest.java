@@ -18,6 +18,7 @@ import forge.PlayerIdentity;
 import forge.ai.AITest;
 import forge.ai.LobbyPlayerAi;
 import forge.deck.Deck;
+import forge.deck.DeckGroup;
 import forge.deck.DeckSection;
 import forge.deck.io.DeckSerializer;
 import forge.game.Game;
@@ -35,6 +36,7 @@ import forge.gamemodes.tournament.Tournament.MatchShape;
 import forge.gamemodes.tournament.Tournament.Settings;
 import forge.gamemodes.tournament.Tournament.Structure;
 import forge.gamemodes.tournament.system.TournamentPairing;
+import forge.player.GamePlayerUtil;
 
 public class TournamentFieldTest extends AITest {
     /** Two teams of two in a best of one, with the player on the first. */
@@ -130,6 +132,20 @@ public class TournamentFieldTest extends AITest {
         assertEquals(g.getRun().deck(Tournament.entrants(next).get(1)).getName(), "Second");
         assertEquals(g.getDecks().get(1).getMain().countAll(), 5);
         assertTrue(new File(dir, "Custom_1.dat.bak").isFile());
+    }
+
+    @Test
+    public void poolGauntletPlaysTheChosenOpponents() {
+        initAndCreateGame();
+        DeckGroup pool = new DeckGroup("Pool");
+        pool.setHumanDeck(new Deck("Mine"));
+        for (String name : List.of("A", "B", "C")) {
+            pool.addAiDeck(new Deck(name));
+        }
+        TournamentField field = TournamentField.enterPool(pool, GameType.Sealed, players().get(0),
+                new Settings(Structure.GAUNTLET, 0, 1, AiMatches.WEIGHTED, BetweenRounds.FREE, MatchShape.ONE_V_ONE, GauntletLoss.REPLAYS), List.of(2, 0));
+        assertEquals(field.deck(1).getName(), "C");
+        assertEquals(field.player(1).name(), GamePlayerUtil.poolOpponents("Pool", 3).get(2).name());
     }
 
     @Test

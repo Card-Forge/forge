@@ -2,10 +2,8 @@ package forge.screens.home.gauntlet;
 
 import java.awt.Color;
 import java.awt.event.MouseEvent;
-import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.Date;
 import java.util.List;
 
 import javax.swing.JPanel;
@@ -99,7 +97,7 @@ public class QuickGauntletLister extends JPanel {
                     "w 49% - 185px!, h 20px!, gap 10px 0 5px 0");
             row.add(new FLabel.Builder().text(gd.getUserDeck() == null ? "(none)" : gd.getUserDeck().getName()).fontAlign(SwingConstants.LEFT).build(),
                     "w 49% - 185px!, h 20px!, gap 0 0 5px 0");
-            row.add(new FLabel.Builder().text(gd.getRun() == null ? "" : new SimpleDateFormat("MM-dd-yy, H:m").format(new Date(gd.getLastPlayed()))).fontAlign(SwingConstants.LEFT).build(),
+            row.add(new FLabel.Builder().text(gd.getLastPlayed()).fontAlign(SwingConstants.LEFT).build(),
                     "w 140px!, h 20px!, gap 0 0 5px 0");
             row.add(new FLabel.Builder().text(String.valueOf(gd.getDecks().size()))
                     .fontAlign(SwingConstants.RIGHT).build(),

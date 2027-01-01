@@ -1,7 +1,9 @@
 package forge.gamemodes.gauntlet;
 
 import java.io.File;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
 import java.util.Set;
 
@@ -19,14 +21,13 @@ import forge.gamemodes.tournament.Tournament.Settings;
 import forge.gamemodes.tournament.Tournament.Structure;
 import forge.gamemodes.tournament.TournamentField;
 import forge.gamemodes.tournament.TournamentSaves;
-import forge.gamemodes.tournament.TournamentSaves.SaveFile;
 import forge.gamemodes.tournament.system.TournamentPairing;
 import forge.localinstance.properties.ForgePreferences.FPref;
 import forge.model.FModel;
 import forge.player.GamePlayerUtil;
 
 /** A list of opponents' decks in a folder of its own, and the player's run against them if they started one. */
-public final class Gauntlet {
+public final class Gauntlet implements GauntletRun.Kept {
     private File folder;
     private final List<Deck> decks;
     private TournamentField run;
@@ -61,6 +62,7 @@ public final class Gauntlet {
     }
 
     /** Null if the player has not started it. */
+    @Override
     public TournamentField getRun() {
         return run;
     }
@@ -74,9 +76,9 @@ public final class Gauntlet {
         return run == null ? 0 : run.tournament().wins(0);
     }
 
-    /** When the run was last saved, or 0 if the player has not started it. */
-    public long getLastPlayed() {
-        return lastPlayed;
+    /** When the run was last saved, or empty if the player has not started it. */
+    public String getLastPlayed() {
+        return run == null ? "" : new SimpleDateFormat("MM-dd-yy, H:m").format(new Date(lastPlayed));
     }
 
     private long savedAt() {
@@ -86,7 +88,7 @@ public final class Gauntlet {
     /** Starts the gauntlet from its first opponent. wins is how many opponents count as already beaten. */
     public void newRun(final Deck userDeck, final int wins) {
         if (run == null) {
-            GauntletIO.keepUnreadableRun(folder);
+            GauntletIO.setRunAside(folder);
         }
         final int games = FModel.getPreferences().getPrefInt(FPref.UI_MATCHES_PER_GAME);
         final List<PlayerIdentity> players = new ArrayList<>();
@@ -115,6 +117,7 @@ public final class Gauntlet {
     }
 
     /** If the run is over, deletes a quick gauntlet and returns true, and puts any other back to its first opponent. */
+    @Override
     public boolean settle() {
         if (run == null || !run.tournament().isOver()) {
             return false;
@@ -127,8 +130,9 @@ public final class Gauntlet {
         return false;
     }
 
-    void save() {
-        TournamentSaves.write(TournamentSaves.poolSave(folder), new SaveFile(run.tournament().save(), run.save()));
+    @Override
+    public void save() {
+        TournamentSaves.write(TournamentSaves.poolSave(folder), run);
         lastPlayed = savedAt();
     }
 
