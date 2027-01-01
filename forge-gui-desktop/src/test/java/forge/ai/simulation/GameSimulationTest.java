@@ -1,6 +1,7 @@
 package forge.ai.simulation;
 
 import com.google.common.collect.Lists;
+import forge.ai.ComputerUtil;
 import forge.ai.ComputerUtilAbility;
 import forge.ai.PlayerControllerAi;
 import forge.card.CardStateName;
@@ -2694,6 +2695,215 @@ public class GameSimulationTest extends SimulationTest {
 
         AssertJUnit.assertTrue(nonBasicForest.isCreature());
         AssertJUnit.assertTrue(nonBasicForest.getType().hasSubtype("Mountain"));
+    }
+
+    @Test
+    public void testTypeLayerDependencyAgainstTimestamp() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(0);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN2, p);
+
+        Card forest = addCard("Forest", p);
+        Card conspiracy = addCard("Conspiracy", p);
+        conspiracy.setChosenType("Elf");
+        addCard("Life and Limb", p);
+
+        game.getAction().checkStaticAbilities();
+
+        // Conspiracy depends on Life and Limb, so it applies last despite its earlier timestamp
+        AssertJUnit.assertTrue(forest.isCreature());
+        AssertJUnit.assertTrue(forest.getType().hasCreatureType("Elf"));
+        AssertJUnit.assertFalse(forest.getType().hasCreatureType("Saproling"));
+
+        // a type that changes between passes still reaches the view
+        game.getAction().moveToGraveyard(conspiracy, null);
+        game.getAction().checkStaticAbilities();
+        AssertJUnit.assertTrue(forest.getView().getCurrentState().getType().hasCreatureType("Saproling"));
+    }
+
+    @Test
+    public void testTypeViewAfterZoneChange() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(0);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN2, p);
+
+        Card changeling = addCardToZone("Woodland Changeling", p, ZoneType.Hand);
+        game.getAction().checkStaticAbilities();
+
+        // the lookahead LKI copy made as it enters has the same id
+        Card moved = game.getAction().moveToPlay(changeling, null, null);
+        game.getAction().checkStaticAbilities();
+        AssertJUnit.assertTrue(moved.getView().getCurrentState().getType().hasCreatureType("Elf"));
+    }
+
+    @Test
+    public void testTypeLayerDependencyOnResolvedEffect() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(0);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN2, p);
+
+        Card conspiracy = addCard("Conspiracy", p);
+        conspiracy.setChosenType("Elf");
+        Card forest = addCard("Forest", p);
+        Card arbor = addCard("Dryad Arbor", p);
+        Card awakening = addCardToZone("Sylvan Awakening", p, ZoneType.Hand);
+        game.getAction().checkStaticAbilities();
+
+        SpellAbility animateAll = awakening.getSpellAbilities().get(0);
+        animateAll.setActivatingPlayer(p);
+        animateAll.resolve();
+        game.getAction().checkStaticAbilities();
+
+        // Conspiracy depends on the animation, so the creature types it sets replace Elemental
+        AssertJUnit.assertTrue(forest.isCreature());
+        AssertJUnit.assertTrue(forest.getType().hasCreatureType("Elf"));
+        AssertJUnit.assertFalse(forest.getType().hasCreatureType("Elemental"));
+        // the dependency is on the whole effect, so it also holds for a land that was already a creature
+        AssertJUnit.assertFalse(arbor.getType().hasCreatureType("Elemental"));
+
+        // a card that changes zones is a new object, so the effect lets go of it
+        Card effect = p.getCardsIn(ZoneType.Command).get(0);
+        game.getAction().moveToHand(forest, null);
+        AssertJUnit.assertFalse(effect.isRemembered(forest));
+        AssertJUnit.assertTrue(effect.isRemembered(arbor));
+
+        // the effect ends on the controller's next turn
+        game.getCleanup().executeUntil(p);
+        game.getAction().checkStaticAbilities();
+        AssertJUnit.assertTrue(p.getCardsIn(ZoneType.Command).isEmpty());
+    }
+
+    @Test
+    public void testResolvedTypeChangeFullyAppliedWithinResolution() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(0);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN2, p);
+
+        addCard("Dress Down", p);
+        addCard("Hardened Scales", p);
+        Card forest = addCard("Forest", p);
+        Card lesson = addCardToZone("Earthbending Lesson", p, ZoneType.Hand);
+        game.getAction().checkStaticAbilities();
+
+        SpellAbility sa = lesson.getSpellAbilities().get(0);
+        sa.setActivatingPlayer(p);
+        sa.getTargets().add(forest);
+        sa.resolve();
+
+        // Hardened Scales sees a creature when the counters are put on, and Dress Down already applies
+        AssertJUnit.assertEquals(5, forest.getCounters(CounterEnumType.P1P1));
+        AssertJUnit.assertTrue(forest.getManaAbilities().isEmpty());
+    }
+
+    @Test
+    public void testTypeLayerDependencyOnPerpetualEffect() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(0);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN2, p);
+
+        Card conspiracy = addCard("Conspiracy", p);
+        conspiracy.setChosenType("Elf");
+        Card summoner = addCard("Wildgrove Summoner", p);
+        Card forest = addCardToZone("Forest", p, ZoneType.Hand);
+        Card arbor = addCardToZone("Dryad Arbor", p, ZoneType.Hand);
+        game.getAction().checkStaticAbilities();
+
+        SpellAbility animateAll = summoner.getTriggers().get(0).ensureAbility();
+        animateAll.setActivatingPlayer(p);
+        animateAll.resolve();
+        game.getAction().checkStaticAbilities();
+
+        // Conspiracy depends on the whole effect, so it also applies last for a card that was already a creature
+        AssertJUnit.assertTrue(forest.getType().hasCreatureType("Elf"));
+        AssertJUnit.assertFalse(forest.getType().hasCreatureType("Treefolk"));
+        AssertJUnit.assertFalse(arbor.getType().hasCreatureType("Treefolk"));
+
+        // the change follows the card to a new zone, and into a copy of the game
+        Card inYard = game.getAction().moveToGraveyard(forest, null);
+        AssertJUnit.assertTrue(inYard.isCreature());
+        game.getAction().checkStaticAbilities();
+        AssertJUnit.assertTrue(inYard.getType().hasCreatureType("Elf"));
+        AssertJUnit.assertTrue(inYard.getView().getCurrentState().getType().isCreature());
+        Game copy = new GameCopier(game).makeCopy();
+        AssertJUnit.assertTrue(copy.getCardState(arbor, null).getType().hasCreatureType("Elf"));
+        AssertJUnit.assertTrue(copy.getCardState(inYard, null).isCreature());
+    }
+
+    @Test
+    public void testTypeLayerResolvedEffectInTimestampOrder() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(0);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN2, p);
+
+        Card adaptation = addCard("Arcane Adaptation", p);
+        adaptation.setChosenType("Elf");
+        Card bear = addCard("Grizzly Bears", p);
+        Card frog = addCardToZone("Turn to Frog", p, ZoneType.Hand);
+        game.getAction().checkStaticAbilities();
+
+        SpellAbility frogSA = frog.getSpellAbilities().get(0);
+        frogSA.setActivatingPlayer(p);
+        frogSA.getTargets().add(bear);
+        frogSA.resolve();
+        game.getAction().checkStaticAbilities();
+
+        // no dependency, so the later Turn to Frog overwrites the Elf type
+        AssertJUnit.assertTrue(bear.getType().hasCreatureType("Frog"));
+        AssertJUnit.assertFalse(bear.getType().hasCreatureType("Elf"));
+    }
+
+    @Test
+    public void testResolvedTypeChangeKeptAfterPhasingIn() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(0);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN2, p);
+
+        Card village = addCard("Treetop Village", p);
+        game.getAction().checkStaticAbilities();
+        SpellAbility animate = StreamUtil.stream(village.getSpellAbilities()).filter(sa -> sa.getApi() == ApiType.Animate).findFirst().orElseThrow();
+        animate.setActivatingPlayer(p);
+        animate.resolve();
+
+        village.phase(false);
+        game.getAction().checkStaticAbilities();
+        village.phase(false);
+        game.getAction().checkStaticAbilities();
+
+        // CR 611.2c the affected set is locked, so the effect still applies once the permanent is back
+        AssertJUnit.assertFalse(village.isPhasedOut());
+        AssertJUnit.assertTrue(village.getType().hasCreatureType("Ape"));
+    }
+
+    @Test
+    public void testBestowTypeChangeAndViewAfterUnattach() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(1);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN2, p);
+
+        addCards("Forest", 5, p);
+        Card bear = addCard("Grizzly Bears", p);
+        Card satyr = addCardToZone("Boon Satyr", p, ZoneType.Hand);
+        game.getAction().checkStaticAbilities();
+
+        SpellAbility bestow = StreamUtil.stream(satyr.getSpellAbilities()).filter(SpellAbility::isBestow).findFirst().orElseThrow();
+        bestow.setActivatingPlayer(p);
+        bestow.getTargets().add(bear);
+        AssertJUnit.assertTrue(ComputerUtil.handlePlayingSpellAbility(p, bestow, null));
+        game.getStack().resolveStack();
+        game.getAction().checkStateEffects(true);
+
+        Card aura = game.getCardState(satyr);
+        AssertJUnit.assertEquals(bear, aura.getEntityAttachedTo());
+        AssertJUnit.assertTrue(aura.isAura());
+        AssertJUnit.assertFalse(aura.isCreature());
+
+        game.getAction().moveToGraveyard(bear, null);
+        game.getAction().checkStateEffects(true);
+
+        aura = game.getCardState(satyr);
+        AssertJUnit.assertTrue(aura.isCreature());
+        AssertJUnit.assertFalse(aura.isAura());
+        AssertJUnit.assertTrue(aura.getView().getCurrentState().getType().isCreature());
     }
 
     @Test
