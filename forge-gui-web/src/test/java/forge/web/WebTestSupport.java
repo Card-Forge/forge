@@ -36,6 +36,9 @@ public final class WebTestSupport {
                 prefs.setPref(FPref.UI_MATCHES_PER_GAME, "3");
                 prefs.setPref(FPref.UI_ENABLE_SOUNDS, true);
                 prefs.setPref(FPref.UI_VOL_SOUNDS, "100");
+                // Its time limits make the computer's plays depend on the machine's speed
+                prefs.setPref(FPref.MATCH_AI_FLAT_MONTE_CARLO, false);
+                prefs.setPref(FPref.UI_ENABLE_ONLINE_IMAGE_FETCHER, false);
                 return null;
             }, false);
         }
