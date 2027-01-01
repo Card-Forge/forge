@@ -79,6 +79,17 @@ public final class TournamentSaves implements IHasForgeLog {
         return null;
     }
 
+    /** A saved tournament ready to go on with, or null if there is none or it cannot be read. */
+    public static TournamentField load(final File f) {
+        final SaveFile file = read(f);
+        try {
+            return file == null ? null : TournamentField.fromSaved(Tournament.fromSaved(file.tournament()), file.field());
+        } catch (final RuntimeException ex) {
+            guiLog.error(ex, "Saved tournament {} could not be loaded", f);
+            return null;
+        }
+    }
+
     public static synchronized void write(final File f, final SaveFile file) {
         FileUtil.replaceFile(f, GSON.toJson(file));
     }
