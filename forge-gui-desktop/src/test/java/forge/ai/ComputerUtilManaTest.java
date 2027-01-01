@@ -489,6 +489,19 @@ public class ComputerUtilManaTest extends SimulationTest {
     }
 
     @Test
+    public void auraManaThatCannotPayIsNotCounted() {
+        // only mana from basic lands can be spent on Imperiosaur
+        final Player p = sacrificeBoard(0, "Forest", "Forest");
+        enchant(p, "Wild Growth", addCard("Forest", p));
+        assertFalse(canPay(p, "Imperiosaur"));
+
+        // its mana comes after the payment
+        final Player p2 = sacrificeBoard(0);
+        enchant(p2, "Runaway Growth", addCard("Forest", p2));
+        assertFalse(canPay(p2, "Grizzly Bears"));
+    }
+
+    @Test
     public void auraColorsKeepThePlainsForWhite() {
         final Player p = auraBoard();
         enchant(p, "Utopia Sprawl", addCard("Forest", p)).setChosenColors(Lists.newArrayList("blue"));

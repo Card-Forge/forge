@@ -156,7 +156,8 @@ public class ComputerUtilMana {
     }
 
     public static CardCollection getManaSourcesToPayCost(final ManaCostBeingPaid cost, final SpellAbility sa, final Player ai, final boolean effect) {
-        final List<SpellAbility> payment = payManaCost(cost, sa, ai, true, true, effect);
+        final List<SpellAbility> payment = payManaCost(cost, sa, ai, true, true, effect, redundantSources(cost, sa, ai, true, effect), null,
+                Collections.emptySet(), Collections.emptySet(), 0);
         if (payment == null) {
             return null;
         }
@@ -193,7 +194,7 @@ public class ComputerUtilMana {
                 continue;
             }
             final ManaCostBeingPaid remaining = new ManaCostBeingPaid(cost);
-            payMultipleMana(remaining, predictMana(manaAbility, ai, ManaCostShard.GENERIC), ai);
+            payMultipleMana(remaining, predictMana(manaAbility, sa, ai, ManaCostShard.GENERIC, ManaCostShard.GENERIC), ai);
             if (remaining.getConvertedManaCost() >= cost.getConvertedManaCost()) {
                 continue; // it produces nothing this cost can use
             }
@@ -615,10 +616,10 @@ public class ComputerUtilMana {
     }
 
     public static String predictMana(SpellAbility saPayment, Player ai, ManaCostShard toPay) {
-        return predictMana(saPayment, ai, toPay, toPay);
+        return predictMana(saPayment, null, ai, toPay, toPay);
     }
 
-    private static String predictMana(SpellAbility saPayment, Player ai, ManaCostShard toPay, ManaCostShard triggeredShard) {
+    private static String predictMana(SpellAbility saPayment, SpellAbility saPaidFor, Player ai, ManaCostShard toPay, ManaCostShard triggeredShard) {
         StringBuilder manaProduced = new StringBuilder(predictManaReplacement(saPayment, ai, toPay));
         String originalProduced = manaProduced.toString();
 
@@ -629,7 +630,8 @@ public class ComputerUtilMana {
         // Run triggers like Nissa
         for (Trigger tr : getTapsForManaTriggers(saPayment, ai, originalProduced)) {
             SpellAbility trSA = tr.ensureAbility();
-            if (trSA == null) {
+            // the mana of a trigger that uses the stack comes too late for this payment
+            if (trSA == null || !tr.isStatic()) {
                 continue;
             }
             if (ApiType.Mana.equals(trSA.getApi())) {
@@ -640,7 +642,11 @@ public class ComputerUtilMana {
                 } else if (produced.equals("Chosen")) {
                     produced = MagicColor.toShortString(trSA.getHostCard().getChosenColor());
                 }
-                manaProduced.append(" ").append(StringUtils.repeat(produced, " ", pAmount));
+                // e.g. Imperiosaur can't be paid with the mana of an Aura
+                if (saPaidFor == null || trSA.getManaPart().meetsManaRestrictions(saPaidFor)
+                        && saPaidFor.allowsPayingWithShard(trSA.getHostCard(), MagicColor.fromName(produced.split(" ")[0]))) {
+                    manaProduced.append(" ").append(StringUtils.repeat(produced, " ", pAmount));
+                }
             } else if (ApiType.ManaReflected.equals(trSA.getApi())) {
                 final String colorOrType = trSA.getParamOrDefault("ColorOrType", "Color");
                 // currently Color or Type, Type is colors + colorless
@@ -836,8 +842,80 @@ public class ComputerUtilMana {
     // returns null if unpayable
     private static List<SpellAbility> payManaCost(final ManaCostBeingPaid cost, final SpellAbility sa, final Player ai,
             final boolean test, final boolean checkPlayable, final boolean effect) {
-        return payManaCost(cost, sa, ai, test, checkPlayable, effect, Collections.emptySet(), null,
+        // whether the cost can be paid doesn't depend on the redundant sources
+        return payManaCost(cost, sa, ai, test, checkPlayable, effect,
+                test ? Collections.emptySet() : redundantSources(cost, sa, ai, checkPlayable, effect), null,
                 Collections.emptySet(), Collections.emptySet(), 0);
+    }
+
+    /**
+     * Sources the payment would tap but doesn't need, like a Forest tapped for {1}{G}
+     * together with a Forest enchanted by Wild Growth.
+     * Only looked for in a payment that does nothing but tap sources for mana.
+     */
+    private static Collection<Card> redundantSources(final ManaCostBeingPaid cost, final SpellAbility sa, final Player ai,
+            final boolean checkPlayable, final boolean effect) {
+        final Card host = sa.getHostCard();
+        // trials reset a half-paid filter cost or an offering or emerge choice
+        if (cost.isPaid() || sa.isManaAbility() || sa.isOffering() || sa.isEmerge()
+                // with fewer sources these would be paid with life
+                || cost.containsPhyrexianMana() || ai.hasKeyword("PayLifeInsteadOf:B")
+                // a trial also pays snow mana with what an Aura adds to a snow land
+                || cost.hasAnyKind(ManaAtom.IS_SNOW)
+                // for these the payment prefers certain colors or sources
+                || host.hasConverge() || sa.hasParam("AIManaPref") || host.hasSVar("AIManaPref") || host.hasSVar("AIPreference")) {
+            return Collections.emptySet();
+        }
+        final CardCollection redundant = new CardCollection();
+        final List<SpellAbility> payment = tryPayment(cost, sa, ai, checkPlayable, effect, redundant);
+        if (payment != null && payment.size() > 1 && payment.stream().allMatch(ComputerUtilMana::isPlainTap)) {
+            final Map<Card, Integer> amounts = new HashMap<>();
+            int spare = ai.getManaPool().totalMana() - cost.getConvertedManaCost();
+            for (final SpellAbility ma : payment) {
+                final boolean undoable = ma.isUndoable();
+                final int amount = TextUtil.split(predictMana(ma, sa, ai, ManaCostShard.GENERIC, ManaCostShard.GENERIC), ' ').length;
+                ma.setUndoable(undoable);
+                amounts.merge(ma.getHostCard(), amount, Integer::sum);
+                spare += amount;
+            }
+            // a shard like {2/G} counts as two mana but one can pay it
+            final boolean testAll = cost.hasAnyKind(ManaAtom.OR_2_GENERIC);
+            final CardCollection sources = new CardCollection(payment.stream().map(SpellAbility::getHostCard));
+            for (final Card source : new CardCollection(sources)) {
+                // skip the slow test payment if the other sources make too little mana
+                if (!testAll && amounts.get(source) > spare) {
+                    continue;
+                }
+                redundant.add(source);
+                final List<SpellAbility> smaller = tryPayment(cost, sa, ai, checkPlayable, effect, redundant);
+                if (smaller != null && smaller.stream().allMatch(ma -> sources.contains(ma.getHostCard()) && isPlainTap(ma))) {
+                    sources.remove(source);
+                    spare -= amounts.get(source);
+                } else {
+                    redundant.remove(source);
+                }
+            }
+        }
+        return redundant;
+    }
+
+    private static List<SpellAbility> tryPayment(final ManaCostBeingPaid cost, final SpellAbility sa, final Player ai,
+            final boolean checkPlayable, final boolean effect, final Collection<Card> unavailableSources) {
+        // predicting mana can mark an ability as not undoable, which would change its score in the next payment
+        final List<SpellAbility> undoable = ai.getCardsIn(ZoneType.Battlefield).stream()
+                .flatMap(c -> getAIPlayableMana(c).stream()).filter(SpellAbility::isUndoable).collect(Collectors.toList());
+        final List<SpellAbility> payment = payManaCost(new ManaCostBeingPaid(cost), sa, ai, true, checkPlayable, effect,
+                Collections.emptyMap(), true, unavailableSources, null, Collections.emptySet(), Collections.emptySet(), 0);
+        undoable.forEach(ma -> ma.setUndoable(true));
+        return payment;
+    }
+
+    // costs only a tap, does nothing else, and its mana has no restriction or effect
+    private static boolean isPlainTap(final SpellAbility ma) {
+        final AbilityManaPart mana = ma.getManaPart();
+        return ma.getSubAbility() == null && ma.getPayCosts().getCostParts().stream().allMatch(part -> part instanceof CostTap)
+                && mana.getManaRestrictions().isEmpty() && !mana.isCannotCounterPaidWith() && !mana.addKeywords(null)
+                && !mana.addsCounters(null) && !mana.getTriggersWhenSpent();
     }
 
     private static List<SpellAbility> payManaCost(final ManaCostBeingPaid cost, final SpellAbility sa, final Player ai,
@@ -1112,7 +1190,7 @@ public class ComputerUtilMana {
                     }
                 }
 
-                String manaProduced = predictMana(saPayment, ai, toPay, triggeredShard);
+                String manaProduced = predictMana(saPayment, sa, ai, toPay, triggeredShard);
                 payMultipleMana(cost, manaProduced, ai);
                 testLifeSpent += getLifeCost(saPayment);
                 // the mana to activate the ability has to come from the remaining sources
@@ -1493,7 +1571,7 @@ public class ComputerUtilMana {
 
         // what the cost will look like once the filter has produced its mana
         final ManaCostBeingPaid remaining = new ManaCostBeingPaid(cost);
-        payMultipleMana(remaining, predictMana(filter, ai, toPay), ai);
+        payMultipleMana(remaining, predictMana(filter, sa, ai, toPay, toPay), ai);
 
         final ManaCost toActivate = getManaCostToActivate(filter);
         final Set<SpellAbility> tried = new HashSet<>();
@@ -1536,7 +1614,7 @@ public class ComputerUtilMana {
                         continue;
                     }
                     // a counter source may be the last of a needed color if its extra mana covers those shards
-                    if (TextUtil.split(predictMana(m, ai, shard), ' ').length - toFloat.getConvertedManaCost() < needed) {
+                    if (TextUtil.split(predictMana(m, sa, ai, shard, shard), ' ').length - toFloat.getConvertedManaCost() < needed) {
                         m.setXManaCostPaid(null);
                         activeManaPart(m).getManaPart().clearExpressChoice();
                         continue;

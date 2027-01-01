@@ -20,8 +20,10 @@ import org.testng.AssertJUnit;
 import org.testng.annotations.Test;
 
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 import static org.testng.Assert.assertEquals;
 import static org.testng.Assert.assertFalse;
@@ -240,6 +242,68 @@ public class ComputerUtilManaOrderTest extends SimulationTest {
 
         // the Orrery is needed either way and covers the cost alone, so the Ring stays untapped
         AssertJUnit.assertTrue(ring.isUntapped());
+    }
+
+    /**
+     * Pays the cost for real and returns the names of the tapped sources. "Forest+Wild Growth" is an enchanted land.
+     */
+    private String tappedToPay(final String cost, final String... sources) {
+        final Game game = initAndCreateGame();
+        final Player p = game.getPlayers().get(1);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN2, p);
+        final Map<Card, String> specs = new LinkedHashMap<>();
+        for (final String spec : sources) {
+            final String[] names = spec.split("\\+");
+            final Card source = addCard(names[0], p);
+            source.setSickness(false);
+            if (names.length > 1) {
+                addCard(names[1], p).attachToEntity(source, null);
+            }
+            specs.put(source, spec);
+        }
+        game.getAction().checkStateEffects(true);
+
+        final SpellAbility sa = addCardToZone("Grizzly Bears", p, ZoneType.Hand).getFirstSpellAbility();
+        sa.setActivatingPlayer(p);
+        assertTrue(ComputerUtilMana.payManaCost(new ManaCostBeingPaid(new ManaCost(new ManaCostParser(cost))), sa, p, false),
+                "cost " + cost + " should be payable");
+        assertEquals(p.getLife(), 20, "life after paying " + cost);
+        return specs.entrySet().stream().filter(e -> e.getKey().isTapped() || !e.getKey().isInPlay())
+                .map(Map.Entry::getValue).collect(Collectors.joining(", "));
+    }
+
+    @Test
+    public void unneededSourceStaysUntapped() {
+        assertEquals(tappedToPay("1 G", "Forest", "Forest+Wild Growth"), "Forest+Wild Growth");
+        assertEquals(tappedToPay("2 G", "Forest", "Forest", "Forest+Fertile Ground"), "Forest, Forest+Fertile Ground");
+        assertEquals(tappedToPay("1 G", "Forest", "Simic Growth Chamber"), "Simic Growth Chamber");
+    }
+
+    @Test
+    public void paymentWithoutWasteIsKept() {
+        // the enchanted land has to make the color that no other source can
+        assertEquals(tappedToPay("1 W U U", "Plains", "Island", "Tundra+Wild Growth"), "Plains, Island, Tundra+Wild Growth");
+        assertEquals(tappedToPay("W U B R G", "Raffine's Tower+Wild Growth", "Underground Sea", "Plains", "Mountain"),
+                "Raffine's Tower+Wild Growth, Underground Sea, Plains, Mountain");
+        // Runaway Growth adds its mana only after the payment
+        assertEquals(tappedToPay("G W", "Plains", "Savannah+Runaway Growth"), "Plains, Savannah+Runaway Growth");
+        // trying out payments must not make the creature look like the better source
+        assertEquals(tappedToPay("1 G", "Llanowar Elves", "Yavimaya Coast", "Tropical Island"), "Yavimaya Coast, Tropical Island");
+        // Tolarian Academy makes less once the Lotus Petal is sacrificed
+        assertEquals(tappedToPay("1 U R", "Lotus Petal", "Island", "Tolarian Academy", "Ornithopter"),
+                "Lotus Petal, Island, Tolarian Academy");
+        // the extra mana isn't needed
+        assertEquals(tappedToPay("1 G", "Forest", "Forest", "Forest+Wild Growth"), "Forest, Forest");
+        assertEquals(tappedToPay("2 G", "Forest", "Forest+Wild Growth", "Sol Ring"), "Forest, Sol Ring");
+    }
+
+    @Test
+    public void sourceIsNotSparedAtTheCostOfLife() {
+        // without the Forest, the Phyrexian mana would cost 2 life
+        assertEquals(tappedToPay("1 GP", "Forest", "Mountain"), "Forest, Mountain");
+        // Underground River and the colored ability of Yavimaya Coast deal damage
+        assertEquals(tappedToPay("1 W U", "Tundra+Wild Growth", "Plains", "Underground River"), "Tundra+Wild Growth, Plains");
+        assertEquals(tappedToPay("G G", "Forest", "Yavimaya Coast+Wild Growth"), "Forest, Yavimaya Coast+Wild Growth");
     }
 
     @Test
