@@ -25,7 +25,7 @@ import forge.util.Localizer;
 import java.util.*;
 import java.util.Map.Entry;
 
-public class FControlGameEventHandler extends IGameEventVisitor.Base<Void> {
+public class FControlGameEventHandler implements IGameEventVisitor<Void> {
     private final PlayerControllerHuman humanController;
     private final IGuiGame matchController;
     private final EventVisualizer sounds;

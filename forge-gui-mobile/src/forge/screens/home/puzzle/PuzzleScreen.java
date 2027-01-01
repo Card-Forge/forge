@@ -2,19 +2,13 @@ package forge.screens.home.puzzle;
 
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.List;
 
 import forge.Forge;
 import forge.assets.FSkinFont;
-import forge.deck.Deck;
-import forge.game.GameRules;
-import forge.game.GameType;
-import forge.game.player.RegisteredPlayer;
 import forge.gamemodes.match.HostedMatch;
 import forge.gamemodes.puzzle.Puzzle;
 import forge.gamemodes.puzzle.PuzzleIO;
 import forge.gui.GuiBase;
-import forge.localinstance.properties.ForgeConstants;
 import forge.player.GamePlayerUtil;
 import forge.screens.LaunchScreen;
 import forge.screens.LoadingOverlay;
@@ -52,7 +46,7 @@ public class PuzzleScreen extends LaunchScreen {
 
     @Override
     protected void startMatch() {
-        final ArrayList<Puzzle> puzzles = PuzzleIO.loadPuzzles(ForgeConstants.PUZZLE_DIR);
+        final ArrayList<Puzzle> puzzles = PuzzleIO.loadPuzzles();
         Collections.sort(puzzles);
 
         GuiChoose.oneOrNone(Forge.getLocalizer().getMessage("lblChooseAPuzzle"), puzzles, chosen -> {
@@ -67,18 +61,7 @@ public class PuzzleScreen extends LaunchScreen {
 
                     hostedMatch.setEndGameHook((() -> chosen.savePuzzleSolve(hostedMatch.getGame().getOutcome().isWinner(GamePlayerUtil.getGuiPlayer()))));
 
-                    final List<RegisteredPlayer> players = new ArrayList<>();
-                    final RegisteredPlayer human = new RegisteredPlayer(new Deck()).setPlayer(GamePlayerUtil.getGuiPlayer());
-                    human.setStartingHand(0);
-                    players.add(human);
-
-                    final RegisteredPlayer ai = new RegisteredPlayer(new Deck()).setPlayer(GamePlayerUtil.createAiPlayer());
-                    ai.setStartingHand(0);
-                    players.add(ai);
-
-                    GameRules rules = new GameRules(GameType.Puzzle);
-                    rules.setGamesPerMatch(1);
-                    hostedMatch.startMatch(rules, null, players, human, GuiBase.getInterface().getNewGuiGame());
+                    hostedMatch.startMatch(Puzzle.prepareMatch(), GuiBase.getInterface().getNewGuiGame());
                     FOptionPane.showMessageDialog(chosen.getGoalDescription(), chosen.getName());
                 });
             }

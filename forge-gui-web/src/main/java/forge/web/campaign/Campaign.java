@@ -1,8 +1,12 @@
 package forge.web.campaign;
 
 import forge.game.GameView;
+import forge.gamemodes.limited.BoosterDraft;
 import forge.gamemodes.match.PreparedMatch;
+import forge.item.PaperCard;
+import forge.localinstance.skin.ISkinImage;
 import forge.web.deck.DeckWorkspace;
+import forge.web.limited.DraftOwner;
 import forge.web.protocol.BrowserChannel;
 import forge.web.protocol.CampaignProtocol.*;
 import forge.web.protocol.FromBrowser.CatalogueQuery;
@@ -14,8 +18,8 @@ import java.util.function.Supplier;
 /**
  * A campaign mode as a session sees it, over Forge's single model of that mode.
  * Only the host's session opens a campaign. It makes every call on its campaign thread ({@code CampaignSession.run}),
- * so nothing here takes a lock. {@link #handles}, {@link #anywhere}, {@link #deckCommand}, {@link #browserHere}, {@link #result}
- * and {@link #leavingMatch} may be called from any thread.
+ * so nothing here takes a lock. {@link #handles}, {@link #anywhere}, {@link #deckCommand}, {@link #browserHere}, {@link #result},
+ * {@link #announced} and {@link #leavingMatch} may be called from any thread.
  */
 public interface Campaign {
     /** What a mode's own pages need from the session. */
@@ -37,6 +41,9 @@ public interface Campaign {
          * It runs once, on this thread or the host UI thread, whenever the match does not start.
          */
         void startMatch(String mode, String save, Supplier<PreparedMatch> prepare, Runnable failed);
+
+        /** Opens a draft the campaign built. Returns false when the browser is already in a draft. owner is told of its end on the campaign thread. */
+        boolean startDraft(BoosterDraft draft, DraftOwner owner);
     }
 
     /** Whether a command is one of the mode's own. */
@@ -94,6 +101,14 @@ public interface Campaign {
         return null;
     }
 
+    /** Forge announced something with a picture, such as an unlocked commander, on this mode's pages or in its match. Called on any thread. */
+    default void announced(final ISkinImage image, final String message, final String title) {
+    }
+
+    /** Forge showed cards outside a game, such as an opened booster, on this mode's pages or in its match. */
+    default void cardsShown(final String title, final List<PaperCard> cards) {
+    }
+
     /** Called when the reward has been shown. The campaign then goes on to whatever comes next. */
     default void claim(final Host host) {
     }
@@ -105,6 +120,10 @@ public interface Campaign {
 
     /** A game of the campaign's match ended. It is recorded and rewarded here. hostGame is the host's own view, the only view that knows the match. */
     CampaignResult gameOver(GameView hostGame);
+
+    /** The game's result was sent to the browser. A question asked here is shown after the result. */
+    default void resultSent() {
+    }
 
     /** The result of the game just ended, while its match is still open, or null. */
     default CampaignResult result() {
@@ -130,8 +149,8 @@ public interface Campaign {
         return null;
     }
 
-    /** Trades the cards with these image keys out of the list of that source. Returns why it cannot, or null when it is done. */
-    default String trade(final String source, final List<String> keys) {
+    /** Trades the picks out of the list of that source. Returns why it cannot, or null when it is done. */
+    default String trade(final String source, final List<TradePick> picks) {
         return null;
     }
 

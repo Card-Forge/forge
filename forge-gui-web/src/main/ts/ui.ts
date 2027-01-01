@@ -17,6 +17,20 @@ export interface Picker {
 /** How an open zone is sorted: in zone order, by name, by card type, or by mana value. */
 export type ZoneSort = 'order' | 'name' | 'type' | 'mana';
 
+/** What the puzzle list is narrowed to. Each field is empty when it narrows nothing. */
+export interface PuzzleFilter {
+  find: string;
+  collection: string;
+  set: string;
+  difficulty: string;
+  length: '' | 'one' | 'more';
+  status: '' | 'solved' | 'unsolved';
+}
+
+export const NO_PUZZLE_FILTER: PuzzleFilter = { find: '', collection: '', set: '', difficulty: '', length: '', status: '' };
+
+export type PuzzleSort = 'newest' | 'easiest' | 'hardest' | 'name';
+
 /** resetMatchUi clears the fields that belong to one match. main.ts clears the fields used by only one layout when the layout changes. */
 export interface UiState {
   /** Battlefield piles the player has expanded to show each card, keyed by the pile's signature. */
@@ -44,7 +58,7 @@ export interface UiState {
   /** The concede confirmation is open, from the game menu or its shortcut. */
   concedeAsk: boolean;
   /** The game menu behind the prompt's ⋯ button, or a dialog opened from it. */
-  gameMenu: 'menu' | 'stops' | 'decisions' | 'dev' | 'devSetup' | null;
+  gameMenu: 'menu' | 'stops' | 'decisions' | 'excludedSets' | 'dev' | 'devSetup' | null;
   /** The volume control beside the options button is open. */
   volumeOpen: boolean;
   /** The panel of hand settings, opened by the cog beside the hand, is open. */
@@ -54,6 +68,8 @@ export interface UiState {
   /** The play choice whose game kinds the start page shows. It is kept so that going back from a table returns there. */
   menuChoice: 'play' | 'friends' | null;
   picker: Picker | null;
+  /** The puzzle list's filters and order, and the id of the chosen puzzle. They are kept so that leaving a puzzle returns to the same place. */
+  puzzles: PuzzleFilter & { sort: PuzzleSort; open: string | null };
   /** The table shows its saved tournaments in place of the tournament's settings and the seats. */
   savedTourneys: boolean;
   /** The seat whose planar deck the editor was opened for. */
@@ -70,7 +86,7 @@ export interface UiState {
   /** The zoom panel shows the hovered card's rules text instead of its image. Its key, T by default, toggles this. */
   cardText: boolean;
   /** Which side column panels are open. Stored in the browser across sessions. */
-  sidePanels: { log: boolean; chat: boolean };
+  sidePanels: { briefing: boolean; log: boolean; chat: boolean };
   draftHidden: boolean;
   /** The hovered card or player is pinned open as a sheet, after a long press on a phone. */
   inspect: boolean;
@@ -85,7 +101,7 @@ export interface UiState {
   /** On a phone, the player whose zones are opened from their bar. The bar itself shows only the counts. */
   zonesFor: number | null;
   /** The phone's menu sheet, and which of its tabs is shown. */
-  menuSheet: 'log' | 'chat' | 'players' | null;
+  menuSheet: 'briefing' | 'log' | 'chat' | 'players' | null;
 }
 
 const SIDE_KEY = 'forge.sidePanels';
@@ -111,6 +127,7 @@ export const ui: UiState = {
   renaming: false,
   menuChoice: null,
   picker: null,
+  puzzles: { ...NO_PUZZLE_FILTER, sort: 'newest', open: null },
   savedTourneys: false,
   planarSeat: null,
   browse: null,
@@ -119,7 +136,7 @@ export const ui: UiState = {
   hover: null,
   faceIndex: 0,
   cardText: false,
-  sidePanels: { log: true, chat: true, ...storedSidePanels() },
+  sidePanels: { briefing: true, log: true, chat: true, ...storedSidePanels() },
   draftHidden: false,
   inspect: false,
   handOpen: false,

@@ -2,6 +2,7 @@
 
 import type { FunctionComponent, VNode } from 'preact';
 import type { Actions } from '../actions';
+import type { CampaignDraft } from '../campaigns';
 import type { Model } from '../model';
 import type { Hello, Send, ServerMessage } from '../protocol';
 import type { TextKey } from '../text';
@@ -21,6 +22,8 @@ export interface CampaignModeHooks {
   Page: FunctionComponent<{ model: Model; actions: Actions }>;
   /** The start page's entry. art is the card picture behind it. */
   tile: { icon: VNode; art: string; name: TextKey; blurb: TextKey };
+  /** The mode's drafts, for a mode that has them. */
+  draft?: CampaignDraft;
   /** The choices the number keys pick from in the scene the mode shows, empty when the OK key only continues it, or null when no scene takes keys. */
   sceneKeys?(model: Model, ui: UiState): { enabled: boolean }[] | null;
 }

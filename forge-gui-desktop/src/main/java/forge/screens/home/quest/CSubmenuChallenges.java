@@ -17,7 +17,6 @@ import forge.Singletons;
 import forge.gamemodes.quest.QuestController;
 import forge.gamemodes.quest.QuestEventChallenge;
 import forge.gamemodes.quest.QuestUtil;
-import forge.gamemodes.quest.bazaar.QuestItemType;
 import forge.gamemodes.quest.bazaar.QuestPetController;
 import forge.gui.UiCommand;
 import forge.gui.framework.ICDoc;
@@ -66,8 +65,7 @@ public enum CSubmenuChallenges implements ICDoc {
                     if (!QuestUtil.checkActiveQuest(localizer.getMessage("lblLaunchaZeppelin"))) {
                         return;
                     }
-                    FModel.getQuest().getAchievements().setCurrentChallenges(null);
-                    FModel.getQuest().getAssets().setItemLevel(QuestItemType.ZEPPELIN, 2);
+                    FModel.getQuest().launchZeppelin();
                     update();
                 });
 

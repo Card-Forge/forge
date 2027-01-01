@@ -63,7 +63,7 @@ export type SettingDef = SettingBase & (
   | { type: 'tiles'; options: Tile[]; def: string }
   | { type: 'playmat'; def: string }
   /** Not a setting. It is a button that opens a game menu dialog. */
-  | { type: 'dialog'; dialog: 'stops' | 'decisions'; def: string }
+  | { type: 'dialog'; dialog: 'stops' | 'decisions' | 'excludedSets'; def: string }
   | { type: 'slider'; min: number; max: number; def: number; step?: number; unit?: 'seconds' }
   | { type: 'css'; def: string }
   | { type: 'key'; action: keyof KeyBindings; def: string }
@@ -193,6 +193,17 @@ export const SETTINGS: SettingDef[] = [
     type: 'toggle', server: true, hostOnly: true, def: false,
   },
   {
+    // The count comes with the server settings, so the row shows it before the list itself is requested
+    section: t('lblCards'), key: 'excludedSets', type: 'dialog', dialog: 'excludedSets', hostOnly: true, hint: t('nlExcludedSets'), def: '',
+    get label(): string {
+      return t('lblExcludedSetsCount', server.excludedSets ?? 0);
+    },
+  },
+  {
+    section: t('lblCards'), key: 'allowCustomCards', label: t('lblAllowCustomCardsInDecks'), hint: t('lblWebOptionsCustomCardsHint'),
+    type: 'toggle', server: true, hostOnly: true, def: false,
+  },
+  {
     section: t('lblWebOptionsSectionTable'), key: 'ante', label: t('cbAnte'), type: 'toggle', server: true, hostOnly: true, def: false,
   },
   {
@@ -253,6 +264,12 @@ export function stored(def: SettingDef, value: SettingValue | undefined): Settin
     case 'slider': return typeof value === 'number' && Number.isFinite(value) ? Math.min(def.max, Math.max(def.min, value)) : undefined;
     default: return typeof value === 'string' ? value : undefined;
   }
+}
+
+/** The picker saves the list itself, so the count beside its button is updated here until the server next sends its settings. */
+export function setExcludedSetCount(count: number): void {
+  server.excludedSets = count;
+  redraw();
 }
 
 // The server sends its preference values on connecting and with the rest of the turn controls

@@ -53,7 +53,6 @@ public class VAssignCombatDamage extends FDialog {
 
     private boolean attackerHasDeathtouch = false;
     private boolean attackerHasDivideDamage = false;
-    private boolean attackerHasTrample = false;
     private boolean attackerHasInfect = false;
     private boolean overrideCombatantOrder = false;
     private boolean skip = false;
@@ -91,7 +90,6 @@ public class VAssignCombatDamage extends FDialog {
         attackerHasDeathtouch = attacker.getCurrentState().hasDeathtouch();
         attackerHasDivideDamage = attacker.getCurrentState().hasDivideDamage();
         attackerHasInfect = attacker.getCurrentState().hasInfect();
-        attackerHasTrample = defender != null && attacker.getCurrentState().hasTrample();
         overrideCombatantOrder = overrideOrder;
 
         pnlAttacker = add(new AttDefCardPanel(attacker));
@@ -149,7 +147,7 @@ public class VAssignCombatDamage extends FDialog {
                 addDamageTarget(c);
             }
 
-            if (attackerHasTrample || (attackerHasDivideDamage && overrideCombatantOrder)) {
+            if (defender != null) {
                 //add damage target for target of attack that trample damage will go through to
                 addDamageTarget(null);
             }

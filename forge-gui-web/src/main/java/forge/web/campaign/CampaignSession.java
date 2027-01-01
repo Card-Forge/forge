@@ -1,6 +1,7 @@
 package forge.web.campaign;
 
 import forge.game.GameView;
+import forge.gamemodes.limited.BoosterDraft;
 import forge.gamemodes.match.PreparedMatch;
 import forge.localinstance.properties.ForgePreferences.FPref;
 import forge.web.WebGuiBase;
@@ -10,6 +11,7 @@ import forge.web.WebSession.Menu;
 import forge.web.WebSession.Playing;
 import forge.web.WebSession.Stage;
 import forge.web.deck.DeckWorkspace;
+import forge.web.limited.DraftOwner;
 import forge.web.match.NetplaySeat;
 import forge.web.match.WebGuiGame;
 import forge.web.protocol.BrowserChannel;
@@ -59,6 +61,9 @@ public final class CampaignSession {
          * failed undoes the preparation, and runs once if the match does not start.
          */
         void startMatch(InCampaign back, Consumer<WebGuiGame> start, Runnable failed, Consumer<GameView> gameOver);
+
+        /** Opens a draft that a campaign built, on the campaign's pages. Returns false when this browser is already in a draft. */
+        boolean startDraft(BoosterDraft draft, DraftOwner owner);
     }
 
     private final Session session;
@@ -126,8 +131,14 @@ public final class CampaignSession {
                 final Record result = campaign.gameOver(game);
                 if (result != null) {
                     session.tell(result);
+                    campaign.resultSent();
                 }
             }));
+        }
+
+        @Override
+        public boolean startDraft(final BoosterDraft draft, final DraftOwner owner) {
+            return session.startDraft(draft, new DraftOwner(owner.deckName(), decks -> run(() -> owner.saved().accept(decks)), () -> run(owner.discarded())));
         }
     };
 
@@ -199,7 +210,7 @@ public final class CampaignSession {
             .on(CampaignPref.class, inMode((s, ch, campaign, p) -> send(ch, campaign.prefs(campaign.setPref(p.key(), p.value())))))
             .on(CampaignPlain.trading, inOpen((s, ch, campaign, c) -> send(ch, campaign.trading())))
             .on(Trade.class, inOpen((s, ch, campaign, trade) -> {
-                final String problem = campaign.trade(trade.source(), trade.keys());
+                final String problem = campaign.trade(trade.source(), trade.picks());
                 if (problem != null) {
                     ch.send(new Notice(problem, null, false));
                 }
@@ -265,8 +276,13 @@ public final class CampaignSession {
 
     /** The browser went away while at stage now. */
     public void disconnected(final Stage now) {
+        withMode(now, m -> m.browserHere(false));
+    }
+
+    /** Runs action on the mode whose pages or match are open at that stage, if there is one. */
+    private void withMode(final Stage now, final Consumer<Campaign> action) {
         if ((now instanceof Playing p ? p.back() : now) instanceof InCampaign c) {
-            modes.get(c.mode()).browserHere(false);
+            action.accept(modes.get(c.mode()));
         }
     }
 
@@ -319,6 +335,8 @@ public final class CampaignSession {
         if (from instanceof InCampaign c && !modes.get(c.mode()).mayLeave()) {
             return;
         }
+        session.ui().setAnnouncer((image, message, title) -> withMode(session.stage(), m -> m.announced(image, message, title)));
+        session.ui().setCardsSink((title, cards) -> withMode(session.stage(), m -> m.cardsShown(title, cards)));
         campaign.opening(save, host, () -> {
             // The mode may have kept this until the player had gone elsewhere
             if (session.stage() != from) {

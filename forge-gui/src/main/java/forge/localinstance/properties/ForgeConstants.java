@@ -262,6 +262,11 @@ public final class ForgeConstants {
     public static final String USER_CUSTOM_CARDS_DIR      = USER_CUSTOM_DIR + "cards" + PATH_SEPARATOR;
     public static final String USER_CUSTOM_TOKENS_DIR     = USER_CUSTOM_DIR + "tokens" + PATH_SEPARATOR;
     public static final String USER_FORMATS_DIR           = USER_CUSTOM_DIR + "formats" + PATH_SEPARATOR;
+    public static final String USER_CUSTOM_CUBE_DIR       = USER_CUSTOM_DIR + "cube" + PATH_SEPARATOR;
+    public static final String USER_CUSTOM_DRAFT_DIR      = USER_CUSTOM_DIR + "draft" + PATH_SEPARATOR;
+    public static final String USER_CUSTOM_SEALED_DIR     = USER_CUSTOM_DIR + "sealed" + PATH_SEPARATOR;
+    public static final String USER_CUSTOM_BLOCK_DATA_DIR = USER_CUSTOM_DIR + "blockdata" + PATH_SEPARATOR;
+    public static final String USER_CUSTOM_PUZZLE_DIR     = USER_CUSTOM_DIR + "puzzle" + PATH_SEPARATOR;
     public static final String CUSTOM_STARTER_DECK_DIR    = USER_CUSTOM_DIR + "starterdecks" + PATH_SEPARATOR;
     public static final String USER_ADVENTURE_DIR         = USER_DIR + "adventure" + PATH_SEPARATOR;
     public static final String USER_ADVENTURE_BACKUP_DIR  = USER_DIR + "adventure_backups" + PATH_SEPARATOR;

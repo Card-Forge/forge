@@ -2130,13 +2130,11 @@ public class PlayerControllerAi extends PlayerController {
 
     @Override
     public List<Card> chooseCardsForSplice(SpellAbility sa, List<Card> cards) {
-        // sort from best to worst
         CardLists.sortByCmcDesc(cards);
 
         List<Card> result = Lists.newArrayList();
 
         SpellAbility oldSA = sa;
-        // TODO maybe add some more Logic into it
         for (final Card c : cards) {
             final SpellAbility first = c.getFirstSpellAbility();
             if (first != null && "ManaRitual".equals(first.getParam("AILogic"))) {
@@ -2149,7 +2147,7 @@ public class PlayerControllerAi extends PlayerController {
             // first with one red source and was left unable to pay, and the spell was lost
             newSA.setActivatingPlayer(player);
             if (ComputerUtilCost.canPayCost(newSA, player, false)
-                    && AiPlayDecision.WillPlay == getAi().canPlayFromEffectAI((Spell) newSA, false, false)) {
+                    && AiPlayDecision.WillPlay == getAi().canPlayFromEffectAI((Spell) newSA, false, true)) {
                 oldSA = newSA;
                 result.add(c);
             }

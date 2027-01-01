@@ -7,12 +7,15 @@ import { Lobby } from './lobby/lobby';
 import { Editor } from './deck/editor';
 import { Limited } from './limited/limited';
 import { TableTourneyPage } from './limited/tourney';
+import { playedPuzzle, PuzzlePage } from './puzzles';
+import { BriefingPanel } from './briefing';
 import { Drafting } from './limited/drafting';
 import { Importer } from './deck/importer';
 import { DeckFinder } from './deck/deckfinder';
 import { Requests, StackMenu } from './match/questions';
 import { HostChoice } from './hostchoice';
 import { Options } from './options';
+import { ExcludedSetsDialog } from './excludedsets';
 import { AutoDecisionsDialog, AutoPassStops, ConcedeQuestion, DrawOfferQuestion, GameMenu } from './match/gamemenu';
 import { DevSetupDialog } from './match/devmenu';
 import { Volume } from './volume';
@@ -62,11 +65,17 @@ export function renderScreens(model: Model, actions: Actions): void {
     : under === 'menu' ? <Menu key={edits} model={model} actions={actions} /> : null, byId('menu'));
   if (!kept('lobby')) render(under === 'lobby' ? <Lobby key={edits} model={model} actions={actions} /> : null, byId('lobby'));
   render(page === 'editor' ? <Editor model={model} actions={actions} /> : null, byId('editor'));
-  if (!kept('limited')) render(under !== 'limited' ? null : model.screen === 'tourney'
-    ? <TableTourneyPage model={model} actions={actions} /> : <Limited key={edits} model={model} actions={actions} />, byId('limited'));
+  const inLimited = () => {
+    if (model.screen === 'tourney') return <TableTourneyPage model={model} actions={actions} />;
+    if (model.screen === 'puzzles') return <PuzzlePage model={model} actions={actions} />;
+    return <Limited key={edits} model={model} actions={actions} />;
+  };
+  if (!kept('limited')) render(under === 'limited' ? inLimited() : null, byId('limited'));
   if (!kept('drafting')) render(under === 'drafting' ? <Drafting key={edits} model={model} actions={actions} /> : null, byId('drafting'));
   const Campaign = campaigns()?.Page;
   if (!kept('campaign')) render(under === 'campaign' && Campaign ? <Campaign key={edits} model={model} actions={actions} /> : null, byId('campaign'));
+  const briefing = page === 'match' ? playedPuzzle(model) : null;
+  render(briefing && !isPortrait() ? <BriefingPanel briefing={briefing} /> : null, byId('briefing'));
   // The dock is at the bottom edge before a match and in the side column under the log during one
   render(page === 'match' && model.networked ? <Dock model={model} actions={actions} /> : null, byId('match-chat'));
   render(page !== 'match' ? <Dock model={model} actions={actions}
@@ -88,6 +97,7 @@ export function renderScreens(model: Model, actions: Actions): void {
       <AutoDecisionsDialog model={model} actions={actions} close={() => changeUi(u => { u.gameMenu = null; })} />
     )}
     {ui.gameMenu === 'stops' && <AutoPassStops close={() => changeUi(u => { u.gameMenu = null; })} />}
+    {ui.gameMenu === 'excludedSets' && <ExcludedSetsDialog model={model} actions={actions} close={() => changeUi(u => { u.gameMenu = null; })} />}
     {page === 'match' && ui.gameMenu === 'devSetup' && <DevSetupDialog actions={actions} close={() => changeUi(u => { u.gameMenu = null; })} />}
     {page === 'match' && <DrawOfferQuestion model={model} actions={actions} />}
     {page === 'match' && isPortrait() && ui.menuSheet && <MenuSheet model={model} />}
@@ -115,7 +125,7 @@ export function pageUnder(model: Model): 'name' | 'menu' | 'lobby' | 'drafting' 
   // An online draft runs at a table. The player can hide the draft to look at the table while the draft goes on
   if (model.drafting && !(model.screen === 'setup' && ui.draftHidden)) return 'drafting';
   switch (model.screen) {
-    case 'event': case 'tourney': return 'limited';
+    case 'event': case 'tourney': case 'puzzles': return 'limited';
     case 'campaign': return model.campaign && campaigns() ? 'campaign' : 'menu';
     case 'setup': return 'lobby';
     default: return 'menu';

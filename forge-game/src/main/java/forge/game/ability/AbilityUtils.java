@@ -1000,6 +1000,9 @@ public class AbilityUtils implements IHasForgeParams {
             addPlayer(card.getRemembered(), defined, players);
         } else if (defined.startsWith("Imprinted")) {
             addPlayer(card.getImprintedCards(), defined, players);
+        } else if (defined.startsWith("ExiledWith")) {
+            // only the cards still in exile (CR 607.2a)
+            addPlayer(CardLists.getValidCards(game.getCardsIn(ZoneType.Exile), "Card.ExiledWithSource", player, card, sa), defined, players);
         } else if (defined.startsWith("EffectSource")) {
             Card root = findEffectRoot(card);
             if (root == null) {
@@ -1444,6 +1447,9 @@ public class AbilityUtils implements IHasForgeParams {
             if (unlessCost.equals("LifeTotalHalfUp")) {
                 String halfup = Integer.toString(Math.max(0,(int) Math.ceil(payer.getLife() / 2.0)));
                 cost = new Cost("PayLife<" + halfup + ">", true);
+            }
+            if (!game.getUndoManager().isOwner(payer)) {
+                game.getUndoManager().barrier("Opponent acted");
             }
             alreadyPaid |= payer.getController().payCostToPreventEffect(cost, sa, alreadyPaid, allPayers);
         }
@@ -3175,32 +3181,24 @@ public class AbilityUtils implements IHasForgeParams {
     }
 
     private static void addPlayer(Iterable<?> objects, final String def, FCollection<Player> players) {
-        addPlayer(objects, def, players, false);
-    }
-
-    private static void addPlayer(Iterable<?> objects, final String def, FCollection<Player> players, boolean skipRemembered) {
         for (Object o : objects) {
-            if (o instanceof Player) {
-                final Player p = (Player) o;
+            if (o instanceof Player p) {
                 if (def.endsWith("Opponents")) {
                     players.addAll(p.getOpponents());
                 } else {
                     players.add(p);
                 }
-            } else if (o instanceof Card) {
-                final Card c = (Card) o;
+            } else if (o instanceof Card c) {
                 if (def.endsWith("Controller")) {
                     players.add(c.getController());
                 } else if (def.endsWith("Owner")) {
                     players.add(c.getOwner());
-                } else if (def.endsWith("Remembered") && !skipRemembered) {
-                    //fixme recursive call to skip so it will not cause StackOverflow, ie Riveteers Overlook
-                    addPlayer(c.getRemembered(), def, players, true);
+                } else if (def.length() > 10 && def.endsWith("Remembered")) {
+                    players.addAll(IterableUtil.filter(c.getRemembered(), Player.class));
                 }
-            } else if (o instanceof SpellAbility) {
-                final SpellAbility c = (SpellAbility) o;
+            } else if (o instanceof SpellAbility s) {
                 if (def.endsWith("Controller")) {
-                    players.add(c.getHostCard().getController());
+                    players.add(s.getHostCard().getController());
                 }
             }
         }

@@ -92,6 +92,10 @@ export interface PageActions {
   tourneyRename(id: string, name: string): void;
   tourneyDelete(id: string): void;
 
+  puzzlesOpen(): void;
+  puzzlesLeave(): void;
+  puzzleStart(id: string): void;
+
   /** Starts a finished match again from its first game. */
   restartGame(): void;
 
@@ -113,6 +117,9 @@ export interface PageActions {
   setCardPool(cardPool: string | null): void;
   /** Requests every edition for the catalogue's set filter. The list arrives later in the model. */
   askCardSets(): void;
+  /** Requests the host's Excluded Sets list. It arrives later in the model. */
+  askExcludedSets(): void;
+  setExcludedSets(ticked: string[], partly: string[], tags: string[]): void;
   /** Sets the host's deck generator options: one copy of each card, and no artifacts. */
   setDeckGen(singletons: boolean, noArtifacts: boolean): void;
   setVariant(variant: GameType, on: boolean): void;
@@ -252,6 +259,9 @@ export function createActions(send: Send): PageActions {
     tourneyLoad: id => send({ t: 'tourneyLoad', id }),
     tourneyRename: (id, name) => send({ t: 'tourneyRename', id, name }),
     tourneyDelete: id => send({ t: 'tourneyDelete', id }),
+    puzzlesOpen: () => send({ t: 'puzzlesOpen' }),
+    puzzlesLeave: () => send({ t: 'puzzlesLeave' }),
+    puzzleStart: id => send({ t: 'puzzleStart', id }),
     restartGame: () => send({ t: 'nextGame', decision: 'NEW' }),
     setFormat: format => send({ t: 'setFormat', format }),
     setVariant: (variant, on) => send({ t: 'setVariant', variant, on }),
@@ -263,6 +273,8 @@ export function createActions(send: Send): PageActions {
     askExtraChoices: (index, section) => send({ t: 'extraChoices', index, section }),
     setCardPool: cardPool => send(cardPool ? { t: 'setCardPool', cardPool } : { t: 'setCardPool' }),
     askCardSets: () => send({ t: 'cardSets' }),
+    askExcludedSets: () => send({ t: 'excludedSets' }),
+    setExcludedSets: (ticked, partly, tags) => send({ t: 'setExcludedSets', ticked, partly, tags }),
     setDeckGen: (singletons, noArtifacts) => send({ t: 'setDeckGen', singletons, noArtifacts }),
     setPlayerCount: count => send({ t: 'setPlayerCount', count }),
     setMatchLength: games => send({ t: 'setMatchLength', games }),

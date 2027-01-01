@@ -860,6 +860,8 @@ html[data-motion="reduced"] .dock-new { animation: none; }
 .play-head .kind-menu button { font-size: 14px; font-weight: 600; }
 .play-head .count { font-weight: 400; }
 .table-saves { width: min(100%, 960px); }
+.table-saves h4 { margin: 0 0 12px; font-size: 15px; }
+.table-saves section + section { margin-top: 30px; }
 /* The event header of a Draft or Sealed table. It replaces the match bar at the top of the table. */
 .event-head { margin-bottom: 14px; width: min(100%, 960px); background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
 .eh-main { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 190px; gap: 10px 24px; padding: 16px 22px 16px;
@@ -962,9 +964,35 @@ html[data-motion="reduced"] .dock-new { animation: none; }
 .host-pictures { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; max-height: 62vh; overflow: auto; padding: 4px; }
 .host-picture { position: relative; display: grid; justify-items: center; gap: 6px; padding: 8px; border-radius: 10px; background: var(--surface-2); font-size: 12.5px; font-weight: 600; }
 .host-picture img { width: 100%; border-radius: 6px; }
-.host-choice.card .host-picture span { display: none; }
-.host-choice.card .host-picture img[hidden] + span { display: block; min-height: 60px; }
-.host-choice.pack .host-picture img { width: 72px; }
+.host-choice.of-card .host-picture img { aspect-ratio: 5 / 7; }
+.host-choice.of-card .host-picture span { display: none; }
+.host-choice.of-card .host-picture img[hidden] + span { display: block; min-height: 60px; }
+.host-choice.of-pack .host-picture img { width: 72px; }
 .host-picture[aria-pressed="true"] { border-color: var(--accent-2); box-shadow: 0 0 0 2px var(--accent-2); color: var(--accent-2); }
 .host-picture[aria-pressed="true"]::after { content: '\2713'; position: absolute; top: 4px; right: 6px; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; background: var(--accent-2); color: #1a1405; font-weight: 800; }
 .host-choice footer { gap: 8px; }
+.host-head { display: flex; align-items: center; gap: 12px; }
+.host-head h2 { flex: 1; }
+.host-head input { width: 220px; }
+.of-world .host-head h2 { font-size: 20px; }
+.of-world .host-pictures { grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: max-content; gap: 8px; height: min(480px, 56vh); }
+.host-world { display: grid; gap: 2px; align-content: start; padding: 0 0 9px; overflow: hidden; border-radius: 9px; background: var(--bg); text-align: left; }
+.host-world .a { height: 78px; margin-bottom: 6px; background: #111; }
+.host-world img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center 35%; }
+.host-world b { padding: 0 10px; font-size: 13.5px; }
+.host-world .l { padding: 0 10px; font-size: 11.5px; color: var(--muted); }
+.host-world .qu-gen { margin-left: 2px; padding: 0 5px; font-size: 9px; line-height: 14px; }
+.host-world[aria-pressed="true"] { border-color: var(--accent-2); box-shadow: 0 0 0 1px var(--accent-2); }
+.of-world footer { align-items: center; }
+.host-picked { flex: 1; min-width: 0; margin: 0; max-height: 3em; overflow-y: auto; font-size: 13px; line-height: 1.5; color: var(--muted); }
+.host-picked b { color: var(--text); }
+.of-format .host-pictures { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.host-format { gap: 3px; align-content: start; padding: 16px 10px 14px; }
+.host-format b { margin-top: 10px; font-size: 16px; color: var(--text); }
+.host-format .l { font-weight: 400; color: var(--muted); }
+/* The newest pack stands in front of the other two */
+.host-fan { position: relative; width: 170px; height: 134px; }
+.host-fan img { position: absolute; top: 6px; left: 50%; width: auto; height: 120px; border-radius: 4px; filter: drop-shadow(0 3px 6px #0009); }
+.host-fan img:nth-child(1) { transform: translateX(-104%) rotate(-9deg); }
+.host-fan img:nth-child(2) { transform: translateX(4%) rotate(9deg); }
+.host-fan img:nth-child(3) { top: 0; height: 128px; transform: translateX(-50%); }

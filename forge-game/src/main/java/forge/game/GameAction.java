@@ -2363,6 +2363,10 @@ public class GameAction {
             value = TextUtil.fastReplace(value, "CARDNAME", name);
             value = TextUtil.fastReplace(value, "NICKNAME", Lang.getInstance().getNickName(name));
         }
+        // playerExcept is the player who made the choice
+        if (playerExcept != null && !game.getUndoManager().isOwner(playerExcept)) {
+            game.getUndoManager().barrier("Opponent acted");
+        }
         for (Player p : game.getPlayers()) {
             if (playerExcept == p) continue;
             p.getController().notifyOfValue(saSource, relatedTarget, value);

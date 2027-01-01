@@ -45,6 +45,7 @@ import java.net.URLEncoder;
 import java.util.*;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 import java.util.function.IntFunction;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -900,7 +901,12 @@ public abstract class GameLobby implements IHasGameType {
      * this lobby. An AI needs no seat. It does not read the seats' decks or the lobby's variants.
      * It throws if a seat is still playing, or if another thread is starting a match with it.
      */
-    public HostedMatch startPrepared(final PreparedMatch match, final Map<RegisteredPlayer, Integer> seats) {
+    public final HostedMatch startPrepared(final PreparedMatch match, final Map<RegisteredPlayer, Integer> seats) {
+        return startPrepared(match, seats, started -> { });
+    }
+
+    /** Lets the caller set hooks on the hosted match before it starts. */
+    public HostedMatch startPrepared(final PreparedMatch match, final Map<RegisteredPlayer, Integer> seats, final Consumer<HostedMatch> beforeStart) {
         // The start waits for the EDT, so it reserves its seats instead of holding a lock
         synchronized (startingSeats) {
             for (final int seat : seats.values()) {
@@ -911,7 +917,7 @@ public abstract class GameLobby implements IHasGameType {
             startingSeats.addAll(seats.values());
         }
         try {
-            return startInSeats(match, seats);
+            return startInSeats(match, seats, beforeStart);
         } finally {
             synchronized (startingSeats) {
                 startingSeats.removeAll(seats.values());
@@ -919,7 +925,7 @@ public abstract class GameLobby implements IHasGameType {
         }
     }
 
-    private HostedMatch startInSeats(final PreparedMatch match, final Map<RegisteredPlayer, Integer> seats) {
+    private HostedMatch startInSeats(final PreparedMatch match, final Map<RegisteredPlayer, Integer> seats, final Consumer<HostedMatch> beforeStart) {
         final AtomicBoolean rematchBegan = new AtomicBoolean();
         // A match that is over can still begin a rematch, which also happens on the EDT
         FThreads.invokeInEdtAndWait(() -> {
@@ -944,6 +950,7 @@ public abstract class GameLobby implements IHasGameType {
         // hostMatch() replaces this machine's current match, so only a match played or watched here uses it
         final boolean playedHere = guis.isEmpty() || slots.values().stream().anyMatch(slot -> slot.getType() == LobbySlotType.LOCAL);
         final HostedMatch started = playedHere ? GuiBase.getInterface().hostMatch() : new HostedMatch();
+        beforeStart.accept(started);
         startAdopted(started, slots, () -> started.startMatch(match.rules(), match.variants(), match.players(), guis, null));
         return started;
     }

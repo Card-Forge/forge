@@ -21,6 +21,9 @@ export const imageUrl = (key: string): string => withArrivals(cardAddress(key));
 /** A card's art alone, cropped by the server, as a card-art sleeve uses it. */
 export const artUrl = (key: string): string => withArrivals(artAddress(key));
 
+/** A card's art as decoration. The player did not ask for it, so the server does not download it when online image fetching is off. */
+export const decorArtUrl = (key: string): string => `${artUrl(key)}&auto=1`;
+
 /** A picture the server answered as missing has been downloaded. The page is drawn again after this, which loads it. */
 export function pictureArrived(key: string, art: boolean): void {
   const src = art ? artAddress(key) : cardAddress(key);
@@ -107,6 +110,8 @@ export function hideOnError(img: HTMLImageElement): void {
 export const hideBroken = (e: Event): void => {
   const img = e.currentTarget as HTMLImageElement;
   img.hidden = true;
+  // A browser never loads a hidden picture that is lazy
+  img.loading = 'eager';
   // The picture can arrive later under a new address
   img.addEventListener('load', () => { img.hidden = false; }, { once: true });
 };

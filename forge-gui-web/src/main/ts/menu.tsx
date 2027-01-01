@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { AvatarPicker } from './avatarpicker';
 import { changeUi, eased, ui } from './ui';
 import { avatarUrl } from './avatarsleeves';
-import { artUrl } from './images';
+import { decorArtUrl } from './images';
 import { BackButton, HeadControls, PageHeader, PhoneHead, SetupHead, WAY_NAMES, Wordmark } from './header';
 import { isPortrait } from './form';
 import type { Actions } from './actions';
@@ -82,16 +82,23 @@ function Chooser({ who, model, actions, back }: { who: 'play' | 'friends'; model
           blurb={t('lblWebMenuSealedBlurb')} />
       </div>
       {computer && <CampaignMenu model={model} actions={actions} />}
+      {computer && <h3 class="chooser-more">{t('lblChallenges')}</h3>}
+      {computer && (
+        <div class="chooser-kinds">
+          <Kind id="puzzles" name={t('lblPuzzles')} blurb={t('lblWebMenuPuzzlesBlurb')} onClick={() => actions.puzzlesOpen()} />
+        </div>
+      )}
     </div>
   );
 }
 
-// A fanned deck for Constructed. Two packs passing between players for Draft. An opened pack with cards rising out for Sealed
+// A fanned deck for Constructed. Two packs passing between players for Draft. An opened pack with cards rising out for Sealed. A jigsaw piece for Puzzles
 const KIND_ICONS: Record<string, ComponentChildren> = {
   constructed: <><rect x="16" y="11" width="21" height="29" rx="3" /><path d="M12 15v21M8 19v13" /></>,
   draft: <><rect x="7" y="16" width="14" height="22" rx="2" /><rect x="27" y="16" width="14" height="22" rx="2" /><path d="M17 9h13l-3-3M31 45H18l3 3" /></>,
   sealed: <><path d="M13 22v19h22V22" /><path d="M13 22l2.75-2.5 2.75 2.5 2.75-2.5 2.75 2.5 2.75-2.5 2.75 2.5 2.75-2.5 2.75 2.5" />
     <rect x="16" y="6" width="10" height="15" rx="1.5" transform="rotate(-12 21 13.5)" /><rect x="23" y="5" width="10" height="15" rx="1.5" transform="rotate(10 28 12.5)" /></>,
+  puzzles: <path d="M9 17h9.5a5.5 5.5 0 1 1 9 0H37v9.5a5.5 5.5 0 1 0 0 9V41H9z" />,
 };
 
 // The card art behind each tile, pinned to one printing so the picture does not change
@@ -102,13 +109,13 @@ const MENU_ART: Record<string, string> = {
   constructed: 'c:Jace, the Mind Sculptor|WWK|1',
   draft: 'c:Cogwork Librarian|CNS|1',
   sealed: 'c:Booster Tutor|UND|1',
+  puzzles: "c:Teferi's Puzzle Box|J22|1",
 };
 
 /** A tile's art once it has loaded, as a CSS url. The tile keeps its drawn look until then, and for good when the server has no art. */
 function useArt(key: string | undefined): string | null {
   const [loaded, setLoaded] = useState<string | null>(null);
-  // auto marks the download as the page's own idea, so the server skips it when online image fetching is off
-  const src = key ? `${artUrl(key)}&auto=1` : '';
+  const src = key ? decorArtUrl(key) : '';
   useEffect(() => {
     if (!src) return;
     const img = new Image();
@@ -119,17 +126,14 @@ function useArt(key: string | undefined): string | null {
   return loaded;
 }
 
-/**
- * A kind of game, drawn as a plaque like the start page's. It is greyed when onClick is missing. icon and artKey replace the kind's own icon and art.
- * soon is the ribbon on a kind that is not playable yet.
- */
-export function Kind({ id, icon, artKey, name, blurb, soon, onClick }: {
-  id: string; icon?: ComponentChildren; artKey?: string; name: string; blurb: string; soon?: string; onClick?: () => void;
+/** A kind of game, drawn as a plaque like the start page's. It is greyed when onClick is missing. icon and artKey replace the kind's own icon and art. */
+export function Kind({ id, icon, artKey, name, blurb, onClick }: {
+  id: string; icon?: ComponentChildren; artKey?: string; name: string; blurb: string; onClick?: () => void;
 }) {
   const art = useArt(artKey ?? MENU_ART[id]);
   const drawn = <svg viewBox="0 0 48 48">{icon ?? KIND_ICONS[id]}</svg>;
   return (
-    <div class={`kind-card plaque${art ? ' has-art' : ''}${soon ? ' soon' : ''}`} style={art ? { '--art': art } : undefined}>
+    <div class={`kind-card plaque${art ? ' has-art' : ''}`} style={art ? { '--art': art } : undefined}>
       <span class="plaque-rim" aria-hidden="true" />
       <span class="plaque-mark" aria-hidden="true">{drawn}</span>
       <button class="kind-main" data-kind={id} disabled={!onClick} onClick={onClick}>
@@ -139,7 +143,6 @@ export function Kind({ id, icon, artKey, name, blurb, soon, onClick }: {
           <span class="mode-blurb">{blurb}</span>
         </span>
       </button>
-      {soon && <span class="kind-soon">{soon}</span>}
     </div>
   );
 }

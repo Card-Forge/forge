@@ -2,6 +2,7 @@ package forge.ai.ability;
 
 import forge.ai.AITest;
 import forge.ai.AiPlayDecision;
+import forge.ai.ComputerUtil;
 import forge.ai.PlayerControllerAi;
 import forge.ai.SpellApiToAi;
 import forge.game.Game;
@@ -93,4 +94,32 @@ public class ChangeZoneAiTest extends AITest {
         }
     }
 
+    /** Reprieve says TargetType$ Spell: the AI must target the creature spell, not its card, for it to be legal. */
+    @Test
+    public void testReturnsACreatureSpellFromTheStack() {
+        Game game = initAndCreateGame();
+        Player ai = game.getPlayers().get(1);
+        Player opponent = game.getPlayers().get(0);
+
+        addCards("Plains", 2, ai);
+        for (int i = 0; i < 10; i++) { // Reprieve draws a card
+            addCardToZone("Plains", ai, ZoneType.Library);
+        }
+        SpellAbility reprieve = addCardToZone("Reprieve", ai, ZoneType.Hand).getFirstSpellAbility();
+        reprieve.setActivatingPlayer(ai);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN1, opponent);
+
+        SpellAbility giant = addCardToZone("Hill Giant", opponent, ZoneType.Hand).getFirstSpellAbility();
+        giant.setActivatingPlayer(opponent);
+        giant.setHostCard(game.getAction().moveToStack(giant.getHostCard(), giant));
+        game.getStack().add(giant);
+
+        AssertJUnit.assertTrue(SpellApiToAi.Converter.get(reprieve).canPlayWithSubs(ai, reprieve).willingToPlay());
+        AssertJUnit.assertSame(game.getStack().peekAbility(), reprieve.getTargets().getFirstTargetedSpell());
+
+        ComputerUtil.playStack(reprieve, ai, game);
+        game.getStack().resolveStack();
+        AssertJUnit.assertTrue(game.getStack().isEmpty());
+        AssertJUnit.assertEquals("Hill Giant", opponent.getCardsIn(ZoneType.Hand).get(0).getName());
+    }
 }

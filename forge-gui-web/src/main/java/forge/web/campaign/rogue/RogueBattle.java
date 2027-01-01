@@ -66,9 +66,7 @@ final class RogueBattle {
         goldBefore = run.getCurrentGold();
         echoesBefore = RogueMetaProgress.getInstance().getTotalEchoes();
         controller = flow.matchOver(game, view);
-        if (view.script != null) {
-            view.script.run();
-        }
+        view.runScript();
     }
 
     /** The battle's spoils, which then count as shown. */
@@ -120,7 +118,7 @@ final class RogueBattle {
         if (flow.offersEnding(controller)) {
             final boolean unlocked = RogueMetaProgress.getInstance().isEndlessModeUnlocked();
             buttons = List.of(new ResultButton(text.getMessage("lblRogueCompleteRun"), COMPLETE, true),
-                    new ResultButton(text.getMessage("lblRogueGoEndless"), ENDLESS, false, unlocked ? null : text.getMessage("lblRogueUnlockEndlessHint")));
+                    new ResultButton(text.getMessage("lblRogueGoEndless"), ENDLESS, false, unlocked ? null : text.getMessage("lblRogueUnlockEndlessHint"), null));
         } else {
             buttons = List.of(new ResultButton(view.getBtnQuit().getText(), CONTINUE, true));
         }

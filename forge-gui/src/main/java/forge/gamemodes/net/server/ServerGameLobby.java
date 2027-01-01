@@ -32,6 +32,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 public final class ServerGameLobby extends GameLobby implements IHasForgeLog {
@@ -162,14 +163,14 @@ public final class ServerGameLobby extends GameLobby implements IHasForgeLog {
     }
 
     @Override
-    public HostedMatch startPrepared(final PreparedMatch match, final Map<RegisteredPlayer, Integer> seats) {
+    public HostedMatch startPrepared(final PreparedMatch match, final Map<RegisteredPlayer, Integer> seats, final Consumer<HostedMatch> beforeStart) {
         for (final int seat : seats.values()) {
             // A dropped player's seat stays taken while it waits for a reconnect
             if (getSlot(seat).getType() == LobbySlotType.REMOTE && FServerManager.getInstance().findClientByIndex(seat) == null) {
                 throw new IllegalStateException("Seat " + seat + " has no connected player");
             }
         }
-        return super.startPrepared(match, seats);
+        return super.startPrepared(match, seats, beforeStart);
     }
 
     @Override

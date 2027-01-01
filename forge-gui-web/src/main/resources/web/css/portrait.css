@@ -56,7 +56,7 @@
   body:has(#match:not([hidden])):not(:has(:is(input, textarea):focus)) #turn-upright { display: grid; place-items: center; position: fixed; inset: 0; z-index: 99; padding: 24px; text-align: center; background: var(--bg-deep); font-size: 18px; }
 }
 @media (hover: none) {
-  .zone-answer kbd, .dialog .actions kbd, .word-foot kbd, .word-keys, .camp-reveal-foot kbd { display: none; }
+  .zone-answer kbd, .dialog .actions kbd, .word-foot kbd, .word-keys, .camp-reveal-foot kbd, .ty-moment kbd { display: none; }
 }
 .picks-toggle { flex: 1; display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0; border: 0; background: none; color: var(--text); font-size: 15px; font-weight: 700; text-align: left; }
 .picks-toggle .caret { margin-left: auto; color: var(--muted); font-size: 13px; }
@@ -135,6 +135,7 @@ html[data-form="portrait"] {
   /* Counters, emblems and floating mana get their own line, but only when there are any */
   #match .seat .player-extra { position: static; order: 3; flex: 1 0 100%; flex-direction: row; align-items: center; gap: 6px; min-height: 24px; overflow-x: auto; scrollbar-width: none; }
   #match #me .player-extra { order: -1; }
+  #match #me .player-extra .mana { order: 0; }
   #match .seat .player-extra :is(.player-counter, .emblem, .cmd-tile, .mana-chips > *) { position: relative; }
   #match .seat .player-extra :is(.player-counter, .emblem, .cmd-tile, .mana-chips > *)::after { content: ''; position: absolute; inset: -10px -3px; }
   #match .seat .battlefield { --row-gap-0: 12px; --row-gap-1: 16px; --fit-spare: 18px; gap: 0; padding: 9px 5px 12px; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none; }
@@ -444,8 +445,6 @@ html[data-form="portrait"] {
      Its text runs over the middle of the art, so it takes the start page's fade, which darkens the card from the top. */
   .chooser-kinds .kind-card.plaque { flex-direction: column; align-items: stretch; padding-left: 0; --plaque-fade: initial; }
   .kind-main { justify-content: center; padding-left: 78px; }
-  /* The text stops short of a coming-soon ribbon, which crosses the card's right end */
-  .kind-card.soon .kind-main { padding-right: 76px; }
   /* Space under the last choice for the chat bar in the corner */
   #menu { padding-bottom: 64px; }
   /* A phone is too short to fix the links over the bottom of the page, so they come after the page content */
@@ -769,10 +768,29 @@ html[data-form="portrait"] {
   .ph .camp-tab:last-child { margin-right: 28px; }
   /* Under a phone header the setup pages start near the top */
   .limited-page > .setup-head { margin-top: 12px; }
+  .puzzle-tools input { flex-basis: 100%; }
+  .puzzle-tools .select { flex: 1 1 45%; max-width: none; }
+  .puzzle-tools .select-button { width: 100%; min-height: 40px; }
+  .puzzle-split { grid-template-columns: minmax(0, 1fr); }
+  .puzzle-row { grid-template-columns: 74px minmax(0, 1fr); gap: 2px 12px; padding-right: 50px; }
+  .puzzle-row .brief-pic { grid-row: 1 / 3; }
+  /* The details give the difficulty in words. Special has no pips, so its row keeps the word. */
+  .puzzle-row .brief-level:not(.unscaled) > span:first-child, .puzzle-row .unscaled .pips { display: none; }
+  .puzzle-details { position: relative; top: 0; max-height: none; margin-bottom: 12px; }
+  .brief-banner .brief-pic { aspect-ratio: 16 / 8; }
+  #dialog-layer .dialog.briefing-card { grid-template-columns: minmax(0, 1fr); min-height: 0; padding: 0; border-width: 1px; border-radius: 14px; }
+  /* It covers the prompt bar too, which asks nothing until the match starts */
+  #dialog-layer .backdrop.briefing-layer { inset: 0; align-items: center; padding: 16px; }
+  .briefing-card .brief-pic { height: auto; }
+  .briefing-card .brief-body { padding: 16px 20px; }
+  .menu-body .brief-head { grid-template-columns: 84px minmax(0, 1fr); }
+  .menu-body .brief-head .brief-pic { height: 62px; }
+  .menu-body .brief-head b { font-size: 18px; }
   .tourney .long { display: none; }
   .tourney .short { display: inline; }
-  .ty-tab-sub { display: none; }
-  .ty-tabs [role="tab"] { padding: 8px 10px 7px; }
+  /* The tabs with the count and the End button do not fit in one row */
+  .ty-tabs:has(.ty-end) .ty-tab-sub { display: none; }
+  .ty-tabs [role="tab"] { padding: 8px 8px 7px; white-space: nowrap; }
   .ty-round-row { display: none; }
   .ty-round-step { display: flex; }
   .ty-row { grid-template-columns: 22px minmax(0, 1fr); row-gap: 4px; }
@@ -783,6 +801,7 @@ html[data-form="portrait"] {
   .ty-strip { display: flex; margin: 4px 0 0; }
   .ty-tb { display: block; font-size: 11.5px; margin-top: 3px; white-space: normal; }
   .ty-mine-act { width: 100%; }
+  .ty-mine-live { flex: 1 0 100%; }
   .menu-shell:has(> .ph) .menu-page { align-content: start; padding-top: 12px; }
   #lobby:has(> .ph) .lobby-main { padding-top: 12px; }
 
@@ -792,7 +811,8 @@ html[data-form="portrait"] {
   /* A page with a list and a panel shows the list. The panel under it keeps the chosen item's name, a strip of its picture, two lines of its text and its actions. */
   :is(.camp-party, .cq-planes) { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
   .camp-side { border-left: 0; border-top: 1px solid var(--line); max-height: 46dvh; }
-  .camp-panel { padding: 10px 16px 4px; gap: 6px; }
+  /* A row of chips scrolls instead of widening the panel, and a short panel scrolls instead of cutting its text */
+  .camp-panel { grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; padding: 10px 16px 4px; gap: 6px; }
   .camp-panel h3 { font-size: 16px; }
   .camp-side .camp-art { height: 44px; background-position: center 30%; padding-bottom: 6px; }
   .camp-desc { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 12px; }
@@ -830,7 +850,7 @@ html[data-form="portrait"] {
   .cq-stage + .camp-side .camp-foot { grid-template-columns: auto minmax(0, 1fr); align-items: center; border-top: 0; background: none; padding: 8px 12px 12px; }
   .cq-stage + .camp-side.open .camp-foot { grid-template-columns: minmax(0, 1fr); }
 
-  /* Commanders and planeswalkers are rows. The selected one's name, chips and actions are under the list, without its card picture. */
+  /* Commanders, planeswalkers and quest decks are rows. The selected one's name, chips and actions are under the list, without its card picture. */
   .camp-party-list, .cq-planes-list { padding: 12px 12px 16px; gap: 14px; }
   .camp-party-list .find { width: 100%; }
   .camp-cmd-grid { grid-template-columns: minmax(0, 1fr); gap: 8px; }
@@ -838,9 +858,12 @@ html[data-form="portrait"] {
   .camp-cmd .a { min-height: 64px; }
   .camp-cmd .t { padding: 8px 10px; }
   .camp-cmd .tag { top: 8px; bottom: auto; }
+  .qu-new { min-height: 52px; grid-auto-flow: column; justify-content: start; padding: 0 14px; }
+  .qu-new .plus { width: 28px; height: 28px; font-size: 17px; }
   .camp-cmd-detail { padding: 10px 16px 4px; gap: 8px; min-height: 0; }
   .camp-cmd-detail :is(img.camp-card, .curve) { display: none; }
   .camp-cmd-detail h3 { font-size: 16px; }
+  .qu-two button { min-height: 40px; }
 
   .cq-planes-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .cq-plane-card .a { height: 64px; }
@@ -888,7 +911,7 @@ html[data-form="portrait"] {
   .cq-ae-filters > div:has(.cq-opt .r) .cq-opts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .cq-opt:has(.r) { flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 3px; text-align: left; font-size: 11.5px; }
 
-  /* The collection and the exile. The list switch and the search stay on one row. The colours, type, plane and note fold away as the cards scroll, and come back at the top. */
+  /* The collection, the exile and the Spell Shop. The list switch and the search stay on one row. The colours, type, plane, note and the shop's packs fold away as the cards scroll, and come back at the top. */
   .camp-coll { timeline-scope: --camp-cards; }
   .camp-coll-grid { scroll-timeline: --camp-cards block; }
   .camp-coll-bar { display: grid; grid-template-columns: auto minmax(96px, 1fr); gap: 0 6px; padding: 8px 12px; }
@@ -902,14 +925,18 @@ html[data-form="portrait"] {
   .camp-coll-bar .select ~ .select { order: 3; justify-self: stretch; }
   .camp-coll-note { order: 4; grid-column: 1 / -1; margin: 0; font-size: 11.5px; line-height: 1.35; }
   .camp-coll-bar > :is(.colours, .select, .camp-coll-note) { margin-top: 6px; }
-  .camp-coll-bar > :is(.colours, .select, .camp-coll-note) { overflow: hidden; animation: camp-fold linear both; animation-timeline: --camp-cards; animation-range: 0 140px; }
+  :is(.camp-coll-bar > :is(.colours, .select, .camp-coll-note), .camp-coll > .qu-products) { overflow: hidden; animation: camp-fold linear both; animation-timeline: --camp-cards; animation-range: 0 140px; }
   .camp-coll-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 8px; padding: 10px 12px 120px; }
   .camp-cc .val { font-size: 11px; }
   .camp-cc .inuse { bottom: 24px; left: 4px; right: 4px; font-size: 10px; padding: 2px 4px; }
   .camp-sel-bar { left: 10px; right: 10px; bottom: 6px; transform: none; justify-content: space-between; gap: 8px; padding: 6px 6px 6px 12px; font-size: 13px; }
   .camp-sel-bar button { min-height: 38px; min-width: 0; flex-wrap: wrap; justify-content: center; }
+  .qu-products { gap: 8px; padding: 8px 12px; }
+  .qu-products-head { display: none; }
+  .qu-product { width: 176px; padding: 6px; gap: 2px; grid-template-columns: 40px minmax(0, 1fr); justify-items: start; align-content: center; column-gap: 8px; text-align: left; font-size: 11.5px; }
+  .qu-product-pic { grid-row: 1 / span 3; width: 40px; height: 56px; }
 
-  .camp-wheel-host { --d: min(440px, 56vh, 100vw - 84px); padding: 30px 0 24px; }
+  .cq-wheel-host { --d: min(440px, 56vh, 100vw - 84px); padding: 30px 0 24px; }
   .camp-rv-grid { gap: 10px 8px; }
   .camp-rv-slot { flex-basis: calc((100% - 3 * 8px) / 4); }
 
@@ -918,12 +945,87 @@ html[data-form="portrait"] {
   .camp-figures { gap: 8px; }
   .camp-figure { padding: 10px 12px; gap: 2px; }
   .camp-figure p b { font-size: 22px; }
+  .camp-tables { grid-template-columns: minmax(0, 1fr); }
+  .camp-tables :is(th, td) { padding: 7px 8px; }
 
   .backdrop:has(> .camp-prefs) { padding: 0; }
   .dialog.camp-prefs { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; border-radius: 0; border: 0; display: flex; flex-direction: column; }
   .camp-prefs header, .camp-prefs footer { padding: 10px 16px; }
   .camp-prefs-body { columns: 1; padding: 12px 16px; flex: 1; overflow-y: auto; }
-  .camp-pref input { width: 76px; height: 36px; }
+  .camp-pref input, .camp-pref-table input { width: 76px; height: 36px; }
+  .camp-prefs-body section.wide { overflow-x: auto; }
+
+  /* The host's questions that show tiles */
+  .host-choice.pictured { padding: 14px; }
+  .of-world .host-head { flex-wrap: wrap; }
+  .of-world .host-head h2 { font-size: 16px; }
+  .of-world .host-head :is(h2, input) { flex: 1 0 100%; }
+  .of-world .host-pictures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .host-world .a { height: 64px; }
+  .of-format .host-pictures { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; max-height: 74dvh; }
+  .host-format { padding: 10px 6px; }
+  .host-format b { margin-top: 4px; font-size: 15px; }
+  .host-format .l { font-size: 11.5px; line-height: 1.3; }
+  .host-fan { width: 130px; height: 96px; }
+  .host-fan img { height: 86px; }
+  .host-fan img:nth-child(3) { height: 92px; }
+
+  /* Quest. The tab already names the list, so its heading and prompt give way. Travel sits at the end of the status line. */
+  .qu-list { position: relative; padding: 12px 12px 16px; gap: 10px; grid-auto-rows: max-content; }
+  .qu-list-head { display: contents; }
+  .qu-list-head > :not(button) { display: none; }
+  .qu-list-head button { position: absolute; top: 10px; right: 12px; min-height: 32px; }
+  .qu-status { min-height: 32px; padding-right: 84px; }
+  .qu-tourneys .qu-status { padding-right: 140px; }
+  /* Duels are a list of rows: a picture, the name, the colours and the difficulty. The chosen row also shows its deck's theme, so the panel's own copy of it goes. */
+  .qu-save { min-height: 236px; }
+  .qu-events:has(.qu-ev) { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .qu-ev { grid-template-columns: 64px minmax(0, 1fr); grid-template-rows: none; min-height: 64px; }
+  .qu-ev .a { min-height: 100%; }
+  .qu-ev .a::after { background: linear-gradient(90deg, transparent 55%, var(--surface) 100%); }
+  .qu-ev .a.unknown b { font-size: 30px; }
+  .qu-ev .t { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: none; align-content: center; gap: 4px 8px; padding: 8px 12px; }
+  .qu-ev .t > b { grid-column: 1; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .qu-ev .t .f { grid-column: 2; grid-row: 1; padding: 0; border: 0; }
+  .qu-ev .t .l { grid-column: 1 / -1; }
+  .qu-ev .t p { display: none; grid-column: 1 / -1; }
+  .qu-ev[aria-pressed="true"] .t p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 12px; }
+  .camp-map:has(> .qu-list) > .camp-side:not(:has(.qu-facts)) .camp-panel { display: none; }
+  /* The foot puts the deck and the plant first, then any match length and deck warning across the width, then the pet and the start button. Each control names itself, so the row labels are not shown. */
+  .camp-foot:has(.qu-row) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; row-gap: 0; }
+  .camp-foot:has(.qu-row) > * { margin-top: 8px; }
+  .camp-foot:has(.qu-row) > .camp-mine { grid-column: 1; grid-row: 1; margin-top: 0; }
+  .camp-foot:has(.qu-row) > .qu-row:has(input[type="checkbox"]) { grid-column: 2; grid-row: 1; justify-self: end; margin-top: 0; }
+  .camp-foot:has(.qu-row) > .qu-row:has(.seg) { grid-column: 1 / -1; grid-row: 2; }
+  .camp-foot:has(.qu-row) > .camp-warn { grid-column: 1 / -1; grid-row: 3; }
+  .camp-foot:has(.qu-row) > .qu-row:has(.select) { grid-column: 1; grid-row: 4; }
+  .camp-foot:has(.qu-row) > button:last-child { grid-column: 2; grid-row: 4; }
+  .camp-foot:has(.qu-row):not(:has(> .qu-row .select)) > button:last-child { grid-column: 1 / -1; }
+  /* A challenge's panel already shows its text */
+  .camp-map:has(.qu-facts) .qu-ev .t p { display: none; }
+  .qu-row > span:first-child { display: none; }
+  .qu-row .select { max-width: none; width: 100%; }
+  .qu-row .select-button { width: 100%; height: 42px; }
+
+  .qu-tourney-grid { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .qu-tourney { grid-template-rows: 72px auto auto; }
+  .qu-tourney-packs img { height: 64px; }
+  .qu-tourney-t { padding: 10px 14px; }
+  .qu-tourney-foot { padding: 8px 14px 10px; }
+
+  .qu-bazaar { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .qu-stalls { display: flex; overflow-x: auto; scrollbar-width: none; gap: 6px; padding: 8px 12px; border-right: 0; border-bottom: 1px solid var(--line); }
+  .qu-stalls > .camp-kicker { display: none; }
+  .qu-stall { flex: none; gap: 8px; padding: 6px 12px 6px 6px; }
+  .qu-stall img { width: 30px; height: 30px; }
+  .qu-stall span .muted { display: none; }
+  .qu-stall-page { padding: 12px 12px 70px; gap: 12px; }
+  .qu-stall-head { gap: 12px; }
+  .qu-stall-head img { width: 48px; height: 48px; }
+  .qu-stall-head h2 { font-size: 19px; }
+  .qu-items { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .qu-item { grid-template-columns: 64px minmax(0, 1fr); gap: 12px; padding: 12px; }
+  .qu-item-pic img { max-width: 64px; }
 
   /* The shelves. The new-save tile is a short row, so the saves start near the top. */
   #campaign .event-shelf { gap: 10px; }
@@ -936,7 +1038,9 @@ html[data-form="portrait"] {
   @media (min-width: 600px) {
     .camp-cmd-grid { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
     .cq-planes-grid { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+    .qu-events { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
     .camp-coll-grid { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
+    .qu-items { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
     .dialog.camp-prefs { width: min(92vw, 640px); height: auto; max-height: calc(100dvh - 32px); border-radius: 12px; border: 1px solid var(--line); }
     .backdrop:has(> .camp-prefs) { padding: 16px; }
   }

@@ -23,9 +23,10 @@ public final class ImageFiles {
         return !PARENT.matcher(key).find();
     }
 
+    /** Forge saves a pack's picture without an extension. */
     private static boolean isImage(final File file) {
         final String name = file.getName().toLowerCase(Locale.ROOT);
-        return name.endsWith(".jpg") || name.endsWith(".jpeg") || name.endsWith(".png") || name.endsWith(".webp");
+        return name.endsWith(".jpg") || name.endsWith(".jpeg") || name.endsWith(".png") || name.endsWith(".webp") || !name.contains(".");
     }
 
     /** The saved picture for a key, or null when it has not been downloaded. */
@@ -68,11 +69,11 @@ public final class ImageFiles {
         return f != null && f.isFile() ? f : null;
     }
 
-    /** A WebP is known by its bytes, because a shrunk or foil copy of one is a JPEG. */
-    public static String type(final File file, final byte[] image) {
+    /** Read from the bytes, because a shrunk or foil copy of a WebP is a JPEG, and a pack's picture has no extension. */
+    public static String type(final byte[] image) {
         if (ImageUtil.isWebp(image)) {
             return "image/webp";
         }
-        return file.getName().toLowerCase(Locale.ROOT).endsWith(".png") ? "image/png" : "image/jpeg";
+        return image.length > 1 && image[0] == (byte) 0x89 && image[1] == 'P' ? "image/png" : "image/jpeg";
     }
 }

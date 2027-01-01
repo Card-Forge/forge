@@ -29,9 +29,11 @@ import org.apache.commons.lang3.StringUtils;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -58,8 +60,8 @@ public final class CardCatalog {
     public record Query(String text, String colours, String type, String filters, String sort, int offset, boolean showAll, Predicate<PaperCard> printed) {
     }
 
-    /** What a collection adds to a card's row. key names the card when its name and picture are not enough. */
-    public record Extra(Boolean isNew, Integer value, String key) {
+    /** What a collection adds to a card's row, as CatalogueRow describes. key names the card when its name and picture are not enough. */
+    public record Extra(Boolean isNew, Integer value, Integer count, Integer owned, String note, String key) {
     }
 
     private record Row(PaperCard card, String normalised, String colours, String cost, int mv, String heading) {
@@ -112,8 +114,7 @@ public final class CardCatalog {
         for (final PaperCard card : StaticData.instance().getCommonCards().getUniqueCards()) {
             final CardRules rules = card.getRules();
             // Planes, schemes, attractions and similar cards have their own sections and never go in a main deck
-            if (rules.isUnsupported() || rules.isVariant() || rules.isCustom()
-                    || DeckSection.matchingSection(card) != DeckSection.Main) {
+            if (rules.isUnsupported() || rules.isVariant() || DeckSection.matchingSection(card) != DeckSection.Main) {
                 continue;
             }
             rows.add(row(card));
@@ -125,6 +126,11 @@ public final class CardCatalog {
         final CardRules rules = card.getRules();
         return new Row(card, normalize(card.getName()), letters(rules.getColor()), PropertyJson.manaCost(rules.getManaCost()),
                 rules.getManaCost().getCMC(), heading(card));
+    }
+
+    /** Every one of these cards as a row, in the order given. */
+    public static List<CatalogueRow> rows(final List<PaperCard> cards, final Function<PaperCard, Extra> extras) {
+        return cards.stream().map(card -> toBrowser(row(card), card, null, 0, extras.apply(card))).toList();
     }
 
     /** A card that problemOf finds a problem with is left out, unless the query asks for everything. commanderOnly and extras may be null. */
@@ -158,7 +164,7 @@ public final class CardCatalog {
         }
         final List<Hit> ordered;
         if (text.isEmpty()) {
-            matches.sort(Comparator.comparing(Hit::row, order(q.sort())));
+            matches.sort(order(q.sort(), extras));
             ordered = matches;
         } else {
             // The same rule as the browser's own search boxes: names that start with the text come first, shortest first
@@ -258,6 +264,22 @@ public final class CardCatalog {
         };
     }
 
+    /** A list with extras can also be sorted by them: the highest value first, or before that the cards not owned or the new ones. */
+    private static Comparator<Hit> order(final String sort, final Function<PaperCard, Extra> extras) {
+        final Comparator<Hit> byRow = Comparator.comparing(Hit::row, order(sort));
+        if (extras == null || !List.of("price", "owned", "new").contains(sort)) {
+            return byRow;
+        }
+        final Map<PaperCard, Extra> read = new HashMap<>();
+        final Function<Hit, Extra> extra = h -> read.computeIfAbsent(h.row().card(), extras);
+        final Comparator<Hit> byPrice = Comparator.<Hit>comparingInt(h -> Objects.requireNonNullElse(extra.apply(h).value(), 0)).reversed().thenComparing(byRow);
+        return switch (sort) {
+            case "owned" -> Comparator.<Hit, Boolean>comparing(h -> Objects.requireNonNullElse(extra.apply(h).owned(), 0) > 0).thenComparing(byPrice);
+            case "new" -> Comparator.<Hit, Boolean>comparing(h -> extra.apply(h).isNew() == null).thenComparing(byPrice);
+            default -> byPrice;
+        };
+    }
+
     private static Comparator<Row> order(final String sort) {
         final Comparator<Row> byName = Comparator.comparing(r -> r.card().getName());
         return switch (sort == null ? "name" : sort) {
@@ -272,7 +294,8 @@ public final class CardCatalog {
         final CardRules rules = row.card().getRules();
         return new CatalogueRow(row.card().getName(), Foil.key(shown), row.cost(), row.mv(),
                 row.colours(), rules.getType().toString(), pt(rules), row.heading(), inDeck, problem,
-                extra == null ? null : extra.isNew(), extra == null ? null : extra.value(), extra == null ? null : extra.key(), ownLimit(row.card()));
+                extra == null ? null : extra.isNew(), extra == null ? null : extra.value(), extra == null ? null : extra.count(),
+                extra == null ? null : extra.owned(), extra == null ? null : extra.note(), extra == null ? null : extra.key(), ownLimit(row.card()));
     }
 
     /** The copy limit a card sets for itself, as DeckFormat reads it. A basic land is left out, because the page knows those have none. */

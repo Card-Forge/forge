@@ -83,8 +83,7 @@ public class PlayerControllerHumanShould {
 
     @Test
     public void askThePlayerWhenSeveralCreaturesBlock() {
-        // Multiple blockers need a damage split even without trample; the defender is not offered
-        // as a target here, but its view is still passed along.
+        // Multiple blockers need a damage split even without trample, but the defender gets no share.
         HumanControlledGame g = new HumanControlledGame();
         Card attacker = g.card(g.human, "Attacker", "Types:Creature Beast", "PT:4/4");
         Card first = g.card(g.opponent, "First Blocker", "Types:Creature Bear", "PT:2/2");
@@ -93,10 +92,8 @@ public class PlayerControllerHumanShould {
 
         g.controller.assignCombatDamage(attacker, new CardCollection(List.of(first, second)), null, 4, g.opponent, false);
 
-        assertThat(g.gui.combatDamagePrompts())
-                .singleElement()
-                .extracting(CombatDamagePrompt::blockers)
-                .isEqualTo(List.of(first.getView(), second.getView()));
+        assertThat(g.gui.combatDamagePrompts()).containsExactly(new CombatDamagePrompt(
+                attacker.getView(), List.of(first.getView(), second.getView()), 4, null, false, false));
     }
 
     // --- assignCombatDamage: how the answer is translated back ---

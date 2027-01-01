@@ -17,6 +17,7 @@ import { CARD_TYPES } from './decklist';
 import { t, type TextKey } from '../text';
 import { groupsOf, isCardPool } from '../formatmenu';
 import { Select } from '../select';
+import { setting } from '../settings';
 import { playPackIntro, takeSealedIntro } from '../limited/packintro';
 
 export const TYPES: [string, TextKey][] = [['any', 'lblWebCatalogueAnyType'], ...CARD_TYPES.map(([type, , heading]): [string, TextKey] => [type.toLowerCase(), heading])];
@@ -67,18 +68,19 @@ export function countsInDeck(state: EditorState): Map<string, number> {
   return counts;
 }
 
-/** The most copies of a card the deck may hold. A card's own rules replace the format's limit. A collection's deck holds one of each card. */
-export function copyLimit(state: EditorState, name: string, ownLimit?: number | null): number {
+/** The most copies of a card the deck may hold. A card's own rules replace the format's limit. A main-only deck holds one of each card, and no deck holds more than the owned copies. */
+export function copyLimit(state: EditorState, name: string, owned?: number | null, ownLimit?: number | null): number {
   if (BASICS.has(name)) return Infinity;
-  if (state.collection) return 1;
+  if (state.mainOnly) return 1;
   // The server sends Java's largest int for a card a deck may hold any number of
-  return (ownLimit === 2 ** 31 - 1 ? Infinity : ownLimit) ?? state.copyLimit ?? Infinity;
+  const rule = (ownLimit === 2 ** 31 - 1 ? Infinity : ownLimit) ?? state.copyLimit ?? Infinity;
+  return Math.min(rule, owned ?? Infinity);
 }
 
 /** How many more copies of a card the deck can take. In limited mode this is what the pool has left. Otherwise it is the room under the copy limit. */
 function roomFor(state: EditorState, row: CatalogueRow, inDeck: number): number {
   if (state.limited) return state.sideboard.find(c => c.name === row.name)?.count ?? 0;
-  return copyLimit(state, row.name, row.ownLimit) - inDeck;
+  return copyLimit(state, row.name, row.count, row.ownLimit) - inDeck;
 }
 
 export function Catalogue({ model, actions, state, handlers, adding, stopAdding }: {
@@ -89,9 +91,10 @@ export function Catalogue({ model, actions, state, handlers, adding, stopAdding 
   const [colours, setColours] = useState<Set<string>>(() => new Set());
   const [type, setType] = useState('any');
   const [sort, setSort] = useState('name');
-  // A collection's deck may use any owned card. The list opens filtered to the deck's colour identity, or to colourless cards when it has none
+  // A collection's deck may use any owned card. The list opens filtered to the deck's colour identity. A main-only deck with no identity opens on colourless cards
   const owned = !!state.collection;
-  const opening: CatalogueFilter = owned ? { ...NO_FILTER, identity: state.identity || 'C' } : NO_FILTER;
+  const leader = state.identity || (state.mainOnly ? 'C' : undefined);
+  const opening: CatalogueFilter = owned && leader ? { ...NO_FILTER, identity: leader } : NO_FILTER;
   const [filter, setFilter] = useState<CatalogueFilter>(opening);
   const [view, setView] = useState<'cards' | 'table'>(() => storedView());
   // Only the colours the deck's colour identity allows can be picked. A collection's deck follows its identity filter instead
@@ -192,8 +195,8 @@ export function Catalogue({ model, actions, state, handlers, adding, stopAdding 
           showThem={() => setFilter(f => ({ ...f, showAll: true }))} />}
         {view === 'cards'
           ? rows.map(row => <Tile key={row.name} row={row} count={counts.get(row.name) ?? 0} top={row === top}
-              limit={extra ? Infinity : copyLimit(state, row.name, row.ownLimit)} room={room(row, counts.get(row.name) ?? 0)} limited={state.limited}
-              commanderWanted={wanted} mainOnly={!!adding || owned} add={add} remove={remove}
+              limit={extra ? Infinity : copyLimit(state, row.name, row.count, row.ownLimit)} room={room(row, counts.get(row.name) ?? 0)} limited={state.limited}
+              commanderWanted={wanted} mainOnly={!!adding || state.mainOnly} add={add} remove={remove}
               makeCommander={makeCommander} handlers={handlers} />)
           : <Table rows={rows} counts={counts} room={room} add={add} remove={remove} handlers={handlers} />}
       </div>
@@ -208,6 +211,7 @@ interface CatalogueFilter {
   /** Set codes. A card matches if any of its printings is in one of these sets. These and the format are sent as their own fields because search syntax cannot express them. */
   sets: string[];
   format: string | null;
+  custom: 'is:custom' | '-is:custom' | null;
   rules: string | null;
   subtype: string | null;
   power: Range;
@@ -219,7 +223,7 @@ interface CatalogueFilter {
 }
 
 const NO_FILTER: CatalogueFilter = {
-  mv: null, rarity: [], sets: [], format: null, rules: null, subtype: null, power: null, toughness: null, colourCount: null, showAll: false,
+  mv: null, rarity: [], sets: [], format: null, custom: null, rules: null, subtype: null, power: null, toughness: null, colourCount: null, showAll: false,
   identity: null,
 };
 const RARITIES: [string, TextKey][] = [['common', 'lblCommon'], ['uncommon', 'lblUncommon'], ['rare', 'lblRare'], ['mythic', 'lblMythic']];
@@ -233,6 +237,7 @@ function asSyntax(f: CatalogueFilter): string {
     ...between('mv', f.mv), ...between('pow', f.power), ...between('tou', f.toughness), ...between('c', f.colourCount),
     f.rarity.length ? `(${f.rarity.map(r => `r:${r}`).join(' | ')})` : '',
     quoted('o', f.rules), quoted('t', f.subtype),
+    f.custom ?? '',
   ].filter(Boolean).join(' ');
 }
 
@@ -293,6 +298,13 @@ function catalogueKinds(state: EditorState, model: Model, actions: Actions): Fil
       ),
     },
     {
+      id: 'custom', group: printing, label: t('lblWebFilterCustomCards'),
+      chip: f => f.custom && t(f.custom === 'is:custom' ? 'lblWebFilterCustomOnly' : 'lblWebFilterCustomNone'),
+      clear: f => ({ ...f, custom: null }),
+      panel: (f, set, done) => <OneOf options={[['is:custom', t('lblWebFilterCustomOnly')], ['-is:custom', t('lblWebFilterCustomNone')]] as const}
+        value={f.custom} pick={custom => { set({ ...f, custom }); done(); }} />,
+    },
+    {
       // The commander's colours are a deck rule, so the chip is fixed. A collection's deck has no such rule, so its chip can change
       id: 'identity', group: deck, label: t('lblColorIdentity'),
       chip: f => (state.collection ? f.identity?.split('').join(' ') ?? null : state.identity.split('').join(' ')),
@@ -322,6 +334,7 @@ function catalogueKinds(state: EditorState, model: Model, actions: Actions): Fil
   ];
   // A limited deck's catalogue is its pool, so nothing in it is unusable. Only a chosen commander sets an identity
   return kinds.filter(k => (k.id !== 'unusable' || !(state.limited || state.collection)) && (k.id !== 'source' || !!state.collection)
+    && (k.id !== 'custom' || !!setting('allowCustomCards'))
     && (k.id !== 'identity' || !!state.collection || (!!state.identity && !state.commanderWanted)));
 }
 
@@ -365,8 +378,8 @@ function Tile({ row, count, top, limit, room, limited, commanderWanted, mainOnly
   const full = room <= 0;
   // The count is shown against the most the deck may hold. In a limited deck that is the copies in the pool
   const most = limited ? count + room : limit;
-  // With every copy of a pool's card already in the deck, a click takes one out instead. So does a click on a planar deck's one copy
-  const takesOut = full && count > 0 && (limited || mainOnly);
+  // With every copy the player has of a card already in the deck, a click takes one out instead. So does a click on a planar deck's one copy
+  const takesOut = full && count > 0 && (limited || mainOnly || limit === row.count);
   const click = (e: MouseEvent) => {
     // The second click of a double-click would put the copy straight back, or take the only copy out again
     if (e.detail > 1 && (takenOut === row.name || limit === 1)) return;

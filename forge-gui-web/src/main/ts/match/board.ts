@@ -91,8 +91,9 @@ export function renderMatch(model: Model, actions: Actions, events: readonly Gam
   renderOpponents(byId('opponent'), model, onField, actions, select);
   renderSeat(byId('me'), model, me(model), onField, actions, select);
   renderOut(model);
-  announceTurn(model, g);
+  // The first draw builds the phase pill, which would remove a turn banner already shown in its place
   renderPhaseBar(model, g, actions);
+  announceTurn(model, g);
   renderPlanes(model, actions);
   revealSchemes(model);
   renderHand(model, me(model), select);
@@ -192,10 +193,9 @@ function renderSeatTabs(root: HTMLElement, model: Model, across: PlayerView[], t
   root.classList.toggle('tabbed', tabbed);
   match.classList.toggle('tabbed', tabbed);
   if (!tabbed) {
-    if (shownSeat !== null) {
-      for (const seat of root.querySelectorAll<HTMLElement>(':scope > .seat')) seat.hidden = false;
-      shownSeat = null;
-    }
+    // A new game clears shownSeat but keeps the seats, so they can still be hidden here
+    for (const seat of root.querySelectorAll<HTMLElement>(':scope > .seat')) seat.hidden = false;
+    shownSeat = null;
     return;
   }
   const g = game(model);

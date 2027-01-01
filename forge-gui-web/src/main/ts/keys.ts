@@ -7,7 +7,7 @@ import type { UiState } from './ui';
 export type KeyCommand =
   | 'closeOptions' | 'closeConcede' | 'closeGameMenu' | 'closeVolume' | 'closeHandSettings' | 'closeStackMenu' | 'closeStops' | 'closeZones' | 'closePicker' | 'declineHostChoice'
   | 'ok' | 'cancel' | 'nextFace' | 'cardText' | 'startMatch'
-  | 'closeCardMenu' | `pickCardMenu${Digit}` | `pickChoice${Digit}` | 'continueScene' | 'castWithoutCost' | 'castWithCost' | 'closeReveal' | 'confirmRequest' | 'foldRequest' | 'unfoldRequest' | 'editorUndo' | 'closeImporter' | 'closeBrowse' | 'back'
+  | 'closeCardMenu' | `pickCardMenu${Digit}` | `pickChoice${Digit}` | 'continueScene' | 'castWithoutCost' | 'castWithCost' | 'closeShown' | 'confirmRequest' | 'foldRequest' | 'unfoldRequest' | 'editorUndo' | 'closeImporter' | 'closeBrowse' | 'back'
   | ShortcutCommand;
 
 /** What each of Forge's shortcut preferences does on the web. Alpha strike is a prompt button, so it is handled with the prompt's keys. */
@@ -131,7 +131,7 @@ export function keyCommand(press: KeyPress, model: Model, ui: UiState, keys: Key
   const key = modified ? '' : press.key.length === 1 ? press.key.toLowerCase() : press.key;
   const escape = key === 'Escape';
   const ok = (!!keys.ok && key === keys.ok) || key === 'Enter';
-  // A question the host is waiting on is shown over every page. Escape declines it
+  // A question the host is waiting on is shown over every page. Escape declines it, unless it needs an answer
   if (model.hostChoice) {
     return escape ? 'declineHostChoice' : null;
   }
@@ -139,8 +139,8 @@ export function keyCommand(press: KeyPress, model: Model, ui: UiState, keys: Key
   if (ui.concedeAsk) {
     return escape ? 'closeConcede' : null;
   }
-  // The options can open on any page, and the yield dialog opened from them is drawn on top
-  if (ui.gameMenu === 'stops' || (model.screen === 'playing' && ui.gameMenu)) {
+  // The options can open on any page, and the yield and Excluded Sets dialogs opened from them are drawn on top
+  if (ui.gameMenu === 'stops' || ui.gameMenu === 'excludedSets' || (model.screen === 'playing' && ui.gameMenu)) {
     return escape ? 'closeGameMenu' : null;
   }
   if (ui.optionsOpen) {
@@ -208,8 +208,8 @@ export function keyCommand(press: KeyPress, model: Model, ui: UiState, keys: Key
   if (request?.kind === 'costs') {
     return request.options.length !== 1 ? null : key === '1' ? 'castWithoutCost' : key === '2' ? 'castWithCost' : null;
   }
-  if (request?.kind === 'reveal' && (escape || ok)) {
-    return 'closeReveal';
+  if ((request?.kind === 'reveal' || request?.kind === 'briefing') && (escape || ok)) {
+    return 'closeShown';
   }
   // A request about cards is answered on the board. OK confirms it. Escape collapses it so the board is visible, and never declines it
   if (request && cardPrompt(request)) {

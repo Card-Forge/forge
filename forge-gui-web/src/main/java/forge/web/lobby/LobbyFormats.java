@@ -106,7 +106,7 @@ public final class LobbyFormats {
     }
 
     /** Where a format's cards come from, in a few words. */
-    private static String lineOf(final GameFormat f) {
+    public static String lineOf(final GameFormat f) {
         // Standard rotates, so its first set is not worth naming
         if (f.getFormatSubType() == GameFormat.FormatSubType.STANDARD) {
             return Localizer.getInstance().getMessage("lblWebLobbyRecentSets");

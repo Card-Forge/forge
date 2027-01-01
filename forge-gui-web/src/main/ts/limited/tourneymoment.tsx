@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'preact/hooks';
 import { avatarUrl } from '../avatarsleeves';
+import { useOkKey } from '../hooks';
 import { t } from '../text';
 
 const MOMENT_MS = { won: 4200, out: 3400 };
@@ -9,10 +10,11 @@ const MOMENT_MS = { won: 4200, out: 3400 };
 const MOMENT_OUT_MS = 480;
 const MOTES = 24;
 
-/** The player's portrait over the dimmed page when they win the tournament or are eliminated. It closes by itself, on a click, or on Escape or Enter. */
+/** The player's portrait over the dimmed page when they win the tournament or are eliminated. It closes by itself, on a click, or on the OK key, Escape or Enter. */
 export function Moment({ face, won, kicker, title, line, done }: { face: number; won: boolean; kicker: string; title: string; line: string; done: () => void }) {
   const [leaving, setLeaving] = useState(false);
   const close = () => setLeaving(true);
+  const key = useOkKey(close);
   useEffect(() => {
     const timer = window.setTimeout(close, won ? MOMENT_MS.won : MOMENT_MS.out);
     return () => window.clearTimeout(timer);
@@ -39,7 +41,7 @@ export function Moment({ face, won, kicker, title, line, done }: { face: number;
         <p>{line}</p>
         {won && <Motes count={MOTES} spread={200} />}
       </div>
-      <span class="ty-moment-skip">{t('lblContinue')}</span>
+      <button class="primary camp-big ty-moment-go">{t('lblContinue')} <kbd>{key}</kbd></button>
     </div>
   );
 }

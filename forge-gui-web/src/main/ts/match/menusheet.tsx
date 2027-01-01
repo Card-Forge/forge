@@ -8,18 +8,21 @@ import { inspectPlayer } from '../preview';
 import { players, type Model } from '../model';
 import { playerAvatarUrl } from '../avatarsleeves';
 import { t, tSentence } from '../text';
+import { BriefingPanel } from '../briefing';
+import { playedPuzzle } from '../puzzles';
 import { askConcede, concedeLabel } from './gamemenu';
 
-const TABS = ['log', 'chat', 'players'] as const;
+const TABS = ['briefing', 'log', 'chat', 'players'] as const;
 type Tab = typeof TABS[number];
 
 export function MenuSheet({ model }: { model: Model }) {
   const root = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
-  const shown = TABS.filter(x => x !== 'chat' || model.networked);
+  const briefing = playedPuzzle(model);
+  const shown = TABS.filter(x => (x === 'chat' ? model.networked : x !== 'briefing' || briefing));
   const tab: Tab = shown.find(x => x === ui.menuSheet) ?? 'log';
   const close = () => changeUi(u => { u.menuSheet = null; });
-  const labels: Record<Tab, string> = { log: t('lblLog'), chat: t('lblChat'), players: t('lblPlayers') };
+  const labels: Record<Tab, string> = { briefing: t('lblWebBriefing'), log: t('lblLog'), chat: t('lblChat'), players: t('lblPlayers') };
 
   useLayoutEffect(() => {
     sheet('menu', true, close);
@@ -60,6 +63,7 @@ export function MenuSheet({ model }: { model: Model }) {
         ))}
       </div>
       <div ref={body} class={`menu-body ${tab}`}>
+        {tab === 'briefing' && briefing && <BriefingPanel briefing={briefing} />}
         {tab === 'players' && players(model).map(p => (
           <button key={p.$key} type="button" class="menu-row" onClick={() => inspectPlayer(p.$key)}>
             <img alt="" src={playerAvatarUrl(p)} /><b>{p.Name}</b><span>{p.Life ?? 0}</span>

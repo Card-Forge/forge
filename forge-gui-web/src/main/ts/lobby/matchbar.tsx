@@ -285,19 +285,42 @@ function TourneyBar({ state, actions }: { state: TableTourneyState; actions: Act
   );
 }
 
-/** The table's saved tournaments. Open leaves the table for the tournament's page. */
+/** A gauntlet that was lost can still be first in its standings, so its place does not show a win. */
+const wonTourney = (s: TourneySave): boolean => s.over && (s.structure === 'GAUNTLET' ? s.wins === s.rounds : s.place === 1);
+
+/** The table's saved tournaments, the running ones first. Open and Continue leave the table for the tournament's page. */
 function SavedTourneys({ saves, actions }: { saves: TourneySave[]; actions: Actions }) {
+  const part = (title: string, rows: TourneySave[]) => rows.length > 0 && (
+    <section>
+      <h4>{title}</h4>
+      <Shelf rows={rows} cls={s => (s.over ? 'ev ty-save' : 'ev ty-save active')}
+        art={s => (
+          <div class="ty-save-band">
+            {s.over ? s.structure === 'GAUNTLET' ? t('lblWebTourneyYouScore', s.wins, s.losses) : t('lblWebTourneyYourPlace', s.place)
+              : t('lblWebTourneyRoundOf', s.round, s.rounds)}
+            {!s.over && <span aria-label={t('lblWebTourneyYouScore', s.wins, s.losses)} role="img">{s.wins}–{s.losses}</span>}
+            {wonTourney(s) && <span><Icon d={ICONS.trophy} /></span>}
+          </div>
+        )}
+        sub={s => <span class="sub">{t('lblWebLimitedSaved', shortDay(s.saved))}</span>}
+        mid={s => <>
+          <span class="ev-line dim">{choiceName(STRUCTURES, s.structure)}</span>
+          {!s.over && (
+            <span class="ty-save-rounds" aria-hidden="true">
+              {Array.from({ length: s.rounds }, (_, i) => <i key={i} class={i + 1 < s.round ? 'done' : i + 1 === s.round ? 'now' : undefined} />)}
+            </span>
+          )}
+        </>}
+        foot={s => <button class={s.over ? '' : 'primary'} onClick={() => actions.tourneyLoad(s.id)}>{t(s.over ? 'lblOpen' : 'lblContinue')}</button>}
+        rename={{ field: t('lblRename'), go: (s, to) => actions.tourneyRename(s.id, to) }}
+        remove={{ item: t('lblDelete'), ask: () => t('lblWebTourneyDeleteAsk'), keep: t('lblKeep'), go: s => actions.tourneyDelete(s.id) }} />
+    </section>
+  );
   return (
-    <Shelf rows={saves} cls={() => 'ev'}
-      sub={s => <span class="sub">{t('lblWebLimitedSaved', shortDay(s.saved))}</span>}
-      mid={s => <>
-        <span class={s.over ? 'ev-line dim' : 'ev-line ty-underway'}>{s.over ? t('lblWebTourneyFinishedLine', choiceName(STRUCTURES, s.structure))
-          : [choiceName(STRUCTURES, s.structure), t('lblWebTourneyRoundOf', s.round, s.rounds)].join(' · ')}</span>
-        <span class="ev-line dim">{s.over && s.structure !== 'GAUNTLET' ? t('lblWebTourneyYourPlace', s.place) : t('lblWebTourneyYouScore', s.wins, s.losses)}</span>
-      </>}
-      foot={s => <button class={s.over ? '' : 'primary'} onClick={() => actions.tourneyLoad(s.id)}>{t('lblOpen')}</button>}
-      rename={{ field: t('lblRename'), go: (s, to) => actions.tourneyRename(s.id, to) }}
-      remove={{ item: t('lblWebTourneyDelete'), ask: () => t('lblWebTourneyDeleteAsk'), keep: t('lblKeep'), go: s => actions.tourneyDelete(s.id) }} />
+    <>
+      {part(t('lblWebTourneyActive'), saves.filter(s => !s.over))}
+      {part(t('lblWebTourneyFinished'), saves.filter(s => s.over))}
+    </>
   );
 }
 

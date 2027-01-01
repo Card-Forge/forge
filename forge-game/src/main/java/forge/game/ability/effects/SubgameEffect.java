@@ -14,9 +14,9 @@ import forge.game.card.Card;
 import forge.game.card.CardCollectionView;
 import forge.game.event.EventValueChangeType;
 import forge.game.event.GameEventDayTimeChanged;
-import forge.game.event.GameEventSubgameEnd;
-import forge.game.event.GameEventSubgameStart;
 import forge.game.event.GameEventZone;
+import forge.game.event.MatchEventSubgameEnd;
+import forge.game.event.MatchEventSubgameStart;
 import forge.game.player.Player;
 import forge.game.player.RegisteredPlayer;
 import forge.game.spellability.SpellAbility;
@@ -156,7 +156,7 @@ public class SubgameEffect extends SpellAbilityEffect {
         Game subgame = createSubGame(maingame, startingLife);
 
         String startMessage = Localizer.getInstance().getMessage("lblSubgameStart", hostCard.getTranslatedName());
-        maingame.getMatch().fireEvent(new GameEventSubgameStart(subgame, startMessage));
+        maingame.getMatch().fireEvent(new MatchEventSubgameStart(subgame, startMessage));
 
         prepareAllZonesSubgame(maingame, subgame);
         subgame.getAction().startGame(null, null);
@@ -195,7 +195,7 @@ public class SubgameEffect extends SpellAbilityEffect {
 
         String endMessage = outcome.isDraw() ? Localizer.getInstance().getMessage("lblSubgameEndDraw") :
                 Localizer.getInstance().getMessage("lblSubgameEnd", sbWinners.toString(), sbLosers.toString());
-        maingame.getMatch().fireEvent(new GameEventSubgameEnd(maingame, endMessage));
+        maingame.getMatch().fireEvent(new MatchEventSubgameEnd(maingame, endMessage));
         if (maingame.getDayTime() != null) {
             maingame.fireEvent(new GameEventDayTimeChanged(maingame.getDayTime()));
         }

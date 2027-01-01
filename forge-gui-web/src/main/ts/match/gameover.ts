@@ -7,7 +7,8 @@ import { byId, make, q } from '../dom';
 import { t } from '../text';
 import type { Actions } from '../actions';
 import { campaigns } from '../campaigns';
-import { hasYou, YOU } from '../limited/tourneyview';
+import { announcedInMatch } from '../limited/tourney';
+import { beatLine, hasYou, nameOf, YOU } from '../limited/tourneyview';
 import type { GameView, PlayerView, TournamentView } from '../protocol';
 
 /** Players whose portrait has broken this game, so each breaks once. Null until the table is first drawn. */
@@ -119,11 +120,23 @@ function view(board: boolean): void {
 /** Brings the result back after the player chose to view the battlefield. The result has the buttons that leave the match */
 export const showResult = (): void => view(false);
 
+const yourLast = (view: TournamentView) => view.log.filter(l => hasYou(l) && l.kind === 'RESULT' && l.decided !== 'BYE').pop();
+
 /** How far the player is through their tournament: their last match's round, whether their side won it, and their record. Null before their first result. */
 function yourProgress(view: TournamentView): { won: boolean; round: number; rounds: number; wins: number; losses: number } | null {
-  const last = view.log.filter(l => hasYou(l) && l.kind === 'RESULT' && l.decided !== 'BYE').pop();
+  const last = yourLast(view);
   const you = view.standings.find(s => s.entrant === YOU);
   return last && you ? { won: last.players[last.winner] === YOU, round: last.round, rounds: view.rounds, wins: you.wins - you.byes, losses: you.losses } : null;
+}
+
+/** What the end screen says when the player's match won them the tournament or eliminated them. Null when the tournament goes on for them. */
+function yourFate(view: TournamentView): { stage: string; word: string; sub: string } | null {
+  if (view.over && view.champion === YOU) {
+    return { stage: t('lblWebTourneyOver'), word: t('lblWebTourneyChampionCol'), sub: t('lblWebTourneyChampion', nameOf(view, YOU)) };
+  }
+  const last = yourLast(view);
+  return last && view.entrants[YOU]?.out
+    ? { stage: t('lblWebTourneyYourMatch', last.round), word: t('lblWebTourneyEliminated'), sub: beatLine(view, last) } : null;
 }
 
 /** Shows the result once the losing portrait has broken. It is drawn once per ending, so its fade-in plays only once. */
@@ -151,7 +164,8 @@ export function renderGameOver(model: Model, g: GameView, actions: Actions): voi
   root.hidden = false;
   const matchOver = !!g.MatchOver;
   const everyone = players(model);
-  const winner = everyone.find(p => p.Name === g.WinningPlayerName);
+  // A puzzle can rename its opponent on the board only, and the result then has a name that no player has
+  const winner = g.WinningPlayerName ? everyone.find(p => p.Name === g.WinningPlayerName) ?? everyone.find(p => !p.HasLost) : undefined;
   const losers = everyone.filter(p => p.HasLost);
   const seated = everyone.some(p => isLocal(model, p));
   const won = !!winner && isLocal(model, winner);
@@ -160,7 +174,9 @@ export function renderGameOver(model: Model, g: GameView, actions: Actions): voi
   const games = g.NumGamesInMatch ?? 1;
   const inMatch = games > 1;
   const midMatch = inMatch && !matchOver;
-  const word = t(midMatch
+  const fate = tourney && matchOver && !model.spectating ? yourFate(tourney) : null;
+  if (fate) announcedInMatch(model.tourney!.id);
+  const word = fate?.word ?? t(midMatch
     ? ({ draw: 'lblWebBoardDraw', watched: 'lblWebBoardGameOver', win: 'lblWebBoardGameWon', lose: 'lblWebBoardGameLost' } as const)[outcome]
     : ({ draw: 'lblWebBoardDraw', watched: 'lblWebBoardGameOver', win: 'lblWebBoardVictory', lose: 'lblWebBoardDefeat' } as const)[outcome]);
   const wins = (p: PlayerView) => model.matchScore.find(s => s.player.ref === p.$key)?.won;
@@ -181,13 +197,13 @@ export function renderGameOver(model: Model, g: GameView, actions: Actions): voi
     + '<div class="tally"></div><div class="actions"></div></div>'
     + '<div class="to-result"><span class="bar-word"></span><span class="bar-rule"></span><span class="bar-stage"></span><button class="primary"></button></div>';
   const stage = q(root, '.stage');
-  stage.hidden = !inMatch;
-  stage.textContent = matchOver ? t('lblWebBoardMatchOverBestOf', games) : t('lblWebBoardGameBestOf', gameNumber, games);
+  stage.hidden = !inMatch && !fate;
+  stage.textContent = fate?.stage ?? (matchOver ? t('lblWebBoardMatchOverBestOf', games) : t('lblWebBoardGameBestOf', gameNumber, games));
   drawTally(q(root, '.tally'), inMatch ? everyone : [], wins, matchOver ? winner : undefined);
   const bar = q(root, '.to-result');
   bar.classList.add(outcome);
   q(bar, '.bar-word').textContent = word;
-  q(bar, '.bar-stage').textContent = inMatch ? stage.textContent : '';
+  q(bar, '.bar-stage').textContent = inMatch || fate ? stage.textContent : '';
   const back = q(bar, 'button');
   back.textContent = t('lblWebBoardShowResult');
   back.onclick = () => view(false);
@@ -208,7 +224,7 @@ export function renderGameOver(model: Model, g: GameView, actions: Actions): voi
   face.hidden = !winner;
   q(root, '.word').textContent = word;
   const progress = tourney && matchOver && !model.spectating ? yourProgress(tourney) : null;
-  q(root, '.sub').textContent = progress ? t('lblWebBoardGauntletResult', sub, progress.round, progress.rounds, progress.wins, progress.losses)
+  q(root, '.sub').textContent = fate ? fate.sub : progress ? t('lblWebBoardGauntletResult', sub, progress.round, progress.rounds, progress.wins, progress.losses)
     : ending?.line ?? sub;
   if (ending?.detail) {
     const detail = make('p', 'stage');
@@ -216,20 +232,36 @@ export function renderGameOver(model: Model, g: GameView, actions: Actions): voi
     q(root, '.sub').after(detail);
   }
   const buttons = q(root, '.actions');
-  const add = (label: string, primary: boolean, onClick: () => void, disabled?: string) => {
+  const add = (label: string, primary: boolean, onClick: () => void, disabled?: string, confirm?: string) => {
     const b = document.createElement('button');
     b.textContent = label;
     if (primary) b.className = 'primary';
-    b.onclick = onClick;
+    b.onclick = confirm ? () => ask(confirm, label, onClick) : onClick;
     if (disabled) {
       b.disabled = true;
       b.title = disabled;
     }
     buttons.append(b);
   };
+  /** Asks a question in place of the buttons. Cancel brings them back. */
+  const ask = (question: string, label: string, yes: () => void) => {
+    const shown = [...buttons.children];
+    const text = make('p', 'ask');
+    text.textContent = question;
+    buttons.replaceChildren(text);
+    add(t('lblCancel'), true, () => buttons.replaceChildren(...shown));
+    add(label, false, yes);
+  };
   // The player can view the battlefield whatever buttons the campaign offers
   if (ending) {
     ending.buttons({ add, view: () => view(true) });
+    return;
+  }
+  // A puzzle is one fixed game, so it is tried again or left
+  if (model.puzzle) {
+    add(t('lblRestartPuzzle'), !won, () => actions.restartGame());
+    add(t('lblReconnectViewBattlefield'), false, () => view(true));
+    add(t('lblQuitPuzzle'), won, () => actions.leave());
     return;
   }
   // Leaving a tournament match before it is over loses it

@@ -733,6 +733,16 @@ public abstract class VCardDisplayArea extends VDisplayArea implements ActivateH
                 attachedPanels.add(newGhost(exiled, GhostKind.INFO));
                 cap--;
             }
+            // Imprinted cards can be in any zone, so only those still in exile are shown
+            for (final CardView imprinted : card.getImprintedCards()) {
+                if (cap <= 0) {
+                    break;
+                }
+                if (imprinted.getZone() == ZoneType.Exile && !card.getUntilLeavesBattlefield().contains(imprinted)) {
+                    attachedPanels.add(newGhost(imprinted, GhostKind.INFO));
+                    cap--;
+                }
+            }
         }
 
         private CardAreaPanel newGhost(final CardView ghostCard, final GhostKind kind) {

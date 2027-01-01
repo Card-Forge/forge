@@ -125,7 +125,13 @@ public final class TrackableSerializer implements IHasForgeLog {
                 if (fromTracker != null) return fromTracker;
             } else {
                 CardView replaced = replacedCards != null ? replacedCards.get(ref.id()) : null;
-                if (showsSameFace(replaced, ref)) return replaced;
+                if (showsSameFace(replaced, ref)) {
+                    // The host's copy follows the card out of a hidden zone, but this one was replaced before it could
+                    if (replaced.getZone() != null && replaced.getZone().isHidden()) {
+                        replaced.set(TrackableProperty.Zone, fromTracker.getZone());
+                    }
+                    return replaced;
+                }
                 if (showsSameFace(fromTracker, ref)) return fromTracker;
             }
             CardView detached = new CardView(ref.id(), tracker);

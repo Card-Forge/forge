@@ -1711,6 +1711,10 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     public final boolean hasDoubleStrike() {
         return hasKeyword(Keyword.DOUBLE_STRIKE);
     }
+    public final boolean hasDivideCombatDamage() {
+        return hasKeyword("You may assign CARDNAME's combat damage divided as you choose among " +
+                "defending player and/or any number of creatures they control.");
+    }
     public final boolean hasSecondStrike() {
         return hasDoubleStrike() || !hasFirstStrike();
     }
@@ -2993,6 +2997,8 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
                     disabled = getGame() != null && !trig.requirementsCheck(getGame());
                 }
                 String trigStr = trig.replaceAbilityText(trig.toString(), state);
+                // hidden triggers have no text, and empty gray tags would leave blank lines
+                if (trigStr.isEmpty()) continue;
                 if (disabled) sb.append(grayTag);
                 sb.append(trigStr.replaceAll("\\\\r\\\\n", "\r\n"));
                 if (disabled) sb.append(endTag);

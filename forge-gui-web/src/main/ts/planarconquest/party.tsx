@@ -1,13 +1,12 @@
 import { useEffect, useState } from 'preact/hooks';
 import { imageUrl } from '../images';
 import { FIVE_COLOURS } from '../symbols';
-import { DeckPanel, Plate } from '../campaign/deckplate';
+import { DeckList, DeckPanel, Plate } from '../campaign/deckplate';
 import { AnyOf, FilterBar, type FilterKind, OneOf } from '../deck/filters';
 import type { Actions } from '../actions';
 import type { Model } from '../model';
 import type { ConquestCommanderRow, ConquestWalkerRow } from '../protocol';
 import { t } from '../text';
-import { CardGroup, Curve } from '../deck/deckview';
 
 /** The filter for both lists: any of these colours, and for a commander the plane it comes from. A planeswalker has no origin. */
 interface PartyFilter { colours: string[]; plane: string | null }
@@ -73,7 +72,13 @@ export function Party({ model, actions }: { model: Model; actions: Actions }) {
           </div>
         </section>
       </div>
-      {walker ? <WalkerPanel walker={walker} actions={actions} />
+      {walker ? (
+        <DeckPanel image={walker.image} title={walker.name} chips={<span class="camp-chip">{t('lblPlaneswalker')}</span>}>
+          <button class="primary camp-big" disabled={walker.selected} onClick={() => actions.conquestWalker(walker.name)}>
+            {walker.selected ? t('lblSelected') : t('lblWebConquestSelectWalker')}
+          </button>
+        </DeckPanel>
+      )
         : commander && (
           <DeckPanel image={commander.image} title={commander.name} problem={commander.deckSize > 0 ? commander.problem : null}
             chips={<>
@@ -81,10 +86,7 @@ export function Party({ model, actions }: { model: Model; actions: Actions }) {
               <span class="camp-chip">{commander.wins}W / {commander.losses}L</span>
               <span class="camp-chip"><DeckLine commander={commander} /></span>
             </>}
-            details={details && commander.deckSize > 0 && <>
-              <Curve curve={details.stats.curve} spells={details.stats.spells} px={44} />
-              <div class="dk-cards" data-list>{details.main.map(g => <CardGroup key={g.heading} heading={g.heading} cards={g.cards} />)}</div>
-            </>}>
+            details={details && commander.deckSize > 0 && <DeckList deck={details} />}>
               <button onClick={() => actions.conquestEditDeck(commander.name)}>{t('btnEditDeck')}</button>
               <button class="primary camp-big" disabled={commander.selected} onClick={() => actions.conquestLead(commander.name)}>
                 {commander.selected ? t('lblSelected') : t('lblSelectCommander')}
@@ -100,25 +102,4 @@ function DeckLine({ commander }: { commander: ConquestCommanderRow }) {
   return commander.problem
     ? <span class="camp-warn" title={commander.problem}>{t('lblInvalidDeck')} · {commander.deckSize}</span>
     : <>{t('lblWebNCards', commander.deckSize)}</>;
-}
-
-function WalkerPanel({ walker, actions }: { walker: ConquestWalkerRow; actions: Actions }) {
-  return (
-    <aside class="camp-side">
-      <div class="camp-cmd-detail">
-        <div class="camp-cmd-top">
-          <img class="camp-card" alt={walker.name} src={imageUrl(walker.image)} data-image={walker.image} />
-          <div class="camp-cmd-about">
-            <h3>{walker.name}</h3>
-            <div class="camp-chips"><span class="camp-chip">{t('lblPlaneswalker')}</span></div>
-          </div>
-        </div>
-      </div>
-      <div class="camp-foot">
-        <button class="primary camp-big" disabled={walker.selected} onClick={() => actions.conquestWalker(walker.name)}>
-          {walker.selected ? t('lblSelected') : t('lblWebConquestSelectWalker')}
-        </button>
-      </div>
-    </aside>
-  );
 }

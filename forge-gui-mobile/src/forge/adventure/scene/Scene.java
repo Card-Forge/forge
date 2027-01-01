@@ -82,15 +82,32 @@ public abstract class Scene implements Disposable {
         return Forge.isLandscapeMode() ? Config.instance().getConfigData().screenHeight : Config.instance().getConfigData().screenWidth;
     }
 
-    /** Width of the canvas UI scenes and the HUD are laid out on. The world keeps the intended size. */
+    // past this mismatch in shape the picture is visibly stretched; 4:3 and 20:9 screens stay under it
+    private static final float MAX_STRETCH = 1.35f;
+
+    private static boolean isStretchTooStrong() {
+        float stretch = ((float) Forge.getScreenWidth() / getIntendedWidth()) / ((float) Forge.getScreenHeight() / getIntendedHeight());
+        return Math.max(stretch, 1 / stretch) > MAX_STRETCH;
+    }
+
+    // the intended size, or a larger one in the screen's own shape on near-square and other unusual screens
+    public static float getViewWidth() {
+        return isStretchTooStrong() ? Forge.getScreenWidth() / getDefaultUIScale() : getIntendedWidth();
+    }
+
+    public static float getViewHeight() {
+        return isStretchTooStrong() ? Forge.getScreenHeight() / getDefaultUIScale() : getIntendedHeight();
+    }
+
+    /** Width of the canvas UI scenes and the HUD are laid out on. The world uses the view size. */
     public static float getUIWidth() {
         int magnification = getUIMagnification();
-        return magnification == 0 ? getIntendedWidth() : (float) Forge.getScreenWidth() / magnification;
+        return magnification == 0 ? getViewWidth() : (float) Forge.getScreenWidth() / magnification;
     }
 
     public static float getUIHeight() {
         int magnification = getUIMagnification();
-        return magnification == 0 ? getIntendedHeight() : (float) Forge.getScreenHeight() / magnification;
+        return magnification == 0 ? getViewHeight() : (float) Forge.getScreenHeight() / magnification;
     }
 
     /** Screen pixels per canvas unit at the default UI size, where the intended size fills the screen. */

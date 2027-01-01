@@ -17,6 +17,8 @@ import { t, tCap, tNodes } from '../text';
 import { isPortrait } from '../form';
 import { cutFor } from './stickers';
 import { Backdrop } from '../dialog';
+import { BriefingDialog } from '../briefing';
+import { playedPuzzle } from '../puzzles';
 import { leave } from '../closing';
 import { type Answer, useCardFit, offerAnswer, withdrawAnswer, FoldButton, OkKey, Button, ButtonRow, SECTION, OptionView, BoardCard } from './questionparts';
 import { Manipulate, Order, Sideboard } from './arrange';
@@ -32,6 +34,10 @@ export function Requests({ model, actions }: { model: Model; actions: Actions })
   }
   if (req.kind === 'costs') {
     return <CostMenu key={req.id} req={req} answer={value => actions.answer(req.id, value)} />;
+  }
+  const briefing = req.kind === 'briefing' && playedPuzzle(model);
+  if (briefing) {
+    return <BriefingDialog key={req.id} briefing={briefing} close={() => actions.answer(req.id, [])} />;
   }
   // Cards shown with no question about them use the zone window, as when the player looks through a pile
   if (req.kind === 'reveal' && !req.atX && !req.atY) {

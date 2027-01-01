@@ -1,20 +1,15 @@
 // A booster pack above its cards, animated in code with the Web Animations API. The server decides which cards it holds
 
 import { skinIconUrl, imageUrl, hideOnError } from '../images';
-import { artUrl } from '../sleeves';
-import { CHAOS_MARK } from './rewardwheel';
 import type { PackCard } from '../protocol';
 import { reducedMotion } from '../dom';
-import { SEAL, packPicture } from '../boosterprint';
+import { SEAL, packPicture, type PackPrint } from '../boosterprint';
 import { FIRST_CARD, FLIGHT, SLICES, STAGGER, fly, tear } from '../packopen';
 
 interface PackSpec {
-  name: string;
-  /** The line under the name. It gives the kind of pack, or for a chaos pack the world its cards come from. */
-  sub: string;
-  /** The art's image key, or null for a chaos pack, which shows the chaos symbol instead. */
-  art: string | null;
-  chaos: boolean;
+  wrapper: PackPrint;
+  /** The icon of the balance that duplicate cards pay into. */
+  balance?: string;
   cards: PackCard[];
   hint: string;
 }
@@ -78,14 +73,14 @@ export function mountPack(host: HTMLElement, spec: PackSpec, hooks: PackHooks): 
       }, 1000);
     });
     face.append(img);
-    const plus = c.shards ? el('span.camp-rv-plus', {}, '+') : null;
+    const plus = c.paid && spec.balance ? el('span.camp-rv-plus', {}, '+') : null;
     if (plus) {
-      const shard = document.createElement('img');
-      shard.alt = '';
-      shard.src = skinIconUrl('IMG_AETHER_SHARD');
-      plus.append(shard, String(c.shards));
+      const coin = document.createElement('img');
+      coin.alt = '';
+      coin.src = skinIconUrl(spec.balance!);
+      plus.append(coin, String(c.paid));
     }
-    const cls = ['camp-rv-card', c.shards && 'dup', isRare(c.rarity) && 'rare', c.rarity === 'MythicRare' && 'mythic'].filter(Boolean).join('.');
+    const cls = ['camp-rv-card', c.paid && 'dup', isRare(c.rarity) && 'rare', c.rarity === 'MythicRare' && 'mythic'].filter(Boolean).join('.');
     const card = el(`div.${cls}`, {}, el('div.camp-rv-y', {}, el('i.rise'), el('div.camp-rv-in', {}, el('div.camp-rv-face.camp-rv-back'), face), plus));
     card.setAttribute('role', 'img');
     card.setAttribute('aria-label', c.name);
@@ -106,7 +101,7 @@ export function mountPack(host: HTMLElement, spec: PackSpec, hooks: PackHooks): 
   const zip = el('div.camp-pk-zip', { top: `${SEAL}%` }), mouth = el('div.camp-pk-mouth', { top: `${SEAL}%` });
   const glow = [el('div.camp-pk-glow.far', { clipPath: OUTLINE }), el('div.camp-pk-glow.near', { clipPath: OUTLINE }),
     ...[20, 50, 78].map((x, i) => el('i.camp-pk-speck', { left: `${x}%`, animationDelay: `${-i * .9}s` }))];
-  const pk = el(spec.chaos ? 'button.camp-pk.chaos' : 'button.camp-pk', {}, ...glow, mouth, el('div.camp-pk-lit', {}, whole), zip);
+  const pk = el('button.camp-pk', {}, ...glow, mouth, el('div.camp-pk-lit', {}, whole), zip);
   pk.setAttribute('aria-label', spec.hint);
   const hint = el('p.camp-pk-hint', {}, spec.hint);
   const cell = el('div.camp-bp-cell', {}, pk, hint);
@@ -114,8 +109,7 @@ export function mountPack(host: HTMLElement, spec: PackSpec, hooks: PackHooks): 
   host.replaceChildren(stage);
   // Hidden until its picture is ready, so it never opens empty
   cell.style.visibility = 'hidden';
-  const ready = packPicture({ booster: null, title: spec.name, strip: spec.chaos ? spec.sub : undefined, cards: cards.length,
-    art: spec.art ? artUrl(spec.art) : null, mark: spec.chaos ? CHAOS_MARK.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" fill="none" stroke="#b79cff" stroke-width="2.4" stroke-linecap="round"') : null }).then(picture => {
+  const ready = packPicture({ ...spec.wrapper, cards: cards.length }).then(picture => {
     body.src = picture;
     slices.forEach(slice => { slice.style.backgroundImage = `url("${picture}")`; });
     cell.style.visibility = '';

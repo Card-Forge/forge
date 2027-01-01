@@ -146,15 +146,17 @@ public enum TrackableProperty {
     Keywords(TrackableTypes.KeywordCollectionViewType),
     HasAnnihilator(TrackableTypes.BooleanType),
     HasWard(TrackableTypes.BooleanType),
+    CantHaveKeyword(TrackableTypes.StringSetType),
 
-    BlockAdditional(TrackableTypes.IntegerType),
-    BlockAny(TrackableTypes.BooleanType),
     AbilityText(TrackableTypes.StringType),
     NonAbilityText(TrackableTypes.StringType),
+    BlockAdditional(TrackableTypes.IntegerType),
+    BlockAny(TrackableTypes.BooleanType),
     HasDivideDamage(TrackableTypes.BooleanType),
     FoilIndex(TrackableTypes.IntegerType),
 
-    CantHaveKeyword(TrackableTypes.StringSetType),
+    // for custom scripts
+    SoundEffect(TrackableTypes.StringType),
 
     //Player
     IsAI(TrackableTypes.BooleanType),

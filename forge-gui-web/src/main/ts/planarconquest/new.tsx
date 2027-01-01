@@ -1,12 +1,12 @@
 // Starting a conquest. The form requests the planes, then a plane's commanders, then a commander's planeswalkers, as each choice is made
 
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { artUrl } from '../sleeves';
 import { imageUrl, hideBroken } from '../images';
 import { Pip, Pips } from '../symbols';
-import { StepForm, type Step, type Ticket } from '../stepform';
-import { loadImage } from '../boosterprint';
-import { reducedMotion } from '../dom';
+import type { Step, Ticket } from '../stepform';
+import { anyOf, useRoll } from '../roll';
+import { NewSaveForm, RandomAll } from '../campaign/newsave';
 import { Prefs } from '../campaign/campaign';
 import { ICONS, Icon } from '../icons';
 import { endPlaneswalk, planeswalk } from '../campaign/planeswalk';
@@ -19,20 +19,12 @@ interface NewValue { plane?: string; commander?: string; planeswalker?: string }
 
 export function NewConquest({ model, actions }: { model: Model; actions: Actions }) {
   const [value, setValue] = useState<NewValue>({});
-  const [name, setName] = useState('');
-  // Creating a conquest builds its first deck. Until the map or an error arrives, a second click would create another
-  const [busy, setBusy] = useState(false);
-  // An error from before the form opened belongs to the saves list, so this form does not show it
-  const [sent, setSent] = useState(false);
   const [prefs, setPrefs] = useState(false);
   // Randomize all picks a plane, then a commander and a planeswalker as each list arrives from the server
   const [luck, setLuck] = useState(false);
   useEffect(() => { actions.conquestOptions(value.plane, value.commander); }, [value.plane, value.commander]);
   // A refused conquest has no map to open on, so its opening ends and the form shows why
-  useEffect(() => {
-    setBusy(false);
-    if (model.error) endPlaneswalk();
-  }, [model.error]);
+  useEffect(() => { if (model.error) endPlaneswalk(); }, [model.error]);
   const options = model.conquestOptions;
   // Each list belongs to the plane or commander it was requested for. A list for an older choice is not shown for a newer one
   const commanders = options && options.plane === value.plane ? options.commanders ?? null : null;
@@ -45,14 +37,10 @@ export function NewConquest({ model, actions }: { model: Model; actions: Actions
     else setLuck(false);
   });
   if (!options) return <p class="muted pools-wait">{t('lblLoadingEllipsis')}</p>;
-  const ready = !!value.planeswalker && name.trim().length > 0;
-  const start = () => {
-    if (!ready || busy) return;
-    setBusy(true);
-    setSent(true);
+  const create = (name: string) => {
     const chosen = options.planes.find(p => p.name === value.plane);
     if (chosen) planeswalk(t('lblWebConquestPlaneswalkTo'), chosen.name, t('lblWebConquestEventsLeft', chosen.events), chosen.art);
-    actions.conquestCreate({ name: name.trim(), plane: value.plane!, commander: value.commander!, planeswalker: value.planeswalker! });
+    actions.conquestCreate({ name, plane: value.plane!, commander: value.commander!, planeswalker: value.planeswalker! });
   };
   const steps: Step<NewValue>[] = [
     {
@@ -70,32 +58,23 @@ export function NewConquest({ model, actions }: { model: Model; actions: Actions
       answer: v => v.planeswalker ?? null,
       render: (_, set) => <CardPick rows={walkers} pick={planeswalker => set({ planeswalker })} />,
     },
-    {
-      id: 'name', label: t('lblHistoriiansWillRecallYourConquestAs'), short: t('lblConquestName'), hint: '', fields: [],
-      answer: () => null,
-      render: () => (
-        <form class="rows" onSubmit={e => { e.preventDefault(); start(); }}>
-          <input type="text" placeholder={t('lblConquestName')} maxLength={60} autoFocus value={name} onInput={e => setName(e.currentTarget.value)} />
-        </form>
-      ),
-    },
   ];
   const ticket: Ticket<NewValue> = {
     kicker: t('lblWebConquestNew'),
-    title: v => name.trim() || v.plane || t('lblPlanarConquest'),
+    title: v => v.plane || t('lblPlanarConquest'),
     picture: v => <Picture value={v} options={options} />,
     rows: v => [[t('lblPlane'), v.plane ?? null], [t('lblCommander'), v.commander ?? null], [t('lblPlaneswalker'), v.planeswalker ?? null],
       [t('lblStartingShards'), formatNumber(options.startShards)]],
     note: '',
     extra: <>
-      <button class="ticket-prefs" disabled={luck} onClick={() => { setValue({}); setLuck(true); }}><Icon d={ICONS.dice} />{t('lblWebCampaignRandomAll')}</button>
+      <RandomAll disabled={luck} pick={() => { setValue({}); setLuck(true); }} />
       <button class="ticket-prefs" onClick={() => setPrefs(true)}><Icon d={ICONS.sliders} />{t('Preferences')}</button>
     </>,
   };
   return (
-    <div class="setup cq-new">
-      <StepForm steps={steps} value={value} onChange={setValue} ticket={ticket} action={t('lblStart')} busy={busy} ready={ready}
-        problem={sent && model.error ? <span class="sentence taken">{model.error}</span> : null} submit={start} />
+    <div class="setup full-ticket cq-new">
+      <NewSaveForm model={model} steps={steps} value={value} onChange={setValue} ticket={ticket} action={t('lblStart')} complete={!!value.planeswalker}
+        name={{ label: t('lblHistoriiansWillRecallYourConquestAs'), field: t('lblConquestName') }} create={create} />
       {/* The starting shards are a preference, so the ticket asks for them again when the dialog closes */}
       {prefs && <Prefs model={model} actions={actions} close={() => { setPrefs(false); actions.conquestOptions(value.plane, value.commander); }} />}
     </div>
@@ -114,7 +93,7 @@ function Picture({ value, options }: { value: NewValue; options: ConquestOptions
     );
   }
   const plane = options.planes.find(p => p.name === value.plane);
-  return plane ? <div class="cq-ticket-art" style={{ backgroundImage: `url("${artUrl(plane.art)}")` }} /> : null;
+  return plane ? <div class="camp-ticket-art" style={{ backgroundImage: `url("${artUrl(plane.art)}")` }} /> : null;
 }
 
 /** A chosen card on the ticket. Its name is shown in its place until its picture loads, or if it has no picture. */
@@ -126,7 +105,6 @@ function TicketCard({ card }: { card: ConquestCardOption }) {
     </span>
   );
 }
-
 
 function PlaneTiles({ planes, pick }: { planes: ConquestPlaneOption[]; pick: (plane: string) => void }) {
   const [looking, setLooking] = useState<ConquestPlaneOption | null>(null);
@@ -191,56 +169,4 @@ function CardPick({ rows, pick }: { rows: ConquestCardOption[] | null; pick: (na
       </div>
     </div>
   );
-}
-
-const anyOf = <T,>(shown: T[]) => shown[Math.floor(Math.random() * shown.length)];
-
-/** A slow picture stops holding the roll after this long. */
-const ART_WAIT_MS = 1500;
-const ROLLS = 12;
-
-/**
- * Random rolls through the shown choices in its own box, slowing down, then picks one. A second click stops on the pick at once.
- * face is the choice the box shows, and under is the one before it, which the new face fades in over.
- * With art, each face waits for its picture, so a name never shows before it.
- */
-function useRoll<T>(shown: T[], pick: (face: T) => void, art?: (face: T) => string) {
-  const [faces, setFaces] = useState<{ face: T | null; under: T | null }>({ face: null, under: null });
-  // A roll stops when this number moves on: on a second click, at its end, or when the box closes
-  const run = useRef(0);
-  const stop = useRef<(() => void) | null>(null);
-  useEffect(() => () => { run.current++; }, []);
-  const show = (face: T) => setFaces(f => ({ face, under: f.face }));
-  const roll = () => {
-    if (stop.current) {
-      stop.current();
-      return;
-    }
-    const choice = anyOf(shown);
-    if (reducedMotion() || shown.length < 2) {
-      pick(choice);
-      return;
-    }
-    const id = ++run.current;
-    stop.current = () => {
-      run.current++;
-      stop.current = null;
-      show(choice);
-      pick(choice);
-    };
-    const from = shown.indexOf(choice) + 1;
-    const sequence = Array.from({ length: ROLLS }, (_, i) => (i === ROLLS - 1 ? choice : shown[(from + i) % shown.length]));
-    const ready = sequence.map(face => (art ? loadImage(art(face), ART_WAIT_MS) : undefined));
-    void (async () => {
-      for (let i = 0; i < ROLLS; i++) {
-        await ready[i];
-        if (run.current !== id) return;
-        show(sequence[i]);
-        await new Promise(next => setTimeout(next, 40 * 1.15 ** i));
-        if (run.current !== id) return;
-      }
-      stop.current?.();
-    })();
-  };
-  return { ...faces, roll };
 }

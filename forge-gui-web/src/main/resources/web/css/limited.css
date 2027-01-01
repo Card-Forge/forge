@@ -1,9 +1,9 @@
-/* The Limited pages. This file covers the play-kind chooser on the start page, the saved pools, the setup form and the opponents list. */
+/* The Limited pages. This file covers the play-kind chooser on the start page, the saved pools, the setup form, the opponents list and the puzzles. */
 
 .chooser { max-width: 920px; margin: 0 auto; display: grid; gap: 14px; }
 .chooser-kinds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-.chooser-more { display: flex; align-items: center; gap: 12px; margin: 6px 0 0; font-size: 12.5px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--accent-2); }
-.chooser-more::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+:is(.chooser-more, .puzzle-group) { display: flex; align-items: center; gap: 12px; margin: 6px 0 0; font-size: 12.5px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--accent-2); }
+:is(.chooser-more, .puzzle-group)::after { content: ''; flex: 1; height: 1px; background: var(--line); }
 .chooser-kinds + .chooser-more { margin-top: 24px; }
 .kind-main:disabled { opacity: .45; cursor: default; }
 /* A chooser card is a plaque, as on the start page. Its button fills the card.
@@ -14,12 +14,6 @@
 .kind-main { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: flex-end; padding: 18px 20px; background: none; border: 0; border-radius: 0;
   color: inherit; font: inherit; text-align: left; }
 .kind-card .mode-text { text-shadow: 0 1px 3px #000; }
-/* A kind not playable yet has grey art under a ribbon across its corner. Its text stays readable, and it takes no hover */
-.kind-card.soon { pointer-events: none; }
-.kind-card.soon::before { filter: grayscale(1) brightness(.6); }
-.kind-card.soon .kind-main:disabled { opacity: 1; }
-.kind-soon { position: absolute; z-index: 2; top: 26px; right: -48px; width: 190px; transform: rotate(45deg); padding: 7px 0; background: var(--accent-2); color: #2a1d08;
-  text-align: center; font-size: 11.5px; font-weight: 800; line-height: 1; letter-spacing: .14em; text-transform: uppercase; box-shadow: 0 2px 10px #000a; }
 .kind-main:focus-visible { outline: 2px solid var(--accent-2); outline-offset: -2px; }
 @media (max-width: 700px) { .chooser-kinds { grid-template-columns: 1fr; } }
 
@@ -31,7 +25,7 @@
 .limited-page .muted { color: var(--muted); font-size: 12.5px; }
 /* The current view is placed under the setup trail. Like the lobby, it is centred with a maximum width of 960px. */
 .limited-page > .setup-head { grid-row: 3; justify-self: center; width: min(100% - 40px, 960px); margin-top: 40px; }
-.limited-page > :is(.event-shelf, .setup, .pool-page, .pools-wait, .tourney) { grid-row: 4; align-self: start; justify-self: center; width: min(100% - 40px, 960px); margin: 4px 0 28px; }
+.limited-page > :is(.event-shelf, .setup, .pool-page, .pools-wait, .tourney, .puzzles) { grid-row: 4; align-self: start; justify-self: center; width: min(100% - 40px, 960px); margin: 4px 0 28px; }
 .pools-wait { padding: 20px; }
 
 /* The player's events are shown as a grid of cards. Each card is shaped like a ticket, with a dashed tear line and side notches above its buttons. */
@@ -93,11 +87,11 @@ html[data-motion="reduced"] .ticket-foot .big { transition: none; }
   .ticket { position: static; }
   .wiz-steps .stp .val { white-space: normal; }
   /* The folded lines already say what the ticket would, so an event's ticket is only its button, always in reach */
-  :is(.setup:not(.cq-new), .tourney-setup) .ticket { position: sticky; top: auto; bottom: env(safe-area-inset-bottom); z-index: 1; }
-  :is(.setup:not(.cq-new), .tourney-setup) .ticket > :is(.ticket-head, dl) { display: none; }
-  :is(.setup:not(.cq-new), .tourney-setup) .ticket-foot { border-top: 0; }
+  :is(.setup:not(.full-ticket), .tourney-setup) .ticket { position: sticky; top: auto; bottom: env(safe-area-inset-bottom); z-index: 1; }
+  :is(.setup:not(.full-ticket), .tourney-setup) .ticket > :is(.ticket-head, dl, .camp-ticket-art) { display: none; }
+  :is(.setup:not(.full-ticket), .tourney-setup) .ticket-foot { border-top: 0; }
   .dialog.tourney-setup { padding-bottom: 0; }
-  :is(.setup:not(.cq-new), .tourney-setup) .ticket-foot::before, :is(.setup:not(.cq-new), .tourney-setup) .ticket-foot::after { display: none; }
+  :is(.setup:not(.full-ticket), .tourney-setup) .ticket-foot::before, :is(.setup:not(.full-ticket), .tourney-setup) .ticket-foot::after { display: none; }
 }
 .wiz { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px 20px; display: grid; gap: 6px; }
 .wiz-title { margin: 0 0 8px; font-size: 17px; }
@@ -189,6 +183,17 @@ button.outline:hover { background: var(--accent-soft); }
 .tiles.ty-tiles { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); }
 .tourney-setup .tiles .hint { margin: 2px 0 0; color: var(--faint); font-size: 12px; }
 .ev-line.ty-underway { color: var(--accent-2); font-weight: 600; }
+/* A saved tournament's card has a band over it: the round of a running one, or how a finished one ended */
+.ev.ty-save { grid-template-rows: auto auto 1fr auto; }
+.ty-save-band { display: flex; align-items: center; justify-content: space-between; gap: 9px; min-height: 49px; padding: 7px 10px 7px 18px; border-radius: 11px 11px 0 0; border-bottom: 1px solid var(--line); font-size: 15px; font-weight: 700; }
+.ty-save.active .ty-save-band { background: var(--surface-3); }
+.ty-save-band span { display: grid; place-items: center; min-width: 46px; height: 34px; padding: 0 8px; border: 1px solid var(--line-bright); border-radius: 8px; font-variant-numeric: tabular-nums; }
+.ty-save-band span:has(svg) { border-color: var(--text); }
+.ty-save-band svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.ty-save-rounds { display: flex; gap: 4px; margin: 1px 0; }
+.ty-save-rounds i { flex: 1; max-width: 48px; height: 5px; border-radius: 3px; background: var(--line); }
+.ty-save-rounds .done { background: var(--text); }
+.ty-save-rounds .now { background: none; border: 1px solid var(--text); }
 
 .tourney { display: grid; gap: 16px; }
 .ty-title { display: flex; align-items: center; gap: 16px; }
@@ -199,7 +204,9 @@ button.outline:hover { background: var(--accent-soft); }
 .tourney .short { display: none; }
 .ty-you { margin-left: 6px; padding: 0 4px; border: 1px solid currentColor; border-radius: 4px; font-size: 9.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; vertical-align: 1px; }
 .ty-tabs { display: flex; align-items: flex-end; gap: 2px; margin-bottom: -4px; border-bottom: 1px solid var(--line); }
-.ty-tabs [role="tab"] { display: flex; align-items: baseline; gap: 6px; padding: 8px 14px 7px; background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; margin-bottom: -1px; min-height: 0; font-weight: 600; font-size: 13.5px; color: var(--muted); }
+.ty-tabs [role="tab"] { display: flex; align-items: baseline; gap: 6px; padding: 8px 14px 7px; background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 6px 6px 0 0; margin-bottom: -1px; min-height: 0; font-weight: 600; font-size: 13.5px; color: var(--muted); }
+/* A tab covers the line under the row, so a hovered one draws it again over its fill */
+.ty-tabs [role="tab"]:hover { background: linear-gradient(var(--line) 0 0) bottom / 100% 1px no-repeat border-box, var(--surface-2); }
 .ty-tabs [role="tab"][aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent-2); }
 .ty-tab-sub { font-weight: 400; font-size: 12px; color: var(--faint); }
 .ty-tabs .ty-end { margin-left: auto; align-self: center; }
@@ -259,7 +266,7 @@ button.outline:hover { background: var(--accent-soft); }
 .ty-moment-stage h1 { margin: 0; font-size: 34px; animation: ty-rise .5s .75s ease-out both; }
 .ty-moment-stage p { margin: 0; color: var(--muted); animation: ty-rise .5s .9s ease-out both; }
 @keyframes ty-rise { from { opacity: 0; translate: 0 10px; } }
-.ty-moment-skip { position: absolute; bottom: 28px; left: 50%; translate: -50% 0; color: var(--faint); font-size: 12px; }
+.ty-moment-go { position: absolute; bottom: 28px; left: 50%; translate: -50% 0; }
 .ty-moment-stage > .win-rays { top: 66px; width: 520px; }
 .ty-motes { position: absolute; left: 50%; top: 50%; pointer-events: none; }
 .ty-moment-stage > .ty-motes { top: 66px; }
@@ -276,6 +283,7 @@ html[data-motion="reduced"] .ty-motes { display: none; }
 .ty-mine-who .kicker { color: var(--accent-2); }
 .ty-mine-who b { font-size: 18px; }
 .ty-mine-act { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: flex-end; }
+.ty-mine-live { flex: 0 1 300px; display: grid; gap: 5px; }
 .ty-row { display: grid; grid-template-columns: 22px minmax(0, 1fr) minmax(200px, 240px) 176px; gap: 12px; align-items: center; min-height: 50px; box-sizing: border-box; padding: 8px 18px; border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent); font-size: 13.5px; }
 .ty-row:nth-child(even of .ty-row) { background: rgb(255 255 255 / .045); }
 .ty-row.mine { box-shadow: inset 3px 0 0 var(--accent-2); }
@@ -367,16 +375,47 @@ html[data-motion="reduced"] :is(.ty-box.just .w, .ty-box.just .l > span, .ty-lin
 .ty-standings tr.out td { color: var(--faint); }
 .ty-tb { display: none; }
 .ty-standings .hint { margin: 0; padding: 9px 16px; font-size: 12px; color: var(--muted); }
-.ty-fold { width: 100%; min-height: 44px; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; color: var(--muted); font-size: 13px; }
 .ty-strip { display: inline-flex; gap: 2px; margin-left: 12px; vertical-align: middle; }
 .ty-strip i { width: 15px; height: 15px; border-radius: 4px; display: grid; place-items: center; font-size: 9.5px; font-weight: 700; font-style: normal; box-sizing: border-box; }
 .ty-strip .w { background: #c7d0db; color: var(--bg); }
 .ty-strip .b { background: var(--surface-3); color: var(--text); border: 1px solid var(--line-bright); }
 .ty-strip .l { border: 1px solid var(--line-bright); color: var(--faint); }
-.ty-strip .p { border: 2px solid var(--accent-2); }
-.ty-strip .f { border: 1px dashed var(--line); }
+.ty-strip .p { width: 11px; height: 11px; margin: 2px; border-radius: 50%; background: var(--accent-2); box-shadow: 0 0 0 2px var(--accent-glow); }
+.ty-strip .f { border: 1px dashed var(--line-bright); color: var(--muted); }
 .ty-log ol { margin: 0; padding: 0; list-style: none; }
 .ty-log li { display: flex; align-items: center; gap: 8px; padding: 8px 16px; border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent); font-size: 12.5px; }
 .ty-log li.you { background: color-mix(in srgb, var(--accent-2) 8%, transparent); }
 .ty-end { justify-self: end; font-size: 12.5px; background: none; border-color: transparent; color: var(--muted); }
 .ty-end:hover { color: var(--text); background: var(--surface-2); }
+
+/* The puzzles are a list with the chosen one's details beside it. A phone shows the details under the chosen row (portrait.css). */
+.puzzle-progress { display: flex; align-items: center; gap: 12px; }
+.puzzle-progress .track { width: 180px; height: 5px; border-radius: 3px; background: var(--surface-2); overflow: hidden; }
+.puzzle-progress i { display: block; height: 100%; background: var(--accent-2); }
+.puzzle-tools { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.puzzle-tools input { flex: 1 1 170px; min-width: 0; padding: 7px 11px; }
+.puzzle-tools .select { max-width: 150px; }
+.puzzle-tools .select-button { height: 100%; }
+.puzzle-tools .select-button.on { border-color: var(--accent-2); color: var(--accent-2); }
+.puzzle-count { display: flex; align-items: center; gap: 12px; min-height: 32px; margin-bottom: 10px; color: var(--muted); font-size: 13px; }
+.puzzle-count > button { padding: 4px 10px; font-size: 12.5px; }
+.puzzle-count .select { margin-left: auto; }
+.puzzle-split { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; align-items: start; }
+.puzzle-group { margin: 18px 0 8px; }
+section:first-child > .puzzle-group { margin-top: 0; }
+.puzzle-group small { order: 1; color: var(--muted); font-size: 12.5px; font-weight: 400; letter-spacing: 0; text-transform: none; }
+/* The right padding keeps the difficulty clear of the ribbon, and in one column whether a row has a ribbon or not */
+.puzzle-row { position: relative; overflow: hidden; display: grid; grid-template-columns: 74px minmax(0, 1fr) auto; align-items: center; gap: 14px; width: 100%; margin-bottom: 6px;
+  padding: 7px 62px 7px 7px; background: var(--surface); border-radius: 8px; text-align: left; }
+.puzzle-row:hover { background: var(--surface-2); }
+.puzzle-row.solved, .puzzle-details.solved { border-color: #46a877; }
+.puzzle-row[aria-pressed="true"] { border-color: var(--accent-2); background: color-mix(in srgb, var(--accent-2) 7%, var(--surface)); }
+.puzzle-row .brief-pic { height: 54px; border-radius: 5px; }
+.puzzle-name b { display: block; overflow-wrap: anywhere; font-size: 14.5px; }
+.puzzle-name small { color: var(--muted); font-size: 12.5px; }
+.puzzle-ribbon { position: absolute; z-index: 2; top: 22px; right: -40px; width: 150px; transform: rotate(45deg); padding: 6px 0; background: #1f7a4d; color: #fff;
+  text-align: center; font-size: 11.5px; font-weight: 800; line-height: 1; letter-spacing: .12em; text-transform: uppercase; box-shadow: 0 2px 10px #000a; }
+.puzzle-row .puzzle-ribbon { top: 13px; right: -29px; width: 104px; padding: 4px 0; font-size: 9.5px; letter-spacing: .08em; }
+/* The space left under the details is for the dock */
+.puzzle-details { position: sticky; top: 16px; max-height: calc(100vh - 76px); overflow: hidden auto; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+.puzzle-details .brief-goal { display: grid; gap: 12px; }

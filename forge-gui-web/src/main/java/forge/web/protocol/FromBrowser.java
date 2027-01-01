@@ -27,8 +27,8 @@ public final class FromBrowser {
     }
 
     /** Messages that are only a name. */
-    public enum Plain { decks, join, lobby, leaveLobby, addresses, cardSets, netDecks, limitedLeave, poolClose, draftDiscard,
-        tourneyReady, tourneyNext, tourneyEdit, tourneyWeighted, tourneySimulateAll, tourneyEnd, tourneySaves, eventStart, eventNew,
+    public enum Plain { decks, join, lobby, leaveLobby, addresses, cardSets, excludedSets, netDecks, limitedLeave, poolClose, draftDiscard,
+        tourneyReady, tourneyNext, tourneyEdit, tourneyWeighted, tourneySimulateAll, tourneyEnd, tourneySaves, eventStart, eventNew, puzzlesOpen, puzzlesLeave,
         ok, cancel, endTurn, stopYield, autoPass, undo, concede, macroRepeat,
         editorClose, editorUndo }
 
@@ -72,6 +72,11 @@ public final class FromBrowser {
 
     @Command("ready")
     public record Ready(boolean ready) {
+    }
+
+    /** Starts the puzzle with this id, from the list of puzzles. */
+    @Command("puzzleStart")
+    public record PuzzleStart(String id) {
     }
 
     public enum SeatAction { openSeat, aiSeat, removeSeat }
@@ -326,6 +331,11 @@ public final class FromBrowser {
 
     @Command("setSetting")
     public record SetSetting(String key, String value) {
+    }
+
+    /** The marks in the Excluded Sets picker: the sets ticked whole, the sets marked as partly excluded, and the ticked categories. */
+    @Command("setExcludedSets")
+    public record SetExcludedSets(List<String> ticked, List<String> partly, List<String> tags) {
     }
 
     /** Forge's developer cheats, by their names in IDevModeCheats. state only asks for the current values of the two switches. */
