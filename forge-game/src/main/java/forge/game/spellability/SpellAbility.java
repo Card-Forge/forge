@@ -1042,6 +1042,60 @@ public abstract class SpellAbility extends CardTraitBase implements ISpellAbilit
         }
     }
 
+    /**
+     * Clears per-activation and per-resolution state from this ability and its
+     * sub-abilities so a copied instance behaves as a fresh ability on its host.
+     */
+    public void resetActivationState() {
+        activatingPlayer = null;
+        targetingPlayer = null;
+        choosingPlayer = null;
+        controlledByPlayer = null;
+        manaCostBeingPaid = null;
+        spentPhyrexian = 0;
+        paidLifeAmount = 0;
+        grantorOriginal = null;
+        grantorStatic = null;
+        splicedCards = null;
+        altCost = null;
+        optionalCosts = EnumSet.noneOf(OptionalCost.class);
+        optionalKeywordAmount = HashBasedTable.create();
+        clearManaPaid();
+        paidAbilities.clear();
+        xManaCostPaid = null;
+        resetPaidHash();
+        resetTriggeringObjects();
+        replacingObjects = AbilityKey.newMap();
+        chosenList = null;
+        sacrificedAsOffering = null;
+        sacrificedAsEmerge = null;
+        maxWaterbend = null;
+        isCopied = false;
+        mayChooseNewTargets = false;
+        isCastFromPlayEffect = false;
+        mayPlay = null;
+        resetTargets();
+        dividedValue = null;
+        clearLastState();
+        damageMap = null;
+        preventMap = null;
+        counterTable = null;
+        changeZoneTable = null;
+        loseLifeMap = null;
+
+        if (subAbility != null) {
+            subAbility.resetActivationState();
+        }
+        for (SpellAbility sa : additionalAbilities.values()) {
+            sa.resetActivationState();
+        }
+        for (List<AbilitySub> list : additionalAbilityLists.values()) {
+            for (AbilitySub sa : list) {
+                sa.resetActivationState();
+            }
+        }
+    }
+
     // key for autoyield - the card description (including number) (if there is a card) plus the effect description
     public String yieldKey() {
         if (getHostCard() != null) {
