@@ -50,6 +50,9 @@ final class CardFace implements ICardFace, Cloneable {
 
     private Map<String, CardFace> functionalVariants = null;
 
+    /** front face of a transformed back face */
+    private CardFace frontFace = null;
+
 
 
     // these implement ICardCharacteristics 
@@ -64,6 +67,10 @@ final class CardFace implements ICardFace, Cloneable {
     @Override public String getName()               { return this.name; }
     @Override public CardType getType()             { return this.type; }
     @Override public ManaCost getManaCost()         { return this.manaCost; }
+    @Override public int getManaValue() {
+        ManaCost cost = frontFace != null ? frontFace.manaCost : manaCost;
+        return cost == null ? 0 : cost.getCMC();
+    }
     @Override public ColorSet getColor()            { return this.color; }
         
     // these are raw and unparsed used for Card creation
@@ -93,6 +100,12 @@ final class CardFace implements ICardFace, Cloneable {
     void setFlavorName(String name)          { this.flavorName = name; }
     void setType(CardType type0)             { this.type = type0; }
     void setManaCost(ManaCost manaCost0)     { this.manaCost = manaCost0; }
+    void setFrontFace(CardFace face) {
+        this.frontFace = face;
+        if (functionalVariants != null) {
+            functionalVariants.values().forEach(v -> v.frontFace = face);
+        }
+    }
     void setColor(ColorSet color0)           { this.color = color0; }
     void setOracleText(String text)          { this.oracleText = text; }
     void setInitialLoyalty(String value)     { this.initialLoyalty = value; }
@@ -160,7 +173,9 @@ final class CardFace implements ICardFace, Cloneable {
             this.functionalVariants = new HashMap<>();
         }
         if (!this.functionalVariants.containsKey(variant)) {
-            this.functionalVariants.put(variant, new CardFace(this.name));
+            CardFace variantFace = new CardFace(this.name);
+            variantFace.frontFace = this.frontFace;
+            this.functionalVariants.put(variant, variantFace);
         }
         return this.functionalVariants.get(variant);
     }
