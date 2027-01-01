@@ -654,7 +654,8 @@ public final class GameActionUtil {
                 final Cost cost = new Cost(casualtyCost, false);
                 String str = "Pay for Casualty? " + cost.toSimpleString();
 
-                if (pc.addKeywordCost(sa, cost, ki, str)) {
+                // don't offer a sacrifice that can't be made, the cast would only be rolled back
+                if (cost.canPay(sa, activator, false) && pc.addKeywordCost(sa, cost, ki, str)) {
                     if (result == null) {
                         result = sa.copy();
                     }
@@ -668,7 +669,7 @@ public final class GameActionUtil {
                 final Cost cost = new Cost(conspireCost, false);
                 String str = "Pay for Conspire? " + cost.toSimpleString();
 
-                if (pc.addKeywordCost(sa, cost, ki, str)) {
+                if (cost.canPay(sa, activator, false) && pc.addKeywordCost(sa, cost, ki, str)) {
                     if (result == null) {
                         result = sa.copy();
                     }
