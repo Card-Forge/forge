@@ -63,16 +63,28 @@
                         </configuration>
                     </execution>
                     <execution>
-                        <id>version-code</id>
+                        <id>version-code-date</id>
                         <phase>initialize</phase>
                         <goals>
                             <goal>timestamp-property</goal>
                         </goals>
                         <configuration>
-                            <!-- Android only installs an update whose versionCode is not lower. The hour keeps it above
-                                 the older codes, which went up to 200171231 -->
+                            <name>version.code.date</name>
+                            <pattern>yyMMdd</pattern>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>version-code</id>
+                        <phase>initialize</phase>
+                        <goals>
+                            <goal>regex-property</goal>
+                        </goals>
+                        <configuration>
+                            <!-- 2.0.17 built on 2027.01.01 becomes 2017270101. Android's limit is 2147483647, so 2.1.48 and later need a new format -->
                             <name>android.manifestMerger.versionCode</name>
-                            <pattern>yyyyMMddHH</pattern>
+                            <value>${revision}</value>
+                            <regex>^(\d)\.(\d)\.(\d\d)(-SNAPSHOT)?$</regex>
+                            <replacement>$1$2$3${version.code.date}</replacement>
                         </configuration>
                     </execution>
                     <execution>
@@ -85,8 +97,8 @@
                             <!-- generate versionName from revision property to snapshot-version property  -->
                             <name>snapshot-version</name>
                             <value>${revision}</value>
-                            <regex>^.*-SNAPSHOT</regex>
-                            <replacement>${build.date}-SNAPSHOT</replacement>
+                            <regex>-SNAPSHOT</regex>
+                            <replacement>-SNAPSHOT-${build.date}</replacement>
                             <failIfNoMatch>false</failIfNoMatch>
                         </configuration>
                     </execution>
@@ -864,7 +876,6 @@
                                     <goal>manifest-update</goal>
                                 </goals>
                                 <configuration>
-                                    <versionCodeUpdateFromVersion>false</versionCodeUpdateFromVersion>
                                     <manifestApplicationLabel>Forge (dev)</manifestApplicationLabel>
                                     <manifestProviderAuthorities>
                                         <io.sentry.android.core.SentryInitProvider>${app.id.dev}.SentryInitProvider</io.sentry.android.core.SentryInitProvider>

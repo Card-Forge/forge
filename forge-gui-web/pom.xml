@@ -68,8 +68,8 @@
                         <configuration>
                             <name>snapshot-version</name>
                             <value>${revision}</value>
-                            <regex>^.*-SNAPSHOT</regex>
-                            <replacement>${build.date}-SNAPSHOT</replacement>
+                            <regex>-SNAPSHOT</regex>
+                            <replacement>-SNAPSHOT-${build.date}</replacement>
                             <failIfNoMatch>false</failIfNoMatch>
                         </configuration>
                     </execution>

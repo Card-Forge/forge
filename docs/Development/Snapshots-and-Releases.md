@@ -8,10 +8,10 @@ These run daily at around 2pm ET time for people looking for them. The upload sc
 The latest daily snapshots can be found [here](https://github.com/Card-Forge/forge/releases/tag/daily-snapshots)
 
 ## Version Numbers
-Versions are dates, written as year.month.day in UTC. Nobody edits them by hand.
-* A release is named after the day it is made, such as `2027.01.01`. Only one release can be made per day.
-* A snapshot is named after the day it is built, such as `2027.01.01-SNAPSHOT`.
-* Android's `versionCode` is the build date and hour, such as `2027010118`. Android refuses to install an update with a lower code.
+The version is `versionCode` in the root `pom.xml`, such as `2.0.17`. The release workflow raises the last number after each release.
+* A release is named after the version, such as `2.0.17`.
+* A snapshot adds its build date as year.month.day, such as `2.0.17-SNAPSHOT-2027.01.01`.
+* Android's own `versionCode` is a number made from the version and a two-digit-year build date, such as `2017270101`. Android refuses to install an update with a lower number. The largest it allows is `2147483647`, so version 2.1.48 and later, including 2.2 and 3.0, need a new format. The last number also cannot go above 99. The Android build fails if either limit is passed.
 
 ## Releases
 Currently (as of Dec 2023), Desktop releases run an automated script with a few manual pieces. 
