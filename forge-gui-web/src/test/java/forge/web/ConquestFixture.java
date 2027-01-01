@@ -1,8 +1,6 @@
 package forge.web;
 
-import forge.game.GameType;
 import forge.gamemodes.planarconquest.ConquestData;
-import forge.gamemodes.planarconquest.ConquestLocation;
 import forge.gamemodes.planarconquest.ConquestPlane;
 import forge.gamemodes.planarconquest.ConquestPreferences;
 import forge.gamemodes.planarconquest.ConquestPreferences.CQPref;
@@ -17,9 +15,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
-import java.util.function.Predicate;
 
 /** Creates conquests in the test profile for a test, and removes them afterwards. */
 final class ConquestFixture {
@@ -94,20 +90,5 @@ final class ConquestFixture {
             prefs.save();
             currentBefore = null;
         }
-    }
-
-    /** The first place on the plane whose event variants match wanted. */
-    static ConquestLocation eventWhere(final ConquestPlane plane, final Predicate<Set<GameType>> wanted) {
-        for (int region = 0; region < plane.getRegions().size(); region++) {
-            for (int row = 0; row < plane.getRowsPerRegion(); row++) {
-                for (int col = 0; col < plane.getCols(); col++) {
-                    final ConquestLocation loc = new ConquestLocation(plane, region, row, col);
-                    if (wanted.test(loc.getEvent().getVariants())) {
-                        return loc;
-                    }
-                }
-            }
-        }
-        throw new AssertionError("no such event on " + plane.getName());
     }
 }

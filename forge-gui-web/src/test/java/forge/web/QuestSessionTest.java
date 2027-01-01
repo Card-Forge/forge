@@ -132,7 +132,6 @@ public class QuestSessionTest extends WebHubTest {
     // Fails if a won duel is not recorded exactly once, or its credits are not in the save when the reward is shown
     @Test(timeOut = 240_000)
     public void aWonDuelIsRecordedOnce() throws Exception {
-        WebTestSupport.skipUnlessStress();
         final QuestData data = QuestFixture.install();
         data.setMatchLength(1);
         data.saveData();
@@ -164,16 +163,14 @@ public class QuestSessionTest extends WebHubTest {
     }
 
     // Fails if a duel quit before its match is over is not recorded as a loss with the penalty
-    @Test(timeOut = 240_000)
+    @Test
     public void quittingADuelEarlyIsALossWithThePenalty() throws Exception {
-        WebTestSupport.skipUnlessStress();
         final QuestData data = QuestFixture.install();
-        final TestBrowser host = inDuel(data);
-        sessions.onMessage(host, TestBrowser.action("concede"));
-        Assert.assertEquals(buttons(host.awaitMatching("campaignResult", r -> true, "no result was sent")), List.of("nextGame", "quit"));
-        sessions.onMessage(host, message("nextGame", "decision", "QUIT"));
-        send(host, TestBrowser.action("leave"));
-        host.awaitMatching("questDuels", s -> true, "leaving did not return to the duels");
+        final QuestGame quest = new QuestGame();
+        final CampaignTable table = new CampaignTable(quest, data.getName());
+        table.send(message("questDuel", "index", 0));
+        Assert.assertEquals(CampaignTable.buttons(table.finishGame(false)), List.of("nextGame", "quit"));
+        quest.left("quit");
         final QuestData after = saved(data);
         Assert.assertEquals(after.getAchievements().getLost(), 1);
         Assert.assertEquals(after.getAchievements().getWin(), 0);
@@ -336,20 +333,9 @@ public class QuestSessionTest extends WebHubTest {
         return host.awaitMatching("questTournaments", p -> true, "the tournaments were not sent");
     }
 
-    /** Starts the player's tournament match from the tournaments page and waits for priority. */
-    private TestBrowser inTournamentMatch(final QuestData data) throws InterruptedException {
-        final TestBrowser host = hostInQuest(data);
-        tournaments(host);
-        send(host, TestBrowser.action("questTournamentNext"));
-        host.awaitMatching("hello", h -> "playing".equals(h.get("screen").getAsString()), "the tournament match did not start");
-        awaitPriority(host);
-        return host;
-    }
-
     // Fails if entering a tournament does not charge its fee and open its draft, or its tile lacks a picture for each pack
     @Test(timeOut = 180_000)
     public void enteringATournamentTakesItsFeeAndOpensItsDraft() throws Exception {
-        WebTestSupport.skipUnlessStress();
         final QuestData data = QuestFixture.install();
         data.getAssets().setCredits(100_000);
         data.saveData();
@@ -383,21 +369,17 @@ public class QuestSessionTest extends WebHubTest {
     }
 
     // Fails if a won tournament match does not advance the player in the bracket
-    @Test(timeOut = 300_000)
+    @Test
     public void aWonTournamentMatchAdvancesThePlayer() throws Exception {
-        WebTestSupport.skipUnlessStress();
         final QuestData data = withTournament(d -> d.setStarted(true));
-        final TestBrowser host = inTournamentMatch(data);
-        computerLoses(host);
-        Assert.assertEquals(buttons(host.awaitMatching("campaignResult", r -> true, "no result was sent")), List.of("nextGame", "quit"));
-        send(host, message("nextGame", "decision", "CONTINUE"));
-        awaitPriority(host);
-        computerLoses(host);
-        Assert.assertEquals(buttons(host.awaitMatching("campaignResult", r -> true, "no second result was sent")), List.of("leave"));
-        send(host, TestBrowser.action("leave"));
-        host.awaitMatching("hello", h -> !"playing".equals(h.get("screen").getAsString()), "leaving did not return to the quest");
-        final JsonObject page = tournaments(host);
+        final QuestGame quest = new QuestGame();
+        final CampaignTable table = new CampaignTable(quest, data.getName());
+        table.send(TestBrowser.action("questTournamentNext"));
+        Assert.assertEquals(CampaignTable.buttons(table.finishGame(true)), List.of("nextGame", "quit"));
+        Assert.assertEquals(CampaignTable.buttons(table.finishGame(true)), List.of("leave"));
+        quest.left("leave");
         Assert.assertEquals(draftOf(data).getStandings()[9], QuestEventDraft.HUMAN);
+        final JsonObject page = table.send(TestBrowser.action("questTournaments")).get(0);
         final JsonArray second = page.getAsJsonObject("bracket").getAsJsonArray("rounds").get(1).getAsJsonArray();
         Assert.assertTrue(second.get(1).getAsJsonObject().get("you").getAsBoolean(), "the bracket does not show the player in the second round: " + page);
     }
