@@ -161,15 +161,21 @@ public class ChangeZoneAllEffect extends SpellAbilityEffect {
                     continue;
                 }
                 movedCard = game.getAction().moveTo(destination, c, libraryPos, sa, moveParams);
-                if (destination == ZoneType.Exile) {
-                    handleExiledWith(movedCard, sa);
-                }
-                if (sa.hasParam("ExileFaceDown")) {
-                    movedCard.turnFaceDown(true);
+                if (didMoveToDestination(movedCard, destination, moveParams)) {
+                    if (destination == ZoneType.Exile) {
+                        handleExiledWith(movedCard, sa);
+                    }
+                    if (sa.hasParam("ExileFaceDown")) {
+                        movedCard.turnFaceDown(true);
+                    }
                 }
             }
 
-            if (lkiCopy != null && movedCard.getZone().is(destination)) {
+            if (!didMoveToDestination(movedCard, destination, moveParams)) {
+                continue;
+            }
+
+            if (lkiCopy != null) {
                 source.addRemembered(lkiCopy);
             }
 
