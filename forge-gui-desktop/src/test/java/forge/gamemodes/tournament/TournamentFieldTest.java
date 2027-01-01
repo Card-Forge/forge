@@ -3,6 +3,10 @@ package forge.gamemodes.tournament;
 import static org.testng.Assert.assertEquals;
 import static org.testng.Assert.assertTrue;
 
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
 import java.util.List;
 import java.util.Set;
 
@@ -15,11 +19,15 @@ import forge.ai.AITest;
 import forge.ai.LobbyPlayerAi;
 import forge.deck.Deck;
 import forge.deck.DeckSection;
+import forge.deck.io.DeckSerializer;
 import forge.game.Game;
 import forge.game.GameEndReason;
 import forge.game.GameType;
 import forge.game.Match;
 import forge.game.player.Player;
+import forge.gamemodes.gauntlet.Gauntlet;
+import forge.gamemodes.gauntlet.GauntletData;
+import forge.gamemodes.gauntlet.GauntletIO;
 import forge.gamemodes.tournament.Tournament.AiMatches;
 import forge.gamemodes.tournament.Tournament.BetweenRounds;
 import forge.gamemodes.tournament.Tournament.GauntletLoss;
@@ -92,5 +100,48 @@ public class TournamentFieldTest extends AITest {
         assertEquals(loaded.deck(0).getName(), "Entered");
         assertEquals(loaded.deck(1).getMain(), deck.getMain());
         assertEquals(loaded.deck(1).get(DeckSection.Sideboard), deck.get(DeckSection.Sideboard));
+    }
+
+    @Test
+    public void gauntletOpponentsFollowTheirFileNumbers() throws IOException {
+        initAndCreateGame();
+        File dir = Files.createTempDirectory("gauntlet").toFile();
+        for (String file : List.of("10 Ten", "2 Two", "Extra", "01 One")) {
+            Deck deck = new Deck(file.replaceAll("^\\d+ ", ""));
+            deck.getMain().add("Forest", 1);
+            DeckSerializer.writeDeck(deck, new File(dir, file + ".dck"));
+        }
+        assertEquals(GauntletIO.read(dir).getDecks().stream().map(Deck::getName).toList(), List.of("One", "Two", "Ten", "Extra"));
+    }
+
+    /** The old file has one win over three opponents. */
+    @Test
+    public void oldGauntletKeepsItsPlace() throws IOException {
+        initAndCreateGame();
+        File dir = Files.createTempDirectory("gauntlets").toFile();
+        try (InputStream old = getClass().getResourceAsStream("Custom_1.dat")) {
+            Files.copy(old, new File(dir, "Custom_1.dat").toPath());
+        }
+        GauntletData.convertOld(dir);
+        Gauntlet g = GauntletIO.read(new File(dir, "Custom_1"));
+        assertEquals(g.getWins(), 1);
+        assertEquals(g.getUserDeck().getName(), "Mine");
+        TournamentPairing next = g.getRun().tournament().pairingOf(0);
+        assertEquals(g.getRun().deck(Tournament.entrants(next).get(1)).getName(), "Second");
+        assertEquals(g.getDecks().get(1).getMain().countAll(), 5);
+        assertTrue(new File(dir, "Custom_1.dat.bak").isFile());
+    }
+
+    @Test
+    public void newGauntletRunKeepsAnUnreadableSave() throws IOException {
+        initAndCreateGame();
+        File dir = Files.createTempDirectory("gauntlet").toFile();
+        Deck deck = new Deck("One");
+        deck.getMain().add("Forest", 1);
+        DeckSerializer.writeDeck(deck, new File(dir, "01 One.dck"));
+        File save = TournamentSaves.poolSave(dir);
+        Files.writeString(save.toPath(), "damaged");
+        GauntletIO.read(dir).newRun(deck, 0);
+        assertEquals(Files.readString(new File(dir, save.getName() + ".bak").toPath()), "damaged");
     }
 }

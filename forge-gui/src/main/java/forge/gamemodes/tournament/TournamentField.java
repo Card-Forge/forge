@@ -124,7 +124,7 @@ public final class TournamentField {
         return Arrays.asList(String.join("\n", DeckSerializer.serializeDeck(deck)).split("\r?\n"));
     }
 
-    Tournament tournament() {
+    public Tournament tournament() {
         return tournament;
     }
 
