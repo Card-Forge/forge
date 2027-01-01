@@ -2909,9 +2909,10 @@ public class Player extends GameEntity implements Comparable<Player> {
     }
 
     private static Card mapEffectCard(Card effect, Function<Card, Card> mapper) {
-        // An effect card in no zone was not part of the copy; leave the
+        // An effect card that is not in its zone (a removed monarch or initiative
+        // card keeps its last zone) was not part of the copy; leave the
         // snapshot's field unset so its lazy creation path stays consistent.
-        return effect == null || effect.getZone() == null ? null : mapper.apply(effect);
+        return effect == null || effect.getZone() == null || !effect.getZone().contains(effect) ? null : mapper.apply(effect);
     }
 
     public void addCommander(Card commander) {
