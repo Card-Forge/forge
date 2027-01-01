@@ -4,8 +4,6 @@
     <properties>
         <timestamp>${maven.build.timestamp}</timestamp>
         <maven.build.timestamp.format>yyyy-MM-dd HH:mm:ss</maven.build.timestamp.format>
-        <android.manifest.versionCodeUpdateFromVersion>true</android.manifest.versionCodeUpdateFromVersion>
-        <android.manifestMerger.versionDigits>2,2,4,2</android.manifestMerger.versionDigits>
         <packaging.type>jar</packaging.type>
         <build.min.memory>-Xms1024m</build.min.memory>
         <build.max.memory>-Xmx1536m</build.max.memory>
@@ -59,9 +57,22 @@
                             <goal>timestamp-property</goal>
                         </goals>
                         <configuration>
-                            <!-- generate MonthDate code to month.date property -->
-                            <name>month.date</name>
-                            <pattern>MM.dd</pattern>
+                            <!-- generate build date to build.date property -->
+                            <name>build.date</name>
+                            <pattern>yyyy.MM.dd</pattern>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>version-code</id>
+                        <phase>initialize</phase>
+                        <goals>
+                            <goal>timestamp-property</goal>
+                        </goals>
+                        <configuration>
+                            <!-- Android only installs an update whose versionCode is not lower. The hour keeps it above
+                                 the older codes, which went up to 200171231 -->
+                            <name>android.manifestMerger.versionCode</name>
+                            <pattern>yyyyMMddHH</pattern>
                         </configuration>
                     </execution>
                     <execution>
@@ -74,8 +85,8 @@
                             <!-- generate versionName from revision property to snapshot-version property  -->
                             <name>snapshot-version</name>
                             <value>${revision}</value>
-                            <regex>-SNAPSHOT</regex>
-                            <replacement>-SNAPSHOT-${month.date}</replacement>
+                            <regex>^.*-SNAPSHOT</regex>
+                            <replacement>${build.date}-SNAPSHOT</replacement>
                             <failIfNoMatch>false</failIfNoMatch>
                         </configuration>
                     </execution>

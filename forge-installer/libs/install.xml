@@ -5,7 +5,7 @@
                      xsi:schemaLocation="http://izpack.org/schema/installation http://izpack.org/schema/5.0/izpack-installation-5.0.xsd">
 	<info>
 		<appname>$project.build.finalName$</appname>
-		<appversion>$month.date$</appversion>
+		<appversion>$build.date$</appversion>
 		<url>https://card-forge.github.io/forge/</url>
 		<authors>
 			<author name="Forge Developers" email=""/>

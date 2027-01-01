@@ -13,7 +13,7 @@
     <name>Forge Launcher</name>
 
     <build>
-        <finalName>forge-launcher-${revision}</finalName>
+        <finalName>forge-launcher-${project.version}</finalName>
         <plugins>
             <plugin>
                 <artifactId>maven-compiler-plugin</artifactId>

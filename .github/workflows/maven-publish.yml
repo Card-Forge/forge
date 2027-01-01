@@ -85,6 +85,17 @@ jobs:
           mvn dependency:tree
           
 
+      - name: Set the release version to today's date
+        if: ${{ github.event_name == 'workflow_dispatch' && !inputs.release_android }}
+        run: |
+          version=$(date -u +%Y.%m.%d)
+          if git ls-remote --exit-code --tags origin "refs/tags/forge-${version}"; then
+            echo "::error::forge-${version} is already tagged. Only one release per day is possible."
+            exit 1
+          fi
+          sed -i -E "s|<versionCode>.*</versionCode>|<versionCode>${version}</versionCode>|" pom.xml
+          git diff --quiet pom.xml || git commit -m "Set release version" pom.xml
+
       - name: Build/Install/Publish Desktop to GitHub Packages Apache Maven
         if: ${{ github.event_name == 'workflow_dispatch' && !inputs.release_android }}
         run: |
@@ -145,31 +156,10 @@ jobs:
           removeArtifacts: true
           makeLatest: true
 
-      - name: 🔧 Install XML tools
+      - name: ♻️ Restore {revision} in POMs
         run: |
-          sudo apt-get update
-          sudo apt-get install -y libxml2-utils
-
-      - name: 🔼 Bump versionCode in root POM
-        id: bump_version
-        run: |
-          cd /home/runner/work/forge/forge/
-          
-          current_version=$(xmllint --xpath "//*[local-name()='versionCode']/text()" pom.xml)
-          echo "Current versionCode: $current_version"
-
-          IFS='.' read -r major minor patch <<< "${current_version}"
-          new_patch=$(printf "%02d" $((10#$patch + 1)))
-          new_version="${major}.${minor}.${new_patch}"
-
-          sed -i -E "s|<versionCode>.*</versionCode>|<versionCode>${new_version}</versionCode>|" pom.xml
-
-          echo "version_code=${new_version}" >> $GITHUB_OUTPUT
-          
-      - name: ♻️ Restore {revision} in child POMs
-        run: |
-          find . -name pom.xml ! -path "./pom.xml" | while read -r pom; do
-            sed -i -E 's|<version>2\.0+\.[0-9]+(-SNAPSHOT)?</version>|<version>${revision}</version>|' "$pom"
+          find . -name pom.xml | while read -r pom; do
+            sed -i -E 's|<version>20[0-9]{2}\.[0-9]{2}\.[0-9]{2}(-SNAPSHOT)?</version>|<version>${revision}</version>|' "$pom"
           done
 
       - name: 💾 Commit restored {revision}
