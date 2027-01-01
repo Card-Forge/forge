@@ -141,7 +141,7 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
 
     public PlayerControllerHuman(final Player p, final LobbyPlayer lp, final PlayerControllerHuman owner) {
         super(owner.getGame(), p, lp);
-        yieldController = new YieldController(this, owner.yieldController);
+        yieldController = owner.yieldController;
         gui = owner.gui;
         replayGui = owner.replayGui;
         inputProxy = owner.inputProxy;
