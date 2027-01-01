@@ -35,7 +35,18 @@ It would be useful for other people to be comfortable with the release process. 
 * CURRENT_VERSION
 4. Merge
 * Create a PR from your branch and get it merged as quickly as you can (ideally before other PRs are merged). 
-* Create a new release from https://github.com/Card-Forge/forge/releases
-* Upload the package and its sha to the create new release page
+* The workflow creates the release and uploads its files. Check that they include the files listed under [Incremental Updates](#incremental-updates).
 5. Marketing
 * Advertise in the #announcements channel in the Discord
+
+## Incremental Updates
+Android and the Forge Launcher download only the files that changed between builds, instead of the whole package. Both compare the installed files with a manifest published in each build, then fetch the changed files from inside the published archives. The shared code is in `forge-gui` (`forge.update`).
+
+Each build includes these files for it:
+* `assets.manifest.gz`: the manifest. It lists every file in the archives below, with its hash, its module and its position in the archive.
+* `assets.zip`: resources. Android also downloads this in full if an incremental update isn't possible.
+* `cardsfolder.zip`: card scripts. They are also inside `assets.zip`, but this separate copy lets a single changed script be downloaded.
+* `forge-clients.zip`: the clients, their start scripts and docs. Only the Forge Launcher uses it.
+* `forge-launcher.jar`: the launcher itself, for new desktop installs.
+
+`.github/scripts/release-manifest.sh` adds the desktop files and writes the manifest once the archives are built. The manifest only matches the archives it was built from, so always upload them together from the same build.

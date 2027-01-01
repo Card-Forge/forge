@@ -49,7 +49,6 @@ import forge.gamemodes.planarconquest.ConquestUtil;
 import forge.gamemodes.quest.QuestController;
 import forge.gamemodes.quest.QuestWorld;
 import forge.gamemodes.quest.data.QuestPreferences;
-import forge.gamemodes.tournament.TournamentData;
 import forge.gui.FThreads;
 import forge.gui.card.CardPreferences;
 import forge.gui.interfaces.IProgressBar;
@@ -152,13 +151,14 @@ public final class FModel {
         return getSetExclusions().getTags();
     }
 
-    /** Every tag in the edition files, on whole editions or on single prints, with Universes Beyond first. */
+    /** The tags a set picker offers: every tag on whole editions or on single prints, with Universes Beyond first. */
     public static Set<String> getEditionTags() {
         Set<String> tags = SetExclusions.newCodeSet();
         for (CardEdition edition : getMagicDb().getEditions()) {
             tags.addAll(edition.getTags());
             tags.addAll(edition.getPrintTags());
         }
+        tags.remove("ClassicCrop"); // only tells mobile how to crop the art
         Set<String> ordered = new LinkedHashSet<>();
         if (tags.remove("UniversesBeyond"))
             ordered.add("UniversesBeyond");
@@ -263,8 +263,6 @@ public final class FModel {
         return a;
     });
 
-    // Someone should take care of 2 gauntlets here
-    private static TournamentData tournamentData;
     private static GauntletData gauntletData;
     private static final Supplier<LimitedMatch> limitedMatch = Suppliers.memoize(LimitedMatch::new);
 
@@ -275,8 +273,10 @@ public final class FModel {
     private static final Supplier<IStorage<CardBlock>> blocks = Suppliers.memoize(
             () -> (IStorage<CardBlock>) new StorageBase<CardBlock>("Block definitions", new CardBlock.Reader(
                     ForgeConstants.BLOCK_DATA_DIR + "blocks.txt", getMagicDb().getEditions())));
-    private static final Supplier<IStorage<CardBlock>> fantasyBlocks = Suppliers.memoize(() -> new StorageBase<>("Custom blocks", new CardBlock.Reader(ForgeConstants.BLOCK_DATA_DIR + "fantasyblocks.txt", getMagicDb().getEditions())));
-    private static final Supplier<IStorage<ThemedChaosDraft>> themedChaosDrafts = Suppliers.memoize(() -> new StorageBase<>("Themed Chaos Drafts", new ThemedChaosDraft.Reader(ForgeConstants.BLOCK_DATA_DIR + "chaosdraftthemes.txt")));
+    private static final Supplier<IStorage<CardBlock>> fantasyBlocks = Suppliers.memoize(() -> loadWithUserFile("Custom blocks", "fantasyblocks.txt",
+            path -> new CardBlock.Reader(path, getMagicDb().getEditions())));
+    private static final Supplier<IStorage<ThemedChaosDraft>> themedChaosDrafts = Suppliers.memoize(() -> loadWithUserFile("Themed Chaos Drafts", "chaosdraftthemes.txt",
+            ThemedChaosDraft.Reader::new));
     private static final Supplier<IStorage<ConquestPlane>> planes = Suppliers.memoize(() -> new StorageBase<>("Conquest planes", new ConquestPlane.Reader(ForgeConstants.CONQUEST_PLANES_DIR + "planes.txt")));
     private static final Supplier<IStorage<QuestWorld>> worlds = Suppliers.memoize(() -> {
         final Map<String, QuestWorld> standardWorlds = new QuestWorld.Reader(ForgeConstants.QUEST_WORLD_DIR + "worlds.txt").readAll();
@@ -305,6 +305,14 @@ public final class FModel {
     private static final CardPoolCache stickerSheetPool = new CardPoolCache(() -> ItemPool.createFrom(getMagicDb().getVariantCards().getAllCards(PaperCardPredicates.fromRules(CardRulesPredicates.IS_STICKER_SHEET)), PaperCard.class));
 
     public static void initialize(final IProgressBar progressBar, Function<ForgePreferences, Void> adjustPrefs) {
+        initialize(progressBar, adjustPrefs, true);
+    }
+
+    /**
+     * With loadDeckGen false, the data card-based deck generation draws on is left for the caller to load later with
+     * {@link #loadDeckGenMatrix()}, so starting up does not wait on it.
+     */
+    public static void initialize(final IProgressBar progressBar, Function<ForgePreferences, Void> adjustPrefs, final boolean loadDeckGen) {
         ImageKeys.initializeDirs(
             ForgeConstants.CACHE_CARD_PICS_DIR, ForgeConstants.CACHE_CARD_PICS_SUBDIR,
             ForgeConstants.CACHE_TOKEN_PICS_DIR, ForgeConstants.CACHE_ICON_PICS_DIR,
@@ -456,12 +464,8 @@ public final class FModel {
         AiProfileUtil.setAiSideboardingMode(AiProfileUtil.AISideboardingMode.normalizedValueOf(getPreferences().getPref(FPref.MATCH_AI_SIDEBOARDING_MODE)));
 
         // Generate Deck Gen matrix
-        if(getPreferences().getPrefBoolean(FPref.DECKGEN_CARDBASED) && !loadCardsLazily) {
-            boolean commanderDeckGenMatrixLoaded=CardRelationMatrixGenerator.initialize();
-            deckGenMatrixLoaded=CardArchetypeLDAGenerator.initialize();
-            if(!commanderDeckGenMatrixLoaded){
-                deckGenMatrixLoaded=false;
-            }
+        if (loadDeckGen && !loadCardsLazily) {
+            loadDeckGenMatrix();
         }
     }
 
@@ -475,7 +479,18 @@ public final class FModel {
         });
     }
 
-    private static boolean deckGenMatrixLoaded = false;
+    /** Loads the data card-based deck generation draws on, when the preference asks for it. Needs every card read. */
+    public static synchronized void loadDeckGenMatrix() {
+        if (deckGenMatrixLoaded || !getPreferences().getPrefBoolean(FPref.DECKGEN_CARDBASED)) {
+            return;
+        }
+        final boolean commanderLoaded = CardRelationMatrixGenerator.initialize();
+        final boolean archetypesLoaded = CardArchetypeLDAGenerator.initialize();
+        // Set last, so a thread that sees it also sees the data
+        deckGenMatrixLoaded = commanderLoaded && archetypesLoaded;
+    }
+
+    private static volatile boolean deckGenMatrixLoaded = false;
 
     public static boolean isdeckGenMatrixLoaded(){
         return deckGenMatrixLoaded;
@@ -636,6 +651,19 @@ public final class FModel {
         return formats.get();
     }
 
+    /** Entries in the user's copy of a block data file are added to the stock ones and replace those with the same key. */
+    private static <T> IStorage<T> loadWithUserFile(final String name, final String fileName, final Function<String, IItemReader<T>> reader) {
+        final Map<String, T> items = reader.apply(ForgeConstants.BLOCK_DATA_DIR + fileName).readAll();
+        final String userFile = ForgeConstants.USER_CUSTOM_BLOCK_DATA_DIR + fileName;
+        try {
+            items.putAll(reader.apply(userFile).readAll());
+        } catch (final RuntimeException ex) {
+            System.err.println("Could not load " + userFile);
+            ex.printStackTrace();
+        }
+        return new StorageBase<>(name, ForgeConstants.BLOCK_DATA_DIR + fileName, items);
+    }
+
     public static IStorage<CardBlock> getFantasyBlocks() {
         return fantasyBlocks.get();
     }
@@ -643,10 +671,6 @@ public final class FModel {
     public static IStorage<ThemedChaosDraft> getThemedChaosDrafts() {
         return themedChaosDrafts.get();
     }
-
-    public static TournamentData getTournamentData() { return tournamentData; }
-
-    public static void setTournamentData(TournamentData tournamentData0) { tournamentData = tournamentData0;  }
 
     private static final class CardPoolCache implements Supplier<ItemPool<PaperCard>> {
         private final Supplier<ItemPool<PaperCard>> source;

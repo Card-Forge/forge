@@ -1,6 +1,13 @@
 [metadata]
 Name=Arcane Maelstrom [C20] [2020]
 Set=C20
+Description=Cast instants to turn the tide of any battle and summon creatures right at home in the middle of a magical storm.
+Image=arcane_maelstrom.png
+[shop]
+WinsToUnlock=0
+Credits=5000
+MinDifficulty=0
+MaxDifficulty=5
 [commander]
 1 Kalamax, the Stormsire+|C20
 [main]

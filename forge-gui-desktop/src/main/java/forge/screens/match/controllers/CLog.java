@@ -2,6 +2,7 @@ package forge.screens.match.controllers;
 
 import java.util.Observable;
 import java.util.Observer;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import forge.gui.FThreads;
 import forge.gui.framework.ICDoc;
@@ -18,6 +19,7 @@ public class CLog implements ICDoc, Observer {
 
     private final CMatchUI matchUI;
     private final VLog view;
+    private final AtomicBoolean updateQueued = new AtomicBoolean();
     public CLog(final CMatchUI matchUI) {
         this.matchUI = matchUI;
         this.view = new VLog(this);
@@ -45,6 +47,7 @@ public class CLog implements ICDoc, Observer {
     private final Runnable r = new Runnable() {
         @Override
         public void run() {
+            updateQueued.set(false);
             view.updateConsole();
         }
     };
@@ -62,6 +65,9 @@ public class CLog implements ICDoc, Observer {
      */
     @Override
     public void update() {
-        FThreads.invokeInEdtNowOrLater(r);
+        // One update shows every new entry, and the engine can add them faster than the panel redraws
+        if (updateQueued.compareAndSet(false, true)) {
+            FThreads.invokeInEdtNowOrLater(r);
+        }
     }
 }

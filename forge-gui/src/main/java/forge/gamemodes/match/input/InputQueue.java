@@ -21,6 +21,8 @@ import forge.game.GameView;
 import forge.util.IHasForgeLog;
 import forge.player.PlayerControllerHuman;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Observable;
 import java.util.concurrent.BlockingDeque;
 import java.util.concurrent.LinkedBlockingDeque;
@@ -37,9 +39,11 @@ public class InputQueue extends Observable implements IHasForgeLog {
 
     private final BlockingDeque<InputSynchronized> inputStack = new LinkedBlockingDeque<>();
     private final GameView gameView;
+    private final InputProxy inputProxy;
 
     public InputQueue(final GameView gameView, final InputProxy inputProxy) {
         this.gameView = gameView;
+        this.inputProxy = inputProxy;
         addObserver(inputProxy);
     }
 
@@ -66,17 +70,14 @@ public class InputQueue extends Observable implements IHasForgeLog {
     }
 
     public final void clearInputs() {
-        netLog.trace("clearInputs() called, stack size = {}", inputStack.size());
-        int count = 0;
-        while(!inputStack.isEmpty()) {
-            InputSynchronized inp = inputStack.pop();
-            netLog.trace("Stopping input #{}: {}", count, inp.getClass().getSimpleName());
+        final List<InputSynchronized> cleared = new ArrayList<>();
+        inputStack.drainTo(cleared);
+        netLog.trace("clearInputs() stopping {} inputs", cleared.size());
+        for (final InputSynchronized inp : cleared) {
             inp.stop();
-            count++;
         }
-        netLog.trace("clearInputs() done, stopped {} inputs", count);
-
-        updateObservers();
+        // Only this seat's prompt is refreshed. The other observers read the game state, and the caller is not the game thread
+        inputProxy.update(this, null);
     }
 
     public final Input getActualInput(final PlayerControllerHuman controller) {

@@ -1,6 +1,13 @@
 [metadata]
 Name=Symbiotic Swarm [C20] [2020]
 Set=C20
+Description=Leverage your creatures' many abilities—even if those creatures have already died.
+Image=symbiotic_swarm.png
+[shop]
+WinsToUnlock=0
+Credits=5000
+MinDifficulty=0
+MaxDifficulty=5
 [commander]
 1 Kathril, Aspect Warper+|C20
 [main]

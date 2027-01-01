@@ -22,7 +22,6 @@ import forge.game.player.actions.SelectCardAction;
 import forge.game.spellability.AbilityManaPart;
 import forge.game.spellability.SpellAbility;
 import forge.game.spellability.SpellAbilityView;
-import forge.gui.FThreads;
 import forge.player.PlayerControllerHuman;
 import forge.util.Evaluator;
 import forge.util.ITriggerEvent;
@@ -451,7 +450,7 @@ public abstract class InputPayMana extends InputSyncronizedBase {
             done();
             stop();
         } else {
-            FThreads.invokeInEdtNowOrLater(this::updateMessage);
+            getController().getGui().invokeInInputThreadNowOrLater(this::updateMessage);
         }
     }
 

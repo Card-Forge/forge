@@ -536,7 +536,7 @@ public class ListChooser<T> {
             if (value instanceof ITranslatable t) {
                 return t.getTranslatedName();
             }
-            return value != null ? value.toString() : "";
+            return value != null ? FSkin.encodeSymbols(value.toString(), false) : "";
         }
     }
 }

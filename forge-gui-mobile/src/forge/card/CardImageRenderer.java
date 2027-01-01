@@ -55,6 +55,7 @@ import forge.screens.match.MatchController;
 public class CardImageRenderer {
     private static final float BASE_IMAGE_WIDTH = 360;
     private static final float BASE_IMAGE_HEIGHT = 504;
+    private static final String HIDDEN_CARD_KEY = ImageKeys.getTokenKey(ImageKeys.HIDDEN_CARD);
     private static float MANA_SYMBOL_SIZE, PT_BOX_WIDTH, HEADER_PADDING, BORDER_THICKNESS;
     private static FSkinFont ADV_NAME_FONT, ADV_TYPE_FONT; //smaller fonts for the bars of an adventure or prepared spell
     private static FSkinFont NAME_FONT, TYPE_FONT, TEXT_FONT, ARTIST_FONT, PT_FONT, LEVEL_FONT; //LEVEL_FONT: the small "LEVEL" label of a Leveler level
@@ -647,6 +648,12 @@ public class CardImageRenderer {
     }
 
     public static void drawCardImage(Graphics g, CardView card, boolean altState, float x, float y, float w, float h, CardStackPosition pos, boolean useCardBGTexture, boolean noText, boolean isChoiceList, boolean showArtist, boolean showArtBox, boolean useEditionLabel) {
+        // Handle this before requesting card art or entering the frame cache
+        final CardStateView state = altState ? card.getAlternateState() : isChoiceList && card.isSplitCard() ? card.getLeftSplitState() : card.getCurrentState();
+        if (state != null && HIDDEN_CARD_KEY.equals(state.getImageKey(MatchController.instance.getImageViewers(card)))) {
+            drawFaceDownCard(card, g, x, y, w, h);
+            return;
+        }
         if (MODERN_FRAME && splitHalf == null && pos == CardStackPosition.Top && !altState && !isChoiceList && card.isSplitCard() && !card.isFaceDown()
                 && card.getAlternateState() != null && card.getZone() != ZoneType.Stack && card.getZone() != ZoneType.Battlefield //on the stack and the battlefield it is the one half that was cast
                 && MatchController.instance.mayView(card) && g.getBatch().isDrawing() && w >= 16 && h >= 16
@@ -654,11 +661,10 @@ public class CardImageRenderer {
             drawSplitFrames(g, card, x, y, w, h, useCardBGTexture, noText, showArtist, useEditionLabel);
             return;
         }
-        if (!MODERN_FRAME || !frameCacheEnabled || pos != CardStackPosition.Top || !g.getBatch().isDrawing() || w < 16 || h < 16) {
+        if (!MODERN_FRAME || !frameCacheEnabled || !g.getBatch().isDrawing() || w < 16 || h < 16) {
             drawCardImageLive(g, card, altState, x, y, w, h, pos, useCardBGTexture, noText, isChoiceList, showArtist, showArtBox, useEditionLabel);
             return;
         }
-        final CardStateView state = altState ? card.getAlternateState() : isChoiceList && card.isSplitCard() ? card.getLeftSplitState() : card.getCurrentState();
         if (state == null) {
             drawCardImageLive(g, card, altState, x, y, w, h, pos, useCardBGTexture, noText, isChoiceList, showArtist, showArtBox, useEditionLabel);
             return;
@@ -673,7 +679,7 @@ public class CardImageRenderer {
         final int cw = fixedLayout || cardShaped ? (int) (BASE_IMAGE_WIDTH * refScale) : (int) Math.ceil(w / 8f) * 8;
         final int ch = fixedLayout || cardShaped ? (int) (BASE_IMAGE_HEIGHT * refScale) : (int) Math.ceil(h / 8f) * 8;
         final Object art = CardRenderer.getCardArt(card); //the art can arrive later, then the picture changes
-        final String key = card.getId() + "|" + altState + "|" + isChoiceList + "|" + card.isFaceDown() + "|" + MatchController.instance.mayView(card)
+        final String key = card.getId() + "|" + pos + "|" + altState + "|" + isChoiceList + "|" + card.isFaceDown() + "|" + MatchController.instance.mayView(card)
                 + "|" + useCardBGTexture + Forge.allowCardBG + noText + showArtist + showArtBox + useEditionLabel + "|" + cw + "x" + ch
                 + "|" + state.getName() + "|" + state.getManaCost() + "|" + state.getType() + "|" + state.getColors() + "|" + state.getOracleText()
                 + "|" + state.getPower() + "/" + state.getToughness() + "/" + state.getLoyalty() + "/" + state.getDefense() + "|" + state.getImageKey()
@@ -688,7 +694,7 @@ public class CardImageRenderer {
 
                 @Override
                 protected void draw(Graphics fg, float fw, float fh) {
-                    drawCardImageLive(fg, card, altState, 0, 0, fw, fh, CardStackPosition.Top, useCardBGTexture, noText, isChoiceList, showArtist, showArtBox, useEditionLabel);
+                    drawCardImageLive(fg, card, altState, 0, 0, fw, fh, pos, useCardBGTexture, noText, isChoiceList, showArtist, showArtBox, useEditionLabel);
                 }
             };
             frameCache.put(key, image);
@@ -2200,7 +2206,17 @@ public class CardImageRenderer {
     }
     public static void drawZoom(Graphics g, CardView card, GameView gameView, boolean altState, float x, float y, float w, float h, float dispW, float dispH, boolean isCurrentCard, float modR) {
         boolean canshow = MatchController.instance.mayView(card);
-        String key = card.getState(altState).getImageKey();
+        String key = card.getState(altState).getImageKey(MatchController.instance.getImageViewers(card));
+        // the card picture is drawn larger for the current card in landscape
+        float wh_Adj = ForgeConstants.isGdxPortLandscape && isCurrentCard ? 1.38f : 1.0f;
+        float new_w = w * wh_Adj;
+        float new_h = h * wh_Adj;
+        float new_x = ForgeConstants.isGdxPortLandscape && isCurrentCard ? (dispW - new_w) / 2 : x;
+        float new_y = ForgeConstants.isGdxPortLandscape && isCurrentCard ? (dispH - new_h) / 2 : y;
+        if (HIDDEN_CARD_KEY.equals(key)) {
+            drawFaceDownCard(card, g, new_x, new_y, new_w, new_h);
+            return;
+        }
         Texture image = new CachedCardImageRenderer(key).getImage();
         if (image == null) {
             //try if its Reward Actor object
@@ -2265,11 +2281,6 @@ public class CardImageRenderer {
         if (image == null || image == ImageCache.getInstance().getDefaultImage() || (Forge.enableUIMask.equals("Art") || card.useCardArt())) { //support drawing card image manually if card image not found
             drawCardImage(g, card, altState, x, y, w, h, CardStackPosition.Top, true, true);
         } else {
-            float wh_Adj = ForgeConstants.isGdxPortLandscape && isCurrentCard ? 1.38f : 1.0f;
-            float new_w = w * wh_Adj;
-            float new_h = h * wh_Adj;
-            float new_x = ForgeConstants.isGdxPortLandscape && isCurrentCard ? (dispW - new_w) / 2 : x;
-            float new_y = ForgeConstants.isGdxPortLandscape && isCurrentCard ? (dispH - new_h) / 2 : y;
             boolean displayFlipped = card.isFlipped();
             if (card.isFlipCard() && altState) {
                 displayFlipped = !displayFlipped;

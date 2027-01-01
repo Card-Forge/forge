@@ -1705,7 +1705,7 @@ public class AdventurePlayer implements Serializable, SaveFileContent {
             setNavigationTarget(null);
     }
 
-    /** The world's POI the arrow points to, or null. Use WorldStage.getNavigationPOI, which also picks a tracked quest's next objective. Looked up by ID, because the player loads before the world and quests hold copies of POIs. */
+    /** The world's POI the arrow points to, or null if there is none or it is not on the map. Use WorldStage.getNavigationPOI, which also picks a tracked quest's next objective. Looked up by ID, because the player loads before the world and quests hold copies of POIs. */
     public PointOfInterest getNavigationTarget() {
         if (navigationTarget == null && navigationTargetId != null) {
             for (PointOfInterest poi : Current.world().getAllPointOfInterest()) {
@@ -1717,7 +1717,7 @@ public class AdventurePlayer implements Serializable, SaveFileContent {
             if (navigationTarget == null)
                 navigationTargetId = null;
         }
-        return navigationTarget;
+        return navigationTarget != null && navigationTarget.getActive() ? navigationTarget : null;
     }
 
     public void setNavigationTarget(PointOfInterest poi) {

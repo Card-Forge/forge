@@ -1,6 +1,13 @@
 [metadata]
 Name=Mirror Mastery [COM] [2011]
-Set=COM
+Set=CMD
+Description=Why play a great spell once, especially when you have a deck of 100 awesome cards? Riku of Two Reflections gives you twice the fun as you confound and dazzle your foes into oblivion with a barrage of Riku's mirrored magic.
+Image=mirror_mastery.png
+[shop]
+WinsToUnlock=0
+Credits=5000
+MinDifficulty=0
+MaxDifficulty=5
 [Commander]
 1 Riku of Two Reflections|COM
 [Main]

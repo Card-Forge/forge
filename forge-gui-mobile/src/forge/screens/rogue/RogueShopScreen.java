@@ -122,7 +122,7 @@ public class RogueShopScreen extends RogueScreen {
 
     private class Items extends RogueScrollPane {
         private final List<Tile> tiles = new ArrayList<>();
-        private final RogueDeal deal = new RogueDeal(cards.size() + specials.size());
+        private final RogueDeal deal = new RogueDeal(cards.size() + specials.size(), true);
         private boolean dealt;
         private float specialsTop = -1;
 

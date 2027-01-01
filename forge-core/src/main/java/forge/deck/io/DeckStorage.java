@@ -34,18 +34,16 @@ import java.util.Map;
  * This class knows how to make a file out of a deck object and vice versa.
  */
 public class DeckStorage extends StorageReaderFolder<Deck> implements IItemSerializer<Deck> {
-    public static final String FILE_EXTENSION = ".dck";
 
     private final String rootDir;
     private final boolean moveWronglyNamedDecks;
 
-    /** Constant <code>DCKFileFilter</code>. */
+    public static final String FILE_EXTENSION = ".dck";
     public static final FilenameFilter DCK_FILE_FILTER = (dir, name) -> name.endsWith(FILE_EXTENSION);
 
     public DeckStorage(final File deckDir0, final String rootDir0) {
         this(deckDir0, rootDir0, false);
     }
-
     public DeckStorage(final File deckDir0, final String rootDir0, boolean moveWrongDecks) {
         super(deckDir0, DeckBase::getName);
         rootDir = rootDir0;
@@ -57,7 +55,7 @@ public class DeckStorage extends StorageReaderFolder<Deck> implements IItemSeria
      */
     @Override
     public IItemReader<Deck> getReaderForFolder(File subfolder) {
-        if ( !subfolder.getParentFile().equals(directory) )
+        if (!subfolder.getParentFile().equals(directory))
             throw new UnsupportedOperationException("Only child folders of " + directory + " may be processed");
         return new DeckStorage(subfolder, rootDir, false);
     }

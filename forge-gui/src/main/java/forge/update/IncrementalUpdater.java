@@ -1,11 +1,16 @@
 package forge.update;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -17,6 +22,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.LongConsumer;
+import java.util.function.Predicate;
 import java.util.zip.Deflater;
 import java.util.zip.Inflater;
 import java.util.zip.InflaterInputStream;
@@ -76,20 +83,32 @@ public final class IncrementalUpdater {
     private static final int MAX_GAP = 64 * 1024;
     private static final long MAX_REQUEST = 16 * 1024 * 1024;
     private static final int ATTEMPTS = 3;
+    private static final int READ_CHUNK = 64 * 1024;
+
+    public static final String STATE_DIR = ".update";
 
     private final File root, state, staging, installedFile, applyingFile;
     private final RemoteSource source;
-    private final String pruneDir;
+    private final Predicate<String> owned;
 
-    // pruneDir is the folder wholly owned by the updater, cleared of unlisted files on first use.
-    public IncrementalUpdater(File root, RemoteSource source, String pruneDir) {
+    // owned picks the unlisted files the first update may delete; a folder is searched only if it accepts the folder's path plus "/".
+    public IncrementalUpdater(File root, RemoteSource source, Predicate<String> owned) {
         this.root = root;
         this.source = source;
-        this.pruneDir = pruneDir;
-        state = new File(root, ".update");
+        this.owned = owned;
+        state = new File(root, STATE_DIR);
         staging = new File(state, "staging");
-        installedFile = new File(state, "installed.manifest.gz");
+        installedFile = recordFile(root);
         applyingFile = new File(state, "applying.manifest.gz");
+    }
+
+    // What the last finished update installed in root, or null if no update has.
+    public static AssetManifest installed(File root) {
+        return readQuietly(recordFile(root));
+    }
+
+    public static File recordFile(File root) {
+        return new File(new File(root, STATE_DIR), "installed.manifest.gz");
     }
 
     // True if an earlier apply stopped part way, so the install may be mixed.
@@ -120,7 +139,7 @@ public final class IncrementalUpdater {
         Set<String> obsolete = new HashSet<>();
         if (allowDeletion) {
             if (installed == null) {
-                listFiles(new File(root, pruneDir), pruneDir, obsolete);
+                listFiles(root, "", obsolete);
             } else {
                 obsolete.addAll(installed.files().keySet());
             }
@@ -241,6 +260,10 @@ public final class IncrementalUpdater {
                 blob = copy;
             }
             replace(blob, file);
+            // Zip entries carry no permissions, so launchers would lose their executable bit.
+            if (e.path().endsWith(".sh") || e.path().endsWith(".command")) {
+                file.setExecutable(true, false);
+            }
         }
         record(plan.target);
     }
@@ -306,10 +329,10 @@ public final class IncrementalUpdater {
                     AssetManifest.Entry e = entries.get(index);
                     checkCancelled(progress);
                     skip(in, e.offset() - position);
-                    stage(e, readFully(in, e.length()));
+                    long before = done[0];
+                    stage(e, readFully(in, e.length(), progress, read -> report(progress, "Downloading", before + read, total)));
                     position = e.offset() + e.length();
                     done[0] += e.length();
-                    report(progress, "Downloading", done[0], total);
                     index++;
                 }
             } catch (HttpSource.RangeNotSupportedException e) {
@@ -326,24 +349,44 @@ public final class IncrementalUpdater {
     // Decompresses one archive entry into staging and checks it against the manifest.
     private void stage(AssetManifest.Entry e, byte[] data) throws IOException {
         File part = new File(staging, e.sha256() + ".part");
-        Inflater inflater = new Inflater(true);
         String hash;
         try (OutputStream out = new FileOutputStream(part)) {
-            InputStream in = new java.io.ByteArrayInputStream(data);
-            if (e.method() == ZipEntry.DEFLATED) {
-                in = new InflaterInputStream(in, inflater);
-            } else if (e.method() != ZipEntry.STORED) {
-                throw new IOException("Unsupported compression for " + e.path());
-            }
-            hash = Hashes.copy(in, out);
-        } finally {
-            inflater.end();
+            hash = unpack(e, data, out);
         }
         if (!hash.equals(e.sha256()) || part.length() != e.size()) {
             part.delete();
             throw new IOException("Checksum mismatch for " + e.path());
         }
         replace(part, new File(staging, e.sha256()));
+    }
+
+    /** One file of a release, checked against the manifest but not installed. */
+    public static byte[] download(RemoteSource source, AssetManifest.Entry e) throws IOException {
+        byte[] data;
+        try (InputStream in = source.openRange(e.archive(), e.offset(), e.length())) {
+            data = readFully(in, e.length(), null, read -> { });
+        }
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        if (!unpack(e, data, out).equals(e.sha256()) || out.size() != e.size()) {
+            throw new IOException("Checksum mismatch for " + e.path());
+        }
+        return out.toByteArray();
+    }
+
+    /** Writes an archive entry's bytes, decompressed, to out and returns their hash. */
+    private static String unpack(AssetManifest.Entry e, byte[] data, OutputStream out) throws IOException {
+        Inflater inflater = new Inflater(true);
+        try {
+            InputStream in = new ByteArrayInputStream(data);
+            if (e.method() == ZipEntry.DEFLATED) {
+                in = new InflaterInputStream(in, inflater);
+            } else if (e.method() != ZipEntry.STORED) {
+                throw new IOException("Unsupported compression for " + e.path());
+            }
+            return Hashes.copy(in, out);
+        } finally {
+            inflater.end();
+        }
     }
 
     // Writes a new nested zip from unchanged local members and staged downloads.
@@ -387,19 +430,22 @@ public final class IncrementalUpdater {
 
     private static void skip(InputStream in, long count) throws IOException {
         if (count > 0) {
-            readFully(in, count);
+            readFully(in, count, null, read -> { });
         }
     }
 
-    private static byte[] readFully(InputStream in, long length) throws IOException {
+    /** Reads in chunks and passes the bytes read so far after each, so progress moves within a large file. */
+    private static byte[] readFully(InputStream in, long length, Progress progress, LongConsumer onRead) throws IOException {
         byte[] data = new byte[(int) length];
         int at = 0;
         while (at < data.length) {
-            int count = in.read(data, at, data.length - at);
+            checkCancelled(progress);
+            int count = in.read(data, at, Math.min(READ_CHUNK, data.length - at));
             if (count < 0) {
                 throw new IOException("Download ended early");
             }
             at += count;
+            onRead.accept(at);
         }
         return data;
     }
@@ -443,18 +489,31 @@ public final class IncrementalUpdater {
         }
     }
 
-    private static void listFiles(File dir, String path, Set<String> result) {
+    private void listFiles(File dir, String path, Set<String> result) {
         File[] children = dir.listFiles();
         if (children == null) {
             return;
         }
         for (File child : children) {
-            String childPath = path + "/" + child.getName();
+            String childPath = path + child.getName();
             if (child.isDirectory()) {
-                listFiles(child, childPath, result);
-            } else {
+                // A linked folder's files live elsewhere, so they are never Forge's to delete.
+                if (!isLink(child) && owned.test(childPath + "/")) {
+                    listFiles(child, childPath + "/", result);
+                }
+            } else if (owned.test(childPath)) {
                 result.add(childPath);
             }
+        }
+    }
+
+    private static boolean isLink(File dir) {
+        try {
+            // A Windows junction reads as "other" rather than as a symbolic link.
+            BasicFileAttributes attrs = Files.readAttributes(dir.toPath(), BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            return attrs.isSymbolicLink() || attrs.isOther();
+        } catch (IOException e) {
+            return true;
         }
     }
 

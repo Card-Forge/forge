@@ -1,4 +1,5 @@
 Name:Aetherwork - Continuum Engine 3
 ManaCost:no cost
 Types:Trait
+Text:Survive defeat and revive with 15 life once.
 Oracle:Survive defeat and revive with 15 life once.

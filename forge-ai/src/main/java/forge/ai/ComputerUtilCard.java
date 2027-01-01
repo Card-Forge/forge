@@ -1395,7 +1395,7 @@ public class ComputerUtilCard {
         }
 
         // interrupt 2: remove blocker to save my attacker
-        if (ph.is(PhaseType.COMBAT_DECLARE_BLOCKERS) && !ph.isPlayerTurn(ai)) {
+        if (ph.is(PhaseType.COMBAT_DECLARE_BLOCKERS) && ph.isPlayerTurn(ai)) {
             Combat currCombat = game.getCombat();
             if (currCombat != null && !currCombat.getAllBlockers().isEmpty() && currCombat.getAllBlockers().contains(c)) {
                 for (Card attacker : currCombat.getAttackersBlockedBy(c)) {

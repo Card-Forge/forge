@@ -75,6 +75,28 @@ public class CountersPutAiTest extends SimulationTest {
         throw new AssertionError("missing counter ability on " + source);
     }
 
+    @Test
+    public void aiDeclinesToStationWithOnlyZeroPowerCreaturesAvailable() {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN2, ai);
+        final Card ship = addCard("U.S.S. Prometheus, Prototype", ai);
+        ship.setCounters(CounterEnumType.CHARGE, 4);
+        addCard("Wall of Omens", ai);
+        game.getAction().checkStaticAbilities();
+        assertTrue(ship.isCreature());
+
+        final SpellAbility station = counterAbility(ship, ai);
+        final SpellAbilityAi logic = SpellApiToAi.Converter.get(station);
+        assertFalse(ComputerUtil.playNoStack(ai, station, game, false));
+        assertFalse(logic.canPlayWithSubs(ai, station).willingToPlay());
+
+        addCard("Grizzly Bears", ai);
+        assertTrue(logic.canPlayWithSubs(ai, station).willingToPlay());
+        assertTrue(ComputerUtil.playNoStack(ai, station, game, false));
+        assertEquals(6, ship.getCounters(CounterEnumType.CHARGE));
+    }
+
     @DataProvider
     public Object[][] noncreatureSacrificeCosts() {
         return new Object[][] {

@@ -15,7 +15,7 @@ ScryfallCode=FCA
 7 R Bolas's Citadel @Yoshitaka Amano ${"flavorName": "Kefka's Tower"}
 8 R Dark Ritual @Yoshitaka Amano ${"flavorName": "Darkness of Eternity"}
 9 U Fatal Push @Yoshitaka Amano ${"flavorName": "Battle at the Big Bridge"}
-10 U Syr Konrad, the Grim @Yoshitaka Amano ${"flavorName": "Golbez, Clad In Darkness"}
+10 U Syr Konrad, the Grim @Yoshitaka Amano ${"flavorName": "Golbez, Clad in Darkness"}
 11 M Yawgmoth, Thran Physician @Yoshitaka Amano ${"flavorName": "The Emperor, Hell Tyrant"}
 12 M Ancient Copper Dragon @Yoshitaka Amano ${"flavorName": "Dragon of Mount Gulg"}
 13 R Godo, Bandit Warlord @Yoshitaka Amano ${"flavorName": "Gilgamesh, Weapon Collector"}

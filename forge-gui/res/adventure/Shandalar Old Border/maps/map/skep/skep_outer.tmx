@@ -472,6 +472,7 @@
   <object id="150" template="../../../../common/maps/obj/enemy.tx" x="1131" y="1334" width="16" height="16" visible="1">
    <properties>
     <property name="enemy" value="Archer" />
+    <property name="optional" type="bool" value="true"/>
     <property name="spawn.Easy" type="bool" value="true" />
     <property name="spawn.Hard" type="bool" value="true" />
     <property name="spawn.Normal" type="bool" value="true" />
@@ -481,6 +482,7 @@
   <object id="151" template="../../../../common/maps/obj/enemy.tx" x="1439" y="1308" width="16" height="16" visible="1">
    <properties>
     <property name="enemy" value="Archer" />
+    <property name="optional" type="bool" value="true"/>
     <property name="spawn.Easy" type="bool" value="true" />
     <property name="spawn.Hard" type="bool" value="true" />
     <property name="spawn.Normal" type="bool" value="true" />

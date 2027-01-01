@@ -207,6 +207,10 @@ public class ComputerUtilCost {
         for (final CostPart part : cost.getCostParts()) {
             if (part instanceof CostRemoveCounter remCounter) {
                 final CounterType type = remCounter.counter;
+                if (type == null) {
+                    // any kind of counter: AiCostDecision can't choose which to remove
+                    return false;
+                }
                 if (!part.payCostFromSource()) {
                     if (type.is(CounterEnumType.P1P1)) {
                         return false;

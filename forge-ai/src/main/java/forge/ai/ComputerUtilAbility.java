@@ -5,6 +5,7 @@ import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 import com.google.common.collect.ArrayListMultimap;
@@ -19,6 +20,7 @@ import forge.game.ability.ApiType;
 import forge.game.card.Card;
 import forge.game.card.CardCollection;
 import forge.game.card.CardCollectionView;
+import forge.game.card.CardCopyService;
 import forge.game.card.CardLists;
 import forge.game.cost.Cost;
 import forge.game.cost.CostPart;
@@ -87,6 +89,27 @@ public class ComputerUtilAbility {
         all.addAll(game.getCardsIn(ZoneType.Exile));
         all.addAll(game.getCardsIn(ZoneType.Battlefield));
         return all;
+    }
+
+    // A copy that remembers the zone it would be cast from, which restrictions like Drannith Magistrate read
+    public static Card asCastFromCurrentZone(final Card card) {
+        final Card copy = CardCopyService.getLKICopy(card);
+        copy.setLKICMC(-1); // to reset the cmc
+        copy.setLastKnownZone(card.getGame().getStackZone()); // so restrictions see the cmc it has on the stack
+        copy.setCastFrom(card.getZone());
+        return copy;
+    }
+
+    // Use instead of sa.checkRestrictions for a spell that has not been put on the stack yet
+    public static boolean checkRestrictions(final SpellAbility sa, final Player player) {
+        final Card host = sa.getHostCard();
+        if (!sa.isSpell() || host == null || host.isInZone(ZoneType.Stack)) {
+            return sa.checkRestrictions(player);
+        }
+        final Card face = Objects.requireNonNullElse(sa.getAlternateHost(host), host);
+        final Card copy = asCastFromCurrentZone(face);
+        copy.setCastFrom(host.getZone());
+        return sa.checkRestrictions(copy, player);
     }
 
     public static List<SpellAbility> getSpellAbilities(final CardCollectionView all, final Player activator) {

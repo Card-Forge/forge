@@ -792,12 +792,12 @@ public class ComputerUtil {
             typeList.remove(activate);
         }
 
-        if (typeList.size() < amount) {
-            return null;
+        if (sa.isKeyword(Keyword.STATION)) {
+            typeList = CardLists.filter(typeList, c -> c.getNetPower() > 0);
         }
 
-        if (sa.isKeyword(Keyword.STATION)) {
-            typeList.removeAll(CardLists.filter(typeList, c -> c.getNetPower() <= 0));
+        if (typeList.size() < amount) {
+            return null;
         }
 
         CardLists.sortByPowerAsc(typeList);
@@ -1187,7 +1187,6 @@ public class ComputerUtil {
             if (ai.isOpponentOf(c.getController()))
                 return c;
         }
-
         if (destroy) {
             final CardCollection indestructibles = CardLists.getKeyword(remaining, Keyword.INDESTRUCTIBLE);
             if (!indestructibles.isEmpty()) {
@@ -1197,6 +1196,7 @@ public class ComputerUtil {
 
         for (int prio = 6; prio > 0; prio--) {
             for (Card card : remaining) {
+                // TODO support checking if Captive Audience is still online
                 if (card.hasSVar("SacMe") && Integer.parseInt(card.getSVar("SacMe")) == prio) {
                     return card;
                 }
@@ -1208,7 +1208,7 @@ public class ComputerUtil {
             remaining = CardLists.filter(remaining, CardPredicates.greaterCMC(1));
         }
 
-        Card c = null;
+        Card c;
         if (CardLists.getNotType(remaining, "Creature").isEmpty()) {
             c = ComputerUtilCard.getWorstCreatureAI(remaining);
         }
@@ -3650,7 +3650,10 @@ public class ComputerUtil {
                 continue;
             }
             for (SpellAbility ab : c.getSpellAbilities()) {
-                if (ab.getApi() == null) {
+                if (!ab.isSpell()) {
+                    // only casting the card is on offer here, not activating its abilities
+                    continue;
+                } else if (ab.getApi() == null) {
                     // only API-based SAs are supported, other things may lead to a NPE (e.g. Ancestral Vision Suspend SA)
                     continue;
                 } else if (ab.getApi() == ApiType.Mana && "ManaRitual".equals(ab.getParam("AILogic"))) {
@@ -3662,7 +3665,9 @@ public class ComputerUtil {
                 // at this point, we're assuming that card will be castable from whichever zone it's in by the AI player.
                 abTest.setActivatingPlayer(ai);
                 abTest.getRestrictions().setZone(c.getZone().getZoneType());
-                if (AiPlayDecision.WillPlay == aic.canPlaySa(abTest) && ComputerUtilCost.canPayCost(abTest, ai, false)) {
+                // judging a spell can ask this again about the same spell (an ETB that casts cards from a graveyard)
+                if (protectRecursion(ab, () -> AiPlayDecision.WillPlay == aic.canPlaySa(abTest)
+                        && ComputerUtilCost.canPayCost(abTest, ai, false), false)) {
                     targets.add(c);
                 }
             }

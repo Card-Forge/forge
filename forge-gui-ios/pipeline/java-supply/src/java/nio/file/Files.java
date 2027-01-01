@@ -157,6 +157,32 @@ public final class Files {
         return target;
     }
 
+    public static long copy(InputStream in, Path target, CopyOption... options) throws IOException {
+        File dst = target.toFile();
+        boolean replace = false;
+        for (CopyOption o : options) {
+            if (o == StandardCopyOption.REPLACE_EXISTING) {
+                replace = true;
+            }
+        }
+        if (dst.exists() && !replace) {
+            throw new FileAlreadyExistsException(dst.getPath());
+        }
+        long total = 0;
+        OutputStream out = new BufferedOutputStream(new FileOutputStream(dst));
+        try {
+            byte[] buf = new byte[65536];
+            int r;
+            while ((r = in.read(buf)) > 0) {
+                out.write(buf, 0, r);
+                total += r;
+            }
+        } finally {
+            out.close();
+        }
+        return total;
+    }
+
     public static Path move(Path source, Path target, CopyOption... options) throws IOException {
         File src = source.toFile();
         File dst = target.toFile();

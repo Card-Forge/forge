@@ -290,6 +290,11 @@ public class ItemPool<T extends InventoryItem> implements Iterable<Entry<T, Inte
                 (this.items.equals(ip.items));
     }
 
+    @Override
+    public int hashCode() {
+        return items.hashCode();
+    }
+
     /**
      * Applies a predicate to this ItemPool's entries.
      *

@@ -1,5 +1,6 @@
 package forge.ai.simulation;
 
+import forge.ai.PlayerControllerAi;
 import forge.ai.ComputerUtilAbility;
 import forge.ai.ComputerUtilMana;
 import forge.game.ability.ApiType;
@@ -89,6 +90,10 @@ public final class LandfallGuard {
                     continue;
                 }
                 for (final SpellAbility sa : ComputerUtilAbility.getSpellAbilities(new CardCollection(c), ai)) {
+                    // a payoff that failed to cast is not waited for, by the land drop or by a fetch land
+                    if (ai.getController() instanceof PlayerControllerAi pc && pc.getAi().isFailedCast(sa)) {
+                        continue;
+                    }
                     if (sa.isSpell() && ComputerUtilMana.canPayManaCost(sa, ai, 0, false)) {
                         out.add(sa);
                     }

@@ -1,7 +1,5 @@
 package forge.gamemodes.net.event;
 
-import forge.gamemodes.net.server.RemoteClient;
-
 /**
  * Server tells a reconnecting client that its seat is gone — either the 300s
  * disconnect window expired, or the match was never one this user was in.
@@ -11,10 +9,6 @@ import forge.gamemodes.net.server.RemoteClient;
  */
 public final class SeatLostEvent implements NetEvent {
     private static final long serialVersionUID = 1L;
-
-    @Override
-    public void updateForClient(final RemoteClient client) {
-    }
 
     @Override
     public String toString() {

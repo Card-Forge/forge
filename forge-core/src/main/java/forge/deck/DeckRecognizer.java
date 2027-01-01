@@ -602,6 +602,7 @@ public class DeckRecognizer {
     private List<String> allowedSetCodes = null;
     private List<String> gameFormatBannedCards = null;
     private List<String> gameFormatRestrictedCards = null;
+    private List<String> gameFormatAdditionalCards = null;
     private List<DeckSection> allowedDeckSections = null;
     private boolean includeBannedAndRestricted = false;
     private DeckFormat deckFormat = null;
@@ -610,9 +611,23 @@ public class DeckRecognizer {
     public List<Token> parseCardList(String[] cardList) {
         List<Token> tokens = new ArrayList<>();
         DeckSection referenceDeckSectionInParsing = null;  // default
-        
+        // True while the current Commander section was inferred from the leading cards rather than declared by a header
+        boolean commanderSectionInferred = false;
+        // Section to recognise the next card against, when it should differ from the last section emitted
+        DeckSection pendingRecognitionSection = null;
+
         for (String line : cardList) {
-            Token token = this.recognizeLine(line, referenceDeckSectionInParsing);
+            if (StringUtils.isBlank(line)) {
+                // A blank line closes an inferred Commander section (e.g. "1 Commander", "", "1 Card", ...),
+                // so the following cards are not pulled into it just because they could also be commanders
+                if (commanderSectionInferred && referenceDeckSectionInParsing == DeckSection.Commander) {
+                    pendingRecognitionSection = DeckSection.Main;
+                    commanderSectionInferred = false;
+                }
+                continue;
+            }
+            DeckSection recognitionSection = pendingRecognitionSection != null ? pendingRecognitionSection : referenceDeckSectionInParsing;
+            Token token = this.recognizeLine(line, recognitionSection);
             if (token == null)
                 continue;
 
@@ -631,6 +646,8 @@ public class DeckRecognizer {
 
             if (token.getType() == TokenType.DECK_SECTION_NAME) {
                 referenceDeckSectionInParsing = DeckSection.valueOf(token.getText());
+                commanderSectionInferred = false;
+                pendingRecognitionSection = null;
                 tokens.add(token);
                 continue;
             }
@@ -648,8 +665,11 @@ public class DeckRecognizer {
                         tokens.add(tokens.size() - 1, sectionToken);
                     else
                         tokens.add(sectionToken);
+                    // Only the very first section of a list without headers can be an inferred Commander one
+                    commanderSectionInferred = referenceDeckSectionInParsing == null && tokenSection == DeckSection.Commander;
                     referenceDeckSectionInParsing = tokenSection;
                 }
+                pendingRecognitionSection = null;
                 tokens.add(token);
                 continue;
             }
@@ -825,7 +845,7 @@ public class DeckRecognizer {
                                        final boolean cardRequestHasSetCode) {
         // Note: Always Check Allowed Set First to avoid accidentally importing invalid cards
         // e.g. Banned Cards from not-allowed sets!
-        if (IsIllegalInFormat(edition.getCode()))
+        if (IsIllegalInFormat(pc, edition.getCode()))
             // Mark as illegal card
             return Token.NotAllowedCard(pc, cardCount, cardRequestHasSetCode);
 
@@ -902,8 +922,10 @@ public class DeckRecognizer {
                 (this.gameFormatRestrictedCards.contains(pc.getName()) && cardCount > 1));
     }
 
-    private boolean IsIllegalInFormat(String setCode) {
-        return this.allowedSetCodes != null && !this.allowedSetCodes.contains(setCode);
+    private boolean IsIllegalInFormat(PaperCard pc, String setCode) {
+        return this.allowedSetCodes != null && !this.allowedSetCodes.contains(setCode) &&
+                (this.gameFormatAdditionalCards == null || !this.gameFormatAdditionalCards.contains(pc.getName())) &&
+                !StaticData.instance().getCommonCards().wasPrintedInSets(this.allowedSetCodes).test(pc);
     }
 
     private boolean isNotCompliantWithReleaseDateRestrictions(CardEdition edition){
@@ -1161,7 +1183,8 @@ public class DeckRecognizer {
     }
 
     public void setGameFormatConstraint(List<String> allowedSetCodes,
-                                        List<String> bannedCards, List<String> restrictedCards){
+                                        List<String> bannedCards, List<String> restrictedCards,
+                                        List<String> additionalCards){
         if (allowedSetCodes != null && !allowedSetCodes.isEmpty())
             this.allowedSetCodes = allowedSetCodes;
         else
@@ -1177,6 +1200,10 @@ public class DeckRecognizer {
         else
             this.gameFormatRestrictedCards = null;
 
+        if (additionalCards != null && !additionalCards.isEmpty())
+            this.gameFormatAdditionalCards = additionalCards;
+        else
+            this.gameFormatAdditionalCards = null;
     }
 
     public void setDeckFormatConstraint(DeckFormat deckFormat0){

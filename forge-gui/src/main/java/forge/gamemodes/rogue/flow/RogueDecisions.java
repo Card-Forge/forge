@@ -148,6 +148,8 @@ public interface RogueDecisions extends CardRewardHelper.RewardDialog {
     /** The client decides whether to show it, and marks it seen. */
     void showTutorial(RogueTutorial tutorial);
 
+    void setRunLoading(boolean loading);
+
     /** Returns once the match has started. It is the last thing a flow does. */
     void startMatch(RogueMatch match) throws Exception;
     void mapChanged(RogueRun run);

@@ -557,7 +557,7 @@ public class Player extends GameEntity implements Comparable<Player> {
         view.updateLife(this);
         shareLifeWithTeam();
         if (manaBurn) {
-            game.fireEvent(new GameEventManaBurn(PlayerView.get(this), true, toLose));
+            game.fireEvent(new GameEventManaBurn(PlayerView.get(this), toLose));
         } else {
             game.fireEvent(new GameEventPlayerLivesChanged(this, oldLife, life));
         }
@@ -3433,6 +3433,9 @@ public class Player extends GameEntity implements Comparable<Player> {
 
         String trigger = "Mode$ PlanarDice | Result$ Planeswalk | TriggerZones$ Command | ValidPlayer$ You | Secondary$ True | " +
                 "TriggerDescription$ Whenever you roll the Planeswalker symbol on the planar die, planeswalk.";
+        if (game.getRules().getGameType() == GameType.RogueCommander) {
+            trigger += " | Static$ True";
+        }
         String rolledWalk = "DB$ Planeswalk | Cause$ PlanarDie";
         Trigger planesWalkTrigger = TriggerHandler.parseTrigger(trigger, eff, true);
         planesWalkTrigger.setOverridingAbility(AbilityFactory.getAbility(rolledWalk, eff));

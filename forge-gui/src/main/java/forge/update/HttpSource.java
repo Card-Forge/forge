@@ -1,5 +1,6 @@
 package forge.update;
 
+import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
@@ -27,6 +28,9 @@ public final class HttpSource implements RemoteSource {
     @Override
     public InputStream open(String name) throws IOException {
         HttpURLConnection conn = connect(name);
+        if (conn.getResponseCode() == HttpURLConnection.HTTP_NOT_FOUND) {
+            throw new FileNotFoundException("HTTP 404 for " + name);
+        }
         if (conn.getResponseCode() != HttpURLConnection.HTTP_OK) {
             throw new IOException("HTTP " + conn.getResponseCode() + " for " + name);
         }

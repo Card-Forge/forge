@@ -503,6 +503,9 @@ public class PlayerControllerAi extends PlayerController {
         if (wrapper.isMandatory()) {
             return true;
         }
+        if (RunawayLoop.triggerExceeded(player, sa)) {
+            return false; // an optional trigger that keeps causing itself (two Enduring Scalelords) has to stop somewhere
+        }
         // Store/replace target choices more properly to get this SA cleared.
         TargetChoices tc = null;
         TargetChoices subtc = null;
@@ -533,6 +536,9 @@ public class PlayerControllerAi extends PlayerController {
             sub.setTargets(subtc);
         }
 
+        if (ret) {
+            RunawayLoop.noteTrigger(player, sa);
+        }
         return ret;
     }
 
@@ -868,13 +874,13 @@ public class PlayerControllerAi extends PlayerController {
     }
 
     @Override
-    public List<Integer> chooseDiceToReroll(List<Integer> rolls) {
+    public List<RollDiceEffect.DieRollResult> chooseDiceToReroll(List<RollDiceEffect.DieRollResult> rolls, int min, int max) {
         //TODO create AI logic for this
-        return new ArrayList<>();
+        return Aggregates.random(rolls, min);
     }
 
     @Override
-    public Integer chooseRollToModify(List<Integer> rolls) {
+    public RollDiceEffect.DieRollResult chooseRollToModify(List<RollDiceEffect.DieRollResult> rolls) {
         //TODO create AI logic for this
         return Aggregates.random(rolls);
     }
@@ -889,6 +895,11 @@ public class PlayerControllerAi extends PlayerController {
     public String chooseRollSwapValue(List<String> swapChoices, Integer currentResult, int power, int toughness) {
         //TODO create AI logic for this
         return Aggregates.random(swapChoices);
+    }
+
+    @Override
+    public StaticAbility chooseAbilityToModifyWith(List<StaticAbility> abilities, String message) {
+        return null;
     }
 
     /** Momir Basic and MoJhoSto: every deck is basic lands, the avatar in the command zone is the whole game. */
@@ -2119,13 +2130,11 @@ public class PlayerControllerAi extends PlayerController {
 
     @Override
     public List<Card> chooseCardsForSplice(SpellAbility sa, List<Card> cards) {
-        // sort from best to worst
         CardLists.sortByCmcDesc(cards);
 
         List<Card> result = Lists.newArrayList();
 
         SpellAbility oldSA = sa;
-        // TODO maybe add some more Logic into it
         for (final Card c : cards) {
             final SpellAbility first = c.getFirstSpellAbility();
             if (first != null && "ManaRitual".equals(first.getParam("AILogic"))) {
@@ -2138,7 +2147,7 @@ public class PlayerControllerAi extends PlayerController {
             // first with one red source and was left unable to pay, and the spell was lost
             newSA.setActivatingPlayer(player);
             if (ComputerUtilCost.canPayCost(newSA, player, false)
-                    && AiPlayDecision.WillPlay == getAi().canPlayFromEffectAI((Spell) newSA, false, false)) {
+                    && AiPlayDecision.WillPlay == getAi().canPlayFromEffectAI((Spell) newSA, false, true)) {
                 oldSA = newSA;
                 result.add(c);
             }

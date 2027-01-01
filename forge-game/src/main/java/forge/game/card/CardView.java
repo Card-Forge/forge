@@ -512,7 +512,7 @@ public class CardView extends GameEntityView {
     }
 
     public int getIntensity() {
-        return get (TrackableProperty.Intensity);
+        return get(TrackableProperty.Intensity);
     }
     void updateIntensity(Card c) {
         set(TrackableProperty.Intensity, c.getIntensity(true));
@@ -1097,6 +1097,7 @@ public class CardView extends GameEntityView {
         currentState.getView().setOriginalColors(c); //set original Colors
 
         currentStateView.updateAttractionLights(currentState);
+        currentStateView.updateSoundEffect(c);
         currentStateView.updateHasPrintedPT((currentStateView.isVehicle() || currentStateView.isSpaceCraft()) && currentState.hasPrintedPT());
         currentStateView.updateStationLevels(currentState);
 
@@ -1302,6 +1303,13 @@ public class CardView extends GameEntityView {
             set(TrackableProperty.OracleName, name);
         }
 
+        public String getSoundEffect() {
+            return get(TrackableProperty.SoundEffect);
+        }
+        void updateSoundEffect(Card c) {
+            set(TrackableProperty.SoundEffect, c.getSVar("SoundEffect"));
+        }
+
         public ColorSet getColors() {
             return get(TrackableProperty.Colors);
         }
@@ -1418,10 +1426,13 @@ public class CardView extends GameEntityView {
             } else {
                 num = c.getNetPower();
             }
+            int base = c.getBasePower();
             if (c.getCurrentState().getView() != this && c.getAlternateState() != null) {
                 num = num - c.getBasePower() + c.getAlternateState().getBasePower();
+                base = c.getAlternateState().getBasePower();
             }
             set(TrackableProperty.Power, num);
+            set(TrackableProperty.BasePower, base);
             // isLethalDamageByPower() cards use power. so this needs update too for VAssignCombatDamage dialog -> auto
             CardView.this.updateLethalDamage(c);
         }
@@ -1432,6 +1443,7 @@ public class CardView extends GameEntityView {
                 return;
             }
             set(TrackableProperty.Power, c.getBasePower());
+            set(TrackableProperty.BasePower, c.getBasePower());
         }
 
         public int getToughness() {
@@ -1445,10 +1457,13 @@ public class CardView extends GameEntityView {
             } else {
                 num = c.getNetToughness();
             }
+            int base = c.getBaseToughness();
             if (c.getCurrentState().getView() != this && c.getAlternateState() != null) {
                 num = num - c.getBaseToughness() + c.getAlternateState().getBaseToughness();
+                base = c.getAlternateState().getBaseToughness();
             }
             set(TrackableProperty.Toughness, num);
+            set(TrackableProperty.BaseToughness, base);
             CardView.this.updateLethalDamage(c);
         }
         void updateToughness(CardState c) {
@@ -1458,6 +1473,7 @@ public class CardView extends GameEntityView {
                 return;
             }
             set(TrackableProperty.Toughness, c.getBaseToughness());
+            set(TrackableProperty.BaseToughness, c.getBaseToughness());
         }
 
         public String getLoyalty() {
@@ -1670,8 +1686,7 @@ public class CardView extends GameEntityView {
             //update Trackable Mana Color for BG Colors
             updateManaColorBG(state);
 
-            set(TrackableProperty.HasDivideDamage, c.hasKeyword("You may assign CARDNAME's combat damage divided as " +
-                    "you choose among defending player and/or any number of creatures they control."));
+            set(TrackableProperty.HasDivideDamage, c.hasDivideCombatDamage());
         }
         void updateManaColorBG(CardState state) {
             final ManaScan scan = new ManaScan();

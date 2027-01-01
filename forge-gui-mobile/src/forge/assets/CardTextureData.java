@@ -11,15 +11,20 @@ import com.badlogic.gdx.graphics.Pixmap.Format;
 import com.badlogic.gdx.graphics.TextureData;
 import com.badlogic.gdx.utils.GdxRuntimeException;
 
+import org.apache.commons.lang3.StringUtils;
+
+import forge.Forge;
+import forge.util.ImageUtil;
+
 /**
- * TextureData for selected card images (iOS downloaded images and Android card art), supplied to the AssetManager via
- * {@link com.badlogic.gdx.assets.loaders.TextureLoader.TextureParameter#textureData}. The stock
+ * TextureData for card images and for WebP images on every platform,
+ * supplied to the AssetManager via {@link com.badlogic.gdx.assets.loaders.TextureLoader.TextureParameter#textureData}. The stock
  * TextureLoader honours a preset textureData and ignores the resolved FileHandle, so the AssetManager
  * owns the whole lifecycle (load/get/unload/dispose/context-loss reload) while the actual decode stays
  * a plain java.io byte read — iOS can't reliably load a libGDX FileHandle from Documents, but reading
- * bytes directly is proven. Downscales to at most {@link #MAX_CARD_TEX_DIM}px on the longest side since
- * the battlefield draws thumbnails. Re-preparable (mirrors FileTextureData) so getpixelColor's
- * prepare/consumePixmap border sampling and GL context-loss reload both re-decode from disk.
+ * bytes directly is proven. WebP images are decoded by the platform, straight into the pixmap. iOS downloaded
+ * images and Android card art are downscaled to at most {@link #MAX_CARD_TEX_DIM}px on the longest side since the battlefield draws thumbnails. Re-preparable (mirrors FileTextureData) so GL context-loss
+ * reload re-decodes from disk. The border colour is sampled while decoding, so ImageCache doesn't decode again.
  */
 final class CardTextureData implements TextureData {
     private static final int MAX_CARD_TEX_DIM = 512;
@@ -27,37 +32,31 @@ final class CardTextureData implements TextureData {
     private static final int SHARPEN_NOISE_THRESHOLD = 2;
 
     private final String path;
-    private final boolean useRgb565;
-    private final boolean preserveOriginalQuality;
+    // a mipmap min filter samples black from a texture uploaded without mipmaps
+    private final boolean useMipMaps;
+    private final boolean downscale;
+    private final boolean rgb565IfOpaque;
     private final boolean sharpenDownscaled;
-    private int cachedBorderSampleColor;
-    private boolean hasCachedBorderSampleColor;
+    private volatile String borderColor;
     private int width, height;
     private Format format = Format.RGBA8888; // real format set in prepare(); safe default pre-prepare
     private Pixmap pixmap;
     private boolean prepared;
 
-    CardTextureData(String path) {
-        this(path, false, false, false);
-    }
-
-    CardTextureData(String path, boolean useRgb565) {
-        this(path, useRgb565, false, false);
-    }
-
-    CardTextureData(String path, boolean useRgb565, boolean preserveOriginalQuality) {
-        this(path, useRgb565, preserveOriginalQuality, false);
-    }
-
-    CardTextureData(String path, boolean useRgb565, boolean preserveOriginalQuality, boolean sharpenDownscaled) {
+    CardTextureData(String path, boolean useMipMaps, boolean downscale, boolean rgb565IfOpaque, boolean sharpenDownscaled) {
         this.path = path;
-        this.useRgb565 = useRgb565;
-        this.preserveOriginalQuality = preserveOriginalQuality;
+        this.useMipMaps = useMipMaps;
+        this.downscale = downscale;
+        this.rgb565IfOpaque = rgb565IfOpaque;
         this.sharpenDownscaled = sharpenDownscaled;
     }
 
     String getPath() {
         return path;
+    }
+
+    String getBorderColor() {
+        return borderColor;
     }
 
     @Override
@@ -74,43 +73,15 @@ final class CardTextureData implements TextureData {
     public void prepare() {
         if (prepared)
             throw new GdxRuntimeException("Already prepared");
-        Pixmap p = downscale(GreyscaleTextureLoader.toRgb(decodeFromDisk(path), path),
-                useRgb565, preserveOriginalQuality, sharpenDownscaled);
+        Pixmap p = GreyscaleTextureLoader.toRgb(decodeFromDisk(path), path);
+        if (downscale)
+            p = downscale(p, rgb565IfOpaque && isOpaque(path), sharpenDownscaled);
+        borderColor = ImageCache.sampleBorderColor(p, path);
         pixmap = p;
         width = p.getWidth();
         height = p.getHeight();
         format = p.getFormat();
-        cacheBorderSampleColor(p);
         prepared = true;
-    }
-
-    /**
-     * Returns whether prepare() has already captured the border-color pixel from the
-     * final texture pixmap. ImageCache uses this after upload instead of decoding and
-     * processing the same source image a second time.
-     */
-    boolean hasCachedBorderSampleColor() {
-        return hasCachedBorderSampleColor;
-    }
-
-    int getCachedBorderSampleColor() {
-        return cachedBorderSampleColor;
-    }
-
-    private void cacheBorderSampleColor(Pixmap source) {
-        int sampleX = 1;
-        int sampleY = 1;
-        // Keep this coordinate calculation in sync with ImageCache.croppedBorderImage().
-        if (path.contains(".fullborder.") || path.contains("tokens")) {
-            int regionWidth = Math.round(source.getWidth() * 0.96f);
-            int regionHeight = Math.round(source.getHeight() * 0.96f);
-            int regionX = Math.round((source.getWidth() - regionWidth) / 2f);
-            int regionY = Math.round((source.getHeight() - regionHeight) / 2f) - 2;
-            sampleX += regionX;
-            sampleY += regionY;
-        }
-        cachedBorderSampleColor = source.getPixel(sampleX, sampleY);
-        hasCachedBorderSampleColor = true;
     }
 
     @Override
@@ -118,7 +89,7 @@ final class CardTextureData implements TextureData {
         if (!prepared)
             throw new GdxRuntimeException("Call prepare() before consumePixmap()");
         // mirror FileTextureData: hand off the pixmap and un-prepare so the data can be re-prepared
-        // (getpixelColor border sampling, GL context-loss reload)
+        // (GL context-loss reload)
         prepared = false;
         Pixmap p = pixmap;
         pixmap = null;
@@ -147,7 +118,7 @@ final class CardTextureData implements TextureData {
 
     @Override
     public boolean useMipMaps() {
-        return false;
+        return useMipMaps;
     }
 
     @Override
@@ -163,6 +134,8 @@ final class CardTextureData implements TextureData {
     // Proven iOS read: java.io bytes, not a libGDX FileHandle.
     private static Pixmap decodeFromDisk(String path) {
         File f = new File(path);
+        if (ImageUtil.isWebp(f))
+            return decodeWebp(f);
         byte[] bytes = new byte[(int) f.length()];
         FileInputStream fis = null;
         try {
@@ -180,14 +153,29 @@ final class CardTextureData implements TextureData {
         return new Pixmap(bytes, 0, bytes.length);
     }
 
-    // Cap the longest side at MAX_CARD_TEX_DIM. Android JPEG card art is also converted to RGB565
+    private static Pixmap decodeWebp(File f) {
+        Pixmap[] pixmap = new Pixmap[1];
+        try {
+            // a duplicate, so the platform's writes don't move the position GL uploads from
+            Forge.getDeviceAdapter().decodeWebp(f, (w, h) -> (pixmap[0] = new Pixmap(w, h, Format.RGBA8888)).getPixels().duplicate());
+        } catch (IOException | RuntimeException e) {
+            if (pixmap[0] != null)
+                pixmap[0].dispose();
+            throw new GdxRuntimeException("Failed decoding card image: " + f, e);
+        }
+        return pixmap[0];
+    }
+
+    // JPEG and simple lossy WebP have no alpha channel, so RGB565 loses nothing they hold
+    private static boolean isOpaque(String path) {
+        return StringUtils.endsWithIgnoreCase(path, ".jpg") || StringUtils.endsWithIgnoreCase(path, ".jpeg")
+                || ImageUtil.isOpaqueWebp(new File(path));
+    }
+
+    // Cap the longest side at MAX_CARD_TEX_DIM. Opaque Android card art is also converted to RGB565
     // when it is already within the size limit; PNG/alpha-capable art keeps its original alpha.
-    // Original-quality mode bypasses both transformations.
     // Any failure falls back to the decoded source so a format conversion cannot prevent card display.
-    private static Pixmap downscale(Pixmap src, boolean useRgb565, boolean preserveOriginalQuality,
-                                    boolean sharpenDownscaled) {
-        if (preserveOriginalQuality)
-            return src;
+    private static Pixmap downscale(Pixmap src, boolean useRgb565, boolean sharpenDownscaled) {
         Pixmap dst = null;
         try {
             int w = src.getWidth();

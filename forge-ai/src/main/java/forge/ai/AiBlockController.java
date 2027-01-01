@@ -133,12 +133,19 @@ public class AiBlockController {
         final FCollectionView<GameEntity> defenders = combat.getDefenders();
         final List<Card> attackingCmd = ComputerUtilCombat.getLifeThreateningCommanders(ai, combat);
 
+        Comparator<Card> poisonThreat = Comparator.comparing(c -> {
+            int dmg = c.getNetCombatDamage();
+            int poisonLethal = ai.getGame().getRules().getPoisonCountersToLose() - ai.getPoisonCounters();
+            return dmg > 0 && poisonLethal > 0 && c.hasKeyword(Keyword.INFECT) && poisonLethal - dmg < 2;
+        });
+
         // If I don't have any planeswalkers then sorting doesn't really matter
         if (defenders.size() == 1 || !attackingCmd.isEmpty()) {
-            final CardCollection attackers = combat.getAttackersOf(defenders.get(0));
+            final CardCollection attackers = ComputerUtilCombat.attackersOfTeam(ai, combat);
             // Begin with the attackers that pose the biggest threat
             ComputerUtilCard.sortByEvaluateCreature(attackers);
             CardLists.sortByPowerDesc(attackers);
+            attackers.sort(poisonThreat.reversed());
             //move cards like Phage the Untouchable to the front
             attackers.sort((o1, o2) -> {
                 if (o1.hasSVar("MustBeBlocked") && !o2.hasSVar("MustBeBlocked")) {
@@ -179,6 +186,7 @@ public class AiBlockController {
 
         if (!sortedAttackers.isEmpty() && !firstAttacker.isEmpty() && ComputerUtilCombat.lifeInDanger(ai, combat)) {
             // add creatures attacking the Player to the front of the list
+            firstAttacker.sort(poisonThreat.reversed());
             sortedAttackers.addAll(0, firstAttacker);
         } else {
             sortedAttackers.addAll(firstAttacker);
@@ -774,14 +782,14 @@ public class AiBlockController {
 
             // See if there's a Banding blocker that can tank the damage
             for (final Card blocker : chumpBlockers) {
-                if (blocker.hasKeyword(Keyword.BANDING) || blocker.hasKeyword(Keyword.BANDSWITH)) {
-                    if (ComputerUtilCombat.getAttack(attacker) > ComputerUtilCombat.totalShieldDamage(attacker, combat.getBlockers(attacker))
-                            && ComputerUtilCombat.shieldDamage(attacker, blocker) > 0
-                            && CombatUtil.canBlock(attacker, blocker, combat) && ComputerUtilCombat.lifeInDanger(ai, combat)) {
-                        combat.addBlocker(attacker, blocker);
-                        needsMoreChumpBlockers = false;
-                        break;
-                    }
+                if ((blocker.hasKeyword(Keyword.BANDING) || blocker.hasKeyword(Keyword.BANDSWITH)) &&
+                        ComputerUtilCombat.getAttack(attacker) > ComputerUtilCombat.totalShieldDamage(attacker, combat.getBlockers(attacker))
+                        && ComputerUtilCombat.shieldDamage(attacker, blocker) > 0
+                        && CombatUtil.canBlock(attacker, blocker, combat) && ComputerUtilCombat.lifeInDanger(ai, combat)) {
+                    combat.addBlocker(attacker, blocker);
+                    needsMoreChumpBlockers = false;
+                    break;
+
                 }
             }
 

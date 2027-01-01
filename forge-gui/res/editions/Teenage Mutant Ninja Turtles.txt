@@ -7,6 +7,7 @@ ScryfallCode=TMT
 DoublePick=WhenPodSizeIs4
 RecommendedPodSize=4
 #https://mtgscribe.com/2026/02/17/teenage-mutant-ninja-turtles-play-booster-fact-sheet/
+BoosterCovers=3
 BoosterSlots=Common,Common-SourceMaterial,Common-Scene,Uncommon,LegendaryTurtle,RareMythic,Land,Wildcard,WildcardFoil
 Booster=5 Common, 1 Common-SourceMaterial, 1 Common-Scene, 2 Uncommon, 1 LegendaryTurtle, 1 RareMythic, 1 Wildcard, 1 WildcardFoil+, 1 Land
 Prerelease=6 Boosters, 1 RareMythic+

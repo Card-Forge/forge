@@ -1053,11 +1053,11 @@
     "spriteAtlas":"maps/tileset/buildings.atlas",
     "sprite":"BoosterShop",
     "rewards": [
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/COM - Counterpunch.dck", "cost": 12000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/COM - Devour for Power.dck", "cost": 12000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/COM - Heavenly Inferno.dck", "cost": 12000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/COM - Mirror Mastery.dck", "cost": 12000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/COM - Political Puppets.dck", "cost": 12000 },
+      {"type": "deck", "commanderPrecon": "Counterpunch [COM] [2011]", "cost": 12000 },
+      {"type": "deck", "commanderPrecon": "Devour for Power [COM] [2011]", "cost": 12000 },
+      {"type": "deck", "commanderPrecon": "Heavenly Inferno [COM] [2011]", "cost": 12000 },
+      {"type": "deck", "commanderPrecon": "Mirror Mastery [COM] [2011]", "cost": 12000 },
+      {"type": "deck", "commanderPrecon": "Political Puppets [COM] [2011]", "cost": 12000 },
       {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/TD0 - Deathdancer Xira.dck", "cost": 9000 },
       {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/TD0 - Enchantress Rubinia.dck", "cost": 9000 }
     ]
@@ -1068,11 +1068,11 @@
     "spriteAtlas":"maps/tileset/buildings.atlas",
     "sprite":"BoosterShop",
     "rewards": [
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/C13 - Eternal Bargain.dck", "cost": 15000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/C13 - Evasive Maneuvers.dck", "cost": 15000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/C13 - Mind Seize.dck", "cost": 15000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/C13 - Nature of the Beast.dck", "cost": 15000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/C13 - Power Hungry.dck", "cost": 15000 }
+      {"type": "deck", "commanderPrecon": "Eternal Bargain [C13] [2013]", "cost": 15000 },
+      {"type": "deck", "commanderPrecon": "Evasive Maneuvers [C13] [2013]", "cost": 15000 },
+      {"type": "deck", "commanderPrecon": "Mind Seize [C13] [2013]", "cost": 15000 },
+      {"type": "deck", "commanderPrecon": "Nature of the Beast [C13] [2013]", "cost": 15000 },
+      {"type": "deck", "commanderPrecon": "Power Hungry [C13] [2013]", "cost": 15000 }
     ]
   },
   {
@@ -1081,11 +1081,11 @@
     "spriteAtlas":"maps/tileset/buildings.atlas",
     "sprite":"BoosterShop",
     "rewards": [
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/C14 - Built from Scratch.dck", "cost": 16000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/C14 - Forged in Stone.dck", "cost": 16000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/C14 - Guided by Nature.dck", "cost": 16000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/C14 - Peer Through Time.dck", "cost": 26000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/C14 - Sworn to Darkness.dck", "cost": 16000 }
+      {"type": "deck", "commanderPrecon": "Built from Scratch [C14] [2014]", "cost": 16000 },
+      {"type": "deck", "commanderPrecon": "Forged in Stone [C14] [2014]", "cost": 16000 },
+      {"type": "deck", "commanderPrecon": "Guided by Nature [C14] [2014]", "cost": 16000 },
+      {"type": "deck", "commanderPrecon": "Peer Through Time [C14] [2014]", "cost": 26000 },
+      {"type": "deck", "commanderPrecon": "Sworn to Darkness [C14] [2014]", "cost": 16000 }
     ]
   },
   {
@@ -1094,11 +1094,11 @@
     "spriteAtlas":"maps/tileset/buildings.atlas",
     "sprite":"BoosterShop",
     "rewards": [
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/C15 - Call the Spirits.dck", "cost": 16000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/C15 - Plunder the Graves.dck", "cost": 16000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/C15 - Seize Control.dck", "cost": 16000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/C15 - Swell the Host.dck", "cost": 16000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/C15 - Wade into Battle.dck", "cost": 16000 }
+      {"type": "deck", "commanderPrecon": "Call the Spirits [C15] [2015]", "cost": 16000 },
+      {"type": "deck", "commanderPrecon": "Plunder the Graves [C15] [2015]", "cost": 16000 },
+      {"type": "deck", "commanderPrecon": "Seize Control [C15] [2015]", "cost": 16000 },
+      {"type": "deck", "commanderPrecon": "Swell the Host [C15] [2015]", "cost": 16000 },
+      {"type": "deck", "commanderPrecon": "Wade into Battle [C15] [2015]", "cost": 16000 }
     ]
   },
   {
@@ -1107,11 +1107,11 @@
     "spriteAtlas":"maps/tileset/buildings.atlas",
     "sprite":"BoosterShop",
     "rewards": [
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/C16 - Breed Lethality.dck", "cost": 18000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/C16 - Entropic Uprising.dck", "cost": 18000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/C16 - Invent Superiority.dck", "cost": 18000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/C16 - Open Hostility.dck", "cost": 18000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/C16 - Stalwart Unity.dck", "cost": 18000 }
+      {"type": "deck", "commanderPrecon": "Breed Lethality [C16] [2016]", "cost": 18000 },
+      {"type": "deck", "commanderPrecon": "Entropic Uprising [C16] [2016]", "cost": 18000 },
+      {"type": "deck", "commanderPrecon": "Invent Superiority [C16] [2016]", "cost": 18000 },
+      {"type": "deck", "commanderPrecon": "Open Hostility [C16] [2016]", "cost": 18000 },
+      {"type": "deck", "commanderPrecon": "Stalwart Unity [C16] [2016]", "cost": 18000 }
     ]
   },
   {
@@ -1120,14 +1120,14 @@
     "spriteAtlas":"maps/tileset/buildings.atlas",
     "sprite":"BoosterShop",
     "rewards": [
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/C17 - Arcane Wizardry.dck", "cost": 18000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/C17 - Draconic Domination.dck", "cost": 18000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/C17 - Feline Ferocity.dck", "cost": 18000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/C17 - Vampiric Bloodlust.dck", "cost": 18000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/C18 - Adaptive Enchantment.dck", "cost": 16000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/C18 - Exquisite Invention.dck", "cost": 16000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/C18 - Nature's Vengeance.dck", "cost": 16000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/C18 - Subjective Reality.dck", "cost": 16000 }
+      {"type": "deck", "commanderPrecon": "Arcane Wizardry [C17] [2017]", "cost": 18000 },
+      {"type": "deck", "commanderPrecon": "Draconic Domination [C17] [2017]", "cost": 18000 },
+      {"type": "deck", "commanderPrecon": "Feline Ferocity [C17] [2017]", "cost": 18000 },
+      {"type": "deck", "commanderPrecon": "Vampiric Bloodlust [C17] [2017]", "cost": 18000 },
+      {"type": "deck", "commanderPrecon": "Adaptive Enchantment [C18] [2018]", "cost": 16000 },
+      {"type": "deck", "commanderPrecon": "Exquisite Invention [C18] [2018]", "cost": 16000 },
+      {"type": "deck", "commanderPrecon": "Nature's Vengeance [C18] [2018]", "cost": 16000 },
+      {"type": "deck", "commanderPrecon": "Subjective Reality [C18] [2018]", "cost": 16000 }
     ]
   },
   {
@@ -1136,14 +1136,14 @@
     "spriteAtlas":"maps/tileset/buildings.atlas",
     "sprite":"BoosterShop",
     "rewards": [
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/C19 - Faceless Menace.dck", "cost": 18000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/C19 - Merciless Rage.dck", "cost": 18000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/C19 - Mystic Intellect.dck", "cost": 23000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/C19 - Primal Genesis.dck", "cost": 18000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/ZNC - Land's Wrath.dck", "cost": 13000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/ZNC - Sneak Attack.dck", "cost": 13000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/KHC - Elven Empire.dck", "cost": 13000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/KHC - Phantom Premonition.dck", "cost": 13000 }
+      {"type": "deck", "commanderPrecon": "Faceless Menace [C19] [2019]", "cost": 18000 },
+      {"type": "deck", "commanderPrecon": "Merciless Rage [C19] [2019]", "cost": 18000 },
+      {"type": "deck", "commanderPrecon": "Mystic Intellect [C19] [2019]", "cost": 23000 },
+      {"type": "deck", "commanderPrecon": "Primal Genesis [C19] [2019]", "cost": 18000 },
+      {"type": "deck", "commanderPrecon": "Land's Wrath [ZNC] [2020]", "cost": 13000 },
+      {"type": "deck", "commanderPrecon": "Sneak Attack [ZNC] [2020]", "cost": 13000 },
+      {"type": "deck", "commanderPrecon": "Elven Empire [KHC] [2021]", "cost": 13000 },
+      {"type": "deck", "commanderPrecon": "Phantom Premonition [KHC] [2021]", "cost": 13000 }
     ]
   },
   {
@@ -1152,13 +1152,13 @@
     "spriteAtlas":"maps/tileset/buildings.atlas",
     "sprite":"BoosterShop",
     "rewards": [
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/C20 - Arcane Maelstrom.dck", "cost": 28000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/C20 - Enhanced Evolution.dck", "cost": 28000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/C20 - Ruthless Regiment.dck", "cost": 28000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/C20 - Symbiotic Swarm.dck", "cost": 23000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/C20 - Timeless Wisdom.dck", "cost": 28000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/CMR - Arm for Battle.dck", "cost": 18000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/CMR - Reap the Tides.dck", "cost": 13000 }
+      {"type": "deck", "commanderPrecon": "Arcane Maelstrom [C20] [2020]", "cost": 28000 },
+      {"type": "deck", "commanderPrecon": "Enhanced Evolution [C20] [2020]", "cost": 28000 },
+      {"type": "deck", "commanderPrecon": "Ruthless Regiment [C20] [2020]", "cost": 28000 },
+      {"type": "deck", "commanderPrecon": "Symbiotic Swarm [C20] [2020]", "cost": 23000 },
+      {"type": "deck", "commanderPrecon": "Timeless Wisdom [C20] [2020]", "cost": 28000 },
+      {"type": "deck", "commanderPrecon": "Arm for Battle [CMR] [2020]", "cost": 18000 },
+      {"type": "deck", "commanderPrecon": "Reap the Tides [CMR] [2020]", "cost": 13000 }
     ]
   },
   {
@@ -1167,11 +1167,11 @@
     "spriteAtlas":"maps/tileset/buildings.atlas",
     "sprite":"BoosterShop",
     "rewards": [
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/C21 - Lorehold Legacies.dck", "cost": 18000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/C21 - Prismari Performance.dck", "cost": 18000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/C21 - Quantum Quandrix.dck", "cost": 18000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/C21 - Silverquill Statement.dck", "cost": 18000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/C21 - Witherbloom Witchcraft.dck", "cost": 18000 }
+      {"type": "deck", "commanderPrecon": "Lorehold Legacies [C21] [2021]", "cost": 18000 },
+      {"type": "deck", "commanderPrecon": "Prismari Performance [C21] [2021]", "cost": 18000 },
+      {"type": "deck", "commanderPrecon": "Quantum Quandrix [C21] [2021]", "cost": 18000 },
+      {"type": "deck", "commanderPrecon": "Silverquill Statement [C21] [2021]", "cost": 18000 },
+      {"type": "deck", "commanderPrecon": "Witherbloom Witchcraft [C21] [2021]", "cost": 18000 }
     ]
   },
   {
@@ -1180,12 +1180,12 @@
     "spriteAtlas":"maps/tileset/buildings.atlas",
     "sprite":"BoosterShop",
     "rewards": [
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/MIC - Coven Counters.dck", "cost": 18000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/MIC - Undead Unleashed.dck", "cost": 18000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/VOC - Spirit Squadron.dck", "cost": 18000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/VOC - Vampiric Bloodline.dck", "cost": 18000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/NEC - Buckle Up.dck", "cost": 18000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/NEC - Upgrades Unleashed.dck", "cost": 18000 }
+      {"type": "deck", "commanderPrecon": "Coven Counters [MIC] [2021]", "cost": 18000 },
+      {"type": "deck", "commanderPrecon": "Undead Unleashed [MIC] [2021]", "cost": 18000 },
+      {"type": "deck", "commanderPrecon": "Spirit Squadron [VOC] [2021]", "cost": 18000 },
+      {"type": "deck", "commanderPrecon": "Vampiric Bloodline [VOC] [2021]", "cost": 18000 },
+      {"type": "deck", "commanderPrecon": "Buckle Up [NEC] [2022]", "cost": 18000 },
+      {"type": "deck", "commanderPrecon": "Upgrades Unleashed [NEC] [2022]", "cost": 18000 }
     ]
   },
   {
@@ -1194,13 +1194,13 @@
     "spriteAtlas":"maps/tileset/buildings.atlas",
     "sprite":"BoosterShop",
     "rewards": [
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/NCC - Bedecked Brokers.dck", "cost": 20000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/NCC - Cabaretti Cacophony.dck", "cost": 20000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/NCC - Maestros Massacre.dck", "cost": 20000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/NCC - Obscura Operation.dck", "cost": 20000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/NCC - Riveteer Rampage.dck", "cost": 20000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/BRC - Mishra's Burnished Banner.dck", "cost": 20000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/BRC - Urza's Iron Alliance.dck", "cost": 20000 }
+      {"type": "deck", "commanderPrecon": "Bedecked Brokers [NCC] [2022]", "cost": 20000 },
+      {"type": "deck", "commanderPrecon": "Cabaretti Cacophony [NCC] [2022]", "cost": 20000 },
+      {"type": "deck", "commanderPrecon": "Maestros Massacre [NCC] [2022]", "cost": 20000 },
+      {"type": "deck", "commanderPrecon": "Obscura Operation [NCC] [2022]", "cost": 20000 },
+      {"type": "deck", "commanderPrecon": "Riveteer Rampage [NCC] [2022]", "cost": 20000 },
+      {"type": "deck", "commanderPrecon": "Mishra's Burnished Banner [BRC] [2022]", "cost": 20000 },
+      {"type": "deck", "commanderPrecon": "Urza's Iron Alliance [BRC] [2022]", "cost": 20000 }
     ]
   },
   {
@@ -1209,13 +1209,13 @@
     "spriteAtlas":"maps/tileset/buildings.atlas",
     "sprite":"BoosterShop",
     "rewards": [
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/SCD - Chaos Incarnate.dck", "cost": 16000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/SCD - Draconic Destruction.dck", "cost": 16000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/SCD - First Flight.dck", "cost": 16000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/SCD - Grave Danger.dck", "cost": 16000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/SCD - Token Triumph.dck", "cost": 16000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/DMC - Legends' Legacy.dck", "cost": 20000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/DMC - Painbow.dck", "cost": 20000 }
+      {"type": "deck", "commanderPrecon": "Chaos Incarnate [SCD] [2022]", "cost": 16000 },
+      {"type": "deck", "commanderPrecon": "Draconic Destruction [SCD] [2022]", "cost": 16000 },
+      {"type": "deck", "commanderPrecon": "First Flight [SCD] [2022]", "cost": 16000 },
+      {"type": "deck", "commanderPrecon": "Grave Danger [SCD] [2022]", "cost": 16000 },
+      {"type": "deck", "commanderPrecon": "Token Triumph [SCD] [2022]", "cost": 16000 },
+      {"type": "deck", "commanderPrecon": "Legends' Legacy [DMC] [2022]", "cost": 20000 },
+      {"type": "deck", "commanderPrecon": "Painbow [DMC] [2022]", "cost": 20000 }
     ]
   },
   {
@@ -1224,13 +1224,13 @@
     "spriteAtlas":"maps/tileset/buildings.atlas",
     "sprite":"BoosterShop",
     "rewards": [
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/ONC - Corrupting Influence.dck", "cost": 18000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/ONC - Rebellion Rising.dck", "cost": 19000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/MOC - Cavalry Charge.dck", "cost": 19000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/MOC - Divine Convocation.dck", "cost": 16000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/MOC - Growing Threat.dck", "cost": 19000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/MOC - Tinker Time.dck", "cost": 19000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/MOC - Call for Backup.dck", "cost": 19000 }
+      {"type": "deck", "commanderPrecon": "Corrupting Influence [ONC] [2023]", "cost": 18000 },
+      {"type": "deck", "commanderPrecon": "Rebellion Rising [ONC] [2023]", "cost": 19000 },
+      {"type": "deck", "commanderPrecon": "Cavalry Charge [MOC] [2023]", "cost": 19000 },
+      {"type": "deck", "commanderPrecon": "Divine Convocation [MOC] [2023]", "cost": 16000 },
+      {"type": "deck", "commanderPrecon": "Growing Threat [MOC] [2023]", "cost": 19000 },
+      {"type": "deck", "commanderPrecon": "Tinker Time [MOC] [2023]", "cost": 19000 },
+      {"type": "deck", "commanderPrecon": "Call for Backup [MOC] [2023]", "cost": 19000 }
     ]
   },
   {
@@ -1239,14 +1239,14 @@
     "spriteAtlas":"maps/tileset/buildings.atlas",
     "sprite":"BoosterShop",
     "rewards": [
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/CMM - Eldrazi Unbound.dck", "cost": 22000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/CMM - Enduring Enchantments.dck", "cost": 19000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/CMM - Planeswalker Party.dck", "cost": 22000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/CMM - Sliver Swarm.dck", "cost": 19000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/LCC - Ahoy Mateys.dck", "cost": 19000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/LCC - Blood Rites.dck", "cost": 19000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/LCC - Explorers of the Deep.dck", "cost": 19000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/LCC - Veloci-Ramp-Tor.dck", "cost": 19000 }
+      {"type": "deck", "commanderPrecon": "Eldrazi Unbound [CMM] [2023]", "cost": 22000 },
+      {"type": "deck", "commanderPrecon": "Enduring Enchantments [CMM] [2023]", "cost": 19000 },
+      {"type": "deck", "commanderPrecon": "Planeswalker Party [CMM] [2023]", "cost": 22000 },
+      {"type": "deck", "commanderPrecon": "Sliver Swarm [CMM] [2023]", "cost": 19000 },
+      {"type": "deck", "commanderPrecon": "Ahoy Mateys [LCC] [2023]", "cost": 19000 },
+      {"type": "deck", "commanderPrecon": "Blood Rites [LCC] [2023]", "cost": 19000 },
+      {"type": "deck", "commanderPrecon": "Explorers of the Deep [LCC] [2023]", "cost": 19000 },
+      {"type": "deck", "commanderPrecon": "Veloci-Ramp-Tor [LCC] [2023]", "cost": 19000 }
     ]
   },
   {
@@ -1255,14 +1255,14 @@
     "spriteAtlas":"maps/tileset/buildings.atlas",
     "sprite":"BoosterShop",
     "rewards": [
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/MKC - Blame Game.dck", "cost": 22000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/MKC - Deadly Disguise.dck", "cost": 22000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/MKC - Deep Clue Sea.dck", "cost": 32000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/MKC - Revenant Recon.dck", "cost": 29000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/OTC - Desert Bloom.dck", "cost": 19000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/OTC - Grand Larceny.dck", "cost":22000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/OTC - Most Wanted.dck", "cost": 22000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/OTC - Quick Draw.dck", "cost": 19000 }
+      {"type": "deck", "commanderPrecon": "Blame Game [MKC] [2024]", "cost": 22000 },
+      {"type": "deck", "commanderPrecon": "Deadly Disguise [MKC] [2024]", "cost": 22000 },
+      {"type": "deck", "commanderPrecon": "Deep Clue Sea [MKC] [2024]", "cost": 32000 },
+      {"type": "deck", "commanderPrecon": "Revenant Recon [MKC] [2024]", "cost": 29000 },
+      {"type": "deck", "commanderPrecon": "Desert Bloom [OTC] [2024]", "cost": 19000 },
+      {"type": "deck", "commanderPrecon": "Grand Larceny [OTC] [2024]", "cost":22000 },
+      {"type": "deck", "commanderPrecon": "Most Wanted [OTC] [2024]", "cost": 22000 },
+      {"type": "deck", "commanderPrecon": "Quick Draw [OTC] [2024]", "cost": 19000 }
     ]
   },
   {
@@ -1271,14 +1271,14 @@
     "spriteAtlas":"maps/tileset/buildings.atlas",
     "sprite":"BoosterShop",
     "rewards": [
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/BLC - Animated Army.dck", "cost": 19000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/BLC - Family Matters.dck", "cost": 22000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/BLC - Peace Offering.dck", "cost": 22000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/BLC - Squirreled Away.dck", "cost": 19000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/M3C - Creative Energy.dck", "cost": 32000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/M3C - Eldrazi Incursion.dck", "cost": 24000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/M3C - Graveyard Overdrive.dck", "cost": 19000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/M3C - Tricky Terrain.dck", "cost": 22000 }
+      {"type": "deck", "commanderPrecon": "Animated Army [BLC] [2024]", "cost": 19000 },
+      {"type": "deck", "commanderPrecon": "Family Matters [BLC] [2024]", "cost": 22000 },
+      {"type": "deck", "commanderPrecon": "Peace Offering [BLC] [2024]", "cost": 22000 },
+      {"type": "deck", "commanderPrecon": "Squirreled Away [BLC] [2024]", "cost": 19000 },
+      {"type": "deck", "commanderPrecon": "Creative Energy [M3C] [2024]", "cost": 32000 },
+      {"type": "deck", "commanderPrecon": "Eldrazi Incursion [M3C] [2024]", "cost": 24000 },
+      {"type": "deck", "commanderPrecon": "Graveyard Overdrive [M3C] [2024]", "cost": 19000 },
+      {"type": "deck", "commanderPrecon": "Tricky Terrain [M3C] [2024]", "cost": 22000 }
     ]
   },
   {
@@ -1287,14 +1287,14 @@
     "spriteAtlas":"maps/tileset/buildings.atlas",
     "sprite":"BoosterShop",
     "rewards": [
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/WOC - Fae Dominion.dck", "cost": 17000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/WOC - Virtue and Valor.dck", "cost": 17000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/DSC - Death Toll.dck", "cost": 20000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/DSC - Endless Punishment.dck", "cost": 20000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/DSC - Jump Scare!.dck", "cost": 20000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/DSC - Miracle Worker.dck", "cost": 20000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/DRC - Eternal Might.dck", "cost": 20000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/DRC - Living Energy.dck", "cost": 20000 }
+      {"type": "deck", "commanderPrecon": "Fae Dominion [WOC] [2023]", "cost": 17000 },
+      {"type": "deck", "commanderPrecon": "Virtue and Valor [WOC] [2023]", "cost": 17000 },
+      {"type": "deck", "commanderPrecon": "Death Toll [DSC] [2024]", "cost": 20000 },
+      {"type": "deck", "commanderPrecon": "Endless Punishment [DSC] [2024]", "cost": 20000 },
+      {"type": "deck", "commanderPrecon": "Jump Scare! [DSC] [2024]", "cost": 20000 },
+      {"type": "deck", "commanderPrecon": "Miracle Worker [DSC] [2024]", "cost": 20000 },
+      {"type": "deck", "commanderPrecon": "Eternal Might [DRC] [2025]", "cost": 20000 },
+      {"type": "deck", "commanderPrecon": "Living Energy [DRC] [2025]", "cost": 20000 }
     ]
   },
   {
@@ -1303,13 +1303,13 @@
     "spriteAtlas":"maps/tileset/buildings.atlas",
     "sprite":"BoosterShop",
     "rewards": [
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/TDC - Abzan Armor.dck", "cost": 20000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/TDC - Jeskai Striker.dck", "cost": 20000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/TDC - Mardu Surge.dck", "cost": 20000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/TDC - Sultai Arisen.dck", "cost": 20000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/TDC - Temur Roar.dck", "cost": 23000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/EOC - Counter Intelligence.dck", "cost": 20000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/EOC - World Shaper.dck", "cost": 20000 }
+      {"type": "deck", "commanderPrecon": "Abzan Armor [TDC] [2025]", "cost": 20000 },
+      {"type": "deck", "commanderPrecon": "Jeskai Striker [TDC] [2025]", "cost": 20000 },
+      {"type": "deck", "commanderPrecon": "Mardu Surge [TDC] [2025]", "cost": 20000 },
+      {"type": "deck", "commanderPrecon": "Sultai Arisen [TDC] [2025]", "cost": 20000 },
+      {"type": "deck", "commanderPrecon": "Temur Roar [TDC] [2025]", "cost": 23000 },
+      {"type": "deck", "commanderPrecon": "Counter Intelligence [EOC] [2025]", "cost": 20000 },
+      {"type": "deck", "commanderPrecon": "World Shaper [EOC] [2025]", "cost": 20000 }
     ]
   },
   {
@@ -1318,13 +1318,13 @@
     "spriteAtlas":"maps/tileset/buildings.atlas",
     "sprite":"BoosterShop",
     "rewards": [
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/ECC - Blight Curse.dck", "cost": 20000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/ECC - Dance of the Elements.dck", "cost": 20000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/SOC - Lorehold Spirit.dck", "cost": 20000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/SOC - Prismari Artistry.dck", "cost": 20000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/SOC - Quandrix Unlimited.dck", "cost": 20000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/SOC - Silverquill Influence.dck", "cost": 20000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/SOC - Witherbloom Pestilence.dck", "cost": 20000 }
+      {"type": "deck", "commanderPrecon": "Blight Curse [ECC] [2026]", "cost": 20000 },
+      {"type": "deck", "commanderPrecon": "Dance of the Elements [ECC] [2026]", "cost": 20000 },
+      {"type": "deck", "commanderPrecon": "Lorehold Spirit [SOC] [2026]", "cost": 20000 },
+      {"type": "deck", "commanderPrecon": "Prismari Artistry [SOC] [2026]", "cost": 20000 },
+      {"type": "deck", "commanderPrecon": "Quandrix Unlimited [SOC] [2026]", "cost": 20000 },
+      {"type": "deck", "commanderPrecon": "Silverquill Influence [SOC] [2026]", "cost": 20000 },
+      {"type": "deck", "commanderPrecon": "Witherbloom Pestilence [SOC] [2026]", "cost": 20000 }
     ]
   },
   {
@@ -1333,12 +1333,12 @@
     "spriteAtlas":"maps/tileset/buildings.atlas",
     "sprite":"BoosterShop",
     "rewards": [
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/FRC - Multiverse Reforged.dck", "cost": 24000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/FDC - Calling All Angels.dck", "cost": 17000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/FDC - Keen Engineering.dck", "cost": 15000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/FDC - Reign of Dragons.dck", "cost": 17000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/FDC - Tramplesaurus Rex.dck", "cost": 17000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/FDC - Wretched Ranks.dck", "cost": 15000 }
+      {"type": "deck", "commanderPrecon": "Multiverse Reforged [FRC] [2026]", "cost": 24000 },
+      {"type": "deck", "commanderPrecon": "Calling All Angels [FDC] [2026]", "cost": 17000 },
+      {"type": "deck", "commanderPrecon": "Keen Engineering [FDC] [2026]", "cost": 15000 },
+      {"type": "deck", "commanderPrecon": "Reign of Dragons [FDC] [2026]", "cost": 17000 },
+      {"type": "deck", "commanderPrecon": "Tramplesaurus Rex [FDC] [2026]", "cost": 17000 },
+      {"type": "deck", "commanderPrecon": "Wretched Ranks [FDC] [2026]", "cost": 15000 }
     ]
   },
   {
@@ -1348,13 +1348,13 @@
     "sprite":"BoosterShop",
     "rewards": [
       {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/SLD - 20 Ways to Win.dck", "cost": 22000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/SLD - Angels They're Just Like Us.dck", "cost": 19000 },
+      {"type": "deck", "commanderPrecon": "Angels: They're Just Like Us, but Cooler and with Wings [SLD] [2023]", "cost": 19000 },
       {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/SLD - Everyone's Invited.dck", "cost": 22000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/SLD - From Cute to Brute.dck", "cost": 25000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/SLD - Goblin Storm.dck", "cost": 22000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/SLD - Heads I Win, Tails You Lose.dck", "cost": 28000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/SLD - Odds and Ends.dck", "cost": 28000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/SLD - Raining Cats and Dogs.dck", "cost": 25000 }
+      {"type": "deck", "commanderPrecon": "From Cute to Brute [SLD] [2023]", "cost": 25000 },
+      {"type": "deck", "commanderPrecon": "Goblin Storm [SLD] [2026]", "cost": 22000 },
+      {"type": "deck", "commanderPrecon": "Heads I Win, Tails You Lose [SLD] [2021]", "cost": 28000 },
+      {"type": "deck", "commanderPrecon": "Odds and Ends [SLD] [2026]", "cost": 28000 },
+      {"type": "deck", "commanderPrecon": "Raining Cats and Dogs [SLD] [2024]", "cost": 25000 }
     ]
   },
   {
@@ -1363,14 +1363,14 @@
     "spriteAtlas":"maps/tileset/buildings.atlas",
     "sprite":"BoosterShop",
     "rewards": [
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/AFC - Aura of Courage.dck", "cost": 18000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/AFC - Draconic Rage.dck", "cost": 18000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/AFC - Dungeons of Death.dck", "cost": 18000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/AFC - Planar Portal.dck", "cost": 18000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/CLB - Draconic Dissent.dck", "cost": 19000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/CLB - Exit from Exile.dck", "cost": 19000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/CLB - Mind Flayarrrs.dck", "cost": 19000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/CLB - Party Time.dck", "cost": 19000 }
+      {"type": "deck", "commanderPrecon": "Aura of Courage [AFC] [2021]", "cost": 18000 },
+      {"type": "deck", "commanderPrecon": "Draconic Rage [AFC] [2021]", "cost": 18000 },
+      {"type": "deck", "commanderPrecon": "Dungeons of Death [AFC] [2021]", "cost": 18000 },
+      {"type": "deck", "commanderPrecon": "Planar Portal [AFC] [2021]", "cost": 18000 },
+      {"type": "deck", "commanderPrecon": "Draconic Dissent [CLB] [2022]", "cost": 19000 },
+      {"type": "deck", "commanderPrecon": "Exit from Exile [CLB] [2022]", "cost": 19000 },
+      {"type": "deck", "commanderPrecon": "Mind Flayarrrs [CLB] [2022]", "cost": 19000 },
+      {"type": "deck", "commanderPrecon": "Party Time [CLB] [2022]", "cost": 19000 }
     ]
   },
   {
@@ -1379,10 +1379,10 @@
     "spriteAtlas":"maps/tileset/buildings.atlas",
     "sprite":"BoosterShop",
     "rewards": [
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/40K - Forces of the Imperium.dck", "cost": 18000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/40K - Necron Dynasties.dck", "cost": 17000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/40K - The Ruinous Powers.dck", "cost": 17000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/40K - Tyranid Swarm.dck", "cost": 17000 }
+      {"type": "deck", "commanderPrecon": "Forces of the Imperium [40K] [2022]", "cost": 18000 },
+      {"type": "deck", "commanderPrecon": "Necron Dynasties [40K] [2022]", "cost": 17000 },
+      {"type": "deck", "commanderPrecon": "The Ruinous Powers [40K] [2022]", "cost": 17000 },
+      {"type": "deck", "commanderPrecon": "Tyranid Swarm [40K] [2022]", "cost": 17000 }
     ]
   },
   {
@@ -1391,10 +1391,10 @@
     "spriteAtlas":"maps/tileset/buildings.atlas",
     "sprite":"BoosterShop",
     "rewards": [
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/WHO - Blast from the Past.dck", "cost": 23000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/WHO - Masters of Evil.dck", "cost": 22000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/WHO - Paradox Power.dck", "cost": 20000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/WHO - Timey-Wimey.dck", "cost": 32000 }
+      {"type": "deck", "commanderPrecon": "Blast from the Past [WHO] [2023]", "cost": 23000 },
+      {"type": "deck", "commanderPrecon": "Masters of Evil [WHO] [2023]", "cost": 22000 },
+      {"type": "deck", "commanderPrecon": "Paradox Power [WHO] [2023]", "cost": 20000 },
+      {"type": "deck", "commanderPrecon": "Timey-Wimey [WHO] [2023]", "cost": 32000 }
     ]
   },
   {
@@ -1403,10 +1403,10 @@
     "spriteAtlas":"maps/tileset/buildings.atlas",
     "sprite":"BoosterShop",
     "rewards": [
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/LTC - Elven Council.dck", "cost": 16000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/LTC - Food and Fellowship.dck", "cost": 18000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/LTC - Riders of Rohan.dck", "cost": 18000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/LTC - The Host of Mordor.dck", "cost": 18000 }
+      {"type": "deck", "commanderPrecon": "Elven Council [LTC] [2023]", "cost": 16000 },
+      {"type": "deck", "commanderPrecon": "Food and Fellowship [LTC] [2023]", "cost": 18000 },
+      {"type": "deck", "commanderPrecon": "Riders of Rohan [LTC] [2023]", "cost": 18000 },
+      {"type": "deck", "commanderPrecon": "The Host of Mordor [LTC] [2023]", "cost": 18000 }
     ]
   },
   {
@@ -1415,10 +1415,10 @@
     "spriteAtlas":"maps/tileset/buildings.atlas",
     "sprite":"BoosterShop",
     "rewards": [
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/PIP - Hail, Caesar.dck", "cost": 19000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/PIP - Mutant Menace.dck", "cost": 19000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/PIP - Science!.dck", "cost": 19000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/PIP - Scrappy Survivors.dck", "cost": 19000 }
+      {"type": "deck", "commanderPrecon": "Hail, Caesar [PIP] [2024]", "cost": 19000 },
+      {"type": "deck", "commanderPrecon": "Mutant Menace [PIP] [2024]", "cost": 19000 },
+      {"type": "deck", "commanderPrecon": "Science! [PIP] [2024]", "cost": 19000 },
+      {"type": "deck", "commanderPrecon": "Scrappy Survivors [PIP] [2024]", "cost": 19000 }
     ]
   },
   {
@@ -1427,10 +1427,10 @@
     "spriteAtlas":"maps/tileset/buildings.atlas",
     "sprite":"BoosterShop",
     "rewards": [
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/FIC - Counter Blitz.dck", "cost": 32000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/FIC - Limit Break.dck", "cost": 22000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/FIC - Revival Trance.dck", "cost": 32000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/FIC - Scions & Spellcraft.dck", "cost": 22000 }
+      {"type": "deck", "commanderPrecon": "Counter Blitz [FIC] [2025]", "cost": 32000 },
+      {"type": "deck", "commanderPrecon": "Limit Break [FIC] [2025]", "cost": 22000 },
+      {"type": "deck", "commanderPrecon": "Revival Trance [FIC] [2025]", "cost": 32000 },
+      {"type": "deck", "commanderPrecon": "Scions & Spellcraft [FIC] [2025]", "cost": 22000 }
     ]
   },
   {
@@ -1439,10 +1439,10 @@
     "spriteAtlas":"maps/tileset/buildings.atlas",
     "sprite":"BoosterShop",
     "rewards": [
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/MSC - Avengers Assemble.dck", "cost": 20000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/MSC - Doom Prevails.dck", "cost": 20000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/MSC - The Fantastic Four.dck", "cost": 20000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/MSC - Wakanda Forever.dck", "cost": 20000 }
+      {"type": "deck", "commanderPrecon": "Avengers Assemble [MSC] [2026]", "cost": 20000 },
+      {"type": "deck", "commanderPrecon": "Doom Prevails [MSC] [2026]", "cost": 20000 },
+      {"type": "deck", "commanderPrecon": "The Fantastic Four [MSC] [2026]", "cost": 20000 },
+      {"type": "deck", "commanderPrecon": "Wakanda Forever [MSC] [2026]", "cost": 20000 }
     ]
   },
   {
@@ -1451,10 +1451,10 @@
     "spriteAtlas":"maps/tileset/buildings.atlas",
     "sprite":"BoosterShop",
     "rewards": [
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/TRC - Federation Fleet.dck", "cost": 22000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/TRC - Klingon Fury.dck", "cost": 22000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/TRC - Landing Party.dck", "cost": 22000 },
-      {"type": "deck", "sourceDeck": "decks/starter/commanderprecon/TRC - We Are the Borg.dck", "cost": 22000 }
+      {"type": "deck", "commanderPrecon": "Federation Fleet [TRC] [2026]", "cost": 22000 },
+      {"type": "deck", "commanderPrecon": "Klingon Fury [TRC] [2026]", "cost": 22000 },
+      {"type": "deck", "commanderPrecon": "Landing Party [TRC] [2026]", "cost": 22000 },
+      {"type": "deck", "commanderPrecon": "We Are the Borg [TRC] [2026]", "cost": 22000 }
     ]
   },
   {

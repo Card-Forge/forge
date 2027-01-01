@@ -158,6 +158,7 @@ public enum CSubmenuPreferences implements ICDoc {
         lstControls.add(Pair.of(view.getCbTokensInSeparateRow(), FPref.UI_TOKENS_IN_SEPARATE_ROW));
         lstControls.add(Pair.of(view.getCbSeparateCombatStacks(), FPref.UI_SEPARATE_COMBAT_STACKS));
         lstControls.add(Pair.of(view.getCbManaLostPrompt(), FPref.UI_MANA_LOST_PROMPT));
+        lstControls.add(Pair.of(view.getCbAutoClosePlanarDiceResult(), FPref.UI_AUTO_CLOSE_PLANAR_DICE_RESULT));
         lstControls.add(Pair.of(view.getCbEscapeEndsTurn(), FPref.UI_ALLOW_ESC_TO_END_TURN));
         lstControls.add(Pair.of(view.getCbDetailedPaymentDesc(), FPref.UI_DETAILED_SPELLDESC_IN_PROMPT));
         lstControls.add(Pair.of(view.getCbGrayText(), FPref.UI_GRAY_INACTIVE_TEXT));
@@ -185,6 +186,9 @@ public enum CSubmenuPreferences implements ICDoc {
             boolean isEnabled = e.getStateChange() == ItemEvent.SELECTED;
             FModel.getMagicDb().setEnableSmartCardArtSelection(isEnabled);
         });
+
+        view.getCbAllowCustomCardsDeckConformance().addItemListener(e ->
+                StaticData.instance().setAllowCustomCardsInDecksConformance(view.getCbAllowCustomCardsDeckConformance().isSelected()));
 
         updateExcludedSetsButton();
         view.getBtnExcludedSets().setCommand((UiCommand) CSubmenuPreferences.this::chooseExcludedSets);

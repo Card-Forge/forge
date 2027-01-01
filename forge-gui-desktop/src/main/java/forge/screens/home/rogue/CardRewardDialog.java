@@ -210,6 +210,7 @@ public class CardRewardDialog {
       if (showReroll) {
         optionPane.getButton(REROLL_OPTION).setIcon(coinIcon);
         optionPane.getButton(REROLL_OPTION).setHorizontalTextPosition(SwingConstants.LEFT);
+        optionPane.getButton(REROLL_OPTION).setIconTextGap(10);
         optionPane.getButton(REROLL_OPTION).setEnabled(rerollEnabled);
       }
 
@@ -261,14 +262,7 @@ public class CardRewardDialog {
 
   @NonNull
   static Icon getCoinIcon() {
-    final Icon raw = FSkin.getImage(FSkinProp.ICO_QUEST_COIN).resize(16, 16).getIcon();
-    return new Icon() {
-      public int getIconWidth()  { return raw.getIconWidth(); }
-      public int getIconHeight() { return raw.getIconHeight(); }
-      public void paintIcon(Component c, Graphics g, int x, int y) {
-        raw.paintIcon(c, g, x, y - 2);
-      }
-    };
+    return FSkin.getImage(FSkinProp.ICO_QUEST_COIN).resize(16, 16).getIcon();
   }
 
   private void showCurrentDeck() {

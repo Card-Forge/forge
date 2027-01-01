@@ -1,0 +1,7 @@
+Name:Narset Trait - Chaotic Tithe
+ManaCost:no cost
+Types:Trait
+R:Event$ PlanarDiceResult | ActiveZones$ Command | PlayerTurn$ True | ValidRoll$ Chaos | Optional$ True | OptionalDecider$ You | ReplaceWith$ REBlank | Description$ During your turn, if a planar die roll would result in Chaos, you may change that result to Blank and create three Treasure tokens.
+SVar:REBlank:DB$ ReplaceEffect | VarName$ Result | VarType$ PlanarDice | VarValue$ Blank | SubAbility$ DBToken
+SVar:DBToken:DB$ Token | TokenAmount$ 3 | TokenScript$ c_a_treasure_sac | TokenOwner$ You
+Oracle:During your turn, if a planar die roll would result in Chaos, you may change that result to Blank and create three Treasure tokens.\n(They're artifacts with "{T}, Sacrifice this token: Add one mana of any color.")

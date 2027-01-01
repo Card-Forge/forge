@@ -41,6 +41,7 @@ public class ForgePreferences extends AbstractPreferences<ForgePreferences.FPref
         // Desktop only
         UI_COMPACT_MAIN_MENU ("false"),
         UI_SCREENREADER_OPTIMIZE("false"),
+        UI_AUTO_CLOSE_PLANAR_DICE_RESULT("true"),
         UI_TOUCHSCREEN_OPTIMIZE("false"),
         UI_DOCK_LAYOUT (""),
         UI_IMAGE_CACHE_MAXIMUM("400"),

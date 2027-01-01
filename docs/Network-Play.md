@@ -26,7 +26,7 @@
 
 | Requirement | Details |
 |---|---|
-| **Platforms** | Desktop and Mobile. **Cross-platform play is supported** — any platform can host or join. |
+| **Platforms** | Desktop, Mobile and Web. **Cross-platform play is supported** — Desktop and Mobile can host or join any game. Forge Web can host games that browsers, Desktop and Mobile can join, but it cannot yet join a game hosted on Desktop or Mobile. |
 | **Players** | Up to **8 players** per game (1 host + up to 7 remote players) |
 | **Roles** | **Host** runs Forge as the server; **Client** connects to it |
 | **Game Types** | **Constructed** formats. Supported variants: Commander, Oathbreaker, Tiny Leaders, Brawl, Archenemy, Planechase, Vanguard.<br>**Limited** formats: Draft and Sealed modes available on desktop (mobile support planned). |
@@ -48,6 +48,7 @@
 3. **Launch Forge** on all devices and navigate to the online play screen.
      - Mobile: Choose "Classic Mode", then "Play Online"
      - Desktop: "Online Multiplayer" > "Lobby"
+     - Web: Forge Web must be the host. The host starts Forge Web and clicks **Copy link** in the server window. Other players open the link in their browser instead of steps 4 to 6. Forge Web cannot yet join a game hosted on Desktop or Mobile.
 4. **Host** clicks **"Host a Game"** to start the server.
      - On first host, Forge will ask whether to **automatically open the port via UPnP** (see [UPnP](#upnp-automatic-port-forwarding) below). If your router supports UPnP, choosing "Just Once" or "Always" can skip manual port forwarding entirely.
 5. **Host** determines address to share with clients:

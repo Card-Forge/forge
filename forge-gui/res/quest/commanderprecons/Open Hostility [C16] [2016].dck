@@ -1,6 +1,13 @@
 [metadata]
 Name=Open Hostility [C16] [2016]
 Set=C16
+Description=Saskia the Unyielding thrives in brutal combat calling upon vicious hordes to crush her adversary underfoot. Saskia strikes always find their mark, cleaving through any foe that stands between her and the focus of her fury.
+Image=open_hostility.png
+[shop]
+WinsToUnlock=0
+Credits=5000
+MinDifficulty=0
+MaxDifficulty=5
 [Commander]
 1 Saskia the Unyielding+|C16
 [Main]

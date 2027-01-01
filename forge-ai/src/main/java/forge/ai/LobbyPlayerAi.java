@@ -3,6 +3,7 @@ package forge.ai;
 import java.util.Set;
 
 import forge.LobbyPlayer;
+import forge.PlayerIdentity;
 import forge.game.Game;
 import forge.game.player.IGameEntitiesFactory;
 import forge.game.player.Player;
@@ -11,23 +12,25 @@ import org.tinylog.Logger;
 
 public class LobbyPlayerAi extends LobbyPlayer implements IGameEntitiesFactory {
 
-    private String aiProfile = "";
     private boolean rotateProfileEachGame;
     private AIOption option;
 
     public LobbyPlayerAi(String name, Set<AIOption> options) {
-        super(name);
+        this(new PlayerIdentity(name, -1, -1, ""), options);
+    }
+    public LobbyPlayerAi(PlayerIdentity identity, Set<AIOption> options) {
+        super(identity);
         if (options != null && !options.isEmpty()) {
             option = options.iterator().next();
         }
     }
 
     public void setAiProfile(String profileName) {
-        Logger.debug("[AI Preferences] " + name + " using profile " + profileName);
-        aiProfile = profileName;
+        Logger.debug("[AI Preferences] " + getName() + " using profile " + profileName);
+        identity = new PlayerIdentity(identity.name(), identity.avatar(), identity.sleeve(), profileName);
     }
     public String getAiProfile() {
-        return aiProfile;
+        return identity.aiProfile();
     }
 
     public void setRotateProfileEachGame(boolean rotateProfileEachGame) {

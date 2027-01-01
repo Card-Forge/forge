@@ -8,10 +8,6 @@ import javax.swing.JMenu;
 import javax.swing.ListSelectionModel;
 import javax.swing.SwingUtilities;
 
-import forge.deck.Deck;
-import forge.game.GameRules;
-import forge.game.GameType;
-import forge.game.player.RegisteredPlayer;
 import forge.gamemodes.match.HostedMatch;
 import forge.gamemodes.puzzle.Puzzle;
 import forge.gamemodes.puzzle.PuzzleIO;
@@ -20,7 +16,6 @@ import forge.gui.SOverlayUtils;
 import forge.gui.UiCommand;
 import forge.gui.framework.ICDoc;
 import forge.gui.util.SOptionPane;
-import forge.localinstance.properties.ForgeConstants;
 import forge.localinstance.skin.FSkinProp;
 import forge.menus.IMenuProvider;
 import forge.menus.MenuUtil;
@@ -53,7 +48,7 @@ public enum CSubmenuPuzzleSolve implements ICDoc, IMenuProvider {
     };
 
     private void updateData() {
-        final ArrayList<Puzzle> puzzles = PuzzleIO.loadPuzzles(ForgeConstants.PUZZLE_DIR);
+        final ArrayList<Puzzle> puzzles = PuzzleIO.loadPuzzles();
         Collections.sort(puzzles);
 
         for(Puzzle p : puzzles) {
@@ -80,6 +75,18 @@ public enum CSubmenuPuzzleSolve implements ICDoc, IMenuProvider {
             return false;
         }
 
+        startPuzzle(selected, true);
+        return true;
+    }
+
+    /**
+     * Starts a match laid out from the given puzzle. Shared by the Solve button and the
+     * {@code puzzle <file>} launch mode, so both set the game up the same way.
+     *
+     * @param recordSolve whether winning marks the puzzle as completed; off for ad-hoc test boards,
+     *                    which could otherwise share a file name with a real puzzle.
+     */
+    public static void startPuzzle(final Puzzle selected, final boolean recordSolve) {
         SwingUtilities.invokeLater(() -> {
             SOverlayUtils.startGameOverlay();
             SOverlayUtils.showOverlay();
@@ -92,23 +99,12 @@ public enum CSubmenuPuzzleSolve implements ICDoc, IMenuProvider {
             hostedMatch.refreshTitle();
         });
 
-        hostedMatch.setEndGameHook((() -> selected.savePuzzleSolve(hostedMatch.getGame().getOutcome().isWinner(GamePlayerUtil.getGuiPlayer()))));
+        if (recordSolve) {
+            hostedMatch.setEndGameHook((() -> selected.savePuzzleSolve(hostedMatch.getGame().getOutcome().isWinner(GamePlayerUtil.getGuiPlayer()))));
+        }
 
-        final List<RegisteredPlayer> players = new ArrayList<>();
-        final RegisteredPlayer human = new RegisteredPlayer(new Deck()).setPlayer(GamePlayerUtil.getGuiPlayer());
-        human.setStartingHand(0);
-        players.add(human);
-
-        final RegisteredPlayer ai = new RegisteredPlayer(new Deck()).setPlayer(GamePlayerUtil.createAiPlayer());
-        ai.setStartingHand(0);
-        players.add(ai);
-
-        GameRules rules = new GameRules(GameType.Puzzle);
-        rules.setGamesPerMatch(1);
-        hostedMatch.startMatch(rules, null, players, human, GuiBase.getInterface().getNewGuiGame());
+        hostedMatch.startMatch(Puzzle.prepareMatch(), GuiBase.getInterface().getNewGuiGame());
 
         SwingUtilities.invokeLater(SOverlayUtils::hideOverlay);
-
-        return true;
     }
 }

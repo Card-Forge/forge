@@ -27,6 +27,8 @@ public interface IGuiBase {
     boolean isLibgdxPort();
     String getCurrentVersion();
     String getUserAgent();
+    /** Which client this is, for the log header and crash reports. */
+    String getGuiName();
 
     void invokeInEdtNow(Runnable runnable);
     void invokeInEdtLater(Runnable runnable);

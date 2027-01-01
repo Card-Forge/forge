@@ -68,4 +68,7 @@ jobs:
             tmp/jvmdg/work/bridge-report.txt
             tmp/jvmdg/work/gui-ios-bridge-report.txt
             tmp/jvmdg/work/audit-report.txt
+            tmp/jvmdg/work/gui-ios-audit-report.txt
+            tmp/jvmdg/work/audit-forge-refs.txt
+            tmp/jvmdg/work/gui-ios-audit-forge-refs.txt
           if-no-files-found: ignore

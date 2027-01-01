@@ -1,0 +1,181 @@
+/* Quest. The save shelf reuses the Limited shelf (limited.css). The bar, side panel and reveal reuse the campaign styles in campaign.css. */
+
+/* A saved quest is covered by its world's art, with its text over a shade that darkens towards the foot */
+.qu-save { grid-template-rows: 1fr auto auto; min-height: 270px; isolation: isolate; background: #111; }
+.qu-save-art { position: absolute; inset: 0; z-index: -1; overflow: hidden; border-radius: 11px; }
+/* Larger than the card, because the art of a full-art land includes the edge of its frame */
+.qu-save-art::before { content: ''; position: absolute; inset: -12%; background: var(--art) center / cover; }
+.qu-save-art::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, #0004 0, #000a 45%, #000d 100%); }
+.qu-save-art span { position: absolute; z-index: 1; top: 14px; left: 18px; right: 18px; font-size: 13px; font-weight: 700; color: #fff; text-shadow: 0 0 2px #000, 0 1px 4px #000; }
+.qu-save .ev-top { grid-row: 1; align-content: end; padding-top: 44px; }
+.qu-save .ev-top b { font-size: 19px; }
+.qu-save :is(.ev-top b, .ev-top .sub, .ev-line, .ev-ask) { color: #fff; text-shadow: 0 1px 3px #000; }
+.qu-save .ev-foot { border-top: 1px solid #fff3; }
+.qu-save .ev-foot::before, .qu-save .ev-foot::after { display: none; }
+
+.qu-list { min-width: 0; overflow-y: auto; padding: 20px 28px 90px; display: grid; gap: 14px; align-content: start; background: var(--camp-stage); }
+.qu-list-head { display: flex; align-items: flex-end; gap: 14px; flex-wrap: wrap; }
+.qu-list-head h2 { margin: 0; font: 700 22px/1.2 Georgia, "Times New Roman", serif; letter-spacing: .02em; }
+.qu-list-head p { margin: 0 0 2px; color: var(--muted); font-size: 13.5px; }
+.qu-status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); }
+.qu-status .camp-chip b { font-weight: 700; color: var(--text); }
+
+.qu-events { display: grid; grid-template-columns: repeat(auto-fill, minmax(224px, 1fr)); gap: 14px; align-items: stretch; }
+.qu-ev { display: grid; grid-template-rows: 172px minmax(0, 1fr); padding: 0; overflow: hidden; border-radius: 12px; background: var(--surface); text-align: left; color: var(--text); }
+.qu-ev .a { background: #111 center 22% / cover; position: relative; }
+.qu-ev .a::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 60%, var(--surface) 100%); }
+.qu-ev .a.unknown { display: grid; place-items: center; background: repeating-linear-gradient(135deg, var(--back-a) 0 10px, var(--back-b) 10px 20px); }
+.qu-ev .a.unknown b { position: relative; z-index: 1; font: 700 64px/1 Georgia, "Times New Roman", serif; color: var(--accent-2); }
+.qu-ev .t { display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: 7px; align-content: start; padding: 4px 14px 12px; min-width: 0; }
+.qu-ev .t > b { font-size: 17px; line-height: 1.2; }
+.qu-ev .t p { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--muted); }
+.qu-ev .l { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.qu-ev .f { display: flex; align-items: center; gap: 8px; padding-top: 9px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+.qu-ev:hover { border-color: var(--line-bright); }
+.qu-ev[aria-pressed="true"] { border-color: var(--accent-2); box-shadow: 0 0 0 1px var(--accent-2), 0 0 18px var(--accent-glow); }
+
+.qu-diff { display: inline-flex; align-items: flex-end; gap: 3px; font-size: 10.5px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.qu-diff i { width: 5px; border-radius: 1.5px; background: var(--surface-3); box-shadow: inset 0 0 0 1px var(--line-bright); }
+.qu-diff i:nth-child(1) { height: 6px; } .qu-diff i:nth-child(2) { height: 9px; } .qu-diff i:nth-child(3) { height: 12px; } .qu-diff i:nth-child(4) { height: 15px; }
+.qu-diff i.on { background: var(--text); box-shadow: none; }
+.qu-diff span { margin-left: 5px; line-height: 1; }
+
+/* The player's pet, plant and match length rows under the side panel (quest/events.tsx) */
+.qu-row { display: flex; align-items: center; gap: 10px; font-size: 12.5px; }
+.qu-row > span:first-child { color: var(--muted); flex: 1; }
+.qu-row .seg button { padding: 4px 10px; font-size: 12px; }
+.qu-row .select { flex: none; max-width: 170px; }
+.qu-row .select-button { font-size: 12.5px; }
+.qu-check { display: inline-flex; align-items: center; gap: 7px; }
+
+/* The Decks page. This covers the new-deck button and the questions asked at the bottom of the panel. */
+.qu-new { display: grid; place-items: center; align-content: center; gap: 8px; min-height: 104px; border: 1px dashed color-mix(in srgb, var(--accent-2) 55%, var(--line)); border-radius: 11px; background: var(--surface); }
+.qu-new .plus { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; background: var(--accent-2); color: #1a1405; font-size: 20px; font-weight: 800; }
+.qu-name { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px; }
+.qu-name input { flex: 1; min-width: 140px; padding: 6px 9px; background: var(--surface-2); color: var(--text); border: 1px solid var(--line); border-radius: 6px; font: inherit; }
+.qu-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+:is(.qu-ask, .qu-two) .danger { color: var(--concede); border-color: color-mix(in srgb, var(--concede) 45%, var(--line)); }
+.qu-ask { display: grid; gap: 10px; font-size: 13px; color: var(--muted); }
+
+/* The Spell Shop. On a wide screen the packs, boxes and decks stand in a case beside the cards, a recessed shelf for each kind, lit from above, with a glass ledge under the products and their names and prices below it */
+.qu-product.dear { cursor: not-allowed; opacity: .6; }
+.qu-product.dear .qu-product-pic img { filter: grayscale(1) brightness(.5); }
+.qu-case-edge { flex: none; width: 17px; position: relative; display: flex; align-items: center; justify-content: center; }
+.qu-case-edge::before { content: ""; position: absolute; top: 14px; bottom: 14px; left: 8px; width: 1px; background: var(--line); }
+.qu-case-edge button { position: relative; width: 9px; height: 40px; min-height: 0; padding: 0; border-radius: 5px; background: var(--surface); cursor: col-resize; touch-action: none; }
+.qu-case { flex: none; display: flex; flex-direction: column; gap: 10px; min-height: 0; padding: 14px 16px 12px 8px; box-sizing: border-box; }
+.qu-case-head { display: flex; align-items: center; gap: 8px; }
+.qu-case-head h2 { margin: 0 auto 0 0; font-size: 16px; font-weight: 650; }
+.qu-case-head h2 span { font-weight: 400; color: var(--muted); }
+.qu-case-shelves { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 8px 8px 120px; border: 1px solid color-mix(in srgb, var(--line) 70%, transparent); border-radius: 12px; background: color-mix(in srgb, var(--bg) 75%, #000); box-shadow: inset 0 1px 0 #ffffff0a, inset 0 0 0 1px #0000004d; }
+.qu-shelf { flex: none; display: flex; flex-direction: column; border-radius: 8px; background: radial-gradient(70% 90% at 50% 0%, color-mix(in srgb, var(--accent-2) 7%, transparent) 0%, transparent 70%), linear-gradient(180deg, #11151d 0%, #1a202b 100%); box-shadow: inset 0 10px 14px -10px #000d; }
+.qu-shelf h3 { margin: 0; padding: 7px 10px 0; font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.qu-shelf h3 span { font-weight: 400; letter-spacing: 0; opacity: .75; }
+.qu-shelf-row { position: relative; display: grid; gap: 6px; padding: 6px 8px 9px; }
+/* The glass ledge, level with the foot of the pictures */
+.qu-shelf-row::after { content: ""; position: absolute; left: 4px; right: 4px; top: 107px; height: 3px; border-radius: 1px; background: linear-gradient(180deg, #ffffff2e 0, #ffffff0d 1px, transparent 3px); box-shadow: 0 1px 0 #0009; pointer-events: none; }
+.qu-case .qu-product { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; padding: 0; border: 0; border-radius: 6px 6px 0 0; background: none; box-shadow: none; text-align: center; }
+.qu-case .qu-product-pic { width: 100%; height: 101px; padding-top: 6px; box-sizing: border-box; display: flex; align-items: flex-end; justify-content: center; border-radius: 6px 6px 0 0; margin-bottom: 9px; }
+.qu-case .qu-product-pic img { display: block; height: 95px; width: auto; max-width: 90%; object-fit: contain; border-radius: 2px; -webkit-box-reflect: below 2px linear-gradient(transparent 78%, #ffffff26); filter: drop-shadow(0 6px 6px #000a); }
+.qu-case .qu-product:hover .qu-product-pic { background: linear-gradient(180deg, transparent, #ffffff0d); }
+.qu-case .qu-product[aria-pressed="true"] .qu-product-pic { background: linear-gradient(180deg, color-mix(in srgb, var(--accent-2) 5%, transparent), color-mix(in srgb, var(--accent-2) 15%, transparent)); box-shadow: inset 0 -2px 0 var(--accent-2); }
+.qu-case .qu-product[aria-pressed="true"] .qu-price { color: var(--accent-2); }
+.qu-product-name { width: 100%; font-size: 11px; line-height: 1.25; color: color-mix(in srgb, var(--text) 82%, var(--muted)); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 2.5em; }
+.qu-case .qu-price { font-size: 12px; font-weight: 650; }
+.qu-case .qu-price img { width: 12px; height: 12px; }
+
+/* On a phone the products are a row above the cards. Each is a short tile, its picture beside its words, so the cards keep the height */
+.qu-products { display: flex; align-items: stretch; gap: 10px; padding: 10px 24px; border-bottom: 1px solid var(--line); overflow-x: auto; }
+.qu-products-head { align-self: center; width: 90px; flex: none; font-size: 10.5px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.qu-products .qu-product { flex: none; width: 200px; display: grid; grid-template-columns: 44px minmax(0, 1fr); column-gap: 10px; row-gap: 2px; justify-items: start; align-content: center; padding: 6px 10px 6px 6px; border-radius: 10px; background: var(--surface); text-align: left; font-size: 12px; }
+.qu-products .qu-product > b { font-size: 12px; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.qu-products .qu-product[aria-pressed="true"] { border-color: var(--accent-2); box-shadow: 0 0 0 1px var(--accent-2), 0 0 18px var(--accent-glow); }
+.qu-products .qu-product-pic { grid-row: 1 / span 3; width: 44px; height: 62px; display: grid; place-items: center; border-radius: 4px; overflow: hidden; }
+.qu-products .qu-product-pic img { max-width: 100%; max-height: 100%; }
+.qu-product-kind { font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.qu-extras { border-bottom: 0; padding-bottom: 0; justify-content: flex-end; }
+.qu-price { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.qu-price img { width: 15px; height: 15px; }
+
+/* A new-quest step that shows tiles together with extra choices, such as colours, a checkbox or a number (quest/new.tsx) */
+.qu-dist { display: grid; gap: 12px; }
+.qu-dist .tile-choice[aria-pressed="true"] { border-color: var(--accent-2); box-shadow: 0 0 0 1px var(--accent-2); }
+.qu-dist input[type="number"] { width: 70px; margin-left: 8px; }
+.qu-dist > .primary { justify-self: start; }
+.qu-random { display: flex; align-items: center; gap: 10px; }
+.qu-random-tile { border-style: dashed; border-color: var(--accent); }
+/* Random choices share one line, however many there are */
+.wiz-steps .tiles.qu-randoms { grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); }
+.qu-gen { display: inline-block; margin-left: 8px; padding: 0 8px; border: 1px solid var(--line-bright); border-radius: 999px; color: var(--muted);
+  font-size: 11px; font-weight: 700; letter-spacing: .06em; line-height: 18px; text-transform: uppercase; vertical-align: 2px; cursor: help; }
+.qu-list-head .qu-gen { align-self: center; margin-left: 0; }
+/* Smaller to suit the ticket's 13px rows. The answer column is narrow, so the badge wraps under the world name */
+.ticket .qu-gen { margin-left: 5px; padding: 0 6px; font-size: 10px; line-height: 16px; vertical-align: 1px; }
+
+/* The terms of a challenge, shown in its panel */
+.qu-facts { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px 14px; font-size: 12.5px; }
+.qu-facts dt { color: var(--muted); }
+.qu-facts dd { margin: 0; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.qu-list-head .sp { flex: 1; }
+.qu-list-head button { font-size: 12.5px; padding: 5px 12px; }
+
+.qu-bazaar { display: grid; grid-template-columns: 300px minmax(0, 1fr); min-height: 0; flex: 1; }
+.qu-stalls { display: grid; align-content: start; gap: 8px; padding: 18px; border-right: 1px solid var(--line); overflow-y: auto; }
+.qu-stall { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 10px; background: var(--surface); text-align: left; }
+.qu-stall img { width: 44px; height: 44px; }
+.qu-stall span { display: grid; gap: 2px; font-size: 12px; }
+.qu-stall b { font-size: 13.5px; }
+.qu-stall[aria-pressed="true"] { border-color: var(--accent-2); box-shadow: 0 0 0 1px var(--accent-2); }
+.qu-stall[aria-pressed="true"] b { color: var(--accent-2); }
+.qu-stall-page { overflow-y: auto; padding: 22px 28px 90px; display: grid; gap: 16px; align-content: start; }
+.qu-stall-head { display: flex; gap: 16px; align-items: center; }
+.qu-stall-head img { width: 72px; height: 72px; }
+.qu-stall-head h2 { margin: 2px 0; font: 700 26px/1.2 Georgia, "Times New Roman", serif; }
+.qu-stall-head p { margin: 0; color: var(--muted); font-style: italic; font-size: 13px; }
+.qu-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 14px; }
+.qu-item { display: grid; grid-template-columns: 100px minmax(0, 1fr); gap: 16px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.qu-item-pic { display: grid; place-items: center; align-self: start; }
+.qu-item-pic img { max-width: 100px; border-radius: 6px; }
+.qu-item-t { display: grid; gap: 8px; align-content: start; }
+.qu-item-t b { font-size: 15px; }
+.qu-item-t p { margin: 0; font-size: 12.5px; color: var(--muted); white-space: pre-line; }
+.qu-item-t .qu-item-stats { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--text); font-weight: 700; }
+.qu-item-stats .k { font-size: 10.5px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.qu-item-stats .arrow { color: var(--muted); font-weight: 400; }
+.qu-item-t .qu-item-next { color: var(--text); }
+.qu-item-t .qu-item-why { font-style: italic; }
+.qu-item-foot { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+.qu-item-foot .sp { flex: 1; }
+.qu-item-foot > * { white-space: nowrap; }
+
+/* The tournaments on offer. Each tile shows its packs, its sets and terms, and an Enter button with the price. */
+.qu-tourneys > * { width: min(1100px, 100%); justify-self: center; }
+.qu-tourney-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
+.qu-tourney { display: grid; grid-template-rows: 104px auto auto; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); overflow: hidden; }
+.qu-tourney-packs { display: flex; justify-content: center; align-items: flex-end; padding-top: 10px; background: radial-gradient(80% 100% at 50% 100%, #2a2416 0%, #0d0f14 100%); border-bottom: 1px solid var(--line); }
+.qu-tourney-packs img { height: 92px; margin: 0 -6px; box-shadow: 0 4px 10px rgba(0, 0, 0, .5); }
+.qu-tourney-t { display: grid; gap: 4px; padding: 14px 18px; font-size: 12.5px; color: var(--muted); }
+.qu-tourney-t b { font-size: 16px; color: var(--text); }
+.qu-tourney-foot { padding: 12px 18px 14px; border-top: 1px dashed var(--line-bright); }
+
+/* The tournament bracket. Seats are at fixed positions, and a line runs from each match's winner to the next round. A winner is bold with a bar on the left. A loser is struck through. The player's seat has a white outline. */
+.qu-bracket-wrap { min-width: 0; overflow: auto; padding: 22px 28px 90px; background: var(--camp-stage); }
+.qu-bracket-heads { display: flex; gap: 56px; margin-bottom: 18px; }
+.qu-bracket-heads span { flex: none; padding-bottom: 8px; border-bottom: 1px solid var(--line); font-size: 10.5px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.qu-bracket { position: relative; }
+.qu-lines { position: absolute; inset: 0; overflow: visible; }
+.qu-lines path { fill: none; stroke: var(--line-bright); stroke-width: 1.5; }
+.qu-lines path.open { stroke-dasharray: 2 4; }
+.qu-lines path.won { stroke: var(--muted); }
+.qu-lines path.you { stroke: #fff; stroke-width: 2.5; }
+.qu-seat { position: absolute; height: 40px; box-sizing: border-box; display: flex; align-items: center; gap: 8px; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); font-size: 13px; }
+.qu-seat .n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qu-av { width: 24px; height: 24px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--surface-3); font-size: 11px; font-weight: 700; }
+.qu-seat.won { font-weight: 700; box-shadow: inset 3px 0 0 var(--accent-2); }
+.qu-seat.out { opacity: .5; }
+.qu-seat.out .n { text-decoration: line-through; }
+.qu-seat.empty { border-style: dashed; color: var(--muted); }
+.qu-seat.you { border: 2px solid #fff; }
+.qu-you { padding: 1px 7px; border-radius: 999px; background: #fff; color: #10131a; font-size: 10px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+
+.camp-mote[data-icon="ICO_QUEST_COINSTACK"] { filter: drop-shadow(0 0 6px var(--accent-2)); }
