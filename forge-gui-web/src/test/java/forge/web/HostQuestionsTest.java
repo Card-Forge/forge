@@ -1,7 +1,6 @@
 package forge.web;
 
 import com.google.gson.JsonObject;
-import forge.web.protocol.ToBrowser.HostChoiceKind;
 import org.testng.Assert;
 import org.testng.annotations.BeforeClass;
 import org.testng.annotations.Test;
@@ -18,7 +17,7 @@ public class HostQuestionsTest {
     }
 
     private static List<Integer> ask(final HostQuestions requests) {
-        return requests.ask(HostChoiceKind.confirm, "Title", "Keep going?", List.of("Yes", "No"), 1, 1, null, null);
+        return requests.confirm("Title", "Keep going?", List.of("Yes", "No"), 0);
     }
 
     // Fails if an unanswered question holds its thread past the time limit, returns an answer, or is asked again of a browser that reloads

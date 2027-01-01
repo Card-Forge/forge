@@ -57,8 +57,8 @@ export function CardMenu({ at, state, actions, close, printings }: {
   const inDeck = at.from === 'catalogue' ? undefined : cardIn(state, at.from, at.name);
   const zone = at.from === 'catalogue' ? null : at.from;
   const other: DeckSection = zone === 'Main' ? 'Sideboard' : 'Main';
-  // A collection's deck changes only its main deck. Each card uses the printing the player owns
-  if (state.collection) {
+  // A main-only deck has no other section. Each card uses the printing the player owns
+  if (state.mainOnly) {
     return shell(<>
         {zone === null
           ? <button role="menuitem" onClick={act(() => actions.edit({ op: 'add', name: at.name, to: 'Main', count: 1 }))}>{t('lblWebCardMenuAddToDeck')}</button>

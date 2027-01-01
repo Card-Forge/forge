@@ -7,9 +7,8 @@ export function pendingAmounts(steps: RewardStep[], from: number): Record<string
   const owed: Record<string, number> = {};
   const add = (icon: string | undefined, n: number) => { if (icon && n) owed[icon] = (owed[icon] ?? 0) + n; };
   for (const step of steps.slice(from)) {
-    // A step with no icon pays nothing itself, so Conquest's closing total does not repeat what the earlier packs paid
-    if (step.cards) for (const card of step.cards) add(step.icon, card.shards);
-    else add(step.icon, step.amount);
+    if (step.cards) for (const card of step.cards) add(step.icon, card.paid);
+    else add(step.message ? step.message.balance : step.icon, step.amount);
   }
   return owed;
 }

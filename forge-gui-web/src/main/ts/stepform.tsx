@@ -1,6 +1,6 @@
 // A form that asks one question at a time. Each answer decides which questions come next. A ticket beside it sums up the answers
 
-import type { JSX } from 'preact';
+import type { ComponentChildren, JSX } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { reducedMotion } from './dom';
 import { t } from './text';
@@ -64,7 +64,8 @@ export interface Ticket<V> {
   title: string | ((v: V) => string);
   /** A picture of the choices so far, between the title and the rows. */
   picture?: (v: V) => JSX.Element | null;
-  rows: (v: V) => [string, string | null][];
+  /** Each row's name and answer, and anything shown after the answer, such as a badge. */
+  rows: (v: V) => [string, string | null, ComponentChildren?][];
   /** A note under the button that says what it does. */
   note: string;
   /** Controls under the note, such as a button that opens the mode's preferences. */
@@ -133,8 +134,8 @@ export function StepForm<V>({ title, steps, value, onChange, sentence, action, s
           </div>
           {ticket.picture?.(value)}
           <dl>
-            {rows.map(([name, v]) => <>
-              <dt key={name}>{name}</dt><dd class={v === null ? 'pending' : undefined}>{v ?? t('lblWebSetupNotChosenYet')}</dd>
+            {rows.map(([name, v, after]) => <>
+              <dt key={name}>{name}</dt><dd class={v === null ? 'pending' : undefined}>{v ?? t('lblWebSetupNotChosenYet')}{v !== null && after}</dd>
             </>)}
           </dl>
           <div class="ticket-foot">
@@ -263,15 +264,15 @@ function unfold(panel: HTMLElement): void {
   [...panel.querySelectorAll('button')].slice(0, 12).forEach((b, i) => fadeIn(b, 200, 100 + i * 14));
 }
 
-/** A list to choose from, filtered by the typed text. */
-export function Pick({ items, placeholder, pick }: { items: [string, string][]; placeholder: string; pick: (id: string) => void }) {
+/** A list to choose from, filtered by the typed text. An item's third part is drawn after its label and is not searched. */
+export function Pick({ items, placeholder, pick }: { items: [string, string, ComponentChildren?][]; placeholder: string; pick: (id: string) => void }) {
   const [filter, setFilter] = useState('');
   const shown = items.filter(([, label]) => normalize(label).includes(normalize(filter.trim())));
   return (
     <div class="pick">
       <input type="search" placeholder={placeholder} value={filter} onInput={e => setFilter(e.currentTarget.value)} />
       <div class="pick-list">
-        {shown.map(([id, label]) => <button key={id} onClick={() => pick(id)}>{label}</button>)}
+        {shown.map(([id, label, after]) => <button key={id} onClick={() => pick(id)}>{label}{after}</button>)}
         {shown.length === 0 && <p class="hint">{t('lblWebSetupNothingMatches')}</p>}
       </div>
     </div>

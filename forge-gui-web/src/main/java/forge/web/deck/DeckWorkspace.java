@@ -250,9 +250,14 @@ public final class DeckWorkspace implements IHasForgeLog {
     }
 
     /** Opens a pool's deck, which saves back into its pool. channel is null when no browser is attached to show it yet. */
-    public synchronized void openPool(final Deck human, final IStorage<DeckGroup> storage, final GameType type,
+    public void openPool(final Deck human, final IStorage<DeckGroup> storage, final GameType type, final BrowserChannel channel) {
+        openPool(human, storage, () -> { }, type, channel);
+    }
+
+    /** saved runs after each save, for a storage that is only part of a larger save file. */
+    public synchronized void openPool(final Deck human, final IStorage<DeckGroup> storage, final Runnable saved, final GameType type,
             final BrowserChannel channel) {
-        editor = new DeckEditor(human, false, true, new DeckEditor.Group(storage), LegalityScope.of(type, null), storages,
+        editor = new DeckEditor(human, false, true, new DeckEditor.Group(storage, saved), LegalityScope.of(type, null), storages,
                 !host.getAsBoolean(), this::sendDeviceDeck, null);
         editorSeat = null;
         editorPath = "";
@@ -446,9 +451,12 @@ public final class DeckWorkspace implements IHasForgeLog {
         final CardPool inDeck = deck.getAllCardsInASinglePool(true, false);
         final Function<PaperCard, String> problems = Legality.cardProblems(check, commanders);
         final DeckEditor.Collection collection = e == null ? null : e.collection();
+        // One that keeps the commander and sideboard fixed holds each card once, so a count says nothing
+        final CardPool owned = collection == null || collection.mainOnly() ? null : collection.cards().get();
         return (e == null ? CardCatalog.get() : e.catalogue()).query(q.request(), new CardCatalog.Query(q.text(), q.colours(), q.type(), q.filters(), q.sort(),
                 q.offset(), q.showAll(), printedIn(q.sets(), q.format())), problems, only, inDeck::countByName,
-                collection == null ? null : c -> new CardCatalog.Extra(collection.isNew().test(c) ? Boolean.TRUE : null, null, null));
+                collection == null ? null : c -> new CardCatalog.Extra(collection.isNew().test(c) ? Boolean.TRUE : null, null,
+                        owned == null ? null : owned.countByName(c.getName()), null, null, null));
     }
 
     /** A printing from one of these sets that this format allows, or null when neither filter is set. Each printing is tested on its own. */

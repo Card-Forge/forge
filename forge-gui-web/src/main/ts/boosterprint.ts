@@ -4,8 +4,8 @@
 import { imageUrl } from './images';
 
 export interface PackPrint {
-  /** The booster picture's image key, or null when the pack has none. */
-  booster: string | null;
+  /** The booster picture's image key, for a pack that has one. */
+  booster?: string | null;
   title: string;
   /** The wrapper's picture, as a URL. Null prints pearl foil. */
   art?: string | null;
@@ -119,7 +119,8 @@ async function print(pack: PackPrint): Promise<string> {
   let size = 23 * S;
   const font = () => `small-caps 700 ${size}px Georgia, "Times New Roman", serif`;
   g.font = font();
-  const lines = balance(g, pack.title, W - 16 * S);
+  // The strip and the lettering already say booster pack, as in a quest product named "Green Booster Pack"
+  const lines = balance(g, pack.title.replace(/ Booster Pack$/, ''), W - 16 * S);
   const widest = Math.max(...lines.map(line => g.measureText(line).width));
   if (widest > W - 16 * S) {
     size *= (W - 16 * S) / widest;

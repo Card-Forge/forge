@@ -10,6 +10,7 @@ import forge.gamemodes.limited.LimitedMatch;
 import forge.gamemodes.net.EventFormat;
 import forge.gamemodes.net.server.FServerManager;
 import forge.gamemodes.net.server.ServerGameLobby;
+import forge.gamemodes.tournament.Tournament.Settings;
 import forge.localinstance.properties.ForgePreferences.FPref;
 import forge.model.FModel;
 import forge.player.LobbyPlayerHuman;
@@ -37,6 +38,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /** One session's Limited play against the computer: its sealed pools and its draft. */
@@ -52,6 +54,8 @@ public final class OfflineLimited implements IHasForgeLog {
     /** A match seats at most eight players, so a game against several opponents has at most seven. */
     private static final int MOST_OPPONENTS = 7;
     private volatile OfflineDraft draft;
+    /** Whom the draft is played for, or null when it is the Limited pages' own. */
+    private volatile DraftOwner owner;
 
     public OfflineLimited(final WebSession session, final WebGuiBase ui, final Lobby lobby, final DeckWorkspace decks, final NetplaySeat local,
             final TournamentSession tournament) {
@@ -71,7 +75,7 @@ public final class OfflineLimited implements IHasForgeLog {
             .on(SealedCreate.class, OfflineLimited::createSealed)
             .on(DraftStart.class, OfflineLimited::startDraft)
             .on(DraftSave.class, OfflineLimited::saveDraft)
-            .on(Plain.draftDiscard, (l, ch, c) -> l.endDraft())
+            .on(Plain.draftDiscard, (l, ch, c) -> l.discardDraft())
             // A match is started on the host UI thread, like a table's match
             .on(PoolPlay.class, (l, ch, play) -> l.ui.invokeInEdtLater(() -> l.playPool(ch, play)));
 
@@ -193,12 +197,33 @@ public final class OfflineLimited implements IHasForgeLog {
                 channel.send(WebSession.error(ex.getMessage()));
                 return;
             }
-            draft = new OfflineDraft(make, session.playerName(), session::tell, problem -> {
-                endDraft();
-                session.tell(WebSession.error(problem));
-            }, start.tourney());
+            beginDraft(() -> {
+                final BoosterDraft made = make.get();
+                made.initializeBoosters();
+                return made;
+            }, start.tourney(), null);
             session.move(now, new Event(EventFormat.BOOSTER_DRAFT, null));
         }
+    }
+
+    private void beginDraft(final Supplier<BoosterDraft> make, final Settings tourney, final DraftOwner keeper) {
+        owner = keeper;
+        draft = new OfflineDraft(make, session.playerName(), session::tell, problem -> {
+            discardDraft();
+            session.tell(WebSession.error(problem));
+        }, tourney);
+    }
+
+    /** Opens a draft that a campaign built, whose packs are dealt. Returns false when a draft is already running. */
+    public boolean startDraft(final BoosterDraft dealt, final DraftOwner keeper) {
+        synchronized (session) {
+            if (draft != null) {
+                return false;
+            }
+            beginDraft(() -> dealt, null, keeper);
+        }
+        session.tell(session.hello());
+        return true;
     }
 
     /** The draft against the computer that is being played, or null. */
@@ -206,15 +231,21 @@ public final class OfflineLimited implements IHasForgeLog {
         return draft;
     }
 
-    /** Stops the draft without saving it, as desktop's "quit without saving" does. */
-    private void endDraft() {
-        final OfflineDraft ended;
-        synchronized (session) {
-            ended = draft;
-            draft = null;
+    public void resendDraft(final BrowserChannel channel) {
+        final OfflineDraft now = draft;
+        if (now != null && now.latest() != null) {
+            channel.send(now.latest());
         }
-        if (ended == null) {
-            return;
+    }
+
+    /** Closes this draft. Returns false when it was closed already, so that its owner is told of its end only once. */
+    private boolean endDraft(final OfflineDraft ended) {
+        synchronized (session) {
+            if (ended == null || draft != ended) {
+                return false;
+            }
+            draft = null;
+            owner = null;
         }
         ended.close();
         final Stage now = session.stage();
@@ -223,12 +254,35 @@ public final class OfflineLimited implements IHasForgeLog {
         } else {
             session.tell(session.hello());
         }
+        return true;
+    }
+
+    /** Stops the draft without saving it, as desktop's "quit without saving" does. */
+    private void discardDraft() {
+        final OfflineDraft running;
+        final DraftOwner keeper;
+        synchronized (session) {
+            running = draft;
+            keeper = owner;
+        }
+        if (endDraft(running) && keeper != null) {
+            keeper.discarded().run();
+        }
     }
 
     /** Saves a finished draft as desktop does, then opens its deck. It asks before replacing a draft of the same name. */
     private void saveDraft(final BrowserChannel channel, final DraftSave save) {
         final OfflineDraft draft = this.draft;
         if (!session.hosting() || draft == null || draft.latest() == null || !draft.latest().done()) {
+            return;
+        }
+        final DraftOwner keeper = owner;
+        if (keeper != null) {
+            saveDraft(draft, keeper.deckName(), group -> {
+                if (endDraft(draft)) {
+                    keeper.saved().accept(group);
+                }
+            });
             return;
         }
         final String name = save.name() == null ? "" : save.name().trim();
@@ -242,21 +296,27 @@ public final class OfflineLimited implements IHasForgeLog {
             channel.send(new NameTaken(name));
             return;
         }
-        // Run off the draft's own thread, because closing the draft interrupts that thread
-        draft.save(name).whenCompleteAsync((group, ex) -> {
-            if (ex != null) {
-                session.tell(WebSession.error(Localizer.getInstance().getMessage("lblWebSessionDraftSaveFailed", String.valueOf(ex.getMessage()))));
-                return;
-            }
+        saveDraft(draft, name, group -> {
             OfflinePools.store(EventFormat.BOOSTER_DRAFT, group, draft.tourney());
             tournament.forgetPool(EventFormat.BOOSTER_DRAFT, name);
-            endDraft();
+            endDraft(draft);
             final Stage now = session.stage();
             if (now instanceof Event) {
                 session.move(now, new Event(EventFormat.BOOSTER_DRAFT, name));
             }
             session.tell(OfflinePools.pools());
             decks.openPool(group.getHumanDeck(), drafts, LimitedMatch.resolveGameType(GameType.Draft, group.getHumanDeck()), session.browser());
+        });
+    }
+
+    private void saveDraft(final OfflineDraft draft, final String name, final Consumer<DeckGroup> store) {
+        // Run off the draft's own thread, because closing the draft interrupts that thread
+        draft.save(name).whenCompleteAsync((group, ex) -> {
+            if (ex != null) {
+                session.tell(WebSession.error(Localizer.getInstance().getMessage("lblWebSessionDraftSaveFailed", String.valueOf(ex.getMessage()))));
+                return;
+            }
+            store.accept(group);
         });
     }
 

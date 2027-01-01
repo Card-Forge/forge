@@ -5,6 +5,7 @@ import forge.PlayerIdentity;
 import forge.deck.DeckGroup;
 import forge.game.GameType;
 import forge.game.GameView;
+import forge.gamemodes.limited.BoosterDraft;
 import forge.gamemodes.match.GameLobby.GameLobbyData;
 import forge.gamemodes.match.HostedMatch;
 import forge.gamemodes.match.NextGameDecision;
@@ -20,12 +21,14 @@ import forge.util.storage.IStorage;
 import forge.web.campaign.Campaign;
 import forge.web.campaign.CampaignSession;
 import forge.web.campaign.planarconquest.ConquestGame;
+import forge.web.campaign.quest.QuestGame;
 import forge.web.campaign.rogue.RogueGame;
 import forge.web.deck.CardCatalog;
 import forge.web.deck.DeckCatalog;
 import forge.web.deck.DeckWorkspace;
 import forge.web.images.SkinSprites;
 import forge.web.limited.Draft;
+import forge.web.limited.DraftOwner;
 import forge.web.limited.EventSeat;
 import forge.web.limited.OfflineDraft;
 import forge.web.limited.OfflinePools;
@@ -241,6 +244,7 @@ public final class WebSession implements IHasForgeLog {
         this.eventSeat = new EventSeat(this, ui, lobby, decks, local, sessions::hostLobby, sessions::seatsChanged);
         this.table = new TableCommands(this, lobby, decks, limited, ui, sessions);
         modes.put("planarconquest", new ConquestGame());
+        modes.put(QuestGame.MODE, new QuestGame());
         modes.put(RogueGame.MODE, RogueGame.shared());
         this.campaigns = new CampaignSession(new CampaignHost(), modes);
     }
@@ -442,12 +446,10 @@ public final class WebSession implements IHasForgeLog {
             puzzles.sendList(channel);
         } else if (now instanceof Event) {
             limited.sendLimited(channel);
-            final OfflineDraft draft = limited.draft();
-            if (draft != null && draft.latest() != null) {
-                channel.send(draft.latest());
-            }
+            limited.resendDraft(channel);
         } else if (now instanceof InCampaign) {
             campaigns.reconnected(channel, now);
+            limited.resendDraft(channel);
         } else if (now instanceof Menu) {
             // A guest that arrives while a game is open takes a seat without being asked, once it has a name
             joinHostGame();
@@ -1096,6 +1098,11 @@ public final class WebSession implements IHasForgeLog {
         public void startMatch(final InCampaign back, final Consumer<WebGuiGame> start, final Runnable failed, final Consumer<GameView> gameOver) {
             // A match is started on the host UI thread, like a table's match. The campaign's code waits for it
             ui.invokeInEdtAndWait(() -> startCampaignMatch(back, start, failed, gameOver));
+        }
+
+        @Override
+        public boolean startDraft(final BoosterDraft draft, final DraftOwner owner) {
+            return limited.startDraft(draft, owner);
         }
     }
 }

@@ -1,9 +1,8 @@
-import { Shelf as Cards } from '../shelf';
 import { changeUi, ui } from '../ui';
 import { isPortrait } from '../form';
 import { ICONS, Icon } from '../icons';
 import type { ConquestTab } from './register';
-import { CampaignPages, CampaignShelf, CampaignShell, Purse, Stats, slideTab, type RevealProps } from '../campaign/campaign';
+import { CampaignPages, CampaignShelf, CampaignShell, Purse, Saves, Stats, slideTab } from '../campaign/campaign';
 import { ConquestMap } from './map';
 import { Party } from './party';
 import { Collection } from './collection';
@@ -11,13 +10,13 @@ import { NewConquest } from './new';
 import { Aether } from './aether';
 import { Planes } from './planes';
 import { artUrl } from '../sleeves';
-import { Reveal, wheelLabels } from '../campaign/reward';
+import { ConquestReveal, wheelLabels } from './reward';
 import { setting } from '../settings';
 import { Dropdown } from '../dialog';
 import type { Actions } from '../actions';
 import type { Model } from '../model';
 import type { ChaosWheelOutcome, ConquestSave } from '../protocol';
-import { t, shortDay, type TextKey } from '../text';
+import { t, type TextKey } from '../text';
 import { hideBroken } from '../images';
 import { Select } from '../select';
 
@@ -29,22 +28,21 @@ export function Conquest({ model, actions }: { model: Model; actions: Actions })
         <CampaignShelf model={model} actions={actions} creating={creating} setCreating={setCreating}
           words={{ mode: t('lblPlanarConquest'), new: t('lblWebConquestNew'), yours: t('lblWebConquestYours'), reading: t('lblLoadingExistingConquests') }}
           form={<NewConquest model={model} actions={actions} />}
-          saves={saves && <Saves saves={saves.saves} current={saves.current ?? null} actions={actions} create={() => setCreating(true)} />} />
+          saves={saves && <Shelf saves={saves.saves} current={saves.current} actions={actions} create={() => setCreating(true)} />} />
       )}
       open={() => <Campaign model={model} actions={actions} />} />
   );
 }
 
-function Saves({ saves, current, actions, create }: { saves: ConquestSave[]; current: string | null; actions: Actions; create: () => void }) {
+function Shelf({ saves, current, actions, create }: { saves: ConquestSave[]; current?: string; actions: Actions; create: () => void }) {
   return (
-    <Cards rows={saves} createLast cls={s => (s.name === current ? 'ev cq-save current' : 'ev cq-save')}
-      create={{ title: t('lblWebConquestNew'), go: create }}
+    <Saves rows={saves} current={current} cls="cq-save" actions={actions} create={{ title: t('lblWebConquestNew'), go: create }}
       art={s => (
         <div class="cq-save-art" style={{ backgroundImage: `url("${artUrl(s.art)}")` }}>
           <img class="cq-medal" alt="" src={artUrl(s.walkerImage)} onError={hideBroken} />
         </div>
       )}
-      sub={s => <span class="sub">{s.planeswalker} - {s.plane}</span>}
+      sub={s => `${s.planeswalker} - ${s.plane}`}
       mid={s => <>
         <div class="camp-pbar"><i style={{ width: `${s.total ? 100 * s.conquered / s.total : 0}%` }} /></div>
         <span class="ev-line dim">
@@ -55,16 +53,9 @@ function Saves({ saves, current, actions, create }: { saves: ConquestSave[]; cur
           <Purse icon="IMG_PW_BADGE_COMMON" n={s.emblems} label={t('lblPlaneswalkEmblems')} />
         </span>
       </>}
-      foot={s => <>
-        <button class="primary" onClick={() => {
-          // The server forgets a queued Chaos Wheel result when a save opens
-          ui.conquestWheel = '';
-          actions.campaignLoad(s.name);
-        }}>{t('lblPlay')}</button>
-        {s.saved && <span class="ev-ask">{t('lblWebLimitedSaved', shortDay(s.saved))}</span>}
-      </>}
-      rename={{ field: t('lblConquestName'), go: (s, to) => actions.campaignRename(s.name, to) }}
-      remove={{ item: t('lblDelete'), ask: s => t('lblAreYouSuerDeleteConquest', s.name), keep: t('lblCancel'), go: s => actions.campaignDelete(s.name) }} />
+      words={{ name: t('lblConquestName'), ask: s => t('lblAreYouSuerDeleteConquest', s.name) }}
+      // The server forgets a queued Chaos Wheel result when a save opens
+      play={() => { ui.conquestWheel = ''; }} />
   );
 }
 
@@ -124,16 +115,6 @@ function Page({ tab, model, actions }: { tab: ConquestTab; model: Model; actions
     case 'stats': return <Stats model={model} actions={actions} first={model.conquestState?.plane} />;
     default: return <ConquestMap actions={actions} state={model.conquestState!} held={!!model.reward} />;
   }
-}
-
-function ConquestReveal(props: RevealProps) {
-  return (
-    <Reveal {...props} done={() => {
-      // The server forgets a queued Chaos Wheel result once a won battle has used it
-      ui.conquestWheel = '';
-      props.done();
-    }} />
-  );
 }
 
 function Campaign({ model, actions }: { model: Model; actions: Actions }) {

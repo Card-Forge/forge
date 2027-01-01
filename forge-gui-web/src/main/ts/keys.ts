@@ -131,7 +131,7 @@ export function keyCommand(press: KeyPress, model: Model, ui: UiState, keys: Key
   const key = modified ? '' : press.key.length === 1 ? press.key.toLowerCase() : press.key;
   const escape = key === 'Escape';
   const ok = (!!keys.ok && key === keys.ok) || key === 'Enter';
-  // A question the host is waiting on is shown over every page. Escape declines it
+  // A question the host is waiting on is shown over every page. Escape declines it, unless it needs an answer
   if (model.hostChoice) {
     return escape ? 'declineHostChoice' : null;
   }

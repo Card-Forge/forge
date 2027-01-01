@@ -225,6 +225,12 @@ public final class DeckCatalog {
         }
     }
 
+    /** The main deck of a deck that a campaign holds, for the panel its page shows. */
+    public static DeckDetails campaignDeck(final String key, final String name, final String problem, final String colors, final Deck deck) {
+        return new DeckDetails(key, name, problem, colors, DeckFacts.stats(deck), CardCatalog.groups(deck.getMain(), NO_FLAGS), List.of(),
+                null, 0, null, null, null);
+    }
+
     /** The chosen deck's card list, grouped as a decklist is read, for the panel next to the results. */
     public DeckDetails details(final String key, final GameType format) {
         synchronized (DECKS) {

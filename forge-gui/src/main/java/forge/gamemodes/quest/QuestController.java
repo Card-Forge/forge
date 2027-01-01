@@ -666,6 +666,24 @@ public class QuestController {
         return unlocksAvaliable > unlocksSpent ? Math.min(unlocksAvaliable - unlocksSpent, cntLocked) : 0;
     }
 
+    /** Whether the player may unlock a set now. A world with a format of its own has none to unlock. */
+    public boolean canUnlockSets() {
+        return getUnlocksTokens() > 0 && getWorldFormat() == null;
+    }
+
+    /** The match lengths the player may choose: best of 3, and those that charms add. */
+    public List<Integer> getMatchLengths() {
+        final List<Integer> lengths = new ArrayList<>();
+        if (getAssets().hasItem(QuestItemType.CHARM_VIM)) {
+            lengths.add(1);
+        }
+        lengths.add(3);
+        if (getAssets().hasItem(QuestItemType.CHARM)) {
+            lengths.add(5);
+        }
+        return lengths;
+    }
+
     public void setActiveGame(Game game) {
         this.activeGame = game;
     }
@@ -696,6 +714,24 @@ public class QuestController {
         return Math.max(turns, 1);
     }
 
+    /** How many challenges may be on offer at once. */
+    public int getMaxChallenges() {
+        return Math.min(5, getAchievements().getWin() / getTurnsToUnlockChallenge() - getAchievements().getChallengesPlayed());
+    }
+
+    /** Whether the zeppelin was launched since the last match. The end of a match resets it. */
+    public boolean isZeppelinLaunched() {
+        return getAssets().getItemLevel(QuestItemType.ZEPPELIN) == 2;
+    }
+
+    /** Clears the challenges on offer, so that new ones are drawn. It works once between two matches. */
+    public void launchZeppelin() {
+        if (getAssets().hasItem(QuestItemType.ZEPPELIN) && !isZeppelinLaunched()) {
+            getAchievements().setCurrentChallenges(null);
+            getAssets().setItemLevel(QuestItemType.ZEPPELIN, 2);
+        }
+    }
+
     public final void regenerateChallenges() {
         final QuestAchievements achievements = model.getAchievements();
         final List<String> unlockedChallengeIds = new ArrayList<>();
@@ -711,10 +747,7 @@ public class QuestController {
         }
         availableChallengeIds.removeAll(nonExistentIds);
 
-        int maxChallenges = achievements.getWin() / getTurnsToUnlockChallenge() - achievements.getChallengesPlayed();
-        if (maxChallenges > 5) {
-            maxChallenges = 5;
-        }
+        int maxChallenges = getMaxChallenges();
 
         // Generate IDs as needed.
         if (achievements.getCurrentChallenges().size() < maxChallenges) {

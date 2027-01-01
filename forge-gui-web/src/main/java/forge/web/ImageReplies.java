@@ -91,7 +91,7 @@ final class ImageReplies implements IHasForgeLog {
         }
         CardThumbnails.of(file, small, foil).whenComplete((bytes, failed) -> {
             if (bytes != null) {
-                respond(ctx, HttpResponseStatus.OK, bytes, ImageFiles.type(file, bytes), null, KEEP_FOREVER, null);
+                respond(ctx, HttpResponseStatus.OK, bytes, ImageFiles.type(bytes), null, KEEP_FOREVER, null);
                 return;
             }
             netLog.warn("Could not draw {}: {}", file, failed.getMessage());
@@ -102,7 +102,7 @@ final class ImageReplies implements IHasForgeLog {
     private static void respondImage(final ChannelHandlerContext ctx, final File file) {
         try {
             final byte[] bytes = Files.readAllBytes(file.toPath());
-            respond(ctx, HttpResponseStatus.OK, bytes, ImageFiles.type(file, bytes), null, KEEP_FOREVER, null);
+            respond(ctx, HttpResponseStatus.OK, bytes, ImageFiles.type(bytes), null, KEEP_FOREVER, null);
         } catch (final IOException e) {
             netLog.warn("Could not send {}: {}", file, e.getMessage());
             notFound(ctx);

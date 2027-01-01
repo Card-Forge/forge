@@ -1,10 +1,8 @@
 package forge.web.campaign.planarconquest;
 
 import com.google.common.collect.Lists;
-import com.google.common.primitives.Ints;
 import forge.card.CardRarity;
 import forge.card.ColorSet;
-import forge.deck.Deck;
 import forge.game.GameType;
 import forge.game.GameView;
 import forge.gamemodes.planarconquest.ConquestAether;
@@ -28,7 +26,6 @@ import forge.gamemodes.planarconquest.ConquestUtil;
 import forge.gamemodes.planarconquest.ConquestUtil.CMCFilter;
 import forge.gamemodes.planarconquest.ConquestUtil.RarityFilter;
 import forge.gamemodes.planarconquest.ConquestUtil.TypeFilter;
-import forge.gamemodes.quest.QuestUtil;
 import forge.item.PaperCard;
 import forge.localinstance.properties.ForgeConstants;
 import forge.localinstance.properties.ForgePreferences.FPref;
@@ -37,29 +34,32 @@ import forge.util.FileUtil;
 import forge.util.Localizer;
 import forge.web.WebSession;
 import forge.web.campaign.Campaign;
+import forge.web.campaign.CampaignCall;
+import forge.web.campaign.CampaignPreferences;
+import forge.web.campaign.CampaignPreferences.Field;
+import forge.web.campaign.CampaignSaves;
 import forge.web.deck.CardCatalog;
 import forge.web.deck.DeckCatalog;
-import forge.web.deck.DeckFacts;
 import forge.web.deck.DeckEditor;
 import forge.web.protocol.BrowserChannel;
 import forge.web.protocol.CampaignProtocol.*;
 import forge.web.protocol.Commands;
-import forge.web.protocol.Commands.Handler;
 import forge.web.protocol.ConquestProtocol.*;
 import forge.web.protocol.FromBrowser.*;
 import forge.web.protocol.ToBrowser.*;
 
 import java.io.File;
-import java.io.IOException;
-import java.time.Instant;
-import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Function;
+import java.util.stream.Collectors;
+
+import static forge.web.campaign.CampaignCall.inSave;
+import static forge.web.campaign.CampaignCall.onShelf;
 
 /** Planar Conquest as one session plays it: the saves, the map, the party and its decks, the Aether, planeswalking and the battles. The conquest itself is Forge's, with one per process, so this class holds only what the session knows that the save does not. */
 public final class ConquestGame implements Campaign {
@@ -89,7 +89,7 @@ public final class ConquestGame implements Campaign {
                     planeName(data.getCurrentPlane()), art(data.getCurrentPlane()), data.getCurrentPlaneData().getConqueredCount(),
                     data.getCurrentPlane().getEventCount(), data.getUnlockedCardCount(), data.getAEtherShards(),
                     data.getPlaneswalkEmblems(),
-                    file.exists() ? savedOn(file) : null));
+                    file.exists() ? CampaignSaves.savedOn(file) : null));
         }
         rows.sort(Comparator.comparing(r -> r.name().toLowerCase()));
         return new ConquestSaves(rows, current());
@@ -118,7 +118,7 @@ public final class ConquestGame implements Campaign {
             return null;
         }
         final File dir = saveDir(name);
-        if (!dir.isDirectory() || !isSaveNamed(ForgeConstants.CONQUEST_SAVE_DIR, dir, name.replace(' ', '_'))) {
+        if (!dir.isDirectory() || !CampaignSaves.isSaveNamed(ForgeConstants.CONQUEST_SAVE_DIR, dir, name.replace(' ', '_'))) {
             return null;
         }
         final ConquestData data = new ConquestData(dir);
@@ -150,11 +150,11 @@ public final class ConquestGame implements Campaign {
         return new DeckEditor.Collection(data.getName(), ConquestUtil::getAvailablePool, data::isNewCard, () -> {
             data.resetNewCards();
             data.saveData();
-        }, ConquestUtil::getBasicLandSets, commander::reloadDeck, null);
+        }, ConquestUtil::getBasicLandSets, commander::reloadDeck, true, null);
     }
 
     /** A plane has no picture of its own, so it uses its first region's picture. */
-    private static String art(final ConquestPlane plane) {
+    static String art(final ConquestPlane plane) {
         final ConquestRegion.ArtCard picture = plane.getRegions().get(0).getArtCard();
         return picture.card().getImageKey(picture.backFace());
     }
@@ -209,7 +209,7 @@ public final class ConquestGame implements Campaign {
 
     /** Starts a conquest and makes it the open one. Returns why it cannot, or null when it is created. */
     static String create(final String name, final String planeName, final String commanderName, final String walkerName) {
-        final String cleaned = QuestUtil.cleanString(name == null ? "" : name).trim();
+        final String cleaned = CampaignSaves.cleanName(name);
         final String problem = ConquestUtil.getNameProblem(cleaned);
         if (problem != null) {
             return problem;
@@ -227,7 +227,7 @@ public final class ConquestGame implements Campaign {
     @Override
     public String rename(final String name, final String to) {
         final ConquestData data = find(name);
-        final String cleaned = QuestUtil.cleanString(to == null ? "" : to).trim();
+        final String cleaned = CampaignSaves.cleanName(to);
         if (data == null || cleaned.equals(data.getName())) {
             return null;
         }
@@ -285,7 +285,7 @@ public final class ConquestGame implements Campaign {
             final List<ConquestRewardStep> steps = controller.claimRewards(battle, wheel);
             first = steps.stream().anyMatch(s -> s.kind() == ConquestRewardStep.Kind.CONQUER_EMBLEMS);
             chaosOwed = steps.stream().anyMatch(s -> s.kind() == ConquestRewardStep.Kind.CHAOS_BATTLE);
-            reward = new Reward(steps.stream().map(s -> step(s, battle)).toList());
+            reward = ConquestRewards.reward(steps, battle);
         }
         final boolean over = outcome != ConquestBattle.Outcome.UNFINISHED;
         final boolean chaos = battle instanceof ConquestChaosBattle;
@@ -322,33 +322,6 @@ public final class ConquestGame implements Campaign {
         if (owed) {
             startBattle(new ConquestChaosBattle(), host);
         }
-    }
-
-    private static RewardStep step(final ConquestRewardStep s, final ConquestBattle battle) {
-        List<PackCard> cards = null;
-        String pack = null;
-        String art = null;
-        if (s.cards() != null) {
-            cards = s.cards().stream().map(r -> new PackCard(r.getCard().getName(), r.getCard().getImageKey(false),
-                    r.getCard().getRarity(), r.getReplacementShards())).toList();
-            if (battle instanceof ConquestChaosBattle chaos) {
-                pack = chaos.getWorldName();
-            } else {
-                final ConquestPlane plane = model().getCurrentPlane();
-                pack = planeName(plane);
-                art = art(plane);
-            }
-        }
-        // A booster pays shards for its duplicates, and so does a region's commander when the player owns them all
-        final String icon = switch (s.kind()) {
-            case SHARDS, BOOSTER, REGION_COMMANDER -> "IMG_AETHER_SHARD";
-            case EMBLEMS, CONQUER_EMBLEMS -> "IMG_PW_BADGE_COMMON";
-            default -> null;
-        };
-        final String title = s.kind() == ConquestRewardStep.Kind.REGION_COMMANDER
-                ? Localizer.getInstance().getMessage("lblConqueredNReceivedCommander", battle.getLocation().getRegion().getName()).replace("\n", " \u00b7 ") : null;
-        return new RewardStep(s.kind(), s.amount(), s.outcome(), cards,
-                s.number(), s.total(), battle instanceof ConquestChaosBattle, pack, art, icon, title);
     }
 
     @Override
@@ -415,10 +388,8 @@ public final class ConquestGame implements Campaign {
 
     /** A commander's deck, in the form the deck finder's panel shows. */
     static DeckDetails deckDetails(final ConquestCommander commander) {
-        final Deck deck = commander.getDeck();
-        return new DeckDetails("conquest:" + commander.getName(), commander.getName(), commander.getDeckProblem(),
-                CardCatalog.wubrg(commander.getCard().getRules().getColorIdentity()), DeckFacts.stats(deck),
-                CardCatalog.groups(deck.getMain(), DeckCatalog.NO_FLAGS), List.of(), null, 0, null, null, null);
+        return DeckCatalog.campaignDeck("conquest:" + commander.getName(), commander.getName(), commander.getDeckProblem(),
+                CardCatalog.wubrg(commander.getCard().getRules().getColorIdentity()), commander.getDeck());
     }
 
     private static List<PaperCard> cardsOf(final boolean exile) {
@@ -439,7 +410,8 @@ public final class ConquestGame implements Campaign {
         final String note = Localizer.getInstance().getMessage("lblExileRetrieveProportion",
                 Math.round(100 * prefs.getPrefInt(CQPref.AETHER_BASE_EXILE_VALUE) / base),
                 Math.round(100 * prefs.getPrefInt(CQPref.AETHER_BASE_RETRIEVE_COST) / base)).replace('\n', ' ');
-        return new Trading(List.of(new TradeList("collection", cardsOf(false).size()), new TradeList("exile", cardsOf(true).size())), note, planes);
+        return new Trading(List.of(new TradeList("collection", cardsOf(false).size()), new TradeList("exile", cardsOf(true).size())), note, planes,
+                List.of(), List.of());
     }
 
     /** A page of the collection or the exile. Each card shows what exiling or retrieving it is worth. */
@@ -456,16 +428,17 @@ public final class ConquestGame implements Campaign {
         final Function<PaperCard, String> problem = exile ? c -> null : c -> data.getExileProblem(List.of(c));
         final CataloguePage page = CardCatalog.of(cards).query(q.request(), new CardCatalog.Query(q.text(), q.colours(), q.type(), q.filters(), q.sort(),
                 q.offset(), true, null), problem, null, name -> 0, c -> new CardCatalog.Extra(data.isNewCard(c) ? Boolean.TRUE : null,
-                exile ? data.getRetrieveCost(List.of(c)) : data.getExileValue(List.of(c)), null));
+                exile ? data.getRetrieveCost(List.of(c)) : data.getExileValue(List.of(c)), null, null, null, null));
         return page.from(exile ? "exile" : "collection");
     }
 
     /** Exiles cards from the collection, or brings cards back from the exile. */
     @Override
-    public String trade(final String source, final List<String> keys) {
+    public String trade(final String source, final List<TradePick> picks) {
         final boolean retrieve = "exile".equals(source);
         final ConquestData data = model();
         final List<PaperCard> cards = cardsOf(retrieve);
+        final Set<String> keys = picks.stream().map(TradePick::key).collect(Collectors.toSet());
         cards.removeIf(c -> !keys.contains(c.getImageKey(false)));
         if (cards.isEmpty()) {
             return null;
@@ -590,68 +563,43 @@ public final class ConquestGame implements Campaign {
                 planes.add(planeName(p));
             }
         }
-        return new CampaignStats(l.getMessage("lblStatistics"), figures, planes, plane == null ? null : planeName(plane),
+        return new CampaignStats(l.getMessage("lblStatistics"), figures, List.of(), planes, plane == null ? null : planeName(plane),
                 l.getMessage("lblAllPlanes"));
     }
 
-    /** A Conquest preference as its page lists it, with mobile's label and group. */
-    private record PrefField(CQPref pref, String label, String group) {
-    }
-
     /** Mobile's preferences, in mobile's order. The conquest played last is also a preference, but it is not in this list. */
-    private static final List<PrefField> PREFS = List.of(
-            new PrefField(CQPref.AETHER_BASE_DUPLICATE_VALUE, "lblBaseDuplicateValue", "lblAetherShards"),
-            new PrefField(CQPref.AETHER_BASE_EXILE_VALUE, "lblBaseExileValue", "lblAetherShards"),
-            new PrefField(CQPref.AETHER_BASE_RETRIEVE_COST, "lblBaseRetrieveCost", "lblAetherShards"),
-            new PrefField(CQPref.AETHER_BASE_PULL_COST, "lblBasePullCost", "lblAetherShards"),
-            new PrefField(CQPref.AETHER_UNCOMMON_MULTIPLIER, "lblUncommonMultiplier", "lblAetherShards"),
-            new PrefField(CQPref.AETHER_RARE_MULTIPLIER, "lblRareMultiplier", "lblAetherShards"),
-            new PrefField(CQPref.AETHER_MYTHIC_MULTIPLIER, "lblMythicMultiplier", "lblAetherShards"),
-            new PrefField(CQPref.AETHER_START_SHARDS, "lblStartingShards", "lblAetherShards"),
-            new PrefField(CQPref.AETHER_WHEEL_SHARDS, "lblChaosWheelShardValue", "lblAetherShards"),
-            new PrefField(CQPref.BOOSTER_COMMONS, "lblCommons", "lblBoosterPacks"),
-            new PrefField(CQPref.BOOSTER_UNCOMMONS, "lblUncommons", "lblBoosterPacks"),
-            new PrefField(CQPref.BOOSTER_RARES, "lblRares", "lblBoosterPacks"),
-            new PrefField(CQPref.BOOSTERS_PER_MYTHIC, "lblBoostersPerMythic", "lblBoosterPacks"),
-            new PrefField(CQPref.PLANESWALK_CONQUER_EMBLEMS, "lblBaseConquerReward", "lblPlaneswalkEmblems"),
-            new PrefField(CQPref.PLANESWALK_WHEEL_EMBLEMS, "lblChaosWheelBonus", "lblPlaneswalkEmblems"),
-            new PrefField(CQPref.PLANESWALK_FIRST_UNLOCK, "lblFirstPlaneUnlockCost", "lblPlaneswalkEmblems"),
-            new PrefField(CQPref.PLANESWALK_UNLOCK_INCREASE, "lblCostIncreasePerUnlock", "lblPlaneswalkEmblems"),
-            new PrefField(CQPref.CHAOS_BATTLE_WINS_MEDIUMAI, "lblWinsforMediumAI", "lblChaosBattles"),
-            new PrefField(CQPref.CHAOS_BATTLE_WINS_HARDAI, "lblWinsforHardAI", "lblChaosBattles"),
-            new PrefField(CQPref.CHAOS_BATTLE_WINS_EXPERTAI, "lblWinsforExpertAI", "lblChaosBattles"));
+    private static final CampaignPreferences<CQPref> PREFS = new CampaignPreferences<>(List.of(
+            new Field<>(CQPref.AETHER_BASE_DUPLICATE_VALUE, "lblBaseDuplicateValue", "lblAetherShards"),
+            new Field<>(CQPref.AETHER_BASE_EXILE_VALUE, "lblBaseExileValue", "lblAetherShards"),
+            new Field<>(CQPref.AETHER_BASE_RETRIEVE_COST, "lblBaseRetrieveCost", "lblAetherShards"),
+            new Field<>(CQPref.AETHER_BASE_PULL_COST, "lblBasePullCost", "lblAetherShards"),
+            new Field<>(CQPref.AETHER_UNCOMMON_MULTIPLIER, "lblUncommonMultiplier", "lblAetherShards"),
+            new Field<>(CQPref.AETHER_RARE_MULTIPLIER, "lblRareMultiplier", "lblAetherShards"),
+            new Field<>(CQPref.AETHER_MYTHIC_MULTIPLIER, "lblMythicMultiplier", "lblAetherShards"),
+            new Field<>(CQPref.AETHER_START_SHARDS, "lblStartingShards", "lblAetherShards"),
+            new Field<>(CQPref.AETHER_WHEEL_SHARDS, "lblChaosWheelShardValue", "lblAetherShards"),
+            new Field<>(CQPref.BOOSTER_COMMONS, "lblCommons", "lblBoosterPacks"),
+            new Field<>(CQPref.BOOSTER_UNCOMMONS, "lblUncommons", "lblBoosterPacks"),
+            new Field<>(CQPref.BOOSTER_RARES, "lblRares", "lblBoosterPacks"),
+            new Field<>(CQPref.BOOSTERS_PER_MYTHIC, "lblBoostersPerMythic", "lblBoosterPacks"),
+            new Field<>(CQPref.PLANESWALK_CONQUER_EMBLEMS, "lblBaseConquerReward", "lblPlaneswalkEmblems"),
+            new Field<>(CQPref.PLANESWALK_WHEEL_EMBLEMS, "lblChaosWheelBonus", "lblPlaneswalkEmblems"),
+            new Field<>(CQPref.PLANESWALK_FIRST_UNLOCK, "lblFirstPlaneUnlockCost", "lblPlaneswalkEmblems"),
+            new Field<>(CQPref.PLANESWALK_UNLOCK_INCREASE, "lblCostIncreasePerUnlock", "lblPlaneswalkEmblems"),
+            new Field<>(CQPref.CHAOS_BATTLE_WINS_MEDIUMAI, "lblWinsforMediumAI", "lblChaosBattles"),
+            new Field<>(CQPref.CHAOS_BATTLE_WINS_HARDAI, "lblWinsforHardAI", "lblChaosBattles"),
+            new Field<>(CQPref.CHAOS_BATTLE_WINS_EXPERTAI, "lblWinsforExpertAI", "lblChaosBattles")),
+            (pref, typed) -> CampaignPreferences.wholeNumber(typed, n -> n < 0 ? Localizer.getInstance().getMessage("lblWebConquestPrefNegative")
+                    : FModel.getConquestPreferences().validatePreference(pref, n)));
 
     @Override
     public CampaignPrefs prefs(final String problem) {
-        final ConquestPreferences prefs = FModel.getConquestPreferences();
-        final Localizer l = Localizer.getInstance();
-        final List<PrefRow> rows = new ArrayList<>();
-        for (final PrefField f : PREFS) {
-            rows.add(new PrefRow(f.pref().name(), l.getMessage(f.label()), l.getMessage(f.group()), prefs.getPref(f.pref())));
-        }
-        return new CampaignPrefs(l.getMessage("lblConquestPreference"), rows, l.getMessage("lblWebConquestPrefsShared"), problem);
+        return PREFS.page(FModel.getConquestPreferences(), "lblConquestPreference", "lblWebConquestPrefsShared", problem);
     }
 
-    /** Every Conquest preference is a whole number. */
     @Override
     public String setPref(final String key, final String text) {
-        final Integer value = Ints.tryParse(text.trim());
-        if (value == null) {
-            return Localizer.getInstance().getMessage("lblEnteraNumber");
-        }
-        final ConquestPreferences prefs = FModel.getConquestPreferences();
-        for (final PrefField f : PREFS) {
-            if (f.pref().name().equals(key)) {
-                final String problem = value < 0 ? Localizer.getInstance().getMessage("lblWebConquestPrefNegative")
-                        : prefs.validatePreference(f.pref(), value);
-                if (problem == null) {
-                    prefs.setPref(f.pref(), String.valueOf(value));
-                    prefs.save();
-                }
-                return problem;
-            }
-        }
-        return null;
+        return PREFS.set(FModel.getConquestPreferences(), key, text);
     }
 
     /** The current map. walked is the move just made, for the marker to animate. It is empty otherwise. */
@@ -751,27 +699,7 @@ public final class ConquestGame implements Campaign {
         host.startMatch("planarconquest", model().getName(), () -> FModel.getConquest().prepareBattle(battle, null), () -> FModel.getConquest().cancelBattle());
     }
 
-    /** A command to this conquest. save is the open save, or null when the command comes from the list of saves. */
-    private record Call(ConquestGame game, String save, Host host) {
-    }
-
-    private static <T extends Record> Handler<Call, T> onShelf(final Handler<Call, T> handler) {
-        return (c, ch, command) -> {
-            if (c.save() == null) {
-                handler.run(c, ch, command);
-            }
-        };
-    }
-
-    private static <T extends Record> Handler<Call, T> inSave(final Handler<Call, T> handler) {
-        return (c, ch, command) -> {
-            if (c.save() != null) {
-                handler.run(c, ch, command);
-            }
-        };
-    }
-
-    public static final Commands<Call> COMMANDS = new Commands<Call>()
+    public static final Commands<CampaignCall<ConquestGame>> COMMANDS = new Commands<CampaignCall<ConquestGame>>()
             // The new-conquest form is the only part of the saves list that belongs to Conquest
             .on(ConquestOptionsQuery.class, onShelf((c, ch, q) -> ch.send(options(q.plane(), q.commander()))))
             .on(ConquestCreate.class, onShelf((c, ch, create) -> {
@@ -868,21 +796,6 @@ public final class ConquestGame implements Campaign {
 
     @Override
     public void handle(final BrowserChannel channel, final Record command, final String save, final Host host) {
-        COMMANDS.run(new Call(this, save, host), channel, command);
-    }
-
-    /** Whether file is a direct child of the saves folder with exactly that name, however its path was written. Save names come from the browser, so a name with a path in it must not reach a file outside the saves to open, rename or delete. */
-    private static boolean isSaveNamed(final String savesDir, final File file, final String child) {
-        try {
-            final File canonical = file.getCanonicalFile();
-            return new File(savesDir).getCanonicalFile().equals(canonical.getParentFile()) && canonical.getName().equals(child);
-        } catch (final IOException e) {
-            return false;
-        }
-    }
-
-    /** The day a save was last written, as the browser shows it (yyyy-mm-dd). */
-    private static String savedOn(final File file) {
-        return LocalDate.ofInstant(Instant.ofEpochMilli(file.lastModified()), ZoneId.systemDefault()).toString();
+        COMMANDS.run(new CampaignCall<>(this, save, host), channel, command);
     }
 }

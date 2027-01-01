@@ -217,7 +217,7 @@ public class QuestUtil {
 
                 if (!SOptionPane.showConfirmDialog(
                         localizer.getMessage("lblUncompleteChallengesDesc"),
-                        localizer.getMessage("lblUncompleteChallengesWarning"))) {
+                        localizer.getMessage("lblUncompleteChallengesWarning"), false)) {
                     return;
                 }
             }
@@ -323,24 +323,18 @@ public class QuestUtil {
         }
 
         view.getCbxMatchLength().removeAllItems();
-        boolean activeCharms = false;
         StringBuilder matchLength = new StringBuilder();
         matchLength.append(localizer.getMessage("lblMatchBestof")).append(" ").append(qCtrl.getMatchLength());
-        if (qCtrl.getAssets().hasItem(QuestItemType.CHARM_VIM)) {
-            view.getCbxMatchLength().addItem(localizer.getMessage("lblMatchBestOf1"));
-            activeCharms = true;
-        }
-        view.getCbxMatchLength().addItem(localizer.getMessage("lblMatchBestOf3"));
-        if (qCtrl.getAssets().hasItem(QuestItemType.CHARM)) {
-            view.getCbxMatchLength().addItem(localizer.getMessage("lblMatchBestOf5"));
-            activeCharms = true;
+        final List<Integer> lengths = qCtrl.getMatchLengths();
+        for (final int length : lengths) {
+            view.getCbxMatchLength().addItem(localizer.getMessage("lblMatchBestOf" + length));
         }
         view.getCbxMatchLength().setSelectedItem(matchLength.toString());
-        view.getCbxMatchLength().setVisible(activeCharms);
+        view.getCbxMatchLength().setVisible(lengths.size() > 1);
 
         if (view.isChallengesView()) {
             view.getLblZep().setVisible(qCtrl.getAssets().hasItem(QuestItemType.ZEPPELIN));
-            if (qCtrl.getAssets().getItemLevel(QuestItemType.ZEPPELIN) == 2) {
+            if (qCtrl.isZeppelinLaunched()) {
                 view.getLblZep().setEnabled(false);
                 view.getLblZep().setTextColor(128, 128, 128);
             }
@@ -387,7 +381,7 @@ public class QuestUtil {
 
         // Show or hide the set unlocking button
 
-        view0.getBtnUnlock().setVisible(qCtrl.getUnlocksTokens() > 0 && qCtrl.getWorldFormat() == null);
+        view0.getBtnUnlock().setVisible(qCtrl.canUnlockSets());
 
         // Challenge in wins
         final int num = nextChallengeInWins();
@@ -666,15 +660,18 @@ public class QuestUtil {
             return false;
         }
 
-        if (FModel.getPreferences().getPrefBoolean(FPref.ENFORCE_DECK_LEGALITY)) {
-            final String errorMessage = getDeckConformanceProblemsBeforeGame(deck);
-            if (null != errorMessage) {
-                SOptionPane.showErrorDialog(localizer.getMessage("lblInvalidDeckDesc").replace("%n",errorMessage), "Invalid Deck");
-                return false;
-            }
+        final String errorMessage = getDeckLegality(deck);
+        if (null != errorMessage) {
+            SOptionPane.showErrorDialog(localizer.getMessage("lblInvalidDeckDesc").replace("%n",errorMessage), "Invalid Deck");
+            return false;
         }
 
         return true;
+    }
+
+    /** Why the deck may not be played, or null if it may or deck legality is not enforced. */
+    public static String getDeckLegality(Deck deck) {
+        return FModel.getPreferences().getPrefBoolean(FPref.ENFORCE_DECK_LEGALITY) ? getDeckConformanceProblemsBeforeGame(deck) : null;
     }
 
     public static String getDeckConformanceProblemsBeforeGame(Deck deck){

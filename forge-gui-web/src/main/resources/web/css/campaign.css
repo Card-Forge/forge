@@ -1,5 +1,8 @@
 /* The pieces every campaign shares: the bar, the side panel, the reveal with its pack and wheel, the statistics, the preferences, the deck pages and the card lists. */
 
+/* The backdrop of a mode's map or list */
+:root { --camp-stage: radial-gradient(100% 80% at 50% 40%, #131a26 0%, #080b11 100%); }
+
 .camp-shell { height: 100vh; display: flex; flex-direction: column; }
 /* In landscape, an open save is shown as a panel the same size as the deck editor. It sits one layer below the editor, which can be opened from it. */
 html:not([data-form="portrait"]) #campaign:not([hidden]):has(.camp-shell) { position: fixed; inset: 0; z-index: 34; display: grid; place-items: center; background: var(--scrim); }
@@ -91,18 +94,28 @@ html:not([data-form="portrait"]) .camp-foot { padding-bottom: 14px; }
 .camp-gift-what { display: flex; align-items: center; gap: 12px; }
 .camp-gift-what img { width: 64px; height: 64px; }
 .camp-gift-what b { font: 700 34px/1 Georgia, "Times New Roman", serif; font-variant-numeric: tabular-nums; }
+.camp-gift-lines { list-style: none; margin: 0; padding: 0; width: 100%; display: grid; gap: 4px; text-align: left; font-size: 13px; }
+.camp-gift-lines li { display: flex; justify-content: space-between; gap: 18px; padding: 5px 10px; border-radius: 6px; background: var(--surface-2); }
+.camp-gift-lines li b { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.camp-gift-lines li:last-child { background: var(--accent-soft); font-weight: 700; }
+/* A breakdown's lines arrive one by one, 300 ms then 250 ms apart as reward.tsx counts them, and the total lights up as it lands */
+.camp-gift.tally .camp-gift-what img { animation: camp-gift-pop .5s cubic-bezier(.3, 1.6, .5, 1) both; }
+.camp-gift.tally .camp-gift-lines li { animation: camp-line-in .25s ease-out both; animation-delay: calc(300ms + var(--i) * 250ms); }
+.camp-gift.tally .camp-gift-lines li:last-child { animation: camp-line-in .25s ease-out both, camp-total-glow 1.2s ease-out both; animation-delay: calc(300ms + var(--i) * 250ms); }
+@keyframes camp-gift-pop { from { transform: scale(.4); opacity: 0; } }
+@keyframes camp-line-in { from { opacity: 0; transform: translateY(6px); } }
+@keyframes camp-total-glow { 30% { box-shadow: 0 0 0 1px var(--accent-2), 0 0 22px var(--accent-glow); } }
+html[data-motion="reduced"] .camp-gift.tally :is(.camp-gift-what img, .camp-gift-lines li) { animation: none; }
 .camp-cards { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px 12px; max-width: min(1080px, 94vw); }
 /* The smaller of the width that fits the rows in the height left under the title and button, and the width that fits the columns across */
 .camp-cards-card { width: clamp(120px, min((100vh - 240px - 14px * (var(--rows) - 1)) / var(--rows) * 63 / 88, (min(1080px, 94vw) - 12px * (var(--cols) - 1)) / var(--cols)), 300px); aspect-ratio: 63 / 88; padding: 0; border: 0; border-radius: 8px; overflow: hidden; background: var(--surface-2); box-shadow: 0 8px 20px #000b; }
 .camp-cards-card img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.camp-cards.lost .camp-cards-card { filter: grayscale(.85) brightness(.6); }
 
 .camp-pack-stop { width: min(1080px, 100%); display: grid; justify-items: center; gap: 14px; }
 .camp-pack-stop h3 { margin: 0; font: 700 20px/1.2 Georgia, "Times New Roman", serif; letter-spacing: .04em; }
 .camp-pack-name { margin: -8px 0 0; color: var(--muted); font-size: 13px; }
 .camp-pack-host { width: 100%; }
-.camp-dup-line { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); }
-.camp-dup-line img { width: 18px; height: 18px; }
-.camp-dup-line b { color: var(--gold); font-size: 15px; }
 
 /* The cards are shown eight to a row, whatever count the pack held. A short last row is centred. */
 .camp-rv-grid { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px 12px; }
@@ -152,6 +165,11 @@ html:not([data-form="portrait"]) .camp-foot { padding-bottom: 14px; }
 .camp-figure p { margin: 0; font-variant-numeric: tabular-nums; }
 .camp-figure p b { font-size: 26px; }
 .camp-figure p span { font-size: 12.5px; color: var(--muted); }
+.camp-tables { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 12px; align-items: start; }
+.camp-tables table { width: 100%; border-collapse: collapse; border: 1px solid var(--line); border-radius: 11px; overflow: hidden; background: var(--surface); font-size: 13px; }
+.camp-tables th { padding: 9px 10px; text-align: right; font-size: 10.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--line); }
+.camp-tables td { padding: 8px 10px; text-align: right; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.camp-tables th:first-child, .camp-tables td:first-child { text-align: left; }
 @media (max-width: 900px) { .camp-figures { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 .dialog.camp-prefs { padding: 0; width: min(92vw, 760px); gap: 0; }
@@ -163,8 +181,17 @@ html:not([data-form="portrait"]) .camp-foot { padding-bottom: 14px; }
 .camp-prefs-body section { break-inside: avoid; display: grid; gap: 6px; margin-bottom: 14px; }
 .camp-prefs-body h4 { margin: 0 0 2px; font-size: 10.5px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
 .camp-pref { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; }
-.camp-pref input { width: 72px; padding: 5px 8px; text-align: right; background: var(--surface-2); border: 1px solid var(--line); border-radius: 6px; color: var(--text); font: inherit; font-variant-numeric: tabular-nums; }
+.camp-pref input, .camp-pref-table input { width: 72px; padding: 5px 8px; text-align: right; background: var(--surface-2); border: 1px solid var(--line); border-radius: 6px; color: var(--text); font: inherit; font-variant-numeric: tabular-nums; }
 .camp-pref.bad input { border-color: var(--select); }
+/* A group whose values form a table spans both columns of the dialog */
+.dialog.camp-prefs:has(.wide) { width: min(94vw, 900px); }
+.camp-prefs-body section.wide { column-span: all; }
+.camp-pref-table { border-collapse: collapse; width: 100%; font-size: 13px; }
+.camp-pref-table th { text-align: left; font-weight: 400; padding: 4px 8px 4px 0; }
+.camp-pref-table thead th { font-size: 10.5px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); text-align: center; }
+.camp-pref-table td { text-align: center; padding: 3px 4px; border-top: 1px solid var(--line); }
+.camp-pref-table tbody th { border-top: 1px solid var(--line); }
+.camp-pref-table td.bad input { border-color: var(--select); }
 
 .camp-map { display: grid; grid-template-columns: minmax(0, 1fr) 352px; min-height: 0; }
 @media (max-width: 900px) {
@@ -218,6 +245,18 @@ html:not([data-form="portrait"]) .camp-foot { padding-bottom: 14px; }
 .camp-cc.dear { cursor: not-allowed; }
 .camp-cc.dear .camp-pic img { filter: grayscale(1) brightness(.5); }
 .camp-cc.dear .val { opacity: .6; }
+/* A card in a list that counts copies. The count stepper appears under it once it is picked */
+.camp-cc-slot { position: relative; display: grid; gap: 6px; align-content: start; }
+.camp-stock { position: absolute; right: 6px; top: 6px; padding: 2px 7px; border-radius: 999px; background: #0b0e14e6; border: 1px solid var(--line-bright); font-size: 11px; font-weight: 700; }
+.camp-cc.sel .camp-stock { right: 34px; }
+/* A note such as what a card sells for, or the decks it is in, takes its own line under the price */
+.camp-cc-note { flex-basis: 100%; text-align: center; font-size: 10.5px; }
+.camp-owned { margin-left: auto; display: inline-flex; align-items: center; gap: 2px; }
+.camp-owned i { width: 7px; height: 9px; border-radius: 1.5px; box-shadow: inset 0 0 0 1px var(--line-bright); }
+.camp-owned i.on { background: var(--text); box-shadow: none; }
+.camp-owned span { margin-left: 4px; }
+.camp-step { justify-self: center; display: inline-flex; align-items: center; gap: 8px; padding: 2px 4px; border-radius: 999px; background: var(--surface-3); border: 1px solid var(--accent-2); font-size: 12px; }
+.camp-step button { width: 22px; height: 22px; padding: 0; border-radius: 50%; }
 .camp-cc .inuse { position: absolute; left: 6px; right: 6px; bottom: 30px; font-size: 10.5px; padding: 3px 6px; border-radius: 5px; background: #0b0e14e6; border: 1px solid var(--line-bright); text-align: center; }
 .camp-shard { width: 14px; height: 14px; vertical-align: -2px; margin: 0 3px; }
 .camp-sep { opacity: .5; margin: 0 8px; }
@@ -226,85 +265,18 @@ html:not([data-form="portrait"]) .camp-foot { padding-bottom: 14px; }
 .camp-sel-bar .camp-shard { width: 16px; height: 16px; margin-left: 8px; }
 .camp-sel-left { display: inline-flex; align-items: center; color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .camp-sel-left .camp-shard { width: 14px; height: 14px; margin: 0 4px 0 0; }
+.camp-sel-left.short { color: var(--danger); font-weight: 600; }
 .camp-exile-total { margin: 0; font-size: 14px; }
 .camp-exile-total .camp-shard { width: 18px; height: 18px; vertical-align: -3px; }
 .camp-cards-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: 13px; max-height: 46vh; overflow-y: auto; }
 .camp-cards-list li { display: flex; gap: 10px; padding: 5px 10px; border-radius: 6px; background: var(--surface-2); }
 .camp-cards-list li span { margin-left: auto; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.camp-cards-warn { display: inline-flex; align-items: center; gap: 4px; font-style: normal; font-size: 12px; color: var(--danger); }
+.camp-cards-warn svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 /* A bought card's picture on its way to the other list's tab */
 .camp-ghost { position: fixed; z-index: 80; margin: 0; pointer-events: none; transform-origin: center; }
 
 @keyframes camp-breathe { 50% { opacity: .6; } }
-
-/* The Chaos Wheel is drawn as a dial of engraved brass around dark glass. When the spin stops, the flare behind the result pulses slowly. */
-.camp-wheel-stop { display: grid; justify-items: center; gap: 18px; }
-.camp-wheel-first { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--gold-hi); }
-.camp-wheel-first img { width: 22px; height: 22px; }
-.camp-wheel-host { --d: min(440px, 56vh); padding: 40px 36px 32px; }
-.camp-dl { position: relative; width: var(--d); height: var(--d); }
-.camp-dl-glow { position: absolute; inset: -22%; border-radius: 50%; pointer-events: none; background: radial-gradient(circle, #7a5cff33 38%, #3bd0e014 56%, transparent 70%); animation: camp-breathe 5s ease-in-out infinite; }
-.camp-dl-rim { position: absolute; inset: -26px; border-radius: 50%;
-  background: conic-gradient(from 30deg, #4a380f, #d9b85c 10%, #8a6a1e 22%, #3d2e0c 38%, #c9a544 52%, #6f5416 66%, #e8cd7d 78%, #5a4412 90%, #4a380f);
-  box-shadow: 0 0 0 1px #000, 0 24px 60px #000c; }
-.camp-dl-rim::before { content: ''; position: absolute; inset: 3px; border-radius: 50%; background: repeating-conic-gradient(from -.25deg, #0b0e14cc 0 .5deg, transparent .5deg 5deg);
-  -webkit-mask: radial-gradient(circle, transparent calc(50% - 12px), #000 calc(50% - 11px)); mask: radial-gradient(circle, transparent calc(50% - 12px), #000 calc(50% - 11px)); }
-.camp-dl-rim::after { content: ''; position: absolute; inset: 21px; border-radius: 50%; background: #05070b; box-shadow: inset 0 0 0 1px #000, 0 0 0 1px #2a2008; }
-.camp-dl-spin { position: absolute; inset: 0; border-radius: 50%; }
-.camp-dl-disc { position: absolute; inset: 0; border-radius: 50%; box-shadow: inset 0 0 0 1px #c9a54466, inset 0 0 50px #000; }
-.camp-dl-disc::before { content: ''; position: absolute; inset: 0; border-radius: 50%; background: repeating-conic-gradient(from -22.7deg, #c9a544aa 0 .4deg, transparent .4deg 45deg); }
-.camp-dl-disc::after { content: ''; position: absolute; inset: 0; border-radius: 50%;
-  background: radial-gradient(circle at 32% 22%, #ffffff14 0, transparent 40%), radial-gradient(circle, transparent 0 27%, #c9a54433 27.4% 27.8%, transparent 28.2% 62%, #00000066 100%); }
-/* Each wedge's icon and label scale with the dial and sit in from its edge. The label's letters follow the dial's curve (rewardwheel.ts) */
-.camp-dl-wedge { position: absolute; left: 50%; top: 0; width: 34%; margin-left: -17%; height: 50%; transform-origin: 50% 100%; display: grid; justify-items: center; align-content: start; padding-top: calc(var(--d) * .075);
-  font: 600 calc(var(--d) * .025)/1.15 Georgia, "Times New Roman", serif; letter-spacing: .14em; text-transform: uppercase; color: #dfe5ee; text-align: center; transition: opacity .8s .15s; }
-.camp-dl-face { display: grid; justify-items: center; }
-.camp-dl-word { position: absolute; inset: 0; pointer-events: none; }
-.camp-dl-word span { position: absolute; display: grid; place-items: center; text-align: center; white-space: pre; letter-spacing: 0; }
-.camp-dl-ic { height: calc(var(--d) * .072); display: flex; align-items: center; gap: 3px; color: #e6cf8e; }
-.camp-dl-ic svg { height: calc(var(--d) * .062); width: auto; }
-.camp-dl-ic img { height: calc(var(--d) * .062); width: calc(var(--d) * .062); }
-.camp-dl-hub { position: absolute; inset: 41%; z-index: 2; border-radius: 50%; display: grid; place-items: center; color: #e6cf8e; transition: color 1s;
-  background: radial-gradient(circle at 35% 28%, #2a3142, #0b0e14 70%); box-shadow: 0 0 0 1.5px #c9a544, 0 0 0 5px #0b0e14, 0 0 0 6px #6f5416, 0 8px 18px #000c; }
-.camp-dl-hub svg { width: 52%; height: 52%; stroke-width: 3; }
-/* Brass pegs on the rim at each wedge edge. The needle drags on each one as it passes, and the shadow deepens while the dial turns */
-.camp-dl-pegs { position: absolute; inset: -10px; border-radius: 50%; z-index: 3; pointer-events: none; }
-.camp-dl-pegs i { position: absolute; left: 50%; top: 0; width: 7px; height: 7px; margin-left: -3.5px; border-radius: 50%; transform-origin: 3.5px calc(var(--d) / 2 + 10px);
-  background: radial-gradient(circle at 35% 30%, var(--gold-hi), #8a6a1e); box-shadow: 0 1px 2px #000; }
-.camp-dl.spinning .camp-dl-rim { box-shadow: 0 0 0 1px #000, 0 34px 80px #000f; }
-.camp-dl-needle { position: absolute; left: 50%; top: -30px; width: 16px; height: 46px; margin-left: -8px; z-index: 4; transform-origin: 50% 8px; clip-path: polygon(50% 100%, 0 18%, 50% 0, 100% 18%);
-  background: linear-gradient(90deg, #7a5a16, #fbe9bd 48%, #c9a544 60%, #5a4412); filter: drop-shadow(0 3px 4px #000c); }
-.camp-dl-needle.drag { animation: camp-drag .22s cubic-bezier(.3,.6,.4,1); }
-@keyframes camp-drag { 35% { transform: rotate(-9deg); } }
-/* When the dial stops, a faint shimmer of aether rolls out from the hub to the rim. Then a violet light fills the wedge under the needle and stays, the hub's mark turns violet, and the other wedges fade */
-.camp-dl-wave { position: absolute; inset: -14%; z-index: 3; border-radius: 50%; pointer-events: none; opacity: 0; scale: .12; mix-blend-mode: screen;
-  background: radial-gradient(circle, transparent 60%, #9a85ff00 63%, #b8a8ff59 66%, #9a85ff00 69%, transparent 72%); filter: blur(1px); }
-.camp-dl.done .camp-dl-wave { animation: camp-wave 1.6s cubic-bezier(.25,.6,.3,1) forwards; }
-@keyframes camp-wave { 0% { opacity: 0; scale: .12; } 20% { opacity: .9; } 100% { opacity: 0; scale: 1.02; } }
-.camp-dl-flare { position: absolute; inset: 0; z-index: 1; border-radius: 50%; pointer-events: none; opacity: 0; mask: conic-gradient(from -22.5deg, #000 0 45deg, transparent 0);
-  background: radial-gradient(circle closest-side, #7a5cff70, #7a5cff40 65%, #7a5cff2e); }
-.camp-dl.done .camp-dl-flare { animation: camp-vein 1.2s .25s ease-out forwards; }
-@keyframes camp-vein { 0% { opacity: 0; scale: .15; } 50% { opacity: 1; } 100% { opacity: .9; scale: 1; } }
-.camp-dl.done .camp-dl-hub { color: #b8a8ff; }
-.camp-dl.done .camp-dl-wedge:not(.hit) { opacity: .5; }
-.camp-wheel-name { margin: -6px 0 0; min-height: 1.2em; font: 400 26px/1.2 Georgia, "Times New Roman", serif; letter-spacing: .22em; text-transform: uppercase; color: #e9e2ff; text-shadow: 0 0 22px #7a5cff77; }
-.camp-wheel-name:not(:empty) { animation: camp-wheel-name-in .9s .3s ease-out both; }
-@keyframes camp-wheel-name-in { from { opacity: 0; letter-spacing: .45em; } }
-html[data-motion="reduced"] :is(.camp-dl-needle.drag, .camp-dl.done .camp-dl-wave, .camp-wheel-name) { animation: none; }
-html[data-motion="reduced"] .camp-dl.done .camp-dl-flare { animation: none; opacity: .9; }
-/* The wheel arrives in steps: the screen darkens, light gathers, the dial rises and turns into place, a glint runs round its rim, then the button comes in */
-.backdrop.camp-reveal:has(> .camp-wheel-stop) { animation-duration: .4s; }
-.camp-wheel-stop .camp-dl { animation: camp-wheel-in .9s .4s cubic-bezier(.25,.6,.3,1) both; }
-@keyframes camp-wheel-in { from { opacity: 0; transform: translateY(18px) scale(.94) rotate(-24deg); filter: blur(3px); } }
-.camp-wheel-stop .camp-dl-glow { animation: camp-glow-in 1.15s .15s ease-out both, camp-breathe 5s 1.3s ease-in-out infinite; }
-@keyframes camp-glow-in { from { opacity: 0; transform: scale(.6); } }
-.camp-wheel-stop .camp-dl::after { content: ''; position: absolute; inset: -26px; border-radius: 50%; pointer-events: none; opacity: 0;
-  background: conic-gradient(transparent 0deg, #fff6d8cc 8deg, transparent 22deg); mask: radial-gradient(circle, transparent calc(50% - 13px), #000 calc(50% - 12px));
-  animation: camp-glint .8s 1.3s ease-in-out; }
-@keyframes camp-glint { from { opacity: 0; transform: rotate(-60deg); } 20% { opacity: .5; } to { opacity: 0; transform: rotate(300deg); } }
-.camp-wheel-stop > :is(.camp-wheel-first, .camp-reveal-foot) { animation: camp-rise-in .35s 1.4s ease-out both; }
-@keyframes camp-rise-in { from { opacity: 0; transform: translateY(8px); } }
-html[data-motion="reduced"] .camp-wheel-stop :is(.camp-dl, .camp-dl-glow, .camp-wheel-first, .camp-reveal-foot) { animation: none; }
-html[data-motion="reduced"] .camp-wheel-stop .camp-dl::after { display: none; }
 
 /* A booster pack, shown over the slots its cards will fill */
 .camp-bp-stage { position: relative; display: grid; place-items: center; min-height: 440px; }
@@ -327,13 +299,12 @@ html[data-motion="reduced"] .camp-wheel-stop .camp-dl::after { display: none; }
 .camp-pk-top { top: 0; transform-origin: 100% 50%; }
 .camp-pk-body { top: 0; display: block; width: 100%; }
 .camp-pk-slice { position: absolute; top: 0; height: 100%; background-repeat: no-repeat; will-change: transform; }
-/* One chaos pack is used for every chaos-battle booster. It has a darker foil, and the chaos mark in place of the plane's art. */
 /* The tear has a point of light at its front. Light comes from the opening as far as the tear has gone. Flecks of foil fly off (.pk-fleck, limited.css). */
 .camp-pk-zip { position: absolute; left: 0; width: 12px; height: 12px; margin: -6px 0 0 -6px; z-index: 6; border-radius: 50%; pointer-events: none; background: #fff; box-shadow: 0 0 16px 7px #ffe2a0; opacity: 0; }
 .camp-pk-mouth { position: absolute; left: 0; right: 0; height: 6px; border-radius: 50%; background: #fff3d2; box-shadow: 0 0 34px 18px #ffdf9ccc; opacity: 0; pointer-events: none; }
 .camp-pk-hint { margin: 0; font: 600 12.5px/1 system-ui, sans-serif; letter-spacing: .16em; text-transform: uppercase; color: var(--gold-hi); animation: camp-breathe 2s ease-in-out infinite; }
 
-html[data-motion="reduced"] :is(.camp-dl-glow, .camp-pk, .camp-pk-speck, .camp-pk-hint) { animation: none; }
+html[data-motion="reduced"] :is(.camp-pk, .camp-pk-speck, .camp-pk-hint) { animation: none; }
 html[data-motion="reduced"] .camp-pk-glow { filter: blur(6px); }
 /* Planeswalking (planeswalk.ts): the page blurs and darkens, the rift is drawn on the canvas, and the place's name and a line about it are set over it.
    The delays and lengths are the canvas's story times divided by its pace (0.75) */
@@ -353,3 +324,25 @@ html[data-motion="reduced"] .camp-pk-glow { filter: blur(6px); }
 .pw-sub { position: absolute; left: 16px; right: 16px; top: 73.8vh; margin: 0; text-align: center; font: 400 16px/1.4 Georgia, "Times New Roman", serif;
   letter-spacing: .12em; color: #d8d4e6; text-shadow: 0 2px 8px #000; animation: pw-sub 2.53s 2.13s cubic-bezier(.2,.7,.3,1) both; }
 @keyframes pw-sub { from { opacity: 0; transform: translateY(8px); } 30% { opacity: 1; transform: none; } 80% { opacity: 1; } to { opacity: 0; } }
+
+/* The saved games, and the picture on a new save's ticket */
+/* The rename field shrinks to the card instead of widening it */
+.camp-save, .camp-save .ev-top { grid-template-columns: minmax(0, 1fr); }
+.camp-save.current { border-color: color-mix(in srgb, var(--accent-2) 60%, #000); }
+.camp-save .ev-line .camp-coin { margin-left: 6px; }
+.camp-save .ev-line .sp { flex: 1; }
+.camp-save .pct { font-variant-numeric: tabular-nums; color: var(--text); }
+.camp-ticket-art { margin: 0 18px 10px; height: 120px; border-radius: 9px; border: 1px solid var(--line); background: #111 center 35% / cover; }
+
+/* The setup ticket's buttons and the Random roll */
+.ticket-foot .ticket-prefs { justify-self: center; display: flex; align-items: center; gap: 6px; background: none; border-color: transparent; color: var(--muted); font-size: 12.5px; }
+.ticket-foot .ticket-prefs:hover { color: var(--text); background: var(--surface-2); }
+.ticket-foot .ticket-prefs svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* Random is a question mark on a faint crosshatch until it rolls. A rolled face's art covers the hatch (useRoll) */
+.roll-mark { position: relative; overflow: hidden; display: grid; place-items: center; font: normal 700 26px/1 Georgia, "Times New Roman", serif; color: var(--text);
+  text-shadow: 0 1px 6px #000; background-color: var(--surface-3); background-image: var(--hatch);
+  --hatch: repeating-linear-gradient(45deg, #ffffff10 0 1px, transparent 1px 7px), repeating-linear-gradient(-45deg, #ffffff10 0 1px, transparent 1px 7px); }
+.tile-choice .roll-mark { flex: none; width: 22px; height: 22px; border-radius: 4px; font-size: 15px; }
+/* Each face fades in over the one before */
+.roll-face { position: absolute; inset: 0; background-position: inherit; background-size: cover; animation: roll-face .12s ease-out both; }
+@keyframes roll-face { from { opacity: 0; } }
